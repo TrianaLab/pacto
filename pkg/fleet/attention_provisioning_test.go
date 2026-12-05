@@ -35,7 +35,7 @@ func TestProvisioningAttentionFailed(t *testing.T) {
 			t.Errorf("reason %q lacks %q", it.Reason, want)
 		}
 	}
-	if it.NextStep != "Check aws's status for mail-1; resize or delete runs in the provider's tools" {
+	if it.NextStep != "Check aws's status for mail-1; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("next step %q", it.NextStep)
 	}
 }
@@ -74,7 +74,7 @@ func TestProvisioningAttentionUnsignedSaysSo(t *testing.T) {
 	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, noRef)}))
 	items := provisioningItems(t, q)
 	if len(items) != 1 || !strings.Contains(items[0].Reason, "aws reported Failed in production, unsigned") ||
-		items[0].NextStep != "Check aws's status for this resource; resize or delete runs in the provider's tools" {
+		items[0].NextStep != "Check aws's status for this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("items = %+v", items)
 	}
 }
@@ -110,7 +110,7 @@ func TestProvisioningAttentionHiddenProviderStillRaised(t *testing.T) {
 	r := hiddenMailFleet(t, "", mailReport(failed))
 	items := provisioningItems(t, r)
 	if len(items) != 1 || items[0].Code != codeProvisioningFailed || items[0].Label != "notifier: a hidden provider in production is Failed" ||
-		!strings.Contains(items[0].Reason, hiddenMessage) || items[0].NextStep != "Ask the provider's owner to check this resource; resize or delete runs in the provider's tools" {
+		!strings.Contains(items[0].Reason, hiddenMessage) || items[0].NextStep != "Ask the provider's owner to check this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Fatalf("items = %+v", items)
 	}
 	b, err := json.Marshal(items)
@@ -185,5 +185,92 @@ func TestProvisioningAttentionSortedAndCountedOnOverview(t *testing.T) {
 	}
 	if got := q.servicesNeedingAttention(items); got != 1 {
 		t.Errorf("servicesNeedingAttention = %d, want notifier only", got)
+	}
+}
+
+// expiresIn sets the report's expiry d after the snapshot's clock.
+func expiresIn(d time.Duration) func(*RawProvisioning) {
+	return func(r *RawProvisioning) { at := fixedNow().Add(d); r.ExpiresAt = &at }
+}
+
+func TestProvisioningExpiringWarning(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(5 * 24 * time.Hour))}))
+	items := provisioningItems(t, q)
+	when := fixedNow().Add(5 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	if len(items) != 1 || items[0].Code != codeProvisioningExpiring || items[0].Severity != severityWarning ||
+		items[0].Label != "notifier: email-provider in production expires "+when || !strings.Contains(items[0].Reason, "expires "+when) {
+		t.Fatalf("items = %+v", items)
+	}
+	// Outside the window nothing is raised.
+	q = NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(15 * 24 * time.Hour))}))
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("an expiry in 15 days raised %+v", items)
+	}
+}
+
+func TestProvisioningExpiredError(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(-time.Minute))}))
+	items := provisioningItems(t, q)
+	when := fixedNow().Add(-time.Minute).UTC().Format(time.RFC3339)
+	if len(items) != 1 || items[0].Code != codeProvisioningExpiring || items[0].Severity != severityError ||
+		items[0].Summary != "Resource expired" || items[0].Label != "notifier: email-provider in production expired "+when {
+		t.Fatalf("items = %+v", items)
+	}
+	// A Failed resource raises Failed, even when it also expired.
+	q = NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, expiresIn(-time.Minute))}))
+	if items := provisioningItems(t, q); len(items) != 1 || items[0].Code != codeProvisioningFailed || !strings.Contains(items[0].Reason, "expires "+when) {
+		t.Errorf("items = %+v", items)
+	}
+}
+
+func TestProvisioningFailedCarriesReportReason(t *testing.T) {
+	why := func(r *RawProvisioning) { r.Reason = "issuer letsencrypt refused the order" }
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, why)}))
+	items := provisioningItems(t, q)
+	if len(items) != 1 || !strings.HasSuffix(items[0].Reason, "; issuer letsencrypt refused the order") {
+		t.Fatalf("items = %+v", items)
+	}
+	// A hidden provider's adapter words stay out, as its name does.
+	r := hiddenMailFleet(t, "", mailReport(failed, why, expiresIn(time.Hour)))
+	items = provisioningItems(t, r)
+	if len(items) != 1 || strings.Contains(items[0].Reason, "letsencrypt") || !strings.Contains(items[0].Reason, "expires ") {
+		t.Errorf("hidden items = %+v", items)
+	}
+}
+
+// TestProvisioningNotReadyNamesReason: a current report that says
+// Provisioning with the provider's reason (a composition's Composed False
+// reason) raises PROVISIONING_NOT_READY naming it; Provisioning with no
+// reason and a Ready report with one raise nothing, a stale one raises
+// PROVISIONING_STALE, and a hidden provider's report raises nothing: its
+// words are the only signal and the restricted view drops them.
+func TestProvisioningNotReadyNamesReason(t *testing.T) {
+	notReady := func(r *RawProvisioning) {
+		r.Phase, r.Reason = "Provisioning", "SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served"
+	}
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(notReady)}))
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != codeProvisioningNotReady || items[0].Severity != severityWarning || items[0].Summary != "Resource is not ready" ||
+		items[0].Label != "notifier: email-provider in production is not ready: SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served" ||
+		!strings.HasSuffix(items[0].Reason, "; SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served") {
+		t.Fatalf("items = %+v", items)
+	}
+	for name, mods := range map[string][]func(*RawProvisioning){
+		"no reason": {func(r *RawProvisioning) { r.Phase = "Provisioning" }},
+		"ready":     {notReady, func(r *RawProvisioning) { r.Phase = "Ready" }},
+		"stale":     {notReady, staleAt},
+	} {
+		q := NewQuery(provisioningSnap(t, 2*time.Hour, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(mods...)}))
+		items := provisioningItems(t, q)
+		var codes []string
+		for _, it := range items {
+			codes = append(codes, it.Code)
+		}
+		if want := map[string][]string{"stale": {codeProvisioningStale}}[name]; !slices.Equal(codes, want) {
+			t.Errorf("%s: codes %v, want %v", name, codes, want)
+		}
+	}
+	if items := provisioningItems(t, hiddenMailFleet(t, "", mailReport(notReady))); len(items) != 0 {
+		t.Errorf("hidden items = %+v", items)
 	}
 }

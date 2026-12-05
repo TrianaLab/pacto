@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   changes:
@@ -29,6 +28,7 @@ jobs:
     outputs:
       contract: ${{ steps.filter.outputs.contract }}
       ci-step: ${{ steps.filter.outputs.ci-step }}
+      action: ${{ steps.filter.outputs.action }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -40,6 +40,9 @@ jobs:
               - 'pkg/dashboard/**'
               - '.github/workflows/pacto.yml'
             ci-step:
+              - 'action.yml'
+              - 'integrations/github-action/**'
+              - 'release/units/pacto-core/package.json'
               - 'examples/demo/monorepo/**'
               - 'examples/ci/**'
               - 'internal/ci/**'
@@ -48,6 +51,12 @@ jobs:
               - 'pkg/publish/**'
               - 'pkg/signing/**'
               - '.github/workflows/pacto.yml'
+            action:
+              - 'action.yml'
+              - 'integrations/github-action/**'
+              - 'internal/ci/comment*.go'
+              - 'internal/ci/github*.go'
+              - 'tests/actione2e/**'
 
   bundle:
     needs: changes
@@ -61,16 +70,9 @@ jobs:
           go-version-file: go.mod
 
       # Build pacto from source so that bundle generation and validation
-      # always use the contract model from this branch. On releases, fall
-      # back to the published binary via pacto-actions.
+      # always use the contract model from this branch.
       - name: Build pacto from source
-        if: github.event_name != 'release'
         run: bash release/scripts/retry.sh go install ./cmd/pacto
-
-      - uses: trianalab/pacto-actions@8b64cfe46f01f82a1b990afc5b64a01a73d0f4d0 # v2.0.0
-        if: github.event_name == 'release'
-        with:
-          command: setup
 
       # Install syft and generate SBOM
       - name: Install syft
@@ -79,9 +81,9 @@ jobs:
       - name: Generate bundle
         run: make gen-bundle
 
-      # Validate the generated contract
-      - name: Validate contract
-        run: pacto validate ./pactos/pacto-dashboard --set service.version=0.1.0
+      # Validate the generated contract and every other self component's
+      - name: Validate contracts
+        run: for d in pactos/*/; do pacto validate "./$d" --set service.version=0.1.0 || exit 1; done
 
       # Upload bundle as artifact for later use
       - name: Upload bundle artifact
@@ -109,8 +111,8 @@ jobs:
           pacto doc ./pactos/pacto-dashboard \
             --set service.version=0.0.0-pr.${{ github.event.pull_request.number }}
 
-  # The pacto this pull request builds, as an artifact the reusable workflow
-  # runs instead of downloading a release (its pacto-artifact input).
+  # The pacto this pull request builds, as an artifact the action runs
+  # instead of downloading a release (its pacto-artifact input).
   pacto-bin:
     needs: changes
     if: needs.changes.outputs.ci-step == 'true'
@@ -134,21 +136,60 @@ jobs:
           path: ${{ runner.temp }}/pacto-bin/pacto
           retention-days: 1
 
-  # Dogfood: the caller pacto ci init writes, run over the demo monorepo with
-  # this pull request's pacto. uses: and permissions: stay equal to
-  # ci.Caller("github") (tests/release/ci_step_pin_test.go): the permissions
-  # are the union of the reusable workflow's job maps, since GitHub refuses to
-  # start it when any job, skipped or not, asks for more. publish: false keeps
-  # the push-to-main trigger from publishing.
+  # Dogfood: the root action.yml, run as uses: ./ over the demo monorepo with
+  # this pull request's pacto. permissions: stay equal to the plan job of
+  # ci.Caller("github") (tests/release/ci_step_pin_test.go). command: plan
+  # keeps the push-to-main trigger from publishing.
   ci-step:
     needs: [changes, pacto-bin]
     if: needs.changes.outputs.ci-step == 'true'
-    permissions: {contents: read, packages: write, id-token: write, pull-requests: write}
-    uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@8b64cfe46f01f82a1b990afc5b64a01a73d0f4d0 # v2.0.0
-    with:
-      path: examples/demo/monorepo
-      pacto-artifact: pacto-bin
-      publish: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read, packages: read, pull-requests: write, checks: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          path: examples/demo/monorepo
+          pacto-artifact: pacto-bin
+          command: plan
+
+  # The poster against a real pull request: tests/actione2e opens one in
+  # the sandbox repository TrianaLab/pacto-action-e2e with a GitHub App token
+  # scoped to it, posts twice and reads back one sticky comment, one inline
+  # suggestion and the Pacto check run, then closes it and deletes its
+  # branch. A fork's pull request has no secrets, so the job is skipped there.
+  action-e2e:
+    needs: changes
+    if: needs.changes.outputs.action == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: action-e2e
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          app-id: ${{ secrets.PACTO_E2E_APP_ID }}
+          private-key: ${{ secrets.PACTO_E2E_APP_KEY }}
+          owner: TrianaLab
+          repositories: pacto-action-e2e
+      - name: Post to a sandbox pull request
+        env:
+          CGO_ENABLED: "0"
+          PACTO_E2E_TOKEN: ${{ steps.app.outputs.token }}
+          PACTO_E2E_REPO: TrianaLab/pacto-action-e2e
+          PACTO_E2E_AUTHOR: ${{ steps.app.outputs.app-slug }}[bot]
+        run: go test -tags actione2e ./tests/actione2e -count=1 -v
 
   # Single required status for branch protection, mirroring ci.yml's `required`
   # and docs-check.yml's `docs-required`: green when the bundle validated AND
@@ -164,6 +205,7 @@ jobs:
       - bundle
       - pacto-bin
       - ci-step
+      - action-e2e
     runs-on: ubuntu-latest
     steps:
       - name: Verify no contract leg failed

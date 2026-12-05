@@ -106,6 +106,19 @@ spec:
     served: true
     storage: true
     schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: providers.pkg.crossplane.io}
+spec:
+  group: pkg.crossplane.io
+  names: {kind: Provider, plural: providers, singular: provider, listKind: ProviderList}
+  scope: Cluster
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
 `
 
 // everyoneMayWrite lets every authenticated user do anything: RBAC is not
@@ -121,6 +134,16 @@ subjects:
 apiVersion: v1
 kind: Namespace
 metadata: {name: prod}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: pacto-system}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: d-pacto-operator-producer-installer-accepted, namespace: pacto-system}
+data:
+  packages: "xpkg.example/provider-aws@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 `
 
 func TestMain(m *testing.M) {
@@ -173,7 +196,8 @@ func newestAssets() string {
 }
 
 // setup grants every user write access, renders the chart's admission
-// policies (Argo CD, Flux HelmReleases and the recorder on) and waits until
+// policies (Argo CD, Flux HelmReleases, the recorder and a private trusted
+// root on) and waits until
 // they deny.
 func setup() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -186,6 +210,7 @@ func setup() error {
 		"--set", "delivery.enabled=true", "--set", "delivery.argocd.enabled=true", "--set", "delivery.flux.enabled=true",
 		"--set", "delivery.recorder.enabled=true", "--set", "delivery.recorder.streamsRepository=reg.example/streams",
 		"--set", "delivery.recorder.signing.kms=awskms://k",
+		"--set", "delivery.publishers.trustedRoot=trusted-root-json",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -194,6 +219,25 @@ func setup() error {
 		return fmt.Errorf("helm template: %w: %s", err, stderr.String())
 	}
 	if err := apply(ctx, out); err != nil {
+		return err
+	}
+	if err := applyProducerPolicies(ctx); err != nil {
+		return err
+	}
+	flux, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/adoption-flux-admission.yaml", "--set", "adoption.flux.gate=true").Output()
+	if err != nil {
+		return fmt.Errorf("helm template adoption-flux-admission: %w", err)
+	}
+	if err := apply(ctx, flux); err != nil {
+		return err
+	}
+	argo, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/adoption-argo-refresh-admission.yaml", "--set", "registry=reg.example/acme").Output()
+	if err != nil {
+		return fmt.Errorf("helm template adoption-argo-refresh-admission: %w", err)
+	}
+	if err := apply(ctx, argo); err != nil {
 		return err
 	}
 	// The policies reach the admission plugin through an informer: wait for
@@ -211,6 +255,26 @@ func setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// producerInstaller is the producer installer's ServiceAccount the chart
+// renders under profile platform in release d, namespace pacto-system.
+const producerInstaller = "system:serviceaccount:pacto-system:d-pacto-operator-producer-installer"
+
+// applyProducerPolicies renders and applies the producer installer's two
+// admission policies (profile platform with a registry).
+func applyProducerPolicies(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/idp/producer-installer-admission.yaml",
+		"--set", "profile=platform", "--set", "registry=reg.example",
+		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("helm template: %w: %s", err, stderr.String())
+	}
+	return apply(ctx, out)
 }
 
 func apply(ctx context.Context, docs []byte) error {

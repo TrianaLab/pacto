@@ -10,7 +10,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-const crossplaneHint = "helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true"
+const crossplaneHint = "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true"
 
 func TestCrossplaneEntryControllerRunningV2(t *testing.T) {
 	e := Crossplane(CrossplaneFacts{API: "v2", Version: "v2.1.0", Controller: CrossplaneControllerFound}, true)
@@ -61,7 +61,7 @@ func TestCrossplaneEntryControllerNotReadyIsPartial(t *testing.T) {
 }
 
 func TestCrossplaneEntryControllerWithoutAPIsIsStarting(t *testing.T) {
-	// A Crossplane still creating its CRDs is never none found, so idp
+	// A Crossplane still creating its CRDs is never none found, so platform
 	// proposes no bootstrap and no "no provisioner found".
 	e := Crossplane(CrossplaneFacts{Version: "v2.4.3", Controller: CrossplaneControllerFound}, true)
 	if e.Value != "Crossplane starting" || e.Completeness != Partial || e.Reason == "" || e.Hint != "" || e.Scope != fleet.ScopeCluster {
@@ -93,7 +93,7 @@ func TestCrossplaneEntryDiscoveryErrorIsUnknown(t *testing.T) {
 
 func TestCrossplaneHintOnlyUnderIDPWhenNoneFound(t *testing.T) {
 	if e := Crossplane(CrossplaneFacts{Controller: CrossplaneControllerNone}, true); e.Hint != crossplaneHint {
-		t.Errorf("idp none found hint = %q", e.Hint)
+		t.Errorf("platform none found hint = %q", e.Hint)
 	}
 	for _, f := range []CrossplaneFacts{
 		{API: "v2", Version: "v2.1.0", Controller: CrossplaneControllerFound},
@@ -137,11 +137,11 @@ func TestEvidencePieceUnknownCarriesReason(t *testing.T) {
 func TestRecorderPieceEveryState(t *testing.T) {
 	want := map[string]string{
 		"on":                "signs every concluded operation",
-		"off":               "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile idp decide",
+		"off":               "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile platform decide",
 		"no-signer":         "no signing method is set; set one of delivery.recorder.signing",
 		"no-streams":        "no streams repository; set registry",
 		"signer-incomplete": "the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true",
-		"delivery-off":      "profile hardened renders no Pacto delivery",
+		"delivery-off":      "scope namespace renders no Pacto delivery",
 	}
 	if len(RecorderStates) != len(want) {
 		t.Fatalf("RecorderStates = %v", RecorderStates)
@@ -173,14 +173,65 @@ func TestProviderRowsMapsIDPPiecesInferred(t *testing.T) {
 		RecorderPiece("no-signer"),
 	}}, "detected", asOf)
 	want := []struct{ id, name, used string }{
-		{"crossplane", "Crossplane", "provisioning engine; profile idp offers its XRDs once accepted"},
-		{"evidence", "Evidence", "Evidence Server for provisioning reports (profile idp)"},
-		{"recorder", "Recorder", "signed delivery records (profile idp)"},
+		{"crossplane", "Crossplane", "provisioning engine; profile platform offers its XRDs once accepted"},
+		{"evidence", "Evidence", "Evidence Server for provisioning reports (profile platform)"},
+		{"recorder", "Recorder", "signed delivery records (profile platform)"},
 	}
 	for i, w := range want {
 		p := rows[i]
 		if p.ID != w.id || p.Name != w.name || !slices.Equal(p.UsedFor, []string{w.used}) || p.Provenance != fleet.ProvenanceInferred || p.AsOf == nil {
 			t.Errorf("row %d = %+v", i, p)
 		}
+	}
+}
+
+func TestProvisionerPieceOffForEvidenceFeedsTheHint(t *testing.T) {
+	e := ProvisionerPiece("off", "the Evidence Server is off", []string{"zot does not serve OCI Referrers"}, Complete, "")
+	p := ProviderRows(Result{AsOf: time.Now(), Entries: []Entry{e}}, "detected", time.Now())[0]
+	if p.ID != fleet.ProviderProvisioner || p.Name != "Provisioner" || !strings.HasPrefix(p.Evidence, fleet.ProvisionerEvidenceOff+" (") ||
+		!slices.Equal(p.Details, []string{"zot does not serve OCI Referrers"}) || p.Status != fleet.SourceAvailable ||
+		!strings.Contains(p.UsedFor[0], "provision intents") {
+		t.Errorf("row = %+v", p)
+	}
+}
+
+func TestNamespaceGuardPiece(t *testing.T) {
+	refuses := "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned"
+	for _, c := range []struct {
+		state, why, value, evidence, source, completeness string
+	}{
+		{"on", "", "on", refuses, "cluster", Complete},
+		{"on", "no adapter runs: x", "on", refuses + "; no adapter runs: x", "cluster", Complete},
+		{"off", "the binding b only warns", "off", "the binding b only warns", "cluster", Complete},
+		{"off", "", "off", "platform.namespaceGuard.enabled is false", "chart values", Complete},
+		{"adapter-disabled", "", "off", "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on", "chart values", Complete},
+		{"crossplane-namespace-unset", "", "off", "no Crossplane namespace: set platform.crossplane.install or platform.namespaceGuard.crossplaneNamespace", "chart values", Complete},
+		{"hardened", "", "off", "scope namespace renders no namespace guard", "chart values", Complete},
+		{"unknown", "reading the policy failed", "", "", "", Unknown},
+		{"maybe", "", "", "", "", Unknown},
+	} {
+		e := NamespaceGuardPiece(c.state, c.why)
+		if e.Kind != "namespace-guard" || e.Value != c.value || e.Evidence != c.evidence || e.Source != c.source || e.Completeness != c.completeness {
+			t.Errorf("%s %q = %+v", c.state, c.why, e)
+		}
+	}
+	if e := NamespaceGuardPiece("unknown", "reading the policy failed"); e.Reason != "reading the policy failed" {
+		t.Errorf("unknown reason = %+v", e)
+	}
+	if e := NamespaceGuardPiece("maybe", ""); !strings.Contains(e.Reason, "maybe") {
+		t.Errorf("unknown state = %+v", e)
+	}
+	if len(NamespaceGuardStates) != len(namespaceGuardWhy)+1 {
+		t.Errorf("NamespaceGuardStates = %v", NamespaceGuardStates)
+	}
+}
+
+func TestNamespaceGuardRow(t *testing.T) {
+	p := ProviderRows(Result{AsOf: time.Now(), Entries: []Entry{NamespaceGuardPiece("on", "")}}, "detected", time.Now())[0]
+	if p.ID != "namespace-guard" || p.Name != "Namespace guard" ||
+		!slices.Equal(p.UsedFor, []string{"refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile platform)"}) ||
+		!strings.HasPrefix(p.Evidence, "on: refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned (from cluster") ||
+		p.Status != fleet.SourceAvailable || p.Provenance != fleet.ProvenanceInferred {
+		t.Errorf("row = %+v", p)
 	}
 }

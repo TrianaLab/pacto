@@ -13,7 +13,7 @@ import { touchProblems } from './layoutGate';
 const T = 30_000;
 const PAYMENTS = '#/fleet/services/registry.example%252Fstory%2Fpayments';
 // payments 2.3.0, the version prod runs: a revision both payments Stages reached.
-const PAYMENTS_230 = '#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:8c4f595146e5154efc1fe8d58960e0632e2d3668eb390fa75da0db6390a6494a';
+const PAYMENTS_230 = '#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:f0aa7071fcb58a49f97c262b9121e7b134e0e0e47f98abf977fde58a5def68f8';
 
 async function audit(page: Page, what: string) {
   await settle(page);

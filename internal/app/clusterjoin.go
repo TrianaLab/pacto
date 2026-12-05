@@ -49,7 +49,15 @@ type JoinOptions struct {
 	// its operator's detection advertises: its plans read no joins and count
 	// one unread cluster, as its promoter does (delivery.MemberOnlyUnread).
 	Member bool
+	// Provisioned reads the hub recorder's key a join the recorder signed
+	// for a produced cluster is judged with
+	// (deliveryrecord.JoinRead.Provisioned); nil counts no such join.
+	Provisioned ProvisionedReader
 }
+
+// ProvisionedReader reads the trust the hub recorder's key verifies an
+// automatic join with, or why it could not.
+type ProvisionedReader = func(ctx context.Context) (*delivery.TrustConfig, string)
 
 const (
 	// joinVerdictTTL is how long an approve review is remembered.
@@ -100,7 +108,8 @@ func (s *Service) ClusterJoins(ctx context.Context, opts JoinOptions) delivery.C
 		Fetch: func(ctx context.Context, repo *remote.Repository, reference string) ([]byte, string, error) {
 			return r.fetch(ctx, repo, opts.Repository, reference)
 		},
-		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey, Open: openTargets, Now: now})
+		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey, Open: openTargets,
+		Provisioned: opts.Provisioned, Now: now})
 	if opts.Candidates == nil {
 		return list
 	}
@@ -218,10 +227,33 @@ func (s *Service) clusterJoinSources(ctx context.Context, r *snapshotReader, opt
 		if repo == nil {
 			repo, _ = openTargets(list.Repository) // it listed
 		}
-		r.names[st.UID] = &fleet.Cluster{ID: st.UID, Name: st.Name, NameSource: st.NameSource}
+		r.names[st.UID] = &fleet.Cluster{ID: st.UID, Name: st.Name, NameSource: st.NameSource, ProducedBy: producedBy(st.Provision)}
 		out = append(out, m.snapshot(ctx, repo, list.Repository, delivery.TargetSnapshotTagPrefix+st.UID)...)
 	}
 	return out
+}
+
+// producedBy is the environment p names, as the fleet shows it; nil for none.
+func producedBy(p *delivery.JoinProvision) *fleet.EnvironmentRef {
+	if p == nil {
+		return nil
+	}
+	return &fleet.EnvironmentRef{Name: p.Environment, Offering: p.Offering, Revision: p.OfferingDigest}
+}
+
+// HubProvisioned reads what an automatic join is judged with from the
+// hub's publisher trust config, read through d: the hub recorder's key (its
+// pin signer), scoped to the hub's environment streams
+// (delivery.AutomaticJoinTrust). It needs no detection, so a CI run reads it
+// with the hub's ConfigMap alone; a config that cannot be read says why.
+func HubProvisioned(d *Delivery, hub string) ProvisionedReader {
+	return func(ctx context.Context) (*delivery.TrustConfig, string) {
+		cfg, err := d.publisherConfig(ctx)
+		if err != nil {
+			return nil, "the hub's publisher trust config could not be read: " + err.Error()
+		}
+		return delivery.AutomaticJoinTrust([]byte(cfg.PinSigner), hub)
+	}
 }
 
 // membersOnly is opts reading no candidates, however it resolves: the fleet

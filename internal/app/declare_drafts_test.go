@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -154,14 +156,14 @@ func TestPlanVisibleHidesNamespace(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.req()
 	req.Visible = hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound || listedIn(e, "billing") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound || listedIn(e, "billing") {
 		t.Fatalf("%v %v", err, e.dyn.Actions())
 	}
 	// Known from the workload argument alone.
 	e = newDeclareEnv(t)
 	req = e.req()
 	req.Service, req.Namespace, req.Visible = "billing/invoices", "", hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound || listedIn(e, "billing") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound || listedIn(e, "billing") {
 		t.Fatalf("%v %v", err, e.dyn.Actions())
 	}
 	// No namespace known: every namespace is listed and the hidden workload
@@ -169,7 +171,7 @@ func TestPlanVisibleHidesNamespace(t *testing.T) {
 	e = newDeclareEnv(t)
 	req = e.req()
 	req.Namespace, req.Visible = "", hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound {
 		t.Fatal(err)
 	}
 	// A visible namespace plans as before.

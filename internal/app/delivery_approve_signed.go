@@ -65,7 +65,7 @@ func (d *Delivery) ApproveSigned(ctx context.Context, ns, name string, decision 
 		return SignedApproval{}, err
 	}
 	if code, why := delivery.KeylessRefusal(id, source); code != "" {
-		return SignedApproval{}, errors.New(code + ": " + why)
+		return SignedApproval{}, errors.New(string(code) + ": " + why)
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
 		Decision: decision, Note: note, By: id.User}

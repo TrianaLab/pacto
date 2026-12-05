@@ -66,6 +66,10 @@ type CIOptions struct {
 	Signers *delivery.ClassPolicy
 	// Policy is the range policy each row's BREAKING answer is held to.
 	Policy impact.Policy
+	// Ladder reads the installation ladder when no verified target snapshot
+	// carries one, so each changed row says what merging triggers; nil marks
+	// every promotion unknown then.
+	Ladder func(context.Context) (delivery.EnvironmentsView, error)
 }
 
 // firstVersion is the version an undeclared service.version starts at.
@@ -82,7 +86,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		return nil, nil, err
 	}
 	cctx := ci.Detect(opts.Getenv)
-	p := &ci.Plan{Platform: cctx.Platform, Base: cctx.Base, OIDC: cctx.OIDC}
+	p := &ci.Plan{Platform: cctx.Platform, Base: cctx.Base, OIDC: cctx.OIDC, Pacto: ci.PactoBuild{Version: s.buildVersion(), Commit: s.GitCommit}}
 	walk, err := discover.Walk(ctx, opts.Root, func(dir string, err error) error {
 		if dir == opts.Root {
 			return err
@@ -116,15 +120,22 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		}),
 		ownerPolicy: ownerPolicyOnce(ctx, s)}
 	pl.planAll(ctx, folders, opts)
+	ladders := map[string]delivery.EnvironmentsView{}
+	opts.Fleet.ladders = ladders
 	results, snap, err := s.ciImpacts(ctx, p, folders, opts, pl.allowed)
 	if err != nil {
 		return nil, nil, err
 	}
+	contracts := make([]*contract.Contract, 0, len(folders))
 	for _, f := range folders {
 		pl.propose(ctx, f, snap, opts)
 		f.row.Notes = append(f.row.Notes, breakNotes(f.judged, results[f.row.Service])...)
+		f.rowFixes(results[f.row.Service])
 		p.Rows = append(p.Rows, f.row)
+		contracts = append(contracts, folderContract(f))
 	}
+	ciPromotions(ctx, p, contracts, registryLadder(ladders, opts.Ladder), s.env().now())
+	s.ciGoldenPaths(ctx, p, folders, snap)
 	p.Ranges = ciRanges(folders, opts.Root)
 	p.Settle(opts.Root)
 	return p, results, nil
@@ -192,6 +203,9 @@ type ciFolder struct {
 	// (its b is nil): the baseline, or the newest final release below a
 	// candidate baseline, the one publish measures a version from.
 	carriedFrom carryBase
+	// proposed are the fields pacto ci proposed for the folder, which its
+	// suggestions locate in pacto.yaml.
+	proposed []contract.Inferred
 }
 
 // decide sets the row's impact unless an earlier rule already did.
@@ -430,6 +444,31 @@ func (pl *ciPlanner) plan(ctx context.Context, f *ciFolder) {
 	if n := migrationNote(f); n != "" {
 		f.row.Notes = append(f.row.Notes, n)
 	}
+	pl.behind(ctx, f)
+}
+
+// behind sets the row's Behind when the golden path its service.origin
+// names, on the allowed host, has a newer version than the one recorded. A
+// path on another host, a local origin or tags that cannot be read leave
+// it unset: an info line, never part of the gate.
+func (pl *ciPlanner) behind(ctx context.Context, f *ciFolder) {
+	o := f.b.Contract.Service.Origin
+	if o == nil || !strings.HasPrefix(o.Ref, contract.OCIScheme) {
+		return
+	}
+	repo, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(o.Ref))
+	if pl.allowed == "" || hostOf(repo) != pl.allowed || semver.Filter([]string{tag}) == nil {
+		return
+	}
+	tags, err := pl.reg.Tags(ctx, repo)
+	// ponytail: a prerelease never counts as newer; a tag with a dash is one.
+	newest := semver.Latest(slices.DeleteFunc(tags, func(t string) bool { return strings.Contains(t, "-") }))
+	if err != nil || newest == "" || semver.Compare(newest, tag) <= 0 {
+		return
+	}
+	f.row.Behind = &ci.Behind{GoldenPath: repo, Version: tag, Newest: newest,
+		Upgrade: "pacto block plan golden-path/" + f.row.Service + " --start upgrade-origin:" + repo + ":" + newest + " --dir " + f.row.Dir}
+	f.row.Notes = append(f.row.Notes, "behind its golden path "+repo+": on "+tag+", newest "+newest+"; plan the upgrade with "+f.row.Behind.Upgrade)
 }
 
 // migratedNote ends the note of a contract raised in memory; publish mode
@@ -463,7 +502,8 @@ func migrationNote(f *ciFolder) string {
 // unverified, never invalid: what it would have said is unknown.
 func (pl *ciPlanner) validate(ctx context.Context, f *ciFolder) bool {
 	fence := &hostFence{inner: &bundleResolverAdapter{svc: pl.s, base: rootBase(f.dir)}, host: pl.allowed}
-	res := validation.ValidateWithResolver(ctx, f.b.Contract, f.b.RawYAML, f.b.FS, fence)
+	stages, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, f.b.Contract, f.b.RawYAML, f.b.FS, fence, pl.s.env().now())
+	res := validation.Merged(withBlockChecks(ctx, stages, f.b.Contract, f.b.FS, refs)) // offering values as pacto validate judges them
 	if len(fence.refused) > 0 {
 		res = validation.Validate(f.b.Contract, f.b.RawYAML, f.b.FS)
 	}
@@ -992,6 +1032,7 @@ func (s *Service) ciImpacts(ctx context.Context, p *ci.Plan, folders []*ciFolder
 		f.row.Impact = rowImpact(res, f.b, evidence)
 		f.row.Advisories = res.Advisories
 		f.row.Impact.Sources = answered
+		rowDetail(&f.row, res, f.base, f.b, snap, s.env().now())
 	}
 	return results, snap, nil
 }

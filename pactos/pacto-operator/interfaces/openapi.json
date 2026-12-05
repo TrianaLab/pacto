@@ -1,0 +1,46 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pacto operator probes and metrics",
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "summary": "Liveness probe",
+        "responses": {
+          "200": {
+            "description": "The process is alive."
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz",
+        "summary": "Readiness probe",
+        "responses": {
+          "200": {
+            "description": "The manager is ready."
+          },
+          "503": {
+            "description": "Not ready yet."
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics",
+        "description": "Served on the metrics port (8443, HTTPS) behind authentication; the probes on 8081.",
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition."
+          }
+        }
+      }
+    }
+  }
+}

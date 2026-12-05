@@ -13,6 +13,9 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -113,6 +116,11 @@ func TestDeclareOneSignature(t *testing.T) {
 	if err != nil || len(refs) != 1 {
 		t.Fatalf("%v %v", err, refs)
 	}
+	// The one record is the service kind's audit record: its signature.
+	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindService })
+	if block.Kinds()[i].AuditPredicate != publish.SignPredicate || len(e.signers(t, res.Published)) != 1 {
+		t.Fatal("the publish left no audit record of the service kind's predicate")
+	}
 }
 
 func TestDeclarePrintsPlanBeforeLogin(t *testing.T) {
@@ -136,7 +144,7 @@ func TestDeclareAmbientHumanTokenWritesDraft(t *testing.T) {
 	t.Setenv("SIGSTORE_ID_TOKEN", personToken("ana@acme.com"))
 	calls := e.login(personToken("ana@acme.com"))
 	res := e.declare(t, e.req("ledger"))
-	if !res.Draft || !res.Signed || res.Tag != "draft-1" || *calls != 0 || res.Plan.AcceptCLI != "pacto declare invoices --registry "+e.host+"/acme --from-draft draft-1" ||
+	if !res.Draft || !res.Signed || res.Tag != "draft-1" || *calls != 0 || res.Plan.AcceptCLI != "pacto block plan service --start workload:invoices --registry "+e.host+"/acme --from-draft draft-1" ||
 		!slices.ContainsFunc(res.Plan.Notes, func(n string) bool { return strings.Contains(n, "--from-draft") }) {
 		t.Fatalf("%+v", res)
 	}
@@ -171,7 +179,7 @@ func TestDeclareCITokenWritesDraft(t *testing.T) {
 	req := e.req("ledger")
 	req.OnBehalfOf = "ana"
 	res := e.declare(t, req)
-	if res.Tag != "draft-1" || !res.Signed || res.Plan.AcceptCLI != "pacto declare invoices --registry "+e.host+"/acme --from-draft draft-1" {
+	if res.Tag != "draft-1" || !res.Signed || res.Plan.AcceptCLI != "pacto block plan service --start workload:invoices --registry "+e.host+"/acme --from-draft draft-1" {
 		t.Fatalf("%+v", res)
 	}
 	_, rec := e.pulled(t, "draft-1")
@@ -247,7 +255,7 @@ func TestDeclareSignerNotAllowedRefused(t *testing.T) {
 	e := newDeclareEnv(t, append(billing(time.Now()), other)...)
 	e.login(personToken("ana@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeSignerNotAllowed || len(e.tags(t)) != 0 {
+	if de := refusalOf(t, err); de.Code != refusal.SignerNotAllowed || len(e.tags(t)) != 0 {
 		t.Fatal(err, e.tags(t))
 	}
 }
@@ -258,7 +266,7 @@ func TestDeclareCertIdentityMismatchStopsBeforeTag(t *testing.T) {
 	// The token names ana, and the Fulcio issues for mallory.
 	e.login(testutil.TokenWith(map[string]string{"sub": "mallory@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": personIssuer}))
 	_, err := e.svc.Declare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeSignerUnverified || len(e.tags(t)) != 0 {
+	if de := refusalOf(t, err); de.Code != refusal.SignerUnverified || len(e.tags(t)) != 0 {
 		t.Fatal(err, e.tags(t))
 	}
 }
@@ -281,8 +289,8 @@ func TestDeclarePlanStale(t *testing.T) {
 	req.IntentDigest, req.MaxItems, req.CallWindow = "sha256:old", 500, time.Hour
 	res, err := e.svc.Declare(t.Context(), req)
 	// The command replays every argument the digest binds, so running it plans the same digest.
-	want := "pacto declare invoices --namespace billing --registry " + e.host + "/acme --accept ledger --max-items 500 --call-window 1h0m0s --intent " + res.Plan.IntentDigest
-	if de := refusal(t, err); de.Code != codePlanStale || de.CLI != want || *calls != 0 {
+	want := "pacto block publish service --start workload:invoices --namespace billing --registry " + e.host + "/acme --accept ledger --max-items 500 --call-window 1h0m0s --intent " + res.Plan.IntentDigest
+	if de := refusalOf(t, err); de.Code != refusal.PlanStale || de.CLI != want || *calls != 0 {
 		t.Fatal(err, de.CLI)
 	}
 	req.IntentDigest = res.Plan.IntentDigest
@@ -310,14 +318,14 @@ func TestDeclareVersionConflict(t *testing.T) {
 	e := newDeclareEnv(t)
 	calls := e.login(personToken("ana@acme.com"))
 	e.publishBundle(t, e.host+"/acme/invoices", firstDeclaration, e.invoicesBaseline(firstDeclaration, ""), nil)
-	if _, err := e.svc.Declare(t.Context(), e.req()); refusal(t, err).Code != codeVersionConflict || *calls != 0 {
+	if _, err := e.svc.Declare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.VersionConflict || *calls != 0 {
 		t.Fatal(err)
 	}
 	// A registry that cannot say what the version holds refuses it too.
 	e2 := newDeclareEnv(t)
 	calls = e2.login(personToken("ana@acme.com"))
 	e2.svc.sys.publishRegistry = func() publish.Registry { return headFails{e2.reg} }
-	if _, err := e2.svc.Declare(t.Context(), e2.req()); refusal(t, err).Code != codeVersionConflict || *calls != 0 {
+	if _, err := e2.svc.Declare(t.Context(), e2.req()); refusalOf(t, err).Code != refusal.VersionConflict || *calls != 0 {
 		t.Fatal(err)
 	}
 }
@@ -368,16 +376,16 @@ func TestDeclareNoRegistry(t *testing.T) {
 	req := e.req()
 	req.Registry, req.FromDraft = "", "draft-1"
 	res, err := e.svc.Declare(t.Context(), req)
-	if refusal(t, err).Code != codeNoRegistry || res.Executed {
+	if refusalOf(t, err).Code != refusal.NoRegistry || res.Executed {
 		t.Fatal(err)
 	}
 }
 
 func TestDeclareWriteError(t *testing.T) {
 	t.Parallel()
-	de := &DeclareError{Code: codeSignerUnverified}
-	for in, want := range map[error]string{
-		nil: "", de: codeSignerUnverified, publish.ErrTagRace: codeVersionConflict, publish.ErrNotReady: codeVersionConflict, errors.New("x"): "",
+	de := &DeclareError{Code: refusal.SignerUnverified}
+	for in, want := range map[error]refusal.Code{
+		nil: "", de: refusal.SignerUnverified, publish.ErrTagRace: refusal.VersionConflict, publish.ErrNotReady: refusal.VersionConflict, errors.New("x"): "",
 	} {
 		got := declareWriteError(in)
 		var d *DeclareError
@@ -554,7 +562,7 @@ func TestFromDraftNotFound(t *testing.T) {
 		if tag == firstDeclaration {
 			e.declare(t, e.req())
 		}
-		if _, err := e.svc.Declare(t.Context(), e.fromDraft(tag)); refusal(t, err).Code != codeDraftNotFound {
+		if _, err := e.svc.Declare(t.Context(), e.fromDraft(tag)); refusalOf(t, err).Code != refusal.DraftNotFound {
 			t.Fatal(tag, err)
 		}
 	}
@@ -562,7 +570,7 @@ func TestFromDraftNotFound(t *testing.T) {
 		e := newDeclareEnv(t)
 		e.agentDraft(t)
 		e.faulty(f)
-		if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusal(t, err).Code != codeRegistryUnreadable {
+		if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 			t.Fatal(name, err)
 		}
 	}
@@ -577,7 +585,7 @@ func TestFromDraftRefusesDeclaredRecord(t *testing.T) {
 	if err := e.reg.Tag(t.Context(), e.host+"/acme/invoices", digest, "draft-1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusal(t, err).Code != codeDraftNotFound || !strings.Contains(err.Error(), "holds no draft declaration") {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != refusal.DraftNotFound || !strings.Contains(err.Error(), "holds no draft declaration") {
 		t.Fatal(err)
 	}
 }
@@ -595,7 +603,7 @@ func TestFromDraftSignatureChecked(t *testing.T) {
 	})
 	ci := e.signer(t, ciWorkflowToken())
 	e.publishBundle(t, e.host+"/acme/invoices", "draft-2", files, &ci)
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-2")); refusal(t, err).Code != codeSignerUnverified {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-2")); refusalOf(t, err).Code != refusal.SignerUnverified {
 		t.Fatal(err)
 	}
 	req := e.fromDraft("draft-1")
@@ -609,12 +617,12 @@ func TestFromDraftNeedsAPerson(t *testing.T) {
 	e := newDeclareEnv(t)
 	e.agentDraft(t)
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusal(t, err).Code != codeSignerNotAllowed {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != refusal.SignerNotAllowed {
 		t.Fatal(err)
 	}
 	noAmbient(t)
 	e.login(ciWorkflowToken()) // a login that names no person
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusal(t, err).Code != codeSignerNotAllowed {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != refusal.SignerNotAllowed {
 		t.Fatal(err)
 	}
 }
@@ -640,7 +648,7 @@ func TestFromDraftOwnerRuleReapplied(t *testing.T) {
 	})
 	e.publishBundle(t, e.host+"/acme/invoices", "draft-2", files, nil)
 	e.login(personToken("ana@acme.com"))
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-2")); refusal(t, err).Code != delivery.OwnerPolicyUnverified {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-2")); refusalOf(t, err).Code != delivery.OwnerPolicyUnverified {
 		t.Fatal(err)
 	}
 }

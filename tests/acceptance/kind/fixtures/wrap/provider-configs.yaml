@@ -1,0 +1,18 @@
+# The cluster provider configs a namespaced Release and Object read by
+# default (providerConfigRef kind ClusterProviderConfig, name default): the
+# providers act in the cluster they run in.
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: InjectedIdentity
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: InjectedIdentity

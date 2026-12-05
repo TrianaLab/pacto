@@ -3,9 +3,11 @@
 This page covers how [the operational graph](operational-graph.md) groups
 services by offering.
 [Offering availability and lifecycle](offering-availability.md) covers
-availability, deprecated providers, observed callers and impact, and the
+availability, deprecated providers, observed callers and impact; the
 [operational graph reference](operational-graph-reference.md)
-covers sources and queries.
+covers sources and queries;
+[Share building blocks between installations](share-building-blocks.md)
+covers imported offerings.
 
 ## Providers
 
@@ -15,12 +17,12 @@ A service's platform offering and summary are the
 revision, by the rule business domains use. With no such revision the service
 takes the offering the operator read from each target's contract
 (`status.contract.offering` and `status.contract.summary`). When
-those operators report different offerings, the service has none and the graph
+they report different offerings, the service has none and the graph
 raises an `OFFERING_CONFLICT` limitation. Different summaries leave the summary
 empty with no limitation.
 
-Each distinct offering is an `offering` entity, returned only by a query for
-the `offering` kind. The `offering` filter keeps the services that provide it.
+Each distinct offering is an `offering` entity, returned only by an
+`offering` kind query. The `offering` filter keeps the services that provide it.
 
 An offering's detail lists its providers and its consumers:
 
@@ -137,19 +139,21 @@ newest readable revision:
 - a `policies` entry named after the provider when the provider declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
-The snippet carries the same entries twice: as YAML in `yaml` and as
-structured contract entries in `entries` (`dependency`, `configurations` and
-`policy`), so an agent can add them without parsing YAML. The dependency `ref`
-is the provider's registry repository without a tag or
-digest. A deprecated current revision adds a comment saying so. A provider
+The snippet carries its entries as YAML in `yaml` and, on the offering page
+and in `pacto_fleet_entity`, as contract entries in `entries` (`dependency`,
+`configurations` and `policy`) an agent adds without parsing YAML. The
+dependency `ref` is the provider's registry repository without a tag or
+digest. A deprecated current revision adds a comment. A provider
 no registry publishes has no snippet.
 
 ## Offerings you may consume
 
-Ask which offerings you may consume with `pacto fleet offerings --consumable`,
-with `pacto_fleet_entities` and `consumable: true`, or with the **Only
-offerings you may consume** filter of the Offerings view. Each row lists the
-providers in your view whose newest revision is accepted, with:
+List them with
+`pacto block list --kind offering --consumable` (details:
+`pacto fleet offerings --consumable`), `pacto_fleet_entities` with
+`consumable: true` or the Offerings view's **Only offerings you may
+consume** filter. Each row lists the
+providers in your view whose newest revision is accepted:
 
 - `acceptance` and `publisher`: `declaration` for a person's verified
   declaration the signer policy allows, `publisher` for a verified signer an
@@ -161,17 +165,19 @@ providers in your view whose newest revision is accepted, with:
   bounds. A field with no `x-pacto-tier` reads `contract`;
 - `classes`: the enum of the `class` property;
 - `guarantees`: the interfaces that declare guarantees;
-- `snippet`: the [consume snippet](#consume-snippet), which `pacto validate`
-  accepts as is once every field in `missingValues` has a value.
+- `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
+  `pacto validate` accepts once its commented fields have values.
 
-Acceptance covers the listed digest; run pacto lock to pin it.
+`pacto_fleet_entity` adds their service and revision.
+
+Run pacto lock to pin the accepted digest.
 
 A provider is left out, first reason wins, when it is `observed-only`,
 `sunset`, `not-published`, `nothing-to-consume`, `not-accepted`,
 `acceptance-unknown`, `schema-unreadable`, `schema-open` or
 `schema-composed` (`allOf`, or non-const `oneOf` choices).
 An invalid newest revision reads `acceptance-unknown`. Inferred and contributed offerings never appear.
-`OFFERING_NOT_CONSUMABLE` counts the known exclusions per reason.
+`OfferingNotAccepted` counts the known exclusions per reason.
 `OFFERING_ACCEPTANCE_UNKNOWN` counts the providers Pacto could not check and
 makes the answer `partial`, so a missing offering means unknown. Discovered,
 user-authored and starter offerings follow the same rule. A person
@@ -244,13 +250,14 @@ Adapters are `observed`, from visible consumers' reports only.
 
 ## Offerings under a restricted view
 
-A restricted view counts the providers and consumers the viewer cannot see,
-here and in the offerings you may consume, and never names them; see
+A restricted view counts the providers and consumers the viewer cannot see
+and never names them:
 [Under a restricted view](offering-availability.md#under-a-restricted-view).
 
 ## Environment values
 
-A consumer's environment files change only `tunable` fields of a tiered
-offering schema (`x-pacto-tier`);
+Environment files change only `tunable` fields (`x-pacto-tier`);
 [Offering parameters](contract-reference/environments.md#offering-parameters)
-lists the refusal codes.
+lists the codes. [Offering parameter rules](offering-schema.md) covers
+closed schemas, `x-pacto-allowed`, `x-pacto-dependency`, `x-pacto-refusal`,
+digest pins and setup steps.

@@ -143,6 +143,8 @@ fleet observes. `pacto fleet entities --created-from http-service` and
 path.
 
 The [creation checklist](#creation-checklist) lists how each step is derived.
+[Golden path variables and upgrades](golden-path-templates.md) covers template
+variables, sensitive files and moving a service to a newer revision.
 
 ## Creation checklist
 
@@ -161,7 +163,7 @@ fleet holds. Each step is `done` only on its signal:
 | `provisioning` | every provider reports `Ready` | `failed` on any `Failed`; `unknown` without reports; `not-applicable` when nothing provisions |
 
 The `delivery` step appears only in the step list `pacto init --from
---delivery` and `pacto_create` with `delivery` return. It is `planned`, then
+--delivery` returns. It is `planned`, then
 `done`, when the Pacto resource and every Stage were planned. Otherwise it is
 `unknown` with the reason.
 
@@ -169,8 +171,9 @@ The `delivery` step appears only in the step list `pacto init --from
 
 `POST /api/fleet/services` plans a service created from a golden path, and
 `POST /api/fleet/services/accept` signs the plan or saves it as a draft.
-`pacto_create_service` takes the same inputs in snake case, plus
-`on_behalf_of`, `dry_run` and `intent_digest`.
+`pacto_block_plan` with kind `golden-path` and start `golden_path` plans the
+same service, its offering values under `values` and `environments`, and
+`pacto_block_publish` writes its draft.
 
 | Field | Meaning |
 |---|---|
@@ -181,6 +184,7 @@ The `delivery` step appears only in the step list `pacto init --from
 | `cluster` | The cluster of that namespace; empty for the only one. Over MCP, the cluster the caller signed in against |
 | `repository` | Where `0.1.0` goes; defaults to `<registry>/<name>` |
 | `revision` | The publish revision; defaults to `pacto-create:<signer>:<RFC3339 time>` |
+| `language` | The skeleton the service starts from, one of the golden path's `skeletons`; empty picks its only one. The dashboard form offers them as a choice and shows the path's ladder read-only |
 | `offerings` | `[{offering, values, environments}]`: values set once, and per environment on tunable fields only |
 | `fromDraft` | `{tag, digest}` of an agent's created draft to review and sign; dashboard only |
 
@@ -191,7 +195,7 @@ SHA is fine. The plan answers both, and the write sends them back.
 
 Each refusal of an input carries `code`, `message` and `field`, plus
 `closest`, `allowed`, `cli` and `mcp` when they apply: `cli` and `mcp` are the
-`pacto init` command and the `pacto_create_service` fragment that set the fix. `field` is
+`pacto init` command and the `pacto_block_plan` fragment that set the fix. `field` is
 `configurations[<name>].values.<key>` for a value set once,
 `environments[<env>].<configuration>.<key>` for a value set per environment,
 `environments[<env>]` or `offerings[<offering>]`. A refused plan has no
@@ -202,8 +206,8 @@ Each refusal of an input carries `code`, `message` and `field`, plus
 | `ServiceExists` | The name is taken in this registry, by a version or by someone else's draft |
 | `GoldenPathNotDeclared` | No declared golden path pinned by digest has this key in your view |
 | `RepositoryOutsideRegistry` | The repository is outside the registry or does not end in the service name |
-| `OfferingNotConsumable` | Not an offering you may consume here, hidden or absent alike |
-| `OfferingUnknown` | The offerings list is partial, so Pacto could not confirm the offering |
+| `OfferingNotAccepted` | Not an offering you may consume here, hidden or absent alike |
+| `OfferingAcceptanceUnknown` | The offerings list is partial, so Pacto could not confirm the offering |
 | `ParameterNotDeclared` | The offering's schema declares no such field; `closest` names a near key |
 | `ParameterOutOfRange` | The schema refuses the value; `closest` is the nearest bound or allowed value |
 | `ParameterSensitive` | A sensitive field takes a Secret reference, never a literal |

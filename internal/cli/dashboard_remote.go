@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // errRemoteReview hides a cluster whose review of the reader failed, in the
@@ -110,8 +111,8 @@ func (id *dashboardIdentity) remote(ctx context.Context, cfg *rest.Config, c fle
 	if err != nil {
 		return dashboard.RemoteDelivery{Cluster: c, Err: err}
 	}
-	act := &app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
-		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams}
+	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
+		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, TrustedRoot: id.trustedRoot}).CheckOfferings()
 	api := dashboard.DeliveryAPI(newDashDelivery(id, act, ""))
 	if id.viewer != nil {
 		api = &reviewedDelivery{inner: api, viewer: id.viewer, person: p, cluster: c, context: kubeContext, stagesAll: all, denied: map[string]bool{}}
@@ -210,16 +211,16 @@ func (r *reviewedDelivery) get(ctx context.Context, ns, name string, res authn.R
 	ok, err := r.may(ctx, ns, res, "get")
 	switch {
 	case err != nil:
-		return dashboard.Refuse(http.StatusServiceUnavailable, "ClusterReviewFailed", "cluster "+r.cluster.Name+": "+err.Error())
+		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+err.Error())
 	case !ok:
-		return refusal(apierrors.NewNotFound(schema.GroupResource{Group: res.Group, Resource: res.Resource}, name))
+		return deliveryRefusalOf(apierrors.NewNotFound(schema.GroupResource{Group: res.Group, Resource: res.Resource}, name))
 	}
 	return nil
 }
 
 // errRemoteOnlyReads refuses what a reviewed remote does not offer.
 func (r *reviewedDelivery) errRemoteOnlyReads() error {
-	return dashboard.Refuse(http.StatusConflict, "RemoteClusterReadOnly", "this dashboard only reads cluster "+r.cluster.Name)
+	return dashboard.Refuse(http.StatusConflict, refusal.RemoteClusterReadOnly, "this dashboard only reads cluster "+r.cluster.Name)
 }
 
 func (r *reviewedDelivery) Stages(ctx context.Context, ns string) ([]delivery.StageObject, error) {
@@ -287,7 +288,7 @@ func (r *reviewedDelivery) Record(ctx context.Context, ns, stage, id string) (*d
 // Undo is never planned with the dashboard's credentials there: planning
 // reads every Pacto and Stage they may read. It is planned in that cluster.
 func (r *reviewedDelivery) Undo(_ context.Context, ns, name, _ string) (*delivery.Undo, error) {
-	return nil, dashboard.Refuse(http.StatusConflict, "RemoteClusterReadOnly", "this dashboard only reads cluster "+r.cluster.Name+
+	return nil, dashboard.Refuse(http.StatusConflict, refusal.RemoteClusterReadOnly, "this dashboard only reads cluster "+r.cluster.Name+
 		": plan the undo there with kubectl config use-context "+r.context+" && pacto delivery undo "+name+" -n "+ns)
 }
 
@@ -345,4 +346,27 @@ func (r *reviewedDelivery) Environments(context.Context) (*delivery.Environments
 // Members are planned on the hub that reads them, never through a remote.
 func (r *reviewedDelivery) Members(context.Context, string, []string) []delivery.MemberPlan {
 	return nil
+}
+
+// Heartbeat reads that cluster's promoter heartbeat Lease only once the
+// person may get it there: a review for get on the Lease, by name, in that
+// cluster's delivery namespace (the one the read uses). A denied review is
+// Forbidden, which the board shows as a status the person cannot see; a
+// review that fails hides the heartbeat. Either way no Stage reads running.
+func (r *reviewedDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error) {
+	in, ok := r.inner.(interface{ HeartbeatNamespace() string })
+	if !ok {
+		return nil, nil, r.errRemoteOnlyReads()
+	}
+	res := authn.LeaseResource
+	res.Name = delivery.HeartbeatLease
+	allowed, err := r.may(ctx, in.HeartbeatNamespace(), res, "get")
+	switch {
+	case err != nil:
+		return nil, nil, dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+err.Error())
+	case !allowed:
+		return nil, nil, deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Group: res.Group, Resource: res.Resource}, res.Name,
+			errors.New("you may not get it in namespace "+in.HeartbeatNamespace()+" of cluster "+r.cluster.Name)))
+	}
+	return r.inner.Heartbeat(ctx)
 }

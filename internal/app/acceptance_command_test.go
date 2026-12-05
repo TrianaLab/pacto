@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/internal/discover"
 )
 
@@ -28,7 +30,7 @@ func TestAcceptPlanStaleCommandReplaysTheRun(t *testing.T) {
 	opts := e.trust()
 	opts.Break, opts.From, opts.Intent = "ledger@3.0.0", writeDir(t, ledgerFiles("3.0.0", "2026-12-31", "reports")), "sha256:00"
 	de := e.refusedAccept(t, opts)
-	if de.Code != codePlanStale || !strings.Contains(de.CLI, "--break ledger@3.0.0 --from "+opts.From+" --intent sha256:") {
+	if de.Code != refusal.PlanStale || !strings.Contains(de.CLI, "--break ledger@3.0.0 --from "+opts.From+" --intent sha256:") {
 		t.Fatalf("refusal = %+v", de)
 	}
 	opts.Intent = intentOf(t, de.CLI)
@@ -37,7 +39,7 @@ func TestAcceptPlanStaleCommandReplaysTheRun(t *testing.T) {
 	draft := e.agentDraft(t, e.proposedOpts())
 	e.publishBundle(t, e.repo, "1.7.0", e.reportsFiles("1.7.0", true), nil)
 	de = e.refusedAccept(t, e.draftOpts(draft))
-	if de.Code != codePlanStale || !strings.HasPrefix(de.CLI, "pacto accept "+e.repo+" --draft "+draft+" --intent sha256:") {
+	if de.Code != refusal.PlanStale || !strings.HasPrefix(de.CLI, "pacto block publish service/"+e.repo+" --from-draft "+draft+" --intent sha256:") {
 		t.Fatalf("refusal = %+v", de)
 	}
 	do := e.draftOpts(draft)
@@ -56,11 +58,11 @@ func TestAcceptDraftOfUnpublishedBreakNamesFrom(t *testing.T) {
 	opts.Break, opts.From = "ledger@3.0.0", writeDir(t, ledgerFiles("3.0.0", "2026-12-31", "reports"))
 	opts.Agent, opts.OnBehalfOf = true, "ana"
 	res := e.accept(t, opts)
-	if res.AcceptCLI != "pacto accept "+e.repo+" --draft "+res.Draft+" --from "+opts.From {
+	if res.AcceptCLI != "pacto block plan service/"+e.repo+" --from-draft "+res.Draft+" --from "+opts.From {
 		t.Fatalf("acceptCli = %q", res.AcceptCLI)
 	}
 	de := e.refusedAccept(t, e.draftOpts(res.Draft))
-	if de.Code != codeBreakNotAnnounced || !strings.Contains(de.CLI, "--draft "+res.Draft+" --from <checkout") {
+	if de.Code != refusal.BreakNotAnnounced || !strings.Contains(de.CLI, "--from-draft "+res.Draft+" --from <checkout") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }
@@ -77,7 +79,7 @@ func TestAcceptRefusesTwoKindsOfRecord(t *testing.T) {
 		{Ref: e.repo, Draft: e.repo + ":pacto-accept-draft-1", Proposed: true},
 		{Ref: e.repo, Draft: e.repo + ":pacto-accept-draft-1", Break: "ledger@3.0.0"},
 	} {
-		if de := e.refusedAccept(t, o); de.Code != codeFieldNotAcceptable {
+		if de := e.refusedAccept(t, o); de.Code != refusal.FieldNotAcceptable {
 			t.Errorf("%+v: %+v", o, de)
 		}
 	}

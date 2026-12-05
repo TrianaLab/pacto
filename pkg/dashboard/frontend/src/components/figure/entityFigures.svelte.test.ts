@@ -12,6 +12,8 @@ import SourceFigure from './SourceFigure.svelte';
 import OfferingFigure from './OfferingFigure.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import OfferingUseFigure from './OfferingUseFigure.svelte';
+// @ts-expect-error — Svelte component has no declaration file
+import EnvironmentFigure from './EnvironmentFigure.svelte';
 
 // Two renders share figure ids, and jsdom resolves an id selector document-wide, so the
 // helpers match the id as an attribute.
@@ -250,5 +252,41 @@ describe('OfferingUseFigure (A6)', () => {
     expect(a.target.querySelector('figcaption [data-testid="use-suggestion"]')?.textContent).toBe(request.suggestion);
     expect(b.target.querySelector('[data-testid="use-suggestion"]')).toBeNull();
     unmount(a.c); unmount(b.c);
+  });
+});
+
+describe('EnvironmentFigure', () => {
+  const env = {
+    name: 'pr-482', join: 'joined',
+    declarations: [{ service: ref('service', 'checkout-web'), revision: ref('revision', 'checkout-web@1', 'checkout-web 0.9.0'), lifetime: 'temporary' }],
+    offering: ref('offering', 'environment-vcluster'),
+    provisioning: { phase: 'Ready', verified: true },
+    cluster: { id: 'uid-1', name: 'pr-482' },
+  };
+  it('walks declaration, offering revision, composite and member cluster, each opening what it names', async () => {
+    const onreport = vi.fn();
+    const { target, c } = render(EnvironmentFigure, { environment: env, onreport });
+    await settle();
+    expect(target.querySelector('#fig-envorigin .fig-q')?.textContent).toBe('Where does this environment come from?');
+    const hrefs = [...target.querySelectorAll('#fig-envorigin .rl-st a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['#/fleet/revisions/checkout-web%401', '#/fleet/offerings/environment-vcluster', '#/fleet/sources']);
+    (target.querySelector('#fig-envorigin .rl-st button') as HTMLButtonElement).click();
+    expect(onreport).toHaveBeenCalledOnce();
+    expect(target.querySelector('#fig-envorigin figcaption')?.textContent).toContain('its cluster pr-482 joined as a member');
+    unmount(c);
+  });
+  it('opens a ref with no href by its kind and key, as EntityLink does', async () => {
+    const { target, c } = render(EnvironmentFigure, { environment: { ...env, offering: { kind: 'offering', key: 'environment-vcluster', label: 'environment-vcluster' } }, onreport: () => {} });
+    await settle();
+    expect(target.querySelectorAll('#fig-envorigin .rl-st a')[1].getAttribute('href')).toBe('#/fleet/offerings/environment-vcluster');
+    unmount(c);
+  });
+  it('hatches what no record asserts and never links it', async () => {
+    const { target, c } = render(EnvironmentFigure, { environment: { ...env, join: 'unknown', cluster: undefined, provisioning: { phase: 'Unknown', verified: false, reason: 'no provisioner reported this environment' } }, onreport: () => {} });
+    await settle();
+    expect(target.querySelectorAll('#fig-envorigin .rl-off')).toHaveLength(2);
+    expect([...target.querySelectorAll('#fig-envorigin .rl-st a')]).toHaveLength(2);
+    expect(target.querySelector('#fig-envorigin figcaption')?.textContent).toContain('It stops at environment-vcluster: no provisioner reported this environment');
+    unmount(c);
   });
 });

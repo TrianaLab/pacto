@@ -8,7 +8,7 @@
   import { syncPageTitle } from './lib/pageTitle.ts';
   import { initScrollRestore } from './lib/scrollRestore.ts';
   import { api } from './lib/api.ts';
-  import { entityMiraURL } from './lib/delivery.ts';
+  import { entityMiraURL } from './lib/mira.ts';
   import { createQueryOf } from './lib/createService.ts';
   import { session as auth, me, loadSession, hostSignsIn, teamGroups, personLabel } from './lib/session.svelte.ts';
   import { consumeSignInLink } from './lib/signInLink.ts';
@@ -41,6 +41,7 @@
   const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
@@ -53,6 +54,7 @@
   const loadFleetEntityListView = once(() => import('./views/FleetEntityListView.svelte'));
   const loadFleetDomainsView = once(() => import('./views/FleetDomainsView.svelte'));
   const loadFleetOwnersView = once(() => import('./views/FleetOwnersView.svelte'));
+  const loadRepositoryLensView = once(() => import('./views/RepositoryLensView.svelte'));
   // The legacy list views serve only the offline `pacto doc` export, never a Fleet host.
   const loadServiceListView = once(() => import('./views/ServiceListView.svelte'));
   const loadOwnersView = once(() => import('./views/OwnersView.svelte'));
@@ -355,6 +357,7 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
+  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />
@@ -468,7 +471,10 @@
       {@render migrating()}
     {/if}
   {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} />
+    <FleetOverview params={route.params} {refreshTick} profile={capabilities?.installation?.profile?.value ?? []} />
+  {:else if route.view === 'fleet-services' && route.params.tab === 'repos'}
+    <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
+      declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
   {:else if route.view === 'fleet-services'}
     <FleetServicesView
       text={route.params.text || ''}
@@ -515,6 +521,8 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
       portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
       metric={route.params.metric || ''} environment={route.params.environment || ''}

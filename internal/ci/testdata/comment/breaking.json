@@ -1,0 +1,161 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/acme",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-28T10:00:00Z",
+    "completeness": "complete",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "ok"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "payments",
+      "dir": "services/payments",
+      "repository": "ghcr.io/acme/payments",
+      "changed": "yes",
+      "baseline": "3.4.1",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "4.0.0",
+      "classification": "BREAKING",
+      "impact": {
+        "gate": "blocked",
+        "text": "blocked: 2 consumers break",
+        "blocking": [
+          "checkout",
+          "support-portal"
+        ],
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0,
+      "consumers": [
+        {
+          "service": "checkout",
+          "owner": "team-checkout",
+          "ownerKey": "team-checkout",
+          "environments": [
+            "production",
+            "staging"
+          ],
+          "confidence": "observed",
+          "verdict": "breaks",
+          "required": true
+        },
+        {
+          "service": "support-portal",
+          "owner": "team-support",
+          "environments": [
+            "production"
+          ],
+          "confidence": "corroborated",
+          "verdict": "breaks",
+          "required": true
+        },
+        {
+          "service": "ledger-sync",
+          "owner": "team-finance",
+          "environments": [
+            "staging"
+          ],
+          "confidence": "declared",
+          "verdict": "unknown",
+          "required": false
+        }
+      ],
+      "consumersTotal": 3,
+      "changes": {
+        "breaking": [
+          {
+            "path": "interfaces[api].operations[POST /v1/refunds]",
+            "type": "removed",
+            "reason": "operation removed"
+          },
+          {
+            "path": "interfaces[api].operations[GET /v1/payments/{id}].response.amount",
+            "type": "modified",
+            "reason": "type changed from number to string"
+          }
+        ],
+        "breakingTotal": 2,
+        "compatible": [
+          {
+            "path": "interfaces[api].operations[GET /v1/refunds/{id}]",
+            "type": "added",
+            "reason": "operation added"
+          }
+        ],
+        "compatibleTotal": 1,
+        "unknown": [
+          {
+            "path": "configurations[retryPolicy]",
+            "type": "modified",
+            "reason": "moved to a file Pacto cannot read in this pull request"
+          }
+        ],
+        "unknownTotal": 1
+      },
+      "readiness": {
+        "before": 84,
+        "after": 81,
+        "min": 70,
+        "checks": [
+          {
+            "name": "deprecation-notice",
+            "before": "",
+            "after": "missing"
+          },
+          {
+            "name": "slo",
+            "before": "met",
+            "after": "met-in-staging"
+          }
+        ]
+      },
+      "compliance": "compliant",
+      "vulnerabilities": {"status": "affected", "revision": "1.4.0", "open": 2, "lastScan": "2026-11-20T10:00:00Z"},
+      "refusals": [
+        {
+          "code": "DependencyRangeBroken",
+          "subject": "checkout",
+          "path": "dependencies[payments].compatibility",
+          "message": "checkout runs and its range ^3.0.0 rejects payments 4.0.0",
+          "cli": "pacto impact oci://ghcr.io/acme/payments@sha256:abababababababababababababababababababababababababababababababab services/payments",
+          "mcp": "pacto_impact"
+        }
+      ],
+      "refusalsTotal": 1,
+      "suggestions": [
+        {
+          "file": "services/payments/pacto.yaml",
+          "line": 42,
+          "endLine": 42,
+          "code": "BreakNotAnnounced",
+          "message": "announce the break with an expiry",
+          "replace": "    breaks:\n      expires: \"2027-03-01\""
+        }
+      ],
+      "suggestionsTotal": 1
+    }
+  ],
+  "gate": "blocked",
+  "exit": 1,
+  "reason": "blocked: 1 of 1 services",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+}

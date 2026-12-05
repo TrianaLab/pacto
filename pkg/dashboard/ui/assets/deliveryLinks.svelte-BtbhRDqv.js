@@ -1,1 +1,0 @@
-import{lc as e,qa as t,va as n,wo as r}from"./index-BuW5Wtb6.js";var i=e({names:null}),a=!1;function o(){a=!0,Promise.resolve().then(()=>n.fleetEntities({kinds:[`service`],limit:500})).then(e=>{e&&!e.truncated&&(i.names=new Set((e.entities??[]).flatMap(e=>[e.label,e.key])))}).catch(()=>{})}function s(e){return a||o(),i.names&&!i.names.has(e)?t({q:e}):r(e)}export{s as t};

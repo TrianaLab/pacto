@@ -446,6 +446,9 @@ type ServiceDetailData struct {
 	NextAction *NextAction `json:"nextAction,omitempty" doc:"The next step for an inferred service: declare a contract for its workload"`
 	// Fields is the service's field provenance, as in [ServiceView].
 	Fields *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the current revision comes from: declared, accepted, attested or inferred"`
+	// Security is the service's vulnerability state; nil when no source read
+	// evidence for any of its revisions.
+	Security *ServiceSecurity `json:"security,omitempty" doc:"Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service"`
 }
 
 // TemplateDetail is what a golden path offers to a person creating a service
@@ -466,6 +469,9 @@ type TemplateDetail struct {
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
 	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	// ByRevision counts the created services the view shows per revision
+	// they came from, oldest version first.
+	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -477,6 +483,13 @@ type TemplateDetail struct {
 	Instantiate       *TemplateInstantiation `json:"instantiate,omitempty"`
 	InstantiateReason string                 `json:"instantiateReason,omitempty"`
 	Provenance        string                 `json:"provenance" enum:"declared"`
+	// NoReadiness says the newest revision declares no readiness checks, so
+	// a service created from it starts without any.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"The newest revision declares no readiness checks: services created from it start without any"`
+	// Ladder is the ladder the newest revision assigns its new services,
+	// and Skeletons the languages a service may start from (2.6).
+	Ladder    string                      `json:"ladder,omitempty" doc:"The ladder the services created from the golden path follow"`
+	Skeletons []contract.TemplateSkeleton `json:"skeletons,omitempty" doc:"The languages a service created from the golden path may start from: pacto init --from --language picks one"`
 }
 
 // TemplateInstantiation is how to create a service from a golden path: the
@@ -497,6 +510,24 @@ type OriginDetail struct {
 	GoldenPath *EntityRef `json:"goldenPath,omitempty"`
 	Revision   *EntityRef `json:"revision,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	// Behind is set when a newer revision of the golden path is in the view.
+	Behind *OriginBehind `json:"behind,omitempty" doc:"Set when the golden path has a newer revision in this view than the one the service came from: an info finding, never a compliance failure"`
+}
+
+// OriginBehind says a service came from an older revision of its golden
+// path than the newest one in the view: the version it came from, the
+// newest and the command that plans the upgrade.
+type OriginBehind struct {
+	Version string `json:"version"`
+	Newest  string `json:"newest"`
+	Upgrade string `json:"upgrade"`
+}
+
+// RevisionUsage is how many services in the view came from one revision
+// of a golden path.
+type RevisionUsage struct {
+	Version  string `json:"version"`
+	Services int    `json:"services"`
 }
 
 // InferredField is one value a local read implied or the bundle's
@@ -1153,6 +1184,8 @@ type ConsumeSnippet struct {
 	Policy        bool           `json:"policy"`
 	Entries       ConsumeEntries `json:"entries"`
 	YAML          string         `json:"yaml"`
+	// ExposeUI is "Expose the UI" when a configuration declares a ui block.
+	ExposeUI *ConsumeUIExposure `json:"exposeUI,omitempty"`
 }
 
 // ConsumeEntries are the contract entries of a consume snippet, one field per
@@ -1214,6 +1247,12 @@ type OfferingProvider struct {
 	LatestSupported *EntityRef `json:"latestSupported,omitempty"`
 	// Drift is the provider's [ServiceRecord.OfferingDrift].
 	Drift *OfferingDrift `json:"drift,omitempty" doc:"When the provider was accepted from an inferred offering: whether its source changed since"`
+	// Signature and Publisher are CurrentRevision's signature check and who
+	// signed it (see [PublisherLabel]); nil and empty without a current revision.
+	Signature *BundleSignature `json:"signature,omitempty" doc:"The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it"`
+	Publisher string           `json:"publisher,omitempty" doc:"Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted"`
+	// Import is CurrentRevision's import record (see [BundleProvenance.Import]).
+	Import *BlockImport `json:"import,omitempty" doc:"When the provider's current revision is a building block imported from another installation: where from, the publisher's suite verdict and the local one"`
 }
 
 // OfferingProvidersPreview is a bounded preview of offering providers.
@@ -1257,6 +1296,10 @@ type OfferingDetailData struct {
 	// offering's requests, or whose newest report does where none is current,
 	// from the same statuses Consumers shows.
 	Adapters OfferingAdaptersPreview `json:"adapters"`
+	// Targets are the targets of an environment offering and the state of
+	// the ProviderConfig each maps to; absent for any other offering and for
+	// one whose targets need no ProviderConfig.
+	Targets *OfferingTargets `json:"targets,omitempty" doc:"The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster"`
 }
 
 // UnresolvedUses counts consumers' declared references that may name a
@@ -1362,7 +1405,11 @@ type EntityDetail struct {
 	Domain   *DomainDetailData   `json:"domain,omitempty"`
 	Offering *OfferingDetailData `json:"offering,omitempty"`
 	External *ExternalDetailData `json:"external,omitempty"`
-	Actions  []string            `json:"actions,omitempty"`
+	// Repository is set on a repository's detail.
+	Repository *RepositoryDetail `json:"repository,omitempty"`
+	// Environment is set for an environment.
+	Environment *EnvironmentDetailData `json:"environment,omitempty"`
+	Actions     []string               `json:"actions,omitempty"`
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
@@ -1370,7 +1417,7 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering and external.
+// owner, source, domain, offering, external, repository and environment.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1400,6 +1447,10 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.offeringDetail(key)
 	case KindExternal:
 		return q.externalDetail(key)
+	case KindRepository:
+		return q.repositoryDetail(key)
+	case KindEnvironment:
+		return q.environmentDetail(key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}
@@ -1479,6 +1530,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ReplacesTotal:      view.ReplacesTotal,
 		ReplacesHidden:     view.ReplacesHidden,
 		Fields:             view.Fields,
+		Security:           q.serviceSecurity(view.Revisions, active),
 	}
 	actions := []string{"open-graph", "compare", "impact"}
 	if s.Contribution != nil {
@@ -1496,7 +1548,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 }
 
 // ActionAcceptOffering is the detail action of a verified inferred offering:
-// a person accepts it as a declared offering (pacto declare offering:<name>).
+// a person accepts it as a declared offering (pacto block plan offering/<name> --start inferred:<ref>).
 const ActionAcceptOffering = "accept-offering"
 
 func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
@@ -1787,7 +1839,8 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	}
 	unresolved, unresolvedLims := q.offeringUnresolvedUses(key, providers)
 	meta := q.productMetaWith(slices.Concat(conflicts, successorLimitations(items), unresolvedLims))
-	if unresolved.Count > 0 {
+	targets := q.EnvironmentTargets(key)
+	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
 	return &EntityDetail{
@@ -1797,7 +1850,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
-			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses),
+			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
 		},
 		Actions: []string{"impact"},
 	}, nil
@@ -1817,6 +1870,13 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 		Interfaces:     interfacesPreview(nil, nil, nil, q.snap.GeneratedAt),
 		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q.snap, s, newest),
 		Availability: x.providerAvailability(s), Drift: s.OfferingDrift,
+	}
+	if newest != nil {
+		sig := revisionSignature(newest)
+		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
+		if newest.Provenance != nil {
+			p.Import = newest.Provenance.Import
+		}
 	}
 	if current != nil {
 		if rec := q.snap.Revisions[RevisionKey(current.Key)]; rec.Contract != nil {
@@ -1902,7 +1962,7 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 		if provisioning && k.via != RelationshipPolicyRef {
 			var conflicts, usageConflicts []Limitation
 			uses[j].Provisioning, conflicts = q.provisioningFor(uses[j], rels[k], keptRev[k], idx, hint)
-			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx)
+			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx, uses[j].Provisioning)
 			lims = append(append(lims, conflicts...), usageConflicts...)
 		}
 	}

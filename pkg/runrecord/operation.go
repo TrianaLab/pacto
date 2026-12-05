@@ -130,8 +130,6 @@ func validateOperationEnums(r Record) error {
 		return fmt.Errorf("unknown outcome %q", r.Outcome)
 	case r.Verification != "" && !slices.Contains(verifications, r.Verification):
 		return fmt.Errorf("unknown verification %q", r.Verification)
-	case r.ActorClass != "" && !slices.Contains(actorClasses, r.ActorClass):
-		return fmt.Errorf("unknown actorClass %q", r.ActorClass)
 	case r.Reason != "" && !reasonPattern.MatchString(r.Reason):
 		return errors.New("reason is not a plain code")
 	}
@@ -196,15 +194,21 @@ func validateNoCIFields(r Record) error {
 		{"bundleDigest", r.BundleDigest != ""}, {"deployDigest", r.DeployDigest != ""},
 		{"classification", r.Classification != ""}, {"gate", r.Gate != nil}, {"consumers", r.Consumers != nil},
 		{"completeness", r.Completeness != ""}, {"asOf", r.AsOf != nil},
-		{"repository", r.Repository != ""}, {"ciRunUrl", r.CIRunURL != ""},
+		{"repository", r.Repository != ""}, {"ref", r.Ref != ""}, {"ciRunUrl", r.CIRunURL != ""},
 	})
 }
 
 func validateNoOperationFields(r Record) error {
-	return present([]field{
-		{"type", r.Type != ""}, {"verification", r.Verification != ""}, {"reason", r.Reason != ""},
-		{"actorClass", r.ActorClass != ""}, {"delegated", r.Delegated}, {"heldFor", r.HeldFor != ""}, {"serviceDomain", r.ServiceDomain != ""},
+	return present(append(operationFields(r), field{"reason", r.Reason != ""}))
+}
+
+// operationFields are the fields only an operation record carries, but
+// reason, which a feedback record carries too.
+func operationFields(r Record) []field {
+	return []field{
+		{"type", r.Type != ""}, {"verification", r.Verification != ""},
+		{"delegated", r.Delegated}, {"heldFor", r.HeldFor != ""}, {"serviceDomain", r.ServiceDomain != ""},
 		{"stage", r.Stage != nil}, {"to", r.To != ""}, {"from", r.From != ""}, {"contract", r.Contract != ""},
 		{"gates", r.Gates != nil}, {"startedAt", r.StartedAt != ""}, {"finishedAt", r.FinishedAt != ""},
-	})
+	}
 }

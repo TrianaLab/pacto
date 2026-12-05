@@ -84,7 +84,8 @@ pacto validate
 company login, whose members Pacto asks about this service
 ([Decide, unfreeze and roll back](pactify-decide.md)). `init` writes
 `pacto.yaml`, the `delivery/` folder and a `.pactoignore`, and never
-overwrites your edits. For an image
+overwrites your edits. It also adds a Pacto section to `AGENTS.md` once:
+operate through Pacto; use the cluster directly only for break-glass. For an image
 `registry.example/acme/my-service:1.0.0` and the files `k8s/deployment.yaml` and
 `k8s/service.yaml`, the contract is:
 
@@ -183,9 +184,6 @@ refused, and a published version is never overwritten; see
 
 ## 4. Connect the service to your cluster
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Install, once per cluster, Flux, the Pacto operator (it checks each
 running service against its contract) and delivery (it decides which version
 runs in each environment). One Helm chart installs both. With a private registry, give delivery a login
@@ -215,7 +213,7 @@ Delivery is opt-in: without it, Pacto never changes what runs.
 With delivery on, Pacto creates each environment's [Stage](glossary.md#stage)
 from the installation ladder (`staging`, then `production`) once a signed
 version is published, on the Argo CD or Flux object that runs the workload. In
-IDP mode it creates the Flux objects, suspended until a person approves the
+platform mode it creates the Flux objects, suspended until a person approves the
 first promote. See [Environments and the installation ladder](integrations/kubernetes/delivery-environments.md).
 
 `delivery/pacto.yaml` tells the operator to check the service. It ships inside
@@ -310,9 +308,9 @@ until you declare a range; until then, impact cannot verify a BREAKING
 change. Without the agent, environment URLs name
 dependencies. Drafts are
 never published, and an invalid one fails the command. The MCP tool
-`pacto_create` with `pactify: true` takes `paths`, `cluster` and `namespaces`,
-and only plans unless `dry_run` is false. With `cluster` it also takes
-`max_items`, `call_window` and `continue`.
+`pacto_block_plan` with kind `service`, start `scratch` and a `dir` plans one
+folder and writes nothing; several folders and `--cluster` run on the
+command line.
 [Generate contracts from what you already have](bootstrap-contracts.md#draft-from-a-running-cluster)
 lists the permissions `--cluster` needs and walks through a whole folder of
 services.
@@ -442,7 +440,7 @@ External dependencies: 2 (sqs:newsletter-signups, stripe), inferred
   catalog changes the record and nothing else.
 - When the organization catalog cannot be read, the default classifies alone
   and **Unknown** says so.
-- MCP `pacto_create` uses the catalog the server was started with.
+- MCP `pacto_block_plan` uses the catalog the server was started with.
 
 ## What's next
 

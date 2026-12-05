@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // prEnv sets GITHUB_TOKEN to token (empty for none) and clears every other
@@ -100,7 +101,7 @@ func TestPRPlanMakesNoHostRequest(t *testing.T) {
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, prPlanFixture(), nil, nil)
 	d.gitTransport, d.gitCredentialFill = noHost{t}, noHelper
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr")
+	out, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr")
 	want := "pull request: github https://github.com/acme/invoices, branch pacto/declare-invoices-0.1.0, files deploy/pacto.yaml and deploy/pacto.inferred.yaml, with your GITHUB_TOKEN\n"
 	if err != nil || !strings.Contains(out, want) || strings.Contains(out, "ghp_secret") {
 		t.Fatalf("%v\n%s", err, out)
@@ -110,7 +111,7 @@ func TestPRPlanMakesNoHostRequest(t *testing.T) {
 	p.State = contract.DeclarationDraft
 	d = declareDeps(t, &got, p, nil, nil)
 	d.gitTransport = noHost{t}
-	if out, _, err = runRoot(t, d, nil, "declare", "invoices", "--pr"); err != nil || !strings.Contains(out, "branch pacto/declare-invoices-<next draft tag>,") {
+	if out, _, err = runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr"); err != nil || !strings.Contains(out, "branch pacto/declare-invoices-<next draft tag>,") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
@@ -122,7 +123,7 @@ func TestPRRefusedBeforeWriteWithoutToken(t *testing.T) {
 	gitlab.Repository.URL = "https://gitlab.example/acme/invoices"
 	for _, c := range []struct {
 		plan *app.DeclarePlan
-		code string
+		code refusal.Code
 	}{{prPlanFixture(), "GitTokenMissing"}, {gitlab, "GitHostUnknown"}} {
 		wrote := false
 		run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
@@ -135,7 +136,7 @@ func TestPRRefusedBeforeWriteWithoutToken(t *testing.T) {
 		var got app.DeclareRequest
 		d := declareDeps(t, &got, nil, nil, run)
 		d.gitTransport, d.gitCredentialFill = noHost{t}, noHelper
-		_, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes")
+		_, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr")
 		var de *app.DeclareError
 		if wrote || !errors.As(err, &de) || de.Code != c.code {
 			t.Fatalf("%s: wrote %v, %v", c.code, wrote, err)
@@ -145,7 +146,7 @@ func TestPRRefusedBeforeWriteWithoutToken(t *testing.T) {
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, prPlanFixture(), nil, nil)
 	d.gitCredentialFill = noHelper
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr")
+	out, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr")
 	if err == nil || !strings.Contains(err.Error(), "no Git token for github.com") || !strings.Contains(out, "plan: oci://") {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -160,14 +161,14 @@ func TestDeclareGitHostFlag(t *testing.T) {
 	d := declareDeps(t, &got, p, nil, nil)
 	d.gitTransport, d.gitCredentialFill = noHost{t}, noHelper
 	// --git-host names the API; the GitHub token never goes to another host.
-	_, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--git-host", "gitea")
+	_, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr", "--git-host", "gitea")
 	var de *app.DeclareError
 	if !errors.As(err, &de) || de.Code != "GitTokenMissing" || !strings.Contains(de.Message, "set GITEA_TOKEN for that host") {
 		t.Fatal(err)
 	}
 	t.Setenv("GITEA_TOKEN", "gt")
 	t.Setenv("GITEA_HOST", "git.acme.example")
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--git-host", "gitea")
+	out, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr", "--git-host", "gitea")
 	if err != nil || !strings.Contains(out, "pull request: gitea https://git.acme.example/acme/invoices,") || !strings.Contains(out, "with your GITEA_TOKEN") {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -178,7 +179,7 @@ func TestDeclarePRJSON(t *testing.T) {
 	prEnv(t, "ghp_secret")
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, prPlanFixture(), nil, nil)
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--output-format", "json")
+	out, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr", "--output-format", "json")
 	var plan struct {
 		PullRequest app.PRPlan `json:"pullRequest"`
 	}
@@ -200,24 +201,30 @@ func TestDeclarePRResultJSON(t *testing.T) {
 		return &app.DeclareResult{Plan: *p, Executed: true, Signed: true, Tag: "0.1.0", Published: "ghcr.io/acme/invoices@sha256:aa",
 			Files: map[string][]byte{"pacto.yaml": []byte("a"), "pacto.inferred.yaml": []byte("b")}}, nil
 	}
-	d := declareDeps(t, &got, nil, nil, run)
+	d := declareDeps(t, &got, prPlanFixture(), nil, run)
 	d.gitTransport = gh
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes", "--output-format", "json")
-	var res struct {
-		PullRequest app.PullRequestResult `json:"pullRequest"`
+	out, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr", "--output-format", "json")
+	var doc struct {
+		Result struct {
+			PullRequest app.PullRequestResult `json:"pullRequest"`
+		}
 	}
-	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.PullRequest.URL != "https://github.com/acme/invoices/pull/7" ||
+	res := &doc.Result
+	if err != nil || json.Unmarshal([]byte(out), &doc) != nil || res.PullRequest.URL != "https://github.com/acme/invoices/pull/7" ||
 		res.PullRequest.Login != "ana" || strings.Contains(out, `"files"`) || strings.Contains(out, "ghp_secret") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// A failed pull request after the write is in the document, with the exit.
 	gh.fail = "POST /pulls"
-	out, _, err = runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes", "--output-format", "json")
-	var failed struct {
-		Published        string            `json:"published"`
-		PullRequestError *app.DeclareError `json:"pullRequestError"`
+	out, _, err = runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr", "--output-format", "json")
+	var fdoc struct {
+		Result struct {
+			Published        string            `json:"published"`
+			PullRequestError *app.DeclareError `json:"pullRequestError"`
+		}
 	}
-	if err == nil || json.Unmarshal([]byte(out), &failed) != nil || failed.Published == "" || failed.PullRequestError == nil ||
+	failed := &fdoc.Result
+	if err == nil || json.Unmarshal([]byte(out), &fdoc) != nil || failed.Published == "" || failed.PullRequestError == nil ||
 		failed.PullRequestError.Code != "PullRequestFailed" {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -240,7 +247,7 @@ func TestPRDraftBody(t *testing.T) {
 	d := declareDeps(t, &got, nil, nil, run)
 	d.gitTransport = gh
 	d.gitCredentialFill = func(context.Context, string) (string, error) { return "password=hp\n", nil }
-	out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes")
+	out, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr")
 	if err != nil || !strings.Contains(out, "opened https://github.com/acme/invoices/pull/7 as ana (your git credential helper)\n") {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -262,7 +269,7 @@ func TestPRUnchangedNeedsAToken(t *testing.T) {
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, nil, nil, run)
 	d.gitTransport, d.gitCredentialFill = noHost{t}, noHelper
-	if _, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes"); err == nil || !strings.Contains(err.Error(), "no Git token") {
+	if _, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr"); err == nil || !strings.Contains(err.Error(), "no Git token") {
 		t.Fatal(err)
 	}
 }
@@ -345,10 +352,10 @@ func TestPRFailureKeepsPublished(t *testing.T) {
 	e := newDeclareE2E(t)
 	prEnv(t, "ghp_secret")
 	e.git = &gitHub{t: t, fail: "POST /git/trees"}
-	out, err := e.run(t, "declare", "invoices", "--registry", e.host+"/acme", "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "",
-		"--trusted-root", e.root, "--yes", "--namespace", "billing", "--pr", "--repository", "https://github.com/acme/invoices")
+	out, err := e.run(t, "block", "publish", "service", "--start", "workload:invoices", "--registry", e.host+"/acme", "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "",
+		"--trusted-root", e.root, "--namespace", "billing", "--pr", "--repository", "https://github.com/acme/invoices")
 	if err == nil || !strings.HasPrefix(err.Error(), "published "+e.host+"/acme/invoices@sha256:") ||
-		!strings.Contains(err.Error(), "; the pull request failed: the host answered POST /repos/acme/invoices/git/trees with 403: Resource not accessible by personal access token; rerun with --pr --yes to retry") {
+		!strings.Contains(err.Error(), "; the pull request failed: the host answered POST /repos/acme/invoices/git/trees with 403: Resource not accessible by personal access token; rerun pacto block publish with --pr to retry") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if !strings.Contains(out, "published "+e.host) {
@@ -373,7 +380,7 @@ func TestPRUnchangedBaselineWithoutDeclaration(t *testing.T) {
 	d := declareDeps(t, &got, nil, nil, run)
 	gh := &gitHub{t: t}
 	d.gitTransport, d.gitCredentialFill = gh, noHelper
-	if out, _, err := runRoot(t, d, nil, "declare", "invoices", "--pr", "--yes"); err != nil || len(gh.pulls) != 1 {
+	if out, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr"); err != nil || len(gh.pulls) != 1 {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if body := gh.pulls[0]["body"].(string); !strings.Contains(body, "- State: published\n") || !strings.Contains(body, "release.yml@refs/heads/main") {

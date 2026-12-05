@@ -73,6 +73,7 @@ type EnvironmentResult struct {
 	Expires  string                 `json:"expires,omitempty" doc:"Declared RFC 3339 time a temporary environment is meant to end"`
 	Owner    *contract.Owner        `json:"owner,omitempty" doc:"Declared owner of this environment"`
 	Expired  bool                   `json:"expired,omitempty" doc:"Inferred: expires is at or before this answer's asOf. Nothing is deleted"`
+	Offering string                 `json:"offering,omitempty" doc:"The declared reference of the offering that produces this environment's cluster; empty when no offering produces it"`
 }
 
 // LifetimeNotDeclared is [EnvironmentResult.Lifetime] for an environment that
@@ -167,6 +168,9 @@ func EnvironmentResults(envs []contract.Environment, stages []validation.Stage) 
 		}
 		r := EnvironmentResult{Name: env.Name, File: env.File, Status: EnvironmentPass,
 			Lifetime: cmp.Or(env.Lifetime, LifetimeNotDeclared), Expires: env.Expires, Owner: cloneOwnerPtr(env.Owner)}
+		if env.Offering != nil {
+			r.Offering = env.Offering.Ref
+		}
 		switch {
 		case failed:
 			r.Status = EnvironmentFail

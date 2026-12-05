@@ -204,19 +204,34 @@ nav:
           - Generate contracts from what you already have: bootstrap-contracts.md
           - Put it in your repository: ci.md
           - Move an existing pipeline: ci-from-pipeline.md
+          - Connect your CI and add a badge: ci-badges.md
           - Pactify a service: pactify.md
       - Approve or unblock a change: pactify-decide.md
       - Verify a record: verify-a-record.md
-      - Drive Pacto from an agent: mcp-integration.md
+      - Drive Pacto from an agent:
+          - Drive Pacto from an agent: mcp-integration.md
+          - Related context, change notices and flows: mcp-agent-flows.md
   - Guides:
       - For developers: developers.md
       - For platform engineers: platform-engineers.md
+      - From GitOps to OCIOps: gitops-to-ociops.md
+      - Pacto with Argo CD: pacto-with-argo-cd.md
+      - Pacto with Flux: pacto-with-flux.md
       - Ask questions about your organization: ask-your-organization.md
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
+      - Restore a backup: restore-a-backup.md
+      - How Pacto checks the offering-only path: offering-only-check.md
+      - Provision with the first-party adapter: first-party-adapter.md
+      - Start platform mode with the starter catalog: starter-catalog.md
+      - Environment compositions: environment-compositions.md
+      - Share building blocks between installations: share-building-blocks.md
+      - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
+      - Building blocks: building-blocks.md
+      - Producers: producers.md
       - Export services to Backstage: backstage.md
-      - Sit on top of any IDP: any-idp.md
+      - Sit on top of any platform: any-platform.md
       - Export from the registry offline: backstage-registry.md
       - Read owners from your Backstage catalog: backstage-catalog.md
       - Example contracts: examples/index.md
@@ -232,6 +247,7 @@ nav:
       - Impact analysis: impact.md
       - Impact consumers and evidence: impact-consumers.md
       - Ask what happens if: impact-what-if.md
+      - Know who a vulnerability affects: vulnerabilities.md
       - What runtime conformance checks: runtime-conformance.md
       - Run a command under Pacto: runtime-run.md
       - Watch a host with pacto agent: runtime-agent.md
@@ -250,9 +266,11 @@ nav:
       - External catalog reference: external-catalog-reference.md
       - Inferred contracts: inferred-contracts.md
       - Platform offerings reference: platform-offerings.md
+      - Offering parameter rules: offering-schema.md
       - Inferred offerings: inferred-offerings.md
       - Offering availability and lifecycle: offering-availability.md
       - Golden paths reference: golden-paths-reference.md
+      - Golden path variables and upgrades: golden-path-templates.md
       - MCP reference:
           - MCP reference: mcp-reference.md
           - MCP publish and delivery tools: mcp-delivery-tools.md
@@ -260,6 +278,7 @@ nav:
       - Publish from CI: publish-from-ci.md
       - Who may set a service owner: owner-setting.md
       - Run record reference: run-record-reference.md
+      - Refusal reference: refusal-reference.md
       - Dashboard reference:
           - The service page: dashboard-service-page.md
           - A service's changes and history: service-changes.md
@@ -275,6 +294,7 @@ nav:
           - Run records: integrations/kubernetes/delivery-run-records.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
+          - Platform mode: integrations/kubernetes/delivery-idp.md
           - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
           - Status, progress and lifecycle: integrations/kubernetes/delivery-status.md
           - Health checks: integrations/kubernetes/delivery-health.md
@@ -282,6 +302,7 @@ nav:
           - Appliers: integrations/kubernetes/delivery-reach.md
           - Several clusters: integrations/kubernetes/delivery-members.md
           - Security model: integrations/kubernetes/delivery-security.md
+          - Leave Pacto delivery: integrations/kubernetes/delivery-exit.md
       - Contract reference:
           - contract-reference/index.md
           - Contract sections: contract-reference/sections.md
@@ -296,6 +317,7 @@ nav:
           - Change classification: contract-reference/diff.md
           - Inferred record: contract-reference/inferred-record.md
       - CLI reference: cli-reference.md
+      - Support policy: support-policy.md
       - Lockfile: lockfile.md
       - Packaging ignore: pactoignore.md
       - Evidence: evidence.md
@@ -311,6 +333,7 @@ nav:
           - Install the operator: integrations/kubernetes/installation.md
           - Run with least privilege: integrations/kubernetes/least-privilege.md
           - Choose an installation profile: integrations/kubernetes/profiles.md
+          - Change Pacto's settings: integrations/kubernetes/settings.md
           - Owner policy: integrations/kubernetes/owner-policy.md
           - What Pacto detects: integrations/kubernetes/detection.md
           - Quickstart profile: integrations/kubernetes/quickstart.md
@@ -336,3 +359,5 @@ nav:
   - Changelog:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
+      - MCP tool review: maintainers/mcp-tool-review.md
+      - Registry index: maintainers/registry-index.md

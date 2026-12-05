@@ -89,7 +89,14 @@ func (m *TokenMCP) Verify(ctx context.Context, token string, r *http.Request) (*
 		}
 		m.store(key, v, now)
 	}
-	return &auth.TokenInfo{UserID: v.person.User, Expiration: v.until,
+	// Expiration is the token's own exp: a session over it lasts until then.
+	// The 30s verdict reuse is the cache's alone; only a token with no exp
+	// (opaque) carries it, as the SDK needs some expiry.
+	exp := tokenExpiry(token)
+	if exp.IsZero() {
+		exp = v.until
+	}
+	return &auth.TokenInfo{UserID: v.person.User, Expiration: exp,
 		Extra: map[string]any{rawTokenKey: token, personKey: v.person, bearerKey: v.bearer}}, nil
 }
 

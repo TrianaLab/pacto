@@ -46,7 +46,7 @@ metadata:
 spec: { type: vendor-api, owner: unknown }
 ```
 
-An inferred entity never gets an owner or a system. `pacto fleet`, `pacto tui`,
+An inferred entity never gets an owner or a system. `pacto fleet`,
 `pacto mcp` and `pacto reconcile` read `--index` the same way. `pacto impact`
 and `pacto ci` read it only for consumers
 ([Impact consumers](impact-consumers.md#consumers-from-the-organization-index)),

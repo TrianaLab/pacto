@@ -5,11 +5,11 @@
 
 # Pacto Operator
 
-**Kubernetes operator that checks whether running workloads match their declared [Pacto](https://github.com/TrianaLab/pacto) service contracts, with an opt-in delivery component (alpha).**
+**Kubernetes operator that checks whether running workloads match their declared [Pacto](https://github.com/TrianaLab/pacto) service contracts, with an opt-in delivery component.**
 
 Teams declare operational intent in a contract, covering workload type, state and persistence, interfaces, capabilities, dependencies and configurations. They then deploy separately through Helm or Kustomize, and nothing connects the two sides at runtime, so contracts drift from reality silently. The operator closes that gap: it watches `Pacto` custom resources, reads the referenced contract, observes the live workload and reports whether they align, continuously. The operator controller never modifies your workloads.
 
-The same chart ships an opt-in delivery component (alpha), its own Deployment, that decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
+The same chart ships an opt-in delivery component, its own Deployment, that decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
 
 **[Pacto](https://github.com/TrianaLab/pacto)** · **[Documentation](https://pacto.run)** · **[Contract reference](https://pacto.run/latest/contract-reference)** · **[Helm chart](charts/pacto-operator/)**
 

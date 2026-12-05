@@ -1,0 +1,44 @@
+# An environment offering that produces a cluster on a cloud account: its
+# target names the ProviderConfig each environment is created with, closed
+# to the list below. No Composition backs it, so a composite of it never
+# reads Ready: the refusals phase only checks what is planned and refused.
+# Its kind's slug is environmentcloud, so the annotation names the offering
+# the adapter maps it to.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: environmentclouds.e2e.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: environment-cloud
+    pacto.trianalab.io/produces: cluster
+    pacto.trianalab.io/connection-secret-keys: kubeconfig
+spec:
+  group: e2e.pacto.trianalab.io
+  names: {kind: EnvironmentCloud, plural: environmentclouds}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [target]
+              properties:
+                target:
+                  type: string
+                  description: The ProviderConfig the environment is created with.
+                  enum: [prod-eu, dev-eu, static-eu]
+                  x-pacto-provider-config: {apiVersion: e2e.pacto.trianalab.io/v1, kind: ProviderConfig}
+            status:
+              type: object
+              properties:
+                cluster:
+                  type: object
+                  properties:
+                    uid: {type: string}
+                    oidcIssuer: {type: string}
+                    memberKeyID: {type: string}

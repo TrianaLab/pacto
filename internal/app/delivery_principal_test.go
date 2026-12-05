@@ -13,6 +13,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const agentUser = "system:serviceaccount:agents:bot"
@@ -31,7 +32,7 @@ func asAgent(c *dynamicfake.FakeDynamicClient) {
 func TestProposeAgentNeedsOnBehalfOf(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for behalf, code := range map[string]string{"": "NoPrincipal", agentUser: "SelfPrincipal", "system:serviceaccount:a:b": "NotAPerson"} {
+	for behalf, code := range map[string]refusal.Code{"": refusal.NoPrincipal, agentUser: refusal.SelfPrincipal, "system:serviceaccount:a:b": refusal.NotAPerson} {
 		d, c, _ := deliveryFixture(t, agentUser, nil, nil)
 		_, plan, err := d.Propose(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB, OnBehalfOf: behalf})
 		var who *PrincipalError
@@ -89,5 +90,23 @@ func TestProgressAsAgentNeedsNoPrincipal(t *testing.T) {
 	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments", Why: true})
 	if err != nil || len(s.Stages) == 0 || s.Stages[0].Progress == nil || s.Stages[0].Progress.Plan == nil {
 		t.Fatalf("progress as an agent = %+v %v", s, err)
+	}
+}
+
+// TestPrincipalErrorIsRefusal: the client's principal refusal is a catalog
+// refusal at --on-behalf-of that refusal.As finds, with the text a person
+// read before.
+func TestPrincipalErrorIsRefusal(t *testing.T) {
+	t.Parallel()
+	d, _, _ := deliveryFixture(t, agentUser, nil, nil)
+	_, _, err := d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || r.CLI == "" {
+		t.Fatalf("%v %+v", err, r)
+	}
+	want := "refused: an agent (" + agentUser + ") proposed this change; " + r.Message +
+		"\n  fix: pass the person who asked for it with --on-behalf-of (MCP on_behalf_of)"
+	if err.Error() != want {
+		t.Fatalf("text changed: %q", err.Error())
 	}
 }

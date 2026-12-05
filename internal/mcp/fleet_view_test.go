@@ -39,7 +39,7 @@ func TestViewedFleetTools(t *testing.T) {
 	if err != nil || out.Total != 0 || caller == nil || caller.UserID != "alice" {
 		t.Errorf("search through the view: %d services for %+v, %v", out.Total, caller, err)
 	}
-	if res, _, _ := viewed(staticFleet(q), view, fleetSearchHandler)(context.Background(), req("boom"), fleetSearchArgs{}); !res.IsError {
+	if _, _, err := viewed(staticFleet(q), view, fleetSearchHandler)(context.Background(), req("boom"), fleetSearchArgs{}); err == nil {
 		t.Error("a failed view must be the tool's error")
 	}
 	if _, _, _ = viewed(staticFleet(q), view, fleetSearchHandler)(context.Background(), nil, fleetSearchArgs{}); caller != nil {
@@ -57,7 +57,7 @@ func TestViewedFleetTools(t *testing.T) {
 		t.Error("impact must analyse over the caller's view")
 	}
 	failing := func(context.Context) (*fleet.Query, error) { return nil, errors.New("no snapshot yet") }
-	if res, _, _ := viewed(failing, nil, fleetSearchHandler)(context.Background(), nil, fleetSearchArgs{}); !res.IsError {
+	if _, _, err := viewed(failing, nil, fleetSearchHandler)(context.Background(), nil, fleetSearchArgs{}); err == nil {
 		t.Error("a failed source must be the tool's error")
 	}
 }

@@ -13,12 +13,14 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -49,10 +51,13 @@ type MemberPlanOptions struct {
 	// Reviewable says whether a live channel reviews for member uid: a
 	// restricted reader never sees a member without one; nil is none.
 	Reviewable func(uid string) bool
+	// Provisioned is JoinOptions.Provisioned: what an automatic join of a
+	// produced cluster is judged with.
+	Provisioned ProvisionedReader
 }
 
 func (o MemberPlanOptions) joins() JoinOptions {
-	return JoinOptions{Repository: o.Repository, Hub: o.Hub, Authorize: o.Authorize, Delivery: o.Delivery}
+	return JoinOptions{Repository: o.Repository, Hub: o.Hub, Authorize: o.Authorize, Delivery: o.Delivery, Provisioned: o.Provisioned}
 }
 
 // memberRead is what one member's request stream says about a promote: the
@@ -89,9 +94,9 @@ func (s *Service) MemberPlan(ctx context.Context, req delivery.Request, opts Mem
 		i := slices.IndexFunc(list.Clusters, func(c delivery.ClusterJoinState) bool { return c.UID == uid })
 		switch {
 		case i >= 0 && list.Clusters[i].State != delivery.JoinApproved:
-			return delivery.MemberPlan{}, delivery.HubRefusal(delivery.RefusalNotAMember, list.Clusters[i].Name+" ("+uid+") is "+string(list.Clusters[i].State), req, opts.Repository)
+			return delivery.MemberPlan{}, delivery.HubRefusal(refusal.NotAMember, list.Clusters[i].Name+" ("+uid+") is "+string(list.Clusters[i].State), req, opts.Repository)
 		case i < 0 && list.Completeness == fleet.CompletenessComplete:
-			return delivery.MemberPlan{}, delivery.HubRefusal(delivery.RefusalNotAMember, "no approved member "+uid+" publishes to "+list.Repository, req, opts.Repository)
+			return delivery.MemberPlan{}, delivery.HubRefusal(refusal.NotAMember, "no approved member "+uid+" publishes to "+list.Repository, req, opts.Repository)
 		}
 	}
 	return s.memberPlan(ctx, req, opts, list), nil
@@ -170,6 +175,7 @@ func (s *Service) memberPlan(ctx context.Context, req delivery.Request, opts Mem
 	everyAsked := !slices.ContainsFunc(req.Members, func(uid string) bool {
 		return !slices.ContainsFunc(plan.Placement.Placed, func(m delivery.PlacedMember) bool { return m.UID == uid })
 	})
+	mp.readiness(ctx)
 	mp.states(reads)
 	if known && everyAsked && len(plan.Placement.Placed) > 0 {
 		plan.Next = delivery.ConfirmCommand(req, opts.Repository)
@@ -186,7 +192,50 @@ type memberPlanning struct {
 	plan  *delivery.MemberPlan
 	list  delivery.ClusterJoinList
 	trust *delivery.TrustConfig
+	// held are the readiness verdicts that hold placed members produced for
+	// an environment that is not ready, by uid.
+	held map[string]delivery.Verdict
 }
+
+// readiness judges the environment of each placed member an environment
+// offering produced, and keeps the verdicts that hold it.
+func (mp *memberPlanning) readiness(ctx context.Context) {
+	for _, m := range mp.plan.Placement.Placed {
+		i := slices.IndexFunc(mp.list.Clusters, func(c delivery.ClusterJoinState) bool { return c.UID == m.UID })
+		if i < 0 || mp.list.Clusters[i].Provision == nil {
+			continue
+		}
+		if v := mp.s.environmentReadiness(ctx, mp.list.Clusters[i], mp.now); v.Result != delivery.Pass {
+			if mp.held == nil {
+				mp.held = map[string]delivery.Verdict{}
+			}
+			mp.held[m.UID] = v
+		}
+	}
+}
+
+// environmentReadiness is delivery.EnvironmentReadiness of member st, the
+// offering its provision names pulled from the registry (never a local
+// path).
+func (s *Service) environmentReadiness(ctx context.Context, st delivery.ClusterJoinState, now time.Time) delivery.Verdict {
+	var c *contract.Contract
+	why := "its provision names no offering"
+	if st.Provision != nil && st.Provision.Offering != "" {
+		b, err := s.resolveOCIBundle(ctx, contract.TrimOCIScheme(st.Provision.Offering))
+		switch {
+		case err != nil:
+			why = err.Error()
+		case b.Contract == nil:
+			why = "its bundle holds no contract"
+		default:
+			c = b.Contract
+		}
+	}
+	return delivery.EnvironmentReadiness(st, c, why, now)
+}
+
+// heldReason is why v holds a member: its code and message.
+func heldReason(v delivery.Verdict) string { return v.Citation["code"] + ": " + v.Message }
 
 // note adds a note, and makes the plan partial when uncertain.
 func (mp *memberPlanning) note(n string, uncertain bool) {
@@ -374,6 +423,10 @@ func (mp *memberPlanning) memberState(m delivery.PlacedMember, r memberRead) del
 		mp.note(m.Name+" is stale: its snapshot is from "+st.AsOf+", so what it did since is unknown", true)
 	}
 	mp.readNotes(m.Name, r)
+	if v, ok := mp.held[m.UID]; ok {
+		st.State, st.Reason = delivery.MemberHeld, heldReason(v)
+		return st
+	}
 	if r.unread != "" {
 		st.State, st.Reason = delivery.MemberUnknown, "its request stream could not be read: "+r.unread
 		return st
@@ -472,9 +525,14 @@ func (s *Service) WriteOperationRequests(ctx context.Context, reqs []delivery.Op
 			if i >= 0 {
 				why = list.Clusters[i].Name + " (" + r.Cluster + ") is " + string(list.Clusters[i].State) + ": " + list.Clusters[i].Reason
 			}
-			return nil, "", delivery.HubRefusal(delivery.RefusalNotAMember, why, asked, opts.Repository)
+			return nil, "", delivery.HubRefusal(refusal.NotAMember, why, asked, opts.Repository)
 		case list.Clusters[i].Requests == nil:
-			return nil, "", delivery.HubRefusal(delivery.RefusalMemberTakesNoRequests, list.Clusters[i].Name+" does not take requests", asked, opts.Repository)
+			return nil, "", delivery.HubRefusal(refusal.MemberTakesNoRequests, list.Clusters[i].Name+" does not take requests", asked, opts.Repository)
+		case list.Clusters[i].Provision != nil:
+			if v := s.environmentReadiness(ctx, list.Clusters[i], s.env().now()); v.Result != delivery.Pass {
+				return nil, "", fmt.Errorf("%s is held: %s; nothing was signed: request again once environment %s is ready",
+					list.Clusters[i].Name, heldReason(v), list.Clusters[i].Provision.Environment)
+			}
 		}
 	}
 	ctx, cancel := delivery.WithRegistryTimeout(ctx)
@@ -631,7 +689,7 @@ func (mp *memberPlanning) restricted(uid string, o delivery.RequestOutcome) deli
 	switch {
 	case mp.opts.Restrict == nil:
 		return o
-	case o.Code == delivery.RefusalAmbiguousStage:
+	case o.Code == string(refusal.AmbiguousStage):
 		o.Reason = "more than one Stage of the service matches on this member"
 		return o
 	case ns == "" || mp.opts.Restrict(uid, ns):

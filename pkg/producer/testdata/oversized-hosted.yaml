@@ -1,0 +1,42 @@
+kind: Producer
+name: big
+version: 0.1.0
+spec:
+  type: hosted
+  install: [{member: hub}]
+  hosted:
+    base: own
+    files:
+      - f1.yaml
+      - f2.yaml
+      - f3.yaml
+      - f4.yaml
+      - f5.yaml
+      - f6.yaml
+      - f7.yaml
+      - f8.yaml
+      - f9.yaml
+      - f10.yaml
+      - f11.yaml
+      - f12.yaml
+      - f13.yaml
+      - f14.yaml
+      - f15.yaml
+      - f16.yaml
+      - f17.yaml
+      - f18.yaml
+      - f19.yaml
+      - f20.yaml
+      - f21.yaml
+      - f22.yaml
+      - f23.yaml
+      - f24.yaml
+      - f25.yaml
+      - f26.yaml
+      - f27.yaml
+      - f28.yaml
+      - f29.yaml
+      - f30.yaml
+      - f31.yaml
+      - f32.yaml
+      - f33.yaml

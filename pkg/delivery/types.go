@@ -11,9 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge and trust.
+// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
+// trust, the service-wide autonomy ramp, provision, restore, adopt and release.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -27,6 +30,44 @@ const (
 	// TypeTrust asks a person to confirm a CI identity no publisher rule,
 	// pin or policy covers; once it succeeds the recorder pins it.
 	TypeTrust = "delivery.pacto.trianalab.io/trust"
+	// TypeAutonomyRamp is the promoter's one service-wide raise: once every
+	// Stage of a service earned it, a person approves lifting
+	// approval.always on its non-production Pacto-created Stages.
+	TypeAutonomyRamp = "delivery.pacto.trianalab.io/autonomy-ramp"
+	// TypeProvision asks the provider's adapter for the resources the
+	// revision running in the Stage's environment asks for through its
+	// accepted offerings: create, update, replace or delete. It moves no
+	// pointer.
+	TypeProvision = "delivery.pacto.trianalab.io/provision"
+	// TypeRestore asks the adapter of the offering that keeps a
+	// configuration's backup (backup, postgresql) to restore it, at a
+	// snapshot or a point in time, into the namespace the backup came from
+	// or a new one a person names. It moves no pointer.
+	TypeRestore = "delivery.pacto.trianalab.io/restore"
+	// TypeAdopt switches a declared applier's source from Git to the signed
+	// OCI bundle of the version it runs. Only the promoter raises it, and
+	// always for a person to approve.
+	TypeAdopt = "delivery.pacto.trianalab.io/adopt"
+	// TypeRelease is adopt's inverse: it switches the applier back to the
+	// source the adopt recorded, once the declaration is removed.
+	TypeRelease = "delivery.pacto.trianalab.io/release"
+	// Day-2 operations: they change what runs now, never what is declared.
+	// TypeRestart rolls the Stage's workload out again.
+	TypeRestart = "delivery.pacto.trianalab.io/restart"
+	// TypeScaleOverride sets a temporary replica count, reverted at expiresAt.
+	TypeScaleOverride = "delivery.pacto.trianalab.io/scale-override"
+	// TypeRotateSecret hands a rotation to the secrets-store offering.
+	TypeRotateSecret = "delivery.pacto.trianalab.io/rotate-secret"
+	// TypePause stops delivery on a Stage until a TypeResume.
+	TypePause  = "delivery.pacto.trianalab.io/pause"
+	TypeResume = "delivery.pacto.trianalab.io/resume"
+	// TypeBreakGlass is the only way to elevate: a time-boxed token for a
+	// fixed role in the Stage's namespace, approved by another person.
+	TypeBreakGlass = "delivery.pacto.trianalab.io/break-glass"
+	// TypeUnplannedChange records a change without a plan: a live edit of
+	// the Stage's workload no operation or promotion made. Only the
+	// promoter raises it, witnessed; it never blocks anything.
+	TypeUnplannedChange = "delivery.pacto.trianalab.io/unplanned-change"
 )
 
 // Gate ids.
@@ -51,6 +92,25 @@ const (
 	GateApplier = "pacto.applier"
 	// GateAutonomy judges a change of level.
 	GateAutonomy = "pacto.autonomy"
+	// GateProvisionTarget admits a provision only of the revision running
+	// in the Stage's environment: provisioning follows the running revision.
+	GateProvisionTarget = "pacto.provisionTarget"
+	// GateOffering admits a provision only through an offering that is
+	// pinned by digest, accepted, inside the dependency's range and able to
+	// meet what the dependency requires.
+	GateOffering = "pacto.offering"
+	// GateParameters refuses values outside an offering's closed parameters.
+	GateParameters = "pacto.parameters"
+	// GateDestructive asks a person for every delete, replace or shrink of a
+	// stateful offering; it never passes one.
+	GateDestructive = "pacto.destructive"
+	// GateVulnerabilities refuses or holds a promote by the vulnerabilities
+	// in the signed evidence attached to its images (Gates.Vulnerabilities).
+	GateVulnerabilities = "pacto.vulnerabilities"
+	// GateRestore admits a restore only of the running revision's
+	// configuration, through an offering that offers the restore asked,
+	// into the namespace the backup came from or a new one a person names.
+	GateRestore = "pacto.restore"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,
@@ -109,15 +169,22 @@ const (
 	DefaultRecheck = "1m"
 )
 
+// sourcePreGates and sourceFloorText are what adopt and release share: the
+// switch is judged like the promote of the version it delivers, readiness
+// included, and always waits for a person.
+var sourcePreGates = []string{GatePublished, GateApplier, GateManifests, GateImpact, GateEnvironment, GateReadiness}
+
+const sourceFloorText = "always one person: the switch changes what applies; agents and the promoter never count, whatever the Stage's level; into a production Stage, a readiness below minScore or expired (pacto.readiness) is rejected, and one Pacto cannot read asks a person to accept the unknown"
+
 var tier0 = []OperationType{
 	{
 		ID: TypePromote, Version: "1.0.0", Facet: FacetPointer,
 		Description:       "Move the Stage pointer to a new digest. The only way to ship a version.",
 		Params:            []string{"from", "to"},
 		Raisers:           []ActorClass{ClassAgent, ClassHuman, ClassController},
-		PreGates:          []string{GatePublished, GateApplier, GateManifests, GateDiff, GateImpact, GateSuites, GateEnvironment},
+		PreGates:          []string{GatePublished, GateApplier, GateManifests, GateReadiness, GateDiff, GateImpact, GateSuites, GateEnvironment},
 		VerifyGates:       []string{GateContract},
-		ApprovalFloor:     "pkg/impact: no person when no consumer is incompatible or unknown, the analysis is complete and the version to roll back to is verified; an incompatible consumer, or one whose required guarantee the version does not meet, asks its owners; a version whose contract declares environments but none for the Stage's spec.environment, or values there that fail their schemas, asks the service's team; anything Pacto cannot see, a suite a Stage check runs that the version does not ship or environment values Pacto cannot check, asks a person to accept the unknown; with spec.records.required, an agent or promoter promote asks a person while the Stage's records are not being written; a workload another manager owns, or whose manager Pacto cannot tell (pacto.applier), refuses the promote, and nobody can accept it; a version the manifest inspector refuses (pacto.manifests) is rejected and nobody can accept it; one whose objects it cannot read asks a person to accept the unknown",
+		ApprovalFloor:     "pkg/impact: no person when no consumer is incompatible or unknown, the analysis is complete and the version to roll back to is verified; an incompatible consumer, or one whose required guarantee the version does not meet, asks its owners; a version whose contract declares environments but none for the Stage's spec.environment, or values there that fail their schemas, asks the service's team; anything Pacto cannot see, a suite a Stage check runs that the version does not ship or environment values Pacto cannot check, asks a person to accept the unknown; with spec.records.required, an agent or promoter promote asks a person while the Stage's records are not being written; a workload another manager owns, or whose manager Pacto cannot tell (pacto.applier), refuses the promote, and nobody can accept it; a version the manifest inspector refuses (pacto.manifests) is rejected and nobody can accept it; one whose objects it cannot read asks a person to accept the unknown; into a production Stage, a readiness below minScore or expired (pacto.readiness) is rejected and nobody can accept it; one Pacto cannot read asks a person to accept the unknown",
 		Inverse:           TypeRollback,
 		Cancellable:       "until the pointer moves",
 		ApprovalDeadline:  defaultApprovalDeadline,
@@ -182,8 +249,20 @@ var tier0 = []OperationType{
 		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass, ClassController},
 		PreGates:          []string{GateAutonomy},
 		VerifyGates:       []string{},
-		ApprovalFloor:     "raise one level: a person other than the raiser, from the team of the running service; lower: none. The promoter only steps down one level from an automatic level, and an agent never lowers to observe",
+		ApprovalFloor:     "raise one level: a person other than the raiser, from the team of the running service; lower: none. The promoter only steps down one level from an automatic level, and an agent never lowers to observe; raising a production Stage to an automatic level needs a passing readiness",
 		Inverse:           TypeAutonomy,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeAutonomyRamp, Version: "1.0.0", Facet: FacetRamp,
+		Description:       "Raised by the promoter only: lifts approval.always on the non-production Stages Pacto created for one service.",
+		Params:            []string{"stages"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          []string{GateAutonomy},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person from the team of the service running on the anchor, who passes the workload SAR on every listed Stage; production keeps approval.always",
 		Cancellable:       "until it applies",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
@@ -209,6 +288,150 @@ var tier0 = []OperationType{
 		VerifyGates:       []string{},
 		ApprovalFloor:     "always a person who may update the workload of the service's first Stage (and, when owner teams narrow who may answer, in the team of the service running there); an agent never decides",
 		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeProvision, Version: "1.0.0", Facet: FacetProvision,
+		Description:       "Hand the provider's adapter the resource changes the revision running in the Stage's environment asks for through its accepted offerings: create, update, replace or delete. It moves no pointer, and Succeeded means the signed intent was recorded for the adapter.",
+		Params:            []string{"from", "to", "planDigest"},
+		Raisers:           []ActorClass{ClassController, ClassHuman, ClassAgent},
+		PreGates:          []string{GateProvisionTarget, GateOffering, GateParameters, GateImpact, GateDestructive},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "a person decides any gate Pacto cannot answer, every delete, replace or shrink of a stateful offering, every change in production or in an environment Pacto cannot tell is not production, and every change on a Stage whose level is not automatic; no autonomy level lifts the first three. A refused offering, out-of-range parameters or a revision that is not the running one is rejected and nobody can accept it",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeRestore, Version: "1.0.0", Facet: FacetRestore,
+		Description:       "Hand the adapter of the offering that keeps a configuration's backup a restore, at a snapshot or a point in time, into the namespace the backup came from or a new namespace a person names. It moves no pointer, and Succeeded means the signed intent was recorded for the adapter. Undo it by restoring an earlier backup: pacto_delivery_undo_plan says so.",
+		Params:            []string{"to", "restore", "planDigest"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassController},
+		PreGates:          []string{GateRestore, GateDestructive},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "a person decides every restore that replaces data (DestructiveNeedsPerson: the plan lists every object in the target namespace it replaces) and any restore whose target Pacto cannot read; no autonomy level lifts either. A restore into another existing namespace, of a revision that is not the running one or asking a restore the offering does not offer is rejected and nobody can accept it",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeAdopt, Version: "1.0.0", Facet: FacetSource,
+		Description:       "Raised by the promoter only, for an application declared pacto.trianalab.io/delivery: oci: switch its applier's source from Git to the signed OCI bundle of the version it runs. The applier keeps applying, and the version does not change.",
+		Params:            []string{"from", "to"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          sourcePreGates,
+		VerifyGates:       []string{},
+		ApprovalFloor:     sourceFloorText,
+		Inverse:           TypeRelease,
+		Cancellable:       "until the source moves",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeRelease, Version: "1.0.0", Facet: FacetSource,
+		Description:       "Raised by the promoter only, once the pacto.trianalab.io/delivery declaration is removed: switch the applier back to the source the adopt recorded.",
+		Params:            []string{"from", "to"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          sourcePreGates,
+		VerifyGates:       []string{},
+		ApprovalFloor:     sourceFloorText,
+		Inverse:           TypeAdopt,
+		Cancellable:       "until the source moves",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+}
+
+// day2Floor is the floor every day-2 type shares: agents prepare, people
+// approve.
+const day2Floor = "an agent only prepares it: a person other than the agent and the person it acts for approves; a person or break-glass runs it at once"
+
+var day2 = []OperationType{
+	{
+		ID: TypeRestart, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Roll the Stage's workload out again. What is declared does not change, so it is no drift. A retried restart with the same idempotency key is a no-op.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeScaleOverride, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Set a temporary replica count on the Stage's workload, reverted automatically at expiresAt. It needs a reason; a permanent change is a contract or values change. Refused (ApplierConflict) while the applier owns spec.replicas and would revert it.",
+		Params:            []string{"replicas", "expiresAt"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeRotateSecret, Version: "1.0.0", Facet: FacetSecret,
+		Description:       "Hand the rotation of one key of a secrets-store offering claim to the offering's adapter. No value is ever written into the operation or its record; consumers restart through restart.",
+		Params:            []string{"claim", "key"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypePause, Version: "1.0.0", Facet: FacetPause,
+		Description:       "Stop delivery on the Stage: every promote, rollback, provision, adopt and release is refused until a resume. Break-glass override still works.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Inverse:           TypeResume,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeResume, Version: "1.0.0", Facet: FacetPause,
+		Description:       "Resume delivery on a paused Stage.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "none; only a person or break-glass",
+		Inverse:           TypePause,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeBreakGlass, Version: "1.0.0", Facet: FacetAccess,
+		Description:       "The only way to elevate; never edit RBAC directly. Asks for a token of the chart's break-glass ServiceAccount for one fixed role in the Stage's namespace, valid for minutes (at most the installation's window), with a reason. The token expires on its own, with no operator; the operator holds no bind or escalate.",
+		Params:            []string{"namespace", "role", "minutes"},
+		Raisers:           []ActorClass{ClassHuman},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person other than the requester and the person an agent acts for",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeUnplannedChange, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Raised by the promoter only, witnessed: records a change without a plan, a live edit of the Stage's workload (kubectl edit, scale, rollout restart) that no operation or promotion made. It changes nothing and blocks nothing; the record is the Audit log entry and status.unplannedChange the finding.",
+		Params:            []string{},
+		Raisers:           []ActorClass{},
+		RequiresWitnessed: ClassController,
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "none: it records what already happened",
+		Cancellable:       "never",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
 	},
@@ -238,11 +461,11 @@ func validRecordID(id string) bool {
 }
 
 // Types returns the operation types.
-func Types() []OperationType { return slices.Clone(tier0) }
+func Types() []OperationType { return slices.Concat(tier0, day2) }
 
 // TypeByID returns the operation type with the given id.
 func TypeByID(id string) (OperationType, bool) {
-	for _, t := range tier0 {
+	for _, t := range slices.Concat(tier0, day2) {
 		if t.ID == id {
 			return t, true
 		}
@@ -311,9 +534,32 @@ type ClassPolicy struct {
 	// RefuseRawInfra refuses a version whose deploy artifact carries raw
 	// infrastructure (Crossplane claims, composites, definitions,
 	// compositions and managed resources): the chart sets it under profile
-	// idp, where infrastructure reaches a cluster only as a dependency on an
+	// platform, where infrastructure reaches a cluster only as a dependency on an
 	// offering. Elsewhere such objects ask a person.
 	RefuseRawInfra bool `json:"refuseRawInfra,omitempty"`
+	// ProductionEnvironments are the environments the installation calls
+	// production: the chart publishes production and the last rung of
+	// delivery.environments.ladder. ProductionEnvironment reads them, so the
+	// promoter, every client and the provisioning floor agree.
+	ProductionEnvironments []string `json:"productionEnvironments,omitempty"`
+	// BreakGlassMinutes is the longest break-glass elevation
+	// (delivery.breakGlass.windowMinutes); zero means break-glass is off.
+	BreakGlassMinutes int32 `json:"breakGlassMinutes,omitempty"`
+	// EnvironmentUnattendedTargets are the ProviderConfig names an
+	// environment may be created on with no person
+	// (platform.environments.unattendedTargets); empty means only targets with
+	// no ProviderConfig.
+	EnvironmentUnattendedTargets []string `json:"environmentUnattendedTargets,omitempty"`
+	// EnvironmentMaxUnattendedPerOwner is how many environments one owner
+	// may hold with no person (platform.environments.maxUnattendedPerOwner); 0
+	// sets no cap.
+	EnvironmentMaxUnattendedPerOwner int `json:"environmentMaxUnattendedPerOwner,omitempty"`
+}
+
+// EnvironmentFloor is the floor options of environments the policy p
+// publishes, with the open environments counted per owner.
+func (p ClassPolicy) EnvironmentFloor(open map[string]int) FloorOptions {
+	return FloorOptions{UnattendedTargets: p.EnvironmentUnattendedTargets, MaxUnattendedPerOwner: p.EnvironmentMaxUnattendedPerOwner, OpenUnattended: open}
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an
@@ -380,9 +626,9 @@ func ApproverIdentity(issuer, san string, p ClassPolicy) (Identity, ClassSource,
 // KeylessRefusal is the guard every keyless approval path asks before
 // ApprovalRefusalAsking: a signer ApproverIdentity calls an agent never
 // approves. IsHuman alone would call a URI SAN a person.
-func KeylessRefusal(id Identity, source ClassSource) (code, why string) {
+func KeylessRefusal(id Identity, source ClassSource) (code refusal.Code, why string) {
 	if source == ClassBySignerURI {
-		return "AgentsMayNotApprove", "agents cannot approve: " + id.User + " is " + sourcePhrase(source)
+		return refusal.AgentsMayNotApprove, "agents cannot approve: " + id.User + " is " + sourcePhrase(source)
 	}
 	return "", ""
 }

@@ -104,6 +104,9 @@ func confirmLadder(cmd *cobra.Command, v *viper.Viper, d deps) error {
 	if l.view, err = l.c.LadderView(cmd.Context()); err != nil {
 		return err
 	}
+	if owners := l.view.PromotionOwnedBy; len(owners) > 0 {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), promotionOwnedLine(owners))
+	}
 	if why := l.view.LadderUnread; why != "" {
 		return fmt.Errorf("the promoter read the ladder records in part (%s): the confirmed ladder it shows may be stale, so nothing is signed; try again once it reads them", why)
 	}
@@ -225,6 +228,16 @@ func (l *ladderConfirm) print(res ladderConfirmation) {
 		_, _ = fmt.Fprintf(w, "pushed %s:%s (write-once tag; registry has no Referrers)\n", l.view.Repository,
 			deliveryrecord.KindTag(l.view.Stream, deliveryrecord.KindLadder, digest.Digest(dg)))
 	}
+}
+
+// promotionOwnedLine is the sentence that says another tool owns promotion
+// here (EnvironmentsView.PromotionOwnedBy), so a confirmed rung gets no
+// Stage.
+func promotionOwnedLine(owners []string) string {
+	if slices.Equal(owners, []string{"unknown"}) {
+		return "Pacto could not check whether another tool owns promotion here, so it gates promotions and creates no Stage"
+	}
+	return "Promotion is owned by " + strings.Join(owners, ", ") + ": Pacto gates their promotions and creates no Stage"
 }
 
 // ladderLine is an installation ladder as one line: the chain joined by ->,

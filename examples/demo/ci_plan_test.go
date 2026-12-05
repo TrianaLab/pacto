@@ -261,9 +261,9 @@ func (e *ciPlanEnv) policy() *delivery.ClassPolicy {
 	return &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}
 }
 
-// acceptBreak plans pacto accept reports --break ledger@3.0.0 from the
+// acceptBreak plans pacto block plan service/reports --break ledger@3.0.0 from the
 // unpublished ledger checkout, and attaches the record signed by reports'
-// owner as pacto accept would.
+// owner as the accept edit would.
 func (e *ciPlanEnv) acceptBreak(t *testing.T, root string) {
 	t.Helper()
 	ctx := t.Context()
@@ -292,7 +292,7 @@ func (e *ciPlanEnv) acceptBreak(t *testing.T, root string) {
 	}
 }
 
-// declareInvoices pushes invoices 0.1.0 as pacto declare publishes it,
+// declareInvoices pushes invoices 0.1.0 as pacto block publish publishes it,
 // signed by invoices' owner, and mounts the owner policy that lets her set
 // its owner, so pacto ci carries her owner and accepted range into invoices'
 // two-line pacto.yaml.
@@ -323,7 +323,7 @@ func (e *ciPlanEnv) declareInvoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pushing the same version again keeps it and writes its missing
-	// organization index entry, as pacto declare does.
+	// organization index entry, as pacto block publish does.
 	res, err := e.svc.Push(ctx, app.PushOptions{Ref: "oci://" + e.host + "/acme/invoices:0.1.0", Path: dir})
 	if err != nil || res.Digest != digest || !strings.HasPrefix(res.Index, "indexed") {
 		t.Fatalf("push %+v: %v", res, err)

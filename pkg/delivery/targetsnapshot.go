@@ -85,6 +85,11 @@ type TargetSnapshot struct {
 	// name, the environments it seems to host and the key that signs the
 	// snapshot. Absent when the publisher fills none.
 	Join *SnapshotJoin `json:"join,omitempty"`
+	// Ladder is the installation ladder the promoter publishes, its declared
+	// and confirmed rungs only, so CI states what merging triggers with
+	// registry credentials and no kubeconfig. Absent when delivery publishes
+	// none or the publisher may not read it.
+	Ladder *EnvironmentsView `json:"ladder,omitempty"`
 }
 
 // SnapshotSource is one section of a target snapshot: its kind, when it was
@@ -211,44 +216,20 @@ type TargetSnapshotVerdict struct {
 // snapshot's cluster are tried first, then the other record keys that cover
 // its stream; when none verifies, the error says why. A bundle that is not
 // one signed target-snapshot/v1 statement, or a snapshot Check refuses, is an
-// error.
+// error; a field this reader does not know is ignored (openTolerantStatement).
 func OpenTargetSnapshot(bundle []byte, trust *TrustConfig, open func(TrustedKey) (func([]byte) error, error)) (TargetSnapshotStatement, TargetSnapshotVerdict, error) {
 	var st TargetSnapshotStatement
-	if _, err := openStatement(bundle, PredicateTargetSnapshot, &st); err != nil {
+	if _, err := openTolerantStatement(bundle, PredicateTargetSnapshot, &st); err != nil {
 		return TargetSnapshotStatement{}, TargetSnapshotVerdict{}, err
 	}
 	if err := st.Predicate.Check(); err != nil {
 		return TargetSnapshotStatement{}, TargetSnapshotVerdict{}, err
 	}
-	if trust == nil {
-		return st, TargetSnapshotVerdict{}, nil
+	v, err := verifyClusterStatement(bundle, "the target snapshot", st.Predicate.Cluster, trust, open)
+	if err != nil {
+		return st, TargetSnapshotVerdict{}, err
 	}
-	cluster := st.Predicate.Cluster
-	stream := TargetSnapshotStream(cluster)
-	var scoped, unscoped []TrustedKey
-	for _, k := range trust.Keys {
-		switch {
-		case k.Role != "" || !covers(k.Streams, stream):
-		case scopedTo(k.Streams, cluster, stream):
-			scoped = append(scoped, k)
-		default:
-			unscoped = append(unscoped, k)
-		}
-	}
-	err := fmt.Errorf("no trusted key may sign the target snapshot of cluster %q", cluster)
-	for i, keys := range [][]TrustedKey{scoped, unscoped} {
-		for _, k := range keys {
-			verify, verr := TrustConfig{Keys: []TrustedKey{k}}.Verifier(open)
-			if verr == nil {
-				verr = verify(stream, 0, bundle)
-			}
-			if verr == nil {
-				return st, TargetSnapshotVerdict{Verified: true, Scoped: i == 0, Key: k}, nil
-			}
-			err = verr
-		}
-	}
-	return st, TargetSnapshotVerdict{}, fmt.Errorf("signature: %w", err)
+	return st, v, nil
 }
 
 // scopedTo reports whether one of patterns starts with the literal cluster

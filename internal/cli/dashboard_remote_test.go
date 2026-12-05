@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,9 +12,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/rest"
@@ -269,6 +274,8 @@ func TestRemoteReviewFailureHidesClusterPartial(t *testing.T) {
 	expect(t, errors.Is(err, errRemoteReview), "operations: %v", err)
 	_, err = api.Stage(context.Background(), "prod", "payments-prod")
 	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.Error(), "eu-prod"), "stage: %v", err)
+	_, _, err = api.Heartbeat(context.Background())
+	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.Error(), "eu-prod"), "heartbeat: %v", err)
 	// A per-namespace failure on operations after a cluster-wide no.
 	n := 0
 	ops := &remoteReviews{allow: func(_ authn.Person, ns string, res authn.ResourceAttributes) (bool, error) {
@@ -309,12 +316,16 @@ func TestReviewedRemoteOnlyReads(t *testing.T) {
 	expect(t, ns == nil && err == nil, "stage namespaces %v %v", ns, err)
 	v, rows, readable, err := api.Environments(ctx)
 	expect(t, v == nil && rows == nil && !readable && err == nil, "environments")
+	expect(t, api.Members(ctx, "prod", nil) == nil, "members are planned on the hub")
 	pr, err := api.PublishRefusals(ctx, "")
 	expect(t, pr == nil && err == nil, "refusals %v %v", pr, err)
 	wa := api.WorkloadAccess(ctx, "prod", delivery.WorkloadRef{Kind: "Deployment", Name: "payments"})
 	expect(t, !wa.Allowed && wa.Unverified != "" && wa.Name == "payments", "workload access %+v", wa)
 	sts, _ := api.Stages(ctx, "")
 	_ = api.Describe(ctx, &sts[0], "sha256:x") // read as on the dashboard's own cluster
+	// A remote whose client names no heartbeat namespace has no heartbeat to read.
+	_, _, err = (&reviewedDelivery{cluster: fleet.Cluster{Name: "eu-prod"}}).Heartbeat(ctx)
+	readOnly("heartbeat", err)
 }
 
 func TestMemoEntriesKeepsAMinute(t *testing.T) {
@@ -418,4 +429,63 @@ func TestViewedMembersHideClustersTheReaderMayNotSee(t *testing.T) {
 	expect(t, slices.Equal(ids(named), []string{"member-uid-eu", delivery.MembersHiddenID}), "dave sees eu, not us: %v", ids(named))
 	nobody := viewedMembers(v, members, personFrom)(t.Context(), "prod", nil)
 	expect(t, slices.Equal(ids(nobody), []string{delivery.MembersHiddenID}), "an unnamed request sees no member: %v", ids(nobody))
+}
+
+// TestRemoteHeartbeatNeedsReview: the board reads eu-prod's promoter
+// heartbeat Lease only after a get review on it for the person, by name in
+// eu-prod's delivery namespace. Allowed and fresh, a Stage that reports
+// running reads running; denied, it is a status the person cannot see;
+// allowed but stale, eu-prod has not been heard from.
+func TestRemoteHeartbeatNeedsReview(t *testing.T) {
+	// staging is eu-prod's payments-staging row, which reports running, on a
+	// fresh dashboard (reviews are cached) whose person may get the Lease
+	// when leaseOK, renewed at renew; asked are the reviews eu-prod answered.
+	staging := func(leaseOK bool, renew time.Time) (row map[string]any, asked []string) {
+		t.Helper()
+		rr := &remoteReviews{allow: func(_ authn.Person, _ string, res authn.ResourceAttributes) (bool, error) {
+			return res.Resource != "leases" || leaseOK, nil
+		}}
+		id := remoteIdentity(t, rr)
+		base := id.newClient
+		id.newClient = func(cfg *rest.Config) (dynamic.Interface, error) {
+			c, err := base(cfg)
+			if cfg.Host != "https://eu" || err != nil {
+				return c, err
+			}
+			tr := c.(*dynamicfake.FakeDynamicClient).Tracker()
+			lease := u("coordination.k8s.io/v1", "Lease", delivery.HeartbeatLease, map[string]any{
+				"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339), "leaseDurationSeconds": int64(90)}})
+			lease.SetNamespace(cmp.Or(id.policyNS, delivery.PolicyNamespace))
+			leases := schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
+			_ = tr.Delete(leases, lease.GetNamespace(), lease.GetName()) // the fake may be shared across cases
+			_ = tr.Add(lease)
+			gvr := schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
+			obj, _ := tr.Get(gvr, "staging", "payments-staging")
+			st := obj.(*unstructured.Unstructured)
+			st.Object["status"] = map[string]any{"conditions": []any{map[string]any{"type": delivery.ConditionDeliveryPaused, "status": "False", "reason": delivery.PausedRunning}}}
+			_ = tr.Update(gvr, st, "staging")
+			return c, nil
+		}
+		var o dashboard.Options
+		id.options(&o)
+		var body map[string]any
+		expect(t, json.Unmarshal([]byte(routeBody(t, dashboard.NewServer(o).APIHandler(), context.Background(), "/api/delivery/environments")), &body) == nil, "json")
+		for _, r := range body["environments"].([]any) {
+			if m := r.(map[string]any); m["cluster"] == "uid-eu" && m["namespace"] == "staging" {
+				return m, rr.asked
+			}
+		}
+		t.Fatalf("no eu-prod staging row: %v", body["environments"])
+		return nil, nil
+	}
+	row, asked := staging(true, time.Now())
+	expect(t, row["paused"] == nil, "allowed and fresh, the Stage reads as it reported: %v", row)
+	lease := "|" + delivery.PolicyNamespace + "|leases|get|" + delivery.HeartbeatLease
+	expect(t, slices.ContainsFunc(asked, func(a string) bool { return strings.HasSuffix(a, lease) }), "the Lease is reviewed by name: %v", asked)
+	row, _ = staging(false, time.Now())
+	p, _ := row["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "you can't see eu-prod's promoter status", "denied: %v", row)
+	row, _ = staging(true, time.Now().Add(-6*time.Minute))
+	p, _ = row["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && strings.HasPrefix(p["message"].(string), "not heard from eu-prod since "), "stale: %v", row)
 }

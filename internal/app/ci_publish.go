@@ -34,6 +34,9 @@ type CIPublishOptions struct {
 	// Record, when set, gets every service the run decided: its row and,
 	// when Publish ran, its result and error.
 	Record func(row ci.Row, res *publish.Result, err error)
+	// Environment, when set, is the declared environment the run publishes
+	// into (pacto ci --publish --environment).
+	Environment *CIEnvironment
 }
 
 // planModeNote marks a derived VERSION plan mode read without verifying the
@@ -44,12 +47,9 @@ const planModeNote = "baseline unverified in plan mode"
 // each changed one through Publish in dependency order. A failure blocks only
 // the services of the run that depend on it, a lost tag race re-plans a
 // derived version up to ci.MaxAttempts times, and a pull or merge request
-// pipeline is refused before any token is asked for or anything is built.
+// pipeline is refused before any token is asked for or anything is built,
+// unless it publishes into an environment a contract of the run declares.
 func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Plan, error) {
-	refused := ""
-	if ci.Detect(opts.CI.Getenv).Base.Value != "" {
-		refused = RefusedPullRequest
-	}
 	o := opts.CI
 	if o.Bundles == nil {
 		o.Bundles = map[string]*contract.Bundle{}
@@ -59,7 +59,15 @@ func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Pla
 	if err != nil {
 		return nil, err
 	}
+	refused := ""
+	if ci.Detect(o.Getenv).Base.Value != "" && (opts.Environment == nil || !runDeclares(o.Bundles, opts.Environment.Name)) {
+		refused = RefusedPullRequest
+	}
 	p.Refused = refused
+	hub, hubWhy, err := s.ciEnvironment(ctx, opts.Environment, refused, p, o.Bundles)
+	if err != nil {
+		return nil, err
+	}
 	images, err := rowImages(p.Rows, opts.Images)
 	if err != nil {
 		return nil, err
@@ -68,7 +76,7 @@ func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Pla
 	if note != "" {
 		p.Notes = append(p.Notes, note)
 	}
-	cp := &ciPublisher{s: s, opts: opts, bundles: o.Bundles, migrations: o.migrations, proposed: o.proposed, carriedFrom: o.carriedFrom, images: images, refused: refused != "",
+	cp := &ciPublisher{s: s, opts: opts, bundles: o.Bundles, migrations: o.migrations, proposed: o.proposed, carriedFrom: o.carriedFrom, images: images, refused: refused != "", deploys: map[string]string{},
 		decl: sync.OnceValue(func() *declarationTrust {
 			return declarationTrustFrom(ctx, impactTrust(ImpactOptions{Signers: o.Signers, Fleet: o.Fleet}))
 		})}
@@ -80,6 +88,9 @@ func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Pla
 		rows = append(rows, r)
 	}
 	p.Rows = rows
+	if p.Environment != "" {
+		s.awaitEnvironment(ctx, opts.Environment, hub, hubWhy, p, cp.deploys)
+	}
 	p.SettlePublish(o.Root)
 	return p, nil
 }
@@ -96,8 +107,10 @@ type ciPublisher struct {
 	// carriedFrom are the plan's carry baselines by row Dir.
 	carriedFrom map[string]carryBase
 	images      map[string]string
-	refused     bool     // a pull or merge request pipeline: nothing publishes
-	done        []ci.Row // the rows decided so far, in order
+	refused     bool // a pull or merge request pipeline: nothing publishes
+	// deploys are the deploy digests of the rows published, by row Dir.
+	deploys map[string]string
+	done    []ci.Row // the rows decided so far, in order
 	// decl is the run's registry declaration trust, built once.
 	decl func() *declarationTrust
 }
@@ -174,6 +187,9 @@ func (cp *ciPublisher) publish(ctx context.Context, r *ci.Row, b *contract.Bundl
 		r.Notes = append(r.Notes, r.Service+" "+res.Plan.Version+" published by another run; re-planned")
 	}
 	fillRow(r, b, res, err)
+	if err == nil && res.Deploy != "" {
+		_, cp.deploys[r.Dir], _ = strings.Cut(res.Deploy, "@")
+	}
 	if cp.opts.Record != nil {
 		cp.opts.Record(*r, res, err)
 	}

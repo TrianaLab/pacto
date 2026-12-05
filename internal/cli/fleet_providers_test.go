@@ -189,6 +189,13 @@ func TestProvisioningTextAppendsSuggestion(t *testing.T) {
 	expect(t, !strings.Contains(provisioningText(st), ";"), "no suggestion, no separator: %q", provisioningText(st))
 }
 
+func TestProvisioningTextNamesExpiry(t *testing.T) {
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	st := fleet.ProvisioningStatus{Phase: "Failed", Source: "evidence", Verified: true, Reason: "issuer refused the order", ExpiresAt: &at}
+	want := "Failed: issuer refused the order, expires 2026-12-01T10:00:00Z"
+	expect(t, provisioningText(st) == want, "provisioning text = %q", provisioningText(st))
+}
+
 // TestFleetProvidersPrintsIDPRows: the Crossplane, Evidence and Recorder rows
 // print through the one providers table, value then why, with no new shape.
 func TestFleetProvidersPrintsIDPRows(t *testing.T) {
@@ -201,8 +208,8 @@ func TestFleetProvidersPrintsIDPRows(t *testing.T) {
 	var out bytes.Buffer
 	printProviderTable(&out, rows)
 	want := "PROVIDER               EVIDENCE                                                                                                         USED FOR\n" +
-		"Crossplane (inferred)  Crossplane v2.1.0 runs and serves apiextensions.crossplane.io/v2 (from Crossplane Deployment and API discovery)  provisioning engine; profile idp offers its XRDs once accepted\n" +
-		"Evidence (inferred)    on: zot.acme.internal serves OCI Referrers; the trust Secret holds 2 keys (from operator evidence gate)          Evidence Server for provisioning reports (profile idp)\n" +
-		"Recorder (inferred)    off: no signing method is set; set one of delivery.recorder.signing (from chart values)                          signed delivery records (profile idp)\n"
+		"Crossplane (inferred)  Crossplane v2.1.0 runs and serves apiextensions.crossplane.io/v2 (from Crossplane Deployment and API discovery)  provisioning engine; profile platform offers its XRDs once accepted\n" +
+		"Evidence (inferred)    on: zot.acme.internal serves OCI Referrers; the trust Secret holds 2 keys (from operator evidence gate)          Evidence Server for provisioning reports (profile platform)\n" +
+		"Recorder (inferred)    off: no signing method is set; set one of delivery.recorder.signing (from chart values)                          signed delivery records (profile platform)\n"
 	expect(t, out.String() == want, "providers table:\n%s", out.String())
 }

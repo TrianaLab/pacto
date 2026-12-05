@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
@@ -27,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // dashboardIdentity is how the dashboard identifies callers and acts for them.
@@ -34,11 +36,14 @@ type dashboardIdentity struct {
 	auth    *authn.Dashboard
 	cluster *rest.Config // nil: no cluster, so no delivery
 	// policyNS is where the promoter's identity policy is published.
-	policyNS  string
-	registry  func(...string) app.DeliveryRegistry
-	records   app.RecordRepo
-	trust     *delivery.TrustConfig
-	newClient func(*rest.Config) (dynamic.Interface, error)
+	policyNS string
+	// trustedRoot is the Sigstore trusted_root.json offering signatures are
+	// verified with (--trusted-root), as the promoter verifies them.
+	trustedRoot string
+	registry    func(...string) app.DeliveryRegistry
+	records     app.RecordRepo
+	trust       *delivery.TrustConfig
+	newClient   func(*rest.Config) (dynamic.Interface, error)
 	// scope is the sign-in cluster's API discovery, built once at start:
 	// discovery is the same for every caller.
 	scope delivery.ScopeFunc
@@ -248,18 +253,18 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	switch {
 	case id.auth.Local():
 	case !id.auth.SignsIn():
-		return nil, dashboard.Refuse(http.StatusForbidden, "LoginNotConfigured",
+		return nil, dashboard.Refuse(http.StatusForbidden, refusal.LoginNotConfigured,
 			"this dashboard is shared without sign-in, so it serves no delivery data and no actions")
 	default:
 		st := id.state(r.Context())
 		if !st.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-			return nil, dashboard.Refuse(http.StatusUnauthorized, "LoginRequired", "sign in to see and act on delivery")
+			return nil, dashboard.Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in to see and act on delivery")
 		}
 		if linkSession(st) {
 			// ponytail: a link session sees no delivery view at all. Upgrade
 			// path: a preset subject on sharedClient (the reviewed identity)
 			// would serve it the shared Stage and Operation caches.
-			return nil, dashboard.Refuse(http.StatusForbidden, "SignInLinkReadsFleet",
+			return nil, dashboard.Refuse(http.StatusForbidden, refusal.SignInLinkReadsFleet,
 				"a sign-in link reads the fleet only: sign in with your identity provider or paste your own token to see delivery")
 		}
 		cfg, token = authn.RESTConfig(id.cluster, st.Token), st.Token
@@ -275,9 +280,9 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	if err != nil {
 		return nil, err
 	}
-	act := &app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
+	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions()}
+		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}
@@ -365,10 +370,12 @@ type dashDelivery struct {
 	access func(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess
 }
 
-func refusal(err error) error {
+func deliveryRefusalOf(err error) error {
 	var stale *app.PlanStaleError
 	if errors.As(err, &stale) {
-		return &dashboard.DeliveryError{Status: http.StatusConflict, Code: "PlanStale", Detail: err.Error(), Plan: &stale.Plan, Differs: stale.Differs}
+		e := dashboard.RefuseAt(http.StatusConflict, refusal.PlanStale, "intentDigest", err.Error())
+		e.Plan, e.Differs = &stale.Plan, stale.Differs
+		return e
 	}
 	var hub *delivery.HubRefusalError
 	if errors.As(err, &hub) {
@@ -376,27 +383,27 @@ func refusal(err error) error {
 	}
 	var who *app.PrincipalError
 	if errors.As(err, &who) {
-		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Why)
+		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
 	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), string(st.Reason), st.Message)
+		return dashboard.Refuse(int(st.Code), refusal.FromAPIStatus(string(st.Reason)), string(st.Reason)+": "+st.Message)
 	}
 	var netErr net.Error
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
-		return dashboard.Refuse(http.StatusServiceUnavailable, "ClusterUnreachable", err.Error())
+		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, err.Error())
 	}
 	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, "Refused", err.Error())
+	return dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error())
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
 	c, err := a.d.WhoAmI(ctx)
-	return c, refusal(err)
+	return c, deliveryRefusalOf(err)
 }
 
 // Stages and Operations are read from the shared cache's typed lists when it
@@ -404,40 +411,40 @@ func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
 func (a dashDelivery) Stages(ctx context.Context, ns string) ([]delivery.StageObject, error) {
 	if a.shared != nil {
 		if s, ok, err := typedIn(ctx, *a.shared, sharedStages, a.shared.s.stages, ns); ok {
-			return s, refusal(err)
+			return s, deliveryRefusalOf(err)
 		}
 	}
 	s, err := a.d.Stages(ctx, ns)
-	return s, refusal(err)
+	return s, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Operations(ctx context.Context, ns string) ([]delivery.OperationObject, error) {
 	if a.shared != nil {
 		if o, ok, err := typedIn(ctx, *a.shared, sharedOps, a.shared.s.ops, ns); ok {
-			return o, refusal(err)
+			return o, deliveryRefusalOf(err)
 		}
 	}
 	o, err := a.d.OperationsNotSucceeded(ctx, ns)
-	return o, refusal(err)
+	return o, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Get(ctx context.Context, ns, name string) (*delivery.OperationObject, error) {
 	o, err := a.d.Get(ctx, ns, name)
-	return o, refusal(err)
+	return o, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Explain(ctx context.Context, ns, name string) (*delivery.Explanation, error) {
 	e, err := a.d.Explain(ctx, ns, name)
-	return e, refusal(err)
+	return e, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) History(ctx context.Context, ns, stage string, listed *delivery.StageObject) (*delivery.History, error) {
 	if listed != nil {
 		h, err := a.d.HistoryOf(ctx, *listed)
-		return h, refusal(err)
+		return h, deliveryRefusalOf(err)
 	}
 	h, err := a.d.History(ctx, ns, stage)
-	return h, refusal(err)
+	return h, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Plan(ctx context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
@@ -445,41 +452,41 @@ func (a dashDelivery) Plan(ctx context.Context, req delivery.Request) (delivery.
 		return a.memberPlan(ctx, req)
 	}
 	p, _, err := a.act.Plan(ctx, req)
-	return p, refusal(err)
+	return p, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Propose(ctx context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
 	o, p, err := a.act.Propose(ctx, req)
-	return o, p, refusal(err)
+	return o, p, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string) (string, error) {
 	n, err := a.act.Approve(ctx, ns, name, decision, note)
-	return n, refusal(err)
+	return n, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Cancel(ctx context.Context, ns, name string) error {
-	return refusal(a.act.Cancel(ctx, ns, name))
+	return deliveryRefusalOf(a.act.Cancel(ctx, ns, name))
 }
 
 func (a dashDelivery) Stage(ctx context.Context, ns, name string) (*delivery.StageObject, error) {
 	s, err := a.d.Stage(ctx, ns, name)
-	return s, refusal(err)
+	return s, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Blame(ctx context.Context, ns, stage, digest string) (*delivery.Blame, error) {
 	b, err := a.d.Blame(ctx, ns, stage, digest)
-	return b, refusal(err)
+	return b, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Record(ctx context.Context, ns, stage, id string) (*delivery.RecordView, error) {
 	r, err := a.d.Record(ctx, ns, stage, id)
-	return r, refusal(err)
+	return r, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Undo(ctx context.Context, ns, name, stage string) (*delivery.Undo, error) {
 	u, err := a.act.Undo(ctx, ns, name, stage)
-	return u, refusal(err)
+	return u, deliveryRefusalOf(err)
 }
 
 // PublishRefusals reads the version-rule refusals pacto publish kept in each
@@ -497,9 +504,9 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	if a.d.Records == nil {
 		return a.memberRefusals(ctx, nil), nil
 	}
-	stages, err := a.d.Stages(ctx, ns)
+	stages, unread, err := a.refusalStages(ctx, ns)
 	if err != nil {
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	repos, services := map[string]string{}, []string{}
 	// Apply refusal streams are keyed by the whole ServiceRef: two domains
@@ -525,7 +532,10 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	}
 	out := &dashboard.PublishRefusals{Completeness: "complete", Refusals: []dashboard.PublishRefusal{},
 		Note: "read from each service's contract bundle repository (refused publishes; their signatures are not checked here) " +
-			"and delivery record stream (refused promotes, verified with the delivery trust config)"}
+			"and delivery record stream (refused promotes and provisions, verified with the delivery trust config)"}
+	if len(unread) > 0 {
+		out.Completeness, out.Unreadable = "partial", unread
+	}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
 			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
@@ -537,6 +547,31 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 		}
 	}
 	return a.memberRefusals(ctx, out), nil
+}
+
+// refusalStages are the Stages the refusals are read for: those in ns, or
+// cluster-wide when allowed, else those in each namespace the caller may
+// list Stages in (StageNamespaces), naming a namespace whose list failed.
+// When the host cannot tell those namespaces, the cluster-wide refusal stands.
+func (a dashDelivery) refusalStages(ctx context.Context, ns string) ([]delivery.StageObject, []string, error) {
+	stages, err := a.d.Stages(ctx, ns)
+	if ns != "" || !apierrors.IsForbidden(err) {
+		return stages, nil, err
+	}
+	nss, nerr := a.StageNamespaces(ctx)
+	if nerr != nil || nss == nil {
+		return nil, nil, err
+	}
+	var unread []string
+	for _, n := range nss {
+		s, err := a.d.Stages(ctx, n)
+		if err != nil {
+			unread = append(unread, n+": "+err.Error())
+			continue
+		}
+		stages = append(stages, s...)
+	}
+	return stages, unread, nil
 }
 
 // applyRefusalsOf appends the apply refusals of svc kept in the streams
@@ -572,7 +607,30 @@ func (a dashDelivery) applyRefusalsOf(ctx context.Context, svc delivery.ServiceR
 			continue
 		}
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service.Name, Version: p.Version, Check: "manifests",
-			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Code: p.Code, Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil})
+			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil}.Next(r.AsRefusal()))
+	}
+	return a.provisionRefusalsOf(bounded, rr, svc, listed, out)
+}
+
+// provisionRefusalsOf appends the provision refusals of svc kept in the same
+// streams repository, only those of a Stage the caller listed.
+func (a dashDelivery) provisionRefusalsOf(ctx context.Context, rr *remote.Repository, svc delivery.ServiceRef, listed map[[2]string]bool, out *dashboard.PublishRefusals) error {
+	stream, verify := delivery.ProvisionRefusalStream(svc), a.d.RecordVerifier()
+	l, err := (&deliveryrecord.Reader{}).ListProvisionRefusals(ctx, rr, svc, func(b []byte) error { return verify(stream, 0, b) })
+	if err != nil {
+		return fmt.Errorf("reading the refused provisions: %w", err)
+	}
+	for _, u := range l.Unreadable {
+		out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc.Name+": "+u)
+	}
+	if l.Cut {
+		out.Completeness, out.Unreadable = "partial", append(out.Unreadable,
+			fmt.Sprintf("%s: more than %d refused provisions; older ones were not read", svc.Name, deliveryrecord.MaxProvisionRefusals))
+	}
+	for _, r := range l.Refusals {
+		if listed[[2]string{r.Refusal.Namespace, r.Refusal.Stage}] {
+			out.Provision = append(out.Provision, dashboard.ProvisionRefusal{ProvisionRefusal: r.Refusal, Verified: a.d.Trust != nil})
+		}
 	}
 	return nil
 }
@@ -612,7 +670,7 @@ func (a dashDelivery) refusalsOf(ctx context.Context, svc, repo string, out *das
 	for _, r := range l.Refusals {
 		p := r.Statement.Predicate
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service, Version: p.Version, Check: "version",
-			Reason: p.Message, Baseline: p.Baseline, RequiredBump: p.RequiredBump, At: p.At})
+			Reason: p.Message, Baseline: p.Baseline, RequiredBump: p.RequiredBump, At: p.At}.Next(r.Refusal()))
 	}
 	return nil
 }
@@ -627,13 +685,20 @@ func (a dashDelivery) Trust(ctx context.Context, stages []delivery.StageObject, 
 
 func (a dashDelivery) Can(ctx context.Context, verb, resource, ns string) (bool, error) {
 	ok, err := a.d.Can(ctx, verb, resource, ns)
-	return ok, refusal(err)
+	return ok, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Environments(ctx context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	v, rows, readable, err := a.d.Environments(ctx)
-	return v, rows, readable, refusal(err)
+	return v, rows, readable, deliveryRefusalOf(err)
 }
+
+func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error) {
+	return a.d.Heartbeat(ctx)
+}
+
+// HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
+func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
 
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
 	return a.access(ctx, ns, w)
@@ -658,7 +723,7 @@ func (a dashDelivery) StageNamespaces(ctx context.Context) ([]string, error) {
 	case apierrors.IsForbidden(err):
 		return nil, nil
 	case err != nil:
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	now := a.id.now()
 	a.id.nsMu.Lock()
@@ -674,7 +739,7 @@ func (a dashDelivery) StageNamespaces(ctx context.Context) ([]string, error) {
 		g.Go(func() (err error) { allowed[i], err = a.d.Can(gctx, "list", "stages", ns); return err })
 	}
 	if err := g.Wait(); err != nil {
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	names := []string{}
 	for i, ns := range all {

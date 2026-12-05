@@ -3,7 +3,7 @@
 Pacto composes the interface tools it sits between, such as OpenAPI and config
 schemas, and complements the deploy tools, such as Helm and Terraform. Its
 core makes no deployment decisions. The opt-in delivery component decides
-which version runs where and leaves applying it to Flux or Argo CD. Pacto sits on top of the IDP an
+which version runs where and leaves applying it to Flux or Argo CD. Pacto sits on top of the platform an
 organization runs, public such as Backstage or Port, or its own private
 portal, and adds ranges, impact and conformance to it.
 
@@ -51,7 +51,7 @@ when the source page covers the area and describes no such feature. A cell holds
 | **Pact** | not verified | Partial | ✅ | not verified | Partial | No | [Pact Broker introduction](https://docs.pact.io/pact_broker) |
 | **oasdiff** | not verified | ✅ | not verified | not verified | not verified | No | [oasdiff README](https://github.com/oasdiff/oasdiff) |
 | **buf** | not verified | ✅ | Partial | not verified | not verified | No | [buf README](https://github.com/bufbuild/buf) |
-| **Pacto** | ✅ | ✅ | ✅ | ✅ (opt-in) | ✅ | No (delivery promotes, alpha) | This site |
+| **Pacto** | ✅ | ✅ | ✅ | ✅ (opt-in) | ✅ | No (delivery promotes, opt-in) | This site |
 
 What each source page shows:
 
@@ -147,14 +147,14 @@ named after it.
   A Pacto contract also records which versions of each dependency it accepts,
   so `pacto impact` names the consumers a new version breaks among the
   contracts it is given ([impact](impact.md)). See
-  [Sit on top of any IDP](any-idp.md).
+  [Sit on top of any platform](any-platform.md).
 - **Port** wins at a data model where relations connect blueprints and their
   entities and several sources add targets to the same relation,
   [Relate blueprints](https://docs.port.io/context-lake/data-model/setup-blueprint/relate-blueprints/).
   From the sources you connect, Pacto keeps relationships declared in contracts
   apart from those observed in traffic and says how complete each answer is
   ([operational graph](operational-graph.md)). See
-  [Sit on top of any IDP](any-idp.md).
+  [Sit on top of any platform](any-platform.md).
 - **Pact** wins at testing the requests each consumer expects against the
   provider before it deploys,
   [Pact Broker introduction](https://docs.pact.io/pact_broker). From the
@@ -188,7 +188,7 @@ We graded our own row on the same criteria:
   breaking or breaking ([diff](contract-reference/diff.md)).
 - **Runtime verify** compares running workloads with the contract
   ([runtime conformance](runtime-conformance.md)).
-- **Deploys?** Pacto's core deploys nothing. Delivery, which is alpha, moves
+- **Deploys?** Pacto's core deploys nothing. Opt-in delivery moves
   the version digest on a Flux or Argo CD source, and Flux or Argo CD applies
   it ([delivery](integrations/kubernetes/delivery.md)).
 

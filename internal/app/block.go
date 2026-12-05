@@ -1,0 +1,490 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"strconv"
+	"strings"
+
+	"k8s.io/client-go/dynamic"
+
+	"github.com/trianalab/pacto/v4/internal/producerpkg"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+)
+
+// BlockKernel is the kernel every block goes through, with this service's
+// planners (service, offering, golden path, producer, adoption and the
+// installation's own documents), its registry, who uses a block in the
+// caller's fleet view, the reader of producer schemas, the render of an
+// offering that hosts its producer, the objects Pacto wrote and the sandbox
+// instances a test starts.
+func (s *Service) BlockKernel() *block.Kernel {
+	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
+		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts})
+}
+
+// blockFacts are the installation facts of the caller: what its surface
+// read, with the platform map it read.
+func blockFacts(ctx context.Context) block.Facts {
+	bc := BlockCallerOf(ctx)
+	f := bc.Facts
+	f.Map = bc.Map
+	return f
+}
+
+// errNoPlatformMap is why availability is unknown: the platform map, which
+// says what each environment of a ladder offers, is not a document this
+// Pacto reads yet.
+var errNoPlatformMap = errors.New("this Pacto reads no platform map of the offerings each environment of a ladder offers")
+
+// availability is the platform map's offerings per environment of each
+// ladder, unknown when the service reads none. ponytail: no host sets
+// Availability yet; the platform map's ladder documents fill it once they
+// are published.
+func (s *Service) availability(ctx context.Context) (block.Availability, error) {
+	if s.Availability == nil {
+		return nil, errNoPlatformMap
+	}
+	return s.Availability(ctx)
+}
+
+// InstallationFacts are the block facts an installation's advertisement
+// gives: its trust list, read whole only from a detection read whole that
+// advertises one. A missing list (blocks.publishers and blocks.catalogs
+// empty) is an empty one, read; an unread detection or an operator that
+// advertises none leaves Read false, so an import waits for a person.
+func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
+	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+		return block.Facts{}
+	}
+	return block.Facts{Read: true, Trust: d.Trust}
+}
+
+// blockPlanners are the planners of the kinds this service plans, each a
+// thin caller of the engine that planned the kind before the kernel; the
+// producer planner reads package schemas through schema.
+func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
+			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
+		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
+		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
+		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
+		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{}}
+}
+
+// BlockCaller is what a surface knows of its caller and the kernel's change
+// does not carry: the declare request and the accept options its own
+// credentials, cluster client, signing, view and trust fill. A planner
+// starts from them and sets what the change names.
+type BlockCaller struct {
+	Declare DeclareRequest
+	Accept  AcceptOptions
+	// Delivery is the caller's delivery client on the hub: an environment
+	// plan reads its policy and ladder, and its publish proposes there; an
+	// adoption plan reads the cluster with it, as the caller. Nil plans
+	// with the default policy and no ladder, reads none and publishes
+	// nothing.
+	Delivery *Delivery
+	// RunTrust is whom the person trusts for this run, on an import or a
+	// catalog start (the CLI's --trust-publisher, --trust-issuer and
+	// --trust-key); a catalog pack it does not name is checked against the
+	// Pacto release signer.
+	RunTrust RunTrust
+	// AcceptUnsigned is the digests of unsigned producer packages a person
+	// accepts for this run on a catalog start (the CLI's --accept-unsigned):
+	// the publish records each as the person's acceptance, which later runs
+	// read in its place. The MCP tools and the HTTP routes never set it.
+	AcceptUnsigned []string
+	// Facts are the installation facts the kernel judges with (a trust
+	// file, or the advertisement of the installation --detected names):
+	// none when the surface read none.
+	Facts block.Facts
+	// Map is the installation's platform map the caller read, which an
+	// offering's values per environment and a ladder plan are checked
+	// against; nil when none was.
+	Map *block.PlatformMap
+	// MapBase is the digest of the declaration Map was read from, "" when
+	// none was published: a ladder publish over another map is refused.
+	MapBase string
+	// Gates is the type of each gate block the caller read, by name, which
+	// one gate of each type per ladder step is checked against; a gate it
+	// does not name counts for no type.
+	Gates map[string]string
+	// Release is the operator Deployment of the installation as the caller
+	// read it (PactoRelease), whose managers tell whether a GitOps tool
+	// applies Pacto's release; nil when none was read.
+	Release *workloadmanager.Object
+	// Managed reads the objects Pacto manages (relation managed) a
+	// settings plan that lowers the profile must hand over first; nil when
+	// no inventory is configured, which refuses the lowering.
+	Managed func(context.Context) (block.TouchedPage, error)
+	// OpenAPI reads the target cluster's OpenAPI a placement's limits are
+	// judged against; nil leaves them unchecked.
+	OpenAPI block.OpenAPIReader
+	// Objects reads the target cluster's dynamic client a placement's
+	// objects are compared with (their drift); nil leaves the drift unknown.
+	Objects dynamic.Interface
+	// Live is what Pacto's release runs with, for a settings plan's
+	// declared-versus-live drift; nil when it was not read.
+	Live *LiveValues
+	// Seen, when set, receives the engine's own plan and result, for a
+	// surface that prints them whole.
+	Seen *BlockSeen
+	// Joins, when set, is how the hub's members are read, which a producer
+	// change resolves its install members against; nil reads none.
+	Joins *JoinOptions
+	// Sandbox is where a test's sandbox instance lands.
+	Sandbox BlockSandbox
+}
+
+// BlockSeen is what the engines behind a kernel call planned and did, as
+// they report it: the declare plan and result, the accept plan and result.
+type BlockSeen struct {
+	DeclarePlan *DeclarePlan
+	Declared    *DeclareResult
+	AcceptPlan  *AcceptPlan
+	Accepted    *AcceptResult
+	// Catalog is what a catalog publish did with each entry.
+	Catalog []CatalogPublished
+	// Environment is what an environment plan read and decided.
+	Environment *EnvironmentPlan
+}
+
+// seen is the caller's BlockSeen, a throwaway one when it set none.
+func seen(ctx context.Context) *BlockSeen {
+	return cmp.Or(BlockCallerOf(ctx).Seen, &BlockSeen{})
+}
+
+type blockCallerKey struct{}
+
+// WithBlockCaller is ctx carrying c for the planners of BlockKernel.
+func WithBlockCaller(ctx context.Context, c BlockCaller) context.Context {
+	return context.WithValue(ctx, blockCallerKey{}, c)
+}
+
+// BlockCallerOf is the caller ctx carries, zero when none.
+func BlockCallerOf(ctx context.Context) BlockCaller {
+	c, _ := ctx.Value(blockCallerKey{}).(BlockCaller)
+	return c
+}
+
+// planDeclared plans req through the declare engine: the declarations are
+// the exact pacto.yaml it would publish (the baseline's own when nothing
+// changed).
+func planDeclared(ctx context.Context, s *Service, req DeclareRequest) (block.Plan, error) {
+	p, d, err := s.PlanDeclare(ctx, req)
+	seen(ctx).DeclarePlan = p
+	if err != nil {
+		return block.Plan{}, err
+	}
+	files := maps.Clone(p.unchangedFiles)
+	if d != nil {
+		files = d.Files()
+	}
+	if p.Unchanged != "" {
+		// Nothing to publish: the engine's answer is the baseline as it stands.
+		seen(ctx).Declared = &DeclareResult{Plan: *p, Files: p.unchangedFiles}
+	}
+	return block.Plan{Name: p.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: p.IntentDigest}, nil
+}
+
+// declareBlock publishes the plan p reviewed through the declare engine,
+// bound to its intent digest: a person signs the declared version, an
+// agent writes a draft on behalf of whom the approval names.
+func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.Plan, a block.Approval) (block.Ref, error) {
+	req.IntentDigest, req.Agent, req.OnBehalfOf = p.IntentDigest, req.Agent || a.Agent, cmp.Or(a.OnBehalfOf, req.OnBehalfOf)
+	res, err := s.Declare(ctx, req)
+	seen(ctx).Declared = res
+	if err != nil {
+		return block.Ref{}, err
+	}
+	if res.Published == "" {
+		return block.Ref{Repo: res.Plan.BundleRepo, Version: res.Plan.Unchanged}, nil
+	}
+	r := block.ParseRef(res.Published)
+	r.Version = res.Tag
+	return r, nil
+}
+
+// blockRegistry reads published blocks through the service's bundle store
+// and lists them from the organization index.
+type blockRegistry struct{ s *Service }
+
+// Resolve reads the bundle r pins as a block, or the producer artifact
+// when r is a producer repository: through the service's bundle store when
+// it has one and the caller's declare engine names no registry of its own,
+// else through the registry Head and Previous read. A bundle is narrowed by
+// the overlay of its newest accepted import. Imports that cannot be read
+// leave the parameters unread, never judged without the overlay; an
+// acceptance whose overlay is missing is OfferingAcceptanceUnknown.
+func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
+	if producer.IsRepository(r.Repo) {
+		return g.producer(ctx, r)
+	}
+	b, err := g.pull(ctx, r)
+	if err != nil {
+		return block.Block{}, notFound(err)
+	}
+	out := blockOf(r, b)
+	ov, err := g.s.importOverlay(ctx, r)
+	switch {
+	case errors.Is(err, errOverlayMissing):
+		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
+	case err != nil:
+		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
+	}
+	out.Overlay = ov
+	verdicts, err := g.s.blockVerdicts(ctx, r, out.Kind)
+	out.Provenance.Verdicts, out.Provenance.Verdict = verdicts, newestVerdict(verdicts, err)
+	return out, nil
+}
+
+// producer reads the producer artifact r pins, through the registry the
+// caller's declare engine writes to: its declaration and hosted files,
+// bounded before any is read. An artifact of another type, or whose
+// declaration does not parse, is no producer.
+func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, error) {
+	mt, files, err := g.s.store(BlockCallerOf(ctx).Declare).Files(ctx, r.Repo, r.Digest, producer.MaxBytes+producer.MaxHostedBytes)
+	if err != nil {
+		return block.Block{}, notFound(err)
+	}
+	d, err := producer.Parse(files[producer.File])
+	if err == nil && mt != producer.MediaType {
+		err = errors.New("it is a " + mt + " artifact")
+	}
+	if err != nil {
+		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
+	}
+	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// notFound is err wrapping block.ErrNotFound when the registry answered
+// the artifact is missing.
+func notFound(err error) error {
+	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
+		return fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	}
+	return err
+}
+
+// pull reads the bundle r names as Resolve does.
+func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle, error) {
+	if req := BlockCallerOf(ctx).Declare; req.Store == nil && g.s.BundleStore != nil {
+		return g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	}
+	return g.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.String())
+}
+
+// Head is the digest of repo's newest version, "" when the registry holds
+// no such repository or no version in it, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
+	reg := g.s.store(BlockCallerOf(ctx).Declare)
+	tags, err := reg.Tags(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	tag := newestTag(tags)
+	if tag == "" {
+		return "", nil
+	}
+	r, err := reg.Head(ctx, repo+":"+tag)
+	switch {
+	case err != nil:
+		return "", err
+	case r == nil:
+		return "", fmt.Errorf("%s lists tag %s, whose manifest it does not serve", repo, tag)
+	}
+	return r.Digest, nil
+}
+
+// Previous is the pinned reference of the newest version of r's repository
+// below r's version, no digest when none is, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
+	reg := g.s.store(BlockCallerOf(ctx).Declare)
+	tags, err := reg.Tags(ctx, r.Repo)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	for _, t := range semver.Filter(tags) {
+		if semver.Compare(t, r.Version) >= 0 {
+			continue
+		}
+		head, err := reg.Head(ctx, r.Repo+":"+t)
+		if err != nil || head == nil {
+			return block.Ref{}, err
+		}
+		return block.Ref{Repo: r.Repo, Version: t, Digest: head.Digest}, nil
+	}
+	return block.Ref{}, nil
+}
+
+// List is one page of the blocks the registry's organization index lists,
+// read newest entry per service, from the cursor (an entry index) and
+// filtered by kind. A page reads at most q.Limit entries, matching or not,
+// so a kind filter answers a short page with Next rather than pulling the
+// whole index. An index read in part, or a listed bundle that cannot be
+// read, makes the page partial. The settings kind lists the settings
+// history instead (settingsHistory).
+// The index lists published versions only, so a draft or inferred listing
+// answers a partial empty page, and a consumable one keeps the offerings
+// the caller may consume in the fleet the registry publishes.
+func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.State == block.StateDraft || q.State == block.StateInferred {
+		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
+	}
+	if q.Kind == block.KindSource {
+		return g.s.listSources(ctx, q)
+	}
+	if q.Kind == block.KindSettings {
+		return g.s.settingsHistory(ctx, q)
+	}
+	var page block.ListPage
+	var consumable map[string]bool
+	if q.Consumable {
+		var err error
+		if consumable, page.Partial, err = g.consumable(ctx, q.Registry); err != nil {
+			return block.ListPage{}, err
+		}
+	}
+	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
+	// push of host/path/<name> keeps its entry in the index of a repository
+	// under it: read the candidates such a push writes to.
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
+	if rd.status != impact.IndexRead {
+		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
+	}
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries) {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	}
+	for i := start; i < len(rd.entries); i++ {
+		if i-start == q.Limit {
+			page.Next = strconv.Itoa(i)
+			break
+		}
+		r := block.ParseRef(rd.entries[i].Bundle)
+		r.Version = rd.entries[i].Version
+		b, err := g.Resolve(ctx, r)
+		if err != nil {
+			page.Partial = "reading " + r.String() + ": " + err.Error()
+			continue
+		}
+		if listed(q, consumable, b) {
+			page.Blocks = append(page.Blocks, b)
+		}
+	}
+	return page, nil
+}
+
+// listed is whether b is of q's kind and, for a consumable listing, among
+// the offerings consumable names.
+func listed(q block.ListQuery, consumable map[string]bool, b block.Block) bool {
+	return (q.Kind == "" || b.Kind == q.Kind) && (!q.Consumable || consumable[b.Name])
+}
+
+// consumable is the offerings, by name, the caller may consume in its
+// fleet (the declare request's, else the fleet registry publishes), and
+// why the read may miss some ("" when read whole).
+func (g blockRegistry) consumable(ctx context.Context, registry string) (map[string]bool, string, error) {
+	snap := BlockCallerOf(ctx).Declare.Fleet
+	if snap == nil {
+		var opts FleetOptions
+		if registry != "" {
+			opts.Discover = []string{registry}
+		}
+		var err error
+		if snap, err = g.s.Fleet(ctx, opts); err != nil {
+			return nil, "", err
+		}
+	}
+	list, _ := fleet.NewQuery(snap).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true, Limit: fleet.MaxEntityLimit,
+		Installations: fleet.DeclaredInstallations(ctx, g.s.InstallationConfig(""))}) // ponytail: a fixed valid filter
+	names := map[string]bool{}
+	for _, e := range list.Entities {
+		names[e.Key] = true
+	}
+	if list.Meta.Completeness != fleet.CompletenessComplete || list.Truncated {
+		return names, "the offerings you may consume were read in part, so one missing here may be consumable", nil
+	}
+	return names, "", nil
+}
+
+// blockOf is the bundle b as the kernel reads it (block.FromBundle), with
+// every file it holds and the external systems requiresOf names.
+func blockOf(r block.Ref, b *contract.Bundle) block.Block {
+	files := map[string][]byte{}
+	_ = fs.WalkDir(b.FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[path], _ = fs.ReadFile(b.FS, path)
+		}
+		return nil
+	})
+	out := block.FromBundle(r, b.Contract, files)
+	for _, q := range requiresOf(b.Contract) {
+		if q.Kind == block.RequirementExternal { // FromBundle reads the configuration refs
+			out.Requires = append(out.Requires, q)
+		}
+	}
+	return out
+}
+
+// requiresOf is what c requires: its configuration refs and the external
+// systems with no contract it depends on, each with its setup provider and
+// the readiness claim that checks its setup.
+func requiresOf(c *contract.Contract) []block.Requirement {
+	var out []block.Requirement
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" {
+			out = append(out, block.Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
+		}
+	}
+	for _, d := range c.Dependencies {
+		if d.External && d.Ref == "" {
+			out = append(out, block.Requirement{Kind: block.RequirementExternal, Name: d.Name,
+				Readiness: setupClaim(c, d.Name), Provider: block.SetupProvider(cmp.Or(d.Identity, d.Name))})
+		}
+	}
+	return out
+}
+
+// setupClaim is the readiness claim that checks the external system name
+// once set up (id setup-<name>), "" when c declares none.
+func setupClaim(c *contract.Contract, name string) string {
+	if c.Readiness == nil {
+		return ""
+	}
+	for _, cl := range c.Readiness.Claims {
+		if cl.ID == "setup-"+name {
+			return cl.ID
+		}
+	}
+	return ""
+}
+
+// schemaDoc is raw as a parameter schema, nil when it is no JSON object.
+func schemaDoc(raw []byte) schemax.Doc {
+	var doc schemax.Doc
+	_ = json.Unmarshal(raw, &doc)
+	return doc
+}

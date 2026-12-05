@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/pacto-installation.schema.json",
+  "title": "source pacto-installation",
+  "description": "a child Pacto installation read with its federation credential",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "url",
+    "token"
+  ],
+  "properties": {
+    "type": {
+      "const": "pacto-installation"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 2048,
+      "description": "an https URL whose host sources.allowedHosts lists"
+    },
+    "catalogs": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "description": "the blocks.catalogs names this installation reads from the child, which deleting this source releases",
+      "items": {
+        "type": "string",
+        "maxLength": 63,
+        "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+      }
+    },
+    "token": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secretKeyRef"
+      ],
+      "description": "a static token, read from a Secret; a token value is never written here",
+      "properties": {
+        "secretKeyRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "key"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[-._a-zA-Z0-9]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

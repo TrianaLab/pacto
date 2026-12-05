@@ -70,6 +70,7 @@ func offeringPlanFor(t *testing.T, prod string, extra fstest.MapFS, edit func(*P
 func TestPlanEnvironmentRefusesTierNotTunable(t *testing.T) {
 	p, v := offeringPlan(t, "app:\n  storageGB: 100\n", nil)
 	if v.Result != Fail || v.Citation["code"] != string(finding.CodeTierNotTunable) ||
+		v.Citation["next"] != "set the field in configurations[].values and publish a new version" ||
 		!strings.HasPrefix(v.Message, "prod.yaml:2: TierNotTunable: environment prod: app.storageGB is contract-tier in offering postgresql 16.1.0") ||
 		!strings.Contains(v.Message, "Next: set it once in configurations[0].values, or ask team-postgresql to mark it x-pacto-tier: tunable") {
 		t.Fatalf("verdict %+v", v)
@@ -117,7 +118,7 @@ func TestPlanNonOfferingErrorKeepsApprove(t *testing.T) {
 	if v := verdict(t, p, GateEnvironment); v.Result != Pass || v.Citation["code"] != "" || p.Floor.Decision != Approve || p.Predicted != PredictHeld {
 		t.Fatalf("verdict %+v, plan %+v", v, p)
 	}
-	if code, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID"}); ok || code != "" {
+	if code, _, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID"}); ok || code != "" {
 		t.Fatalf("got %q %v", code, ok)
 	}
 }
@@ -125,7 +126,7 @@ func TestPlanNonOfferingErrorKeepsApprove(t *testing.T) {
 // TestPlanInferredOfferingIsUnknown: values for an inferred offering are
 // unverified, so the gate reads Unknown, never Pass, and a person accepts it.
 func TestPlanInferredOfferingIsUnknown(t *testing.T) {
-	p, v := offeringPlan(t, "app:\n  storageGB: 100\n", fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}})
+	p, v := offeringPlan(t, "app:\n  storageGB: 100\n", fstest.MapFS{contract.InferredRecordFile: {Data: (&contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{{Field: "service.offering", Value: "postgresql", Source: "xrd.yaml", Confidence: contract.ConfidenceLikely}}}).Marshal()}})
 	if v.Result != Unknown || !strings.Contains(v.Message, "the offering postgresql is inferred") || !p.Floor.Human || p.Predicted != PredictHeld {
 		t.Fatalf("verdict %+v, plan %+v", v, p)
 	}
@@ -141,7 +142,8 @@ func TestPlanParameterRefusalOutranksAnEarlyUnknown(t *testing.T) {
 		"publication unknown": func(in *PlanInput) { in.To.ContractRef, in.To.Err = "", "registry down" },
 	} {
 		p, v := offeringPlanWith(t, "app:\n  storageGB: 100\n", nil, edit)
-		if v.Result != Fail || v.Citation["code"] != string(finding.CodeTierNotTunable) || p.Predicted != PredictRejected || p.Floor.Human || p.Question != "" {
+		if v.Result != Fail || v.Citation["code"] != string(finding.CodeTierNotTunable) ||
+			v.Citation["next"] != "set the field in configurations[].values and publish a new version" || p.Predicted != PredictRejected || p.Floor.Human || p.Question != "" {
 			t.Errorf("%s: verdict %+v, plan %+v", name, v, p)
 		}
 		// Values inside the space keep the question for the unknown.

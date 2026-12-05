@@ -27,7 +27,8 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics';              // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'settings';             // /settings[?q=]  the installation's settings (no nav item: the palette reaches it)
   params: Record<string, string>;
 }
 
@@ -35,10 +36,10 @@ export interface Route {
 // plural segment; the product entity-detail facade takes the singular kind. These
 // two maps are the ONE place the frontend translates between them.
 const KIND_PLURAL: Record<string, string> = {
-  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals',
+  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals', repository: 'repositories', environment: 'environments',
 };
 const PLURAL_KIND: Record<string, string> = {
-  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external',
+  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external', repositories: 'repository', environments: 'environment',
 };
 
 export function parseHash(hash: string | null | undefined): Route {
@@ -109,6 +110,12 @@ export function parseHash(hash: string | null | undefined): Route {
     return parseFleet(path, query);
   }
 
+  // #/repositories/<host>/<path>: a repository page by its key written out, as a
+  // README link or the issue's address names it. The same page as
+  // #/fleet/repositories/<escaped key>.
+  const repoMatch = path.match(/^repositories\/(.+)$/);
+  if (repoMatch) return { view: 'fleet-entity', params: { kind: 'repository', key: decodeURIComponent(repoMatch[1]) } };
+
   if (path === 'delivery' || path.startsWith('delivery/')) {
     return parseDelivery(path, query);
   }
@@ -116,6 +123,9 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/metrics: Pacto's outcomes over time. `offset` and `limit` page the records panel,
   // `servicesOffset` and `servicesLimit` the services table, `depth` the promotion-depth filter.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
+
+  // #/settings: the installation's settings, `q` the key search.
+  if (path === 'settings') return { view: 'settings', params: pick(query, ['q']) };
 
   // #/impact?svc=&old=&new=&observed=1 — the superseded standalone impact deep link.
   // It parses to the Change analysis workspace so an old bookmark still lands on the
@@ -275,7 +285,7 @@ function parseFleet(path: string, query: string): Route {
     return { view: views[rest], params };
   }
 
-  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals)\/(.+)$/);
+  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals|repositories|environments)\/(.+)$/);
   if (ent) {
     // correlationID is the ticket or incident id an investigation carries into the
     // operations its page plans (the same key the delivery history filters by).
@@ -308,6 +318,11 @@ function pick(query: string, keys: readonly string[]): Record<string, string> {
     if (v) params[k] = v;
   }
   return params;
+}
+
+// settingsUrl builds the Settings route, q the key search.
+export function settingsUrl(q = ''): string {
+  return q ? `#/settings?q=${encodeURIComponent(q)}` : '#/settings';
 }
 
 // metricsUrl builds the Metrics route; every key is optional and empty ones are dropped.
@@ -495,7 +510,8 @@ function setPaging(qs: URLSearchParams, p: ListPaging) {
 
 // SERVICE_FILTERS are the Services list filters, in their URL order: the route
 // parses exactly these and fleetServicesUrl writes exactly these.
-const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster'];
+// tab=repos opens the By repository lens (508-S9), where rf is its segment.
+const SERVICE_FILTERS = ['tab', 'text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster', 'rf'];
 
 // fleetServicesUrl builds the product service-list route, preserving the backend
 // filters the list implements and the page offset in the URL so a filtered/paged
@@ -504,7 +520,7 @@ const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'statu
 // target-only Entities filter and source was never wired into the Services list, so
 // carrying them would be an inert URL filter.
 export function fleetServicesUrl(opts: {
-  text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
+  tab?: string; rf?: string; text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
   businessDomain?: string; capability?: string; offering?: string; consumes?: string; phase?: string; createdFrom?: string; declaration?: string; group?: string; cluster?: string; offset?: number;
 } & ListPaging = {}): string {
   const qs = new URLSearchParams();

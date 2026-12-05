@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // consumableFleet is postgresql, a provider accepted under a publisher rule
@@ -40,7 +41,7 @@ func consumableFleet(t *testing.T) *fleet.Query {
 func TestMCPFleetEntitiesConsumable(t *testing.T) {
 	q := consumableFleet(t)
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"consumable": true}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"consumable": true}), &out)
 	want, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true})
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestMCPFleetEntitiesConsumableRefusesOtherKind(t *testing.T) {
 			"consumable lists accepted offerings and declaration inferred lists inferred ones; ask for one"},
 	} {
 		// The reason names the MCP arguments, never a CLI flag.
-		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), c.args); !res.IsError || !strings.Contains(resultText(t, res), c.reason) {
+		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), c.args); !res.IsError || !strings.Contains(resultText(t, res), c.reason) {
 			t.Errorf("%v = %s, want %q", c.args, resultText(t, res), c.reason)
 		}
 	}
@@ -80,5 +81,56 @@ func TestMCPFleetEntitiesConsumableSignedInRestricted(t *testing.T) {
 	text := resultText(t, callToolOn(t, server, "pacto_fleet_entities", map[string]any{"consumable": true}))
 	if strings.Contains(text, `"pg`) || strings.Contains(text, "postgresql") || !strings.Contains(text, `"completeness"`) {
 		t.Errorf("a hidden provider is named:\n%s", text)
+	}
+}
+
+// TestFleetEntitiesConsumableCarriesAllowed: a consumable list reads the
+// allowed values of the installation the server reads, so an agent picks a
+// host the installation allows; without one the list reads unknown.
+func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
+	pg := fleet.RawRevision{Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/route:1.0.0", Digest: "sha256:" + strings.Repeat("4c", 32),
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci"}},
+		Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService,
+			Service:        contract.Service{Name: "route", Version: "1.0.0", Offering: "http-route"},
+			Configurations: []contract.Configuration{{Name: "route", Schema: "s.json", Required: true}}},
+			FS: fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains"}}}`)}}}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{pg}}),
+		fleet.NewMemorySource("detection", fleet.SourceKindDetection, &fleet.Collection{Advisory: true, State: &fleet.SourceState{Status: fleet.SourceAvailable},
+			Providers: []fleet.Provider{{ID: "installation", Name: "Installation", Status: fleet.SourceAvailable, Provenance: fleet.ProvenanceDeclared, ClusterID: "uid-1"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{ClusterID: "uid-1", Allowed: &validation.AllowedLists{Domains: []string{"apps.acme.io"}}}, fleet.SourceState{Status: fleet.SourceAvailable}
+	}
+	host := func(cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) fleet.OfferingParameter {
+		var out fleet.EntityList
+		decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, cfg, nil), map[string]any{"consumable": true}), &out)
+		if len(out.Entities) != 1 {
+			t.Fatalf("entities = %+v", out.Entities)
+		}
+		return out.Entities[0].Consumable.Providers[0].Parameters[0]
+	}
+	if h := host(cfg); h.AllowedList != "domains" || !reflect.DeepEqual(h.Allowed, []fleet.AllowedPerInstallation{{Installation: "uid-1", Values: []string{"apps.acme.io"}}}) || h.AllowedUnknown {
+		t.Errorf("host = %+v", h)
+	}
+	if h := host(nil); h.Allowed != nil || !h.AllowedUnknown {
+		t.Errorf("host with no installation read = %+v", h)
+	}
+}
+
+// TestFleetEntitiesOfferingPublishers: an offering row tells an agent who
+// signed its providers through the same fleet type the dashboard reads.
+func TestFleetEntitiesOfferingPublishers(t *testing.T) {
+	var out fleet.EntityList
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(consumableFleet(t), false, nil, nil), map[string]any{"kind": "offering"}), &out)
+	got := map[string][]string{}
+	for _, e := range out.Entities {
+		got[e.Key] = e.Publishers
+	}
+	if !reflect.DeepEqual(got, map[string][]string{"postgresql": {"ci"}, "redis": {"not checked"}}) {
+		t.Errorf("publishers = %v", got)
 	}
 }

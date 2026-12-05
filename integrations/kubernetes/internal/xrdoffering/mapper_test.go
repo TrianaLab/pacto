@@ -22,6 +22,7 @@ import (
 	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -99,6 +100,68 @@ func TestMapperSlugV1ClaimKind(t *testing.T) {
 func TestMapperSlugV2Kind(t *testing.T) {
 	if o := mapped(t, "xrd-v2.yaml"); o.Slug != "xqueue" {
 		t.Fatalf("slug %q", o.Slug)
+	}
+}
+
+func TestSlugAnnotationWins(t *testing.T) {
+	x := object(t, "xrd-v2.yaml")
+	_ = unstructured.SetNestedField(x.Object, "Route", "spec", "names", "kind")
+	x.SetAnnotations(map[string]string{SlugAnnotation: "http-route"})
+	o, err := Map(x, compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Slug != "http-route" {
+		t.Fatalf("slug %q", o.Slug)
+	}
+	b := bundle(t, o)
+	if b.Contract.Service.Name != "http-route" || b.Contract.Service.Offering != "http-route" {
+		t.Fatalf("service %s offering %s", b.Contract.Service.Name, b.Contract.Service.Offering)
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(SlugAnnotation+": http-route")) {
+		t.Errorf("the source object omits the slug annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
+func TestSlugAnnotationInvalidFallsBack(t *testing.T) {
+	// An empty annotation is no DNS label either: it falls back the same way.
+	for _, annotation := range []string{"Http_Route", ""} {
+		x := object(t, "xrd-v2.yaml")
+		x.SetAnnotations(map[string]string{SlugAnnotation: annotation})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != "xqueue" {
+			t.Fatalf("annotation %q: slug %q", annotation, o.Slug)
+		}
+		rec, err := contract.ParseInferredRecord(o.Files[contract.InferredRecordFile])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(rec.Findings, func(f contract.InferredFinding) bool { return f.Code == CodeSlugAnnotationInvalid }) {
+			t.Fatalf("annotation %q: findings = %+v", annotation, rec.Findings)
+		}
+	}
+}
+
+func TestSlugWithoutAnnotationUnchanged(t *testing.T) {
+	for _, name := range []string{"xrd-v1.yaml", "xrd-v2.yaml"} {
+		plain := mapped(t, name)
+		x := object(t, name)
+		x.SetAnnotations(map[string]string{"other.example/key": "v"})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != plain.Slug {
+			t.Errorf("%s: slug %q, want %q", name, o.Slug, plain.Slug)
+		}
+		for f, data := range plain.Files {
+			if !bytes.Equal(o.Files[f], data) {
+				t.Errorf("%s: %s changed", name, f)
+			}
+		}
 	}
 }
 
@@ -182,13 +245,18 @@ func TestMapperUntieredIsContract(t *testing.T) {
 	}
 }
 
-func TestMapperPreserveUnknownStaysOpen(t *testing.T) {
-	e := prop(params(t, mapped(t, "xrd-v1.yaml")), "extra")
-	if _, typed := e["type"]; typed {
-		t.Errorf("extra keeps a type: %v", e)
+// TestMapperKeepsObjectType: a node that preserves unknown fields keeps
+// type: object (an untyped one takes it) and is closed, so the mapped
+// offering takes no value Pacto cannot name and acceptance finds nothing
+// open there.
+func TestMapperKeepsObjectType(t *testing.T) {
+	p := params(t, mapped(t, "xrd-v1.yaml"))
+	if e := prop(p, "extra"); e["type"] != "object" || e["additionalProperties"] != false || e["x-kubernetes-preserve-unknown-fields"] != nil {
+		t.Errorf("extra = %v", e)
 	}
-	if _, closed := e["additionalProperties"]; closed {
-		t.Errorf("extra was closed: %v", e)
+	untyped := mapSchema(map[string]any{"type": "object", "properties": map[string]any{"free": map[string]any{"x-kubernetes-preserve-unknown-fields": true}}})
+	if f := prop(untyped, "free"); f["type"] != "object" || f["additionalProperties"] != false || len(schemax.OpenPaths(untyped)) != 0 {
+		t.Errorf("free = %v, open at %v", f, schemax.OpenPaths(untyped))
 	}
 }
 
@@ -359,5 +427,97 @@ func TestMapperSameContentSameDigest(t *testing.T) {
 	db, _ := oci.BundleDigests(bundle(t, b))
 	if da.Typed != db.Typed {
 		t.Fatalf("digests %s and %s", da.Typed, db.Typed)
+	}
+}
+
+// clusterXRD is the v2 fixture annotated as producing a cluster, with the
+// status fields of envoffering.InterfaceV1 and a kubeconfig connection key.
+func clusterXRD(t *testing.T) *unstructured.Unstructured {
+	t.Helper()
+	x := object(t, "xrd-v2.yaml")
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster})
+	vs, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
+	str := map[string]any{"type": "string"}
+	_ = unstructured.SetNestedField(vs[0].(map[string]any), map[string]any{"type": "object", "properties": map[string]any{
+		"cluster": map[string]any{"type": "object", "properties": map[string]any{"uid": str, "oidcIssuer": str, "memberKeyID": str}}}},
+		"schema", "openAPIV3Schema", "properties", "status")
+	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
+	_ = unstructured.SetNestedStringSlice(x.Object, []string{"kubeconfig"}, "spec", "connectionSecretKeys")
+	return x
+}
+
+func TestMapProducesClusterAnnotation(t *testing.T) {
+	o, err := Map(clusterXRD(t), compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := bundle(t, o)
+	if !bytes.Contains(o.Files[ObjectFile], []byte(envoffering.AnnotationProduces+": "+envoffering.ProducesCluster)) {
+		t.Errorf("the source object omits the annotation:\n%s", o.Files[ObjectFile])
+	}
+	rec, _ := contract.ReadInferredRecord(b.FS)
+	if err := contract.VerifyInferredRecord(b.FS, rec); err != nil || contract.ContributionRefusal(b, rec) != "" ||
+		!slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField && f.Source == ObjectFile }) {
+		t.Fatalf("record %+v: %v %s", rec.Fields, err, contract.ContributionRefusal(b, rec))
+	}
+	if envoffering.Produces(b.Contract) {
+		t.Fatal("a contribution declares the capability; acceptance does")
+	}
+	plain := mapped(t, "xrd-v2.yaml")
+	prec, _ := contract.ReadInferredRecord(bundle(t, plain).FS)
+	if plain.Files[envoffering.StatusSchemaFile] != nil || slices.ContainsFunc(prec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField }) {
+		t.Fatal("an unannotated XRD produces a cluster")
+	}
+}
+
+func TestMapCopiesStatusSchemaForClusterOffering(t *testing.T) {
+	o, _ := Map(clusterXRD(t), compositions(t), "6.5.0")
+	fsys := bundle(t, o).FS
+	if missing := envoffering.CheckBundle(fsys); len(missing) != 0 {
+		t.Fatalf("missing %v:\n%s\n%s", missing, o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
+	}
+	x := object(t, "xrd-v2.yaml") // no status, no connection keys
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster})
+	o, _ = Map(x, compositions(t), "6.5.0")
+	if string(o.Files[envoffering.StatusSchemaFile]) != "{}\n" || string(o.Files[envoffering.ConnectionKeysFile]) != "[]\n" ||
+		len(envoffering.CheckBundle(bundle(t, o).FS)) != 4 {
+		t.Fatalf("%s %s", o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
+	}
+}
+
+// TestMapReadsConnectionKeysAnnotation: Crossplane refuses
+// spec.connectionSecretKeys on an apiextensions.crossplane.io/v2 XRD (its
+// Composition composes the Secret), so a v2 XRD names the keys of the Secret
+// it composes in envoffering.AnnotationConnectionKeys, comma-separated.
+func TestMapReadsConnectionKeysAnnotation(t *testing.T) {
+	x := clusterXRD(t)
+	unstructured.RemoveNestedField(x.Object, "spec", "connectionSecretKeys")
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster,
+		envoffering.AnnotationConnectionKeys: "config, kubeconfig"})
+	o, _ := Map(x, compositions(t), "6.5.0")
+	if string(o.Files[envoffering.ConnectionKeysFile]) != `["config","kubeconfig"]`+"\n" || len(envoffering.CheckBundle(bundle(t, o).FS)) != 0 {
+		t.Fatalf("keys %s", o.Files[envoffering.ConnectionKeysFile])
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(envoffering.AnnotationConnectionKeys+": config, kubeconfig")) {
+		t.Errorf("the source object omits the annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
+// TestSpecSchemaIsMapsSchemaWithoutClass: SpecSchema is the parameter
+// schema Map writes, before the class field, and the same error for an XRD
+// with no served and referenceable version.
+func TestSpecSchemaIsMapsSchemaWithoutClass(t *testing.T) {
+	x := object(t, "xrd-v1.yaml")
+	doc, err := SpecSchema(x)
+	want := params(t, mapped(t, "xrd-v1.yaml"))
+	delete(want["properties"].(map[string]any), "class")
+	want["required"] = slices.DeleteFunc(want["required"].([]any), func(v any) bool { return v == "class" })
+	got, _ := json.Marshal(doc)
+	if w, _ := json.Marshal(want); err != nil || string(got) != string(w) {
+		t.Fatalf("SpecSchema = %v, %v; want %v", doc, err, want)
+	}
+	_ = unstructured.SetNestedSlice(x.Object, nil, "spec", "versions")
+	if _, err := SpecSchema(x); err == nil {
+		t.Error("an XRD with no version has a schema")
 	}
 }

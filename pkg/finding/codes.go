@@ -3,6 +3,8 @@ package finding
 import (
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -13,6 +15,7 @@ const (
 	CodeNeedsPacto23                   Code = "NEEDS_PACTO_2_3"               // an older contract declares environments
 	CodeNeedsPacto24                   Code = "NEEDS_PACTO_2_4"               // an older contract declares service.domain, service.offering, service.summary, service.lifecycle, service.template or service.origin, values or a configuration selector beside a configuration ref, or an environment's lifetime, expires or owner
 	CodeNeedsPacto25                   Code = "NEEDS_PACTO_2_5"               // an older contract declares compatibility: unknown, an interface port or breaks, or an artifact without build
+	CodeNeedsPacto26                   Code = Code(refusal.NeedsPacto26)      // an older contract declares an environment offering
 	CodeContractBehind                 Code = "CONTRACT_BEHIND"               // the contract declares a pactoVersion older than the current one
 	CodePublishNeedsServiceName        Code = "PUBLISH_NEEDS_SERVICE_NAME"    // pack, push or publish of a contract that does not declare service.name
 	CodePublishNeedsServiceVersion     Code = "PUBLISH_NEEDS_SERVICE_VERSION" // pack, push or publish of a contract that does not declare service.version
@@ -24,11 +27,13 @@ const (
 	CodeInvalidPolicyRef               Code = "INVALID_POLICY_REF"
 	CodeInvalidOciRef                  Code = "INVALID_OCI_REF"
 	CodeTagNotDigest                   Code = "TAG_NOT_DIGEST"
+	CodePublishBuildDeprecated         Code = "PUBLISH_BUILD_DEPRECATED" // a 2.5 or later contract declares publish.artifacts[].build, which pacto ci --publish detects
 	CodeDuplicateInterfaceName         Code = "DUPLICATE_INTERFACE_NAME"
 	CodeDuplicateConfigurationName     Code = "DUPLICATE_CONFIGURATION_NAME"
 	CodeDuplicatePolicyName            Code = "DUPLICATE_POLICY_NAME"
 	CodeDuplicateDependencyName        Code = "DUPLICATE_DEPENDENCY_NAME"
 	CodeDuplicateTemplatePlugin        Code = "DUPLICATE_TEMPLATE_PLUGIN"
+	CodeDuplicateTemplateSkeleton      Code = "DUPLICATE_TEMPLATE_SKELETON"
 	CodeInvalidOriginRef               Code = "INVALID_ORIGIN_REF"
 	CodeEmptyCompatibility             Code = "EMPTY_COMPATIBILITY"
 	CodeDependencyNameRequired         Code = "DEPENDENCY_NAME_REQUIRED" // a dependency with neither a name nor a ref to derive one from
@@ -68,21 +73,38 @@ const (
 	CodeEnvironmentExpiresNotTemporary Code = "ENVIRONMENT_EXPIRES_NOT_TEMPORARY" // expires on an environment whose lifetime is not temporary
 	CodeEnvironmentUnknownConfig       Code = "ENVIRONMENT_UNKNOWN_CONFIGURATION" // an environment file names a configuration the contract does not declare
 	CodeEnvironmentValuesInvalid       Code = "ENVIRONMENT_VALUES_INVALID"
-	CodeEnvironmentValuesMissing       Code = "ENVIRONMENT_VALUES_MISSING"     // a required configuration an environment leaves out fails its schema on its defaults
-	CodeEnvironmentValuesUnverified    Code = "ENVIRONMENT_VALUES_UNVERIFIED"  // no schema file in the bundle to check an environment's values against
-	CodeInferredRecordInvalid          Code = "INFERRED_RECORD_INVALID"        // pacto.inferred.yaml is malformed or cites a file the bundle lacks or holds with another digest
-	CodeDeclarationRangeNotAccepted    Code = "DECLARATION_RANGE_NOT_ACCEPTED" // pacto.yaml declares a range the record only proposed and the declaration did not accept
-	CodeDeclarationAcceptedMismatch    Code = "DECLARATION_ACCEPTED_MISMATCH"  // a range the declaration accepted, or a draft requested, is not the compatibility pacto.yaml declares
-	CodeDeclarationExternalMismatch    Code = "DECLARATION_EXTERNAL_MISMATCH"  // a declaration claims an external system the contract's service.external does not name
-	CodeDeclarationOfferingMismatch    Code = "DECLARATION_OFFERING_MISMATCH"  // a declaration accepts an inferred offering the contract's service.offering does not name
-	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"     // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
+	CodeEnvironmentValuesMissing       Code = "ENVIRONMENT_VALUES_MISSING"                // a required configuration an environment leaves out fails its schema on its defaults
+	CodeEnvironmentValuesUnverified    Code = "ENVIRONMENT_VALUES_UNVERIFIED"             // no schema file in the bundle to check an environment's values against
+	CodeEnvironmentOfferingNotCluster  Code = Code(refusal.EnvironmentOfferingNotCluster) // an environment names an offering that does not declare it produces a cluster
+	CodeInferredRecordInvalid          Code = "INFERRED_RECORD_INVALID"                   // pacto.inferred.yaml is malformed or cites a file the bundle lacks or holds with another digest
+	CodeDeclarationRangeNotAccepted    Code = "DECLARATION_RANGE_NOT_ACCEPTED"            // pacto.yaml declares a range the record only proposed and the declaration did not accept
+	CodeDeclarationAcceptedMismatch    Code = "DECLARATION_ACCEPTED_MISMATCH"             // a range the declaration accepted, or a draft requested, is not the compatibility pacto.yaml declares
+	CodeDeclarationExternalMismatch    Code = "DECLARATION_EXTERNAL_MISMATCH"             // a declaration claims an external system the contract's service.external does not name
+	CodeDeclarationOfferingMismatch    Code = "DECLARATION_OFFERING_MISMATCH"             // a declaration accepts an inferred offering the contract's service.offering does not name
+	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"                // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
-	CodeTierNotTunable       Code = "TierNotTunable"       // an environment sets a field the offering does not mark x-pacto-tier: tunable
-	CodeParameterOutOfRange  Code = "ParameterOutOfRange"  // a value outside the offering's bounds, enum, type or pattern
-	CodeParameterNotDeclared Code = "ParameterNotDeclared" // a field the offering's schema does not declare
-	CodeClassNotOffered      Code = "ClassNotOffered"      // a class the offering does not offer
-	CodeParameterSensitive   Code = "ParameterSensitive"   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	CodeTierNotTunable       Code = Code(refusal.TierNotTunable)       // an environment sets a field the offering does not mark x-pacto-tier: tunable
+	CodeParameterOutOfRange  Code = Code(refusal.ParameterOutOfRange)  // a value outside the offering's bounds, enum, type or pattern
+	CodeParameterNotDeclared Code = Code(refusal.ParameterNotDeclared) // a field the offering's schema does not declare
+	CodeClassNotOffered      Code = Code(refusal.ClassNotOffered)      // a class the offering does not offer
+	CodeParameterSensitive   Code = Code(refusal.ParameterSensitive)   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	CodeParameterRequired    Code = Code(refusal.ParameterRequired)    // a parameter the offering requires is missing
+	// Values outside an installation list (x-pacto-allowed) or an
+	// offering's coded rule (x-pacto-refusal), and the two notes of a check
+	// that could not read what it needs.
+	CodeHostNotAllowed              Code = Code(refusal.HostNotAllowed)              // a host outside the installation's allowed domains
+	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
+	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
+	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
+	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
+	CodeParameterNotBelow           Code = Code(refusal.ParameterNotBelow)           // a parameter not below the one its x-pacto-below names
+	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
+	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
+	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
+	// A wrapped workload whose render differs from what runs: managing it
+	// would change the running workload, so it stays observe-only.
+	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
 
 	// Family 1 — confirmed violations (emitted only by Evaluate). Registry: {RuntimeDrift, Error}.
 	CodeWorkloadMismatch      Code = "WORKLOAD_MISMATCH"
@@ -135,6 +157,7 @@ var registry = map[Code]codeMeta{
 	CodeNeedsPacto23:                   {CategoryInvalidVersion, SeverityError},
 	CodeNeedsPacto24:                   {CategoryInvalidVersion, SeverityError},
 	CodeNeedsPacto25:                   {CategoryInvalidVersion, SeverityError},
+	CodeNeedsPacto26:                   {CategoryInvalidVersion, SeverityError},
 	CodeContractBehind:                 {CategoryOutdatedVersion, SeverityInfo},
 	CodePublishNeedsServiceName:        {CategorySchemaViolation, SeverityError},
 	CodePublishNeedsServiceVersion:     {CategoryInvalidVersion, SeverityError},
@@ -146,11 +169,13 @@ var registry = map[Code]codeMeta{
 	CodeInvalidPolicyRef:               {CategoryInvalidReference, SeverityError},
 	CodeInvalidOciRef:                  {CategoryInvalidReference, SeverityError},
 	CodeTagNotDigest:                   {CategoryInvalidReference, SeverityWarning},
+	CodePublishBuildDeprecated:         {CategoryOutdatedVersion, SeverityWarning},
 	CodeDuplicateInterfaceName:         {CategoryDuplicateName, SeverityError},
 	CodeDuplicateConfigurationName:     {CategoryDuplicateName, SeverityError},
 	CodeDuplicatePolicyName:            {CategoryDuplicateName, SeverityError},
 	CodeDuplicateDependencyName:        {CategoryDuplicateName, SeverityError},
 	CodeDuplicateTemplatePlugin:        {CategoryDuplicateName, SeverityError},
+	CodeDuplicateTemplateSkeleton:      {CategoryDuplicateName, SeverityError},
 	CodeInvalidOriginRef:               {CategoryInvalidReference, SeverityError},
 	CodeEmptyCompatibility:             {CategoryInvalidDependency, SeverityError},
 	CodeDependencyNameRequired:         {CategoryInvalidDependency, SeverityError},
@@ -193,11 +218,23 @@ var registry = map[Code]codeMeta{
 	CodeEnvironmentValuesInvalid:       {CategoryConfigurationViolation, SeverityError},
 	CodeEnvironmentValuesMissing:       {CategoryMissingConfiguration, SeverityError},
 	CodeEnvironmentValuesUnverified:    {CategoryUnresolvedReference, SeverityWarning},
+	CodeEnvironmentOfferingNotCluster:  {CategoryInvalidReference, SeverityError},
 	CodeTierNotTunable:                 {CategoryConfigurationViolation, SeverityError},
 	CodeParameterOutOfRange:            {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotDeclared:           {CategoryConfigurationViolation, SeverityError},
 	CodeClassNotOffered:                {CategoryConfigurationViolation, SeverityError},
 	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
+	CodeParameterRequired:              {CategoryMissingConfiguration, SeverityError},
+	CodeHostNotAllowed:                 {CategoryConfigurationViolation, SeverityError},
+	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
+	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
+	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
+	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
+	CodeParameterNotBelow:              {CategoryConfigurationViolation, SeverityError},
+	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
+	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
+	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
+	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},
 	CodeDeclarationAcceptedMismatch:    {CategoryInvalidFile, SeverityError},

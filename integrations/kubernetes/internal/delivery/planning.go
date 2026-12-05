@@ -12,11 +12,16 @@ import (
 	"context"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // notPublished starts the refusal of a version the published gate failed.
@@ -62,6 +67,9 @@ func (r *OperationReconciler) newerPromote(ctx context.Context, op *dv1.Operatio
 // apiserver: a refused plan reads the Stage uncached and, if it moved, plans
 // again on it, updating stage in place.
 func (r *OperationReconciler) plan(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (delivery.Plan, error) {
+	if op.Spec.Environment != "" {
+		return r.planEnvironment(ctx, op)
+	}
 	p, err := r.planOn(ctx, op, stage)
 	if err != nil || p.Predicted != delivery.PredictRejected {
 		return p, err
@@ -82,18 +90,33 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	if err != nil {
 		return delivery.Plan{}, err
 	}
-	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra
+	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
+	if op.Spec.Type == delivery.TypeAutonomyRamp {
+		owns, err := ownedBy(ctx, r.Environments)
+		if err != nil {
+			return delivery.Plan{}, err
+		}
+		in.Owned = func(s delivery.StageObject) bool { return owns(types.UID(s.Metadata.UID)) }
+	}
+	if op.Spec.Type == delivery.TypeProvision {
+		in.Production, in.Ladder = r.Environments.ladder(ctx)
+	}
+	if op.Spec.Type == delivery.TypeAdopt || op.Spec.Type == delivery.TypeRelease {
+		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
+		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
 }
 
 func stageObject(s *dv1.Stage) delivery.StageObject {
-	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID)}, Spec: s.Spec, Status: s.Status}
+	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID), Annotations: s.Annotations}, Spec: s.Spec, Status: s.Status}
 }
 
 // planSources is delivery.PlanSources over the promoter's own clients, for
@@ -127,6 +150,58 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 	return delivery.InspectRevision(ctx, p.c.registryFor(s), s.repo, digest, target, scopeFrom(p.c.Client.RESTMapper()))
 }
 
+// Contract reads a consumer contract reference with the registry client of
+// the Stage's apply repository, as Revisions reads the contracts it names.
+func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
+	a, err := p.c.applier(ctx, stage.Metadata.Namespace, stage.Spec.ApplyRef)
+	if err != nil {
+		return delivery.Revision{ContractRef: ref, Err: "the applier: " + err.Error()}
+	}
+	return delivery.ResolveContract(ctx, p.c.registryFor(a.src()), ref)
+}
+
+// LastProvisioned is what the Stage's last succeeded provision handed off.
+func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageObject) (string, error) {
+	ops, err := stageOps(ctx, p.c.Client, stage.Metadata.Namespace, stage.Metadata.Name)
+	if err != nil {
+		return "", err
+	}
+	return lastProvisioned(ops), nil
+}
+
+// noProvisioningReports is why the promoter reads no provisioning reports.
+const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
+
+// Offerings checks the offerings' signatures with Cluster.Offerings; with
+// none configured it checks nothing, which reads acceptance unknown.
+func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
+	if p.c.Offerings == nil || len(refs) == 0 {
+		return nil
+	}
+	return p.c.Offerings(ctx, refs)
+}
+
+// noEvidenceReader is why the promoter read no vulnerability evidence.
+const noEvidenceReader = "the promoter reads no vulnerability evidence"
+
+// Vulnerabilities reads to's evidence with Cluster.Vulnerabilities; with
+// none configured it is unread, never clean.
+func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+	if p.c.Vulnerabilities == nil {
+		return vuln.Evidence{Err: noEvidenceReader}, nil
+	}
+	return p.c.Vulnerabilities(ctx, stage, to)
+}
+
+// Provisioned reads the provisioning reports with Cluster.Provisioned;
+// with none configured they are unread, never an empty complete answer.
+func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if p.c.Provisioned == nil {
+		return nil, noProvisioningReports
+	}
+	return p.c.Provisioned(ctx)
+}
+
 func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {
 	return p.c.pactos(ctx)
 }
@@ -143,11 +218,75 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 	return p.c.Members(ctx, environment, known)
 }
 
+// Place is where this cluster's Stages render (Cluster.Place); with none
+// configured nothing can be told, so every producer check reads Unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.c.Place == nil {
+		return delivery.RenderPlace{}
+	}
+	return p.c.Place(ctx)
+}
+
+// OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
+// on it, and it is its own hub unless it is a member, whose hub's uid it
+// does not know. Its producer inventory is read live through c on every
+// plan (InstalledProducers, a hosted producer's artifact read through
+// files, as is the package a producer artifact declares); one that cannot
+// be read leaves every producer's presence Unknown.
+// A nil c reads none.
+func OwnPlace(clusterID string, member bool, c client.Reader, files HostedFiles) func(context.Context) delivery.RenderPlace {
+	return func(ctx context.Context) delivery.RenderPlace {
+		p := delivery.RenderPlace{Cluster: clusterID, Hub: clusterID}
+		if member {
+			p.Hub = ""
+		}
+		if c == nil {
+			return p
+		}
+		if held, err := InstalledProducers(ctx, c, files); err == nil {
+			p.Producers = map[string][]block.InstalledProducer{clusterID: held}
+		}
+		if files != nil {
+			p.Package = func(ref string) (string, error) { return block.DeclaredPackage(ctx, files, ref) }
+		}
+		return p
+	}
+}
+
+// Namespace reads a restore's target namespace live, with the promoter's
+// own permissions: a read it may not make is unknown, so a person decides.
+// ponytail: the chart grants the promoter no list on these kinds, so its
+// own plan asks a person for every restore into an existing namespace; the
+// client plan the person reviewed names the objects.
+func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
+	ns := &unstructured.Unstructured{}
+	ns.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"})
+	if err := p.c.Client.Get(ctx, client.ObjectKey{Name: name}, ns); err != nil {
+		if apierrors.IsNotFound(err) {
+			return delivery.NamespaceView{}
+		}
+		return delivery.NamespaceView{Why: err.Error()}
+	}
+	v := delivery.NamespaceView{Exists: true}
+	for _, k := range delivery.RestoreKinds {
+		l := &unstructured.UnstructuredList{}
+		l.SetGroupVersionKind(schema.GroupVersionKind{Group: k.Group, Version: k.Version, Kind: k.Kind + "List"})
+		if err := p.c.Client.List(ctx, l, client.InNamespace(name)); err != nil {
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+		}
+		for _, o := range l.Items {
+			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
+		}
+	}
+	return v
+}
+
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {
 	return p.c.describe(ctx, stage, digest)
 }
 
-// Stages lists every Stage, so a blocked plan can place its consumers.
+// Stages lists every Stage, so a blocked plan can place its consumers and a
+// service-wide raise can tell, by UID, the Stages Pacto created.
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
 	list := &dv1.StageList{}
 	if err := p.c.Client.List(ctx, list); err != nil {
@@ -155,9 +294,7 @@ func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error)
 	}
 	out := make([]delivery.StageObject, 0, len(list.Items))
 	for i := range list.Items {
-		s := stageObject(&list.Items[i])
-		s.Metadata.UID = ""
-		out = append(out, s)
+		out = append(out, stageObject(&list.Items[i]))
 	}
 	return out, nil
 }

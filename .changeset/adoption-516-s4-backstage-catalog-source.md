@@ -5,7 +5,7 @@
 ---
 
 Pacto reads the owners, systems and component dependencies a Backstage catalog
-already holds. `--backstage-url` on `pacto fleet`, `pacto impact`, `pacto tui`,
+already holds. `--backstage-url` on `pacto fleet`, `pacto impact`,
 `pacto mcp --fleet`, `pacto export backstage` and `pacto dashboard`
 (`PACTO_DASHBOARD_BACKSTAGE_URL`) names the catalog, and the reader token comes
 only from `PACTO_BACKSTAGE_TOKEN`. Each value is inferred, with its source,

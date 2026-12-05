@@ -1,5 +1,5 @@
 /**
- * The Inferred block's one action: the plan pacto accept would sign, with the exact
+ * The Inferred block's one action: the plan pacto block plan service/would sign, with the exact
  * command a person runs; a refusal with its command; acceptances that do not count as
  * muted lines with a mark. The dashboard never signs or writes.
  */
@@ -29,7 +29,7 @@ const open = async () => {
   await vi.waitFor(() => expect(target.querySelector('[data-testid="accept-plan"] p:not(.apr-note)') || target.querySelector('[role="alert"]')).toBeTruthy());
   flushSync();
 };
-const COMMAND = 'pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:abc';
+const COMMAND = 'pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:abc';
 
 describe('AcceptProposedRanges', () => {
   it('shows the plan and the copyable command, and plans for the service key', async () => {
@@ -59,10 +59,17 @@ describe('AcceptProposedRanges', () => {
     expect(text(target.querySelector('summary'))).toContain('Nothing to accept');
   });
 
+  it('shows a Next step in words as text, not as a command to copy', async () => {
+    acceptFn.mockResolvedValue({ refusal: { code: 'FieldNotAcceptable', message: 'm', cli: 'drop the field and plan again' } });
+    await open();
+    expect(text(target.querySelector('[data-testid="accept-refusal-next"]'))).toBe('Next: drop the field and plan again');
+    expect(target.querySelector('[title="drop the field and plan again"]')).toBeNull();
+  });
+
   it('says why a plan could not be read', async () => {
     acceptFn.mockRejectedValue(new ApiError(404, 'not found'));
     await open();
-    expect(text(target.querySelector('[role="alert"]'))).toContain('pacto accept <bundle repository> --proposed --dry-run');
+    expect(text(target.querySelector('[role="alert"]'))).toContain('pacto block plan service/<bundle repository> --proposed');
     expect(target.querySelector('[role="alert"]')?.className).toContain('apr-error');
     // A session the server refuses (a sign-in link) gets the sign-in line instead.
     acceptFn.mockReset();
@@ -82,7 +89,7 @@ describe('AcceptProposedRanges', () => {
       flushSync();
       expect(target.querySelector('button.apr-action')).toBeNull();
       expect(text(target.querySelector('[data-testid="accept-sign-in"]'))).toContain('Sign in to plan accepting the proposed ranges for reports');
-      expect(target.querySelector('[title="pacto accept <bundle repository> --proposed --dry-run"]')).toBeTruthy();
+      expect(target.querySelector('[title="pacto block plan service/<bundle repository> --proposed"]')).toBeTruthy();
       unmount(comp); comp = null;
     }
     session.data = { mode: 'local', signedIn: false } as never;

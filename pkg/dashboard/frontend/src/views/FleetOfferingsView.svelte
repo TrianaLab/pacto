@@ -19,6 +19,7 @@
   import { urlInt, limitParam, pastEnd } from '../lib/paging.ts';
   import { formatCount } from '../lib/format.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
+  import { publishersLine, rowPublisherTip } from '../lib/publisher.ts';
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
 
@@ -100,7 +101,8 @@
   // Consumable and inferred exclude each other: checking one clears the other.
   const INFERRED_ON = { inferred: true, failed: false, lifecycle: '', consumable: false };
   const CONSUMABLE_ON = { consumable: true, inferred: false };
-  // The consumable row's muted line: the first provider's name and version, classes and
+  // The consumable row's muted line: the first provider's name (its repository's last
+  // segment, as the slim row names no service) and version, classes and
   // tunable fields (a cut list says how many more), then how many more providers you may
   // consume; the title adds the publisher and the asOf. `count` replaces the provider
   // count, so a provider left out never reads as one you may consume.
@@ -112,7 +114,7 @@
     const moreClasses = p.classesTruncated ? (p.classesTotal ?? 0) - (p.classes?.length ?? 0) : 0;
     const more = (c.providersTotal ?? 0) - 1;
     const line = [
-      [p.service?.label, p.version].filter(Boolean).join(' '),
+      [p.snippet?.ref?.split('/').pop(), p.version].filter(Boolean).join(' '),
       p.classes?.length ? `classes ${p.classes.join(', ')}${moreClasses > 0 ? ` +${formatCount(moreClasses)} more` : ''}` : '',
       tunable.length ? `tunable ${tunable.join(', ')}` : '',
       moreFields > 0 ? `+${plural(moreFields, 'more field', 'more fields')}` : '',
@@ -123,9 +125,9 @@
     return { line, title: `${line}; publisher ${p.publisher}${asOf}`, count: `${formatCount(total)} of ${plural(services, 'provider', 'providers')} you may consume` };
   };
   // A complete consumable answer still names the providers it left out and why
-  // (OFFERING_NOT_CONSUMABLE), in one muted line: an exclusion is never silent.
+  // (OfferingNotAccepted), in one muted line: an exclusion is never silent.
   const leftOut = $derived(onlyConsumable
-    ? (list?.meta?.limitations ?? []).filter((l) => l.code === 'OFFERING_NOT_CONSUMABLE').map((l) => l.message).join(' · ')
+    ? (list?.meta?.limitations ?? []).filter((l) => l.code === 'OfferingNotAccepted').map((l) => l.message).join(' · ')
     : '');
   const inferredHref = $derived(urlWith(INFERRED_ON));
   // The inferred row's tip: who produced it, from which source object and when.
@@ -259,7 +261,7 @@
               <td colspan="6" data-label="Inferred"><span class="ot-note" title={inferredLine(f) + (f.acceptedAs ? ` ${f.acceptedAs.label}` : '')}><bdi>{inferredLine(f)}</bdi>{#if f.acceptedAs}{' '}<span class="ot-accepted" data-testid="offering-inferred-accepted"><EntityLink ref={f.acceptedAs} showStatus={false} showKind={false} /></span>{/if}</span></td>
               {:else}
               <th scope="row">
-                <span class="cell-stack"><EntityLink {ref} showStatus={false} showKind={false} /><span class="t-meta" data-testid="offering-providers">{cl ? cl.count : plural(ref.services ?? 0, 'provider', 'providers')}</span>{#if cl}<span class="t-meta cell-clip" title={cl.title} data-testid="offering-consumable"><bdi data-format="consumable">{cl.line}</bdi></span>{/if}{#if hiddenP}<span class="t-meta" data-testid="offering-hidden-providers">+{plural(hiddenP, 'provider', 'providers')} you may not see</span>{/if}</span>
+                <span class="cell-stack"><EntityLink {ref} showStatus={false} showKind={false} />{#if ref.publishers?.length}{@const pub = publishersLine(ref.publishers, ref.publishersMore)}<span class="t-meta ot-pub" class:ot-pub-verified={ref.signature === 'verified'} data-testid="offering-publisher"><span class="cell-clip" title={pub}><bdi>{pub}</bdi></span><ProvenanceMark label={`Publisher: ${pub}`} text={rowPublisherTip(ref.publishers, ref.publishersMore, ref.signature, ref.importedFrom)} /></span>{/if}<span class="t-meta" data-testid="offering-providers">{cl ? cl.count : plural(ref.services ?? 0, 'provider', 'providers')}</span>{#if cl}<span class="t-meta cell-clip" title={cl.title} data-testid="offering-consumable"><bdi data-format="consumable">{cl.line}</bdi></span>{/if}{#if hiddenP}<span class="t-meta" data-testid="offering-hidden-providers">+{plural(hiddenP, 'provider', 'providers')} you may not see</span>{/if}</span>
               </th>
               <td data-label="Owners">{#if ref.owner}<span class="cell-clip" title={ref.owner}><bdi>{ref.owner}</bdi></span>{:else}<span class="t-meta">none declared</span>{/if}</td>
               <td data-label="Lifecycle"><span class="badge badge-{lc[1]}">{lc[0]}</span></td>
@@ -301,6 +303,11 @@
      would sit one word space, not a clear gap, from another text box. */
   .ot-accepted { display: block; }
   .ot-left-out { margin: 0; }
+  /* Who signed: one muted line under the name, the mark beside it; a signature that is not
+     verified stays at the muted token, a verified one reads one step stronger. */
+  .ot-pub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 100%; }
+  .ot-pub-verified { color: var(--c-text-2); }
+  .ot-pub .cell-clip { min-width: 0; }
   /* An inferred row is muted through the AA-safe text token, never a fade (axe fails faded text). */
   .ot-inferred, .ot-inferred :global(.ei-label), .ot-inferred :global(.ei-context) { color: var(--c-text-3); }
   .ot-inferred-name { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }

@@ -22,6 +22,8 @@ import (
 // that rule before it joins the list. An entry whose file is absent from the
 // tree is skipped, so the list holds across the wave's story branches.
 var clusterClientFiles = []string{
+	// 511-S9 PX1: pacto export helm lists what Pacto owns through its ownership labels and asks the hub who the caller is; it writes nothing into any cluster.
+	"internal/app/export_helm.go",
 	"internal/app/fleet_contexts.go",
 	"internal/app/scope.go",
 	"internal/app/service.go",
@@ -41,6 +43,9 @@ var clusterClientFiles = []string{
 	"internal/cli/mcp_remote.go",
 	"internal/cli/root.go",
 	"internal/k8sclient/client.go",
+	// 515-S5b: lists the CustomResourceDefinitions of the kubeconfig context a producer schema read names, to read the
+	// exact schema a member serves and the versions it stores; it never writes.
+	"internal/producerpkg/schema.go",
 }
 
 // memberFrames are the live-channel frame types: two handshake frames and

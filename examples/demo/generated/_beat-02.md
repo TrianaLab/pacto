@@ -12,7 +12,7 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   auth-service                 Unknown      owner=identity-team  domain=-            offering=-            revs=1 targets=1
   campaign-service             NotEvaluated owner=growth-team    domain=-            offering=-            revs=2 targets=0
   carrier-gateway              NotEvaluated owner=logistics-team domain=-            offering=-            revs=2 targets=0
-  catalog-service              NotEvaluated owner=catalog-team   domain=commerce     offering=-            revs=5 targets=0
+  catalog-service              Invalid      owner=catalog-team   domain=commerce     offering=-            revs=5 targets=0
   email-provider               NotEvaluated owner=-              domain=-            offering=-            revs=1 targets=0
   event-bus                    NotEvaluated owner=data-platform  domain=-            offering=messaging    revs=3 targets=0
   experiment-service           NotEvaluated owner=growth-team    domain=-            offering=-            revs=1 targets=0
@@ -39,12 +39,12 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   recommendations              NotEvaluated owner=growth-team    domain=-            offering=-            revs=2 targets=0
   redis                        NotEvaluated owner=infra-data     domain=-            offering=redis        revs=2 targets=0
   reporting-api                NotEvaluated owner=data-platform  domain=-            offering=-            revs=1 targets=0
-  returns-service              NotEvaluated owner=logistics-team domain=-            offering=-            revs=3 targets=0
+  returns-service              Invalid      owner=logistics-team domain=-            offering=-            revs=3 targets=0
   search-indexer               NotEvaluated owner=catalog-team   domain=-            offering=-            revs=1 targets=0
   shipping-rates               NotEvaluated owner=logistics-team domain=-            offering=-            revs=3 targets=0
   storefront-web               Invalid      owner=frontend-team  domain=-            offering=-            revs=6 targets=2
   stripe-api                   NotEvaluated owner=external/stripe domain=-            offering=-            revs=1 targets=0
   support-assistant            NotEvaluated owner=support-team   domain=-            offering=-            revs=1 targets=0
   ticketing-service            NonCompliant owner=support-team   domain=-            offering=-            revs=3 targets=1
-  warehouse-scanner            NotEvaluated owner=logistics-team domain=-            offering=-            revs=2 targets=0
+  warehouse-scanner            Invalid      owner=logistics-team domain=-            offering=-            revs=2 targets=0
 ```

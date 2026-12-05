@@ -1,0 +1,22 @@
+# The values of a running Helm release, as `helm get values --all` shows them.
+replicaCount: 2
+image:
+  repository: ghcr.io/acme/web
+  tag: "1.4.2"
+service:
+  port: 8080
+database:
+  host: db.internal
+  password: s3cr3t-helm-pass
+  pool:
+    max: 10
+podLabels:
+  app.kubernetes.io/part-of: shop
+autoscaling:
+  enabled: false
+  targetCPU: 0.75
+extraEnv:
+  - name: API_TOKEN
+    value: tok-helm-literal
+  - name: LOG_LEVEL
+    value: info

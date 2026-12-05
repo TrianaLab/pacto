@@ -1,8 +1,5 @@
 # Delivery reference: health checks
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Beyond the Pacto contract check, a Stage can check a version's errors and
 response times in your monitoring, an AI agent's evals and that the service
 calls only what its contract declares (its claims). Every check answers Pass,
@@ -16,6 +13,9 @@ in the Stage's namespace), or the Deployment named `spec.service.name` when
 it is empty. A Pacto that checked another workload, a decoy a version shipped
 for example, is Unknown. A Stage Pacto creates from the installation ladder
 sets `spec.workload`.
+
+With no Pacto resource, they count a workload the operator linked to the
+contract by image digest, never by annotation (`--linked-configmap`).
 
 ## Add checks to a Stage
 
@@ -68,10 +68,13 @@ delivery:
       - {name: mira, type: mira, url: "https://mira.observability:4318"}
 ```
 
-The URL must be https. A verdict ends up in a signed record, so an answer
-forged on the way could get a Pass signed. Plain http works only on loopback,
-or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
+The URL must be https, since a forged answer could get a Pass signed. Plain
+http works only on loopback, or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
+
+A credential is `credential: {secretKeyRef: {name, key}}`, a Secret in
+`delivery.namespace` sent as a bearer token, never a literal. A `mira` or
+`http` verdict is unsigned, so its Pass never clears a production Stage.
 
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name

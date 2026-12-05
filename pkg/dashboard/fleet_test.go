@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -287,6 +288,29 @@ func TestFleetEndpoints_ProviderError(t *testing.T) {
 	expectStatus(t, base+"/api/fleet/target?key=x", http.StatusServiceUnavailable)
 	expectStatus(t, base+"/api/fleet/services/x/graph", http.StatusServiceUnavailable)
 	expectStatus(t, base+"/api/fleet/status", http.StatusServiceUnavailable)
+	expectStatus(t, base+"/api/fleet/cost", http.StatusServiceUnavailable)
+	expectStatus(t, base+"/api/fleet/federation", http.StatusServiceUnavailable)
+	expectStatus(t, base+"/api/fleet/installations", http.StatusServiceUnavailable)
+}
+
+// TestFleetCostEndpoint: /api/fleet/cost answers spend per currency and
+// refuses a dimension the enum does not list.
+func TestFleetCostEndpoint(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return at }},
+		fleet.NewMemorySource("eu", fleet.SourceKindCost, &fleet.Collection{Advisory: true,
+			Spend: []fleet.RawSpend{{Block: "postgresql", Amount: 2, Currency: "EUR", Window: "7d", ObservedAt: at}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(snap), nil }, nil)
+	defer cancel()
+	var res fleet.CostResult
+	getJSON(t, base+"/api/fleet/cost?by=offering", http.StatusOK, &res)
+	if len(res.Items) != 1 || res.Items[0].Key != "postgresql" || res.Items[0].Amounts[0].Currency != "EUR" {
+		t.Errorf("cost %+v", res)
+	}
+	expectStatus(t, base+"/api/fleet/cost?by=team", http.StatusUnprocessableEntity)
 }
 
 func TestFleetEndpoints_NotRegisteredWithoutProvider(t *testing.T) {
@@ -527,4 +551,71 @@ func TestImpactRouteCarriesInferredAdvisory(t *testing.T) {
 	if len(out.Advisories) != 1 || out.Advisories[0].Source != "openapi.yaml:1" || out.Advisories[0].Consumers[0].Service != "web" {
 		t.Fatalf("advisories %+v", out.Advisories)
 	}
+}
+
+// TestFleetFederationEndpoint (26g, KB-S14-4): a child answers its parent
+// with its identity and services, refuses a read that already went through
+// it (FederationCycle) or past the depth bound, and the parent lists its
+// children with one child's services by domain.
+func TestFleetFederationEndpoint(t *testing.T) {
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
+		fleet.NewMemorySource("pacto-installation:eu", fleet.SourceKindInstallation, &fleet.Collection{Installation: &fleet.FederationAnswer{
+			Completeness: fleet.CompletenessComplete, Total: 1, Services: []fleet.FederatedService{{Domain: "pay", Name: "api"}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var down atomic.Bool // the operator's configuration unread: no identity to judge a cycle by
+	srv := NewServer(Options{UI: testUI(), Version: "5.0.0", Fleet: func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(snap), nil },
+		InstallationConfig: func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+			if down.Load() {
+				return nil, fleet.SourceState{Status: fleet.SourceUnavailable}
+			}
+			return &fleet.InstallationDeclared{Identity: "key-child"}, fleet.SourceState{Status: fleet.SourceAvailable}
+		}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = srv.ServeOnListener(ctx, ln) }()
+	time.Sleep(50 * time.Millisecond)
+	base := "http://" + ln.Addr().String()
+	var a fleet.FederationAnswer
+	getJSON(t, base+"/api/fleet/federation", http.StatusOK, &a)
+	if a.Installation != "key-child" || a.Version != "5.0.0" || a.Total != 0 {
+		t.Fatalf("%+v", a)
+	}
+	for path, code := range map[string]string{"key-root,key-child": "FederationCycle", "a,b,c,d": "FederationDepthExceeded"} {
+		req, _ := http.NewRequest(http.MethodGet, base+"/api/fleet/federation", nil)
+		req.Header.Set(fleet.FederationPathHeader, path)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Code string }
+		_ = json.NewDecoder(resp.Body).Decode(&body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusConflict || body.Code != code {
+			t.Errorf("%s: %d %s", path, resp.StatusCode, body.Code)
+		}
+	}
+	down.Store(true)
+	a = fleet.FederationAnswer{}
+	if getJSON(t, base+"/api/fleet/federation", http.StatusOK, &a); a.Installation != "" {
+		t.Fatalf("an unread configuration named an installation: %+v", a)
+	}
+	var res fleet.InstallationsResult
+	getJSON(t, base+"/api/fleet/installations?installation=eu", http.StatusOK, &res)
+	if len(res.Items) != 1 || res.Items[0].Domains[0].Services[0].Name != "api" {
+		t.Fatalf("%+v", res)
+	}
+	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusNotFound)
+	// E77: one child service by name or text, as fleet get and search read it.
+	res = fleet.InstallationsResult{}
+	if getJSON(t, base+"/api/fleet/installations?installation=eu&service=api", http.StatusOK, &res); res.Items[0].Domains[0].Services[0].Name != "api" {
+		t.Fatalf("by service %+v", res)
+	}
+	expectStatus(t, base+"/api/fleet/installations?installation=eu&text=zzz-none", http.StatusOK)
+	expectStatus(t, base+"/api/fleet/installations?installation=eu&service=nope", http.StatusNotFound)
 }

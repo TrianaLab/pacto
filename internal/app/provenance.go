@@ -70,12 +70,27 @@ type ProvenanceChecker struct {
 	rootErr error
 	rootAt  time.Time
 	trust   *installTrust
+	// evidence reads vulnerability evidence under this checker's trust, and
+	// sys the exceptions attached to a bundle (the zero value reads with the
+	// CLI's registry credentials).
+	evidence evidenceReader
+	sys      sysDeps
+
+	// TrustedRoot, when set, is the Sigstore trusted_root.json file the
+	// signatures are verified with instead of public-good Sigstore's, as an
+	// installation with a private Sigstore sets delivery.publishers.trustedRoot.
+	TrustedRoot string
 
 	// Trust reads what the installation trusts (Delivery.InstallationTrust):
 	// its publisher trust config and a reader of a service's pins. nil, or a
 	// config it cannot read, judges against the rule inferred from the
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
+
+	// Budget bounds every check of one fleet refresh: past it, what is left
+	// reads unknown until the next refresh. Zero is the registry source's
+	// default (20s).
+	Budget time.Duration
 }
 
 // NewProvenanceChecker returns a checker over the CLI's registry credentials
@@ -107,7 +122,20 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 	if c != nil {
 		service.Name = c.Service.Name
 	}
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.checkFor(ctx, source, ref, service)
+}
+
+// checkFor is Check judging ref's signers as service's, a pin of service
+// counting: an evidence document attached to an image is judged as the
+// service whose revision deploys the image, in that bundle's domain
+// (service.Domain; empty is ref's own). Each service's outcome is
+// remembered apart, so an image two services deploy reads each one's pins.
+func (p *ProvenanceChecker) checkFor(ctx context.Context, source, ref string, service delivery.ServiceRef) *fleet.BundleProvenance {
+	key := ref
+	if service.Domain != "" {
+		key += " " + service.Domain + "/" + service.Name
+	}
+	return p.check(ctx, source, ref, key, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.judgeSignature(ctx, repo, digest, tm, sig, service)
 	})
 }
@@ -116,13 +144,14 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 // Pacto release signer of the default external catalog: a match is verified
 // with source release.
 func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identity, issuer string) *fleet.BundleProvenance {
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
 }
 
-func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge signatureJudge) *fleet.BundleProvenance {
-	if hit := p.recall(ref); hit != nil {
+// check checks ref with judge, remembered under key.
+func (p *ProvenanceChecker) check(ctx context.Context, source, ref, key string, judge signatureJudge) *fleet.BundleProvenance {
+	if hit := p.recall(key); hit != nil {
 		return hit
 	}
 	if ctx.Err() != nil {
@@ -131,7 +160,7 @@ func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge
 		return res // the next refresh checks again
 	}
 	res := p.compute(ctx, source, ref, judge)
-	p.remember(ref, res)
+	p.remember(key, res)
 	return cloneProvenance(res)
 }
 
@@ -166,6 +195,7 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 		}
 	}
 	res.Signature, res.Signers = p.signature(ctx, repo, digest, bundles, judge)
+	res.Import = p.importOf(ctx, repo, refs)
 	if tagged {
 		// A fixed prefix: the capped reason after it keeps its own bound.
 		res.Signature.Reason = reasonWriteOnceTags + " " + res.Signature.Reason
@@ -179,6 +209,29 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 		}
 	}
 	return res
+}
+
+// importOf is the newest accepted import record among refs, read within
+// one registry call's time; nil when none is attached or it cannot be read.
+// ponytail: an unread record shows no import; the copy's own signature
+// check still speaks for the bytes.
+func (p *ProvenanceChecker) importOf(ctx context.Context, repo string, refs []fleet.OCIReferrer) *fleet.BlockImport {
+	var digests []string
+	for _, r := range refs {
+		if r.ArtifactType == blockAcceptanceType {
+			digests = append(digests, r.Digest)
+		}
+	}
+	if len(digests) == 0 {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, provenanceCallTimeout)
+	defer cancel()
+	a, err := newestAcceptance(cctx, p.reg, repo, digests)
+	if err != nil || a.State == "" {
+		return nil
+	}
+	return a.fleetImport()
 }
 
 // listReferrers lists every referrer of repo@digest and says whether they
@@ -241,16 +294,26 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 			t.rules = []delivery.PublisherRule{rule}
 		}
 	}
-	service.Domain = contract.OCIDomain(repo)
+	service.Domain = cmp.Or(service.Domain, contract.OCIDomain(repo))
 	pins, why, cut := t.pinsOf(ctx, service)
-	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, rekorURL != "", repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	keyHint := ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
-		// No keyless signer verified: the operator's key may be the only one.
+		// No keyless signer verified: the operator's key may be the only one,
+		// else a key this installation does not hold may have signed.
 		if id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest); ok {
 			v = delivery.OperatorRefusal(id)
+		} else {
+			keyHint = publish.KeyHint(ctx, p.reg, repo, digest)
 		}
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
+	if keyHint != "" {
+		// Named so the publisher reads as the key, still unknown: without the
+		// key the signature cannot be checked, so nothing accepts it.
+		sig.Signer = keyHint
+		sig.Reason = capReason(fmt.Sprintf("Signed with the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
+	}
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
 		sig.Reason = capReason(pinReason(v, service, pins, t.rules))
@@ -546,7 +609,7 @@ func upperFirst(s string) string {
 // verifySigner verifies the bundles against one fixed keyless identity and
 // issuer, under public-good Sigstore.
 func (p *ProvenanceChecker) verifySigner(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature, identity, issuer string) fleet.BundleSignature {
-	err := publish.VerifyDigest(ctx, p.reg, publish.PolicyVerifier(signing.Policy{Identity: identity, Issuer: issuer, Root: tm, Tlog: rekorURL != ""}), repo, digest)
+	err := publish.VerifyDigest(ctx, p.reg, publish.PolicyVerifier(signing.Policy{Identity: identity, Issuer: issuer, Root: tm, Tlog: needsTLog(tm)}), repo, digest)
 	switch {
 	case err == nil:
 		sig.Status, sig.Source, sig.Signer, sig.Issuer = fleet.SignatureVerified, sourceRelease, identity, issuer
@@ -563,8 +626,8 @@ func (p *ProvenanceChecker) verifySigner(ctx context.Context, repo, digest strin
 	return sig
 }
 
-// trustedRoot is public-good Sigstore's trusted root, remembered for
-// provenanceTTL, or a failure to fetch it for provenanceFailTTL.
+// trustedRoot is the TrustedRoot file's root, else public-good Sigstore's,
+// remembered for provenanceTTL, or a failure to fetch it for provenanceFailTTL.
 func (p *ProvenanceChecker) trustedRoot() (root.TrustedMaterial, error) {
 	p.mu.Lock()
 	tm, err, at := p.root, p.rootErr, p.rootAt
@@ -572,7 +635,11 @@ func (p *ProvenanceChecker) trustedRoot() (root.TrustedMaterial, error) {
 	if !at.IsZero() && p.now().Before(at.Add(ttlFor(err == nil))) {
 		return tm, err
 	}
-	tm, err = publicGoodRoot(signing.PublicTUF)
+	if p.TrustedRoot != "" {
+		tm, err = declareRoot(p.TrustedRoot)
+	} else {
+		tm, err = publicGoodRoot(signing.PublicTUF)
+	}
 	p.mu.Lock()
 	p.root, p.rootErr, p.rootAt = tm, err, p.now()
 	p.mu.Unlock()
@@ -626,4 +693,13 @@ func capReason(s string) string {
 		return string(r[:provenanceMaxReason]) + "…"
 	}
 	return s
+}
+
+// needsTLog says whether a signature must carry a transparency log entry:
+// with a Rekor configured and a root that names a log, as public-good
+// Sigstore's does. A private root that names none (signed through a
+// timestamp authority only) could never verify otherwise; the promoter
+// applies the same rule.
+func needsTLog(tm root.TrustedMaterial) bool {
+	return rekorURL != "" && len(tm.RekorLogs()) > 0
 }

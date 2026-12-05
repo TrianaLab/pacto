@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // expect fails the test unless ok.
@@ -159,6 +160,8 @@ func TestDashDeliveryAdapterReads(t *testing.T) {
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "has no records"), "record of a Stage with no stream: %v", err)
 	_, err = api.Undo(ctx, "prod", "missing", "")
 	expect(t, isRefusal(err, http.StatusNotFound), "undo of an operation that is not there keeps the 404: %v", err)
+	renew, duration, err := api.Heartbeat(ctx)
+	expect(t, err == nil && renew != nil && duration != nil && *duration == 90, "the promoter heartbeat %v %v %v", renew, duration, err)
 }
 
 func TestDashDeliveryAdapterActions(t *testing.T) {
@@ -173,18 +176,18 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	expect(t, err == nil && n == "held-1", "approve %q %v", n, err)
 	err = api.Cancel(ctx, "prod", "missing")
 	expect(t, isRefusal(err, http.StatusNotFound), "the apiserver's 404 keeps its status: %v", err)
-	expect(t, refusal(nil) == nil, "no error, no refusal")
-	err = refusal(errors.New("--to is required"))
+	expect(t, deliveryRefusalOf(nil) == nil, "no error, no refusal")
+	err = deliveryRefusalOf(errors.New("--to is required"))
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && err.(*dashboard.DeliveryError).Detail == "--to is required",
 		"a plain refusal keeps its reason: %v", err)
-	err = refusal(fmt.Errorf("asking the apiserver who you are: %w", &net.OpError{Op: "dial", Err: errors.New("connection refused")}))
+	err = deliveryRefusalOf(fmt.Errorf("asking the apiserver who you are: %w", &net.OpError{Op: "dial", Err: errors.New("connection refused")}))
 	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.(*dashboard.DeliveryError).Detail, "connection refused"),
 		"a transport failure says the cluster is unreachable, and why: %v", err)
-	err = refusal(fmt.Errorf("listing: %w", context.DeadlineExceeded))
+	err = deliveryRefusalOf(fmt.Errorf("listing: %w", context.DeadlineExceeded))
 	expect(t, isRefusal(err, http.StatusServiceUnavailable), "a timeout says the cluster is unreachable: %v", err)
-	err = refusal(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
-	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "Forbidden", "a VAP refusal keeps its status and message: %v", err)
-	err = refusal(&app.PrincipalError{Code: "NoPrincipal", Agent: "bot", Why: "name the person"})
+	err = deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
+	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == refusal.ClusterRefused, "a VAP refusal keeps its status and message: %v", err)
+	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)
 	var _ app.DeliveryRegistry = cliRegistry{}
@@ -313,11 +316,11 @@ func TestDashDeliveryStageNamespaces(t *testing.T) {
 // TestRefusalCarriesDiffers: a PlanStale refusal tells the dashboard which
 // bound field alone explains the difference, so the panel can re-propose.
 func TestRefusalCarriesDiffers(t *testing.T) {
-	err := refusal(&app.PlanStaleError{Plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:new"}}, Differs: "reason"})
+	err := deliveryRefusalOf(&app.PlanStaleError{Plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:new"}}, Differs: "reason"})
 	var d *dashboard.DeliveryError
 	expect(t, errors.As(err, &d) && d.Code == "PlanStale" && d.Differs == "reason" && d.Plan.IntentDigest == "sha256:new",
 		"a stale refusal names what differs: %v", err)
-	err = refusal(&app.PlanStaleError{})
+	err = deliveryRefusalOf(&app.PlanStaleError{})
 	expect(t, errors.As(err, &d) && d.Differs == "", "a real move names nothing: %v", err)
 }
 
@@ -392,4 +395,20 @@ func TestDashboardDeliveryFollowsTheServedVersion(t *testing.T) {
 	id.checked = time.Time{}
 	ok, err = id.deliveryInstalled(context.Background())
 	expect(t, !ok && err == nil && id.versions() == nil, "served at neither: %v %v %v", ok, err, id.versions())
+}
+
+// TestAPIServerRefusalIsClusterRefused: an apiserver refusal relays as
+// ClusterRefused, its reason at the start of the detail.
+func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
+	err := deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
+	d, ok := err.(*dashboard.DeliveryError)
+	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
+		t.Fatalf("got %#v", err)
+	}
+	// A timeout leaves open whether the write landed: CallFailed, read back
+	// before a retry, never a definite refusal.
+	err = deliveryRefusalOf(apierrors.NewTimeoutError("the operation was stored, the answer timed out", 1))
+	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "Timeout: ") {
+		t.Fatalf("timeout: %#v", err)
+	}
 }

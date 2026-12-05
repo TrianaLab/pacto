@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
@@ -196,5 +197,39 @@ func TestFetchTargetSnapshotBounds(t *testing.T) {
 	f.manifest.Store(true)
 	if _, _, err := FetchTargetSnapshot(ctx, repo, "cluster-c1"); err == nil {
 		t.Fatal("a refused manifest fetched")
+	}
+}
+
+// TestPushTargetAdoptionsOwnTag: the adoptions statement is its own artifact
+// type on adoptions-<uid>, which a cluster-* listing never returns.
+func TestPushTargetAdoptionsOwnTag(t *testing.T) {
+	_, path := targetsRepo(t)
+	repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
+	ctx := t.Context()
+	desc, err := PushTargetAdoptions(ctx, repo, "c-6f1e", []byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Resolve(ctx, "adoptions-c-6f1e")
+	if err != nil || got.Digest != desc.Digest {
+		t.Fatalf("tag = %v, %v", got, err)
+	}
+	raw, _ := content.FetchAll(ctx, repo, got)
+	var m ocispec.Manifest
+	_ = json.Unmarshal(raw, &m)
+	if m.ArtifactType != delivery.TargetAdoptionsArtifactType {
+		t.Fatalf("manifest = %s", raw)
+	}
+	if tags, _, _ := ListTargetSnapshotTags(ctx, repo); len(tags) != 0 {
+		t.Fatalf("a cluster listing returned %v", tags)
+	}
+	if b, _, err := FetchTargetAdoptions(ctx, repo, "adoptions-c-6f1e"); err != nil || string(b) != "{}" {
+		t.Fatalf("fetched %q, %v", b, err)
+	}
+	if _, _, err := FetchTargetSnapshot(ctx, repo, "adoptions-c-6f1e"); err == nil || !strings.Contains(err.Error(), "artifact type") {
+		t.Fatalf("an adoptions statement fetched as a snapshot: %v", err)
+	}
+	if _, err := PushTargetAdoptions(ctx, repo, "a/b", []byte("{}")); err == nil {
+		t.Fatal("a cluster that cannot sit in a tag was pushed")
 	}
 }

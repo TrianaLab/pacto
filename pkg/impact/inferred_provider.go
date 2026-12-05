@@ -71,7 +71,7 @@ func (r *Result) inferredProvider() string {
 			k++
 		}
 	}
-	next := "Declare a contract for it with pacto declare and point the ranges at it"
+	next := "Declare a contract for it with pacto block plan service --start workload:<name> and point the ranges at it"
 	if r.inferredExternal != "" {
 		next = r.inferredRecord.InferredNextStep(r.inferredExternal)
 	}

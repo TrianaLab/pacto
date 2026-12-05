@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // eventFleetQuery: app depends on lib as required and web as optional; each
@@ -228,7 +229,7 @@ func TestImpactEventRegressionReadsCallerDelivery(t *testing.T) {
 		t.Errorf("forbidden namespace limitation = %q", m)
 	}
 	// A listing that fails outright is the reason, never "no failure".
-	f.forbidAll, f.listErr = false, Refuse(http.StatusBadGateway, "Upstream", "apiserver timed out")
+	f.forbidAll, f.listErr = false, Refuse(http.StatusBadGateway, refusal.ClusterUnreachable, "apiserver timed out")
 	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "apiserver timed out") {
 		t.Errorf("failed listing limitation = %q", m)
 	}
@@ -262,7 +263,7 @@ func TestImpactEventRegressionNoDeliveryHost(t *testing.T) {
 
 func TestImpactEventRegressionForbidden(t *testing.T) {
 	base := eventServer(t, Options{Delivery: func(*http.Request) (DeliveryAPI, error) {
-		return nil, Refuse(http.StatusForbidden, "Forbidden", "you may not read delivery in shop")
+		return nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "you may not read delivery in shop")
 	}})
 	out := regressed(t, base, dRun)
 	if m := limitation(out, impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "you may not read delivery in shop") {

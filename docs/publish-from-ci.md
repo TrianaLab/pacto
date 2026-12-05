@@ -151,7 +151,7 @@ The identity read from the token:
 
 | CI | Token | Identity |
 |---|---|---|
-| GitHub Actions | `permissions: id-token: write` | `https://github.com/` + `job_workflow_ref`. When that names a reusable workflow of another repository, such as pacto-actions, an earlier version verifies when that workflow at any commit, or a workflow of your repository, signed it on the repository and branch the token names |
+| GitHub Actions | `permissions: id-token: write` | `https://github.com/` + `job_workflow_ref`, your own workflow when it runs the `trianalab/pacto` action. A version the retired pacto-actions reusable workflow signed keeps verifying when it signed on the repository and branch the token names |
 | GitLab CI | an `id_tokens` entry named `SIGSTORE_ID_TOKEN` with `aud: sigstore` | `https://` + `ci_config_ref_uri` |
 | Other | `SIGSTORE_ID_TOKEN` | the token's `email` claim, else declare `publish.sign.identity` |
 
@@ -162,8 +162,10 @@ apply only to a contract that declares no `publish` section, and
 
 ## What it refuses
 
-- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit`,
-  before any token is asked for or anything is built.
+- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit, or pass --environment naming an environment the contract declares`,
+  before any token is asked for or anything is built. With `--environment`
+  naming an environment a contract of the run declares, the pull request
+  publishes into it.
 - A stale checkout: `superseded: <service> <version> was published from <revision>, which this checkout does not contain`.
   In a shallow clone without that commit, Pacto compares the commit times; a
   baseline published before this check says `fetch more history to check` and
@@ -191,6 +193,32 @@ apply only to a contract that declares no `publish` section, and
   So does a `BREAKING` change whose new version a consumer's range does not
   accept; a `compatibility: unknown` range never counts as accepting. A
   dependency cycle publishes in name order.
+
+## Publish into an environment
+
+`pacto ci --publish --environment pr-482` publishes into a declared
+environment: a temporary one a contract declares on an environment offering
+(`environments[].offering`) or a rung of the ladder. The config key
+`publish.environment` (or `PACTO_PUBLISH_ENVIRONMENT`) names it too, and so
+does the `trianalab/pacto` GitHub Action's `environment` input on a publish
+run, such as `environment: pr-${{ github.event.number }}` with
+`command: publish`.
+
+- A name no bundle of the run, no newest accepted revision in the registry
+  and no ladder rung declares is refused `EnvironmentNotDeclared` before
+  anything is built. The run never creates an environment: the promoter does,
+  from the accepted declaration.
+- A pull or merge request pipeline publishes only into an environment a
+  contract of the run declares; a ladder rung or a declaration read only from
+  the registry leaves it refused as a pull request.
+- Once published, the run reads the promotion of each deploy artifact into
+  the environment from the hub (the current kubeconfig context, read with
+  `--detected`), the same plan `pacto delivery plan --service --environment`
+  shows. While the environment is not ready it reports
+  `waiting for environment pr-482` with the hold, such as `READINESS_UNKNOWN`.
+- Once ready, the row names the command a person confirms the promotion with.
+  After `--wait` (default 15 minutes), or with no hub to read, the run exits
+  `1` with `held:` and why.
 
 ## Reproducible builds
 
@@ -224,5 +252,5 @@ A breaking change needs a new major version (`1.4.2` becomes `2.0.0`):
 remove fields to get past the check. Raising `pactoVersion` never hides a
 breaking change: `pacto ci` publishes an older contract as the current version
 only when that keeps its meaning. Announce the break in `breaks` and each
-consumer owner accepts it with `pacto accept`; the gate clears once every
+consumer owner accepts it with `pacto block publish service/<ref>`; the gate clears once every
 consumer accepted. See [Ship a breaking change](ci.md#ship-a-breaking-change).

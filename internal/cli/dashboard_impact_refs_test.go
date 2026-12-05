@@ -70,3 +70,19 @@ func TestPinVisibleRefInferredProvider(t *testing.T) {
 		t.Error("a mutable provider ref was pinned")
 	}
 }
+
+// TestPinVisibleRefDigestOfVisibleRepository: a digest ref no fleet source
+// has observed passes as named when a visible revision lives in its
+// repository; a digest of a hidden repository and a mutable tag of a visible
+// one stay refused. refuseHidden then guards the service the content names.
+func TestPinVisibleRefDigestOfVisibleRepository(t *testing.T) {
+	d := "@sha256:" + strings.Repeat("d", 64)
+	if got, err := pinVisibleRef(viewSnapshot(), "oci://reg.example/orders"+d); err != nil || got != "oci://reg.example/orders"+d {
+		t.Errorf("visible repository: %q %v", got, err)
+	}
+	for _, ref := range []string{"oci://reg.example/ledger" + d, "oci://reg.example/orders:9", "oci://reg.example/local" + d} {
+		if got, err := pinVisibleRef(viewSnapshot(), ref); err == nil {
+			t.Errorf("%s pinned to %q", ref, got)
+		}
+	}
+}

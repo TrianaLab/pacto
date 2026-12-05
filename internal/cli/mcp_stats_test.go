@@ -84,6 +84,25 @@ func TestMCPStatsStdioUsesFlagThenEnv(t *testing.T) {
 	expect(t, st.Registry == path && st.Runs == 3, "env: %+v", st)
 }
 
+// TestMCPStatsRecordsBehindAMetric: metric lists, from the same read, the
+// records behind one number, with the totals' envelope and no totals.
+func TestMCPStatsRecordsBehindAMetric(t *testing.T) {
+	path := statsRegistry(t, allFixtures...)
+	s := statsMCPSession(t, map[string]string{"stats-read-registry": path})
+	total := statsAnswer(t, s, map[string]any{})
+	text, isErr := callText(t, s, "pacto_stats", map[string]any{"metric": "breaking"})
+	expect(t, !isErr, "pacto_stats: %s", text)
+	var got struct {
+		Registry string             `json:"registry"`
+		Total    int                `json:"total"`
+		Items    []runrecord.Record `json:"items"`
+		Totals   *stats.Metrics     `json:"totals"`
+	}
+	expect(t, json.Unmarshal([]byte(text), &got) == nil, "decode: %s", text)
+	expect(t, total.Totals != nil && got.Total == total.Totals.BreakingCaught.Distinct && len(got.Items) == got.Total && got.Total > 0, "records %+v, totals %+v", got, total.Totals)
+	expect(t, got.Registry == path && got.Totals == nil, "envelope: %s", text)
+}
+
 func TestMCPStatsStdioHonoursRegistryArgument(t *testing.T) {
 	path := statsRegistry(t, allFixtures...)
 	st := statsAnswer(t, statsMCPSession(t, map[string]string{"stats-read-registry": "127.0.0.1:1/nowhere"}), map[string]any{"registry": path})
@@ -94,7 +113,7 @@ func TestMCPStatsStdioRegisteredWithoutRegistry(t *testing.T) {
 	statsRegistry(t)
 	s := statsMCPSession(t, map[string]string{})
 	text, isErr := callText(t, s, "pacto_stats", map[string]any{})
-	expect(t, isErr && text == errNoStatsRegistryMCP.Error(), "answer = %s", text)
+	expect(t, isErr && strings.Contains(text, "registry: "+errNoStatsRegistryMCP.Error()+"\n"), "answer = %s", text)
 	expect(t, strings.Contains(s.InitializeResult().Instructions, "pacto_stats totals"), "no stats instructions")
 	// A bad argument is the tool's error, not a smaller answer.
 	t.Setenv("PACTO_STATS_REGISTRY", "r.example/s")
@@ -106,7 +125,7 @@ func TestStatsToolRefusesRegistryOverHTTP(t *testing.T) {
 	path := statsRegistry(t, allFixtures...)
 	s := statsMCPSession(t, map[string]string{"transport": "http", "stats-read-registry": path})
 	text, isErr := callText(t, s, "pacto_stats", map[string]any{"registry": "attacker.example/stats"})
-	expect(t, isErr && text == errStatsRegistryOverHTTP.Error(), "answer = %s", text)
+	expect(t, isErr && strings.Contains(text, "registry: "+errStatsRegistryOverHTTP.Error()+"\n"), "answer = %s", text)
 	expect(t, statsAnswer(t, s, map[string]any{}).Registry == path, "the started registry answers")
 }
 
@@ -348,4 +367,14 @@ func TestStatsFleetOnlyCallerHidesOperations(t *testing.T) {
 	expect(t, (st.Totals == nil || len(st.Totals.Environments) == 0) && st.Completeness == fleet.CompletenessPartial, "operations counted: %s", text)
 	expect(t, strings.Contains(text, stats.LimitationDeliveryUnavailable) && strings.Contains(text, mcpNoDelivery), "no delivery limitation: %s", text)
 	expect(t, len(reviews) == 0, "operation records were reviewed: %v", reviews)
+}
+
+// TestMCPStatsAnswerReadFails: a registry that cannot be read is the tool's
+// error, for the totals and for the records behind a metric.
+func TestMCPStatsAnswerReadFails(t *testing.T) {
+	svc := newTestService(t)
+	for _, metric := range []string{"", "breaking"} {
+		st, err := mcpStatsAnswer(t.Context(), svc, app.StatsRequest{Registry: "127.0.0.1:1/nowhere", Metric: metric})
+		expect(t, st == nil && err != nil, "metric %q: %+v, %v", metric, st, err)
+	}
 }

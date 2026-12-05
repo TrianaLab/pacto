@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/google/go-containerregistry/pkg/name"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -489,7 +491,7 @@ func TestNoAnswerNoBlock(t *testing.T) {
 	}
 }
 
-func TestNormalizeRepoURL(t *testing.T) {
+func TestNormalizedRepoURL(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
 		"https://github.com/acme/invoices":           invoicesRepo,
@@ -653,7 +655,7 @@ func TestHTTPPlanUsesViewerRepositories(t *testing.T) {
 	// A list the view lost part of never answers, though one repository is left.
 	req.Observed.Repositories = []fleet.InferredRepository{{URL: invoicesRepo, Path: "deploy"}}
 	req.Observed.RepositoryUnknown = "hidden by your permissions"
-	if p, _ := e.plan(t, req); p.Repository != nil || p.RepositoryTried[1].Reason != "hidden by your permissions: run pacto declare locally" {
+	if p, _ := e.plan(t, req); p.Repository != nil || p.RepositoryTried[1].Reason != "hidden by your permissions: run pacto block plan service --start workload:<name> locally" {
 		t.Fatalf("%+v %+v", p.Repository, p.RepositoryTried)
 	}
 	req.Observed.RepositoryUnknown = ""
@@ -701,8 +703,8 @@ func TestHTTPPlanNeverReadsImageWithServerIdentity(t *testing.T) {
 	for _, registry := range []string{e.host + "/elsewhere", e.host + "/acme"} {
 		req.Registry = registry
 		p, _ := e.plan(t, req)
-		if reads != 0 || p.Repository != nil || !strings.Contains(p.RepositoryTried[0].Reason, "image not read on the server: run pacto declare locally") ||
-			p.RepositoryTried[2].Reason != "image not read on the server: run pacto declare locally" {
+		if reads != 0 || p.Repository != nil || !strings.Contains(p.RepositoryTried[0].Reason, "image not read on the server: run pacto block plan service --start workload:<name> locally") ||
+			p.RepositoryTried[2].Reason != "image not read on the server: run pacto block plan service --start workload:<name> locally" {
 			t.Fatalf("%s: %d reads: %+v", registry, reads, p.RepositoryTried)
 		}
 	}
@@ -817,11 +819,11 @@ func (c *vanishingCluster) ListPage(ctx context.Context, gvr schema.GroupVersion
 func TestCommandReplaysGitHost(t *testing.T) {
 	t.Parallel()
 	req := DeclareRequest{Service: "invoices", Registry: "r", PR: true, GitHost: "gitea"}
-	if got := req.command(""); got != "pacto declare invoices --registry r --pr --git-host gitea" {
+	if got := req.command(""); got != "pacto block plan service --start workload:invoices --registry r --git-host gitea --pr" {
 		t.Fatalf("%q", got)
 	}
 	pl := &declarePlanner{req: req}
-	if got := pl.confirmCLI("https://git.corp.example/acme/invoices"); !strings.HasSuffix(got, "--repository https://git.corp.example/acme/invoices --git-host gitea") {
+	if got := pl.confirmCLI("https://git.corp.example/acme/invoices"); !strings.HasSuffix(got, "--repository https://git.corp.example/acme/invoices --git-host gitea --pr") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -845,7 +847,7 @@ func TestFromDraftReadsTheWorkloadForTheRepository(t *testing.T) {
 	req.Observed.Repositories = nil
 	_, _, err = e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeRepositoryUnknown || !strings.Contains(de.CLI, "--from-draft draft-1") || strings.Contains(de.CLI, "--dir") {
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.CLI, "--from-draft draft-1") || strings.Contains(de.CLI, "--dir") {
 		t.Fatalf("%v %+v", err, de)
 	}
 }

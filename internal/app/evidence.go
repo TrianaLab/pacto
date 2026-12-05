@@ -248,6 +248,17 @@ type ProvisionedOptions struct {
 	Outcome       string    // optional; defaults to Observed
 	ObservedAt    time.Time // optional; defaults to now
 	Collector     string    // optional; defaults to "pacto"
+	// UsageNotReported states the adapter reports no usage for the resource;
+	// Mismatches are the dot paths it found different after apply (no values).
+	UsageNotReported bool
+	Mismatches       []string
+	// ExpiresAt is when the resource stops being usable unless renewed;
+	// Reason is why it is not Ready, in the provider's words.
+	ExpiresAt *time.Time
+	Reason    string
+	// Cluster is the identity of the cluster an environment offering
+	// produced, nil for any other resource.
+	Cluster *evidence.ProducedCluster
 }
 
 // ProvisionedEvidence builds the EvidenceSet a platform adapter reports: the
@@ -263,7 +274,9 @@ func (s *Service) ProvisionedEvidence(opts ProvisionedOptions) (evidence.Evidenc
 	}
 	return finishResourceReport(set, evidence.ResourceProvisioned, use, opts.Environment, opts.Outcome, func(prov evidence.Provenance) (evidence.Observation, error) {
 		return evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: opts.Provider,
-			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment}, prov), nil
+			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment,
+			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches, ExpiresAt: opts.ExpiresAt, Reason: opts.Reason,
+			Cluster: opts.Cluster}, prov), nil
 	})
 }
 
@@ -570,9 +583,13 @@ func (s *Service) EvidenceResolver() evidenceingest.ContractResolver {
 // where to bind is the CLI's decision, made once in internal/cli/evidence.go
 // from --listen-address and --port, and handed over as a ready listener.
 type ServeOptions struct {
-	TrustPath string   // a public-key file or a directory of <keyId>.pub files
-	Subjects  []string // exact oci://…@sha256:… contract revisions evidence is stored on
-	Producers []string // trusted producer ids advertised on GET /producers
+	TrustPath string // a public-key file or a directory of <keyId>.pub files
+	// TrustManagedPath, when set, is a directory holding the trust config
+	// Pacto writes for the keys it issues (ManagedTrustFile), merged with
+	// TrustPath; a key id in both is refused.
+	TrustManagedPath string
+	Subjects         []string // exact oci://…@sha256:… contract revisions evidence is stored on
+	Producers        []string // trusted producer ids advertised on GET /producers
 	// SubjectPrefixes are oci://<registry>/[<path>/] prefixes: evidence may be
 	// stored on every immutable revision published under one.
 	SubjectPrefixes []string
@@ -640,6 +657,11 @@ func (s *Service) buildEvidenceHost(opts ServeOptions) (*http.ServeMux, evidence
 	trust, err := loadTrustStore(opts.TrustPath)
 	if err != nil {
 		return nil, evidenceHostWarnings{}, err
+	}
+	if opts.TrustManagedPath != "" {
+		if err := mergeManagedTrust(trust, opts.TrustManagedPath); err != nil {
+			return nil, evidenceHostWarnings{}, err
+		}
 	}
 	subjects, err := evidenceoci.ParseSubjects(opts.Subjects)
 	if err != nil {

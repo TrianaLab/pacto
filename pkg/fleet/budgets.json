@@ -1,0 +1,358 @@
+{
+  "defaults": {
+    "answerBytes": 8192,
+    "fullAnswerBytes": 65536,
+    "answerBytesMeasures": "encoded CallToolResult: text plus structured content",
+    "pageSize": 50,
+    "maxPageSize": 500
+  },
+  "reads": [
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_search",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_get",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_graph",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_status",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_explain",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 450
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_entities",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 500
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_entity",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 450
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_attention",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 150
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_neighborhood",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_map",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 350
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_cost",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet has no cost source: one page of spend rows"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_status installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: the child list, then one page of one child's services by domain"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_search installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one page of one child's services whose name or domain holds the text"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_get installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service by name"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_graph installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service, partial: the child answers its own edges"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_explain installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service, partial: the child answers its own reasons"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_versions",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet declares no offering: one offering's versions, bounded per provider"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_affected",
+      "bytes": 8192,
+      "ms3000": 300,
+      "ms10000": 1000,
+      "note": "summary first: a page of revisions, each with at most 10 targets and 10 consumers"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_overview",
+      "bytes": 8192,
+      "ms3000": 300,
+      "ms10000": 500
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_revision_document",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet publishes no document: one document a revision lists, as published"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_list",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_list touched",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with touched: the first and the last page of an inventory of 2000 objects; the cluster read is bounded by the API server's own paging"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_list source=catalogs",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "16 catalogs of 64 entries each, whatever the fleet holds"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get consumers",
+      "bytes": 16384,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with detail consumers: the first page (50 consumers with long names) of a block used by every service of the fleet; the uses read is the kind's in-use rule, bounded by the fleet read"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get history",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with detail history: one page of at most 20 versions; each version is one registry tag listing and one manifest read, bounded apart"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_plan",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 150,
+      "note": "measured for kind environment-offering: the planner reads every newest accepted revision's declarations"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_stats",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with metric: one page of the records behind a number; the registry read is bounded apart"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_export",
+      "bytes": 262144,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet search",
+      "bytes": 53248,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet get",
+      "bytes": 20480,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet graph",
+      "bytes": 16384,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet status",
+      "bytes": 69632,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet explain",
+      "bytes": 24576,
+      "ms3000": 200,
+      "ms10000": 200,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet entities",
+      "bytes": 204800,
+      "ms3000": 150,
+      "ms10000": 550,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet entity",
+      "bytes": 376832,
+      "ms3000": 200,
+      "ms10000": 750,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet repositories",
+      "bytes": 409600,
+      "ms3000": 150,
+      "ms10000": 550,
+      "note": "--output-format json prints the whole answer; --page-size pages a list; a repository row carries its CI facts, so a page of 500 prints about 390 KB"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet attention",
+      "bytes": 221184,
+      "ms3000": 100,
+      "ms10000": 150,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet neighborhood",
+      "bytes": 28672,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet map",
+      "bytes": 409600,
+      "ms3000": 100,
+      "ms10000": 600,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet overview",
+      "bytes": 32768,
+      "ms3000": 200,
+      "ms10000": 600,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet offerings",
+      "bytes": 4096,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet providers",
+      "bytes": 4096,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet affected",
+      "bytes": 65536,
+      "ms3000": 300,
+      "ms10000": 1000,
+      "note": "--output-format json prints one page of 50 revisions; --page-size pages it"
+    },
+    {
+      "surface": "http",
+      "read": "fleet-related",
+      "bytes": 12288,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the dashboard reads the whole answer; detail full a page per list"
+    }
+  ]
+}

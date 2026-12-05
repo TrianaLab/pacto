@@ -1,0 +1,143 @@
+{{- if include "pacto-operator.deliveryEnabled" . }}
+{{- /* On helm uninstall the hook releases the record finalizers the recorder did not get to */}}
+{{- /* within delivery.uninstall.wait and logs the operations it could not record. It runs in */}}
+{{- /* the release namespace, which helm uninstall keeps, so its Job log stays readable afterwards. */}}
+{{- /* Helm does not track hook objects as release objects: every one but the Job is deleted */}}
+{{- /* whatever the hook's outcome, so no cluster-wide grant outlives it. */}}
+{{- $name := printf "%s-uninstall" (include "pacto-operator.delivery.fullname" .) }}
+{{- $labels := include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-uninstall") }}
+{{- $u := .Values.delivery.uninstall | default dict }}
+{{- $wait := $u.wait | default "2m" }}
+{{- $delete := $u.deleteNamespaces | default false }}
+{{- $rbac := dict "helm.sh/hook" "pre-delete" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded,hook-failed" }}
+{{- /* activeDeadlineSeconds: the wait, in whole seconds, plus 60. */}}
+{{- $secs := 0.0 }}
+{{- $unit := dict "ns" 0.000000001 "us" 0.000001 "ms" 0.001 "s" 1.0 "m" 60.0 "h" 3600.0 }}
+{{- range regexFindAll "[0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h)" $wait -1 }}
+{{- $secs = addf $secs (mulf (regexFind "^[0-9.]+" . | float64) (get $unit (regexReplaceAll "^[0-9.]+" . ""))) }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- toYaml $rbac | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- toYaml $rbac | nindent 4 }}
+rules:
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [operations]
+    verbs: [get, list, patch]
+  {{- if $delete }}
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, delete]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- toYaml $rbac | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- if $delete }}
+---
+# The promoter's private state, the only record of the namespaces Pacto
+# created and their UIDs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "pacto-operator.delivery.namespace" . }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- toYaml $rbac | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [pacto-delivery-placements]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "pacto-operator.delivery.namespace" . }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- toYaml $rbac | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add (ceil $secs | int) 60 }}
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      {{- include "pacto-operator.podSpec" (dict "ctx" . "values" .Values.delivery "serviceAccountName" $name) | trim | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: uninstall
+          {{- include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | nindent 10 }}
+          args:
+            - uninstall
+            - --wait={{ $wait }}
+            - --delivery-namespace={{ include "pacto-operator.delivery.namespace" . }}
+            {{- if $delete }}
+            - --delete-namespaces
+            {{- end }}
+          {{- include "pacto-operator.securityContext" (dict "ctx" . "values" .Values.delivery) | nindent 10 }}
+          resources:
+            {{- toYaml .Values.delivery.resources | nindent 12 }}
+      {{- with .Values.delivery.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.delivery.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

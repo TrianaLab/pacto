@@ -57,7 +57,7 @@ func TestMCPFleetSearchDeclaration(t *testing.T) {
 
 func TestMCPFleetEntitiesDeclaration(t *testing.T) {
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(inferredFleet(t), false), map[string]any{"declaration": "inferred"}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(inferredFleet(t), false, nil, nil), map[string]any{"declaration": "inferred"}), &out)
 	if out.Total != 2 || out.Entities[0].Declaration != fleet.DeclarationInferred || out.Entities[0].Scope == "" {
 		t.Errorf("inferred entities = %+v", out)
 	}
@@ -92,7 +92,7 @@ func TestMCPFleetSearchInferredRestricted(t *testing.T) {
 func TestMCPFleetExplainAndGraphInferred(t *testing.T) {
 	q := inferredFleet(t)
 	var ex fleet.ExplainResult
-	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "k8s:shop/Deployment/cart"}), &ex)
+	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "k8s:shop/Deployment/cart"}), &ex)
 	if len(ex.Reasons) == 0 || ex.Reasons[0].Code != fleet.LimitationServiceInferred {
 		t.Errorf("explain = %+v", ex)
 	}

@@ -1,0 +1,4 @@
+{{- if .Values.extra }}
+apiVersion: v1
+kind: {{ .Values.kind }}
+{{- end }}

@@ -4,8 +4,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io/fs"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -106,8 +108,20 @@ func TestCIProposesFromIndexAndSnapshot(t *testing.T) {
 	if x := fields["breaks[0].expires"]; x.Value != "2026-12-14" || x.Source != "commit:0123456789ab +30d" {
 		t.Errorf("expiry = %+v", x)
 	}
-	if r := row(t, p, "a"); r.Inferred != len(fields) {
+	r := row(t, p, "a")
+	if r.Inferred != len(fields) {
 		t.Errorf("row inferred %d, record holds %d", r.Inferred, len(fields))
+	}
+	// Each proposal is a suggestion at its line of a/pacto.yaml.
+	var got []string
+	for _, s := range r.Suggestions {
+		got = append(got, fmt.Sprintf("%s:%d %s", s.File, s.Line, s.Replace))
+	}
+	host := e.host
+	want := []string{"a/pacto.yaml:5   - compatibility: \"^2.3.0\"\n    ref: oci://" + host + "/acme/ledger\n    name: ledger",
+		"a/pacto.yaml:8   - expires: \"2026-12-14\"\n    consumers: [web]"}
+	if !slices.Equal(got, want) || r.SuggestionsTotal != 2 || !strings.Contains(r.Suggestions[0].Message, "; inferred from snapshot:") {
+		t.Errorf("suggestions = %q", got)
 	}
 }
 

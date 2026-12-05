@@ -1,0 +1,287 @@
+name: Pacto
+description: Plan every Pacto contract in a pull request, show who a change breaks and publish on merge
+author: TrianaLab
+
+branding:
+  icon: shield
+  color: purple
+
+# The caller pacto ci init writes runs this action in two jobs: plan on pull
+# requests (contents: read, packages: read, pull-requests: write,
+# checks: write) and publish on the default branch (contents: read,
+# packages: write, id-token: write). A scheduled job runs command scan with
+# the publish permissions. A composite action cannot split permissions, so
+# the jobs do. Every input reaches a shell through env: only.
+
+inputs:
+  command:
+    description: 'What to run: auto (plan on pull requests, publish on a push to the default branch, scan on a schedule), plan, publish, scan (pacto ci scan: rescan the published images from their signed SBOMs; needs packages: write and id-token: write) or setup (install pacto only)'
+    required: false
+    default: auto
+  path:
+    description: Root that pacto ci walks for pacto.yaml files, relative to the repository
+    required: false
+    default: .
+  registry:
+    description: Registry the services publish to, for example ghcr.io/acme; empty lets pacto ci resolve it from the repository
+    required: false
+    default: ''
+  pacto-version:
+    description: 'Pacto release to install, for example 4.6.1; empty installs the release of this action. latest is refused. Every download is checked against its sha256 and its provenance attestation'
+    required: false
+    default: ''
+  pacto-artifact:
+    description: Name of an artifact of this run that holds a pacto binary; it replaces the download and skips its checks
+    required: false
+    default: ''
+  publish:
+    description: With command auto, publish the changed services on a push to the default branch
+    required: false
+    default: 'true'
+  environment:
+    description: 'With publish: the declared environment to publish into, a temporary preview an environment offering produces (for example pr-482) or a ladder rung. An undeclared name fails with EnvironmentNotDeclared and nothing is published; empty publishes as before'
+    required: false
+    default: ''
+  comment:
+    description: 'Pull request comment: auto (only when a contract changed or something needs a look), always or off. The check run and job summary are written in every mode'
+    required: false
+    default: auto
+  fail-on:
+    description: 'Which plan fails the job: blocked (exit 1) or unverified (exit 1 or 2)'
+    required: false
+    default: blocked
+  dashboard-url:
+    description: Pacto dashboard URL the comment links to and the agent prompt connects to over MCP
+    required: false
+    default: ''
+  artifact-name:
+    description: Name of the artifact that holds the plan JSON
+    required: false
+    default: pacto-plan
+  transparency-log:
+    description: With sign-key, record the signatures in the transparency log
+    required: false
+    default: 'true'
+  registry-username:
+    description: Registry user name; GitHub Container Registry needs none
+    required: false
+    default: ''
+  registry-password:
+    description: Registry password or token; GitHub Container Registry uses github-token
+    required: false
+    default: ''
+  sign-key:
+    description: Cosign private key; publish signs with it instead of keyless signing
+    required: false
+    default: ''
+  sign-key-password:
+    description: Password of the cosign key
+    required: false
+    default: ''
+  github-token:
+    description: Token for the GitHub API (comment, check run, provenance check) and GitHub Container Registry
+    required: false
+    default: ${{ github.token }}
+  scan:
+    description: 'auto installs pinned, checksum-verified syft and grype when the runner lacks them, so publish and scan can make an SBOM and scan it; off installs none. Each contract still decides with publish.artifacts[].scan'
+    required: false
+    default: auto
+  cache:
+    description: Keep the OCI bundle cache (~/.cache/pacto/oci/) across runs
+    required: false
+    default: 'true'
+
+outputs:
+  version:
+    description: Version of the pacto that ran
+    value: ${{ steps.install.outputs.version }}
+  gate:
+    description: 'Gate of the plan: clear, blocked or unverified'
+    value: ${{ steps.plan.outputs.gate }}
+  exit-code:
+    description: 'Exit code of pacto ci: 0 clear, 1 blocked, 2 unverified'
+    value: ${{ steps.plan.outputs.exit-code }}
+  plan:
+    description: Path of the plan JSON pacto ci wrote, the file the artifact holds
+    value: ${{ steps.plan.outputs.plan }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the command
+      id: mode
+      shell: bash
+      env:
+        IN_COMMAND: ${{ inputs.command }}
+        IN_COMMENT: ${{ inputs.comment }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_PUBLISH: ${{ inputs.publish }}
+        IN_SCAN: ${{ inputs.scan }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        set -euo pipefail
+        case "$IN_COMMAND" in auto|plan|publish|scan|setup) ;; *) echo "::error::command is auto, plan, publish, scan or setup, got $IN_COMMAND"; exit 1 ;; esac
+        case "$IN_COMMENT" in auto|always|off) ;; *) echo "::error::comment is auto, always or off, got $IN_COMMENT"; exit 1 ;; esac
+        case "$IN_FAIL_ON" in blocked|unverified) ;; *) echo "::error::fail-on is blocked or unverified, got $IN_FAIL_ON"; exit 1 ;; esac
+        case "$IN_SCAN" in auto|off) ;; *) echo "::error::scan is auto or off, got $IN_SCAN"; exit 1 ;; esac
+        command=$IN_COMMAND
+        if [ "$command" = auto ]; then
+          command=plan
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$DEFAULT_BRANCH" ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] && [ "$IN_PUBLISH" = true ]; then
+            command=publish
+          fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then command=scan; fi
+        fi
+        checkout=false
+        if [ "$command" != setup ] && ! git -C "$GITHUB_WORKSPACE" rev-parse --git-dir >/dev/null 2>&1; then checkout=true; fi
+        echo "command=$command" >> "$GITHUB_OUTPUT"
+        echo "checkout=$checkout" >> "$GITHUB_OUTPUT"
+        # The update check calls api.github.com on every command and prints to stderr.
+        echo "PACTO_NO_UPDATE_CHECK=1" >> "$GITHUB_ENV"
+        echo "pacto: command $command"
+
+    - name: Check out the repository
+      if: steps.mode.outputs.checkout == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Download pacto from this run
+      if: inputs.pacto-artifact != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.pacto-artifact }}
+        path: ${{ runner.temp }}/pacto-artifact
+
+    - name: Install pacto
+      id: install
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PACTO_VERSION_INPUT: ${{ inputs.pacto-version }}
+        PACTO_ARTIFACT_DIR: ${{ inputs.pacto-artifact != '' && format('{0}/pacto-artifact', runner.temp) || '' }}
+        PACTO_INSTALL_SCANNERS: ${{ inputs.scan == 'auto' && (steps.mode.outputs.command == 'publish' || steps.mode.outputs.command == 'scan') && '1' || '0' }}
+      run: bash "$GITHUB_ACTION_PATH/integrations/github-action/install.sh"
+
+    - name: Restore the OCI bundle cache
+      if: steps.mode.outputs.command != 'setup' && inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/pacto/oci/
+        key: pacto-oci-${{ runner.os }}-${{ github.run_id }}
+        restore-keys: |
+          pacto-oci-${{ runner.os }}-
+
+    # pacto ci keeps its exit code (0 clear, 1 blocked, 2 unverified) as an
+    # output; the gate step decides the job, so the comment and the artifact
+    # are written whatever the plan.
+    - name: Plan
+      id: plan
+      if: steps.mode.outputs.command == 'plan'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        IN_PATH: ${{ inputs.path }}
+        IN_REGISTRY: ${{ inputs.registry }}
+        PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+        PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
+      run: |
+        plan=$RUNNER_TEMP/pacto-plan.json
+        set +e
+        GITHUB_STEP_SUMMARY=/dev/null pacto ci "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} --output-format json > "$plan"
+        code=$?
+        set -e
+        gate=$(jq -r '.gate // empty' "$plan" 2>/dev/null || true)
+        {
+          echo "gate=$gate"
+          echo "exit-code=$code"
+          echo "plan=$plan"
+        } >> "$GITHUB_OUTPUT"
+
+    # The comment, inline suggestions, the Pacto check run and the job summary.
+    # An API error is reported and never fails this step.
+    - name: Comment
+      if: always() && steps.plan.outputs.gate != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        IN_PATH: ${{ inputs.path }}
+        IN_COMMENT: ${{ inputs.comment }}
+        IN_DASHBOARD: ${{ inputs.dashboard-url }}
+        PLAN: ${{ steps.plan.outputs.plan }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: pacto ci comment "$PLAN" --post --mode "$IN_COMMENT" --path "$IN_PATH" --run-url "$RUN_URL" ${IN_DASHBOARD:+--dashboard-url "$IN_DASHBOARD"}
+
+    - name: Upload the plan JSON
+      if: always() && steps.plan.outputs.plan != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.plan.outputs.plan }}
+
+    - name: Gate on the plan
+      if: steps.mode.outputs.command == 'plan'
+      shell: bash
+      env:
+        CODE: ${{ steps.plan.outputs.exit-code }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        case "$CODE" in
+          0) ;;
+          2)
+            if [ "$FAIL_ON" = unverified ]; then
+              echo "::error::pacto ci could not verify every service (exit 2)"
+              exit 1
+            fi
+            echo "::warning::pacto ci could not verify every service (exit 2); the check run names them"
+            ;;
+          *) echo "::error::pacto ci exited $CODE"; exit 1 ;;
+        esac
+
+    - name: Set up Buildx
+      if: steps.mode.outputs.command == 'publish'
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    # Keyless signing needs id-token: write on this job; a sign-key signs
+    # instead. The key is written owner-only and removed when the step ends.
+    - name: Publish
+      if: steps.mode.outputs.command == 'publish'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        IN_PATH: ${{ inputs.path }}
+        IN_REGISTRY: ${{ inputs.registry }}
+        IN_TLOG: ${{ inputs.transparency-log }}
+        IN_ENVIRONMENT: ${{ inputs.environment }}
+        PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+        PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
+        SIGN_KEY: ${{ inputs.sign-key }}
+        COSIGN_PASSWORD: ${{ inputs.sign-key-password }}
+      run: |
+        key=$RUNNER_TEMP/cosign.key
+        trap 'rm -f "$key"' EXIT
+        set --
+        if [ -n "$SIGN_KEY" ]; then
+          (umask 077 && printf '%s\n' "$SIGN_KEY" > "$key")
+          set -- --sign-key "$key"
+          if [ "$IN_TLOG" = false ]; then set -- "$@" --no-transparency-log; fi
+        fi
+        unset SIGN_KEY
+        pacto ci --publish "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} ${IN_ENVIRONMENT:+--environment "$IN_ENVIRONMENT"} "$@"
+
+    # A schedule keeps the scans of what runs younger than the Stage gate's
+    # maxScanAge; with dashboard-url it also rescans the versions running
+    # anywhere. Keyless signing needs id-token: write on this job.
+    - name: Scan
+      if: steps.mode.outputs.command == 'scan'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        IN_PATH: ${{ inputs.path }}
+        IN_DASHBOARD: ${{ inputs.dashboard-url }}
+        PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+        PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
+      run: pacto ci scan "$IN_PATH" ${IN_DASHBOARD:+--running-from "$IN_DASHBOARD"}

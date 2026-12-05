@@ -61,7 +61,9 @@ type Request struct {
 	Undoes string `json:"undoes,omitempty"`
 	// Record is the id of the upstream stand-in an acknowledge accepts.
 	Record string `json:"record,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	// Restore is what a restore brings back and where.
+	Restore *RestoreParams `json:"restore,omitempty"`
+	Reason  string         `json:"reason,omitempty"`
 	// CorrelationID ties the change to an incident or another change (a
 	// ticket id). It is kept with the change and its record and is not part
 	// of the intent digest, so setting it never stales a plan.
@@ -75,6 +77,15 @@ type Request struct {
 	IntentDigest string `json:"intentDigest,omitempty"`
 	// Name of the Operation to create; empty generates one.
 	Name string `json:"name,omitempty"`
+	// Sandbox, with Type delivery.pacto.trianalab.io/provision, asks for a
+	// sandbox instance of an offering on the Stage, deleted once it expires.
+	Sandbox *SandboxParams `json:"sandbox,omitempty" doc:"provision: a sandbox instance of an offering, deleted once it expires"`
+	// Params are a day-2 operation's parameters (replicas, expiresAt,
+	// claim, key, namespace, role, minutes), each type's closed set
+	// (AdmitDay2). Other types take their parameters from the fields above.
+	Params *Params `json:"params,omitempty" doc:"day-2 types only: replicas and expiresAt (scale-override), claim and key (rotate-secret), namespace, role and minutes (break-glass)"`
+	// IdempotencyKey makes a retried day-2 operation a no-op.
+	IdempotencyKey string `json:"idempotencyKey,omitempty" doc:"day-2 types only: a retry with the same key on the same Stage does nothing"`
 }
 
 // MemberMode reports whether r is a member request: no Stage, and a
@@ -104,8 +115,11 @@ type Explanation struct {
 	} `json:"status"`
 	Verdicts []ExplainedVerdict `json:"verdicts"`
 	// Order is what must move first, from the plan the promoter admitted.
-	Order *Order   `json:"order,omitempty"`
-	Stage StageNow `json:"stage"`
+	Order *Order `json:"order,omitempty"`
+	// Objects is what the operation applies differently, from the plan the
+	// promoter admitted.
+	Objects *ObjectsDiff `json:"objects,omitempty"`
+	Stage   StageNow     `json:"stage"`
 }
 
 // ExplainedVerdict is a verdict and how to run its citation again.
@@ -124,6 +138,8 @@ type StageNow struct {
 	Verified      []string `json:"verified,omitempty"`
 	FailedDigests []string `json:"failedDigests,omitempty"`
 	LastCheck     *Recheck `json:"lastCheck,omitempty"`
+	// UnplannedChange is the newest change without a plan: a finding.
+	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty"`
 	// Service and Environment are what the Stage delivers and where.
 	// ServiceFrom says where they were read: stage from the Stage itself,
 	// record from the policy the newest record signed, when the Stage could

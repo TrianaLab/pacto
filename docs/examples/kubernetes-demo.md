@@ -57,11 +57,16 @@ in the order the story plays them:
   Stages start on observe: Flux applies the tag, running the image
   `pacto publish` built, pinned by digest, and Pacto only notes that it would
   have shipped 1.0.0 to test with nobody involved.
-- **A safe change ships on its own.** payments 2.4.0 adds an endpoint and
-  reaches prod with nobody involved, because checkout and orders accept any
-  payments 2.x.
+- **Agents propose, a person decides in prod.** payments 2.4.0 adds an
+  endpoint that breaks nobody, because checkout and orders accept any
+  payments 2.x. prod's health check reads Mira, which signs no verdict, so
+  its pass never clears a version in production. The promoter proposes
+  2.4.0, and alice, on team payments, accepts what Pacto cannot confirm:
+  before it ships, since a rollback to 2.3.0 is an unknown too, and after,
+  on its check after release.
 - **A bad release is caught and rolled back.** The prod error ratio rises after
-  2.4.0, so the health check fails, cites its query and payments rolls back.
+  2.4.0, so the health check fails, cites its query and payments rolls back
+  on its own; alice accepts the unknown its check after release leaves.
   2.4.2 calls fraud, which its contract never names, so it fails in test and
   never reaches prod. Each failure of a version Pacto shipped on its own steps
   payments down one level on that Stage, to auto-nonbreaking.
@@ -84,7 +89,8 @@ Open <http://127.0.0.1:3300> and sign in through Dex. Every password is
 `password`.
 
 - `carol@example.com` is on team orders, the team asked about payments 3.0.0.
-- `alice@example.com` is on team payments and is never asked.
+- `alice@example.com` is on team payments: she accepts what prod's health
+  check cannot confirm, and is never asked about payments 3.0.0.
 - `pay-agent@example.com` is an agent: it can look and propose. Only people approve.
 
 `make e2e-delivery-demo-browser` plays the rest in a browser, once per
@@ -125,12 +131,13 @@ the [run record reference](../run-record-reference.md) lists every field.
 ## Another cluster and Argo CD
 
 `make e2e-delivery-demo-reach` adds a second cluster, prod-us. Its payments
-Stage follows prod in the first cluster through prod's signed records, and
-Argo CD applies what it promotes. Each controller works on its own:
-prod-us reads prod's signed records from the registry. In the demo that
+Stage follows test in the first cluster through test's signed records, and
+Argo CD applies what it promotes. It follows test, a Stage that verifies:
+prod's health check reads Mira, which signs no verdict, so a person accepts
+each prod version and prod verifies none. Each controller works on its own:
+prod-us reads test's signed records from the registry. In the demo that
 registry runs in the first cluster and prod-us reaches it through a NodePort.
-It takes the newest version prod verified and refuses 2.4.0 because it failed
-after release there, so run `story` before `reach`. Then prod-eu, a third
+It takes the newest version test verified. Then prod-eu, a third
 payments Stage in the first cluster, takes 2.4.0, which fails after release and
 rolls back to 2.3.0; 2.3.0 then fails its re-check too. A Stage is rolled back
 only once, so prod-eu freezes, and the freeze is a signed record naming 2.3.0.

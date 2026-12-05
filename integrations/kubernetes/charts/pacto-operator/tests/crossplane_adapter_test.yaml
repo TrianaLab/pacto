@@ -1,0 +1,183 @@
+# The Crossplane provider adapter (D5, D6): profile platform with the recorder on
+# renders its identity and privileges; the operator applies the Deployment.
+suite: crossplane adapter
+templates:
+  - templates/idp/crossplane-adapter-rbac.yaml
+  - templates/delivery/deployment.yaml
+  - templates/deployment.yaml
+  - templates/delivery/recorder.yaml
+  - templates/role.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    - apiextensions.crossplane.io/v1
+set:
+  profile: platform
+  registry: ghcr.io/acme
+  delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+tests:
+  - it: the aggregation selects only the per-XRD aggregate-to-edit roles
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentIndex: 1
+    asserts:
+      - lengthEqual:
+          path: aggregationRule.clusterRoleSelectors[0].matchExpressions
+          count: 2
+      - contains:
+          path: aggregationRule.clusterRoleSelectors[0].matchExpressions
+          content: {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ["true"]}
+
+  - it: the aggregated role leaves .rules to the aggregation controller, so a server-side apply upgrade does not conflict
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentIndex: 1
+    asserts:
+      - notExists:
+          path: rules
+
+  - it: the adapter ServiceAccount may never create a Secret or a ConfigMap
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentIndex: 5
+    asserts:
+      - notContains:
+          path: rules[0].verbs
+          content: create
+      - notContains:
+          path: rules[1].verbs
+          content: create
+      - equal:
+          path: rules[0].resourceNames
+          value: [pacto-operator-crossplane-adapter-key]
+
+  - it: the promoter reads the adapter's reports from the managed Evidence Server
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
+  - it: with the adapter off the promoter reads no reports
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    set:
+      crossplane.adapter.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
+  - it: a hub's promoter hands the adapter the approved members' keys, a member's never
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --handoff-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity
+
+  - it: a member's promoter writes no hand-off keys
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    set:
+      hub.url: https://hub.example.com
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --handoff-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity
+
+  - it: the operator runs the adapter and the recorder publishes its identity
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-auto
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-recorder-trust=pacto-delivery/pacto-operator-delivery-recorder-identity
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --signer-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity
+        template: templates/delivery/recorder.yaml
+        documentSelector: {path: kind, value: Deployment}
+
+  - it: the recorder joins produced clusters from the targets repository and the adapter's reports
+    template: templates/delivery/recorder.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --targets-repository=ghcr.io/acme/pacto-targets
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
+  - it: with the adapter off the recorder joins no produced cluster
+    template: templates/delivery/recorder.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set:
+      crossplane.adapter.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
+  - it: provider repositories and resources reach the operator
+    template: templates/deployment.yaml
+    set:
+      crossplane.adapter.providerRepositories: [ghcr.io/acme/platform, ghcr.io/acme/data]
+      crossplane.adapter.resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-provider-repositories=ghcr.io/acme/platform,ghcr.io/acme/data
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-cpu-request=20m
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-memory-request=32Mi
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-cpu-limit=200m
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-memory-limit=128Mi
+
+  - it: crossplane.adapter.enabled false renders none of it
+    set: {crossplane.adapter.enabled: false}
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/idp/crossplane-adapter-rbac.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --crossplane-adapter-auto
+        template: templates/deployment.yaml
+
+  - it: profile default renders none of it
+    set: {profile: govern}
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: hardened renders no ClusterRole for the adapter
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: without the recorder there are no intents, so no adapter
+    set: {delivery.recorder.signing.kms: null}
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: the values schema refuses a provider repository with a trailing slash
+    set: {crossplane.adapter.providerRepositories: [ghcr.io/acme/]}
+    template: templates/deployment.yaml
+    asserts:
+      - failedTemplate: {}

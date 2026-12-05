@@ -21,6 +21,8 @@ follows that person's Kubernetes RBAC and every action runs as them:
   ([who sees what](dashboard-access.md)). A service known only from a registry
   belongs to no namespace, so only people who may list Pactos in every
   namespace see it, and counts and totals leave it out for everyone else. A
+  Stage that delivers it ties it to the Stage's namespace, so people who may
+  read that namespace see it before it runs anywhere. A
   platform offering's provider with no Kubernetes target is the exception:
   every signed-in person sees it, with its targets hidden and its hidden
   consumers counted. A [golden path](../../golden-paths.md) is seen the same
@@ -68,7 +70,8 @@ The managed dashboard of a namespace-list install without delivery runs with
 `PACTO_DASHBOARD_REVIEW=local`. It reviews each person with a
 LocalSubjectAccessReview in each watched namespace only, so it needs no
 ClusterRole. In that mode a service with no namespace, such as a registry-only
-service or a caller outside Kubernetes, is hidden from everyone, cluster
+service no Stage in a watched namespace delivers or a caller outside
+Kubernetes, is hidden from everyone, cluster
 administrators included. A `pacto dashboard` or `pacto mcp` you run yourself
 opts in with `--review=local` and `--namespace`.
 
@@ -275,7 +278,7 @@ Every request carries a bearer token:
 Nobody approves over MCP. Writes use the caller's own token, so admission
 records the ServiceAccount; nothing is impersonated. At most 8 reviews run
 at once; a verdict is kept up to 30 seconds and a refusal not at all.
-`profile: hardened` has no managed dashboard and so no `/mcp`.
+`scope: namespace` has no managed dashboard and so no `/mcp`.
 
 ## Bearer readers
 
@@ -325,7 +328,7 @@ declare:
   credential every view reads with. Without it the dashboard plans and shows
   the command.
 - **Without a signing client** a person saves an unsigned draft that someone
-  accepts later with `pacto declare --from-draft`. A token sign-in always
+  accepts later with `pacto block publish --from-draft`. A token sign-in always
   saves drafts.
 
 ## Identity providers

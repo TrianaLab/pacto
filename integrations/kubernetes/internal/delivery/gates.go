@@ -100,6 +100,7 @@ func (c Cluster) contractCheck(ctx context.Context, stage *dv1.Stage, digest str
 	if err != nil {
 		return delivery.ContractCheck{}, "listing Pactos: " + err.Error()
 	}
+	pactos = append(pactos, c.linked(ctx, time.Now())...)
 	return delivery.ContractCheck{
 		ContractRef: ann[delivery.ContractAnnotation], Applied: ok, AppliedWhy: why,
 		Pactos:   delivery.PactosFor(pactos, stage.Namespace, stage.Spec.Service.Name),
@@ -121,6 +122,13 @@ func gateInput(op *dv1.Operation, stage *dv1.Stage, from, to time.Time) delivery
 	if p := op.Status.Plan; p != nil && p.To == op.Spec.Params.To {
 		in.Version = p.ToVersion
 	}
+	return in
+}
+
+// inProduction is in for a Stage the policy counts as production, whose
+// advisory verdicts then never clear it.
+func inProduction(in delivery.GateInput, stage *dv1.Stage, p delivery.ClassPolicy) delivery.GateInput {
+	in.Production = delivery.ProductionEnvironment(stage.Spec.Environment, p.ProductionEnvironments)
 	return in
 }
 

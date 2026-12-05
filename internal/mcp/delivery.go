@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryAPI is what the delivery tools call. The command layer adapts
@@ -52,6 +53,12 @@ const noApprove = " There is no approve tool: when a person must decide, the pla
 const checkedPass = " A pacto.diff, pacto.impact or pacto.environment verdict passes once it ran; read its message (for example " +
 	"breaks payments) and the plan's floor to learn whether it holds the change. The dashboard and the CLI show it as Checked."
 
+const provisionNote = " With type delivery.pacto.trianalab.io/provision it plans the resources the revision running on the Stage asks of " +
+	"its offerings: provision lists every create, update, replace and delete (deletes and destructive changes first), judged by five gates, " +
+	"pacto.provisionTarget, pacto.offering, pacto.parameters, pacto.impact and pacto.destructive; a destructive change always waits for a person. " +
+	"to and from default to the running contract revision and the one the last provision handed off. A provision that concludes Succeeded " +
+	"was handed off, not yet reported: its intent was recorded, which does not mean the resource exists."
+
 const deliveryInstructions = "Pacto delivery decides which version each environment (a Stage) runs. Use " +
 	"pacto_delivery_status to see where each Stage of a service stands and what you may ask for there, " +
 	"pacto_delivery_operation_types to learn what you may propose (with a type, what it checks), " +
@@ -82,15 +89,30 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 // manifestsNote says where an agent reads what a promote applies.
 const manifestsNote = " When the installation turns the manifest inspector on, a promote plan's pacto.manifests verdict " +
 	"citation lists the objects the version applies (objects), what the inspector refused (refused) or could not read (unread) " +
-	"and the refusal code (code: RawInfraInArtifact when profile idp refuses raw infrastructure; declare a dependency on an offering instead). " +
-	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)."
+	"and the refusal code (code: RawInfraInArtifact when profile platform refuses raw infrastructure; declare a dependency on an offering instead). " +
+	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)." + readinessNote
+
+// readinessNote says how an agent reads the readiness gate of a production
+// promote.
+const readinessNote = " A promote into a production Stage plans pacto.readiness over the contract's declared readiness: " +
+	"READINESS_BELOW_MINIMUM (a Fail naming the missing or expired claims) rejects it and nobody can accept it, and READINESS_UNKNOWN " +
+	"(status GATE_UNVERIFIED, no readable readiness) asks a person to accept the unknown; declare readiness in the contract or renew readiness.expires." +
+	vulnerabilityNote
+
+// vulnerabilityNote says how an agent reads the vulnerability gate of a
+// Stage that opts into it.
+const vulnerabilityNote = " A Stage with gates.vulnerabilities plans pacto.vulnerabilities over the signed evidence attached to the version's images; " +
+	"its citation code says why: VulnerabilityBlocksPromotion (a Fail naming the ids) rejects it until a fixed version, a VEX statement or an owner's exception covers them, " +
+	"and VulnerabilityUnknown, ScanTooOld or EvidenceUnsigned (no readable, fresh or trusted evidence) " +
+	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human
 // identity, so a person's credentials in an agent's hands propose nothing
 // through this server.
-// refs, when set, adds a ref argument to the record tools.
-func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads) {
+// refs, when set, adds a ref argument to the record tools. outcomes, when
+// set, follows each proposed operation to its outcome.
+func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_types",
 		Annotations: readOnly(true),
@@ -106,7 +128,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		}
 		t, ok := delivery.TypeByID(a.Type)
 		if !ok {
-			return errorResult(fmt.Errorf("unknown operation type %q", a.Type)), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "type", fmt.Sprintf("unknown operation type %q", a.Type))
 		}
 		r, err := jsonResult(struct {
 			delivery.OperationType
@@ -125,12 +147,14 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"asks nobody anything; its failing verdict says what to do first. With service, environment and a sha256 to instead of a Stage, on a hub, " +
 			"members answers the placement over its members (which members, from a signed placement rule (policy), confirmed by a person's signed request " +
 			"(advertised) or only the environments they take requests for (unconfirmed)), each member's state, asOf and completeness, and next, the command a person runs to sign the requests. " +
-			"Read-only." + checkedPass + manifestsNote + noApprove,
+			"Day-2 types (restart, scale-override, rotate-secret, pause, resume) change what runs now and never what is declared; " +
+			"break-glass is the only way to elevate; never edit RBAC directly. " +
+			"Read-only." + checkedPass + manifestsNote + provisionNote + noApprove,
 		InputSchema: requestSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		p, err := api.Plan(ctx, req)
 		return resultOrError(p, err)
@@ -139,15 +163,11 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		Name:        "pacto_delivery_get",
 		Annotations: readOnly(true),
 		Description: "Read an operation: phase, outcome, verdicts and the question a person is asked while it is held. While it " +
-			"is held, next says what happens if nobody decides by the approval deadline." + clusterDoc + " Read-only." + checkedPass + noApprove,
+			"is held, next says what happens if nobody decides by the approval deadline; on a provision that concluded Succeeded, next says it was " +
+			"handed off, not yet reported: the intent was recorded, not that the resource exists. An operation of this cluster read before it " +
+			"concludes is followed: a subscriber to pacto://changes/delivery is told when it does." + clusterDoc + " Read-only." + checkedPass + noApprove,
 		InputSchema: clusterNameSchema(),
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
-		op, err := operationIn(ctx, api, reads, a)
-		if err != nil {
-			return errorResult(err), nil, nil
-		}
-		return resultOrError(delivery.AnswerOperation(op), nil)
-	})
+	}, deliveryGetHandler(api, reads, outcomes))
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_candidates",
 		Annotations: readOnly(true),
@@ -209,7 +229,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			return recordAtTool(ctx, refs, a.Ref, a != recordGetArgs{Ref: a.Ref})
 		}
 		if a.Namespace == "" || a.Stage == "" || a.Record == "" {
-			return errorResult(errors.New("pass namespace, stage and record, or ref")), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass namespace, stage and record, or ref")
 		}
 		return resultOrError(recordIn(ctx, api, reads, a))
 	})
@@ -222,7 +242,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"completeness say how much was read. Read-only." + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service the version belongs to"},
-			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},
+			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},
 			"namespace": {Type: "string", Description: "Only the Stages in this namespace; empty reads every namespace you can list"},
 			"digest":    {Type: "string", Description: "The artifact digest Stages point at (one of digest, version or contract)"},
 			"version":   {Type: "string", Description: "The version its contract declares (one of digest, version or contract)"},
@@ -242,13 +262,30 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	})
 	registerDeliveryStatus(server, api, writes)
 	if writes {
-		registerDeliveryWrites(server, api)
+		registerDeliveryWrites(server, api, outcomes)
 	}
 }
 
 // noProposeNote ends a status answer on a server that registered no write
 // tools, so its offers are not read as something this server can do.
 const noProposeNote = "; this MCP server registers no propose tool for your identity; a person proposes from the CLI or the dashboard"
+
+// deliveryGetHandler answers pacto_delivery_get. An operation the agent
+// reads while it runs, one the promoter raised among them, is one it
+// follows: its outcome comes as it would for one it proposed, read with
+// this server's own credential.
+func deliveryGetHandler(api DeliveryAPI, reads DeliveryReads, outcomes *deliveryWatch) mcpsdk.ToolHandlerFor[clusterNameArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
+		op, err := operationIn(ctx, api, reads, a)
+		if err != nil {
+			return nil, nil, err
+		}
+		if outcomes != nil && a.Cluster == "" && op != nil && op.Status.Phase != delivery.PhaseConcluded {
+			outcomes.track(ctx, op, "")
+		}
+		return resultOrError(delivery.AnswerOperation(op), nil)
+	}
+}
 
 func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool) {
 	addTool(server, &mcpsdk.Tool{
@@ -262,10 +299,14 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"candidate, not proposed, and says what holds it back. The answer carries asOf and completeness: a partial answer means " +
 			"Stages you cannot list may exist. Rows are in promotion order, from each Stage's spec.candidates, and each names its " +
 			"upstream; cycles are named in note. Each row's state is the one the dashboard board counts it in, or unknown when the " +
-			"Stage's operations could not be read. Read-only." + checkedPass + noApprove,
+			"Stage's operations could not be read. A Stage reads paused first when the promoter is down or degraded, with paused naming why " +
+			"and asOf: PromoterNotSeen (its heartbeat Lease is stale, or missing because the promoter is down, predates the heartbeat or " +
+			"runs in another namespace than the one read), PromoterUnknown (the heartbeat cannot be read or is in the future), " +
+			"RegistryUnreachable or WatchFailed (the promoter runs but cannot see the registry or a watch, so it may act on stale state). " +
+			"Its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
-			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},
+			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},
 			"namespace": {Type: "string", Description: "Only the Stages in this namespace; empty reads every namespace you can list"},
 			"why":       {Type: "boolean", Description: "Also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back"},
 		}, []string{"service"}),
@@ -283,14 +324,14 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 	})
 }
 
-func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
+func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_propose",
 		Annotations: writes(false, false, true),
 		Description: "Propose an operation on a Stage (a member request is refused with MemberRequestNeedsPerson and the command a person runs). Pass the intent_digest from your plan with the same to, reason and on_behalf_of: " +
 			"the digest binds them and the Stage's state, so if one differs or anything moved since, it fails with PlanStale, " +
 			"says which parameter differs when it can tell, and returns the fresh plan instead of proposing something you did " +
-			"not review. Pass correlation_id to tie it to an incident; it does not change the intent digest." + noApprove,
+			"not review. Pass correlation_id to tie it to an incident; it does not change the intent digest." + provisionNote + noApprove,
 		InputSchema: requestSchema("intent_digest", "name"),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
@@ -298,22 +339,32 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 			err = needsPerson(ctx, api, req)
 		}
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		op, plan, err := api.Propose(ctx, req)
 		if err != nil && plan.IntentDigest != "" {
 			// PlanStale (or a refused create) after planning: hand back the fresh plan.
-			r, jerr := jsonResult(struct {
+			r, ok := asRefusal(err)
+			if !ok {
+				r = failed("pacto_delivery_operation_propose", err.Error())
+			}
+			return refusedWith(r, "plan", plan, struct {
 				Error string              `json:"error"`
 				Plan  delivery.PlanAnswer `json:"plan"`
 			}{err.Error(), plan})
-			r.IsError = true
-			return r, nil, jerr
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if outcomes != nil && op != nil {
+			outcomes.track(ctx, op, a.CorrelationID)
 		}
 		return resultOrError(struct {
 			Operation *delivery.OperationObject `json:"operation"`
 			Plan      delivery.PlanAnswer       `json:"plan"`
-		}{op, plan}, err)
+			// Outcome says where the agent learns how the operation ends.
+			Outcome string `json:"outcome,omitempty"`
+		}{op, plan, outcomes.outcomePath(op, a.CorrelationID)}, nil)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_cancel",
@@ -328,7 +379,7 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 
 func resultOrError(v any, err error) (*mcpsdk.CallToolResult, any, error) {
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	r, err := jsonResult(v)
 	return r, nil, err
@@ -353,30 +404,56 @@ type requestArgs struct {
 	Name          string `json:"name"`
 	// CauseVerdict is a verdict the caller cites as its cause, as JSON.
 	CauseVerdict string `json:"cause_verdict"`
+	// The restore of a delivery.pacto.trianalab.io/restore.
+	RestoreConfiguration   string `json:"restore_configuration"`
+	RestoreSnapshot        string `json:"restore_snapshot"`
+	RestorePointInTime     string `json:"restore_point_in_time"`
+	RestoreTargetNamespace string `json:"restore_target_namespace"`
+	// The day-2 parameters (AdmitDay2 checks each type's closed set).
+	Replicas       *int32 `json:"replicas"`
+	ExpiresAt      string `json:"expires_at"`
+	Claim          string `json:"claim"`
+	Key            string `json:"key"`
+	Role           string `json:"role"`
+	Minutes        int32  `json:"minutes"`
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
 // errStageOrMembers refuses a request that names a Stage and members, or
 // neither.
-var errStageOrMembers = errors.New(delivery.RefusalStageOrMembers + ": name namespace and stage for a Stage in this cluster, " +
+var errStageOrMembers = errors.New(string(refusal.StageOrMembers) + ": name namespace and stage for a Stage in this cluster, " +
 	"or service and environment (and optionally members) to plan over a hub's members, not both")
 
 // errNoNamespace refuses a Stage named without its namespace.
-var errNoNamespace = errors.New(delivery.RefusalStageOrMembers + ": name the namespace of the Stage with namespace")
+var errNoNamespace = errors.New(string(refusal.StageOrMembers) + ": name the namespace of the Stage with namespace")
+
+// day2Params are a day-2 operation's parameters, or nil when none is set.
+func (a requestArgs) day2Params() *delivery.Params {
+	if a.Replicas == nil && a.ExpiresAt == "" && a.Claim == "" && a.Key == "" && a.Role == "" && a.Minutes == 0 {
+		return nil
+	}
+	return &delivery.Params{Replicas: a.Replicas, ExpiresAt: a.ExpiresAt, Claim: a.Claim, Key: a.Key, Role: a.Role, Minutes: a.Minutes}
+}
 
 func (a requestArgs) request() (delivery.Request, error) {
 	req := delivery.Request{Namespace: a.Namespace, Stage: a.Stage, Service: a.Service, Environment: a.Environment, Members: a.Members,
 		Type: a.Type, To: a.To, From: a.From, Undoes: a.Undoes,
-		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name}
+		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name,
+		IdempotencyKey: a.IdempotencyKey, Params: a.day2Params()}
 	if (a.Stage == "") != req.MemberMode() || a.Stage != "" && (a.Service != "" || a.Environment != "" || len(a.Members) > 0) {
 		return req, errStageOrMembers
 	}
 	if a.Stage != "" && a.Namespace == "" {
 		return req, errNoNamespace
 	}
+	if a.RestoreConfiguration != "" || a.RestoreSnapshot != "" || a.RestorePointInTime != "" || a.RestoreTargetNamespace != "" {
+		req.Restore = &delivery.RestoreParams{Configuration: a.RestoreConfiguration, Snapshot: a.RestoreSnapshot,
+			PointInTime: a.RestorePointInTime, TargetNamespace: a.RestoreTargetNamespace}
+	}
 	if a.CauseVerdict != "" {
 		var v delivery.Verdict
 		if err := json.Unmarshal([]byte(a.CauseVerdict), &v); err != nil {
-			return req, fmt.Errorf("cause_verdict is not a verdict: %w", err)
+			return req, refusal.New(refusal.ArgumentInvalid, "cause_verdict", "cause_verdict is not a verdict: "+err.Error())
 		}
 		req.Cause = &delivery.Cause{Verdict: &v}
 	}
@@ -393,9 +470,9 @@ func needsPerson(ctx context.Context, api DeliveryAPI, req delivery.Request) err
 	case err != nil:
 		return err
 	case p.Members != nil && p.Members.Next != "":
-		return &delivery.HubRefusalError{Code: delivery.RefusalMemberRequestNeedsPerson, Why: why, Next: "a person runs: " + p.Members.Next}
+		return &delivery.HubRefusalError{Code: refusal.MemberRequestNeedsPerson, Why: why, Next: "a person runs: " + p.Members.Next}
 	}
-	return delivery.HubRefusal(delivery.RefusalMemberRequestNeedsPerson, why, req, "")
+	return delivery.HubRefusal(refusal.MemberRequestNeedsPerson, why, req, "")
 }
 
 // requestSchema is the plan input, plus the extra propose-only fields.
@@ -407,11 +484,11 @@ func requestSchema(extra ...string) map[string]any {
 		"environment": {Type: "string", Description: "Member mode: the environment to promote the service in; the answer's members says which members it is " +
 			"placed on, where that placement came from (policy, advertised or unconfirmed) and what each member did with the newest request"},
 		"members": {Type: "array", Items: "string", Description: "Member mode: the member uids to plan for; empty is every placed member"},
-		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote)"},
+		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields)"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
-			"pacto_delivery_candidates lists them. For an autonomy operation, the level"},
-		"from":         {Type: "string", Description: "Digest the Stage runs now (defaults to its pointer)"},
+			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
+		"from":         {Type: "string", Description: "Digest the Stage runs now (defaults to its pointer); for a provision, the contract reference the last provision handed off (its default)"},
 		"undoes":       {Type: "string", Description: "For a rollback: the name of the operation it undoes"},
 		"reason":       {Type: "string", Description: "Why, for the record"},
 		"on_behalf_of": {Type: "string", Description: "The person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change"},
@@ -419,6 +496,18 @@ func requestSchema(extra ...string) map[string]any {
 			"(at most 128 printable ASCII characters). Not part of the intent digest; pacto_delivery_history filters by it"},
 		"cause_verdict": {Type: "string", Description: "A verdict you cite as the cause, as JSON (a verdict from pacto_delivery_explain); " +
 			"the promoter runs it again and refuses a cause that does not hold"},
+		"restore_configuration": {Type: "string", Description: "For delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)"},
+		"restore_snapshot":      {Type: "string", Description: "For a restore: the backup or snapshot to restore; with neither it nor restore_point_in_time, the newest"},
+		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
+		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
+			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
+		"replicas":        {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
+		"expires_at":      {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
+		"claim":           {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
+		"key":             {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
+		"role":            {Type: "string", Enum: delivery.BreakGlassRoles, Description: "break-glass: the fixed role to elevate to in the Stage's namespace"},
+		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, at most the installation's window"},
+		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}
 	for _, e := range extra {
 		switch e {
@@ -475,7 +564,7 @@ func historySchema() map[string]any {
 			"it narrows the timeline too"},
 		"correlation_id": {Type: "string", Description: "Only changes with exactly this correlation id; it narrows the timeline too"},
 		"service":        {Type: "string", Description: "Without a stage: only the Stages of this service"},
-		"domain":         {Type: "string", Description: "With service: its registry domain; a Stage that names none matches any"},
+		"domain":         {Type: "string", Description: "With service: its registry domain; with none, its Stages in every domain match"},
 		"at": {Type: "string", Description: "Past RFC 3339 time, or a duration before now such as 2h: answer which revision each Stage ran at " +
 			"that time instead of listing changes; it takes no since, until, cause or correlation_id"},
 		"cluster": clusterProperty,
@@ -651,7 +740,7 @@ func operationIn(ctx context.Context, api DeliveryAPI, reads DeliveryReads, a cl
 // of the route's largest (200 changes); entriesPage says when there are more.
 func clusterHistory(ctx context.Context, reads DeliveryReads, a historyArgs) (*mcpsdk.CallToolResult, any, error) {
 	if a.Namespace == "" || a.Stage == "" || a.Service != "" || a.Domain != "" {
-		return errorResult(errors.New("cluster reads one Stage: pass namespace and stage, and no service or domain")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "cluster", "cluster reads one Stage: pass namespace and stage, and no service or domain")
 	}
 	q := url.Values{"namespace": {a.Namespace}, "stage": {a.Stage}, "cluster": {a.Cluster}, "limit": {"200"}}
 	for k, v := range map[string]string{"since": a.Since, "until": a.Until, "cause": a.Cause, "correlationID": a.CorrelationID, "at": a.At} {
@@ -668,7 +757,7 @@ func clusterHistory(ctx context.Context, reads DeliveryReads, a historyArgs) (*m
 		Revisions map[string]string  `json:"revisions"`
 	}
 	if err := clusterRead(ctx, reads, "history", q, &b); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	if a.At != "" {
 		return resultOrError(b.At, nil)
@@ -689,7 +778,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 	}
 	since, err := when("since", a.Since, now)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	until, err := when("until", a.Until, now)
 	if err == nil {
@@ -699,13 +788,13 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		err = errors.New("domain needs service")
 	}
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, argumentInvalid("pacto_delivery_history", err)
 	}
 	f := delivery.EntryFilter{Cause: a.Cause, CorrelationID: a.CorrelationID}
 	if a.Stage == "" {
 		hs, err := api.HistoryAll(ctx, a.Namespace, delivery.ServiceRef{Name: a.Service, Domain: a.Domain})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		start, end := delivery.TimelineWindow(since, until, now)
 		var all []delivery.HistoryEntry
@@ -717,7 +806,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		return resultOrError(hs, nil)
 	}
 	if a.Service != "" || a.Domain != "" {
-		return errorResult(errors.New("service filters the walk; leave stage empty")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "service filters the walk; leave stage empty")
 	}
 	h, err := api.HistoryWithRevisions(ctx, a.Namespace, a.Stage)
 	if err == nil {
@@ -733,7 +822,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 // a list of changes, which this answer does not hold, so they are refused.
 func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time.Time) (*mcpsdk.CallToolResult, any, error) {
 	if a.Since != "" || a.Until != "" || a.Cause != "" || a.CorrelationID != "" {
-		return errorResult(errors.New("at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "at", "at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")
 	}
 	t, err := delivery.ParseAt(a.At, now)
 	switch {
@@ -745,7 +834,7 @@ func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time
 		err = errors.New("service filters the walk; leave stage empty")
 	}
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, argumentInvalid("pacto_delivery_history", err)
 	}
 	return resultOrError(api.HistoryAt(ctx, a.Namespace, delivery.ServiceRef{Name: a.Service, Domain: a.Domain}, a.Stage, t))
 }
@@ -755,7 +844,7 @@ func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time
 func when(name, v string, now time.Time) (time.Time, error) {
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, fmt.Errorf("%s %w", name, err)
+		return t, refusal.New(refusal.ArgumentInvalid, name, name+" "+err.Error())
 	}
 	return t, nil
 }
@@ -810,7 +899,7 @@ func withRef(schema map[string]any, refs RecordReader) map[string]any {
 // refuses rather than guess which was meant.
 func recordAtTool(ctx context.Context, refs RecordReader, ref string, other bool) (*mcpsdk.CallToolResult, any, error) {
 	if other {
-		return errorResult(errors.New("pass ref, or namespace, stage and record, not both")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass ref, or namespace, stage and record, not both")
 	}
 	return resultOrError(refs.RecordAt(ctx, ref))
 }

@@ -951,3 +951,32 @@ describe('hatch never behind text', () => {
     expect(textInside('<i class="t-x" class:hatch={h} onmouseenter={() => go()}></i>')).toEqual([]);
   });
 });
+
+/**
+ * Agent parity (Amendment A11): every operation a view calls through the
+ * generated SDK has an agent path in internal/cli/testdata/agent-paths.yaml,
+ * the map TestEveryUIOperationHasAnAgentPath holds to the dashboard OpenAPI
+ * and the MCP tools. A view cannot call an endpoint the map does not know.
+ */
+describe('agent parity', () => {
+  const spec = JSON.parse(readFileSync(join(SRC, 'lib/generated/openapi.json'), 'utf8')) as {
+    paths: Record<string, Record<string, { operationId?: string }>>;
+  };
+  const mapped = new Set(
+    readFileSync(join(process.cwd(), '../../../internal/cli/testdata/agent-paths.yaml'), 'utf8')
+      .split('\n')
+      .map((l) => /^([a-z][a-z-]*):/.exec(l)?.[1])
+      .filter((id): id is string => !!id),
+  );
+  const CALL = /\.(GET|POST|PUT|PATCH|DELETE)\(\s*['"`]([^'"`]+)['"`]/g;
+
+  it('uiCallsOnlyMappedOperations', () => {
+    const calls = files.flatMap((f) => [...f.body.matchAll(CALL)].map((m) => ({ rel: f.rel, method: m[1].toLowerCase(), path: m[2] })));
+    expect(calls.length).toBeGreaterThan(20);
+    const offenders = calls
+      .map((c) => ({ ...c, id: spec.paths[c.path]?.[c.method]?.operationId }))
+      .filter((c) => !c.id || !mapped.has(c.id))
+      .map((c) => `${c.rel}: ${c.method.toUpperCase()} ${c.path} (${c.id ?? 'no operation'})`);
+    expect(offenders, 'operations a view calls with no agent path in internal/cli/testdata/agent-paths.yaml').toEqual([]);
+  });
+});

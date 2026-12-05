@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -132,15 +136,7 @@ func newAcceptanceStore(ctx context.Context, env sysDeps, trust func(context.Con
 // policyVerifier verifies a record under each installation signer in turn.
 func policyVerifier(signers []delivery.PersonSigner) func(context.Context, []byte) (delivery.PublisherIdentity, time.Time, error) {
 	return func(_ context.Context, raw []byte) (delivery.PublisherIdentity, time.Time, error) {
-		var errs []error
-		for _, sg := range signers {
-			id, at, err := signing.VerifyPerson(raw, sg.Issuer, sg.TrustedRoot)
-			if err == nil {
-				return id, at, nil
-			}
-			errs = append(errs, err)
-		}
-		return delivery.PublisherIdentity{}, time.Time{}, errors.Join(errs...)
+		return signing.VerifyAnyPerson(raw, signers)
 	}
 }
 
@@ -297,7 +293,7 @@ func (st *acceptanceStore) judgeOne(ctx context.Context, repo *remote.Repository
 	if err != nil {
 		return delivery.JudgedAcceptance{}, "it does not verify: " + err.Error(), nil
 	}
-	if why := foreignAcceptance(stmt, q, dgst); why != "" {
+	if why := delivery.ForeignAcceptance(stmt, q.Service, q.Version, dgst); why != "" {
 		return delivery.JudgedAcceptance{}, why, nil
 	}
 	expires := ""
@@ -394,27 +390,14 @@ func (st *acceptanceStore) readCited(ctx context.Context, ref, host, service str
 	}
 	rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record makes the owner declared as written
 	q := acceptanceQuery{Subject: path + "@" + subject, Repo: path, Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(path), b.Contract.Service.Name)),
-		Version: b.Contract.Service.Version, Owner: declaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
+		Version: b.Contract.Service.Version, Owner: delivery.DeclaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
 	if q.Service != service {
 		return delivery.JudgedAcceptance{}, "it is attached to " + q.Service + ", not " + service, nil
 	}
 	return st.judgeOne(ctx, repo, d, "", q, subject)
 }
 
-// foreignAcceptance says why a verified statement does not belong to the
-// subject it is attached to, "" when it does.
-func foreignAcceptance(st delivery.AcceptanceStatement, q acceptanceQuery, dgst string) string {
-	algo, hex, _ := strings.Cut(dgst, ":")
-	if len(st.Subject) != 1 || st.Subject[0].Digest[algo] != hex {
-		return "its statement names another subject"
-	}
-	if st.Predicate.Service != q.Service || st.Predicate.Version != q.Version {
-		return fmt.Sprintf("it accepts for %s %s, not %s %s", st.Predicate.Service, st.Predicate.Version, q.Service, q.Version)
-	}
-	return ""
-}
-
-// AcceptOptions is one pacto accept run: the accepting service (Ref, a
+// AcceptOptions is one accept edit (pacto block plan service/<ref> with no start): the accepting service (Ref, a
 // bundle repository, or Dir, its checkout), what it accepts (every proposed
 // range, named fields as key or key=value, or a break as
 // <provider>@<version>, read from From when that version is unpublished),
@@ -427,13 +410,16 @@ type AcceptOptions struct {
 	Break    string
 	From     string
 	Intent   string
-	Trust    func(context.Context) (Installation, error)
+	// Vulnerability is the exception the edit accepts: one vulnerability
+	// until a date at most MaxExceptionDays ahead, and why.
+	Vulnerability *delivery.AcceptedVulnerability
+	Trust         func(context.Context) (Installation, error)
 	// Signing is how Accept signs: 513-S3's declare signer, where only a
 	// person's interactive login signs the record and every other signer
 	// writes a draft on behalf of OnBehalfOf.
 	Signing    declareSigning
 	OnBehalfOf string
-	// Agent is a run on an agent's behalf (pacto_accept): it writes a
+	// Agent is a run on an agent's behalf (pacto_block_publish): it writes a
 	// draft and never logs a person in.
 	Agent bool
 	// Draft is an acceptance draft (<repo>:pacto-accept-draft-<n>) a
@@ -451,21 +437,22 @@ type AcceptOptions struct {
 	draftOf string
 }
 
-// AcceptPlan is what pacto accept would sign: the record for Service at
+// AcceptPlan is what an accept edit would sign: the record for Service at
 // Version, attached to Subject, who may accept it, the acceptances already
 // attached and the intent digest that names exactly this plan.
 type AcceptPlan struct {
-	Service      string                   `json:"service"`
-	Version      string                   `json:"version"`
-	Subject      string                   `json:"subject"`
-	Kind         string                   `json:"kind"`
-	Ranges       []delivery.AcceptedRange `json:"ranges,omitempty"`
-	Break        *delivery.AcceptedBreak  `json:"break,omitempty"`
-	Expires      string                   `json:"expires,omitempty"`
-	WhoMayAccept string                   `json:"whoMayAccept"`
-	Existing     []impact.Acceptance      `json:"existing,omitempty"`
-	Notes        []string                 `json:"notes,omitempty"`
-	IntentDigest string                   `json:"intentDigest"`
+	Service       string                          `json:"service"`
+	Version       string                          `json:"version"`
+	Subject       string                          `json:"subject"`
+	Kind          string                          `json:"kind"`
+	Ranges        []delivery.AcceptedRange        `json:"ranges,omitempty"`
+	Break         *delivery.AcceptedBreak         `json:"break,omitempty"`
+	Vulnerability *delivery.AcceptedVulnerability `json:"vulnerability,omitempty"`
+	Expires       string                          `json:"expires,omitempty"`
+	WhoMayAccept  string                          `json:"whoMayAccept"`
+	Existing      []impact.Acceptance             `json:"existing,omitempty"`
+	Notes         []string                        `json:"notes,omitempty"`
+	IntentDigest  string                          `json:"intentDigest"`
 	// Draft and OnBehalfOf are the acceptance draft a person accepts and
 	// the person it asserts it was written for.
 	Draft      string `json:"draft,omitempty"`
@@ -481,7 +468,7 @@ type AcceptPlan struct {
 	record delivery.AcceptanceRecord
 }
 
-// AcceptPlan plans one pacto accept run against the accepting service's
+// AcceptPlan plans one accept edit against the accepting service's
 // newest published version and writes nothing.
 func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPlan, error) {
 	if err := acceptConflict(opts); err != nil {
@@ -510,9 +497,9 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	if err := s.planRecord(ctx, reg, repo, b, rec, &opts, p, &r); err != nil {
 		return nil, err
 	}
-	p.Kind, p.Ranges, p.Break = r.Kind, r.Ranges, r.Break
+	p.Kind, p.Ranges, p.Break, p.Vulnerability = r.Kind, r.Ranges, r.Break, r.Vulnerability
 	st := s.ownerRuled(newAcceptanceStore(ctx, env, opts.Trust), acceptProvenance(env, opts.Trust))
-	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: declaredOwner(c, rec), Contract: c, Record: rec,
+	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: delivery.DeclaredOwner(c, rec), Contract: c, Record: rec,
 		Expires: sameBreakExpiry(r.Break, p.Expires), Wants: wantsSame(r.Break)}
 	p.owner, p.repo, p.record = st.acceptanceOwner(ctx, q), repo, r
 	p.WhoMayAccept, _ = delivery.OwnerRoute(c.Service.Name, p.owner.Claim.Owner)
@@ -529,15 +516,18 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	p.IntentDigest = delivery.AcceptanceIntent(r, p.Subject)
 	if opts.Intent != "" && opts.Intent != p.IntentDigest {
-		return p, &DeclareError{Code: codePlanStale, Message: "the plan changed since you reviewed it (intent " + opts.Intent + ", now " + p.IntentDigest + ")",
-			CLI: acceptCommand(opts, "--intent "+p.IntentDigest)}
+		return p, refusal.StalePlan("--intent", opts.Intent, p.IntentDigest).WithCLI(acceptCommand(opts, "--intent "+p.IntentDigest))
 	}
 	return p, nil
 }
 
-// planRecord fills what r accepts: the break opts names, with its expiry
-// in p, else the ranges it selects.
+// planRecord fills what r accepts: the vulnerability opts names, the
+// break, with its expiry in p, else the ranges it selects.
 func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo string, b *contract.Bundle, rec *contract.InferredRecord, opts *AcceptOptions, p *AcceptPlan, r *delivery.AcceptanceRecord) (err error) {
+	if v := opts.Vulnerability; v != nil {
+		r.Kind, r.Vulnerability, p.Expires = delivery.AcceptKindVulnerability, v, v.Until
+		return checkException(*v, s.env().now())
+	}
 	if opts.Break == "" {
 		r.Kind = delivery.AcceptKindRanges
 		r.Ranges, err = acceptFields(rec, *opts)
@@ -555,20 +545,53 @@ func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo str
 	return nil
 }
 
-// acceptConflict refuses a run that names two kinds of record: one record
-// accepts ranges or a break, and a draft is accepted as it was written.
-func acceptConflict(opts AcceptOptions) error {
-	ranges := opts.Proposed || len(opts.Fields) > 0
-	var msg string
+// MaxExceptionDays is how far ahead a vulnerability exception's until date
+// may be: an exception is a dated decision, never a standing waiver.
+const MaxExceptionDays = 90
+
+// vulnerabilityID is the shape of a vulnerability id an exception names:
+// CVE-…, GHSA-…, a distribution's or a scanner's own id.
+var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+
+// checkException refuses an exception whose id is not an id,
+// whose until date is not after today or more than MaxExceptionDays ahead
+// of now, or whose reason is empty or over 500 characters.
+func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
+	until, err := time.Parse(time.DateOnly, v.Until)
+	field, msg := "", ""
 	switch {
-	case opts.Draft != "" && (ranges || opts.Break != ""):
-		msg = "--draft accepts the draft as it was written: drop --proposed, --field and --break"
-	case opts.Break != "" && ranges:
-		msg = "one record accepts ranges or a break: run --break and --proposed or --field as two pacto accept commands"
+	case !vulnerabilityID.MatchString(v.ID):
+		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
+	case err != nil:
+		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
+	case !until.After(now) || until.After(now.AddDate(0, 0, MaxExceptionDays)):
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", MaxExceptionDays, v.Until)
+	case strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500:
+		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
 	default:
 		return nil
 	}
-	return &DeclareError{Code: codeFieldNotAcceptable, Message: msg, CLI: "pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run"}
+	return refusal.New(refusal.ArgumentInvalid, field, msg)
+}
+
+// acceptConflict refuses a run that names two kinds of record: one record
+// accepts ranges, a break or a vulnerability, and a draft is accepted as it
+// was written.
+func acceptConflict(opts AcceptOptions) error {
+	ranges := opts.Proposed || len(opts.Fields) > 0
+	vuln := opts.Vulnerability != nil
+	var msg string
+	switch {
+	case opts.Draft != "" && (ranges || opts.Break != "" || vuln):
+		msg = "--from-draft accepts the draft as it was written: drop --proposed, --accept, --break and --accept-vulnerability"
+	case opts.Break != "" && ranges:
+		msg = "one record accepts ranges or a break: plan --break and --proposed or --accept as two changes"
+	case vuln && (ranges || opts.Break != ""):
+		msg = "one record accepts ranges, a break or a vulnerability: plan --accept-vulnerability as its own change"
+	default:
+		return nil
+	}
+	return refusal.New(refusal.FieldNotAcceptable, "--from-draft", msg).WithCLI(acceptCommand(AcceptOptions{Dir: opts.Dir, Ref: opts.Ref}, "--proposed"))
 }
 
 // planDraft plans accepting the acceptance draft opts.Draft: the draft's
@@ -580,7 +603,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	if err != nil {
 		return nil, err
 	}
-	notFound := &DeclareError{Code: codeDraftNotFound, Message: opts.Draft + " holds no acceptance draft for " + repo, CLI: acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run")}
+	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
 	if repoOf(opts.Draft) != repo {
 		return nil, notFound
 	}
@@ -602,12 +625,13 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	return p, err
 }
 
-// draftOptions is the pacto accept run that plans d's record again: its
+// draftOptions is the accept edit that plans d's record again: its
 // fields (key=value where the value is not the proposal) or its break, with
 // the intent digest the person reviewed, else the draft's.
 func draftOptions(opts AcceptOptions, d delivery.AcceptanceDraft, repo string) AcceptOptions {
 	o := opts
 	o.Ref, o.Dir, o.Draft, o.Proposed, o.Fields, o.Break, o.draftOf = repo, "", "", false, nil, "", opts.Draft
+	o.Vulnerability = d.Record.Vulnerability
 	o.Intent = cmp.Or(opts.Intent, d.Record.Intent)
 	if b := d.Record.Break; b != nil {
 		_, name := fleet.ParseServiceKey(fleet.ServiceKey(b.Provider))
@@ -644,26 +668,33 @@ func draftSignature(d delivery.AcceptanceDraft, bundle []byte, trustedRoot strin
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return "", &DeclareError{Code: codeSignerUnverified, Message: "the draft is not signed by the asker it names: " + err.Error()}
+		return "", refusal.New(refusal.SignerUnverified, "--from-draft", "the draft is not signed by the asker it names: "+err.Error())
 	}
 	return "the draft is signed by " + a.Subject + " (" + a.Issuer + ")", nil
 }
 
-// acceptCommand is the pacto accept command that plans opts again, with
-// its --from and extra flags: the draft again for a run from a draft.
+// acceptCommand is the pacto block command that plans opts again, with
+// its --from and extra flags: the draft again for a run from a draft. With
+// an --intent extra it is pacto block publish, bound to that plan.
 func acceptCommand(opts AcceptOptions, extra string) string {
-	cmd := "pacto accept " + cmp.Or(opts.Dir, opts.Ref)
+	cmd := "pacto block plan service/" + cmp.Or(opts.Dir, opts.Ref)
+	if strings.HasPrefix(extra, "--intent") {
+		cmd = "pacto block publish service/" + cmp.Or(opts.Dir, opts.Ref)
+	}
 	fields := opts.Fields
 	switch {
 	case opts.draftOf != "":
-		cmd, fields = cmd+" --draft "+opts.draftOf, nil
+		cmd, fields = cmd+" --from-draft "+opts.draftOf, nil
 	case opts.Break != "":
 		cmd += " --break " + opts.Break
+	case opts.Vulnerability != nil:
+		v := opts.Vulnerability
+		cmd += " --accept-vulnerability " + v.ID + " --until " + v.Until + " --reason " + strconv.Quote(v.Reason)
 	case opts.Proposed:
 		cmd += " --proposed"
 	}
 	for _, f := range fields {
-		cmd += " --field '" + f + "'"
+		cmd += " --accept '" + f + "'"
 	}
 	if opts.From != "" {
 		cmd += " --from " + opts.From
@@ -682,8 +713,7 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 		return "", err
 	}
 	if b.Contract.Publish == nil || b.Contract.Publish.Bundle == "" {
-		return "", &DeclareError{Code: codeNotPublished, Message: opts.Dir + " declares no publish.bundle, so no published version can be accepted for it",
-			CLI: "pacto ci --publish " + opts.Dir}
+		return "", refusal.New(refusal.NotPublished, "--dir", opts.Dir+" declares no publish.bundle, so no published version can be accepted for it").WithCLI("pacto ci --publish " + opts.Dir)
 	}
 	return publish.Repo(b.Contract.Publish.Bundle), nil
 }
@@ -709,17 +739,7 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		}
 		return t, head.Digest, b, nil
 	}
-	return "", "", nil, &DeclareError{Code: codeNotPublished, Message: repo + " holds no published version to attach an acceptance to",
-		CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
-}
-
-// declaredOwner is c's owner unless its record says the owner was inferred:
-// an inferred owner never accepts.
-func declaredOwner(c *contract.Contract, rec *contract.InferredRecord) contract.Owner {
-	if rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return strings.HasPrefix(f.Field, "service.owner") }) {
-		return contract.Owner{}
-	}
-	return c.Service.Owner
+	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 }
 
 // acceptFields selects the fields a ranges acceptance accepts: every
@@ -753,8 +773,7 @@ func acceptFields(rec *contract.InferredRecord, opts AcceptOptions) ([]delivery.
 		chosen[a.Field] = a
 	}
 	if len(chosen) == 0 {
-		return nil, &DeclareError{Code: codeAcceptNothingProposed, Message: "the newest published version proposes no dependency range to accept",
-			CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
+		return nil, refusal.New(refusal.AcceptNothingProposed, "--proposed", "the newest published version proposes no dependency range to accept").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 	}
 	out := make([]delivery.AcceptedRange, 0, len(chosen))
 	for _, k := range slices.Sorted(maps.Keys(chosen)) {
@@ -763,16 +782,16 @@ func acceptFields(rec *contract.InferredRecord, opts AcceptOptions) ([]delivery.
 	return out, nil
 }
 
-// acceptField is one --field: key or key=value, a field the record proposes.
+// acceptField is one --accept: key or key=value, a field the record proposes.
 func acceptField(proposals map[string]contract.Inferred, arg string) (delivery.AcceptedRange, error) {
 	key, value, hasValue := strings.Cut(arg, "=")
 	f, ok := proposals[key]
 	refuse := func(msg string) error {
-		return &DeclareError{Code: codeFieldNotAcceptable, Message: msg, CLI: "pacto declare <service> --registry <registry>"}
+		return refusal.New(refusal.FieldNotAcceptable, "--accept", msg).WithCLI("pacto block plan service --start workload:<service> --registry <registry>")
 	}
 	switch {
 	case !ok:
-		return delivery.AcceptedRange{}, refuse(key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto declare")
+		return delivery.AcceptedRange{}, refuse(key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto block plan service --start workload:<service>")
 	case !hasValue && f.Proposed != "":
 		return delivery.AcceptedRange{Field: key, Value: f.Proposed, Proposed: f.Proposed, Source: f.Source}, nil
 	case !hasValue:
@@ -798,7 +817,7 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 	notAnnounced := func(msg string) error {
 		o := *opts
 		o.From = ""
-		return &DeclareError{Code: codeBreakNotAnnounced, Message: msg, CLI: acceptCommand(o, "--from <checkout of "+name+" "+version+">")}
+		return refusal.New(refusal.BreakNotAnnounced, "--break", msg).WithCLI(acceptCommand(o, "--from <checkout of "+name+" "+version+">"))
 	}
 	prepo := providerRepo(c, rec, name)
 	pb, bundle, err := breakSource(ctx, reg, prepo, name, version, opts.From)
@@ -952,49 +971,6 @@ func (s *Service) writeAcceptance(ctx context.Context, open func(string) (*remot
 	return repo + "@" + art.ManifestDesc.Digest.String(), nil
 }
 
-// writeAcceptanceDraft writes d to repo under the next free
-// pacto-accept-draft-<n> tag and returns that tag: signed by signer, or
-// unsigned when it is nil. When the newest draft already holds d (a CI or
-// agent run repeated), its tag is returned and nothing is signed or
-// written. A number another run took meanwhile is retried once at the next
-// one; a second loss is VersionConflict.
-func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*remote.Repository, error), repo string, d delivery.AcceptanceDraft, signer *signing.Signer) (string, error) {
-	r, err := s.writeRepo(open, repo)
-	if err != nil {
-		return "", err
-	}
-	tags, err := ocireferrer.Tags(ctx, r, acceptanceDraftPrefix)
-	if err != nil {
-		return "", fmt.Errorf("listing the acceptance drafts in %s: %w", repo, err)
-	}
-	n := publish.NextDraft(tags, acceptanceDraftPrefix)
-	payload, _ := json.Marshal(d) // plain data; marshalling cannot fail
-	// ponytail: the newest draft is compared unverified; whoever may push to
-	// the service's own repository could plant a look-alike, and the person
-	// accepting it verifies its signature anyway.
-	newest := acceptanceDraftPrefix + strconv.Itoa(n-1)
-	if prev, _, err := s.readAcceptanceDraft(ctx, repo+":"+newest); err == nil {
-		if same, _ := json.Marshal(prev); string(same) == string(payload) {
-			return newest, nil
-		}
-	}
-	layer := delivery.AcceptanceDraftArtifactType
-	if signer != nil {
-		if payload, _, err = delivery.SignAcceptanceDraft(ctx, signer, d); err != nil {
-			return "", fmt.Errorf("signing the acceptance draft: %w", err)
-		}
-		layer = delivery.BundleMediaType
-	}
-	art := ocireferrer.Build(delivery.AcceptanceDraftArtifactType, layer, payload, nil, nil)
-	for try := n; try <= n+1; try++ {
-		tag := acceptanceDraftPrefix + strconv.Itoa(try)
-		if err = ocireferrer.PushWriteOnce(ctx, r, art, tag); !errors.Is(err, ocireferrer.ErrTagTaken) {
-			return tag, err
-		}
-	}
-	return "", &DeclareError{Code: codeVersionConflict, Message: "another run took " + acceptanceDraftPrefix + strconv.Itoa(n) + " and the next draft number in " + repo + ": " + err.Error()}
-}
-
 // readAcceptanceDraft reads the acceptance draft ref
 // (<repo>:pacto-accept-draft-<n>), strictly decoded and unverified, and
 // its signed bundle (nil when it is unsigned). A tag that is not there, or
@@ -1003,7 +979,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery.AcceptanceDraft, []byte, error) {
 	repo := repoOf(ref)
 	tag := ref[strings.LastIndex(ref, ":")+1:]
-	notFound := &DeclareError{Code: codeDraftNotFound, Message: "there is no acceptance draft " + ref}
+	notFound := refusal.New(refusal.DraftNotFound, ref, "there is no acceptance draft "+ref)
 	if !strings.HasPrefix(tag, acceptanceDraftPrefix) {
 		return delivery.AcceptanceDraft{}, nil, notFound
 	}
@@ -1042,7 +1018,7 @@ func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery
 	return d, payload, nil
 }
 
-// AcceptResult is what pacto accept did: the plan it carried out, who
+// AcceptResult is what an accept edit did: the plan it carried out, who
 // signed, and either the record it attached with how it is judged, or the
 // draft it wrote and the command a person accepts it with.
 type AcceptResult struct {
@@ -1101,9 +1077,8 @@ func (s *Service) Accept(ctx context.Context, opts AcceptOptions) (*AcceptResult
 // personSigningUnavailable refuses accepting draft with c, a signer that
 // names no person.
 func personSigningUnavailable(c signerChoice, repo, draft string) error {
-	return &DeclareError{Code: codePersonSigningUnavailable, Message: "accepting a draft needs a person's signature: " + c.Why +
-		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login",
-		CLI: "pacto accept " + repo + " --draft " + draft}
+	return refusal.New(refusal.PersonSigningUnavailable, "--from-draft", "accepting a draft needs a person's signature: "+c.Why+
+		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login").WithCLI(acceptCommand(AcceptOptions{Ref: repo, draftOf: draft}, ""))
 }
 
 // installationSigners is the installation signer policy trust reads, nil
@@ -1117,50 +1092,6 @@ func installationSigners(ctx context.Context, trust func(context.Context) (Insta
 		return nil
 	}
 	return &delivery.ClassPolicy{Signers: in.Signers}
-}
-
-// signAcceptance signs r as the person c logged in as, checks the bundle is
-// signed by exactly that person, attaches it to the plan's subject and
-// judges it as readers will.
-func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, rules []delivery.SignerClassRule, open func(string) (*remote.Repository, error)) error {
-	p := res.Plan
-	st := delivery.NewAcceptanceStatement(p.Subject, r)
-	bundle, _, err := delivery.SignAcceptance(ctx, c.Signer, st)
-	if err != nil {
-		return err
-	}
-	got, _, err := signing.VerifyKeyless(bundle, c.Signer.Root)
-	if err == nil {
-		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
-	}
-	if err != nil {
-		return &DeclareError{Code: codeSignerUnverified, Message: "nothing was written: " + err.Error()}
-	}
-	_, dgst, _ := strings.Cut(p.Subject, "@")
-	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
-		return err
-	}
-	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now())
-	return nil
-}
-
-// draftAcceptance writes r as an acceptance draft signed by c (unsigned
-// when c has no signer), on behalf of opts.OnBehalfOf.
-func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, opts AcceptOptions) error {
-	p := res.Plan
-	var signer *signing.Signer
-	if c.Source != signerNone {
-		signer = &c.Signer
-	}
-	tag, err := s.writeAcceptanceDraft(ctx, opts.Write, p.repo, delivery.AcceptanceDraft{Record: r, Subject: p.Subject, OnBehalfOf: opts.OnBehalfOf, Asker: askerOf(c)}, signer)
-	if err != nil {
-		return err
-	}
-	res.Executed, res.Draft = true, p.repo+":"+tag
-	// The person reads an unpublished break from the same --from.
-	res.AcceptCLI = acceptCommand(AcceptOptions{Dir: opts.Dir, Ref: opts.Ref, From: opts.From, draftOf: res.Draft}, "")
-	return nil
 }
 
 // AcceptDraftView is one pacto-accept-draft-<n> of the accepting service:

@@ -22,18 +22,26 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -87,6 +95,157 @@ type Cluster struct {
 	// Crossplane manages (kubecluster.Infra over cached API discovery). Nil
 	// tells them by group only.
 	Infra delivery.InfraFunc
+	// PromoterCRDs are the promoter fingerprints that name a CRD
+	// (workloadmanager.Fingerprints.Split): while the cluster serves one,
+	// Pacto only gates (GateOnly).
+	PromoterCRDs []workloadmanager.Fingerprint
+	// Discovery tells which APIs the cluster serves. Nil tells none: every
+	// promoter CRD reads unknown and no applier kind reads served.
+	Discovery *Discovery
+	// Linked is the operator's detection ConfigMap, whose linked.json key
+	// holds the workloads its linker evaluated with no Pacto. The
+	// pacto.contract and pacto.runtime gates read the ones linked by image
+	// digest beside the Pactos. Empty reads none.
+	Linked types.NamespacedName
+	// Offerings checks the signatures of the offerings a provision plan
+	// names under the installation's publisher rules. Nil checks none, so
+	// every offering's acceptance is unknown and a person decides.
+	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Vulnerabilities reads the evidence attached to the images of a
+	// promote's incoming revision into stage under the installation's
+	// publisher rules and the pins of the Stage's service, and the
+	// exceptions on its bundle. Nil reads none, so a Stage's
+	// pacto.vulnerabilities gate is Unknown and a person decides.
+	Vulnerabilities func(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// Provisioned reads the provisioning reports the providers' adapters
+	// sent, and why they are read in part. Nil reads none: with no report
+	// source pacto.impact cannot tell who else uses a resource.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// Place is where this cluster's Stages render: its uid, the hub's (its
+	// own on a hub) and the producers each cluster reports installed. Nil
+	// tells none, so every producer check reads Unknown.
+	Place func(ctx context.Context) delivery.RenderPlace
+	// Allowed are the installation's allowed domains, issuers and identity
+	// providers (--allowed-*) a provision's values are judged against; nil
+	// when none was configured, so every field closed against a list is
+	// unchecked and a person decides.
+	Allowed *validation.AllowedLists
+}
+
+// GateOnlyUnknown is the product GateOnly names when discovery could not
+// tell whether a promoter CRD is served.
+const GateOnlyUnknown = "unknown"
+
+// GateOnly names the products whose promoter CRD (<plural>.<group>) the
+// cluster serves. While it names any, another tool owns promotion: Pacto
+// creates no Stage, namespace or applier and writes no pointer; it plans
+// and gates only. It is [GateOnlyUnknown] when discovery could not tell for
+// one of them, because failing to see a promoter never licenses a write,
+// and nil only when every check succeeded and none matched.
+func (c Cluster) GateOnly() []string {
+	var owners []string
+	for _, f := range c.PromoterCRDs {
+		plural, group, _ := strings.Cut(f.CRD, ".")
+		served, known := c.Discovery.Serves(group, func(_ string, r metav1.APIResource) bool { return r.Name == plural })
+		switch {
+		case !known:
+			return []string{GateOnlyUnknown}
+		case served && !slices.Contains(owners, f.Product):
+			owners = append(owners, f.Product)
+		}
+	}
+	return owners
+}
+
+// gateOnlyWhy is the sentence a Stage of a gate-only installation shows.
+func gateOnlyWhy(owners []string) string {
+	if slices.Equal(owners, []string{GateOnlyUnknown}) {
+		return "Pacto could not check whether another tool owns promotion: it gates and writes no pointer until it can"
+	}
+	return "promotion owned by " + strings.Join(owners, ", ") + ": Pacto gates and writes no pointer"
+}
+
+// unserved says why Pacto creates none of objs: the first kind the cluster
+// does not serve, or cannot tell it serves. A default never selects an
+// applier the cluster did not advertise.
+func (c Cluster) unserved(objs []map[string]any) string {
+	for _, o := range objs {
+		gv, _ := schema.ParseGroupVersion(o["apiVersion"].(string))
+		kind := o["kind"].(string)
+		served, known := c.Discovery.Serves(gv.Group, func(v string, r metav1.APIResource) bool { return v == gv.Version && r.Kind == kind })
+		switch {
+		case !known:
+			return "Pacto could not tell whether the cluster serves " + kind + " (" + gv.String() + "), so it creates no applier"
+		case !served:
+			return "the cluster does not serve " + kind + " (" + gv.String() + "): " + delivery.NoApplierMessage
+		}
+	}
+	return ""
+}
+
+// Discovery tells which APIs the cluster serves from Client, a discovery
+// client. A cached one is invalidated on a miss at most every Refresh, so
+// an API installed after the promoter started is seen within Refresh.
+// ponytail: one refresh window for the process; a miss re-lists the
+// cluster's APIs at most every Refresh, whatever asked.
+type Discovery struct {
+	Client  discovery.DiscoveryInterface
+	Refresh time.Duration
+	Now     func() time.Time
+
+	mu        sync.Mutex
+	refreshed time.Time
+}
+
+// Serves reports whether the cluster serves a resource of group that match
+// picks by its version and itself, and whether it could tell: a group one of whose versions failed to
+// list, or a discovery that failed, is unknown. A nil d tells nothing.
+func (d *Discovery) Serves(group string, match func(version string, r metav1.APIResource) bool) (served, known bool) {
+	if d == nil {
+		return false, false
+	}
+	served, known = servesFrom(d.Client, group, match)
+	cached, ok := d.Client.(discovery.CachedDiscoveryInterface)
+	if served || !ok || !d.due() {
+		return served, known
+	}
+	cached.Invalidate()
+	return servesFrom(d.Client, group, match)
+}
+
+// due reports whether a refresh is due, and if so starts its window.
+func (d *Discovery) due() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	now := d.Now()
+	if now.Before(d.refreshed.Add(d.Refresh)) {
+		return false
+	}
+	d.refreshed = now
+	return true
+}
+
+func servesFrom(dc discovery.DiscoveryInterface, group string, match func(string, metav1.APIResource) bool) (served, known bool) {
+	_, lists, err := dc.ServerGroupsAndResources()
+	for _, l := range lists {
+		gv, _ := schema.ParseGroupVersion(l.GroupVersion)
+		if gv.Group == group && slices.ContainsFunc(l.APIResources, func(r metav1.APIResource) bool { return match(gv.Version, r) }) {
+			return true, true
+		}
+	}
+	var failed *discovery.ErrGroupDiscoveryFailed
+	switch {
+	case err == nil:
+	case !errors.As(err, &failed):
+		return false, false
+	default:
+		for gv := range failed.Groups {
+			if gv.Group == group {
+				return false, false
+			}
+		}
+	}
+	return false, true
 }
 
 // remote reads the upstream Stage in another cluster that stage follows, or
@@ -130,7 +289,7 @@ type applier interface {
 	// applied reports whether the applier applied digest (Cluster.applied).
 	applied(ctx context.Context, c Cluster, ns, digest string) (ok, failed bool, msg string, err error)
 	// mediated is the Mediated condition of a labelled applier.
-	mediated(ctx context.Context, c Cluster, ns, env string) (delivery.Condition, error)
+	mediated(ctx context.Context, c Cluster, ns string, spec delivery.StageSpec) (delivery.Condition, error)
 	// notReady says what keeps a labelled applier from taking a version,
 	// nil when nothing does; what names it in the message.
 	notReady(what string) *delivery.Condition
@@ -279,9 +438,11 @@ func (a *source) host() string {
 }
 
 // setDigest sets spec.ref.digest and asks Flux to reconcile now. It and
-// argoApplier.setDigest are the only writes the promoter ever makes to an
+// argoApplier.setDigest are the only digest writes the promoter makes to an
 // object it does not own (helmReleaseApplier.setDigest calls it on the chart
-// source).
+// source). The other two writes are the source switches of a declared
+// application, adoptSource and releaseSource, each behind its own promoter
+// exception in the delivery admission policies.
 func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
 		"metadata": map[string]any{"annotations": map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}},
@@ -372,7 +533,7 @@ func kustomizationApplied(k *unstructured.Unstructured, digest string) (failed b
 func (a argoApplier) applied(_ context.Context, _ Cluster, _, digest string) (ok, failed bool, msg string, err error) {
 	name := a.obj.GetName()
 	at := delivery.RevisionDigest(a.revision) == digest
-	sync, _, _ := unstructured.NestedString(a.obj.Object, "status", "sync", "status")
+	syncStatus, _, _ := unstructured.NestedString(a.obj.Object, "status", "sync", "status")
 	health, _, _ := unstructured.NestedString(a.obj.Object, "status", "health", "status")
 	phase, _, _ := unstructured.NestedString(a.obj.Object, "status", "operationState", "phase")
 	opRev, _, _ := unstructured.NestedString(a.obj.Object, "status", "operationState", "syncResult", "revision")
@@ -382,13 +543,13 @@ func (a argoApplier) applied(_ context.Context, _ Cluster, _, digest string) (ok
 		return false, true, fmt.Sprintf("Application %s failed to sync %s: %s: %s", name, digest, phase, opMsg), nil
 	case !at:
 		return false, false, "Application " + name + " has not synced " + digest + " yet", nil
-	case health == "Degraded" && (sync == "Synced" || phase == "Succeeded" && delivery.RevisionDigest(opRev) == digest):
+	case health == "Degraded" && (syncStatus == "Synced" || phase == "Succeeded" && delivery.RevisionDigest(opRev) == digest):
 		healthMsg, _, _ := unstructured.NestedString(a.obj.Object, "status", "health", "message")
 		return false, true, fmt.Sprintf("Application %s is Degraded at %s: %s", name, digest, healthMsg), nil
-	case sync == "Synced" && health == "Healthy":
+	case syncStatus == "Synced" && health == "Healthy":
 		return true, false, "", nil
 	}
-	return false, false, fmt.Sprintf("Application %s at %s is %s and %s, not Synced and Healthy yet", name, digest, sync, health), nil
+	return false, false, fmt.Sprintf("Application %s at %s is %s and %s, not Synced and Healthy yet", name, digest, syncStatus, health), nil
 }
 
 func readyCondition(obj map[string]any) (status, reason, message string) {

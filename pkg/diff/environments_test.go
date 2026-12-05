@@ -111,3 +111,35 @@ func TestDiffFilelessEnvironmentsEqual(t *testing.T) {
 		t.Fatalf("got %+v", c)
 	}
 }
+
+// TestDiffEnvironmentOffering: an environment's offering added, removed and
+// each of its fields modified, one change and one classification each.
+func TestDiffEnvironmentOffering(t *testing.T) {
+	off := func(ref, compat string, values map[string]any) *contract.EnvironmentOffering {
+		return &contract.EnvironmentOffering{Ref: ref, Compatibility: compat, Values: values}
+	}
+	old := []contract.Environment{
+		{Name: "a"},
+		{Name: "b", Offering: off("oci://r/env", "^1.0.0", nil)},
+		{Name: "c", Offering: off("oci://r/env", "^1.0.0", map[string]any{"size": 1})},
+		{Name: "d", Offering: off("oci://r/env", "^1.0.0", nil)},
+	}
+	new := []contract.Environment{
+		{Name: "a", Offering: off("oci://r/env", "^1.0.0", nil)},
+		{Name: "b"},
+		{Name: "c", Offering: off("oci://r/other", "^1.1.0", map[string]any{"size": 2})},
+		{Name: "d", Offering: off("oci://r/env", "^1.0.0", nil)},
+	}
+	var got []string
+	for _, c := range diffEnvironments(old, new, nil, nil) {
+		got = append(got, c.Path+" "+c.Type.String()+" "+c.Classification.String())
+	}
+	want := "environments[a].offering added NON_BREAKING\n" +
+		"environments[b].offering removed POTENTIAL_BREAKING\n" +
+		"environments[c].offering.ref modified POTENTIAL_BREAKING\n" +
+		"environments[c].offering.compatibility modified NON_BREAKING\n" +
+		"environments[c].offering.values modified NON_BREAKING"
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), want)
+	}
+}

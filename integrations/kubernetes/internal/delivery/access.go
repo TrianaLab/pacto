@@ -9,9 +9,11 @@ package delivery
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -35,6 +37,30 @@ func (r *OperationReconciler) access(ctx context.Context, id delivery.Identity, 
 	return reviewAccess(ctx, r.Client, r.now(), id, stage)
 }
 
+// reviewRampAccess is reviewAccess over the anchor and every Stage the
+// service-wide raise op lists: an approver counts only when the apiserver of
+// this cluster lets them update every one of those workloads. The first
+// answer that does not allow is the answer, so the record names the
+// workload they lack; a listed Stage that cannot be read is unverified.
+// Allowed everywhere, it is the anchor's answer.
+func reviewRampAccess(ctx context.Context, c client.Client, now time.Time, id delivery.Identity, op *dv1.Operation, anchor *dv1.Stage) (delivery.WorkloadAccess, error) {
+	first, err := reviewAccess(ctx, c, now, id, anchor)
+	if err != nil || !first.Allowed {
+		return first, err
+	}
+	for _, key := range op.Spec.Params.Stages {
+		ns, name, _ := strings.Cut(key, "/")
+		s := &dv1.Stage{}
+		if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, s); err != nil {
+			return delivery.WorkloadAccess{Namespace: ns, Unverified: "the Stage " + key + " cannot be read: " + err.Error()}, err
+		}
+		if a, err := reviewAccess(ctx, c, now, id, s); err != nil || !a.Allowed {
+			return a, err
+		}
+	}
+	return first, nil
+}
+
 // reviewAccess is access asked through c, answered as of now: the recorder
 // asks it too before it creates a view the promoter would not count.
 func reviewAccess(ctx context.Context, c client.Client, now time.Time, id delivery.Identity, stage *dv1.Stage) (delivery.WorkloadAccess, error) {
@@ -42,10 +68,16 @@ func reviewAccess(ctx context.Context, c client.Client, now time.Time, id delive
 	if a.Unverified != "" {
 		return a, nil
 	}
+	return askUpdate(ctx, c, now, id, a, group)
+}
+
+// askUpdate asks whether id may update a.Resource/a.Name of group in
+// a.Namespace and answers in a, as of now.
+func askUpdate(ctx context.Context, c client.Client, now time.Time, id delivery.Identity, a delivery.WorkloadAccess, group string) (delivery.WorkloadAccess, error) {
 	a.Source = delivery.AccessBySubjectReview
 	sar := &authorizationv1.SubjectAccessReview{Spec: authorizationv1.SubjectAccessReviewSpec{
 		User: id.User, Groups: id.Groups,
-		ResourceAttributes: &authorizationv1.ResourceAttributes{Namespace: stage.Namespace, Verb: "update", Group: group, Resource: a.Resource, Name: a.Name},
+		ResourceAttributes: &authorizationv1.ResourceAttributes{Namespace: a.Namespace, Verb: "update", Group: group, Resource: a.Resource, Name: a.Name},
 	}}
 	ctx, cancel := context.WithTimeout(ctx, accessTimeout)
 	defer cancel()

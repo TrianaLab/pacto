@@ -53,8 +53,8 @@ func offeringTree(t *testing.T) string {
 	return root
 }
 
-const tierMessage = "environments[1].file: environment production: database.storageGB is contract-tier in offering postgresql 16.1.0, so it cannot change per environment. " +
-	"Next: set it once in configurations[0].values, or ask team-data to mark it x-pacto-tier: tunable"
+const tierMessage = "environments[production].database.storageGB: environment production: configuration database of offering postgresql 16.1.0: storageGB is contract-tier in this offering, so it cannot change per environment: " +
+	"set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable. Next: set it once in configurations[database].values, or ask team-data to mark it x-pacto-tier: tunable"
 
 // TestValidateRefusesTierNotTunableOffline: pacto validate resolves a local
 // offering with no network and refuses an environment that changes a

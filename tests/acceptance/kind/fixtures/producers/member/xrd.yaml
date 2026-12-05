@@ -1,0 +1,27 @@
+# The kube-secret producer's composite on the member: one connection Secret
+# per claim, written in the claim's namespace under the claim's name, which is
+# the resource name Pacto gives the use (<service>-<use>-<environment>).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xkubesecrets.e2e.pacto.run
+  # The offering the adapter maps a claim of kube-secret to: the kind alone
+  # would read xkubesecret.
+  annotations:
+    pacto.trianalab.io/offering: kube-secret
+spec:
+  scope: Namespaced
+  group: e2e.pacto.run
+  names: {kind: XKubeSecret, plural: xkubesecrets}
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                data: {type: string, maxLength: 64}

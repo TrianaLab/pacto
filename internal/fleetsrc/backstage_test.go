@@ -240,7 +240,7 @@ func TestBackstageTokenRefusedOverPlainHTTP(t *testing.T) {
 }
 
 func TestDetectedBackstageSourceRefusesABadEndpoint(t *testing.T) {
-	if s, err := NewDetectedBackstageSource("backstage-catalog", "ftp://backstage.idp.svc:7007", "detected", time.Now); err == nil || s != nil {
+	if s, err := NewDetectedBackstageSource("backstage-catalog", "ftp://backstage.platform.svc:7007", "detected", time.Now); err == nil || s != nil {
 		t.Fatalf("source = %+v, err = %v", s, err)
 	}
 }

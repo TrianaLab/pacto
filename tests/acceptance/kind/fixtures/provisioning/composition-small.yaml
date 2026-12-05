@@ -1,0 +1,30 @@
+# Class small of XPostgreSQL. It composes one ConfigMap in the XR's namespace,
+# so the scenario needs no cloud; function-auto-ready marks the XR Ready
+# once the ConfigMap exists.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: small
+spec:
+  compositeTypeRef: {apiVersion: e2e.pacto.run/v1alpha1, kind: XPostgreSQL}
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: database
+        base:
+          apiVersion: v1
+          kind: ConfigMap
+          data: {class: small}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.storageGi
+          toFieldPath: data.storageGi
+          transforms: [{type: convert, convert: {toType: string}}]
+        readinessChecks: [{type: None}]
+  - step: ready
+    functionRef: {name: function-auto-ready}

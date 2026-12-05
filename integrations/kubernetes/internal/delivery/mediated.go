@@ -8,13 +8,16 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ConditionMediated is True when the pointer alone decides what runs: one
@@ -37,19 +40,20 @@ var argoOverrides = [][]string{
 	{"plugin"},
 }
 
-// mediated is the Mediated condition for the Stage of environment env
-// applying through a.
-func (c Cluster) mediated(ctx context.Context, ns, env string, a applier) (delivery.Condition, error) {
+// mediated is the Mediated condition for the Stage of spec in ns applying
+// through a.
+func (c Cluster) mediated(ctx context.Context, ns string, spec delivery.StageSpec, a applier) (delivery.Condition, error) {
 	if o := a.object(); !labelled(o) {
 		return notMediated("ApplyRefUnguarded", "the apply object "+o.GetName()+" has no "+ApplyRefLabel+" label, so admission does not guard its pointer"), nil
 	}
-	return a.mediated(ctx, c, ns, env)
+	return a.mediated(ctx, c, ns, spec)
 }
 
 // argoApplier.mediated accepts one values selection: valueFiles holding only
 // values-<env>.yaml, or the overlay overlays/<env>. Any other is
 // OtherEnvironmentValues.
-func (a argoApplier) mediated(_ context.Context, _ Cluster, ns, env string) (delivery.Condition, error) {
+func (a argoApplier) mediated(_ context.Context, _ Cluster, ns string, spec delivery.StageSpec) (delivery.Condition, error) {
+	env := spec.Environment
 	if s, _, _ := unstructured.NestedSlice(a.obj.Object, "spec", "sources"); len(s) > 0 {
 		return notMediated("SeveralSources", "Application "+a.obj.GetName()+" sets spec.sources"), nil
 	}
@@ -69,7 +73,7 @@ func (a argoApplier) mediated(_ context.Context, _ Cluster, ns, env string) (del
 
 // reasonOtherEnvironmentValues is the Mediated reason of an applier that
 // selects values other than the Stage's own environment's.
-const reasonOtherEnvironmentValues = "OtherEnvironmentValues"
+const reasonOtherEnvironmentValues = string(refusal.OtherEnvironmentValues)
 
 // withValues is the accepted condition c naming the values selection sel
 // applies for env, when it names one.
@@ -80,7 +84,8 @@ func withValues(c delivery.Condition, sel delivery.ValuesSelection, env string) 
 	return c
 }
 
-func (a fluxApplier) mediated(ctx context.Context, c Cluster, ns, env string) (delivery.Condition, error) {
+func (a fluxApplier) mediated(ctx context.Context, c Cluster, ns string, spec delivery.StageSpec) (delivery.Condition, error) {
+	env := spec.Environment
 	if ignore, _, _ := unstructured.NestedString(a.obj.Object, "spec", "ignore"); ignore != "" {
 		return notMediated("ApplierOverrides", "OCIRepository "+a.obj.GetName()+" sets spec.ignore, which leaves files of the version out"), nil
 	}
@@ -113,7 +118,11 @@ func (a fluxApplier) mediated(ctx context.Context, c Cluster, ns, env string) (d
 	if sel.Problem != "" {
 		return notMediated(reasonOtherEnvironmentValues, sel.Problem), nil
 	}
-	med := kustomizationMediated(&appliers[0])
+	var accepted map[string]any
+	if p, _, _ := unstructured.NestedFieldNoCopy(appliers[0].Object, "spec", "patches"); !empty(p) {
+		accepted = c.connectionPatch(ctx, a.source, spec)
+	}
+	med := kustomizationMediated(&appliers[0], accepted)
 	if med.Status == statusTrue {
 		med = withValues(med, sel, env)
 	}
@@ -133,8 +142,11 @@ func notMediated(reason, msg string) delivery.Condition {
 }
 
 // kustomizationMediated is the Mediated condition for the one Kustomization
-// k that applies the Stage's OCIRepository.
-func kustomizationMediated(k *unstructured.Unstructured) delivery.Condition {
+// k that applies the Stage's OCIRepository. Its patches are mediated only
+// when they are exactly one entry equal to accepted, the connection patch
+// of the revision its pointer names (nil for none): any other patch, a
+// second entry or one on another container, overrides what runs.
+func kustomizationMediated(k *unstructured.Unstructured, accepted map[string]any) delivery.Condition {
 	if !labelled(k) {
 		return notMediated("ApplierUnguarded", "Kustomization "+k.GetName()+" has no "+ApplyRefLabel+" label, so admission does not guard its sourceRef, path, images or patches")
 	}
@@ -144,14 +156,40 @@ func kustomizationMediated(k *unstructured.Unstructured) delivery.Condition {
 		return notMediated("ApplierUnscoped", "Kustomization "+k.GetName()+" sets no serviceAccountName, so Flux applies each version with "+
 			"kustomize-controller's own rights (cluster-admin in a default install) and a version can grant itself anything")
 	}
-	paths := make([][]string, len(kustomizationOverrides))
-	for i, f := range kustomizationOverrides {
-		paths[i] = []string{f}
+	var paths [][]string
+	for _, f := range kustomizationOverrides {
+		if f != "patches" || !onlyPatch(k, accepted) {
+			paths = append(paths, []string{f})
+		}
 	}
 	if set := setPaths(k.Object, []string{"spec"}, paths); len(set) > 0 {
 		return notMediated("ApplierOverrides", "Kustomization "+k.GetName()+" sets "+strings.Join(set, ", "))
 	}
 	return pointerOnly
+}
+
+// onlyPatch reports whether k's patches are exactly one entry equal to
+// accepted, compared as JSON.
+func onlyPatch(k *unstructured.Unstructured, accepted map[string]any) bool {
+	patches, _, _ := unstructured.NestedSlice(k.Object, "spec", "patches")
+	if accepted == nil || len(patches) != 1 {
+		return false
+	}
+	got, _ := json.Marshal(patches[0]) // JSON-decoded from the apiserver: Marshal cannot fail
+	want, _ := json.Marshal(accepted)
+	return bytes.Equal(got, want)
+}
+
+// connectionPatch is the connection patch of the revision the OCIRepository
+// src points at, the one Pacto writes for the Stage of spec in platform mode,
+// nil when it gives no Secret or cannot be read: an unread revision accepts
+// no patch.
+func (c Cluster) connectionPatch(ctx context.Context, src *source, spec delivery.StageSpec) map[string]any {
+	if src.digest == "" {
+		return nil
+	}
+	rev := delivery.ResolveRevision(ctx, c.registryFor(src), src.repo, src.digest)
+	return delivery.ConnectionPatch(spec.Service, spec.WorkloadOf(), delivery.ConnectionSecrets(spec.Service, rev, spec.Environment))
 }
 
 // setPaths names the paths under base that obj sets to something non-empty.

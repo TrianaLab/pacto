@@ -361,7 +361,11 @@ test.describe('WASM demo — an owner label is not an owner identity', () => {
     await expect(scope).toContainText('owners disagree');
     // No row claims them: the ranking holds only owners with a consistent service.
     await expect(ranking(page).locator('a.hb-inner').filter({ hasText: 'team/commerce' })).toHaveCount(0);
-    // But the roster still names them, so they are reachable rather than erased.
+    // But the roster still names them, so they are reachable rather than erased. The
+    // demo holds more owners than one roster page shows, so the roster is searched.
+    await page.getByLabel('Search owners').fill('commerce');
+    await page.getByRole('search').getByRole('button', { name: 'Search' }).click();
+    await expect(page).toHaveURL(/text=commerce/);
     await expect(page.locator('[data-testid="owner-list"] tbody tr').filter({ hasText: 'team/commerce' }))
       .toHaveCount(1, { timeout: T });
   });

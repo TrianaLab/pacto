@@ -1,0 +1,29 @@
+{{- /*
+The RBAC of Envoy Gateway, cert-manager and external-dns under
+platform.gateway.install, platform.certManager.install and platform.externalDNS.install: the
+upstream chart pinned in files/<product>/VERSION, its ClusterRoles, Roles and
+bindings rendered by hack/vendor-idp-rbac.sh with the release name, namespace
+and values the operator gives its HelmRelease. Kubernetes lets an account
+create a role only when it holds every right the role grants, or may escalate
+and bind; the upstream roles grant Secrets cluster-wide among much else. So
+the person who installs this chart creates them, bound only to the upstream
+charts' own ServiceAccounts (TestVendoredUpstreamRBAC pins the subjects), and
+the HelmRelease's post-renderer drops every rbac.authorization.k8s.io object:
+<fullname>-idp-installer installs only the workloads and holds no RBAC verb.
+The chart creates the product namespaces the Roles live in; the HelmRelease's
+createNamespace finds them.
+*/}}
+{{- range $p := list (list "idpGateway" "envoy-gateway" "envoy-gateway-system") (list "idpCertManager" "cert-manager" "cert-manager") (list "idpExternalDNS" "external-dns" "") }}
+{{- if include (printf "pacto-operator.%s" (index $p 0)) $ }}
+{{- with index $p 2 }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+  labels:
+    {{- include "pacto-operator.labels" $ | nindent 4 }}
+{{- end }}
+{{ $.Files.Get (printf "files/%s/rbac.yaml" (index $p 1)) }}
+{{- end }}
+{{- end }}

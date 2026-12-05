@@ -64,8 +64,13 @@ const GROUPS = [
 const FONTS = FULL ? ['verdana', 'default'] as const : ['verdana'] as const;
 // Routes whose owner value carries the owner-provenance mark under the scale fixture.
 const OWNER_MARK_ROUTES = new Set(['service entity', 'service page, resources', 'offering entity']);
-// Routes whose 511-S5 or 514-S6 block must render, by the block's testid.
-const BLOCK_ROUTES = new Map([['delivery inbox, ladder proposal', 'inbox-ladder'], ['delivery environments, unplaced open', 'environments-unplaced'], ['delivery environments of one service', 'member-placement']]);
+// Routes whose 511-S5, 511-S9 or 514-S6 block must render, by the block's testid.
+const BLOCK_ROUTES = new Map([['delivery inbox, ladder proposal', 'inbox-ladder'], ['delivery environments, unplaced open', 'environments-unplaced'], ['delivery environments of one service', 'member-placement'],
+  ['offering entity, environment targets expanded', 'offering-targets'], ['cluster page, produced for environment', 'cluster-produced-for'],
+  ['delivery, adoption block', 'adoption-block'], ['my work, first value', 'first-value'], ['operation, objects diff', 'objects-diff'],
+  ['service page, adoption line', 'adoption-line'], ['service page, adoption line, delivery off', 'adoption-line'],
+  ['delivery, adoption block 3000', 'adoption-block'], ['my work, first value 3000', 'first-value'], ['operation, objects diff 3000', 'objects-diff'],
+  ['service page, adoption line 3000', 'adoption-line'], ['settings', 'settings-version'], ['settings pending', 'settings-plan']]);
 // G1's fixed widths, at 900px high.
 const G1_WIDTHS = [390, 760, 1024, 1280, 1600, 1920, 2560];
 
@@ -89,8 +94,9 @@ for (const theme of ['dark', 'light'] as const) {
         test.describe(`layout matrix (${theme}, ${g.name}${FULL ? `, DPR ${dpr}, ${font}` : ''})`, () => {
           test.use({ colorScheme: theme, hasTouch: g.touch, deviceScaleFactor: dpr, viewport: { width: 1280, height: 900 } }); // the app opens wide, then each size is set
           test.beforeEach(async ({ page }) => {
-            // A generated fleet is already at scale: the fixture would amend it twice.
-            if (!r.fleet) await page.addInitScript(installScaleFixture);
+            // A generated fleet is already at scale: the fixture would amend it twice
+            // (an adoption route installs it; over a generated fleet it amends only those).
+            if (!r.fleet || r.adoption) await page.addInitScript(installScaleFixture);
             if (theme === 'light') {
               await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
             }

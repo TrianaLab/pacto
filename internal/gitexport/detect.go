@@ -1,6 +1,10 @@
 package gitexport
 
-import "net/url"
+import (
+	"net/url"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
 
 // kindsHint names every kind --git-host takes.
 const kindsHint = "pass --git-host github|gitlab|bitbucket|gitea"
@@ -14,7 +18,7 @@ func Detect(repoURL, override string, env func(string) string) (Kind, *Error) {
 	case KindGitHub, KindGitLab, KindBitbucket, KindGitea:
 		return k, nil
 	default:
-		return "", &Error{Code: CodeGitHostUnknown, Message: "unknown Git host kind " + override + ": " + kindsHint}
+		return "", &Error{Code: refusal.GitHostUnknown, Message: "unknown Git host kind " + override + ": " + kindsHint}
 	}
 	u, err := url.Parse(repoURL)
 	if err == nil && u.Host != "" {
@@ -34,5 +38,5 @@ func Detect(repoURL, override string, env func(string) string) (Kind, *Error) {
 			}
 		}
 	}
-	return "", &Error{Code: CodeGitHostUnknown, Message: "Pacto cannot tell which Git host serves " + repoURL + ": " + kindsHint}
+	return "", &Error{Code: refusal.GitHostUnknown, Message: "Pacto cannot tell which Git host serves " + repoURL + ": " + kindsHint}
 }

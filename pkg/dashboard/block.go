@@ -1,0 +1,694 @@
+package dashboard
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// BlockView is one building block as the block routes answer it.
+type BlockView struct {
+	Kind      string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
+	Name      string        `json:"name" doc:"The name consumers know the block by"`
+	Ref       string        `json:"ref" doc:"The block's reference, repo:version@digest"`
+	Origin    string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer    string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
+	Catalog   string        `json:"catalog,omitempty" doc:"With source catalogs: the catalog the entry is listed in"`
+	Publisher string        `json:"publisher,omitempty" doc:"With source catalogs: who signed the entry, when a signature names someone"`
+	Trust     string        `json:"trust,omitempty" doc:"With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import"`
+	Verdict   string        `json:"publisherVerdict,omitempty" doc:"With source catalogs: the publisher's own suite verdict, shown and never used"`
+	Produces  []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
+	Requires  []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
+	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+	// RendersOn is where an offering's claims render, from its producers
+	// file; absent for a block that ships none.
+	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
+}
+
+// BlockOutput is one thing a block produces.
+type BlockOutput struct {
+	Kind string `json:"kind" doc:"interface, capability or connection key"`
+	Name string `json:"name"`
+}
+
+// BlockNeed is one thing a block needs from elsewhere.
+type BlockNeed struct {
+	Kind      string `json:"kind" doc:"dependency, external or configuration"`
+	Name      string `json:"name"`
+	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block"`
+	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
+	// Environments are, for a producer an offering names, the environments
+	// it makes the offering in; none for every one.
+	Environments []string `json:"environments,omitempty" doc:"For a producer: the environments it makes the offering in; absent for every one"`
+	Observed     string   `json:"observed,omitempty" doc:"For a producer a detection observed: the detection; Pacto never installs it"`
+}
+
+func blockViewOf(b block.Block) BlockView {
+	p := b.Provenance
+	v := BlockView{Kind: string(b.Kind), Name: b.Name, Ref: b.Ref.String(), Origin: string(p.Origin), Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict}
+	for _, o := range b.Produces {
+		v.Produces = append(v.Produces, BlockOutput{Kind: o.Kind, Name: o.Name})
+	}
+	for _, r := range b.Requires {
+		v.Requires = append(v.Requires, BlockNeed{Kind: r.Kind, Name: r.Name, Ref: r.Ref, Readiness: r.Readiness, Environments: r.Environments, Observed: r.Observed})
+	}
+	if f, ok := b.Files[block.ProducersFile]; ok {
+		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
+		v.RendersOn = bind.RendersOn
+	}
+	if b.Kind == block.KindSettings {
+		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
+	}
+	return v
+}
+
+type blockListInput struct {
+	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
+	Registry     string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
+	Source       string `query:"source" enum:"installation,catalogs" doc:"Where to list from: the organization index (installation, the default) or the catalogs the installation reads"`
+	Touched      bool   `query:"touched" doc:"List the objects Pacto touches instead of blocks; a local dashboard only, since they are read with its own cluster credentials"`
+	Relation     string `query:"relation" enum:"managed,adopted,wrapped,observed" doc:"With touched, list only objects of this relation"`
+	Q            string `query:"q" maxLength:"253" doc:"Keep only the blocks or objects whose name holds this text, ignoring case"`
+	Environment  string `query:"environment" maxLength:"253" doc:"With touched, keep only the objects of this environment"`
+	Installation string `query:"installation" maxLength:"253" doc:"With touched, list the objects of this installation; another installation's objects are not read yet, which partial says"`
+	Cursor       string `query:"cursor" maxLength:"4096" doc:"nextCursor of the previous page, with the same arguments"`
+	PageSize     int    `query:"pageSize" minimum:"0" maximum:"500" doc:"Blocks per page (0 = 50; one page holds at most 50)"`
+}
+
+// BlockList is one page of the blocks a registry's organization index
+// holds.
+type BlockList struct {
+	Blocks      []BlockView `json:"blocks" doc:"The blocks of this page you may see"`
+	NextCursor  string      `json:"nextCursor,omitempty" doc:"The cursor of the next page; absent on the last"`
+	Partial     string      `json:"partial,omitempty" doc:"Why the page may miss blocks; absent when the index was read whole"`
+	AsOf        string      `json:"asOf,omitempty" doc:"With source catalogs: when the catalogs were read (RFC 3339)"`
+	Limitations []string    `json:"limitations,omitempty" doc:"With source catalogs: each catalog left out and why"`
+	Hidden      int         `json:"hidden" doc:"Blocks of this page your view of the fleet hides: counted, never named"`
+	Pinned      bool        `json:"pinned" doc:"Always false: the index is read live, so a page can shift when it changes"`
+	// Objects is the page of touched objects, with touched.
+	Objects []block.TouchedObject `json:"objects,omitempty" doc:"With touched: the objects Pacto touches on this page, each with its relation"`
+}
+
+type blockListOutput struct{ Body BlockList }
+
+type blockGetInput struct {
+	Ref      string `query:"ref" required:"true" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
+	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite,install,consumers,history" doc:"The one view to answer; the summary when absent"`
+	Provider string `query:"provider" maxLength:"64" doc:"With detail setup: the provider whose setup steps to answer"`
+	Cluster  string `query:"cluster" maxLength:"253" doc:"With detail install: the one member to read"`
+	Path     string `query:"path" maxLength:"512" doc:"With detail schema: the field to explain and the fields under it"`
+	Cursor   string `query:"cursor" maxLength:"4096" doc:"With detail schema, consumers or history: the next page, as its next gave it, with the same ref, detail and path"`
+	Limit    int    `query:"limit" minimum:"0" maximum:"500" doc:"With detail schema, consumers or history: the most entries per page (0 = the default)"`
+}
+
+// BlockDetail is one block: its summary, or the one view detail names.
+type BlockDetail struct {
+	BlockView
+	Schema       map[string]any         `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
+	InputSchema  map[string]any         `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	Provider     string                 `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
+	Steps        string                 `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	Declarations string                 `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
+	Suite        []contract.Check       `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
+	SchemaFields *block.SchemaDetail    `json:"schemaFields,omitempty" doc:"With detail schema: one page of field details from the kind's schema at the block's version"`
+	Install      *block.InstallDetail   `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
+	Consumers    *block.ConsumersDetail `json:"consumers,omitempty" doc:"With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named"`
+	History      *block.HistoryDetail   `json:"history,omitempty" doc:"With detail history: one page of the block's published versions with their digests, newest first"`
+}
+
+type blockGetOutput struct{ Body BlockDetail }
+
+// BlockCheckInput is the values a consumer gives one block.
+type BlockCheckInput struct {
+	Ref          string                    `json:"ref" minLength:"1" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
+	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+}
+
+// BlockCheck is the verdict on a consumer's values: one refusal per
+// mistake, each with its code and field.
+type BlockCheck struct {
+	Ref      string            `json:"ref"`
+	Refusals []refusal.Refusal `json:"refusals" doc:"One per mistake, each with its catalog code, its field and the closest value the block accepts; empty when the values fit"`
+	Notes    []block.Note      `json:"notes,omitempty" doc:"One per field the check could not judge, such as a field closed against an installation list it did not read: never a pass"`
+}
+
+type blockCheckInput struct{ Body BlockCheckInput }
+
+type blockCheckOutput struct{ Body BlockCheck }
+
+// BlockTestInput names the block whose conformance suite runs: a
+// published one, or the draft of a change a person planned.
+type BlockTestInput struct {
+	Ref          string            `json:"ref,omitempty" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest; or change and intentDigest"`
+	Change       *BlockChangeInput `json:"change,omitempty" doc:"With intentDigest: the change you planned with POST /api/block/plan, whose draft is tested"`
+	IntentDigest string            `json:"intentDigest,omitempty" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since fails the first check"`
+}
+
+// BlockReport is the conformance suite's verdict on one block.
+type BlockReport struct {
+	Ref     string             `json:"ref"`
+	Verdict string             `json:"verdict" enum:"passed,failed,incomplete" doc:"failed when a check failed, incomplete when one did not run, passed only when every check ran and passed"`
+	Checks  []BlockReportCheck `json:"checks"`
+}
+
+// BlockReportCheck is one suite check's verdict.
+type BlockReportCheck struct {
+	Check    int               `json:"check"`
+	Name     string            `json:"name"`
+	Verdict  string            `json:"verdict" enum:"passed,failed,not run"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
+}
+
+type blockTestInput struct{ Body BlockTestInput }
+
+type blockTestOutput struct{ Body BlockReport }
+
+// BlockWriter plans and publishes building-block changes for the person
+// behind a request, through the same kernel pacto block and the
+// pacto_block_* tools call. w is the subject in the viewer's view the
+// change starts from (BlockChangeInput.ServiceKey), nil when the request
+// names none.
+type BlockWriter interface {
+	// Plan is what change c would publish and the ticket that starts the
+	// person's signing login for it ("" when the publish signs nothing);
+	// it writes nothing.
+	Plan(r *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error)
+	// Publish writes plan p, bound to the intent digest the person
+	// reviewed: a draft on their behalf (draft true) or signed by their
+	// fresh login.
+	Publish(r *http.Request, w *DeclareWorkload, p block.Plan) (ref block.Ref, draft bool, err error)
+	// Test runs the conformance suite on the draft plan p would publish,
+	// planned again for the person; it writes nothing.
+	Test(r *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error)
+}
+
+// BlockAccept is one dependency range a change accepts.
+type BlockAccept struct {
+	Field string `json:"field,omitempty" maxLength:"253" doc:"The dependency; empty accepts every proposed range"`
+	Range string `json:"range,omitempty" maxLength:"128" doc:"The range accepted; the proposed one when empty"`
+}
+
+// BlockAcceptVulnerability is one vulnerability a service owner accepts
+// until a date.
+type BlockAcceptVulnerability struct {
+	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead"`
+	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
+}
+
+// BlockChangeInput is one change of a building block, as pacto block plan
+// and pacto_block_plan take it.
+type BlockChangeInput struct {
+	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
+	Action              string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
+	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
+	Version             string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
+	Owner               string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
+	Start               map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
+	Variables           map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
+	Language            string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
+	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
+	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
+	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
+	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
+}
+
+// change is the kernel change in names, decoded as pacto_block_plan
+// decodes its arguments.
+func (in BlockChangeInput) change() (block.Change, error) {
+	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
+		Language: in.Language, Variables: in.Variables, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit}
+	if in.Start != nil {
+		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
+	}
+	for _, r := range in.Accept {
+		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
+	}
+	if v := in.AcceptVulnerability; v != nil {
+		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+	}
+	return a.Change()
+}
+
+// BlockPlan is what a change would publish, written nowhere.
+type BlockPlan struct {
+	Kind         string            `json:"kind"`
+	Name         string            `json:"name,omitempty"`
+	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
+	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
+	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
+	Level        *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
+	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
+	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
+	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
+	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+}
+
+// BlockLevelChange is a settings change of profile: from and to on the
+// write scale (observe, govern, platform), what the higher level adds and
+// what the lower one stops doing.
+type BlockLevelChange struct {
+	From  string   `json:"from"`
+	To    string   `json:"to"`
+	Adds  []string `json:"adds,omitempty"`
+	Stops []string `json:"stops,omitempty"`
+}
+
+type blockPlanInput struct{ Body BlockChangeInput }
+
+type blockPlanOutput struct{ Body BlockPlan }
+
+// BlockPublishInput is the change a person reviewed and its intent digest.
+type BlockPublishInput struct {
+	BlockChangeInput
+	IntentDigest string `json:"intentDigest" minLength:"1" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale"`
+}
+
+// BlockPublished is what a publish wrote.
+type BlockPublished struct {
+	Ref   string `json:"ref" doc:"What was written, oci://repo:tag"`
+	Draft bool   `json:"draft" doc:"True for a draft a person accepts with their own signature; false for a version your fresh login signed"`
+}
+
+type blockPublishInput struct{ Body BlockPublishInput }
+
+type blockPublishOutput struct{ Body BlockPublished }
+
+// registerBlockOperations registers the block reads over the kernel: the
+// same calls pacto block and the pacto_block_* tools make, each block in
+// the viewer's view of the fleet.
+func (s *Server) registerBlockOperations(api huma.API) {
+	k := s.opts.Blocks
+	if k == nil {
+		return
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "block-list", Method: http.MethodGet, Path: "/api/block/list", Tags: []string{"Blocks"},
+		Summary:     "List building blocks",
+		Description: "Lists the building blocks a registry's organization index holds, one page at a time, in the index's order. A shared dashboard lists only the blocks your view of the fleet holds and counts the rest as hidden. With touched, a local dashboard lists the objects Pacto touches instead.",
+	}, func(ctx context.Context, in *blockListInput) (*blockListOutput, error) {
+		return s.blockList(ctx, k, in)
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-get", Method: http.MethodGet, Path: "/api/block/get", Tags: []string{"Blocks"},
+		Summary:     "Read one building block",
+		Description: "Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph, suite, install, consumers or history). Detail schema answers one page of the block's fields, narrowed by path; consumers one page of who uses the block; history one page of its published versions.",
+	}, func(ctx context.Context, in *blockGetInput) (*blockGetOutput, error) { return s.blockGet(ctx, k, in) })
+	huma.Register(api, huma.Operation{
+		OperationID: "block-check", Method: http.MethodPost, Path: "/api/block/check", Tags: []string{"Blocks"},
+		Summary:     "Check a block's values",
+		Description: "Checks the values a consumer gives a pinned block, once and per environment, against its closed parameters: one refusal per mistake, with its code, field and closest accepted value. Writes nothing.",
+	}, func(ctx context.Context, in *blockCheckInput) (*blockCheckOutput, error) {
+		if _, err := s.visibleBlock(ctx, in.Body.Ref); err != nil {
+			return nil, err
+		}
+		refused, notes := k.CheckValues(ctx, block.ParseRef(in.Body.Ref), in.Body.Values, in.Body.Environments)
+		return &blockCheckOutput{Body: BlockCheck{Ref: in.Body.Ref, Refusals: append([]refusal.Refusal{}, refused...), Notes: notes}}, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-test", Method: http.MethodPost, Path: "/api/block/test", Tags: []string{"Blocks"},
+		Summary:     "Run a block's conformance suite",
+		Description: "Runs the conformance suite on a pinned block, or with change and intentDigest on the draft of a change you planned (a dashboard that writes only). A check that does not run keeps the verdict incomplete, never passed.",
+	}, func(ctx context.Context, in *blockTestInput) (*blockTestOutput, error) {
+		rep, err := s.blockTest(ctx, k, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		out := BlockReport{Ref: rep.Ref.String(), Verdict: rep.Verdict, Checks: []BlockReportCheck{}}
+		for _, c := range rep.Checks {
+			out.Checks = append(out.Checks, BlockReportCheck{Check: c.Check, Name: c.Name, Verdict: c.Verdict, Refusals: c.Refusals})
+		}
+		return &blockTestOutput{Body: out}, nil
+	})
+	if s.opts.BlockWrites != nil {
+		s.registerBlockWrites(api, s.opts.BlockWrites)
+	}
+}
+
+// registerBlockWrites registers the block plan and publish routes: an
+// identified caller only, each a thin call to the host's writer.
+func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
+	huma.Register(api, huma.Operation{
+		OperationID: "block-plan", Method: http.MethodPost, Path: "/api/block/plan", Tags: []string{"Blocks"},
+		Summary:     "Plan a block change",
+		Description: "Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.",
+	}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
+		subject, c, err := s.blockChange(ctx, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
+		if err != nil {
+			return nil, planError(err, p.Refusals)
+		}
+		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+		documentDetail(p.Detail, &out)
+		for _, code := range p.NeedsPerson {
+			out.NeedsPerson = append(out.NeedsPerson, string(code))
+		}
+		for path, data := range p.Files {
+			if out.Files == nil {
+				out.Files = map[string]string{}
+			}
+			out.Files[path] = string(data)
+		}
+		return &blockPlanOutput{Body: out}, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-publish", Method: http.MethodPost, Path: "/api/block/publish", Tags: []string{"Blocks"},
+		Summary:     "Publish a reviewed block change",
+		Description: "Publishes the change a person planned and reviewed, bound to its intent digest: on a local dashboard as a draft on their behalf that a person accepts with their own signature, on a shared one signed by their fresh login after the same checks POST /api/fleet/declare/accept runs.",
+	}, func(ctx context.Context, in *blockPublishInput) (*blockPublishOutput, error) {
+		subject, c, err := s.blockChange(ctx, in.Body.BlockChangeInput)
+		if err != nil {
+			return nil, err
+		}
+		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest})
+		if err != nil {
+			return nil, blockError(err)
+		}
+		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: draft}}, nil
+	})
+}
+
+// blockTest runs the suite on the pinned block in names, or on the draft
+// of the change in names planned again for the viewer.
+func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInput) (block.Report, error) {
+	switch {
+	case (in.Ref == "") == (in.IntentDigest == ""):
+		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "ref", "name exactly one of ref (a published block) and intentDigest (the draft of a change you planned)")
+	case in.Ref != "":
+		r, err := s.visibleBlock(ctx, in.Ref)
+		if err != nil {
+			return block.Report{}, err
+		}
+		return k.Test(ctx, r, block.TestOptions{}), nil
+	case in.Change == nil:
+		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "change", "intentDigest tests the draft of a change: pass the change you planned with it")
+	case s.opts.BlockWrites == nil:
+		return block.Report{}, RefuseAt(http.StatusForbidden, refusal.NotAllowed, "intentDigest", "this dashboard plans no block changes, so it tests no draft: run pacto block test --intent")
+	}
+	subject, c, err := s.blockChange(ctx, *in.Change)
+	if err != nil {
+		return block.Report{}, err
+	}
+	rep, err := s.opts.BlockWrites.Test(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: in.IntentDigest})
+	if err != nil {
+		return rep, blockError(err)
+	}
+	return rep, nil
+}
+
+// documentDetail copies what a document kind's plan detail says (the keys
+// it changes, those only a person changes, who owns the release, the level
+// it moves to) onto out.
+// The detail is the planner's own type, read by its JSON shape.
+func documentDetail(detail any, out *BlockPlan) {
+	var d struct {
+		Changed     []string          `json:"changed"`
+		NeedsPerson []string          `json:"needsPerson"`
+		OwnedBy     string            `json:"ownedBy"`
+		Level       *BlockLevelChange `json:"level"`
+	}
+	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
+		out.Changed, out.PersonKeys, out.OwnedBy, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.Level
+	}
+}
+
+// blockChange is the subject in names in the viewer's view (nil when it
+// names none) and the change, for a caller the write can name.
+func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (*DeclareWorkload, block.Change, error) {
+	if err := s.declareIdentity(ctx); err != nil {
+		return nil, block.Change{}, err
+	}
+	c, err := in.change()
+	if err != nil {
+		return nil, c, blockError(err)
+	}
+	if in.ServiceKey == "" {
+		return nil, c, nil
+	}
+	w, err := s.declareWorkload(ctx, in.ServiceKey)
+	return &w, c, err
+}
+
+// blockScope is what the viewer may see of the blocks: nil sees every
+// block (a local dashboard), else the bundle repositories the viewer's
+// view of the fleet holds a revision of (fleet.Query.BundleRepos).
+func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
+	if s.opts.View == nil {
+		return nil, nil
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return q.BundleRepos(), nil
+}
+
+// visibleBlock refuses a block the viewer's scope hides as a missing one.
+func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error) {
+	scope, err := s.blockScope(ctx)
+	r := block.ParseRef(ref)
+	switch {
+	case err != nil:
+		return r, err
+	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
+		return r, huma.Error404NotFound("no block with this reference in your view")
+	}
+	return r, nil
+}
+
+func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListInput) (*blockListOutput, error) {
+	scope, err := s.blockScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	digest := fleet.QueryDigest(map[string]any{"kind": in.Kind, "registry": in.Registry, "touched": in.Touched, "relation": in.Relation, "q": in.Q, "source": in.Source,
+		"environment": in.Environment, "installation": in.Installation})
+	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry, Source: block.ListSource(in.Source), Touched: in.Touched, Relation: block.Relation(in.Relation), Q: in.Q,
+		Environment: in.Environment, Installation: in.Installation}
+	if scope != nil {
+		q.Visible = func(repo string) bool { return scope[repo] }
+	}
+	if q.Cursor, q.Limit, err = livePage(in.Cursor, in.PageSize, digest); err != nil {
+		return nil, err
+	}
+	if q.Touched {
+		return s.blockTouched(ctx, k, q, scope != nil, digest)
+	}
+	if q.Relation != "" {
+		return nil, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "relation", "relation filters the objects Pacto touches: add touched")
+	}
+	page, err := k.List(ctx, q)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
+	for _, b := range page.Blocks {
+		// A catalog listing is restricted by catalog, in the kernel.
+		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
+			out.Hidden++
+			continue
+		}
+		out.Blocks = append(out.Blocks, blockViewOf(b))
+	}
+	if page.Next != "" {
+		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
+	}
+	return &blockListOutput{Body: out}, nil
+}
+
+// livePage is the kernel position cursor carries for the arguments digest
+// names, and the page size asked, as a live listing pages.
+func livePage(cursor string, pageSize int, digest string) (string, int, error) {
+	limit, err := fleet.PageSize(pageSize)
+	pos := ""
+	if err == nil && cursor != "" {
+		if pos, err = fleet.CursorSnapshot(cursor); err == nil {
+			_, err = fleet.DecodeCursor(cursor, pos, digest)
+		}
+	}
+	if err != nil {
+		return "", 0, huma.Error422UnprocessableEntity(err.Error(), err)
+	}
+	return pos, limit, nil
+}
+
+// blockTouched is one page of the objects Pacto touches. A shared
+// dashboard lists none: they are read with its own cluster credentials,
+// which a viewer would borrow.
+func (s *Server) blockTouched(ctx context.Context, k *block.Kernel, q block.ListQuery, shared bool, digest string) (*blockListOutput, error) {
+	if shared {
+		return nil, RefuseAt(http.StatusForbidden, refusal.ExecuteNeedsStdio, "touched", "a shared dashboard lists no touched objects, since it reads them with its own cluster credentials: "+
+			"list them with pacto block list --touched on your machine")
+	}
+	page, err := k.Touched(ctx, q)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	out := BlockList{Blocks: []BlockView{}, Objects: append([]block.TouchedObject{}, page.Objects...), Partial: page.Partial}
+	if page.Next != "" {
+		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
+	}
+	return &blockListOutput{Body: out}, nil
+}
+
+// narrowsItsDetail says each narrowing in names goes with its detail:
+// cluster with install, path with schema, cursor and limit with schema,
+// consumers and history.
+func (in *blockGetInput) narrowsItsDetail() bool {
+	paged := in.Detail == "schema" || in.Detail == "consumers" || in.Detail == "history"
+	return (in.Cluster == "" || in.Detail == "install") && (in.Path == "" || in.Detail == "schema") && (in.Cursor == "" && in.Limit == 0 || paged)
+}
+
+func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInput) (*blockGetOutput, error) {
+	r, err := s.visibleBlock(ctx, in.Ref)
+	if err != nil {
+		return nil, err
+	}
+	if !in.narrowsItsDetail() {
+		return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "cluster narrows detail install, path detail schema; cursor and limit page detail schema, consumers and history")
+	}
+	b, idx, err := k.Get(ctx, r)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	out := BlockDetail{BlockView: blockViewOf(b)}
+	switch in.Detail {
+	case "consumers", "history":
+		if err := s.readPaged(ctx, k, r, in, &out); err != nil {
+			return nil, blockError(err)
+		}
+	case "schema", "install":
+		if err := readDetail(ctx, k, r, b, in, &out); err != nil {
+			return nil, blockError(err)
+		}
+	case "input_schema":
+		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
+	case "setup":
+		out.Setup = idx.Providers
+		if in.Provider != "" && !slices.Contains(idx.Providers, in.Provider) {
+			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
+		}
+		out.Provider, out.Steps = in.Provider, string(b.Files["docs/setup/"+in.Provider+".md"])
+	case "code":
+		out.Declarations = string(b.Files["pacto.yaml"])
+	case "suite":
+		out.Suite = b.Suite
+	case "":
+		out.Setup = idx.Providers
+	}
+	return &blockGetOutput{Body: out}, nil
+}
+
+// readDetail fills out with the field details (detail schema, beside the
+// block's parameters) or the install detail (detail install) of the block
+// r pins.
+func readDetail(ctx context.Context, k *block.Kernel, r block.Ref, b block.Block, in *blockGetInput, out *BlockDetail) error {
+	if in.Detail == "install" {
+		d, err := k.Install(ctx, r, in.Cluster, time.Now())
+		out.Install = &d
+		return err
+	}
+	digest := fleet.QueryDigest(map[string]string{"ref": in.Ref, "path": in.Path}) // a cursor pages only the ref and path it came from
+	pos, limit, err := livePage(in.Cursor, in.Limit, digest)
+	if err != nil {
+		return err
+	}
+	d, err := k.SchemaDetail(ctx, r, in.Path, block.Page{Cursor: pos, Limit: limit}, time.Now())
+	if d.Next != "" {
+		d.Next = fleet.EncodeCursor(d.Next, 0, digest)
+	}
+	out.Schema, out.SchemaFields = b.Params, &d
+	return err
+}
+
+// readPaged fills out with one page of the consumers or the history of
+// the block r pins. On a shared dashboard a consumer outside the viewer's
+// view is counted, never named: the uses are read with its credentials.
+func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in *blockGetInput, out *BlockDetail) error {
+	// a cursor pages only the ref and detail it came from ("detail" is a paging key to QueryDigest)
+	digest := fleet.QueryDigest(map[string]string{"ref": in.Ref, "view": in.Detail})
+	pos, limit, err := livePage(in.Cursor, in.Limit, digest)
+	if err != nil {
+		return err
+	}
+	p := block.Page{Cursor: pos, Limit: limit}
+	if in.Detail == "history" {
+		h, err := k.History(ctx, r, p, time.Now())
+		if h.Next != "" {
+			h.Next = fleet.EncodeCursor(h.Next, 0, digest)
+		}
+		out.History = &h
+		return err
+	}
+	scope, err := s.blockScope(ctx)
+	if err != nil {
+		return err
+	}
+	var visible func(block.Use) bool
+	if scope != nil {
+		visible = block.UseIn(scope)
+	}
+	c, err := k.Consumers(ctx, r, p, visible, time.Now())
+	if c.Next != "" {
+		c.Next = fleet.EncodeCursor(c.Next, 0, digest)
+	}
+	out.Consumers = &c
+	return err
+}
+
+// planError is a refused plan's error carrying every refusal the plan
+// holds, as the CLI and MCP answer them.
+func planError(err error, refused []refusal.Refusal) error {
+	err = blockError(err)
+	var de *DeliveryError
+	if errors.As(err, &de) && len(refused) > 0 {
+		de.Refusals = refused
+	}
+	return err
+}
+
+// blockError is a kernel refusal as the API's refusal at its field, any
+// other error a 503: the registry could not be read.
+func blockError(err error) error {
+	var se huma.StatusError
+	if errors.As(err, &se) {
+		return err
+	}
+	if r, ok := refusal.As(err); ok {
+		status := map[refusal.Code]int{refusal.RegistryUnreadable: http.StatusServiceUnavailable, refusal.NotFound: http.StatusNotFound,
+			refusal.NotAllowed: http.StatusForbidden}[r.Code]
+		if status == 0 {
+			status = http.StatusUnprocessableEntity
+		}
+		return FromRefusal(status, r)
+	}
+	return huma.Error503ServiceUnavailable("the registry could not be read", err)
+}

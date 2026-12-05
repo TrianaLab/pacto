@@ -38,11 +38,12 @@ const (
 	FieldOwner = "pacto-node-agent"
 
 	// Labels on every NodeRuntimeObservation, so the operator can select and
-	// prune them. The operator's nodeagent package carries the same values.
+	// prune them. The operator's nodeagent package carries the same values and
+	// still reads the managed-by value releases before core 5 wrote.
 	LabelManagedBy = "app.kubernetes.io/managed-by"
 	LabelComponent = "app.kubernetes.io/component"
 	LabelName      = "app.kubernetes.io/name"
-	ManagedByValue = "pacto-operator"
+	ManagedByValue = "pacto"
 	ComponentValue = "node-agent"
 	NameValue      = "pacto-node-agent"
 )

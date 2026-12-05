@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -73,7 +74,15 @@ func (f *fakeDeliveryRegistry) Pull(_ context.Context, ref string) (*contract.Bu
 	if strings.HasSuffix(ref, dlD) {
 		v = "1.1.0"
 	}
-	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v}}}, nil
+	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v},
+		Readiness: passingReadiness()}}, nil
+}
+
+// passingReadiness passes for a year after the fixture's clock, for promotes
+// into a production Stage that are not about readiness.
+func passingReadiness() *contract.Readiness {
+	return &contract.Readiness{Expires: time.Unix(1_800_000_000, 0).AddDate(1, 0, 0).UTC().Format("2006-01-02"),
+		Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "url", Status: contract.StatusDone, Evidence: "https://runbooks.example/payments", Weight: 1}}}
 }
 
 func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, error) {
@@ -84,6 +93,12 @@ func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, e
 		return f.tag, f.resolveErr
 	}
 	return dlB, f.resolveErr
+}
+
+// heartbeat is the promoter's heartbeat Lease, renewed at renew for 90s.
+func heartbeat(renew time.Time) *unstructured.Unstructured {
+	return obj("coordination.k8s.io/v1", "Lease", delivery.PolicyNamespace, delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
 }
 
 func obj(apiVersion, kind, ns, name string, fields map[string]any) *unstructured.Unstructured {
@@ -125,7 +140,7 @@ func deliveryFixtureAt(t *testing.T, version, user string, groups []string, extr
 	repo := obj("source.toolkit.fluxcd.io/v1", "OCIRepository", "prod", "payments", map[string]any{
 		"spec": map[string]any{"url": "oci://reg.example/apps/payments", "insecure": true},
 	})
-	all := append([]runtime.Object{stage, upstream, repo}, objs...)
+	all := append([]runtime.Object{stage, upstream, repo, heartbeat(time.Unix(1_800_000_000, 0))}, objs...)
 	lists := map[schema.GroupVersionResource]string{at(gvrStages): "StageList", at(gvrOperations): "OperationList", at(gvrApprovals): "ApprovalList",
 		at(k8sclient.PactosGVR): "PactoList", gvrOCIRepository: "OCIRepositoryList", gvrKustomization: "KustomizationList", gvrNamespaces: "NamespaceList"}
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, all...)
@@ -331,7 +346,7 @@ func TestDeliveryProposeLevel(t *testing.T) {
 		t.Fatalf("a level change moves from the level the Stage is on: %+v %v", op, err)
 	}
 	op, _, err = d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeAutonomy, From: "advise", To: "observe"})
-	if err != nil || op.Spec.Params != (delivery.Params{From: "advise", To: "observe"}) {
+	if err != nil || !reflect.DeepEqual(op.Spec.Params, delivery.Params{From: "advise", To: "observe"}) {
 		t.Fatalf("an explicit from is kept: %+v %v", op, err)
 	}
 }
@@ -566,6 +581,38 @@ func TestDeliveryApproveReadsTheStage(t *testing.T) {
 	}
 	if _, err := d.Approve(ctx, "prod", "p1", delivery.Approve, ""); err == nil || !strings.Contains(err.Error(), "forbidden") {
 		t.Fatalf("an unreadable Stage leaves the login freshness unknown, so nothing is recorded: %v", err)
+	}
+}
+
+// TestDeliveryApprovesAnEnvironmentOperation: a Stage-less environment
+// operation reads no Stage: no freshness is published for it, and the
+// caller is asked for update on the environment, as the promoter asks.
+func TestDeliveryApprovesAnEnvironmentOperation(t *testing.T) {
+	t.Parallel()
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "pacto-delivery", "qa-1-provision", map[string]any{
+		"spec":   map[string]any{"intentDigest": "sha256:i", "type": "provision", "environment": "qa-1", "actor": map[string]any{"user": "bot"}},
+		"status": map[string]any{"phase": "Held", "times": map[string]any{"held": "2027-01-15T07:00:00Z"}},
+	})
+	ctx := context.Background()
+	d, c, _ := deliveryFixture(t, "carol", []string{"team-payments"}, nil, op)
+	var asked map[string]any
+	c.PrependReactor("create", "selfsubjectaccessreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		asked, _, _ = unstructured.NestedMap(a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).Object, "spec", "resourceAttributes")
+		return false, nil, nil
+	})
+	c.PrependReactor("create", "approvals", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u := a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		u.SetName("qa-1-x")
+		return true, u, nil
+	})
+	if f, err := d.Freshness(ctx, "pacto-delivery", "qa-1-provision"); err != nil || f != 0 {
+		t.Fatalf("an environment operation's freshness: %s %v", f, err)
+	}
+	if name, err := d.Approve(ctx, "pacto-delivery", "qa-1-provision", delivery.Approve, ""); err != nil || name != "qa-1-x" {
+		t.Fatalf("approve an environment operation: %q %v", name, err)
+	}
+	if asked["group"] != DeliveryGroup || asked["resource"] != "environments" || asked["name"] != "qa-1" || asked["namespace"] != "pacto-delivery" {
+		t.Fatalf("asked %+v, want update on environments/qa-1", asked)
 	}
 }
 
@@ -939,5 +986,39 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 		}
 		_, _, err := d.applyRepo(ctx, stage(kind, name))
 		wantErrContaining(t, err, want)
+	}
+}
+
+// TestDeliveryPlanPlaceIsTheClusterRead: a client plans where claims render
+// on the cluster it reads, by its kube-system uid; it tells no hub and no
+// producer inventory, and with no cluster client it tells nothing.
+func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
+		t.Fatalf("got %+v", got)
+	}
+	if got := (planSources{&Delivery{}}).Place(t.Context()); got.Cluster != "" {
+		t.Fatalf("no cluster client: got %+v", got)
+	}
+}
+
+// TestDeliveryDay2ParamsAreTheRequests: a day-2 operation takes the
+// parameters its request names, and break-glass elevates only in the
+// Stage's namespace unless the request names one.
+func TestDeliveryDay2ParamsAreTheRequests(t *testing.T) {
+	t.Parallel()
+	d, _, _ := deliveryFixture(t, "alice", nil, nil)
+	stage := &delivery.StageObject{}
+	stage.Metadata.Namespace = "prod"
+	p, err := d.params(context.Background(), delivery.Request{}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "prod" {
+		t.Fatalf("break-glass with no params: %+v %v", p, err)
+	}
+	p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Namespace: "shop"}}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "shop" {
+		t.Fatalf("break-glass naming a namespace: %+v %v", p, err)
+	}
+	if p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Key: "stuck"}}, stage, delivery.OperationType{ID: delivery.TypeRestart}); err != nil || p.Key != "stuck" {
+		t.Fatalf("restart: %+v %v", p, err)
 	}
 }

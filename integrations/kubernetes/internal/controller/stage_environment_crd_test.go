@@ -48,6 +48,9 @@ func TestStageEnvironmentPattern(t *testing.T) {
 				t.Fatalf("pattern rule must spare a Stage created before it: %q", r.Rule)
 			}
 			re = regexp.MustCompile(m[1])
+			if !strings.Contains(r.Rule, "size(self.environment) <= 63") {
+				t.Errorf("the DNS-label rule caps the environment at 63 characters, as the contract does: %q", r.Rule)
+			}
 		}
 	}
 	if re == nil {

@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -48,6 +49,16 @@ const Discovery = "xrdoffering/1"
 // offering has no class to provision with.
 const CodeNoClass = "NO_CLASS"
 
+// SlugAnnotation names the offering an XRD backs when no Kubernetes kind can
+// spell it (http-route, oidc-auth). Its value is the slug when it is a DNS
+// label; otherwise the kind rule applies and the record carries
+// CodeSlugAnnotationInvalid.
+const SlugAnnotation = "pacto.trianalab.io/offering"
+
+// CodeSlugAnnotationInvalid is the record finding of an XRD whose
+// SlugAnnotation is no DNS label: the slug falls back to its kind.
+const CodeSlugAnnotationInvalid = "SLUG_ANNOTATION_INVALID"
+
 // pactoFileName is the contract file of every bundle.
 const pactoFileName = "pacto.yaml"
 
@@ -61,6 +72,11 @@ type Offering struct {
 	Generation int64
 	Files      map[string][]byte
 	summary    string
+	// cluster: the XRD is annotated envoffering.AnnotationProduces, so the
+	// record infers envoffering.InferredField (a contribution declares no
+	// capabilities; acceptance declares it) and the bundle holds the
+	// interface files.
+	cluster bool
 }
 
 // Version is the version an inferred offering carries: the generation and a
@@ -75,7 +91,7 @@ func Version(generation, k int64) string {
 // Pacto that mapped it. An XRD whose slug is no DNS label or that serves no
 // referenceable version is an error: it is skipped and counted.
 func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructured, pacto string) (Offering, error) {
-	slug := slugOf(xrd)
+	slug := Slug(xrd)
 	if !contract.ValidServiceName(slug) {
 		return Offering{}, fmt.Errorf("XRD %s: slug %q is no DNS label", xrd.GetName(), slug)
 	}
@@ -85,6 +101,11 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 	}
 	spec, _ := root["properties"].(map[string]any)
 	params := mapSchema(spec["spec"])
+	// spec.restore is written by the provider adapter when a governed
+	// restore operation runs, never chosen by a consumer: no parameter.
+	if props, ok := params["properties"].(map[string]any); ok {
+		delete(props, adapterRestoreKey)
+	}
 	cls := classes(xrd, compositions)
 	if len(cls) > 0 {
 		names := make([]any, len(cls))
@@ -104,9 +125,25 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 			params["required"] = append(req, "class")
 		}
 	}
-	o := Offering{Slug: slug, Generation: xrd.GetGeneration(), summary: summaryOf(xrd, root)}
+	o := Offering{Slug: slug, Generation: xrd.GetGeneration(), summary: summaryOf(xrd, root),
+		cluster: xrd.GetAnnotations()[envoffering.AnnotationProduces] == envoffering.ProducesCluster}
 	o.Files = bundleFiles(o, xrd, params, cls, pacto)
+	if o.cluster {
+		clusterFiles(o.Files, xrd, root)
+	}
 	return o, nil
+}
+
+// SpecSchema is the closed copy of the spec schema of xrd's served and
+// referenceable version, as Map writes it before the class field: what
+// envoffering.TargetParameters reads the target list from.
+func SpecSchema(xrd *unstructured.Unstructured) (map[string]any, error) {
+	root, err := pickVersion(xrd)
+	if err != nil {
+		return nil, err
+	}
+	spec, _ := root["properties"].(map[string]any)
+	return mapSchema(spec["spec"]), nil
 }
 
 // At is o with its pacto.yaml at version.
@@ -117,9 +154,13 @@ func (o Offering) At(version string) Offering {
 	return o
 }
 
-// slugOf is the lowercased claim kind when the XRD names one, else its kind,
-// so the slug stays the same whichever API version lists the XRD.
-func slugOf(xrd *unstructured.Unstructured) string {
+// Slug is the offering slug of an XRD: its SlugAnnotation when that is a DNS
+// label, else the lowercased claim kind when the XRD names one, else its
+// kind, so the slug stays the same whichever API version lists the XRD.
+func Slug(xrd *unstructured.Unstructured) string {
+	if a := xrd.GetAnnotations()[SlugAnnotation]; contract.ValidServiceName(a) {
+		return a
+	}
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "kind")
 	if kind == "" {
 		kind, _, _ = unstructured.NestedString(xrd.Object, "spec", "names", "kind")
@@ -143,11 +184,17 @@ func pickVersion(xrd *unstructured.Unstructured) (map[string]any, error) {
 	return nil, errors.New("no version is both served and referenceable")
 }
 
+// adapterRestoreKey is the spec field the provider adapter renders a
+// restore onto (crossplaneadapter's restoreKey).
+const adapterRestoreKey = "restore"
+
 // mapSchema is a closed copy of the XRD's spec schema: every x-kubernetes-*
-// keyword is dropped once read (provider hints stay out of the contract), a
-// node that preserves unknown fields keeps no type, so acceptance names it
-// open, every typed object is closed and every property is written
-// schemax.TierContract. An immutable field (self == oldSelf) is contract, and
+// keyword is dropped (provider hints stay out of the contract), a set list
+// becomes uniqueItems, but x-kubernetes-preserve-unknown-fields, which schemax.Close reads: a node
+// that preserves unknown fields keeps its type (object when it has none)
+// and is closed like every object, so it takes no value Pacto cannot name;
+// one Close cannot close keeps the keyword and acceptance names it open.
+// Every property is written schemax.TierContract. An immutable field (self == oldSelf) is contract, and
 // so is every other one (#452 D2): tunable is a person's choice in the
 // declared offering, never the mapper's.
 func mapSchema(spec any) map[string]any {
@@ -162,11 +209,13 @@ func mapSchema(spec any) map[string]any {
 				p[schemax.TierKeyword] = schemax.TierContract
 			}
 		}
-		if keep, _ := m["x-kubernetes-preserve-unknown-fields"].(bool); keep {
-			delete(m, "type")
+		// A set list is the structural schema's spelling of unique items,
+		// which Kubernetes refuses as uniqueItems.
+		if m["x-kubernetes-list-type"] == "set" {
+			m["uniqueItems"] = true
 		}
 		for k := range m {
-			if strings.HasPrefix(k, "x-kubernetes-") {
+			if strings.HasPrefix(k, "x-kubernetes-") && k != "x-kubernetes-preserve-unknown-fields" {
 				delete(m, k)
 			}
 		}
@@ -256,8 +305,22 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	// Unstructured content is JSON values, which always marshal.
 	schemaJSON, _ := json.MarshalIndent(params, "", "  ")
 	spec, _, _ := unstructured.NestedMap(xrd.Object, "spec")
-	object, _ := yaml.Marshal(map[string]any{"apiVersion": xrd.GetAPIVersion(), "kind": xrd.GetKind(),
-		"metadata": map[string]any{"name": xrd.GetName(), "generation": xrd.GetGeneration()}, "spec": spec})
+	meta := map[string]any{"name": xrd.GetName(), "generation": xrd.GetGeneration()}
+	annotation, annotated := xrd.GetAnnotations()[SlugAnnotation]
+	annotations := map[string]any{}
+	if annotated {
+		annotations[SlugAnnotation] = annotation
+	}
+	if o.cluster {
+		annotations[envoffering.AnnotationProduces] = envoffering.ProducesCluster
+		if keys, ok := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; ok {
+			annotations[envoffering.AnnotationConnectionKeys] = keys
+		}
+	}
+	if len(annotations) > 0 {
+		meta["annotations"] = annotations
+	}
+	object, _ := yaml.Marshal(map[string]any{"apiVersion": xrd.GetAPIVersion(), "kind": xrd.GetKind(), "metadata": meta, "spec": spec})
 	classesYAML, _ := yaml.Marshal(map[string]any{"compositions": cls})
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pacto, Discovery: Discovery, Sources: []contract.InferredSourceFile{
@@ -266,6 +329,10 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 			{Field: "service.offering", Value: o.Slug, Source: ObjectFile, Confidence: contract.ConfidenceLikely},
 			{Field: "configurations[provisioning]", Value: SchemaFile, Source: ObjectFile, Confidence: contract.ConfidenceLikely},
 		}}
+	if o.cluster {
+		rec.Fields = append(rec.Fields, contract.Inferred{Field: envoffering.InferredField, Value: envoffering.ProducesCluster,
+			Source: ObjectFile, Confidence: contract.ConfidenceLikely})
+	}
 	if len(cls) == 0 {
 		rec.Findings = []contract.InferredFinding{{Code: CodeNoClass, Source: ClassesFile, Message: "no Composition selects this XRD"}}
 	} else {
@@ -276,9 +343,41 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 		rec.Fields = append(rec.Fields, contract.Inferred{Field: "configurations[provisioning].class", Value: strings.Join(names, ", "),
 			Source: ClassesFile, Confidence: contract.ConfidenceLikely})
 	}
+	if annotated && annotation != o.Slug {
+		rec.Findings = append(rec.Findings, contract.InferredFinding{Code: CodeSlugAnnotationInvalid, Source: ObjectFile,
+			Message: SlugAnnotation + " is no DNS label; the slug is the kind"})
+	}
 	files := map[string][]byte{SchemaFile: append(schemaJSON, '\n'), ObjectFile: object, ClassesFile: classesYAML,
 		contract.InferredRecordFile: rec.Marshal()}
 	return Offering{Slug: o.Slug, summary: o.summary, Files: files}.At(Version(o.Generation, 0)).Files
+}
+
+// clusterFiles adds to files, for an XRD that produces a cluster, the
+// schema of the status its picked version root declares and its
+// connection secret keys (spec.connectionSecretKeys, else
+// envoffering.AnnotationConnectionKeys): what acceptance checks against
+// envoffering.InterfaceV1.
+func clusterFiles(files map[string][]byte, xrd *unstructured.Unstructured, root map[string]any) {
+	status, _, _ := unstructured.NestedMap(root, "properties", "status")
+	if status == nil {
+		status = map[string]any{}
+	}
+	// A v2 XRD may not list spec.connectionSecretKeys (its Composition
+	// composes the Secret), so it names them in an annotation.
+	keys, _, _ := unstructured.NestedStringSlice(xrd.Object, "spec", "connectionSecretKeys")
+	if ann := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; keys == nil && ann != "" {
+		for k := range strings.SplitSeq(ann, ",") {
+			keys = append(keys, strings.TrimSpace(k))
+		}
+	}
+	if keys == nil {
+		keys = []string{}
+	}
+	// Unstructured content is JSON values, which always marshal.
+	statusJSON, _ := json.MarshalIndent(status, "", "  ")
+	keysJSON, _ := json.Marshal(keys)
+	files[envoffering.StatusSchemaFile] = append(statusJSON, '\n')
+	files[envoffering.ConnectionKeysFile] = append(keysJSON, '\n')
 }
 
 // digest is data's sha256 as a record source digest.

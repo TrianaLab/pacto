@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -96,7 +97,7 @@ func walkHrefs(v any) (count, empty int) {
 // productPayloadCount reports how many kind payloads a transport detail populated.
 func productPayloadCount(pd *ProductEntityDetail) int {
 	n := 0
-	for _, ok := range []bool{pd.Service != nil, pd.Revision != nil, pd.Target != nil, pd.Owner != nil, pd.Source != nil} {
+	for _, ok := range []bool{pd.Service != nil, pd.Revision != nil, pd.Target != nil, pd.Owner != nil, pd.Source != nil, pd.Repository != nil} {
 		if ok {
 			n++
 		}
@@ -145,6 +146,33 @@ func TestProductDetail_AllKindsHrefs(t *testing.T) {
 		}
 		assertNoEmptyHrefs(t, c.kind, pd)
 	}
+	d, err := repositoryFleetQuery(t).EntityDetail(fleet.KindRepository, "github.com/acme/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pd := ToEntityDetail(d)
+	if productPayloadCount(pd) != 1 || len(pd.Repository.Publishes) != 1 || len(pd.Repository.Owners) != 1 || len(pd.Repository.Services) != 1 {
+		t.Fatalf("repository: %+v", pd.Repository)
+	}
+	if !strings.Contains(pd.Repository.Publishes[0].Revision.Href, "revisions") || !strings.Contains(pd.Entity.Href, "repositories/github.com%2Facme%2Fapp") {
+		t.Errorf("hrefs = %s %s", pd.Repository.Publishes[0].Revision.Href, pd.Entity.Href)
+	}
+	assertNoEmptyHrefs(t, "repository", pd)
+}
+
+// repositoryFleetQuery is one service whose revision a verified CI
+// certificate of github.com/acme/app attests.
+func repositoryFleetQuery(t *testing.T) *fleet.Query {
+	t.Helper()
+	b := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "app", Version: "1.0.0", Owner: contract.Owner{Team: "team-a"}}}, FS: fstest.MapFS{}}
+	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main", SignerRepository: "https://github.com/acme/app"}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{{Bundle: b, Digest: "sha256:app", Provenance: prov}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fleet.NewQuery(snap)
 }
 
 // TestProductOverviewAndNeighborhoodHrefs exercises the overview and neighborhood
@@ -172,6 +200,30 @@ func TestProductOverviewAndNeighborhoodHrefs(t *testing.T) {
 		t.Errorf("unresolved dependency must carry a navigable source: %+v", pnb.UnresolvedDependencies)
 	}
 	assertNoEmptyHrefs(t, "neighborhood", pnb)
+}
+
+// TestProductOverviewFirstRisksHrefs: every first-risk item opens its entity,
+// and an unknown line stays unknown with no item.
+func TestProductOverviewFirstRisksHrefs(t *testing.T) {
+	svc := fleet.RiskItem{Kind: fleet.KindService, Key: "app", Code: "UNOWNED_SERVICE"}
+	ov := ToOverview(&fleet.Overview{FirstRisks: fleet.FirstRisks{
+		UndeclaredCalls: fleet.RiskLine{Unknown: fleet.RiskNoTraceSource},
+		OutOfRange:      fleet.RiskLine{Count: 1, Items: []fleet.RiskItem{svc}},
+		Unowned:         fleet.RiskLine{Count: 2, Items: []fleet.RiskItem{svc, svc}},
+	}})
+	fr := ov.FirstRisks
+	if fr.UndeclaredCalls.Unknown != fleet.RiskNoTraceSource || fr.UndeclaredCalls.Items != nil {
+		t.Errorf("undeclared calls %+v", fr.UndeclaredCalls)
+	}
+	risks := slices.Concat(fr.OutOfRange.Items, fr.Unowned.Items)
+	if len(risks) != 3 || fr.Unowned.Count != 2 {
+		t.Fatalf("first risks %+v", fr)
+	}
+	for _, r := range risks {
+		if r.Href != Entity(fleet.KindService, "app") {
+			t.Errorf("first risk %q href %q", r.Key, r.Href)
+		}
+	}
 }
 
 // TestProductNeighborhood_ProjectionFocusHref proves the Part-4 wire contract: a target

@@ -143,11 +143,29 @@ func markSameCluster(entries []K8sEntry) {
 func (s *Service) k8sSources(ctx context.Context, opts FleetOptions, promoters []workloadmanager.Fingerprint) []fleet.Source {
 	entries := s.ResolveK8sContexts(ctx, opts.IncludeK8s, opts.K8sContexts)
 	several := countReadable(entries) > 1
+	observe := s.observeCluster(ctx, opts.Detected)
 	var out []fleet.Source
 	for _, e := range entries {
-		out = append(out, s.entrySources(e, several, opts, promoters)...)
+		out = append(out, s.entrySources(e, several, opts, promoters, observe)...)
 	}
 	return out
+}
+
+// observeCluster is the id of the cluster the detection at ref was read in when
+// its installation runs under profile observe, "" otherwise or when it cannot
+// be read.
+// ponytail: one more detection read per build; share detectionSources' Result
+// if a profile shows it hot.
+func (s *Service) observeCluster(ctx context.Context, ref string) string {
+	src := s.detectionReader(ref)
+	if src == nil {
+		return ""
+	}
+	res, _ := src.Read(ctx)
+	if res.Installation == nil || !slices.Contains(res.Installation.Profile, "observe") {
+		return ""
+	}
+	return res.Cluster
 }
 
 // countReadable counts the entries that are no alias of another.
@@ -162,8 +180,9 @@ func countReadable(entries []K8sEntry) int {
 }
 
 // entrySources are the sources of one entry; several says other clusters
-// are read beside it.
-func (s *Service) entrySources(e K8sEntry, several bool, opts FleetOptions, promoters []workloadmanager.Fingerprint) []fleet.Source {
+// are read beside it, and observe names the cluster whose operator runs
+// under profile observe.
+func (s *Service) entrySources(e K8sEntry, several bool, opts FleetOptions, promoters []workloadmanager.Fingerprint, observe string) []fleet.Source {
 	switch {
 	case e.Alias != "":
 		return nil
@@ -189,7 +208,8 @@ func (s *Service) entrySources(e K8sEntry, several bool, opts FleetOptions, prom
 	if now == nil {
 		now = time.Now
 	}
-	srcs := liveK8sSources(id, e.cluster, e.client, opts.K8sNamespaces, promoters, memo.(*fleetsrc.MeshMemo), now)
+	srcs := liveK8sSources(id, e.cluster, e.client, opts.K8sNamespaces, promoters, memo.(*fleetsrc.MeshMemo), now,
+		e.UID != "" && e.UID == observe)
 	if !opts.LongRunning {
 		return srcs
 	}

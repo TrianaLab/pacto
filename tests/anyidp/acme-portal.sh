@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# acme-portal: a private in-house IDP that sits on top of Pacto through the
+# acme-portal: a private in-house platform that sits on top of Pacto through the
 # open seams only, with curl, the pacto CLI and coreutils. A template: the
 # service, versions and database it reports are fixture facts; replace them
 # with what your portal knows before you run it for real. The platform sets:

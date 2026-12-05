@@ -20,6 +20,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -134,6 +135,15 @@ func TestDetectionK8sConfigMap(t *testing.T) {
 	}
 }
 
+// An operator of an earlier release labelled its ConfigMap pacto-operator: still trusted.
+func TestDetectionK8sConfigMapLegacyLabel(t *testing.T) {
+	cm := detectionConfigMap(detectionJSON(t, detectionNow, detect.Complete), true, detect.FieldManager)
+	cm.SetLabels(map[string]string{detect.ManagedByLabel: detect.LegacyManagedBy})
+	if col := collectDetection(t, k8sDetection(cm)); col.State.Status != fleet.SourceAvailable {
+		t.Errorf("collection = %+v", col)
+	}
+}
+
 func TestDetectionK8sForeignWriterIsUnavailable(t *testing.T) {
 	data := detectionJSON(t, detectionNow, detect.Complete)
 	assertUnavailable(t, collectDetection(t, k8sDetection(detectionConfigMap(data, false, detect.FieldManager))), "UNTRUSTED")
@@ -215,5 +225,30 @@ func TestDetectionResultSourceMatchesCollect(t *testing.T) {
 		if !reflect.DeepEqual(read, fixed) {
 			t.Fatalf("result source = %+v, want %+v", fixed, read)
 		}
+	}
+}
+
+// TestDetectionCopiesProviderConfigs: the ProviderConfigs an installation
+// advertises reach the collection as one observation of its cluster, platform
+// from its profile and stale with the detection; an installation that read
+// nothing adds none.
+func TestDetectionCopiesProviderConfigs(t *testing.T) {
+	row := envoffering.ProviderConfigRow{APIVersion: "aws.upbound.io/v1beta1", Kind: "ProviderConfig", Name: "prod-eu", Source: "IRSA", Federation: envoffering.Federated}
+	res := func(asOf time.Time, rows []envoffering.ProviderConfigRow, kinds []string) detect.Result {
+		return detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: asOf, Cluster: "c1",
+			Installation: &detect.Installation{Profile: []string{"platform"}, SnapshotKey: "AAEC", ProviderConfigs: rows, ProviderConfigKinds: kinds}}
+	}
+	asOf := detectionNow.Add(-time.Minute)
+	col := collectDetection(t, NewDetectionResultSource("detection", res(asOf, []envoffering.ProviderConfigRow{row}, []string{"aws.upbound.io/v1beta1/ProviderConfig"}), clockAt(detectionNow)))
+	want := []fleet.ProviderConfigObservation{{Cluster: "c1", AsOf: asOf, Platform: true, Kinds: []string{"aws.upbound.io/v1beta1/ProviderConfig"}, Rows: []envoffering.ProviderConfigRow{row}}}
+	if !reflect.DeepEqual(col.ProviderConfigs, want) {
+		t.Errorf("observations = %+v", col.ProviderConfigs)
+	}
+	stale := detectionNow.Add(-detect.StaleAfter - time.Second)
+	if col := collectDetection(t, NewDetectionResultSource("detection", res(stale, nil, []string{"x/v1/K"}), clockAt(detectionNow))); len(col.ProviderConfigs) != 1 || !col.ProviderConfigs[0].Stale {
+		t.Errorf("stale = %+v", col.ProviderConfigs)
+	}
+	if col := collectDetection(t, NewDetectionResultSource("detection", res(asOf, nil, nil), clockAt(detectionNow))); col.ProviderConfigs != nil {
+		t.Errorf("nothing read = %+v", col.ProviderConfigs)
 	}
 }

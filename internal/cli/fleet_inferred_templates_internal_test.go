@@ -50,7 +50,7 @@ func TestFleetEntitiesTemplateTextListsInferred(t *testing.T) {
 	want := "Inferred golden paths (complete, asOf 2026-11-23T09:00:00Z):\n" +
 		"  springboot-service  inferred from Backstage (catalog.acme.io)  template:default/springboot-service\n" +
 		"    open: https://catalog.acme.io/create/templates/default/springboot-service\n" +
-		"    accept: pacto declare template:default/springboot-service --registry <registry> --backstage-url https://catalog.acme.io\n"
+		"    accept: pacto block plan golden-path/springboot-service --start inferred:default/springboot-service --backstage-url https://catalog.acme.io --registry <registry>\n"
 	if !strings.Contains(out, want) || !strings.Contains(out, "  golden path go-http-postgres") {
 		t.Errorf("text:\n%s\nwant:\n%s", out, want)
 	}
@@ -142,7 +142,7 @@ func TestFleetEntitiesAcceptWithoutURLFlag(t *testing.T) {
 	if err := printFleetEntities(cmd, tmplList(tmplBlock(tmplItem("a"))), "text"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "--backstage-url <url>\n") {
+	if !strings.Contains(out.String(), "--backstage-url <url> --registry <registry>\n") {
 		t.Errorf("accept line:\n%s", out.String())
 	}
 }

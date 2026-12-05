@@ -75,3 +75,56 @@ func TestResolveRevisionSourceRevision(t *testing.T) {
 		t.Errorf("without a contract: %+v", without)
 	}
 }
+
+// TestResolveContract reads a consumer contract by its own reference, with
+// its configuration references resolved; an unpinned reference or a pull
+// that fails says why.
+func TestResolveContract(t *testing.T) {
+	consumer := bundle("consumer", "1.0.0")
+	consumer.Contract.Configurations = []contract.Configuration{{Name: "app", Ref: "oci://r/platform:1.0.0"}}
+	reg := mapRegistry{"r/consumer@" + c1: consumer, "r/platform:1.0.0": platformBundle()}
+	r := ResolveContract(t.Context(), reg, "oci://r/consumer@"+c1)
+	if r.Bundle != consumer || r.Digest != c1 || r.ConfigRefs["app"].Schema == nil || r.Err != "" {
+		t.Fatalf("got %+v", r)
+	}
+	if r := ResolveContract(t.Context(), reg, "oci://r/consumer:1.0.0"); r.Bundle != nil || !strings.Contains(r.Err, "pins no digest") {
+		t.Errorf("unpinned: got %+v", r)
+	}
+	if r := ResolveContract(t.Context(), reg, "oci://r/other@"+c2); r.Bundle != nil || !strings.Contains(r.Err, "not found") {
+		t.Errorf("missing: got %+v", r)
+	}
+}
+
+// TestResolveContractLockPinsConfigRefs: a configuration reference by tag
+// resolves at the digest the consumer's own pacto.lock pins, so a provision
+// plan judges and renders the locked offering. An entry for another
+// reference, or a lock Pacto cannot read, pins nothing.
+func TestResolveContractLockPinsConfigRefs(t *testing.T) {
+	const locked = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	lockFile := func(ref string) []byte {
+		return []byte("lockVersion: 3\npacto: {version: test}\nroot: {name: consumer, version: 1.0.0}\nreferences:\n" +
+			"  - {kind: config, name: app, source: oci, ref: \"" + ref + "\", digest: " + locked + "}\n")
+	}
+	for name, tc := range map[string]struct {
+		lock    []byte
+		wantRef string
+	}{
+		"locked":     {lockFile("oci://r/platform:1.0.0"), "oci://r/platform@" + locked},
+		"other ref":  {lockFile("oci://r/platform:2.0.0"), "oci://r/platform:1.0.0"},
+		"unreadable": {[]byte("lockVersion: ["), "oci://r/platform:1.0.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			consumer := bundle("consumer", "1.0.0")
+			consumer.Contract.Configurations = []contract.Configuration{{Name: "app", Ref: "oci://r/platform:1.0.0"}}
+			consumer.FS = fstest.MapFS{"pacto.lock": {Data: tc.lock}}
+			reg := mapRegistry{"r/consumer@" + c1: consumer, "r/platform:1.0.0": platformBundle(), "r/platform@" + locked: platformBundle()}
+			r := ResolveContract(t.Context(), reg, "oci://r/consumer@"+c1)
+			if got := r.ConfigRefs["app"]; got.Ref != tc.wantRef || got.Schema == nil {
+				t.Errorf("app = %+v, want ref %s", got, tc.wantRef)
+			}
+			if consumer.Contract.Configurations[0].Ref != "oci://r/platform:1.0.0" {
+				t.Error("the bundle's own contract was changed")
+			}
+		})
+	}
+}

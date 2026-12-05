@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -238,8 +239,8 @@ func TestInstallationAppliersScopedToDeclaredCluster(t *testing.T) {
 			Providers: []Provider{gitopsReadRow, managerRow(ProviderFlux, SourceAvailable)}}),
 		NewMemorySource("k8s-2", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-2", "prod-eu", ClusterNameFromContext), Targets: []RawTarget{workload("shop", "api")},
 			Providers: []Provider{gitopsReadRow, managerRow(ProviderArgoCD, SourceAvailable)}}),
-		detectedSource(SourceAvailable, Provider{ID: "installation", Name: "Installation", Evidence: "profile idp", Status: SourceAvailable, Provenance: ProvenanceDeclared, Cluster: "prod-eu", ClusterID: "uid-2"})))
-	in := declaredInput("idp")
+		detectedSource(SourceAvailable, Provider{ID: "installation", Name: "Installation", Evidence: "profile platform", Status: SourceAvailable, Provenance: ProvenanceDeclared, Cluster: "prod-eu", ClusterID: "uid-2"})))
+	in := declaredInput("platform")
 	in.DeliveryWired, in.DeliveryProbed, in.DeliveryInstalled = true, true, true
 	d := q.Installation(in).Delivery
 	if len(d.Appliers) != 1 || d.Appliers[0].Manager != ProviderArgoCD || d.Completeness != InstallationComplete {
@@ -248,9 +249,9 @@ func TestInstallationAppliersScopedToDeclaredCluster(t *testing.T) {
 }
 
 // The delivery CRDs outlive a chart that dropped delivery: a served API beside
-// a declared hardened profile is partial and lists no applier.
+// a declared scope namespace is partial and lists no applier.
 func TestInstallationHardenedDeliveryIsPartial(t *testing.T) {
-	in := declaredInput("hardened", "idp")
+	in := declaredInput("platform", "namespace")
 	in.DeliveryWired, in.DeliveryProbed, in.DeliveryInstalled = true, true, true
 	d := installationFleet(t, gitopsReadRow, managerRow(ProviderArgoCD, SourceAvailable)).Installation(in).Delivery
 	if d.Enabled == nil || !*d.Enabled || len(d.Appliers) != 0 || d.Completeness != InstallationPartial || d.Source != installationProbed+installationDeliveryKept {
@@ -351,11 +352,11 @@ func idpFluxInstallation(t *testing.T, profile ...string) InstallationDelivery {
 	return q.Installation(in).Delivery
 }
 
-// Under profile idp the Flux row is the Flux IDP mode delivers through.
+// Under profile platform the Flux row is the Flux platform mode delivers through.
 func TestInstallationAppliersIDPFlux(t *testing.T) {
-	d := idpFluxInstallation(t, "idp")
+	d := idpFluxInstallation(t, "platform")
 	if len(d.Appliers) != 1 || d.Appliers[0].Mode != InstallationApplierIDPFlux ||
-		d.Appliers[0].Source != "detected flux row; profile idp declared; "+installationApplierEvidence {
+		d.Appliers[0].Source != "detected flux row; profile platform declared; "+installationApplierEvidence {
 		t.Errorf("appliers = %+v", d.Appliers)
 	}
 }
@@ -372,14 +373,14 @@ func TestInstallationAppliersAdoptedOutsideIDP(t *testing.T) {
 // installRow is the operator's declared Installation row, detected in cluster.
 func installRow(id, name string) Provider {
 	at := fixedNow()
-	return Provider{ID: "installation", Name: "Installation", Evidence: "profile idp", Status: SourceAvailable,
+	return Provider{ID: "installation", Name: "Installation", Evidence: "profile platform", Status: SourceAvailable,
 		Provenance: ProvenanceDeclared, AsOf: &at, Cluster: name, ClusterID: id}
 }
 
 // engineOf is the provisioning engine q answers for the operator declared in
 // cluster id.
 func engineOf(q *Query, id string) InstallationProvisioning {
-	in := declaredInput("idp")
+	in := declaredInput("platform")
 	in.Declared.ClusterID = id
 	return q.Installation(in).Provisioning
 }
@@ -517,5 +518,17 @@ func TestInstallationEngineStaleReportsAreUnknown(t *testing.T) {
 	q = idpQuery(t, ordersFleet(), &Collection{Provisioning: []RawProvisioning{report()}}, installRow("uid-1", "staging"))
 	if p := engineOf(q, "uid-1"); p.Engine != InstallationEngineAdapter || p.AsOf == nil || !p.AsOf.Equal(fixedNow().Add(-time.Hour)) {
 		t.Errorf("provisioning = %+v", p)
+	}
+}
+
+func TestDeclaredInstallations(t *testing.T) {
+	if got := DeclaredInstallations(context.Background(), nil); got != nil {
+		t.Fatalf("nil cfg = %+v, want nil", got)
+	}
+	d := &InstallationDeclared{Registry: "ghcr.io/acme", ClusterID: "uid-2"}
+	st := SourceState{ID: "installation", Status: SourceAvailable}
+	got := DeclaredInstallations(context.Background(), func(context.Context) (*InstallationDeclared, SourceState) { return d, st })
+	if len(got) != 1 || got[0].Declared != d || got[0].DeclaredState == nil || got[0].DeclaredState.ID != st.ID {
+		t.Fatalf("got %+v, want one input carrying the declared block and its state", got)
 	}
 }

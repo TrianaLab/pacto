@@ -119,6 +119,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -126,6 +131,21 @@ spec:
                 - level
                 - upstream
                 - trust
+                - ramp
+                - provision
+                - restore
+                - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -144,9 +164,40 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -181,6 +232,93 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
+                    type: string
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
+                  stages:
+                    description: |-
+                      Stages are, on an autonomy ramp, the namespace/name of every Stage
+                      whose approval.always it lifts, sorted. Records that carry it need
+                      core release C to read.
+                    items:
+                      type: string
+                    maxItems: 16
+                    type: array
                   to:
                     type: string
                   undoes:
@@ -189,8 +327,113 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -202,22 +445,37 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/autonomy-ramp
+                - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
+                - delivery.pacto.trianalab.io/unplanned-change
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -304,6 +562,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -377,6 +662,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this
@@ -525,9 +908,234 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              - restore
+                              type: string
+                            class:
+                              type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            expires:
+                              description: |-
+                                Expires is when a sandbox instance's resource is deleted (RFC 3339);
+                                empty for every other change, so their plan digests are unchanged.
+                              type: string
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
+                              type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
+                            stateful:
+                              type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:
@@ -802,6 +1410,29 @@ spec:
                               operation is held for a human (a Go duration, default 5m). Re-checks
                               after release judge the same length of time.
                             type: string
+                        type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
                         type: object
                     type: object
                   records:
@@ -1093,6 +1724,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -1100,6 +1736,21 @@ spec:
                 - level
                 - upstream
                 - trust
+                - ramp
+                - provision
+                - restore
+                - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1118,9 +1769,40 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -1155,6 +1837,93 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
+                    type: string
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
+                  stages:
+                    description: |-
+                      Stages are, on an autonomy ramp, the namespace/name of every Stage
+                      whose approval.always it lifts, sorted. Records that carry it need
+                      core release C to read.
+                    items:
+                      type: string
+                    maxItems: 16
+                    type: array
                   to:
                     type: string
                   undoes:
@@ -1163,8 +1932,113 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -1176,22 +2050,37 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/autonomy-ramp
+                - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
+                - delivery.pacto.trianalab.io/unplanned-change
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -1278,6 +2167,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -1351,6 +2267,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this
@@ -1499,9 +2513,234 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              - restore
+                              type: string
+                            class:
+                              type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            expires:
+                              description: |-
+                                Expires is when a sandbox instance's resource is deleted (RFC 3339);
+                                empty for every other change, so their plan digests are unchanged.
+                              type: string
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
+                              type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
+                            stateful:
+                              type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:
@@ -1776,6 +3015,29 @@ spec:
                               operation is held for a human (a Go duration, default 5m). Re-checks
                               after release judge the same length of time.
                             type: string
+                        type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
                         type: object
                     type: object
                   records:

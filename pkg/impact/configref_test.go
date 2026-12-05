@@ -42,7 +42,7 @@ func TestImpactOfferingNarrowedRejectsConsumerValues(t *testing.T) {
 	verdicts := map[string]string{}
 	for _, c := range res.Consumers {
 		verdicts[c.Service] = c.CompatibilityVerdict
-		if c.Service == "orders" && !strings.Contains(c.Note, "/storageGB") {
+		if c.Service == "orders" && !strings.Contains(c.Note, "storageGB is outside") {
 			t.Errorf("orders note %q does not name the rejected value", c.Note)
 		}
 	}

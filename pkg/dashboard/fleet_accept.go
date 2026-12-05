@@ -9,15 +9,16 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // AcceptPlanAnswer is what accepting every proposed range of a service (or
-// one acceptance draft) would sign, and the pacto accept command a person
+// one acceptance draft) would sign, and the pacto block publish command a person
 // runs to sign it; or why there is nothing to accept. The plan itself never
 // signs and never writes; Execute says what the person can do here.
 type AcceptPlanAnswer struct {
-	Plan    *AcceptPlanView     `json:"plan,omitempty" doc:"What pacto accept would sign; absent with a refusal"`
-	Command string              `json:"command,omitempty" doc:"The exact pacto accept command, with the plan's intent digest, a person runs to sign the plan"`
+	Plan    *AcceptPlanView     `json:"plan,omitempty" doc:"What the accept edit would sign; absent with a refusal"`
+	Command string              `json:"command,omitempty" doc:"The exact pacto block publish command, with the plan's intent digest, a person runs to sign the plan"`
 	Refusal *AcceptRefusal      `json:"refusal,omitempty" doc:"Why there is nothing to accept, and the command a person runs about it"`
 	Execute *AcceptExecuteOffer `json:"execute,omitempty" doc:"What the person can do with the plan here; absent on a dashboard that only plans"`
 }
@@ -82,18 +83,23 @@ type AcceptPlanView struct {
 	WhoMayAccept string                   `json:"whoMayAccept" doc:"Whose signature counts: the service's declared owner, or the route to one"`
 	Existing     []impact.Acceptance      `json:"existing,omitempty" doc:"The acceptances already attached to the version, each with its state; only counted accepts"`
 	Notes        []string                 `json:"notes,omitempty" doc:"What the plan could not read or how records were verified"`
-	IntentDigest string                   `json:"intentDigest" doc:"The digest that names exactly this plan: pacto accept refuses a plan that moved since"`
+	IntentDigest string                   `json:"intentDigest" doc:"The digest that names exactly this plan: pacto block publish refuses a plan that moved since"`
 	Draft        string                   `json:"draft,omitempty" doc:"The acceptance draft this plan accepts"`
 	OnBehalfOf   string                   `json:"onBehalfOf,omitempty" doc:"Whom the draft was written for, as its writer asserts"`
 	Drafts       []AcceptDraftView        `json:"drafts,omitempty" doc:"The service's acceptance drafts, newest first, at most 20"`
 	DraftsTotal  int                      `json:"draftsTotal,omitempty"`
 }
 
-// AcceptRefusal says why there is nothing to accept.
+// AcceptRefusal says why there is nothing to accept: the catalog refusal
+// and Command, the next step under its released key.
 type AcceptRefusal struct {
-	Code    string `json:"code" enum:"AcceptNothingProposed,NotPublished,DraftNotFound,PlanStale,SignerUnverified" doc:"AcceptNothingProposed: the newest published version proposes no range; NotPublished: the service has no published version to attach an acceptance to; DraftNotFound, PlanStale and SignerUnverified: the acceptance draft is missing, moved or not signed by whom it names"`
-	Message string `json:"message"`
-	Command string `json:"command" doc:"The command a person runs about it"`
+	refusal.Refusal
+	Command string `json:"command" doc:"Kept for compatibility; read cli"`
+}
+
+// AcceptRefused is r as an acceptance refusal.
+func AcceptRefused(r *refusal.Refusal) *AcceptRefusal {
+	return &AcceptRefusal{Refusal: *r, Command: r.CLI}
 }
 
 type fleetAcceptInput struct {
@@ -116,8 +122,8 @@ func (s *Server) registerAcceptOperation(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        "/api/fleet/accept",
 		Summary:     "Plan accepting every proposed range of a service",
-		Description: "Plans the acceptance record pacto accept would sign for every dependency range the service's newest " +
-			"published version proposes, and returns the exact pacto accept command with its intent digest. " +
+		Description: "Plans the acceptance record pacto block publish would sign for every dependency range the service's newest " +
+			"published version proposes, and returns the exact pacto block publish command with its intent digest. " +
 			"It never signs and never writes: a person runs the command. Signed-in and local viewers only.",
 		Tags: []string{"Fleet"},
 	}, s.fleetAccept)

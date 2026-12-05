@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -107,6 +108,16 @@ func (b builders) currentContext() string {
 	return config.CurrentContext
 }
 
+// KubeContexts lists the kubeconfig's context names, sorted; none when it
+// cannot be read.
+func KubeContexts() []string {
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	if err != nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(config.Contexts))
+}
+
 // k8sGoClient implements K8sClient using k8s.io/client-go.
 type k8sGoClient struct {
 	discovery discovery.DiscoveryInterface
@@ -172,7 +183,7 @@ func (b builders) config(context string) (config *rest.Config, inCluster bool, e
 	}
 	// Server deprecation warnings go to klog, which writes to stderr directly and
 	// so escapes every writer the caller controls. Nothing here reads them, and
-	// under a full-screen TUI they corrupt the frame. Suppress per config rather
+	// they interleave with the command's own output. Suppress per config rather
 	// than mutating the client-go process global.
 	config.WarningHandlerWithContext = rest.NoWarnings{}
 	return config, inCluster, nil

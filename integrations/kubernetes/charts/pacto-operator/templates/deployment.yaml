@@ -13,7 +13,10 @@ spec:
       {{- include "pacto-operator.controller.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- include "pacto-operator.podMetadata" (dict "ctx" . "values" .Values "labels" (include "pacto-operator.controller.labels" .)) | trim | nindent 6 }}
+      {{- $blocks := include "pacto-operator.blocks" . }}
+      {{- $annotations := dict }}
+      {{- with $blocks }}{{ $_ := set $annotations "checksum/blocks" (sha256sum .) }}{{ end }}
+      {{- include "pacto-operator.podMetadata" (dict "ctx" . "values" .Values "labels" (include "pacto-operator.controller.labels" .) "annotations" $annotations) | trim | nindent 6 }}
     spec:
       {{- include "pacto-operator.podSpec" (dict "ctx" . "values" .Values "serviceAccountName" (include "pacto-operator.serviceAccountName" .)) | trim | nindent 6 }}
       containers:
@@ -45,7 +48,7 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           {{- $hubCA := and (include "pacto-operator.member" .) .Values.hub.caConfigMap }}
           {{- $recorderKey := include "pacto-operator.delivery.pinSigner" . }}
-          {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey }}
+          {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks }}
           volumeMounts:
             {{- if include "pacto-operator.ownerPolicy.mounted" . }}
             - name: owner-policy
@@ -62,8 +65,13 @@ spec:
               mountPath: /etc/pacto/member-recorder
               readOnly: true
             {{- end }}
+            {{- if $blocks }}
+            - name: blocks
+              mountPath: /etc/pacto/blocks
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey }}
+      {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks }}
       volumes:
         {{- if include "pacto-operator.ownerPolicy.mounted" . }}
         - name: owner-policy
@@ -79,6 +87,11 @@ spec:
         - name: member-recorder-key
           configMap:
             name: {{ include "pacto-operator.fullname" . }}-member-recorder-key
+        {{- end }}
+        {{- if $blocks }}
+        - name: blocks
+          configMap:
+            name: {{ include "pacto-operator.fullname" . }}-blocks
         {{- end }}
       {{- end }}
       {{- with include "pacto-operator.scheduling" .Values | trim }}

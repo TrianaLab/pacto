@@ -1,0 +1,7 @@
+pacto-installation holds what Pacto installed and governs on 3 cluster(s): hub-cluster, cluster, hub-cluster-2.
+Objects: 10, of which 3 Secret(s): 1 read from a secret store, the others' values you supply.
+
+This export is partial. Clusters left out:
+  - edge: context edge: connection refused
+
+The objects keep Pacto's ownership labels, so a Pacto that comes up against them adopts them.

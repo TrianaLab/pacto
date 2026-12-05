@@ -244,7 +244,7 @@ for crd in "$CRD_PACTOS" "$CRD_REVS" "$CRD_NROS"; do
   echo "  $crd storedVersions: $(stored_versions "$crd")"
 done
 MIGRATED_RE='storage migration: pactos\.pacto\.trianalab\.io rewrote [1-9][0-9]* objects as v1'
-kubectl -n "$NS" logs deploy/pacto-operator | grep -qE "$MIGRATED_RE" \
+grep -qE "$MIGRATED_RE" <<<"$(kubectl -n "$NS" logs deploy/pacto-operator)" \
   || migration_failed "$CRD_PACTOS" "operator log has no line matching '$MIGRATED_RE'"
 echo "  operator logged: $(kubectl -n "$NS" logs deploy/pacto-operator | grep -oE "$MIGRATED_RE" | head -1)"
 WARNING='pacto.trianalab.io/v1alpha1 is deprecated; use v1 (removed in chart 8.0)'

@@ -606,11 +606,18 @@ def chart_arg_flags(helper: str) -> dict[str, str]:
                        is fixed at the chart's value and no value changes it.
       (absent)      -- the helper never emits it.
     """
-    body = helper[helper.index('define "pacto-operator.controllerArgs"'):]
-    nxt = body.find("\n{{- define ")
+    def define(name: str) -> str:
+        body = helper[helper.index(f'define "{name}"'):]
+        nxt = body.find("\n{{- define ")
+        return body if nxt < 0 else body[:nxt]
+
+    # A flag group the helper includes (pacto-operator.<x>Args, one level)
+    # counts as its own lines.
+    lines = re.sub(r'^.*include "(pacto-operator\.[A-Za-z]+Args)".*$',
+                   lambda m: define(m.group(1)), define("pacto-operator.controllerArgs"), flags=re.M)
     out: dict[str, str] = {}
     guards: list[str] = []
-    for line in (body if nxt < 0 else body[:nxt]).splitlines():
+    for line in lines.splitlines():
         m = re.match(r'^\s*-\s+(?:\{\{\s*printf\s+")?--([a-z0-9-]+)', line)
         if m:
             # A guard through a chart helper (dashboardEnabled) reads values too.
@@ -1303,7 +1310,7 @@ def gen_compatibility(repo_root: str, k8s: str) -> str:
         '`pactoVersion: "2.4"` need Pacto core 4.5.0 or later and operator 6.5.0 or '
         'later. Contracts with `pactoVersion: "2.5"` need Pacto core 4.6.0 or later and '
         'operator 6.6.0 or later. Contracts with `pactoVersion: "2.6"` need Pacto core '
-        "4.7.0 or later and operator 6.7.0 or later.\n"
+        "4.7.0 or later and operator 7.0.0 or later.\n"
     )
     out.append(
         f"This documentation set corresponds to Pacto core `{core}`. The integration's own "

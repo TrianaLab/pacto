@@ -74,13 +74,16 @@ type rbacDoc struct {
 		Namespace string `yaml:"namespace"`
 	} `yaml:"metadata"`
 	Rules []rbacRule `yaml:"rules"`
+	// AggregationRule set means the apiserver fills the rules from the selected ClusterRoles.
+	AggregationRule any `yaml:"aggregationRule"`
 }
 
 // chartDirective is any template line: the metadata labels and the `if`/`end` around feature-gated rules.
 // Dropping only the directive lines keeps the gated rules, so the parsed template is the role with every
 // feature enabled. A templated resourceNames entry is dropped with them, which reads as unscoped: the
-// check is about the verbs the chart grants, and helm-unittest pins the names.
-var chartDirective = regexp.MustCompile(`(?m)^.*\{\{.*\}\}.*$`)
+// check is about the verbs the chart grants, and helm-unittest pins the names. A multi-line template
+// comment is dropped whole.
+var chartDirective = regexp.MustCompile(`(?s:\{\{-?\s*/\*.*?\*/\s*-?\}\})|(?m)^.*\{\{.*\}\}.*$`)
 
 // readRoles parses every ClusterRole and Role document of a manifest, after dropping template lines when
 // strip is set, so no helm binary is needed.
@@ -109,7 +112,7 @@ func parseRoles(t *testing.T, path string, data []byte) []rbacDoc {
 			t.Fatalf("parse %s: %v", path, err)
 		}
 		if d.Kind == "ClusterRole" || d.Kind == "Role" {
-			if len(d.Rules) == 0 {
+			if len(d.Rules) == 0 && d.AggregationRule == nil {
 				t.Fatalf("%s: a %s has no rules", path, d.Kind)
 			}
 			docs = append(docs, d)
@@ -247,7 +250,7 @@ type inventory struct {
 // TestRBACInventoryListsEveryRBACTemplate keeps tests/rbac_inventory_test.yaml complete: every template
 // that renders a Role, a ClusterRole or a binding is in its templates, and in each render every binding's
 // roleRef names a role the chart renders in that render (never a built-in role such as edit or admin).
-// The one exception is upstream Flux's own cluster-admin binding, vendored under idp.flux.install
+// The exceptions are break-glass's bindings to view and edit (breakGlassElevation) and upstream Flux's own cluster-admin binding, vendored under platform.flux.install
 // (upstreamFluxAdmin): it is upstream's, and the inventory pins its two subjects.
 func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 	data, err := os.ReadFile("../../charts/pacto-operator/tests/rbac_inventory_test.yaml")
@@ -279,21 +282,32 @@ func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) {
+			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) && !breakGlassElevation(render, d) {
 				t.Errorf("%s: %s %v binds %s %v, which the chart does not render", render, d["kind"], d["metadata.name"], ref["kind"], ref["name"])
 			}
 		}
 	}
 }
 
-// upstreamFluxAdmin is upstream Flux's cluster-reconciler binding in the idp flux install render: cluster-admin
+// breakGlassElevation is a break-glass binding in the break-glass render: the built-in ClusterRole view or edit,
+// bound in the namespace to the pacto-break-glass-<role> ServiceAccount of that namespace, and to nobody else.
+func breakGlassElevation(render string, d map[string]any) bool {
+	ref, _ := d["roleRef"].(map[string]any)
+	role, _ := ref["name"].(string)
+	name := "pacto-break-glass-" + role
+	want := []any{map[string]any{"kind": "ServiceAccount", "name": name, "namespace": d["metadata.namespace"]}}
+	return render == "break-glass" && d["kind"] == "RoleBinding" && (role == "view" || role == "edit") && d["metadata.name"] == name &&
+		ref["kind"] == "ClusterRole" && fmt.Sprint(d["subjects"]) == fmt.Sprint(want)
+}
+
+// upstreamFluxAdmin is upstream Flux's cluster-reconciler binding in the platform flux install render: cluster-admin
 // for the kustomize-controller and helm-controller ServiceAccounts in flux-system, and nobody else.
 func upstreamFluxAdmin(render string, d map[string]any) bool {
 	want := []any{
 		map[string]any{"kind": "ServiceAccount", "name": "kustomize-controller", "namespace": "flux-system"},
 		map[string]any{"kind": "ServiceAccount", "name": "helm-controller", "namespace": "flux-system"},
 	}
-	return render == "idp flux install" && d["kind"] == "ClusterRoleBinding" && d["metadata.name"] == "cluster-reconciler" &&
+	return render == "platform flux install" && d["kind"] == "ClusterRoleBinding" && d["metadata.name"] == "cluster-reconciler" &&
 		fmt.Sprint(d["roleRef"]) == fmt.Sprint(map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}) &&
 		fmt.Sprint(d["subjects"]) == fmt.Sprint(want)
 }
@@ -445,7 +459,7 @@ var verbList = regexp.MustCompile(`verbs:\s*\[([^\]]*)\]`)
 // impersonates nobody. It reads every RBAC template with template lines stripped, so every gated rule
 // counts, and every verb list in the helpers, whose rules templates include.
 // deployerBind reports whether r is the one bind the chart grants: under
-// profile idp the promoter binds each service's deployer account to the
+// profile platform the promoter binds each service's deployer account to the
 // <fullname>-deployer ClusterRole, and to no other role (helm-unittest pins
 // the resourceName; its line is a directive, so it is dropped here).
 func deployerBind(tpl string, r rbacRule) bool {
@@ -495,5 +509,28 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		for _, m := range verbList.FindAllSubmatch(data, -1) {
 			check(filepath.Base(h), strings.Split(string(m[1]), ","))
 		}
+	}
+}
+
+// TestAdapterAggregatesOnlyPerXRDEditRoles pins the adapter's aggregation to a label Crossplane really
+// writes: its RBAC manager labels each per-XRD edit role aggregate-to-edit AND aggregate-to-ns-edit
+// (internal/controller/rbac/definition/roles.go), and no role of the vendored Crossplane chart carries
+// aggregate-to-ns-edit, so the selector picks the per-XRD roles and never crossplane:aggregate-to-edit.
+// A label Crossplane never writes (the old rbac.crossplane.io/xrd) left the adapter with no XR right.
+func TestAdapterAggregatesOnlyPerXRDEditRoles(t *testing.T) {
+	const nsEdit = "rbac.crossplane.io/aggregate-to-ns-edit"
+	tpl, err := os.ReadFile(filepath.Join(chartTemplates, "idp/crossplane-adapter-rbac.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tpl), "{key: "+nsEdit+`, operator: In, values: ["true"]}`) {
+		t.Errorf("the adapter ClusterRole does not select %s", nsEdit)
+	}
+	vendored, err := os.ReadFile("../../charts/pacto-operator/files/crossplane/crossplane.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(vendored), nsEdit) {
+		t.Errorf("a vendored Crossplane role carries %s: the adapter would aggregate it", nsEdit)
 	}
 }

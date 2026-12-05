@@ -67,7 +67,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 		return nil, err
 	}
 	id := baseDashboardIdentity(cluster, d, trust, v.GetString("dashboard.delivery-namespace"))
-	id.loginName = v.GetString("dashboard.oidc-display-name")
+	id.loginName, id.trustedRoot = v.GetString("dashboard.oidc-display-name"), v.GetString("dashboard.trusted-root")
 	id.entries = memoEntries(entries)
 	life := authn.Lifetime{Idle: v.GetDuration("dashboard.session-idle-timeout"), Max: v.GetDuration("dashboard.session-max-age")}
 	// nil: no cluster to ask who a token is. bearer names an ID token and
@@ -152,7 +152,7 @@ func (id *dashboardIdentity) options(o *dashboard.Options) {
 		o.OperationAccess = id.operationAccess(o.Fleet)
 	}
 	if id.cluster != nil {
-		o.Delivery = id.delivery
+		o.Delivery, o.Adoptions = id.delivery, id.adoptions
 		o.DeliveryInstalled, o.DeliveryCheckedAt = id.deliveryInstalled, id.deliveryCheckedAt
 		if id.entries != nil || id.members != nil {
 			o.DeliveryRemotes = id.remotes

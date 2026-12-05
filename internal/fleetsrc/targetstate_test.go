@@ -342,6 +342,8 @@ provisioning:
     phase: Ready
     observedAt: 2026-07-29T09:40:00Z
     producer: platform-adapter
+    expiresAt: 2026-08-03T09:40:00Z
+    reason: renewal pending
   - service: orders
     digest: sha256:o
     kind: dependency
@@ -358,7 +360,9 @@ provisioning:
 	}
 	want := fleet.RawProvisioning{Service: "orders", Domain: "ghcr.io/acme", Digest: "sha256:o", Kind: "configuration", Name: "db",
 		Environment: "production", Provider: "aws", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed",
-		Producer: "platform-adapter", ObservedAt: time.Date(2026, 7, 29, 9, 40, 0, 0, time.UTC)}
+		Producer: "platform-adapter", ObservedAt: time.Date(2026, 7, 29, 9, 40, 0, 0, time.UTC), Reason: "renewal pending"}
+	expires := time.Date(2026, 8, 3, 9, 40, 0, 0, time.UTC)
+	want.ExpiresAt = &expires
 	if got := col.Provisioning[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("first = %+v, want %+v", got, want)
 	}
@@ -442,5 +446,15 @@ usage:
 	if len(col.Usage) != 0 || len(col.Limitations) != 1 || col.Limitations[0].Code != fleet.LimitationSourceRecordInvalid ||
 		!strings.Contains(col.Limitations[0].Message, `metric "storage-used" has no value`) {
 		t.Errorf("usage %+v limitations %+v, want the entry skipped with a limitation", col.Usage, col.Limitations)
+	}
+}
+
+// TestTargetStateFileSource_Domain: a target names its service's registry
+// domain, so it runs a revision a registry source read.
+func TestTargetStateFileSource_Domain(t *testing.T) {
+	body := `{"schemaVersion":"pacto.dev/fleet-targets/v1","targets":[{"service":"payments","domain":"ghcr.io/acme","name":"n"}]}`
+	col, err := NewTargetStateFileSource("", writeFixture(t, "t.json", body)).Collect(context.Background())
+	if err != nil || len(col.Targets) != 1 || col.Targets[0].Domain != "ghcr.io/acme" {
+		t.Fatalf("%v %+v", err, col.Targets)
 	}
 }

@@ -19,6 +19,7 @@ templates:
   - templates/owner-policy.yaml
   - templates/nodeagent-namespace.yaml
   - templates/idp/flux.yaml
+  - templates/delivery/namespace-guard.yaml
 set:
   # 6.x values carry no fingerprints key: --reuse-values keeps it absent.
   fingerprints: null
@@ -205,27 +206,27 @@ tests:
             resources: [servicemonitors, podmonitors]
             verbs: [get, list, watch]
 
-  # 6.x values carry no idp key (511-S4): --reuse-values renders no Flux, even
-  # under profile idp.
-  - it: should render no Flux for 6.x values with no idp key
+  # 6.x values carry no platform key (511-S4): --reuse-values renders no Flux, even
+  # under profile platform.
+  - it: should render no Flux for 6.x values with no platform key
     template: templates/idp/flux.yaml
     set:
       <<: *reuse6x
-      idp: null
-      profile: idp
+      platform: null
+      profile: platform
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - hasDocuments: {count: 0}
 
-  # 6.x values carry no idp key and hold delivery.recorder.enabled: false (515-S2):
+  # 6.x values carry no platform key and hold delivery.recorder.enabled: false (515-S2):
   # the arguments stay the 6.x list.
-  - it: should render the 6.x arguments for 6.x values without idp
+  - it: should render the 6.x arguments for 6.x values without platform
     template: templates/deployment.yaml
     set:
       <<: *reuse6x
-      idp: null
+      platform: null
       delivery.recorder.enabled: false
     asserts:
       - equal:
@@ -245,16 +246,16 @@ tests:
           - --dashboard-mcp
 
   # --reuse-values keeps the 6.x default delivery.recorder.enabled: false, which
-  # reads as a person's false: profile idp keeps the recorder off and says so.
-  - it: should keep the recorder off when idp is set over reused 6.x values
+  # reads as a person's false: profile platform keeps the recorder off and says so.
+  - it: should keep the recorder off when platform is set over reused 6.x values
     template: templates/deployment.yaml
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     set:
       <<: *reuse6x
-      idp: null
+      platform: null
       delivery.recorder.enabled: false
-      profile: idp
+      profile: platform
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
@@ -262,3 +263,37 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --evidence-server-auto
+
+  # 7.0 values carry no platform.namespaceGuard key (515-S10): --reuse-values reads
+  # it as on, and platform.crossplane.install exempts the release namespace, the one
+  # Crossplane runs in.
+  - it: reused 7.0 values without platform.namespaceGuard render the guard with the Crossplane exemption
+    template: templates/delivery/namespace-guard.yaml
+    capabilities:
+      apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      platform.crossplane.install: true
+      platform.namespaceGuard: null
+    asserts:
+      - hasDocuments: {count: 4}
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "g == 'system:serviceaccounts:NAMESPACE'"
+        documentIndex: 0
+
+  # platform: null names no Crossplane namespace, so no guard renders and the
+  # chart does not fail.
+  - it: platform null under profile platform renders without error
+    template: templates/delivery/namespace-guard.yaml
+    capabilities:
+      apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      platform: null
+    asserts:
+      - hasDocuments: {count: 0}

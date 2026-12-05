@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
@@ -137,6 +138,16 @@ type DependencyObservation struct {
 type ConfigurationObservation struct {
 	Present    bool `json:"present"`
 	Conformant bool `json:"conformant"` // meaningful only when Present==true AND conformance was evaluated
+	// Mismatches names each running value outside the parameter space of the offering the
+	// configuration consumes, by parameter code and path, never by value (INV-5).
+	Mismatches []ParameterMismatch `json:"mismatches,omitempty"`
+}
+
+// ParameterMismatch is one running value outside an offering's parameter space: the catalog's
+// parameter code (ParameterOutOfRange, ParameterNotDeclared and the rest) and the path of the value.
+type ParameterMismatch struct {
+	Code string `json:"code"`
+	Path string `json:"path"`
 }
 type PersistenceObservation struct {
 	Durable bool `json:"durable"`
@@ -168,12 +179,115 @@ func (p ProvisionPhase) valid() bool {
 // design: Provider is a free slug (no product enum) and strict decode rejects any other key. ExternalRef is
 // an opaque handle the adapter chooses and every viewer of the consumer reads, so the adapter keeps it
 // free of secrets; validation refuses a URL that carries credentials.
+// UsageNotReported is the reporter's own statement that it reports no
+// ResourceUsage for this resource, so a reader tells it apart from a gap.
+// Mismatches are the dot paths where the resource the provider observed after
+// apply differs from the request: paths only, never values, at most
+// [MaxProvisionMismatches].
 type ProvisionedObservation struct {
-	Provider    string         `json:"provider"`
-	ExternalRef string         `json:"externalRef,omitempty"`
-	Phase       ProvisionPhase `json:"phase"`
-	Environment string         `json:"environment,omitempty"`
+	Provider         string         `json:"provider"`
+	ExternalRef      string         `json:"externalRef,omitempty"`
+	Phase            ProvisionPhase `json:"phase"`
+	Environment      string         `json:"environment,omitempty"`
+	UsageNotReported bool           `json:"usageNotReported,omitempty"`
+	Mismatches       []string       `json:"mismatches,omitempty"`
+	// Wrap is set on a report about a wrapped workload the provider adopted
+	// read-only: WrapObserve while its render differs from what runs
+	// (Mismatches holds the paths) or has matched fewer times than the
+	// provider needs, WrapReadyToManage once it matched every time.
+	Wrap string `json:"wrap,omitempty"`
+	// ConnectionSecret is the name of the Secret the provider writes the
+	// resource's connection keys to in the consumer's namespace, set only when
+	// the offering gives its keys to the workload. The fleet reads from it
+	// whether the workload references that Secret. A name, never a value.
+	ConnectionSecret string `json:"connectionSecret,omitempty"`
+	// ExpiresAt is when the provider says the resource stops being usable
+	// unless renewed, such as a certificate's end of validity.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Reason is the provider's own words on why the resource is not Ready: at
+	// most [MaxProvisionReasonBytes] printable bytes, never a URL with
+	// credentials.
+	Reason string `json:"reason,omitempty"`
+	// Cluster is, on the report of an environment whose offering produces a
+	// cluster, the identity that cluster exposes once Ready; nil until the
+	// provider read every field.
+	Cluster *ProducedCluster `json:"cluster,omitempty"`
 }
+
+// ProducedCluster is the identity of a cluster an environment offering
+// produced, as its provider read it: the cluster's uid, the OIDC issuer of
+// its service account tokens, the id of the key its member Pacto signs with
+// and the namespace/name of the Secret holding its kubeconfig, which Pacto
+// names and never reads. Each field is at most [MaxProducedClusterBytes]
+// printable bytes, never a URL with credentials.
+type ProducedCluster struct {
+	UID              string `json:"uid"`
+	OIDCIssuer       string `json:"oidcIssuer"`
+	MemberKeyID      string `json:"memberKeyID"`
+	KubeconfigSecret string `json:"kubeconfigSecret"`
+}
+
+// MaxProducedClusterBytes bounds each field of a produced cluster.
+const MaxProducedClusterBytes = 253
+
+// Validate checks every field of c is set, bounded, printable and free of
+// URL credentials, and that the kubeconfig Secret is namespace/name.
+func (c ProducedCluster) Validate() error {
+	for _, f := range []struct{ name, v string }{{"uid", c.UID}, {"oidcIssuer", c.OIDCIssuer},
+		{"memberKeyID", c.MemberKeyID}, {"kubeconfigSecret", c.KubeconfigSecret}} {
+		switch {
+		case f.v == "":
+			return fmt.Errorf("cluster.%s is empty", f.name)
+		case len(f.v) > MaxProducedClusterBytes:
+			return fmt.Errorf("cluster.%s exceeds %d bytes", f.name, MaxProducedClusterBytes)
+		case strings.ContainsFunc(f.v, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }):
+			return fmt.Errorf("cluster.%s must be printable text with no space", f.name)
+		case credentialURL.MatchString(f.v):
+			return fmt.Errorf("cluster.%s must not carry URL credentials", f.name)
+		}
+	}
+	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !validSlug(ns) || name == "" || strings.Contains(name, "/") {
+		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
+	}
+	return nil
+}
+
+// The wrap states of a provisioning report about a wrapped workload.
+const (
+	WrapObserve       = "observe"
+	WrapReadyToManage = "ready-to-manage"
+)
+
+// MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
+const MaxProvisionMismatches = 20
+
+// MaxProvisionReasonBytes bounds the reason of one provisioning report.
+const MaxProvisionReasonBytes = 256
+
+// BoundProvisionReason makes text a valid provisioning reason: control and
+// format characters become spaces, the result is trimmed and cut to
+// [MaxProvisionReasonBytes] on a rune boundary, and text that carries URL
+// credentials is dropped.
+func BoundProvisionReason(text string) string {
+	if credentialURL.MatchString(text) {
+		return ""
+	}
+	s := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, text))
+	for len(s) > MaxProvisionReasonBytes {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
+}
+
+// mismatchPath is one mismatch entry: a dot path with optional indexes, so a
+// value (after a colon, an equals sign or a space) never fits.
+var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,253}$`)
 
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
@@ -188,6 +302,13 @@ const (
 )
 
 func validSlug(s string) bool { return len(s) <= maxSlugBytes && slugPattern.MatchString(s) }
+
+// secretNamePattern is the DNS subdomain rule a Kubernetes Secret name follows.
+var secretNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+
+func validSecretName(s string) bool {
+	return len(s) <= maxExternalRefBytes && secretNamePattern.MatchString(s)
+}
 
 // ValidEnvironment reports whether s is a valid environment name in a provisioning report.
 func ValidEnvironment(s string) bool { return validSlug(s) }
@@ -218,8 +339,41 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
+	case len(p.Mismatches) > MaxProvisionMismatches:
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
+	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
+		return fmt.Errorf("unknown wrap state %q", p.Wrap)
+	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
+		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
+	}
+	if err := validProvisionReason(p.Reason); err != nil {
+		return err
+	}
+	for _, m := range p.Mismatches {
+		if !mismatchPath.MatchString(m) {
+			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
+	}
+	if p.Cluster != nil {
+		if err := p.Cluster.Validate(); err != nil {
+			return err
+		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionReason bounds a provisioning report's reason: printable text
+// with no URL credentials.
+func validProvisionReason(reason string) error {
+	switch {
+	case len(reason) > MaxProvisionReasonBytes:
+		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
+	case strings.ContainsFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return errors.New("reason must be printable text")
+	case credentialURL.MatchString(reason):
+		return errors.New("reason must not carry URL credentials")
+	}
+	return nil
 }
 
 // validResourceRef applies the rules a provisioning and a usage report share to
@@ -662,10 +816,11 @@ func NewDependencyObservation(subject SubjectRef, p DependencyObservation, prov 
 }
 
 // NewConfigurationPresent constructs an Observed configuration observation. When present is true,
-// conformant indicates whether the config passed schema validation (meaningful only when evaluated).
-func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance) Observation {
+// conformant indicates whether the config passed schema validation (meaningful only when evaluated),
+// and mismatches name the values outside an offering's parameter space.
+func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance, mismatches ...ParameterMismatch) Observation {
 	return Observation{Kind: ConfigurationPresent, Subject: subject, Outcome: Observed,
-		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant}), Provenance: prov}
+		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant, Mismatches: mismatches}), Provenance: prov}
 }
 
 // NewPersistenceObserved constructs an Observed persistence observation carrying durability only.

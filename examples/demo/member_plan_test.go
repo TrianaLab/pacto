@@ -46,7 +46,8 @@ func TestDemoMemberRefusalRow(t *testing.T) {
 		t.Fatalf("no member row in %+v", out.Refusals)
 	}
 	r := out.Refusals[i]
-	if r.Cluster != "us-west" || r.Service != "payments" || r.Code != "Rejected" || !strings.Contains(r.Reason, "no publisher check accepted") || r.Verified {
+	if r.Cluster != "us-west" || r.Service != "payments" || r.Code != "Refused" || !strings.HasPrefix(r.CLI, "on us-west, read why: pacto delivery explain payments-req-") ||
+		!strings.Contains(r.Reason, "no publisher check accepted") || r.Verified {
 		t.Errorf("member row %+v", r)
 	}
 }

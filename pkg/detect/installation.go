@@ -10,8 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // MaxPushes caps the push prefixes an installation advertises.
@@ -23,6 +26,23 @@ const MaxProfiles = 3
 // MaxObservedOfferings caps the offering slugs an installation advertises:
 // the operator maps at most this many source objects per run.
 const MaxObservedOfferings = 200
+
+// MaxAllowed caps the values of each allowed list an installation advertises.
+const MaxAllowed = 50
+
+// AllowedAd is the installation's allowed lists, by name: the values an
+// offering field closed with x-pacto-allowed may take there. They come from
+// the chart values platform.allowed.domains, platform.allowed.issuers and the names of
+// platform.allowed.identityProviders and platform.allowed.models; issuer URLs, client IDs and secret
+// references stay in the ConfigMap the compositions read. Each list is
+// sorted and holds at most MaxAllowed values on read; an empty list allows
+// nothing.
+type AllowedAd struct {
+	Domains           []string `json:"domains,omitempty"`
+	Issuers           []string `json:"issuers,omitempty"`
+	IdentityProviders []string `json:"identityProviders,omitempty"`
+	Models            []string `json:"models,omitempty"`
+}
 
 // OfferingsAd is what an installation's inferred-offering producer
 // advertises: its producer id, the one repository it pushes offerings to
@@ -75,6 +95,9 @@ type Installation struct {
 	// operator that does not advertise it.
 	Profile  []string `json:"profile,omitempty"`
 	Registry string   `json:"registry"`
+	// Namespace is the operator's own namespace, the only one it writes in
+	// under profile observe; empty from an operator that does not advertise it.
+	Namespace string `json:"namespace,omitempty"`
 	// Targets, Index and Inferred are <registry>/pacto-targets, pacto-index
 	// and pacto-inferred.
 	Targets  string `json:"targets,omitempty"`
@@ -84,6 +107,15 @@ type Installation struct {
 	// SnapshotKeyID is its signing hint.
 	SnapshotKey   string `json:"snapshotKey,omitempty"`
 	SnapshotKeyID string `json:"snapshotKeyID,omitempty"`
+	// ProviderConfigs are the ProviderConfigs the operator read for the
+	// targets of the environment offerings in its cluster, at most
+	// envoffering.MaxProviderConfigs, with their credential source and never
+	// a credential; ProviderConfigKinds are the kinds
+	// (envoffering.KindOf) it listed in full. A target of any other kind
+	// reads unknown, so an operator that read none, or could not list a
+	// kind, never makes a target read missing.
+	ProviderConfigs     []envoffering.ProviderConfigRow `json:"providerConfigs,omitempty"`
+	ProviderConfigKinds []string                        `json:"providerConfigKinds,omitempty"`
 	// Pushes is every prefix a cluster-side process may push under.
 	Pushes   []string    `json:"pushes,omitempty"`
 	LastPush *PushResult `json:"lastPush,omitempty"`
@@ -99,6 +131,14 @@ type Installation struct {
 	// promoter asks a person for any change that is not plainly
 	// non-breaking, since consumers in other clusters are read on the hub.
 	Member bool `json:"member,omitempty"`
+	// Allowed is the installation's allowed lists; nil from an operator
+	// that does not advertise them, which leaves every list unread.
+	Allowed *AllowedAd `json:"allowed,omitempty"`
+	// Blocks is the publishers and catalogs the installation trusts (chart
+	// values blocks.publishers and blocks.catalogs): empty when it lists
+	// none, nil from an operator that does not advertise them or with a
+	// list that does not validate, which leaves the trust list unread.
+	Blocks *block.Trust `json:"blocks,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -108,8 +148,15 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	if inst == nil {
 		return nil
 	}
-	return &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
-		Source: "the operator's installation block in " + source}
+	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
+		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID}
+	if a := inst.Allowed; a != nil {
+		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
+	}
+	if b := inst.Blocks; b != nil {
+		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
+	}
+	return d
 }
 
 // errSnapshotKey refuses an advertised key that is not base64.
@@ -139,7 +186,7 @@ func sanitizeInstallation(inst *Installation) {
 	if inst == nil {
 		return
 	}
-	for _, s := range []*string{&inst.Registry, &inst.Targets, &inst.Index, &inst.Inferred, &inst.SnapshotKey, &inst.SnapshotKeyID} {
+	for _, s := range []*string{&inst.Registry, &inst.Namespace, &inst.Targets, &inst.Index, &inst.Inferred, &inst.SnapshotKey, &inst.SnapshotKeyID} {
 		*s = clean(*s)
 	}
 	if inst.ChartVersion = clean(inst.ChartVersion); !chartVersion.MatchString(inst.ChartVersion) {
@@ -153,6 +200,25 @@ func sanitizeInstallation(inst *Installation) {
 	if o := inst.Offerings; o != nil {
 		o.Producer, o.Repository, o.Partial = clean(o.Producer), clean(o.Repository), clean(o.Partial)
 		o.Observed = cleanAll(o.Observed, MaxObservedOfferings)
+	}
+	if len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs {
+		// A cut list may lack a ProviderConfig that exists: no kind reads
+		// whole, so every target reads unknown, never missing.
+		inst.ProviderConfigs, inst.ProviderConfigKinds = inst.ProviderConfigs[:envoffering.MaxProviderConfigs], nil
+	}
+	for i := range inst.ProviderConfigs {
+		r := &inst.ProviderConfigs[i]
+		r.APIVersion, r.Kind, r.Name, r.Source = clean(r.APIVersion), clean(r.Kind), clean(r.Name), clean(r.Source)
+		r.Federation = envoffering.FederationOf(r.Source) // the reader judges, never the writer's word
+	}
+	inst.ProviderConfigKinds = cleanAll(inst.ProviderConfigKinds, envoffering.MaxProviderConfigs)
+	if a := inst.Allowed; a != nil {
+		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models} {
+			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)
+		}
+	}
+	if b := inst.Blocks; b != nil && b.Validate() != nil {
+		inst.Blocks = nil // a list nobody could judge by is unread, never trusted
 	}
 }
 
@@ -212,12 +278,17 @@ func installationRow(res Result, source string, now time.Time) fleet.Provider {
 }
 
 // profileEvidence is the row's leading "profile <names>; ", empty for a block
-// from an operator that does not advertise its profile.
+// from an operator that does not advertise its profile. Under observe it says
+// the operator reads only.
 func profileEvidence(inst *Installation) string {
 	if len(inst.Profile) == 0 {
 		return ""
 	}
-	return "profile " + strings.Join(inst.Profile, ", ") + "; "
+	out := "profile " + strings.Join(inst.Profile, ", ")
+	if slices.Contains(inst.Profile, "observe") {
+		out += ": read-only, writes nothing outside " + cmp.Or(inst.Namespace, "its namespace")
+	}
+	return out + "; "
 }
 
 // installationProvider is the declared Installation row with no details.

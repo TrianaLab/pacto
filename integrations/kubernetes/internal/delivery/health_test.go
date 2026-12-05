@@ -582,9 +582,12 @@ func TestRecheckDropsAStaleVerdict(t *testing.T) {
 	e := healthEnv(t, healthChecks, opObj("p1", delivery.TypePromote, dA, dB, "alice"))
 	e.shipB()
 	e.health.result = delivery.Fail
-	e.st.APIReader = &afterFirstGet{Reader: e.c, fn: func() {
-		e.setStage(func(s *delivery.StageStatus) { s.Pointer, s.LastOp = dC, "uid-p2" })
-	}}
+	// Armed while the gates run, so the read it follows is the fresh one.
+	e.health.during = func() {
+		e.st.APIReader = &afterFirstGet{Reader: e.c, fn: func() {
+			e.setStage(func(s *delivery.StageStatus) { s.Pointer, s.LastOp = dC, "uid-p2" })
+		}}
+	}
 	must(t, e.reconcileStage("payments-prod"))
 	if s := e.getStage(); s.Status.LastCheck != nil || s.Status.Frozen || len(s.Status.FailedDigests) != 0 || len(s.Status.RolledBack) != 0 || len(e.ops()) != 1 {
 		t.Fatalf("a stale verdict changed the Stage: %+v ops=%d", s.Status, len(e.ops()))

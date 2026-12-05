@@ -11,7 +11,7 @@ import { session } from '../../lib/session.svelte.ts';
 const { detailFn, acceptFn, executeFn } = vi.hoisted(() => ({ detailFn: vi.fn(), acceptFn: vi.fn(), executeFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: vi.fn(),
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: vi.fn(),
     fleetAccept: (...a: unknown[]) => acceptFn(...a), fleetAcceptExecute: (...a: unknown[]) => executeFn(...a) } };
 });
 
@@ -36,7 +36,7 @@ const detail = {
 const LONG = 'ana.maria.de.los.angeles.fernandez-gutierrez@very-long-subdomain.acme.example.com';
 const plan = (extra: Record<string, unknown> = {}) => ({ service: KEY, version: '1.6.0', subject: 'ghcr.io/acme/reports@sha256:1',
   ranges: [{ field: 'dependencies[ledger].compatibility', value: '^2.3.0' }], whoMayAccept: 'ana (the DRI)', intentDigest: 'sha256:i', ...extra });
-const answer = (execute: unknown, planExtra: Record<string, unknown> = {}) => ({ plan: plan(planExtra), command: 'pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:i', execute });
+const answer = (execute: unknown, planExtra: Record<string, unknown> = {}) => ({ plan: plan(planExtra), command: 'pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:i', execute });
 const fresh = { signing: { mode: 'fresh-login', identity: LONG }, write: { available: true }, signTicket: 't1' };
 const none = { signing: { mode: 'none', reason: 'a token sign-in never signs' }, write: { available: true } };
 const readOnly = { signing: { mode: 'none', reason: 'no signing login' }, write: { available: false, reason: 'the installation gave the dashboard no push credential: run the command' } };
@@ -96,12 +96,12 @@ describe('service page: accept all proposed ranges here', () => {
     await openPlan();
     expect(fact(target, 'accept-sign')).toBeNull();
     expect(text(fact(target, 'accept-no-sign'))).toContain('a token sign-in never signs');
-    executeFn.mockResolvedValue({ draft: 'ghcr.io/acme/reports:pacto-accept-draft-3', command: 'pacto accept ghcr.io/acme/reports --draft ghcr.io/acme/reports:pacto-accept-draft-3' });
+    executeFn.mockResolvedValue({ draft: 'ghcr.io/acme/reports:pacto-accept-draft-3', command: 'pacto block publish service/ghcr.io/acme/reports --from-draft ghcr.io/acme/reports:pacto-accept-draft-3' });
     (fact(target, 'accept-save-draft') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(fact(target, 'accept-result')).toBeTruthy());
     expect(executeFn).toHaveBeenCalledWith({ serviceKey: KEY, intentDigest: 'sha256:i', mode: 'draft', fromDraft: undefined });
     expect(text(fact(target, 'accept-result'))).toContain('Saved ghcr.io/acme/reports:pacto-accept-draft-3');
-    expect(fact(target, 'accept-plan')!.querySelector('[title="pacto accept ghcr.io/acme/reports --draft ghcr.io/acme/reports:pacto-accept-draft-3"]')).toBeTruthy();
+    expect(fact(target, 'accept-plan')!.querySelector('[title="pacto block publish service/ghcr.io/acme/reports --from-draft ghcr.io/acme/reports:pacto-accept-draft-3"]')).toBeTruthy();
   });
 
   it('offers no button on a dashboard that cannot write, only the reason and the command', async () => {
@@ -121,7 +121,7 @@ describe('service page: accept all proposed ranges here', () => {
   it('shows a refusal with its command', async () => {
     acceptFn.mockResolvedValue(answer(none));
     await openPlan();
-    executeFn.mockResolvedValue({ refusal: { code: 'NotAllowed', message: 'accepting ranges for reports needs update on Deployment billing/reports', command: 'pacto accept x' } });
+    executeFn.mockResolvedValue({ refusal: { code: 'NotAllowed', message: 'accepting ranges for reports needs update on Deployment billing/reports', command: 'pacto block plan service/x' } });
     (fact(target, 'accept-save-draft') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(text(fact(target, 'accept-plan'))).toContain('needs update on Deployment'));
     expect(fact(target, 'accept-result')).toBeNull();

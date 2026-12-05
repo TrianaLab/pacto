@@ -51,6 +51,8 @@
 #   pacto_clusterroles / count_pacto_clusterroles  ClusterRoles and bindings named pacto*
 #   assert_release_gone RELEASE    the release left no Role, binding or pacto* ClusterRole
 #   keep_or_teardown NS CLUSTER FN tear down unless KEEP_E2E_CLUSTER is set
+#   audit_kind_config              a kind config whose API server logs every write
+#   assert_no_foreign_writes NS    no ServiceAccount of NS wrote outside NS
 #   helm_teardown NS               uninstall the release, drop the namespace
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -368,6 +370,19 @@ wait_managed_ready() {
   wait_ready "$1" "${2:-150s}"
 }
 
+# wait_evidence_trusts_adapter [TIMEOUT] — once the Crossplane adapter runs,
+# the operator mounts its managed trust into pacto-evidence and rolls it.
+# The Deployment is Recreate, so the Evidence Server answers nothing while it
+# rolls: a gate read in that gap says Unknown. Wait for the new pod first.
+evidence_trusts_adapter() {
+  [ -n "$(kubectl -n "$NS" get deploy pacto-evidence \
+    -o jsonpath='{.spec.template.metadata.annotations.pacto\.trianalab\.io/checksum-trust-managed}' 2>/dev/null)" ]
+}
+wait_evidence_trusts_adapter() {
+  eventually 60 evidence_trusts_adapter || fail "pacto-evidence never mounted the adapter's managed trust"
+  wait_ready pacto-evidence "${1:-180s}" >/dev/null || fail "pacto-evidence is not Ready on the adapter's managed trust"
+}
+
 pacto_status() { # NS NAME — the CR's contractStatus, empty while it has none
   kubectl -n "$1" get pacto "$2" -o jsonpath='{.status.contractStatus}' 2>/dev/null || true
 }
@@ -408,13 +423,13 @@ wait_pacto_status() {
 PACTO_REGISTRY_IMAGE="ghcr.io/project-zot/zot-minimal:v2.1.20@sha256:73f26433b341f4a319963f7c5e169858663a10565e4037e71605737daee202ee"
 
 # PACTO_CROSSPLANE_IMAGE is the image of the upstream Crossplane chart the
-# operator chart vendors (files/crossplane, idp.crossplane.install):
+# operator chart vendors (files/crossplane, platform.crossplane.install):
 # the core, its init container and the RBAC manager all run it. Pinned to the
 # chart's appVersion tag and its multi-platform index digest (`docker buildx
 # imagetools inspect xpkg.crossplane.io/crossplane/crossplane:v2.4.3`,
 # 2026-11-23); bump both with the vendored chart. The pods pull IfNotPresent,
 # so the image load_images puts on the node is the one that runs.
-# shellcheck disable=SC2034  # read by idp.sh
+# shellcheck disable=SC2034  # read by platform.sh
 PACTO_CROSSPLANE_IMAGE="xpkg.crossplane.io/crossplane/crossplane:v2.4.3@sha256:1c66261d805a73cade46e2ac94b665c73aebd4a00844de5fcae4bcadaa2be638"
 
 # install_registry — an in-cluster OCI registry in $NS, ready to be pushed to.
@@ -697,7 +712,7 @@ dash_token_login() {
 # otherwise print twice.
 mcp_rpc() {
   local auth=(); [ -n "$2" ] && auth=(-H "Authorization: Bearer $2")
-  curl -s "${auth[@]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  curl -s --max-time 60 "${auth[@]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     -H 'Mcp-Protocol-Version: 2025-06-18' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$3\",\"params\":$4}" "$1" | sed -n -e 's/^data: //p' -e t -e '/^{/p'
 }
@@ -706,6 +721,31 @@ mcp_rpc() {
 mcp_tool() {
   mcp_rpc "$1" "$2" tools/call "{\"name\":\"$3\",\"arguments\":$4}" |
     jq -r 'if .error then "ERROR: \(.error.message)" elif .result.isError then "ERROR: \(.result.content[0].text)" else .result.content[0].text end'
+}
+
+# The session helpers drive a stateful MCP session (protocol 2025-11-25), the
+# path an agent that subscribes to change topics takes.
+mcp_session_headers=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'Mcp-Protocol-Version: 2025-11-25')
+# mcp_session URL TOKEN — initialize a session and print its Mcp-Session-Id;
+# empty when the server answered statelessly.
+mcp_session() {
+  curl -s --max-time 60 -D - -o /dev/null -H "Authorization: Bearer $2" "${mcp_session_headers[@]}" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}' "$1" |
+    tr -d '\r' | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p'
+}
+# mcp_rpc_session URL TOKEN SESSION METHOD PARAMS — mcp_rpc within SESSION; a
+# METHOD under notifications/ is sent as a notification, with no id.
+mcp_rpc_session() {
+  local id='"id":1,'; [[ "$4" == notifications/* ]] && id=''
+  curl -s --max-time 60 -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" "${mcp_session_headers[@]}" \
+    -d "{\"jsonrpc\":\"2.0\",${id}\"method\":\"$4\",\"params\":$5}" "$1" | sed -n -e 's/^data: //p' -e t -e '/^{/p'
+}
+# mcp_listen URL TOKEN SESSION OUTFILE — open SESSION's notification stream in
+# the background, writing it to OUTFILE; prints the listener's pid.
+mcp_listen() {
+  curl -sN -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" -H 'Accept: text/event-stream' -H 'Mcp-Protocol-Version: 2025-11-25' \
+    "$1" >"$4" 2>/dev/null &
+  echo $!
 }
 
 # --- RBAC ---------------------------------------------------------------------
@@ -778,4 +818,48 @@ kind: ClusterRole
 metadata: {name: pacto-cluster-approver}
 rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
 YAML
+}
+
+# --- audit -------------------------------------------------------------------
+
+# audit_kind_config — prints the path of a kind config whose API server logs
+# every write request at Metadata (fixtures/observe), with the policy's
+# absolute path filled in.
+audit_kind_config() {
+  local dir="$_PACTO_ROOT/tests/acceptance/kind/fixtures/observe" out
+  out="$(mktemp)"
+  sed "s#AUDIT_POLICY_PATH#$dir/audit-policy.yaml#" "$dir/kind-audit.yaml" > "$out"
+  echo "$out"
+}
+
+# The requests that write nothing: a review is a create the API server
+# answers and stores nowhere. The dashboard asks SubjectAccessReviews (or
+# LocalSubjectAccessReviews namespace by namespace), the member reviewer a
+# SelfSubjectReview and token sign-in a TokenReview. Each is named, so a new
+# kind of write is a violation until someone names it here on purpose.
+AUDIT_REVIEW_RESOURCES=(selfsubjectaccessreviews subjectaccessreviews localsubjectaccessreviews selfsubjectreviews tokenreviews)
+
+# assert_no_foreign_writes NS — reads the control plane's audit log and fails
+# on any write request by a ServiceAccount of NS whose object is in another
+# namespace or cluster-scoped, reviews aside. Helm's install of the release's
+# CRDs and RBAC is made by the person's credentials, so it is excluded by
+# user, never by a list of objects. Prints how many writes it examined; zero
+# examined fails too, since then the log proves nothing.
+assert_no_foreign_writes() {
+  local ns="$1" log examined violations
+  log="$(mktemp)"
+  docker exec "${CLUSTER}-control-plane" cat /var/log/kubernetes/kube-apiserver-audit.log > "$log" 2>/dev/null \
+    || fail "the control plane of $CLUSTER holds no audit log: create the cluster from audit_kind_config (delete an older $CLUSTER first)"
+  # shellcheck disable=SC2016  # $ns and $v are jq variables
+  local filter='select(.user.username | startswith("system:serviceaccount:" + $ns + ":"))
+    | select(.verb as $v | ["create", "update", "patch", "delete", "deletecollection"] | index($v))'
+  examined="$(jq -c --arg ns "$ns" "$filter" "$log" | grep -c . || true)"
+  violations="$(jq -c --arg ns "$ns" --args "$filter"'
+    | select(.objectRef.resource as $r | $ARGS.positional | index($r) | not)
+    | select((.objectRef.namespace // "") != $ns)
+    | {user: .user.username, verb, resource: .objectRef.resource, namespace: .objectRef.namespace, name: .objectRef.name}' \
+    "${AUDIT_REVIEW_RESOURCES[@]}" < "$log")"
+  [ "$examined" -gt 0 ] || fail "the audit log holds no write by a ServiceAccount of $ns: the policy or the log path is wrong"
+  [ -z "$violations" ] || { echo "$violations" >&2; fail "ServiceAccounts of $ns wrote outside $ns ($(grep -c . <<<"$violations") requests, listed above)"; }
+  pass "audit log: $examined writes by ServiceAccounts of $ns examined, 0 outside $ns (reviews excluded: ${AUDIT_REVIEW_RESOURCES[*]})"
 }

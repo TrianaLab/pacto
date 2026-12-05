@@ -2,9 +2,13 @@ package evidence
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func prov() Provenance                { return Provenance{Collector: "k8s-observer", DetectedAt: time.Unix(1, 0)} }
@@ -592,5 +596,230 @@ func TestCapabilityObservationDetailsTable(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, c.wantErr)
 			}
 		})
+	}
+}
+
+func TestProvisionedMismatchesBounded(t *testing.T) {
+	base := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}
+	paths := make([]string, MaxProvisionMismatches)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("spec.field%d", i)
+	}
+	base.Mismatches = paths
+	if err := ValidateProvisioned(base); err != nil {
+		t.Errorf("%d mismatches refused: %v", MaxProvisionMismatches, err)
+	}
+	base.Mismatches = append(paths, "spec.one-more")
+	if err := ValidateProvisioned(base); err == nil {
+		t.Errorf("%d mismatches accepted", MaxProvisionMismatches+1)
+	}
+	base.Mismatches = []string{strings.Repeat("a", 254)}
+	if err := ValidateProvisioned(base); err == nil {
+		t.Error("a 254-byte path accepted")
+	}
+}
+
+func TestProvisionedMismatchRejectsValues(t *testing.T) {
+	for _, path := range []string{"spec.storageGi: declared 50, observed 20", "a=b", "spec.size 20", "", "spec:x"} {
+		p := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Mismatches: []string{path}}
+		if err := ValidateProvisioned(p); err == nil {
+			t.Errorf("mismatch %q accepted", path)
+		}
+	}
+	ok := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Mismatches: []string{"spec.storageGi", "spec.tags[0]", "spec.parameters.max_conn-x"}}
+	if err := ValidateProvisioned(ok); err != nil {
+		t.Errorf("dot paths refused: %v", err)
+	}
+}
+
+func TestProvisionedUsageNotReportedRoundTrip(t *testing.T) {
+	in := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"db"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-db","phase":"Ready","usageNotReported":true,"mismatches":["spec.storageGi"]},` +
+		`"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	var o Observation
+	if err := json.Unmarshal([]byte(in), &o); err != nil {
+		t.Fatal(err)
+	}
+	p, err := o.GetProvisionedObservation()
+	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi"}) {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	out, err := json.Marshal(o)
+	if err != nil || !strings.Contains(string(out), `"usageNotReported":true`) || !strings.Contains(string(out), `"mismatches":["spec.storageGi"]`) {
+		t.Errorf("round trip = %s, %v", out, err)
+	}
+	bad := strings.Replace(in, `["spec.storageGi"]`, `["a=b"]`, 1)
+	if err := json.Unmarshal([]byte(bad), &o); err == nil {
+		t.Error("a mismatch value accepted on decode")
+	}
+	plain, _ := json.Marshal(NewResourceProvisioned(SubjectRef{Kind: "configuration", Name: "db"}, ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}, prov()))
+	if strings.Contains(string(plain), "usageNotReported") || strings.Contains(string(plain), "mismatches") {
+		t.Errorf("unset fields serialized: %s", plain)
+	}
+}
+
+func TestProvisionedWrapState(t *testing.T) {
+	for _, w := range []string{"", WrapObserve, WrapReadyToManage} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: w}); err != nil {
+			t.Errorf("wrap %q refused: %v", w, err)
+		}
+	}
+	if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: "managed"}) == nil {
+		t.Error("an unknown wrap state accepted")
+	}
+}
+
+// TestProvisionedConnectionSecret: the connection Secret is a Kubernetes
+// object name or nothing, never a value.
+func TestProvisionedConnectionSecret(t *testing.T) {
+	for _, s := range []string{"", "orders-db-production", "a.b"} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}); err != nil {
+			t.Errorf("secret %q refused: %v", s, err)
+		}
+	}
+	for _, s := range []string{"Orders", "a=b", "-a", strings.Repeat("a", 254)} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}) == nil {
+			t.Errorf("secret %q accepted", s)
+		}
+	}
+}
+
+// TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
+// strict decode, and a conformant observation carries none on the wire.
+func TestConfigurationMismatchesRoundTrip(t *testing.T) {
+	want := ParameterMismatch{Code: "ParameterOutOfRange", Path: "values.storageGi"}
+	raw, err := json.Marshal(NewConfigurationPresent(SubjectRef{Kind: "configuration", Name: "db"}, true, false, prov(), want))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o Observation
+	if err := json.Unmarshal(raw, &o); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := o.GetConfigurationObservation(); err != nil || len(p.Mismatches) != 1 || p.Mismatches[0] != want {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	clean, _ := json.Marshal(NewConfigurationPresent(SubjectRef{Kind: "configuration", Name: "db"}, true, true, prov()))
+	if strings.Contains(string(clean), "mismatches") {
+		t.Fatalf("a conformant observation names mismatches: %s", clean)
+	}
+}
+
+func TestProvisionedObservationExpiresAtRoundTrip(t *testing.T) {
+	in := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"cert"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-tls","phase":"Ready","expiresAt":"2026-12-01T10:00:00Z","reason":"renewal pending"},` +
+		`"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	var o Observation
+	if err := json.Unmarshal([]byte(in), &o); err != nil {
+		t.Fatal(err)
+	}
+	p, err := o.GetProvisionedObservation()
+	want := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if err != nil || p.ExpiresAt == nil || !p.ExpiresAt.Equal(want) || p.Reason != "renewal pending" {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	out, err := json.Marshal(o)
+	if err != nil || !strings.Contains(string(out), `"expiresAt":"2026-12-01T10:00:00Z"`) || !strings.Contains(string(out), `"reason":"renewal pending"`) {
+		t.Errorf("round trip = %s, %v", out, err)
+	}
+}
+
+func TestProvisionedObservationReasonBounded(t *testing.T) {
+	ok := ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: strings.Repeat("a", MaxProvisionReasonBytes)}
+	if err := ValidateProvisioned(ok); err != nil {
+		t.Errorf("a %d-byte reason refused: %v", MaxProvisionReasonBytes, err)
+	}
+	for name, reason := range map[string]string{
+		"too long":    strings.Repeat("a", MaxProvisionReasonBytes+1),
+		"control":     "issuer down\x1b[2J",
+		"newline":     "line\nbreak",
+		"credentials": "cannot reach postgres://admin:secret@db:5432",
+	} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: reason}) == nil {
+			t.Errorf("%s reason accepted", name)
+		}
+	}
+	// BoundProvisionReason makes any text a valid reason, or drops it.
+	long := strings.Repeat("é", MaxProvisionReasonBytes) // two bytes a rune: cut on a rune boundary
+	for in, want := range map[string]string{
+		"issuer\nletsencrypt is down": "issuer letsencrypt is down",
+		"see https://u:p@host/x":      "",
+		"  ":                          "",
+	} {
+		if got := BoundProvisionReason(in); got != want {
+			t.Errorf("BoundProvisionReason(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := BoundProvisionReason(long); len(got) > MaxProvisionReasonBytes || !utf8.ValidString(got) ||
+		ValidateProvisioned(ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: got}) != nil {
+		t.Errorf("bounded reason %q is not valid", got)
+	}
+}
+
+// TestProvisionedObservationKeepsKeys: every key keeps its JSON name, and the
+// optional ones stay off the wire when unset.
+func TestProvisionedObservationKeepsKeys(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	full, _ := json.Marshal(ProvisionedObservation{Provider: "p", ExternalRef: "r", Phase: PhaseReady, Environment: "e",
+		UsageNotReported: true, Mismatches: []string{"a"}, Wrap: WrapObserve, ExpiresAt: &at, Reason: "x"})
+	var keys map[string]any
+	_ = json.Unmarshal(full, &keys)
+	want := []string{"environment", "expiresAt", "externalRef", "mismatches", "phase", "provider", "reason", "usageNotReported", "wrap"}
+	if got := slices.Sorted(maps.Keys(keys)); !slices.Equal(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
+	}
+	plain, _ := json.Marshal(ProvisionedObservation{Provider: "p", Phase: PhaseReady})
+	if string(plain) != `{"provider":"p","phase":"Ready"}` {
+		t.Errorf("minimal report = %s", plain)
+	}
+}
+
+// TestExpiresAtDecodeFailureUnknown: a reader refuses a report with a key it
+// does not know, as a release-B reader refuses expiresAt, and a malformed
+// expiry, naming why; the report never reaches the fleet, which then reads
+// the resource Unknown.
+func TestExpiresAtDecodeFailureUnknown(t *testing.T) {
+	base := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"cert"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-tls","phase":"Ready",VALUE},"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	for value, why := range map[string]string{`"notAfter":"2026-12-01T10:00:00Z"`: "notAfter", `"expiresAt":"tomorrow"`: `parsing time "tomorrow"`} {
+		var o Observation
+		err := json.Unmarshal([]byte(strings.Replace(base, "VALUE", value, 1)), &o)
+		if err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: decode error = %v, want one naming %s", value, err, why)
+		}
+	}
+}
+
+// A produced cluster is checked like externalRef: every field set, bounded,
+// printable and free of URL credentials, the kubeconfig Secret namespace/name.
+func TestProducedClusterBounded(t *testing.T) {
+	ok := ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+	base := ProvisionedObservation{Provider: "environment-vcluster", Phase: PhaseReady, Environment: "pr-482", Cluster: &ok}
+	if err := ValidateProvisioned(base); err != nil {
+		t.Fatalf("a complete cluster refused: %v", err)
+	}
+	for name, edit := range map[string]func(*ProducedCluster){
+		"empty uid":        func(c *ProducedCluster) { c.UID = "" },
+		"long issuer":      func(c *ProducedCluster) { c.OIDCIssuer = "https://" + strings.Repeat("a", MaxProducedClusterBytes) },
+		"control char":     func(c *ProducedCluster) { c.MemberKeyID = "k\x1b1" },
+		"space":            func(c *ProducedCluster) { c.MemberKeyID = "k 1" },
+		"credential url":   func(c *ProducedCluster) { c.OIDCIssuer = "https://user:pass@oidc.example" },
+		"secret no ns":     func(c *ProducedCluster) { c.KubeconfigSecret = "pr-482-kubeconfig" },
+		"secret bad ns":    func(c *ProducedCluster) { c.KubeconfigSecret = "Not_A_NS/x" },
+		"secret no name":   func(c *ProducedCluster) { c.KubeconfigSecret = "pacto-environments/" },
+		"secret two parts": func(c *ProducedCluster) { c.KubeconfigSecret = "a/b/c" },
+	} {
+		c := ok
+		edit(&c)
+		p := base
+		p.Cluster = &c
+		if err := ValidateProvisioned(p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	raw, _ := json.Marshal(base)
+	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-environments/pr-482-kubeconfig"}`) {
+		t.Errorf("wire form = %s", raw)
 	}
 }

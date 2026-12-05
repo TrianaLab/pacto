@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -22,8 +24,8 @@ func (pl *declarePlanner) claimOffering(ctx context.Context, owner, drafted stri
 	slug := pl.req.Offering
 	if pl.req.Dir != "" {
 		if slug != "" && slug != drafted {
-			return "", &DeclareError{Code: codeOfferingInvalid, Message: "the draft names offering " + cmp.Or(drafted, "none") + ", not " + slug +
-				": accept it without --offering, or claim again with the offering you want"}
+			return "", refusal.New(refusal.OfferingInvalid, "--offering", "the draft names offering "+cmp.Or(drafted, "none")+", not "+slug+
+				": accept it without --offering, or claim again with the offering you want")
 		}
 		slug = drafted
 	}
@@ -31,8 +33,7 @@ func (pl *declarePlanner) claimOffering(ctx context.Context, owner, drafted stri
 		return "", nil
 	}
 	if !contract.ValidSlug(slug) {
-		return "", &DeclareError{Code: codeOfferingInvalid, CLI: pl.req.command(""),
-			Message: fmt.Sprintf("%q is not an offering: use lower-case letters, digits and dashes, at most 63, as in service.offering", slug)}
+		return "", refusal.New(refusal.OfferingInvalid, "--offering", fmt.Sprintf("%q is not an offering: use lower-case letters, digits and dashes, at most 63, as in service.offering", slug)).WithCLI(pl.req.command(""))
 	}
 	providers, owners, why := pl.offeringProviders(ctx, slug)
 	note := offeringNote(slug, providers, owners, why)
@@ -83,7 +84,7 @@ func (j *offeringJoin) refusal(service string, signer delivery.PublisherIdentity
 		return nil
 	}
 	if j.unknown != "" {
-		return &DeclareError{Code: delivery.OwnerSignerNotAllowed, Message: "who may accept joining offering " + j.offering + " is unknown: " + j.unknown}
+		return refusal.New(delivery.OwnerSignerNotAllowed, "offering:"+j.offering, "who may accept joining offering "+j.offering+" is unknown: "+j.unknown)
 	}
 	for _, t := range j.teams {
 		member := delivery.OwnerClaim{Owner: contract.Owner{Team: t}, Provenance: fleet.OwnerProvenanceDeclared}
@@ -93,9 +94,9 @@ func (j *offeringJoin) refusal(service string, signer delivery.PublisherIdentity
 	}
 	msg := signer.Subject + " is no member of " + strings.Join(j.teams, ", ") + ", which provide offering " + j.offering + ": a person among them accepts this draft"
 	if j.policy == nil {
-		return &DeclareError{Code: delivery.OwnerPolicyUnverified, Message: msg + " (no verified owner policy: " + j.from + ")"}
+		return refusal.New(delivery.OwnerPolicyUnverified, "offering:"+j.offering, msg+" (no verified owner policy: "+j.from+")")
 	}
-	return &DeclareError{Code: delivery.OwnerSignerNotAllowed, Message: msg}
+	return refusal.New(delivery.OwnerSignerNotAllowed, "offering:"+j.offering, msg)
 }
 
 // offeringProviders counts the declared providers of offering in the fleet

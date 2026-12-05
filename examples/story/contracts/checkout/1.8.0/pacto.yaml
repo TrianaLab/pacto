@@ -27,3 +27,26 @@ publish:
     transparencyLog: false
 metadata:
   summary: "Checks out a cart. Accepts payments 2 only."
+# Declared readiness: production promotions need it to pass (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims:
+    - id: runbook
+      type: url
+      category: documentation
+      status: done
+      evidence: https://runbooks.example.com/checkout
+      weight: 40
+    - id: dashboard
+      type: url
+      category: observability
+      status: done
+      evidence: https://dashboards.example.com/checkout
+      weight: 30
+    - id: load-test
+      type: url
+      category: testing
+      status: done
+      evidence: https://reports.example.com/checkout/load-test
+      weight: 30

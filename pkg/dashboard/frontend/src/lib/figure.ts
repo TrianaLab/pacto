@@ -215,6 +215,8 @@ export const KIND_GLYPH = {
   // service glyph is a pointed-top hexagon, so the two never read as one.
   external: 'M7 4 H17 L21.5 12 L17 20 H7 L2.5 12 Z M8.5 12 H15.5 M12.5 9 L15.5 12 L12.5 15',
   'golden-path': 'M4 20 C8 20 8 12 12 12 C16 12 16 4 20 4 M17 4 H20 V7',
+  // A bound book with a branch mark: a source repository.
+  repository: 'M6 3 H18 V21 H8 A2 2 0 0 1 6 19 Z M6 17 A2 2 0 0 1 8 15 H18 M11 7 V11 M11 9 H14',
   source: 'M12 20 V12 M12 12 A3 3 0 1 0 12 6 A3 3 0 1 0 12 12 Z M6 4 A9 9 0 0 0 6 14 M18 4 A9 9 0 0 1 18 14',
   environment: 'M3 18 H21 M5 18 V10 L12 6 L19 10 V18 M10 18 V13 H14 V18',
   snapshot: 'M4 8 H20 V19 H4 Z M9 8 L10.5 5 H13.5 L15 8 M12 16.5 A3 3 0 1 0 12 10.5 A3 3 0 1 0 12 16.5 Z',

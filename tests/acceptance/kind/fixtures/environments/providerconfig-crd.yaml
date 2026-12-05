@@ -1,0 +1,31 @@
+# A ProviderConfig kind standing in for a cloud provider's: the operator
+# reads each one's name and spec.credentials.source only.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: providerconfigs.e2e.pacto.trianalab.io
+spec:
+  group: e2e.pacto.trianalab.io
+  names: {kind: ProviderConfig, plural: providerconfigs, singular: providerconfig}
+  scope: Cluster
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                credentials:
+                  type: object
+                  properties:
+                    source: {type: string}
+                    secretRef:
+                      type: object
+                      properties:
+                        namespace: {type: string}
+                        name: {type: string}
+                        key: {type: string}

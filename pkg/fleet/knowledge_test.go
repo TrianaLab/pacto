@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 )
 
 // knowRev is a revision of name that leaves nothing out (summary, domain,
@@ -83,6 +84,10 @@ func TestKnowledgeGapsPerKind(t *testing.T) {
 		{"extension capability", func(c *contract.Contract, _ *contract.Bundle) {
 			c.Capabilities = []contract.Capability{{Type: contract.CapabilityExtension, Ref: "acme.io/backup"}}
 		}, true, []string{GapUnverifiedCapability}},
+		{"cluster capability is no gap", func(c *contract.Contract, _ *contract.Bundle) {
+			c.Capabilities = []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}
+			c.Service.Summary = ""
+		}, true, []string{GapNoSummary}},
 		{"two kinds", func(c *contract.Contract, b *contract.Bundle) { noSummary(c, b); noDomain(c, b) }, true, []string{GapNoSummary, GapNoDomain}},
 	}
 	for _, tc := range cases {

@@ -264,6 +264,13 @@
     hash: "#/fleet/golden-paths",
     target: '[data-testid="golden-path-list"] tbody tr'
   }, {
+    // Only something to read: who signed each provider, the same mark for every
+    // publisher; a copied catalog keeps its signer (515-S8).
+    title: "Who signed this offering?",
+    text: "The line under postgresql names who signed its providers, a trianalab workflow and the organization's key, and an offering catalog copied in through the catalog start of pacto block plan keeps its publisher's signature, so it reads unverified until your publisher rule accepts that signer.",
+    hash: "#/fleet/offerings",
+    target: '[data-testid="offering-list"] tbody tr:has(a[href$="/fleet/offerings/postgresql"]) [data-testid="offering-publisher"]'
+  }, {
     // Only something to read: the offering's availability per environment, from
     // the targets of its two providers and what their consumers report.
     title: "Is postgresql available where it runs?",
@@ -307,7 +314,7 @@
   }, {
     // The panel asks for the plan only once it opens, read as the person signed in.
     title: "What would declaring it publish?",
-    text: "Open Declare this service to read the pacto.yaml that pacto declare would publish, with the payments-service range the cluster read proposes.",
+    text: "Open Declare this service to read the pacto.yaml that pacto block publish would publish, with the payments-service range the cluster read proposes.",
     hash: BILLING,
     target: ['[data-testid="declare-panel"] > summary', '[data-testid="declare-ranges"]'],
     wait: "Waiting for the declaration plan to load.",
@@ -449,6 +456,8 @@
   // 3.0.0 runs with its check Unknown, offers the undo of that promote.
   var INCIDENT = "CHG-2041";
   var INVESTIGATION = "CHG-2077";
+  // gift-cards' held provision operation (source_provisioning.go).
+  var PROVISION = "#/delivery/changes/test/gift-cards-provision-2e5ee5ceff";
   var PLAN_UNDO = '[data-testid="target-delivery"] [data-testid="service-delivery-offer"][title^="Plan undo"]';
   var PLAN_THIS = '[data-testid="undo-panel"] .btn-primary';
   var TICKET = '[data-testid="propose-panel"] [data-testid="pp-correlation"]';
@@ -519,6 +528,11 @@
     text: "Follow payments and the services around it from a first contract to changes that ship on their own, simulated in your browser by Pacto's own code with nothing sent to a cluster.",
     hash: "#/delivery/environments",
     target: '[data-testid="environments-board"]'
+  }, {
+    title: "Adopt one application at a time",
+    text: "loyalty-service's Argo CD Application declares pacto.trianalab.io/delivery: oci, so Pacto planned the switch of its source from Git to its signed bundle and waits for a person, while Argo CD keeps applying; pacto block plan adoption/<app> or pacto_block_plan previews a declaration before you commit it.",
+    hash: "#/delivery/environments",
+    target: '[data-testid="adoption-figure"]'
   }, {
     title: "A contract, written for you",
     text: "pacto init read the files of fraud, a service with no contract yet, and wrote one for it: below is what it found and what is left for its team.",
@@ -750,10 +764,22 @@
     hash: "#/delivery/changes/test/pay-agent-promote-17",
     target: '[data-testid="verdict-runner"]'
   }, {
+    title: "What will provisioning do?",
+    text: "gift-cards asks the postgresql offering for a database, so its new Stage in test plans to create one and waits for a person, because nothing in this browser checks the offering's signature.",
+    hash: PROVISION,
+    target: '[data-testid="provision-changes"]'
+  }, {
     title: "What Pacto did this month",
     text: "This month Pacto caught 2 breaking changes and blocked 2 changes at a gate, counted from unsigned statistics this demo generated from the story; each number links to the records it counts.",
     hash: "#/metrics",
     target: '[data-testid="metrics-tiles"] .mx-tile:first-child'
+  }, {
+    title: "Which repositories run Pacto in CI?",
+    text: "The same run records give each repository its last CI plan, and a repository a service names as its source with no verified CI publish shows as a gap with pacto ci init as its next step.",
+    hash: "#/fleet/services?tab=repos",
+    // The segments, not the whole lens: the lens is taller than a laptop screen, so a
+    // light on it would be cut at the viewport and frame nothing in particular.
+    target: '[data-testid="repository-lens"] [data-testid="repository-segments"]'
   }, {
     title: "Recap",
     text: "You saw pacto init write a contract, safe changes ship and roll back by themselves, a breaking change wait for the teams it breaks and autonomy earned one level at a time, all kept as signed records; the links below explore more.",

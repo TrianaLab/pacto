@@ -1,0 +1,23 @@
+# The Configuration package behind the postgresql offering: the XRD and one
+# Composition per named size. Each composes a CloudNativePG Cluster in the
+# XR's namespace, so the CloudNativePG operator must run in the cluster; no
+# Crossplane provider and no cloud credential is needed. Functions are
+# pinned by digest; the comment names the release the digest was read from.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: postgresql
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: PostgreSQL databases run by CloudNativePG in the service's namespace
+spec:
+  crossplane:
+    version: ">=v2.0.0"
+  dependsOn:
+    # v0.13.3
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b
+    # v0.7.4
+    - function: xpkg.crossplane.io/crossplane-contrib/function-auto-ready
+      version: sha256:e036ffcff76f2603a003bb0e739bb7ea75e945cf7a59f71c66845b0dd7472558

@@ -19,7 +19,9 @@ import (
 // mutable tag, a mismatched digest) is refused with the reason, as POST
 // /api/fleet/impact refuses it: the server would otherwise resolve whatever
 // the tag points at now with its own credentials. The inferred contract
-// revisions of a visible external system match the same way.
+// revisions of a visible external system match the same way, and a
+// canonical digest ref of a repository a visible revision lives in passes
+// as named (visibleRepository).
 func pinVisibleRef(snap *fleet.FleetSnapshot, ref string) (string, error) {
 	reason := ""
 	if snap != nil && ref != "" {
@@ -40,6 +42,9 @@ func pinVisibleRef(snap *fleet.FleetSnapshot, ref string) (string, error) {
 		if pinned := pinInferredRef(snap, ref, digest); pinned != "" {
 			return pinned, nil
 		}
+		if visibleRepository(snap, ref) {
+			return ref, nil
+		}
 	}
 	var asOf time.Time
 	if snap != nil {
@@ -47,6 +52,24 @@ func pinVisibleRef(snap *fleet.FleetSnapshot, ref string) (string, error) {
 	}
 	return "", errors.New("is not a revision in your fleet view (asOf " + asOf.UTC().Format(time.RFC3339) +
 		"); over HTTP, name a revision you can see, or run pacto impact locally" + reason)
+}
+
+// visibleRepository says whether ref is a canonical oci://repo@digest ref of
+// a repository a revision in the view lives in: a revision of a visible
+// service no fleet source has observed yet (an agent's unpublished change).
+// The digest pins the content; refuseHidden still refuses it when the
+// contract it holds names a service the view hides.
+func visibleRepository(snap *fleet.FleetSnapshot, ref string) bool {
+	repo, _, err := fleet.ParseCanonicalOCIRef(ref)
+	if err != nil {
+		return false
+	}
+	for _, rev := range snap.Revisions {
+		if ei := fleet.ClassifyContentIdentity(rev.ResolvedRef, rev.Digest); ei.Retrievable() && ei.Repository == repo {
+			return true
+		}
+	}
+	return false
 }
 
 // pinInferredRef is the digest-pinned ref of the inferred contract revision

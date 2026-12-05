@@ -60,15 +60,18 @@ func TestOnlyRunRecordsFallBackToTags(t *testing.T) {
 	}
 }
 
-// writeOnceCallers are the only production files that may call
-// ocireferrer.PushWriteOnce, each with the repository it writes. A story that
+// writeOnceCallers are the only non-test files that may call
+// ocireferrer.PushWriteOnce, each with the repository it writes (a harness
+// under tests/ is marked test-only). A story that
 // adds a caller adds its row here, so no one tags a user's apply or contract
 // repository through the primitive unnoticed (#452 decision 11).
 var writeOnceCallers = []string{
-	// writeAcceptance and writeAcceptanceDraft: acceptance records and
-	// acceptance drafts of a service's published version, in its own bundle
-	// repository (#524 D8).
+	// writeAcceptance: acceptance records of a service's published version,
+	// in its own bundle repository (#524 D8).
 	"internal/app/acceptance.go",
+	// writeAcceptanceDraft: acceptance drafts in the same bundle repository,
+	// written beside the kernel's planners with the other block writes.
+	"internal/app/block_write.go",
 	// keepIndexEntry: one write-once entry per published version in the
 	// organization index, <registry>/pacto-index (CLI only, #452 decision 11).
 	"internal/app/index_write.go",
@@ -84,6 +87,10 @@ var writeOnceCallers = []string{
 	// The publisher's own artifact and bundle repositories (pacto-sig tags,
 	// CLI only); sign.go and apply.go (SBOMs) write through writeReferrer.
 	"pkg/publish/registry.go",
+	// Test-only signer, never shipped: publishMap plays `pacto block publish`
+	// for the ladder kind in the kind scenarios, writing ladder-<n> of
+	// <registry>/pacto-ladder with a private Sigstore's keyless signer.
+	"tests/acceptance/kind/laddersign/main.go",
 }
 
 // writeOnceTagWriters write write-once tags outside PushWriteOnce, each with

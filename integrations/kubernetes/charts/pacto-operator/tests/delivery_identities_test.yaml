@@ -21,7 +21,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
 
   - it: turns narrowing on with a prefix
     template: templates/delivery/identities.yaml
@@ -31,7 +31,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
 
   - it: keeps narrowing for a reused empty teamGroupPrefix
     template: templates/delivery/identities.yaml
@@ -55,7 +55,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false}'
+          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
 
   - it: keeps the old behaviour with the two upgrade values
     template: templates/delivery/identities.yaml
@@ -76,15 +76,15 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
 
   - it: ignores the deprecated allowEmptyHumanGroups in admission
     template: templates/delivery/admission.yaml
     set:
       delivery.identities.allowEmptyHumanGroups: true
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.actor.user must be the user creating the operation")].message'
-      value: "spec.actor.user must be the user creating the operation"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - equal:
           path: 'spec.variables[?(@.name == "agent")].expression'
@@ -95,18 +95,18 @@ tests:
     set:
       delivery.identities.humanGroups: [staff]
     documentSelector:
-      path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].message'
-      value: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+      path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
+      value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)\\)$"
 
   - it: treats system users as agents when proposing
     template: templates/delivery/admission.yaml
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.actor.user must be the user creating the operation")].message'
-      value: "spec.actor.user must be the user creating the operation"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - matchRegex:
           path: 'spec.variables[?(@.name == "agent")].expression'
@@ -115,21 +115,21 @@ tests:
   - it: treats system users as agents when cancelling
     template: templates/delivery/admission.yaml
     documentSelector:
-      path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].message'
-      value: "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest"
+      path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].message'
+      value: "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].expression'
           pattern: "!\\(request\\.userInfo\\.username\\.startsWith\\('system:'\\) \\|\\| 'system:unauthenticated' in request\\.userInfo\\.groups \\|\\|"
 
   - it: treats system users as agents when approving
     template: templates/delivery/admission.yaml
     documentSelector:
-      path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].message'
-      value: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+      path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
+      value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           value: "variables.recorderView || !(request.userInfo.username.startsWith('system:') || 'system:unauthenticated' in request.userInfo.groups || request.userInfo.groups.exists(g, g in ['pacto:agents']))"
 
   - it: publishes the keyless approval signers

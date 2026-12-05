@@ -81,6 +81,15 @@ func TestRowOfReadyFix(t *testing.T) {
 	}
 }
 
+// TestRowOfUnplannedChange: a row carries the Stage's newest change
+// without a plan, so every surface shows the finding.
+func TestRowOfUnplannedChange(t *testing.T) {
+	u := &UnplannedChange{Manager: "kubectl-edit", Workload: "Deployment payments", At: "2027-01-01T00:00:00Z", Operation: "unplanned-1"}
+	if got := RowOf(rowStage(LevelAdvise, StageStatus{Pointer: rowRun, UnplannedChange: u}), RowInput{}).UnplannedChange; got != u {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestRowOfLastCheck(t *testing.T) {
 	st := rowStage(LevelAdvise, StageStatus{Pointer: rowRun, LastOp: "uid-1", LastCheck: &Recheck{Operation: "uid-1", Digest: rowRun, At: "2027-01-01T00:00:00Z",
 		Verdicts: []Verdict{{Gate: GateDiff, Result: Pass}, {Gate: "slo", Result: Unknown}}}})
@@ -319,6 +328,23 @@ func TestOffersNeverWrite(t *testing.T) {
 	}
 }
 
+// TestStageStatePausedFirst: a paused Stage reads paused before any other
+// state, because every other field may be stale, and its row carries why.
+func TestStageStatePausedFirst(t *testing.T) {
+	failed := StageStatus{Pointer: rowRun, FailedDigests: []string{rowRun}, Frozen: true, AutoHold: true}
+	if got := StageState(rowStage(LevelAdvise, failed), 1, true, true); got != "paused" {
+		t.Errorf("state %s", got)
+	}
+	p := &Paused{Reason: PausedPromoterNotSeen, Message: "promoter not seen for 6m0s", AsOf: "2026-11-25T12:04:00Z"}
+	row := RowOf(rowStage(LevelAdvise, failed), RowInput{Paused: p})
+	if row.State != "paused" || row.Paused != p {
+		t.Errorf("row %+v", row)
+	}
+	if row := RowOf(rowStage(LevelAdvise, failed), RowInput{}); row.State != "failed" || row.Paused != nil {
+		t.Errorf("running row %+v", row)
+	}
+}
+
 func TestStageStateMatchesBoard(t *testing.T) {
 	for _, c := range []struct {
 		st          StageStatus
@@ -336,7 +362,7 @@ func TestStageStateMatchesBoard(t *testing.T) {
 		{StageStatus{Pointer: rowRun}, 0, false, "unverified"},
 		{StageStatus{Pointer: rowRun, Verified: []string{rowRun}}, 0, false, "verified"},
 	} {
-		if got := StageState(rowStage(LevelAdvise, c.st), c.held, c.heldUnknown); got != c.want {
+		if got := StageState(rowStage(LevelAdvise, c.st), c.held, c.heldUnknown, false); got != c.want {
 			t.Errorf("%+v held=%d unknown=%v: %s, want %s", c.st, c.held, c.heldUnknown, got, c.want)
 		}
 	}
@@ -558,7 +584,8 @@ func TestHistoryEntriesCarryOperationUID(t *testing.T) {
 // TestStageStateWord: every state reads as the dashboard's ENV_STATES word.
 func TestStageStateWord(t *testing.T) {
 	want := map[string]string{"failed": "failed", "frozen": "frozen", "autohold": "on auto-hold", "waiting": "waiting for a person",
-		"empty": "running nothing yet", "unverified": "not verified", "verified": "verified", "unknown": "not known: its operations could not be read"}
+		"empty": "running nothing yet", "unverified": "not verified", "verified": "verified", "unknown": "not known: its operations could not be read",
+		"paused": "paused: the promoter is down or degraded, so this may be stale"}
 	for state, word := range want {
 		if got := StageStateWord(state); got != word {
 			t.Errorf("%s: got %q, want %q", state, got, word)

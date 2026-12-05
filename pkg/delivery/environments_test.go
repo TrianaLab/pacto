@@ -203,3 +203,51 @@ func TestDesiredSourceLabels(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestProductionEnvironment(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		production []string
+		want       bool
+	}{
+		{"production", nil, true},
+		{"prod", nil, true},
+		{"prod-eu", nil, true},
+		{"eu-prod", nil, true},
+		{"PRODUCTION", nil, false}, // not canonical
+		{"staging", nil, false},
+		{"live", []string{"production", "live"}, true},
+		{"live", []string{}, false},
+		{"live", []string{""}, false},
+		{"production", []string{"live"}, true},
+	} {
+		if got := ProductionEnvironment(c.name, c.production); got != c.want {
+			t.Errorf("ProductionEnvironment(%q, %v) = %v", c.name, c.production, got)
+		}
+	}
+}
+
+// TestCapLifetimeRetiresATemporaryEnvironment: a temporary environment
+// retires once maxLifetime has passed since its first Stage, before its
+// expires; a persistent one, one already retiring, one with no Stage yet
+// and a map with no cap are left as they are.
+func TestCapLifetimeRetiresATemporaryEnvironment(t *testing.T) {
+	now := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	envs := []contract.Environment{{Name: "pr-1", Lifetime: contract.EnvironmentTemporary, Expires: "2027-01-01T00:00:00Z"},
+		{Name: "pr-2", Lifetime: contract.EnvironmentTemporary}, {Name: "prod", Lifetime: contract.EnvironmentPersistent}, {Name: "pr-3", Lifetime: contract.EnvironmentTemporary}}
+	created := func(env string) (time.Time, bool) { return now.Add(-15 * 24 * time.Hour), env != "pr-2" }
+	desired := func() []DesiredEnvironment {
+		return []DesiredEnvironment{{Name: "pr-1"}, {Name: "pr-2"}, {Name: "prod"}, {Name: "pr-3", RetireFrom: "2026-11-01T00:00:00Z"}, {Name: "ladder-only"}}
+	}
+	d := desired()
+	CapLifetime(d, envs, 14*24*time.Hour, created, now)
+	if d[0].RetireFrom != "2026-12-02T00:00:00Z" || d[1].RetireFrom != "" || d[2].RetireFrom != "" || d[3].RetireFrom != "2026-11-01T00:00:00Z" || d[4].RetireFrom != "" {
+		t.Fatalf("%+v", d)
+	}
+	d = desired()
+	CapLifetime(d, envs, 30*24*time.Hour, created, now)
+	CapLifetime(d, envs, 0, created, now)
+	if d[0].RetireFrom != "" {
+		t.Fatalf("within the cap: %+v", d)
+	}
+}

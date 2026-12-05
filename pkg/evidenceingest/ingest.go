@@ -501,7 +501,11 @@ func hasInnerSegment(rest, seg string) bool {
 // checkProvisionedObservation checks one provisioning or usage observation
 // against the consumer's declared uses, environments and the key's provider scope.
 func checkProvisionedObservation(c contract.Contract, o evidence.Observation, scope []string) error {
-	ref, ok := declaredUseRef(c, o.Subject)
+	env := o.ProvisionedEnvironment()
+	if o.Kind == evidence.ResourceUsage {
+		env = o.UsageEnvironment()
+	}
+	ref, ok := declaredUseRef(c, o.Subject, env)
 	if !ok {
 		return fmt.Errorf("the contract declares no configuration reference or dependency %s %q", o.Subject.Kind, o.Subject.Name)
 	}
@@ -514,20 +518,26 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 			return fmt.Errorf("%w: %s %q refers to %s, outside %v", ErrProviderNotAllowed, o.Subject.Kind, o.Subject.Name, cmp.Or(repo, "no provider repository"), scope)
 		}
 	}
-	env := o.ProvisionedEnvironment()
-	if o.Kind == evidence.ResourceUsage {
-		env = o.UsageEnvironment()
-	}
-	if env != "" && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
+	// A contract that declares no environments takes the ones its Stages
+	// run in, so a report about any of them stands; one that declares some
+	// is held to them, as the provision planner holds a provision.
+	if env != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
 		return fmt.Errorf("the contract declares no environment %q", env)
 	}
 	return nil
 }
 
 // declaredUseRef returns the ref through which c asks for a resource named by
-// subject: a configuration that takes its schema by ref, or any declared
-// dependency (whose ref may be empty). ok is false when c declares no such use.
-func declaredUseRef(c contract.Contract, subject evidence.SubjectRef) (ref string, ok bool) {
+// subject in env: environment env declared on an offering (the use
+// fleet.EnvironmentUse), a configuration that takes its schema by ref, or
+// any declared dependency (whose ref may be empty). ok is false when c
+// declares no such use.
+func declaredUseRef(c contract.Contract, subject evidence.SubjectRef, env string) (ref string, ok bool) {
+	if subject.Kind == "configuration" && subject.Name == fleet.EnvironmentUse {
+		if i := slices.IndexFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env && e.Offering != nil }); i >= 0 {
+			return c.Environments[i].Offering.Ref, true
+		}
+	}
 	if subject.Kind == "configuration" {
 		i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool {
 			return cfg.Name == subject.Name && cfg.Ref != ""
@@ -902,6 +912,17 @@ type ProvisioningDTO struct {
 	Outcome       string    `json:"outcome"`
 	EvidenceAt    time.Time `json:"evidenceAt"`
 	AcceptedAt    time.Time `json:"acceptedAt"`
+	// UsageNotReported and Mismatches are the report's own statements (see
+	// evidence.ProvisionedObservation).
+	UsageNotReported bool       `json:"usageNotReported,omitempty"`
+	Mismatches       []string   `json:"mismatches,omitempty"`
+	Wrap             string     `json:"wrap,omitempty"`
+	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`
+	Reason           string     `json:"reason,omitempty"`
+	ConnectionSecret string     `json:"connectionSecret,omitempty"`
+	// Cluster is the identity of the cluster an environment offering
+	// produced (see evidence.ProducedCluster).
+	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
 }
 
 // UsageDTO is one provider-reported usage observation: what the resource a
@@ -1074,7 +1095,9 @@ func appendResourceReports(out *TargetsResponse, rec Record, budget int) int {
 			ContractRef: es.ContractRef, Producer: rec.Envelope.Producer.ID, ProducerKeyID: rec.Envelope.Producer.KeyID,
 			Kind: o.Subject.Kind, Name: o.Subject.Name, Environment: o.ProvisionedEnvironment(),
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: string(p.Phase), Outcome: string(o.Outcome),
-			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt,
+			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt, UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap,
+			ConnectionSecret: p.ConnectionSecret,
+			ExpiresAt:        p.ExpiresAt, Reason: p.Reason, Cluster: p.Cluster,
 		})
 	}
 	return budget

@@ -37,6 +37,11 @@ type Config struct {
 	// Empty means cluster-wide (all namespaces). Inherited from the controller's --watch-namespaces flag.
 	WatchNamespaces []string
 
+	// ChartOwnsClusterRole says Helm rendered the pacto-dashboard ClusterRole and
+	// binding (profile observe): the reconciler then applies, prunes and deletes
+	// no cluster-scoped object.
+	ChartOwnsClusterRole bool
+
 	// OCISecrets is an optional list of Secret names (in the operator namespace) containing
 	// OCI registry credentials. Supports Opaque and kubernetes.io/dockerconfigjson secrets.
 	// When set, the operator reads all referenced secrets, merges credentials, and creates
@@ -54,7 +59,7 @@ type Config struct {
 
 	// EvidenceSourceURL, read on every apply, returns the internal URL of the
 	// operator-managed Evidence Server while it runs: always with the evidence
-	// component enabled, and while the evidence gate is on under profile idp.
+	// component enabled, and while the evidence gate is on under profile platform.
 	// The dashboard consumes the evidence Operational Graph contribution
 	// read-only over HTTP (never mounting its bucket). Nil or empty means no
 	// evidence source is configured (the dashboard reports it as unconfigured,
@@ -114,6 +119,10 @@ type Config struct {
 	// catalog reader token (default key token). The kubelet resolves it into
 	// PACTO_BACKSTAGE_TOKEN; the operator never reads it.
 	BackstageToken KeyRef
+	// Badges are the owners (team:NAME, dri:NAME) and services (service:NAME)
+	// whose README badges the dashboard serves (PACTO_DASHBOARD_BADGES); empty
+	// serves none.
+	Badges []string
 
 	// DeliveryTrust names the ConfigMap, in the operator namespace, holding the
 	// trust config the dashboard verifies delivery records with, so History

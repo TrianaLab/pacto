@@ -51,6 +51,14 @@ const (
 	// a managed cloud resource or a legacy host), keyed by its canonical
 	// identity. It is listed only when asked for.
 	KindExternal EntityKind = "external"
+	// KindRepository is a source repository that publishes contracts or that
+	// a pacto.inferred.yaml names, keyed by its RepositoryKey. It is listed
+	// only when asked for.
+	KindRepository EntityKind = "repository"
+	// KindEnvironment is an environment, keyed by its name: what declares it,
+	// the offering that produces its cluster, provisioning, join, readiness
+	// and the services placed there. It is listed only when asked for.
+	KindEnvironment EntityKind = "environment"
 )
 
 // ProductKinds are the kinds the entities listing answers by default:
@@ -63,7 +71,8 @@ func ProductKinds() []string {
 // ListKinds are the kinds a listing that names one kind (the CLI and MCP)
 // asks for: kind when set; otherwise the one kind its filter applies to
 // (services for template only or inferred, revisions for readiness, targets for scope,
-// sources for sourceKind or sourceHealth, external systems for class); nil, the kind set every surface
+// sources for sourceKind or sourceHealth, external systems for class,
+// repositories for caller, plan or noCI); nil, the kind set every surface
 // lists by default, when it names a service, domain or source, so the listing
 // holds that service's revisions and targets as the dashboard's does, or a
 // cluster, whose listing is then its services, revisions and targets; else the
@@ -80,8 +89,8 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		return []EntityKind{KindTarget}
 	case f.SourceKind != "" || f.SourceHealth != "":
 		return []EntityKind{KindSource}
-	case f.externalOnly():
-		return []EntityKind{KindExternal}
+	case f.askedOnlyKind() != "":
+		return []EntityKind{f.askedOnlyKind()}
 	case f.Service != "" || f.Domain != "" || f.Source != "" || f.Cluster != "":
 		return nil
 	}
@@ -96,18 +105,32 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 // carry: their class or a managed resource outside contract.
 func (f EntityFilter) externalOnly() bool { return f.Class != "" || f.OutsideContract }
 
+// askedOnlyKind is the kind listed only when asked for that f filters on a
+// field of: external systems for class or outside contract, repositories for
+// caller, plan or noCI; empty for neither.
+func (f EntityFilter) askedOnlyKind() EntityKind {
+	switch {
+	case f.externalOnly():
+		return KindExternal
+	case f.Caller != "" || f.Plan != "" || f.NoCI:
+		return KindRepository
+	default:
+		return ""
+	}
+}
+
 // EntityKinds are every entity kind, in the order an entity detail lists them.
 func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
-		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal),
+		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository), string(KindEnvironment),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment:
 		return true
 	default:
 		return false
@@ -121,7 +144,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`
@@ -138,9 +161,10 @@ type EntityRef struct {
 	// says Pacto cannot tell (service and target references only).
 	BusinessDomain        string `json:"businessDomain,omitempty"`
 	BusinessDomainUnknown bool   `json:"businessDomainUnknown,omitempty"`
-	// Offering is the platform offering a SERVICE reference provides and the
-	// name of an offering reference; Summary is a service reference's one-line
-	// purpose.
+	// Offering is the platform offering a SERVICE reference provides, the
+	// name of an offering reference and, in an environment listing, the
+	// offering that produces an ENVIRONMENT's cluster; Summary is a service
+	// reference's one-line purpose.
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes
@@ -187,6 +211,8 @@ type EntityRef struct {
 	Image       string         `json:"image,omitempty" doc:"The image an inferred service runs, on list rows"`
 	Group       *InferredGroup `json:"group,omitempty" doc:"How the cluster groups an inferred service, on list rows"`
 	Repository  string         `json:"repository,omitempty" doc:"The first repository URL of an inferred service's group, on list rows"`
+	// RepositoryFacts is set on REPOSITORY references.
+	RepositoryFacts *RepositoryFacts `json:"repositoryFacts,omitempty" doc:"On a repository: its CI caller, last plan, services, owners and provenance"`
 	// DeclarationUnverified marks an inferred service whose namespace's Pacto
 	// targets Pacto could not read, so a contract may describe it.
 	DeclarationUnverified bool `json:"declarationUnverified,omitempty" doc:"On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it"`
@@ -256,6 +282,20 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Publishers is, on an OFFERING list row, who signed its visible
+	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
+	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
+	// is then the worst signature status among them, so a row reads verified
+	// only when every one is.
+	Publishers     []string `json:"publishers,omitempty" doc:"On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted"`
+	PublishersMore int      `json:"publishersMore,omitempty" doc:"On an offering list row: how many more publishers than Publishers lists"`
+	// ImportedFrom is, on an OFFERING list row, where its visible providers'
+	// imported current revisions came from (see [BlockImport.From]),
+	// distinct and sorted, at most MaxRowPublishers.
+	ImportedFrom []string `json:"importedFrom,omitempty" doc:"On an offering list row: the catalogs, or refs, its visible providers' current revisions were imported from, at most 3"`
+	// NoReadiness marks a golden path row whose newest revision declares no
+	// readiness checks.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY
@@ -354,14 +394,15 @@ type ProductMeta struct {
 // identity (a context that failed) is listed with an empty id and its source
 // id as name.
 type ClusterSummary struct {
-	ID         string       `json:"id" doc:"The kube-system namespace UID; empty for a Kubernetes source whose cluster could not be identified."`
-	Name       string       `json:"name" doc:"A display name for the cluster, or the source id when the cluster could not be identified; never an identity."`
-	NameSource string       `json:"nameSource,omitempty" enum:"approval,node-label,context,file,uid" doc:"How the name was found: a person's approval of the cluster, a node label, the kubeconfig context name, a target state file or the first characters of the UID."`
-	Status     SourceStatus `json:"status" enum:"available,partial,stale,unavailable" doc:"The worst status of the sources that reported the cluster."`
-	Access     string       `json:"access,omitempty" enum:"no-access,review-failed,not-reviewable" doc:"Why a restricted view shows nothing of this cluster; empty when it shows what you may read."`
-	Targets    int          `json:"targets" doc:"The targets of this cluster the answer shows."`
-	Link       *ClusterLink `json:"link,omitempty" doc:"The member's outbound channel to this hub and the identity model per token issuer. Absent when the cluster has no channel."`
-	AsOf       *time.Time   `json:"asOf,omitempty" doc:"The oldest last successful read among the sources that reported the cluster. Absent when none was ever read."`
+	ID         string          `json:"id" doc:"The kube-system namespace UID; empty for a Kubernetes source whose cluster could not be identified."`
+	Name       string          `json:"name" doc:"A display name for the cluster, or the source id when the cluster could not be identified; never an identity."`
+	NameSource string          `json:"nameSource,omitempty" enum:"approval,node-label,context,file,uid" doc:"How the name was found: a person's approval of the cluster, a node label, the kubeconfig context name, a target state file or the first characters of the UID."`
+	Status     SourceStatus    `json:"status" enum:"available,partial,stale,unavailable" doc:"The worst status of the sources that reported the cluster."`
+	Access     string          `json:"access,omitempty" enum:"no-access,review-failed,not-reviewable" doc:"Why a restricted view shows nothing of this cluster; empty when it shows what you may read."`
+	Targets    int             `json:"targets" doc:"The targets of this cluster the answer shows."`
+	Link       *ClusterLink    `json:"link,omitempty" doc:"The member's outbound channel to this hub and the identity model per token issuer. Absent when the cluster has no channel."`
+	AsOf       *time.Time      `json:"asOf,omitempty" doc:"The oldest last successful read among the sources that reported the cluster. Absent when none was ever read."`
+	ProducedBy *EnvironmentRef `json:"producedBy,omitempty" doc:"The environment whose offering produced this cluster, when the hub joined it automatically. Absent otherwise."`
 }
 
 // clusterSummaries is the per-cluster status of s, nil when s knows no
@@ -397,7 +438,7 @@ func allClusterSummaries(s *FleetSnapshot) []ClusterSummary {
 	named, at := map[string]bool{}, map[string]int{}
 	out := make([]ClusterSummary, 0, len(s.Clusters))
 	for _, c := range s.Clusters {
-		sum := ClusterSummary{ID: c.ID, Name: cmp.Or(c.Name, c.ID), NameSource: c.NameSource, Status: SourceAvailable, Access: c.Access, Targets: targets[c.ID], Link: c.Link}
+		sum := ClusterSummary{ID: c.ID, Name: cmp.Or(c.Name, c.ID), NameSource: c.NameSource, Status: SourceAvailable, Access: c.Access, Targets: targets[c.ID], Link: c.Link, ProducedBy: c.ProducedBy}
 		for _, src := range c.Sources {
 			named[src] = true
 			st := byID[src]
@@ -942,6 +983,7 @@ type Overview struct {
 	Attention      AttentionPreview `json:"attention"`
 	RecentEvidence EvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []EntryPoint     `json:"entryPoints"`
+	FirstRisks     FirstRisks       `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
 }
 
 // Overview computes the product landing summary in a single pass over the
@@ -1026,6 +1068,7 @@ func (q *Query) Overview() *Overview {
 	sum.CrossEnvironmentCalls, sum.crossEnvironmentSeverity = crossEnvironmentTally(items)
 	al := q.attentionList(items, AttentionFilter{Limit: overviewAttentionLimit})
 	ov.Attention = attentionPreviewFromList(al)
+	ov.FirstRisks = q.firstRisks(items)
 	// The recent-evidence preview carries the TRUE recent count (== sum.RecentEvidence),
 	// not merely the first overviewEvidenceLimit sliced off it.
 	sortEvidenceDesc(recent)
@@ -1177,7 +1220,7 @@ type AttentionItem struct {
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
 	Code     string `json:"code"`
-	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster"`
+	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster,adoption"`
 	Summary  string `json:"summary"`
 	Reason   string `json:"reason"`
 	Source   string `json:"source,omitempty"`
@@ -1199,7 +1242,7 @@ type AttentionItem struct {
 // own permissions still decide whether the operation happens.
 type NextAction struct {
 	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster"`
-	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_declare,pacto_accept" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
+	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
 	CLI  string `json:"cli" doc:"The CLI command a person runs for this step"`
 }
 
@@ -1271,11 +1314,11 @@ func declareAction(name, namespace string) *NextAction {
 	if len(name) > 253 || !k8sObjectName.MatchString(name) || len(namespace) > 63 || namespace != "" && !k8sNamespace.MatchString(namespace) {
 		return nil
 	}
-	cli := "pacto declare " + name
+	cli := "pacto block plan service --start workload:" + name
 	if namespace != "" {
 		cli += " --namespace " + namespace
 	}
-	return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli}
+	return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli}
 }
 
 // uncontractedAction is the action of an uncontracted caller: declare the
@@ -1305,6 +1348,7 @@ const (
 	categoryUnowned      = "unowned"
 	categoryGoldenPath   = "golden-path"
 	categoryCluster      = "cluster"
+	categoryAdoption     = "adoption"
 )
 
 // severity levels.
@@ -1406,8 +1450,20 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
+	// The owner question walks a service's revisions, so it is asked once per
+	// service, never once per item: an owner page at 3000 services answered in
+	// 700 ms before.
+	byService := map[string]bool{}
 	for _, it := range items {
-		if q.attentionMatches(it, f) {
+		if !q.attentionMatches(it, f) {
+			continue
+		}
+		ok, seen := byService[it.Service]
+		if !seen {
+			ok = q.attentionServiceMatches(it.Service, f)
+			byService[it.Service] = ok
+		}
+		if ok {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1442,7 +1498,7 @@ type AttentionCategoryCount struct {
 
 // attentionCategoryOrder is the canonical display order of the triage
 // categories, worst first. It mirrors the AttentionItem.Category enum.
-var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster"}
+var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster", "adoption"}
 
 // AttentionCategoriesList returns the canonical display order of the triage
 // categories, worst first, as a fresh copy the caller may modify.
@@ -1506,6 +1562,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.crossEnvironmentAttention()...)
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
+	items = append(items, q.repositoryAttention()...)
 	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.goldenPath(ServiceKey(it.Service)) })
 }
 
@@ -1660,8 +1717,10 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 	return out
 }
 
-// attentionMatches applies the filter's guards to one item. An empty filter field
-// matches anything (via optEq), so only set fields constrain the result.
+// attentionMatches applies the filter's guards on one item's own fields. An
+// empty filter field matches anything (via optEq), so only set fields
+// constrain the result; attentionServiceMatches asks the rest of the item's
+// service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	fields := [][2]string{
 		{f.Category, it.Category},
@@ -1677,12 +1736,15 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 			return false
 		}
 	}
-	if f.StaleOnly && it.Code != "STALE_EVIDENCE" {
-		return false
-	}
-	return (f.Owner == "" || q.serviceOwnedBy(it.Service, f.Owner)) &&
-		(f.OwnerKey == "" || q.serviceOwnedByKey(it.Service, f.OwnerKey)) &&
-		(f.BusinessDomain == "" || q.serviceInBusinessDomain(it.Service, f.BusinessDomain))
+	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
+}
+
+// attentionServiceMatches applies the filter's owner and business domain
+// guards to the service an item is about.
+func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
+	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
+		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&
+		(f.BusinessDomain == "" || q.serviceInBusinessDomain(svc, f.BusinessDomain))
 }
 
 // serviceInBusinessDomain reports whether the service is in the business domain,
@@ -1735,7 +1797,7 @@ func sortAttention(items []AttentionItem) {
 			return a.rank > b.rank
 		}
 		return cmp.Or(cmp.Compare(a.Label, b.Label),
-			cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
+			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
 	})
 }
 

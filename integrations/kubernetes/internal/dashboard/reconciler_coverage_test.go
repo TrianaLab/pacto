@@ -236,7 +236,7 @@ func TestCleanup_APIReaderForbidden_Tolerated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("forbidden cleanup read should be tolerated, got: %v", err)
 	}
-	// A hardened operator cannot remove what an idp install left: it says so.
+	// A hardened operator cannot remove what an platform install left: it says so.
 	if e := <-r.Recorder.(*record.FakeRecorder).Events; !strings.HasPrefix(e, "Warning StaleClusterRBAC ") {
 		t.Fatalf("event = %q, want the StaleClusterRBAC Warning", e)
 	}

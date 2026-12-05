@@ -124,6 +124,7 @@ func printInitFindings(w io.Writer, r *app.InitResult) {
 		printExternalSummary(w, r)
 	case "template":
 		section("Found", r.Found)
+		section("Sensitive, written only once a person confirms (TemplateFileSensitive)", r.Sensitive)
 	}
 	printCreationSteps(w, "\nStatus", r.Steps)
 	section("Unknown", notFindings(r))

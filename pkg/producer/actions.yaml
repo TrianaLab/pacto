@@ -1,0 +1,33 @@
+# The cloud actions a provider calls to create, read, update and delete one
+# managed kind, by cloud. Policy generates a least-privilege policy from the
+# kinds the offerings that use a provider may create; a kind with no row
+# here makes that policy unknown, and none is generated. Each row cites the
+# page its actions were read from.
+- kind: rds.aws.upbound.io/Instance
+  cloud: aws
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonrds.html
+  actions: [rds:AddTagsToResource, rds:CreateDBInstance, rds:DeleteDBInstance, rds:DescribeDBInstances, rds:ListTagsForResource, rds:ModifyDBInstance, rds:RemoveTagsFromResource]
+- kind: s3.aws.upbound.io/Bucket
+  cloud: aws
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html
+  actions: [s3:CreateBucket, s3:DeleteBucket, s3:GetBucketLocation, s3:GetBucketTagging, s3:ListBucket, s3:PutBucketTagging]
+- kind: sqs.aws.upbound.io/Queue
+  cloud: aws
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonsqs.html
+  actions: [sqs:CreateQueue, sqs:DeleteQueue, sqs:GetQueueAttributes, sqs:GetQueueUrl, sqs:ListQueueTags, sqs:SetQueueAttributes, sqs:TagQueue, sqs:UntagQueue]
+- kind: elasticache.aws.upbound.io/ReplicationGroup
+  cloud: aws
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonelasticache.html
+  actions: [elasticache:AddTagsToResource, elasticache:CreateReplicationGroup, elasticache:DeleteReplicationGroup, elasticache:DescribeReplicationGroups, elasticache:ListTagsForResource, elasticache:ModifyReplicationGroup]
+- kind: sql.gcp.upbound.io/DatabaseInstance
+  cloud: gcp
+  # https://cloud.google.com/sql/docs/postgres/iam-permissions
+  actions: [cloudsql.instances.create, cloudsql.instances.delete, cloudsql.instances.get, cloudsql.instances.list, cloudsql.instances.update]
+- kind: storage.gcp.upbound.io/Bucket
+  cloud: gcp
+  # https://cloud.google.com/storage/docs/access-control/iam-permissions
+  actions: [storage.buckets.create, storage.buckets.delete, storage.buckets.get, storage.buckets.list, storage.buckets.update]
+- kind: dbforpostgresql.azure.upbound.io/FlexibleServer
+  cloud: azure
+  # https://learn.microsoft.com/azure/role-based-access-control/permissions/databases#microsoftdbforpostgresql
+  actions: [Microsoft.DBforPostgreSQL/flexibleServers/delete, Microsoft.DBforPostgreSQL/flexibleServers/read, Microsoft.DBforPostgreSQL/flexibleServers/write]

@@ -303,8 +303,15 @@ func (r *PactoReconciler) loadEffectiveContract(ctx context.Context, pacto *pact
 	if err != nil {
 		return nil, &loadFailure{msg: err.Error(), validation: invalidAt("", err), status: classifyLoadError(err), reason: loadErrorReason(err)}
 	}
-	// Recorded before validation, so an Invalid verdict is tied to its contract too.
+	// Recorded before validation, so an Invalid verdict is tied to its contract
+	// and its service too: the promoter's verify gate finds the Pacto that
+	// judged a version by status.contract.serviceName, and without it read
+	// "no Pacto checks this service" for an Invalid version. The owner waits
+	// for populateContractStatus, which fills the rest once the contract is valid.
 	pacto.Status.EvaluatedRevision = &pactov1.EvaluatedRevision{ContractDigest: loadResult.ResolvedDigest}
+	if c := loadResult.Contract; c != nil {
+		pacto.Status.Contract = &pactov1.ContractInfo{ServiceName: c.Service.Name, Version: c.Service.Version, ResolvedRef: loadResult.ResolvedRef}
+	}
 
 	// 4b. Apply configuration overrides (if specified)
 	effectiveLR, overriddenKeys, overrideErr := applyOverrides(loadResult, pacto.Spec.Overrides)

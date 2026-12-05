@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"flag"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,12 +19,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 )
 
@@ -79,7 +85,7 @@ func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 func TestMemberDoesNotPublishInferred(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	m := newFakeManager()
-	o := &options{registry: "registry.example/acme", hubURL: "https://pacto.acme.dev", profile: "default"}
+	o := &options{registry: "registry.example/acme", hubURL: "https://pacto.acme.dev", profile: "govern"}
 	if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
 		t.Fatal(err)
 	}
@@ -112,23 +118,69 @@ func TestHubURLNeedsRegistry(t *testing.T) {
 	}
 }
 
-func TestAddInstallationRefusesBadProfile(t *testing.T) {
-	o, rec := &options{profile: "nope"}, &controller.PactoReconciler{}
-	if _, _, err := addPublishers(newFakeManager(), o, "pacto", testIdent, nil, nil, nil, rec); err == nil {
-		t.Fatal("an unknown profile stops the operator")
-	}
-}
-
-// Detection writes the evidence and recorder rows only under profile idp.
+// Detection writes the evidence and recorder rows only under profile platform.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
-	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "") != nil {
-		t.Fatal("pieces outside idp")
+	if idpPieces(&detect.Installation{Profile: []string{"govern"}}, nil, false, "", nil, namespaceGuard{}) != nil {
+		t.Fatal("pieces outside platform")
 	}
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer")()
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "no-signer", nil,
+		namespaceGuard{})(context.Background())
 	if len(got) != 2 ||
 		got[0].Kind != "evidence" || got[0].Value != "on" ||
 		got[1].Kind != "recorder" || got[1].Value != "off" {
 		t.Fatalf("pieces %+v", got)
+	}
+}
+
+func TestIdpPiecesListsProvisioner(t *testing.T) {
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
+		namespaceGuard{})(context.Background())
+	if len(got) != 3 || got[2].Kind != fleet.ProviderProvisioner || got[2].Completeness != detect.Unknown {
+		t.Fatalf("pieces %+v", got)
+	}
+}
+
+// The namespace guard row follows the provisioner when the chart passed its
+// state; a chart state other than on reads nothing.
+func TestIdpPiecesListsNamespaceGuard(t *testing.T) {
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
+		namespaceGuard{state: "adapter-disabled"})(context.Background())
+	if len(got) != 4 || got[3].Kind != "namespace-guard" || got[3].Value != "off" || got[3].Source != "chart values" {
+		t.Fatalf("pieces %+v", got)
+	}
+}
+
+func TestProvisionerOffWhy(t *testing.T) {
+	off := detect.ProvisionerPiece("off", "the Evidence Server is off", nil, detect.Complete, "")
+	on := detect.ProvisionerPiece("on", "runs", nil, detect.Complete, "")
+	if got := provisionerOffWhy([]detect.Entry{detect.RecorderPiece("on"), off}); got != "the Evidence Server is off" {
+		t.Errorf("off: %q", got)
+	}
+	if got := provisionerOffWhy([]detect.Entry{on}); got != "" {
+		t.Errorf("on: %q", got)
+	}
+	if got := provisionerOffWhy(nil); got != "" {
+		t.Errorf("none: %q", got)
+	}
+}
+
+func TestNewAdapterNeedsItsFlags(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "")
+	if a, err := newAdapter(nil, &options{}); a != nil || err != nil {
+		t.Fatalf("off with no fullname: %v %v", a, err)
+	}
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto")
+	if a, err := newAdapter(nil, &options{}); err != nil || a == nil || !a.Off || a.Name() != "pacto-crossplane-adapter" {
+		t.Fatalf("off: %+v %v", a, err)
+	}
+	for _, o := range []adapterOptions{
+		{auto: true},
+		{auto: true, image: "ghcr.io/x/d:latest", records: "r", trust: "ns/n"},
+		{auto: true, image: "ghcr.io/x/d:1", records: "r", trust: "ns/n", resources: component.Resources{CPURequest: "x"}},
+	} {
+		if _, err := newAdapter(nil, &options{adapter: o}); err == nil {
+			t.Errorf("%+v: accepted", o)
+		}
 	}
 }
 
@@ -201,7 +253,7 @@ func TestPublisherJoinRequestsFollowIntake(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	for _, on := range []bool{false, true} {
 		m := newFakeManager()
-		o := &options{registry: "registry.example/acme", profile: "default", memberRequests: on,
+		o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: on,
 			deliveryPolicyConfigMap: "pacto-delivery/pacto-delivery-identities"}
 		if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
 			t.Fatal(err)
@@ -259,9 +311,45 @@ func TestAddIntakeRefusals(t *testing.T) {
 		}
 	}
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
-	o := &options{registry: "registry.example/acme", profile: "default", memberRequests: true}
+	o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: true}
 	_, _, err := addPublishers(newFakeManager(), o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{})
 	if err == nil {
 		t.Fatal("an intake that cannot start stops the operator")
+	}
+}
+
+// TestMemberBaselineFromFlags: the member baseline holds the hub URL and CA
+// ConfigMap the flags name, the registry, chart version and publisher trust,
+// the policy signers' public keys and the pull Secret's name only.
+func TestMemberBaselineFromFlags(t *testing.T) {
+	signers := filepath.Join(t.TempDir(), "policy-signers.yaml")
+	if err := os.WriteFile(signers, []byte("keys: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if err := fs.Parse([]string{"--hub-public-url=https://pacto.acme.example", "--hub-public-ca-configmap=hub-ca",
+		"--registry=ghcr.io/acme", "--chart-version=7.0.0", "--registry-pull-secret=pacto-system/regcreds",
+		"--publishers-registry=ghcr.io/acme", "--publishers-policy=ghcr.io/acme/policy:current",
+		"--publishers-policy-signers=" + signers, "--trusted-root=/etc/root.json"}); err != nil {
+		t.Fatal(err)
+	}
+	b := memberBaseline(o)
+	want := evidence.MemberBaseline{HubURL: "https://pacto.acme.example", Registry: "ghcr.io/acme", CAConfigMap: "hub-ca",
+		ChartVersion: "7.0.0", RegistryPullSecret: "regcreds", PublishersRegistry: "ghcr.io/acme",
+		PublishersDefaultBranch: "main", PublishersPolicy: "ghcr.io/acme/policy:current",
+		PublishersPolicySigners: "keys: []\n", TrustedRoot: true}
+	if *b != want {
+		t.Fatalf("baseline = %+v", *b)
+	}
+}
+
+// TestRefresherIsNilUnderObserve: profile observe grants no patch on
+// Applications, so the target snapshot asks Argo CD for no refresh there.
+func TestRefresherIsNilUnderObserve(t *testing.T) {
+	m := newFakeManager()
+	if refresher(m, &options{profiles: []string{"observe"}}) != nil || refresher(m, &options{}) == nil {
+		t.Fatal("the refresher ignores profile observe")
 	}
 }

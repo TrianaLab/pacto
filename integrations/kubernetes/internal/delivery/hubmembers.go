@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"oras.land/oras-go/v2/registry/remote"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -44,6 +46,10 @@ type PeerOptions struct {
 	Member bool
 	// Policy holds the approver signers join records verify under.
 	Policy delivery.ClassPolicy
+	// PinSigner is this cluster's recorder key (the chart's pin-signer.yaml),
+	// the key an automatic join of a produced cluster verifies under
+	// (delivery.AutomaticJoinTrust). Empty counts no automatic join.
+	PinSigner []byte
 	// Client asks the SubjectAccessReviews.
 	Client client.Client
 	// Registry reaches the repository.
@@ -119,9 +125,16 @@ func (p *peerReader) joinsLocked(ctx context.Context) (delivery.ClusterJoinList,
 	p.list, p.repo = deliveryrecord.ReadJoins(ctx, deliveryrecord.JoinRead{Repository: p.o.Repository, Hub: p.o.ClusterID,
 		Policy: p.o.Policy, PolicyWhy: why, Records: &p.records, Authorize: p.review, Fetch: p.fetch,
 		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey,
-		Open: func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) }, Now: now})
+		Open:        func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) },
+		Provisioned: p.provisioned, Now: now})
 	p.until, p.byEnv = now.Add(peerListTTL), map[string]delivery.Members{}
 	return p.list, p.repo
+}
+
+// provisioned is the trust an automatic join of this hub verifies under:
+// its own recorder key, scoped to its environment streams.
+func (p *peerReader) provisioned(context.Context) (*delivery.TrustConfig, string) {
+	return delivery.AutomaticJoinTrust(p.o.PinSigner, p.o.ClusterID)
 }
 
 // fetch reads the snapshot bundle at reference and the ref it resolved to.
@@ -159,4 +172,53 @@ func (p *peerReader) review(ctx context.Context, user, uid string) (bool, error)
 	}
 	p.verdicts[key] = peerVerdict{allowed: allowed, until: now.Add(peerVerdictTTL)}
 	return allowed, nil
+}
+
+// MemberHandoff keeps, on a hub, the recorder keys of the members it
+// approved, each scoped to its own hand-off stream of the hub
+// (delivery.MemberHandoffKeys), in the recorder's ConfigMap Namespace/Name
+// (PublishMemberHandoff), read again every peerListTTL: the operator copies
+// them to the provider adapter, which verifies a member's control-plane
+// changes with them and nothing else. Start makes it a manager.Runnable.
+type MemberHandoff struct {
+	// Peers say how the joins are read, as PeerMembers reads them.
+	Peers PeerOptions
+	// Client reads and updates the ConfigMap, live.
+	Client          client.Client
+	Namespace, Name string
+
+	reader peerReader
+}
+
+// Start publishes every peerListTTL until ctx ends; a failed publish is
+// logged and retried on the next one.
+func (m *MemberHandoff) Start(ctx context.Context) error {
+	t := time.NewTicker(peerListTTL)
+	defer t.Stop()
+	for {
+		if err := m.publish(ctx); err != nil {
+			ctrl.LoggerFrom(ctx).Error(err, "publishing the members' hand-off keys failed; retrying", "configmap", m.Namespace+"/"+m.Name)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// publish reads the joins once and writes the approved members' keys. A
+// list read in part leaves the published keys as they are: an unread
+// member is never taken for a removed one.
+// ponytail: one unread member holds every other change too; merge per
+// member if hubs with many members see that.
+func (m *MemberHandoff) publish(ctx context.Context) error {
+	m.reader.o = m.Peers
+	m.reader.mu.Lock()
+	list, _ := m.reader.joinsLocked(ctx)
+	m.reader.mu.Unlock()
+	if list.Completeness != fleet.CompletenessComplete {
+		return errors.New("the joins were read in part, so the published hand-off keys stay as they are")
+	}
+	return PublishMemberHandoff(ctx, m.Client, m.Namespace, m.Name, delivery.MemberHandoffKeys(m.Peers.ClusterID, list.Clusters))
 }

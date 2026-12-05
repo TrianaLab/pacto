@@ -31,10 +31,22 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:d-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=pacto-system/d-pacto-operator-detected
             - --environments=true
             - --environment-ladder=staging,production
             - --environment-retire-after=168h
             - --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status
+
+  - it: names its pod to the heartbeat it renews
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
 
   - it: passes a login freshness to the promoter when one is set
     template: templates/delivery/deployment.yaml
@@ -116,7 +128,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
+          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
         documentIndex: 0
       - equal:
           path: metadata.name
@@ -178,6 +190,29 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: '--gate-providers=[{"name":"mira","type":"mira","url":"https://mira.observability:4318"}]'
+
+  - it: hands a provider's credential to the promoter from its Secret, never as a literal
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318"}
+        - {name: checks, type: http, url: "https://checks.example", credential: {secretKeyRef: {name: checks-token, key: token}}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PACTO_GATE_CREDENTIAL_1, valueFrom: {secretKeyRef: {name: checks-token, key: token}}}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PACTO_GATE_CREDENTIAL_0}
+          any: true
+
+  - it: refuses a provider credential given as a literal
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: checks, type: http, url: "https://checks.example", credential: hunter2}
+    asserts:
+      - failedTemplate: {}
 
   - it: refuses a plain http provider off loopback unless allowPlainHTTP is set
     template: templates/delivery/deployment.yaml
@@ -241,7 +276,7 @@ tests:
             name: PACTO_INSECURE_REGISTRIES
             value: reg:5000,other:5000
 
-  - it: grants the promoter only the digest write on Flux sources, nothing on workloads
+  - it: grants the promoter the digest write and the adoption pointer on Flux sources, nothing on workloads
     template: templates/delivery/rbac.yaml
     asserts:
       - contains:
@@ -249,6 +284,13 @@ tests:
           content:
             apiGroups: [source.toolkit.fluxcd.io]
             resources: [ocirepositories]
+            verbs: [get, list, watch, create, patch, delete]
+        documentIndex: 1
+      - contains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
             verbs: [get, list, watch, patch]
         documentIndex: 1
       - contains:
@@ -352,6 +394,12 @@ tests:
             apiGroups: [argoproj.io]
             resources: [applications]
             verbs: [get, list, watch, patch]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [argoproj.io]
+            resources: [appprojects]
+            verbs: [get]
 
   - it: grants the targetRevision write on Argo CD Applications, and reads to agents, when enabled
     template: templates/delivery/rbac.yaml
@@ -364,6 +412,13 @@ tests:
             apiGroups: [argoproj.io]
             resources: [applications]
             verbs: [get, list, watch, patch]
+        documentIndex: 1
+      - contains:
+          path: rules
+          content:
+            apiGroups: [argoproj.io]
+            resources: [appprojects]
+            verbs: [get]
         documentIndex: 1
       - contains:
           path: rules
@@ -494,6 +549,9 @@ tests:
             - apiGroups: [delivery.pacto.trianalab.io]
               resources: [operations]
               verbs: [create, delete]
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [environments]
+              verbs: [update]
         documentSelector:
           path: metadata.name
           value: RELEASE-NAME-pacto-operator-delivery-edit
@@ -558,3 +616,37 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status,d-pacto-operator-delivery-applier-helmrelease
+
+  - it: grants the source switch verbs on Flux objects only with Flux delivery on
+    template: templates/delivery/rbac.yaml
+    set:
+      delivery.flux.enabled: false
+      delivery.argocd.enabled: true
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
+            verbs: [get, list, watch, patch]
+        documentIndex: 1
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [source.toolkit.fluxcd.io]
+            resources: [ocirepositories]
+            verbs: [get, list, watch, create, patch, delete]
+        documentIndex: 1
+
+  - it: grants patch on HelmReleases for their source switch when Flux delivery is on
+    template: templates/delivery/rbac.yaml
+    set:
+      delivery.flux.enabled: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            resources: [helmreleases]
+            verbs: [get, list, watch, patch]
+        documentIndex: 1

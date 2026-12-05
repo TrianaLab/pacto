@@ -26,7 +26,10 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -61,7 +64,8 @@ var gvkStageList = schema.GroupVersionKind{Group: "delivery.pacto.trianalab.io",
 // TargetPublisher publishes the cluster's signed target snapshot to
 // <registry>/pacto-targets:cluster-<uid> at once and then every Interval, so CI
 // reads what runs with registry credentials and no kubeconfig. It reads Pactos
-// and the four workload kinds, never Secrets, ConfigMaps, pods or nodes.
+// and the four workload kinds, and the installation ladder ConfigMap by name;
+// never Secrets, other ConfigMaps, pods or nodes.
 type TargetPublisher struct {
 	Client    client.Reader
 	Repo      *remote.Repository
@@ -105,8 +109,32 @@ type TargetPublisher struct {
 	// the join block then lists the Stages that record one. Empty lists no
 	// Stage, so an operator without delivery reads none.
 	StreamsRepository string
-	Now               func() time.Time
-	Interval          time.Duration
+	// GateSelector and GateNamespaceSelector, when set, declare the impact
+	// gate on every Application, Kustomization and HelmRelease whose labels,
+	// or whose namespace's labels, they match.
+	GateSelector, GateNamespaceSelector labels.Selector
+	// Verdict is the operator's own impact read of a declared object; a
+	// declared Application reads clear only when it says clear. Nil reads
+	// none, so no gate reads clear.
+	Verdict func(context.Context, core.DeclaredObject) core.GateVerdict
+	// Judge, when set, builds that read once per cycle (the Pactos listed
+	// and their snapshot built once) and replaces Verdict for the cycle.
+	Judge func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict
+	// FluxGate, when set, is what the Flux gate last read and did for a
+	// declared Kustomization or HelmRelease; without it, or for an object it
+	// did not judge, a declared Flux object reads unverified.
+	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
+	// Refresher, when set, asks Argo CD for one hard refresh of an
+	// Application whose gate annotation changed (refreshOnGateChange).
+	Refresher client.Writer
+	// DeliveryNamespace, when set, is where the promoter publishes the
+	// installation ladder (core.EnvironmentsConfigMap); its declared and
+	// confirmed rungs ride in the snapshot. Empty carries no ladder.
+	DeliveryNamespace string
+	// listed is when a pushed adoptions statement first listed each object.
+	listed   map[core.DeclaredObject]time.Time
+	Now      func() time.Time
+	Interval time.Duration
 	// Tick, when set, replaces the ticker (tests).
 	Tick func(time.Duration) <-chan time.Time
 	Log  logr.Logger
@@ -154,7 +182,8 @@ func (p *TargetPublisher) Start(ctx context.Context) error {
 	}
 }
 
-// attempt publishes once, logs a failure and reports the result to OnPush.
+// attempt publishes the snapshot once, logs a failure and reports the result
+// to OnPush, then publishes the adoptions statement beside it.
 func (p *TargetPublisher) attempt(ctx context.Context) {
 	err := p.publish(ctx)
 	res := detect.PushResult{At: p.Now().UTC(), Ref: p.Repo.Reference.Registry + "/" + p.Repo.Reference.Repository + ":cluster-" + p.ClusterID}
@@ -164,6 +193,9 @@ func (p *TargetPublisher) attempt(ctx context.Context) {
 	}
 	if p.OnPush != nil {
 		p.OnPush(res)
+	}
+	if err := p.publishAdoptions(ctx); err != nil {
+		p.Log.Error(err, "adoptions statement not published", "repository", p.Repo.Reference.Repository)
 	}
 }
 
@@ -176,7 +208,7 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	asOf := now.Format(time.RFC3339)
 	s := core.TargetSnapshot{Cluster: p.ClusterID, AsOf: asOf, Completeness: fleet.CompletenessComplete,
 		RegistryMode: p.Mode(ctx), Publisher: p.Publisher, Pactos: []core.PactoView{}, Workloads: []fleet.RawInferredService{},
-		OwnerPolicy: p.OwnerPolicy}
+		OwnerPolicy: p.OwnerPolicy, Ladder: p.ladder(ctx)}
 	pactos := core.SnapshotSource{Kind: fleet.SourceKindKubernetes, AsOf: asOf, Completeness: fleet.CompletenessComplete}
 	items, err := p.list(ctx, gvkPactoList)
 	if err == nil {
@@ -227,6 +259,29 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	p.Log.V(1).Info("target snapshot published", "digest", desc.Digest.String(), "pactos", len(s.Pactos),
 		"workloads", len(s.Workloads), "evidence", len(s.Evidence) > 0, "completeness", s.Completeness)
 	return nil
+}
+
+// ladder is the installation ladder the promoter publishes in
+// DeliveryNamespace, its declared and confirmed rungs only; nil when none is
+// set, or the ConfigMap is missing, unreadable or malformed, so CI says the
+// ladder is unknown.
+func (p *TargetPublisher) ladder(ctx context.Context) *core.EnvironmentsView {
+	if p.DeliveryNamespace == "" {
+		return nil
+	}
+	var cm corev1.ConfigMap
+	var v core.EnvironmentsView
+	err := p.Client.Get(ctx, client.ObjectKey{Namespace: p.DeliveryNamespace, Name: core.EnvironmentsConfigMap}, &cm)
+	if err == nil {
+		err = json.Unmarshal([]byte(cm.Data["view.json"]), &v)
+	}
+	if err != nil {
+		if !apierrors.IsNotFound(err) {
+			p.Log.V(1).Info("installation ladder not read", "namespace", p.DeliveryNamespace, "error", err.Error())
+		}
+		return nil
+	}
+	return &core.EnvironmentsView{Declared: v.Declared, Confirmed: v.Confirmed}
 }
 
 // addLinked appends the linker's targets to s.Pactos and merges its

@@ -132,10 +132,12 @@ func (q *Query) usageIndex() map[provisioningKey][]*UsageRecord {
 // usageFor joins the usage reports about a use's relationships into one
 // consumption per environment and consumer entry, the slots provisioningFor
 // uses. A use nothing reported usage for keeps the single not-reported entry.
-func (q *Query) usageFor(use OfferingUse, rels []*Relationship, current *ContractRevision, idx map[provisioningKey][]*UsageRecord) ([]ResourceConsumption, []Limitation) {
+// statuses are the use's provisioning statuses: a not-reported consumption
+// names the producers whose current signed report says they report no usage.
+func (q *Query) usageFor(use OfferingUse, rels []*Relationship, current *ContractRevision, idx map[provisioningKey][]*UsageRecord, statuses []ProvisioningStatus) ([]ResourceConsumption, []Limitation) {
 	slots, revs := useSlots(q.snap, rels, current, idx)
 	if !slices.ContainsFunc(slices.Collect(maps.Values(slots)), func(recs []*UsageRecord) bool { return len(recs) > 0 }) {
-		return notReportedConsumption(), nil
+		return notReportedConsumption(usageNotReportedReason(statuses, func(ProvisioningStatus) bool { return true })), nil
 	}
 	entries := map[string]bool{}
 	for sl := range slots {
@@ -147,7 +149,10 @@ func (q *Query) usageFor(use OfferingUse, rels []*Relationship, current *Contrac
 	var out []ResourceConsumption
 	var lims []Limitation
 	for _, sl := range keys {
-		c := ResourceConsumption{State: consumptionNotReported, Provenance: ProvenanceObserved, Reason: consumptionNotReportedReason}
+		c := ResourceConsumption{State: consumptionNotReported, Provenance: ProvenanceObserved,
+			Reason: usageNotReportedReason(statuses, func(st ProvisioningStatus) bool {
+				return st.Environment == sl.env && (st.Entry == "" || st.Entry == sl.entry)
+			})}
 		if len(slots[sl]) > 0 {
 			c = usageConsumption(slots[sl], revs, current)
 		}
@@ -163,6 +168,23 @@ func (q *Query) usageFor(use OfferingUse, rels []*Relationship, current *Contrac
 		out = append(out, c)
 	}
 	return out, lims
+}
+
+// usageNotReportedReason is why a consumption is not-reported: "not reported
+// by <producer>" for the producers whose current signed report, among the
+// statuses match keeps, says it reports no usage; else the generic gap.
+func usageNotReportedReason(statuses []ProvisioningStatus, match func(ProvisioningStatus) bool) string {
+	var by []string
+	for _, st := range statuses {
+		if st.usageNotReportedBy != "" && match(st) {
+			by = append(by, st.usageNotReportedBy)
+		}
+	}
+	if len(by) == 0 {
+		return consumptionNotReportedReason
+	}
+	slices.Sort(by)
+	return "not reported by " + strings.Join(slices.Compact(by), " and ")
 }
 
 // usageConsumption is one slot's consumption from its reports: the newest per

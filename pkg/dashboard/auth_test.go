@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // The session names the caller as the identity layer resolved them; the
@@ -73,7 +74,7 @@ func TestDeliveryCaller(t *testing.T) {
 	f.policy = &delivery.ClassPolicy{RequireOwnerTeam: true, TeamNarrowing: true}
 	_, c = call(t, http.MethodGet, base+"/api/delivery/caller", nil)
 	expect(t, c["requireOwnerTeam"] == true, "the caller says when an ownerless question is nobody's: %v", c)
-	f.callerErr = Refuse(http.StatusServiceUnavailable, "ClusterUnreachable", "apiserver down")
+	f.callerErr = Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, "apiserver down")
 	code, c = call(t, http.MethodGet, base+"/api/delivery/caller", nil)
 	expect(t, code == http.StatusServiceUnavailable && c["code"] == "ClusterUnreachable", "a WhoAmI failure is the refusal: %d %v", code, c)
 	code, c = call(t, http.MethodGet, startDelivery(t, f, a.auth(false, true), false, nil)+"/api/delivery/caller", nil)

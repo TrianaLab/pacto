@@ -132,20 +132,23 @@ type MapSub struct {
 }
 
 // MapRibbon is the dependencies from one group to another by match state.
-// Matched, ExpectedOnly, ObservedOnly and Insufficient sum to Total; Problems
-// and CrossEnvironment count edges of that total. A dependency with no match
-// state (a configuration reference) draws no ribbon. A count of zero is left
-// out of the answer.
+// From and To are the groups' positions in the answer's groups, so a ribbon
+// never repeats two group keys. Matched, ExpectedOnly, ObservedOnly and
+// Insufficient sum to Total; Problems and CrossEnvironment count edges of
+// that total. A dependency with no match state (a configuration reference)
+// draws no ribbon. A count of zero is left out of the answer.
 type MapRibbon struct {
-	From             string `json:"from"`
-	To               string `json:"to"`
-	Total            int    `json:"total"`
-	Matched          int    `json:"matched,omitempty"`
-	ExpectedOnly     int    `json:"expectedOnly,omitempty"`
-	ObservedOnly     int    `json:"observedOnly,omitempty"`
-	Insufficient     int    `json:"insufficient,omitempty"`
-	Problems         int    `json:"problems,omitempty"`
-	CrossEnvironment int    `json:"crossEnvironment,omitempty"`
+	From             int `json:"from" doc:"The calling group's position in groups"`
+	To               int `json:"to" doc:"The called group's position in groups"`
+	Total            int `json:"total"`
+	Matched          int `json:"matched,omitempty"`
+	ExpectedOnly     int `json:"expectedOnly,omitempty"`
+	ObservedOnly     int `json:"observedOnly,omitempty"`
+	Insufficient     int `json:"insufficient,omitempty"`
+	Problems         int `json:"problems,omitempty"`
+	CrossEnvironment int `json:"crossEnvironment,omitempty"`
+	// fromKey and toKey are the groups' keys while the map is built.
+	fromKey, toKey string
 }
 
 // MapAttention is the attention items of a group by severity and its worst
@@ -241,6 +244,13 @@ func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
 	b.attention()
 	fm.Ribbons, fm.Totals.Ribbons, fm.RibbonsTruncated = b.ribbons()
 	fm.Groups, fm.Bounds = b.layout()
+	at := make(map[string]int, len(fm.Groups))
+	for i, g := range fm.Groups {
+		at[g.Key] = i
+	}
+	for i := range fm.Ribbons {
+		fm.Ribbons[i].From, fm.Ribbons[i].To = at[fm.Ribbons[i].fromKey], at[fm.Ribbons[i].toKey]
+	}
 	fm.Match, fm.Knowledge = b.fleetTallies()
 	fm.Limitations = limitationsPreview(b.limits)
 	fm.Meta = q.productMetaWith(b.limits)
@@ -686,7 +696,7 @@ func addRibbon(rs map[ribbonKey]*MapRibbon, from, to, state string, problem, cro
 	k := ribbonKey{from, to}
 	r := rs[k]
 	if r == nil {
-		r = &MapRibbon{From: from, To: to}
+		r = &MapRibbon{fromKey: from, toKey: to}
 		rs[k] = r
 	}
 	r.Total++
@@ -729,7 +739,7 @@ func (b *mapBuild) ribbons() ([]MapRibbon, int, bool) {
 		out = append(out, *r)
 	}
 	slices.SortFunc(out, func(a, c MapRibbon) int {
-		return cmp.Or(cmp.Compare(c.Total, a.Total), cmp.Compare(a.From, c.From), cmp.Compare(a.To, c.To))
+		return cmp.Or(cmp.Compare(c.Total, a.Total), cmp.Compare(a.fromKey, c.fromKey), cmp.Compare(a.toKey, c.toKey))
 	})
 	total := len(out)
 	if total <= MaxMapRibbons {

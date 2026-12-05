@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -436,8 +437,8 @@ func TestTallyScopes_WorstScopeFirst(t *testing.T) {
 // accepts, and the default listing kinds are among them.
 func TestEntityKindsAreValidAndProductKindsASubset(t *testing.T) {
 	all := EntityKinds()
-	if len(all) != 8 {
-		t.Fatalf("EntityKinds = %v, want all eight kinds", all)
+	if len(all) != 10 {
+		t.Fatalf("EntityKinds = %v, want all ten kinds", all)
 	}
 	for _, k := range all {
 		if !validEntityKind(EntityKind(k)) {
@@ -470,6 +471,9 @@ func TestListKinds(t *testing.T) {
 		{"", EntityFilter{SourceKind: "oci"}, []EntityKind{KindSource}},
 		{"", EntityFilter{SourceHealth: "stale"}, []EntityKind{KindSource}},
 		{"", EntityFilter{Class: "vendor-api"}, []EntityKind{KindExternal}},
+		{"", EntityFilter{Caller: CallerNone}, []EntityKind{KindRepository}},
+		{"", EntityFilter{Plan: PlanBlocked}, []EntityKind{KindRepository}},
+		{"", EntityFilter{NoCI: true}, []EntityKind{KindRepository}},
 		{"", EntityFilter{Template: TemplateExclude}, []EntityKind{KindService, KindOwner, KindDomain, KindOffering}},
 		{"", EntityFilter{Service: "app"}, nil},
 		{"", EntityFilter{Domain: "shop"}, nil},
@@ -485,10 +489,10 @@ func TestListKinds(t *testing.T) {
 // ServiceRef and OwnerRef are the exported forms of the package's own refs.
 func TestExportedRefs(t *testing.T) {
 	s := &ServiceRecord{Key: "shop/api", Name: "api", Domain: "shop", BusinessDomain: "payments"}
-	if ServiceRef(s) != serviceEntityRef(s) {
+	if !reflect.DeepEqual(ServiceRef(s), serviceEntityRef(s)) {
 		t.Errorf("ServiceRef = %+v", ServiceRef(s))
 	}
-	if got := OwnerRef("team:shop"); got != (EntityRef{Kind: KindOwner, Key: "team:shop", Label: "shop", Secondary: "Team"}) {
+	if got := OwnerRef("team:shop"); !reflect.DeepEqual(got, EntityRef{Kind: KindOwner, Key: "team:shop", Label: "shop", Secondary: "Team"}) {
 		t.Errorf("OwnerRef = %+v", got)
 	}
 }

@@ -1,0 +1,25 @@
+# A composite that asks for one ClusterRole: no offering may create access, so
+# Pacto refuses this producer at plan and admission refuses what it composes.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xaccesses.e2e.pacto.run
+spec:
+  scope: Namespaced
+  group: e2e.pacto.run
+  names: {kind: XAccess, plural: xaccesses}
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                parameters:
+                  type: object
+                  properties:
+                    role: {type: string}

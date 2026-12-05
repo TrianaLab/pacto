@@ -1,5 +1,5 @@
 {{- /*
-Upstream Flux under idp.flux.install: the source, kustomize and helm
+Upstream Flux under platform.flux.install: the source, kustomize and helm
 controllers of the release in files/flux/VERSION, vendored byte for byte by
 hack/vendor-flux.sh. The render adds Pacto's labels (upstream labels win, so
 Flux's own selectors keep matching), helm.sh/resource-policy keep on every

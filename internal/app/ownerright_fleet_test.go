@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -143,7 +145,7 @@ func TestFleetGappedHistoryIsUnverified(t *testing.T) {
 	reads := 0
 	for name, c := range map[string]struct {
 		rev  fleet.ContractRevision
-		code string
+		code refusal.Code
 	}{
 		"unchanged": {passRev("3.0.0", "payments", eve, "eve@acme.com", true), delivery.OwnerSignerUnverified},
 		"refused":   {passRev("3.0.0", "billing", eve, "eve@acme.com", true), delivery.OwnerSignerUnverified},
@@ -273,7 +275,13 @@ func TestOwnerRightsUnsignedPlainPushUnchecked(t *testing.T) {
 
 func TestOwnerRightCheckEnumMatchesDeliveryCodes(t *testing.T) {
 	t.Parallel()
-	want := strings.Join(delivery.OwnerRightCodes, ",")
+	want := strings.Join(slices.Collect(func(yield func(string) bool) {
+		for _, c := range delivery.OwnerRightCodes {
+			if !yield(string(c)) {
+				return
+			}
+		}
+	}), ",")
 	for name, typ := range map[string]reflect.Type{"fleet.OwnerRightCheck": reflect.TypeFor[fleet.OwnerRightCheck](), "delivery.OwnerRight": reflect.TypeFor[delivery.OwnerRight]()} {
 		f, _ := typ.FieldByName("Code")
 		if got := f.Tag.Get("enum"); got != want {

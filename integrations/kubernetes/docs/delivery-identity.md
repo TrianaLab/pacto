@@ -1,8 +1,5 @@
 # Delivery reference: approvals
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 People decide in the dashboard and agents reach Pacto over the network, each
 under their own Kubernetes identity
 ([agents](delivery-agents.md)). The dashboard and the MCP server pass the

@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ServiceCreator plans and carries out creating a service from a declared
@@ -28,10 +29,12 @@ type ServiceCreator interface {
 
 // CreateServicePath is the declared golden path a create runs from, as the
 // viewer's restricted view resolves it, and that view: the consumable
-// offerings are read from it alone.
+// offerings are read from it alone. Installations are the installations
+// whose allowed lists the values are checked against, read through View.
 type CreateServicePath struct {
 	fleet.CreatablePath
-	View *fleet.Query
+	View          *fleet.Query
+	Installations []fleet.InstallationInput
 }
 
 // CreateServiceOffering is the values a create sets on one offering.
@@ -52,6 +55,7 @@ type CreateServiceInput struct {
 	Cluster    string                  `json:"cluster,omitempty" maxLength:"253" doc:"The cluster the review runs in; empty for the only one"`
 	Repository string                  `json:"repository,omitempty" maxLength:"512" doc:"Where the first version goes: under the dashboard's registry and ending in the service name; defaults to <registry>/<name>"`
 	Revision   string                  `json:"revision,omitempty" maxLength:"128" doc:"The publish revision; defaults to pacto-create:<you>:<time>"`
+	Language   string                  `json:"language,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one"`
 	Offerings  []CreateServiceOffering `json:"offerings,omitempty" maxItems:"16" doc:"The values set on each offering the service consumes; an offering the golden path does not request is added"`
 	FromDraft  *DraftRef               `json:"fromDraft,omitempty" doc:"Plan accepting this created draft instead: its inputs are read from it and checked again against your view"`
 	// IntentDigest names the plan a signing login was started for.
@@ -65,16 +69,19 @@ type CreateServiceAcceptInput struct {
 	Mode string `json:"mode" enum:"sign,draft" doc:"sign: publish 0.1.0 signed by your fresh login; draft: save a draft-<n> a person signs later"`
 }
 
-// CreateServiceRefusal is one refused input of a create, at its field, with
-// the closest valid value and the pacto init and pacto_create_service fixes.
+// CreateServiceRefusal is one refused input of a create: the catalog
+// refusal at its path, with the closest valid value and the pacto init and
+// pacto_block_plan fixes, Field (the path under its released key) and
+// the values an enum or class allows.
 type CreateServiceRefusal struct {
-	Code    string `json:"code" enum:"OfferingNotConsumable,OfferingUnknown,ParameterNotDeclared,ParameterOutOfRange,ParameterSensitive,ClassNotOffered,TierNotTunable,EnvironmentNotDeclared"`
-	Message string `json:"message"`
-	Field   string `json:"field" doc:"configurations[<name>].values.<key>, environments[<env>].<configuration>.<key>, environments[<env>] or offerings[<offering>]"`
-	Closest any    `json:"closest,omitempty" doc:"The closest valid value, when there is one"`
-	Allowed []any  `json:"allowed,omitempty" doc:"The values an enum or class allows"`
-	CLI     string `json:"cli,omitempty" doc:"The pacto init command that sets the fix"`
-	MCP     string `json:"mcp,omitempty" doc:"The pacto_create_service argument fragment that sets the fix"`
+	refusal.Refusal
+	Field   string   `json:"field,omitempty" doc:"Kept for compatibility; read path"`
+	Allowed []string `json:"allowed,omitempty" doc:"Kept for compatibility and left empty: closest names the valid value or values"`
+}
+
+// CreateRefused is r as one refused input of a create.
+func CreateRefused(r *refusal.Refusal) CreateServiceRefusal {
+	return CreateServiceRefusal{Refusal: *r, Field: r.Path}
 }
 
 // CreateServiceFile is one file the first version publishes.
@@ -99,7 +106,7 @@ type CreateServiceOfferingView struct {
 	ClassesTotal        int  `json:"classesTotal"`
 	ClassesTruncated    bool `json:"classesTruncated,omitempty"`
 	ParametersTotal     int  `json:"parametersTotal"`
-	ParametersTruncated bool `json:"parametersTruncated,omitempty" doc:"More fields than are listed: set the rest with pacto init --values or pacto_create_service"`
+	ParametersTruncated bool `json:"parametersTruncated,omitempty" doc:"More fields than are listed: set the rest with pacto init --values or pacto_block_plan"`
 }
 
 // CreateServicePlan is what a create would publish, signed by whom.
@@ -241,10 +248,10 @@ func (s *Server) creatablePath(ctx context.Context, key string) (CreateServicePa
 	}
 	p, why := q.CreatablePath(fleet.ServiceKey(key))
 	if why == fleet.UnconfirmedCreatablePath {
-		return CreateServicePath{}, Refuse(http.StatusNotFound, "GoldenPathUnknown", why)
+		return CreateServicePath{}, Refuse(http.StatusNotFound, refusal.GoldenPathUnknown, why)
 	}
 	if why != "" {
-		return CreateServicePath{}, Refuse(http.StatusNotFound, "GoldenPathNotDeclared", why)
+		return CreateServicePath{}, Refuse(http.StatusNotFound, refusal.GoldenPathNotDeclared, why)
 	}
-	return CreateServicePath{CreatablePath: p, View: q}, nil
+	return CreateServicePath{CreatablePath: p, View: q, Installations: fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)}, nil
 }

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -22,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -44,7 +46,7 @@ func idpContract(kind string, envs ...contract.Environment) *contract.Contract {
 	return c
 }
 
-// idpEnv is a promoter under profile idp: payments, signed keyless by its
+// idpEnv is a promoter under profile platform: payments, signed keyless by its
 // CI, deploys kind and nothing applies it yet.
 func idpEnv(t *testing.T, kind string, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
 	t.Helper()
@@ -143,6 +145,38 @@ func TestPointerNeverAppliesBeforeFirstPromote(t *testing.T) {
 				t.Fatal("still suspended")
 			}
 		})
+	}
+}
+
+// TestPromoterObjectsCarryTheLabellingContract: every object the promoter
+// creates carries the labelling contract (managed by Pacto, the service
+// block, its service and environment) beside its delivery labels, and an
+// object every service shares names no service.
+func TestPromoterObjectsCarryTheLabellingContract(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.Placement = func(context.Context) (*delivery.PlacementPolicy, string) {
+		return &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "all", Environments: []string{"*"}, Namespace: "{environment}"}}}, ""
+	}
+	pe.pass(t)
+	want := map[string]string{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: "payments", block.LabelService: "payments", block.LabelEnvironment: "staging",
+		delivery.ManagedLabel: delivery.ManagedBy}
+	for _, kind := range []string{"OCIRepository", "Kustomization"} {
+		got := pe.flux(t, kind, "staging", "payments-staging").GetLabels()
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s=%q, want %q (%v)", kind, k, got[k], v, got)
+			}
+		}
+	}
+	// The managed Stage the promoter creates carries the same contract.
+	got := pe.stage(t, "staging", "payments-staging").Labels
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("Stage: %s=%q, want %q (%v)", k, got[k], v, got)
+		}
+	}
+	if got := pactoLabels(delivery.ServiceRef{}, ""); len(got) != 1 || got[block.LabelManagedBy] != block.ManagedBy {
+		t.Fatalf("shared: %v", got)
 	}
 }
 
@@ -271,7 +305,7 @@ func TestNoAppliersOutsideIdp(t *testing.T) {
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(gvkOCIRepository)
 	if pe.has(t, u, "staging", "payments-staging") {
-		t.Fatal("a Flux object outside idp")
+		t.Fatal("a Flux object outside platform")
 	}
 }
 
@@ -284,8 +318,47 @@ func TestNoFluxObjectsWithoutDeployArtifact(t *testing.T) {
 	}
 	c := idpContract(contract.ArtifactManifests)
 	c.Publish.Deploy = "image"
-	if deployInput(c, &idpID) != nil {
+	if a, ok := deployArtifact(c, nil); !ok || deployInput("payments", a, &idpID) != nil {
 		t.Fatal("an image is no deploy artifact")
+	}
+	c.Publish.Deploy = "missing"
+	if a, ok := deployArtifact(c, nil); !ok || deployInput("payments", a, &idpID) != nil {
+		t.Fatal("a deploy artifact the contract does not list builds no Flux objects")
+	}
+	c.Publish.Deploy = ""
+	if _, ok := deployArtifact(c, nil); ok {
+		t.Fatal("a publish section with no deploy publishes no deploy artifact")
+	}
+}
+
+// TestDerivedPublishGetsFluxObjects: a contract that declares no publish
+// section gets the Flux objects of the deploy artifact its derived section
+// published, which its bundle's record names; with no such field it is
+// not delivered.
+func TestDerivedPublishGetsFluxObjects(t *testing.T) {
+	c := idpContract(contract.ArtifactManifests)
+	c.Publish = nil
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{{Field: contract.DeployArtifactField(contract.ArtifactManifests),
+		Value: "oci://ghcr.io/acme/deploy/payments", Source: "registry:ghcr.io/acme/deploy/payments", Confidence: contract.ConfidenceLikely}}}
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.CreateAppliers, pe.r.DeployerRole = true, deployerRole
+	pe.publish(t, "payments", c, fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}})
+	id := idpID
+	pe.accepted["payments"].Identity = &id
+	pe.pass(t)
+	ns := rowOf(t, pe.rows(t), "payments", "staging").Placement.Namespace
+	ptr := pe.flux(t, "OCIRepository", ns, "payments-staging")
+	if url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url"); url != "oci://ghcr.io/acme/deploy/payments" {
+		t.Fatalf("pointer %v", ptr.Object)
+	}
+	pe.flux(t, "Kustomization", ns, "payments-staging")
+
+	bare := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	bare.r.CreateAppliers, bare.r.DeployerRole = true, deployerRole
+	bare.publish(t, "payments", c, nil)
+	bare.pass(t)
+	if rows := bare.rows(t); len(rows) != 0 {
+		t.Fatalf("a contract with no deploy artifact is placed: %+v", rows)
 	}
 }
 
@@ -529,7 +602,11 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	if err := pe.c.Update(t.Context(), cm); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not known") || q1(t, pe.r, s) != "" {
+	// Nor is a question raised without the sentence a later row may ask.
+	if _, qerr := pe.r.question(t.Context(), s); qerr == nil || !strings.Contains(qerr.Error(), "is not known yet") {
+		t.Fatalf("question with no row: %v", qerr)
+	}
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not known") {
 		t.Fatalf("err %v", err)
 	}
 	cm.Data["rows.json"] = "{"
@@ -743,5 +820,19 @@ func TestQuestionWaitsForAReadableState(t *testing.T) {
 	w.p.listings = nil
 	if err := w.e.reconcileStage("payments-prod"); err == nil || len(w.trustOps()) != 0 {
 		t.Fatalf("trust question raised on an unread state: %v %+v", err, w.trustOps())
+	}
+}
+
+// TestUnknownPlacementRaisesNoQuestion: while a pass reads the placement of a
+// managed Stage it holds suspended unknown, no promote is raised (it would
+// lack the sentence a later pass asks for) and no approval unsuspends it.
+func TestUnknownPlacementRaisesNoQuestion(t *testing.T) {
+	e := managedStageWorld(t, true, delivery.Placement{Provenance: delivery.PlacementUnknown, Evidence: "the GitOps sources could not be read"})
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unknown placement: %v %d", err, len(e.ops()))
+	}
+	op := approved(ns, "payments-prod", "alice")
+	if err := e.op.Environments.confirmPlacement(t.Context(), op, e.getStage()); err == nil || !strings.Contains(err.Error(), "is not known") {
+		t.Fatalf("confirmPlacement on an unknown placement: %v", err)
 	}
 }

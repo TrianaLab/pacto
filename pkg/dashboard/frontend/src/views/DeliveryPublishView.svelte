@@ -9,7 +9,7 @@
   import { formatCount, countOf } from '../lib/format.ts';
   import Pager from '../components/Pager.svelte';
   import ListFilter from '../components/ListFilter.svelte';
-  import { shortDigest, sentence, timeLabel, lifecycleWords, memberRefusalLine } from '../lib/delivery.ts';
+  import { shortDigest, sentence, timeLabel, lifecycleWords, memberRefusalLine, refusalRows, isCommand } from '../lib/delivery.ts';
   import { publisherSourceLabel } from '../lib/publisherSource.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -75,7 +75,11 @@
   const stagesFirst = (stages) => [...(stages ?? [])].sort((a, b) => (b.running || b.failed ? 1 : 0) - (a.running || a.failed ? 1 : 0));
   // The page's answer: how many publishes and promotes Pacto refused lately, when the
   // cluster keeps a record of them.
-  const refusedTotal = $derived(refused?.total ?? refused?.refusals?.length ?? 0);
+  // Refused provisions are rows of the same list, counted with it (provisionTotal is the count
+  // before the server keeps the newest 20) and merged into it newest first.
+  const provisionRefused = $derived(refused?.provision ?? []);
+  const refusedTotal = $derived((refused?.total ?? refused?.refusals?.length ?? 0) + (refused?.provisionTotal ?? provisionRefused.length));
+  const refusedRows = $derived(refusalRows(refused?.refusals ?? [], provisionRefused));
   const lead = $derived(!refused ? null
     : !refused.recorded ? { head: 'Refusals are not recorded here.', rest: '' }
     : refusedTotal ? { head: `${formatCount(refusedTotal)} refused lately.`, rest: refused.completeness === 'partial' ? 'There may be more.' : '' }
@@ -146,20 +150,21 @@
       <details class="disclosure pv-fold" open={!!(refused.recorded && refusedTotal)}>
         <summary>
           <span class="disclosure-caret" data-motion aria-hidden="true"></span>
-          <h2 id="pv-refused" class="t-section-title">Refused publishes and promotes</h2>
+          <h2 id="pv-refused" class="t-section-title">{provisionRefused.length ? 'Refused publishes, promotes and provisions' : 'Refused publishes and promotes'}</h2>
           <span class="badge {refused.recorded && refusedTotal ? 'badge-err' : 'badge-neutral'}" data-testid="refused-chip">{refused.recorded ? formatCount(refusedTotal) : 'Not recorded'}</span>
         </summary>
         <div class="pv-fold-body">
           {#if !refused.recorded}
             <p class="t-body-2 pv-none" data-testid="refused-unrecorded">This cluster keeps no record of refused publishes or promotes, so none can be shown here. <code>pacto publish</code> shows a refusal and the version bump it needs to whoever ran it.</p>
           {:else}
-            {#if refused.total > (refused.refusals ?? []).length}<p class="t-meta" data-testid="refused-count">(the latest {formatCount(refused.refusals.length)} of {formatCount(refused.total)})</p>{/if}
+            {#if refusedTotal > refusedRows.length}<p class="t-meta" data-testid="refused-count">(the latest {formatCount(refusedRows.length)} of {formatCount(refusedTotal)})</p>{/if}
             {#if refused.completeness !== 'partial' && refused.note}<p class="t-meta" data-testid="refused-note">{sentence(refused.note)}</p>{/if}
-            {#if (refused.refusals ?? []).length === 0}
+            {#if !refusedRows.length}
               <p class="t-body-2 pv-none">Nothing was refused{refused.completeness === 'partial' ? ' that Pacto could read' : ''}.</p>
             {:else}
               <ul class="pl-list">
-                {#each refused.refusals as r, i (r.service + '@' + r.version + '#' + i)}
+                {#each refusedRows as row, i (row.kind + '#' + i)}
+                  {#if row.kind === 'publish'}{@const r = row.r}
                   <li class="pl-row pl-row--stack pv-row">
                     <div class="pv-rhead" data-testid="refused-head">
                       <strong>{r.service} {r.version}</strong>
@@ -168,10 +173,26 @@
                       {#if r.check === 'member'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused on a member</span>{:else if r.requiredBump}<span class="badge badge-err">Needs {BUMPS[r.requiredBump] ?? r.requiredBump}</span>{:else if r.check === 'manifests'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused promote</span>{:else}<span class="badge badge-err">Refused: {r.check}</span>{/if}
                       {#if r.verified}<span class="badge badge-ok">Signed record</span>{/if}
                       {#if r.record}<CopyableIdentifier value={r.record} label="operation record id" iconOnly={true} />{/if}
+                      {#if r.code && r.check !== 'member' && r.check !== 'manifests'}<ProvenanceMark label={`Refusal code ${r.code}`} text={`${r.code}: see the refusal reference`} />{/if}
                     </div>
                     <p class="t-body-2">{r.check === 'member' ? memberRefusalLine(r) : sentence(r.reason)}{#if r.baseline}{' '}Compared with {r.baseline}.{/if}</p>
+                    {#if r.cli}<p class="t-body-2 pv-next" data-testid="refused-next">Next: {#if isCommand(r.cli)}<CopyableIdentifier value={r.cli} label="next command" />{:else}<bdi class="pv-wrap">{r.cli}</bdi>{/if}</p>{/if}
                     <p class="t-meta">{#if r.actor}By <Person user={r.actor} />,{' '}{/if}<time datetime={r.at}>{timeLabel(r.at)}</time></p>
                   </li>
+                  {:else}{@const r = row.r}{@const where = `${r.namespace}/${r.stage}`}
+                  <li class="pl-row pl-row--stack pv-row" data-testid="refused-provision">
+                    <div class="pv-rhead" data-testid="refused-head">
+                      <strong><bdi title={r.service.name}>{r.service.name}</bdi></strong>
+                      <span class="t-meta">on <bdi class="pv-stage" title={where}>{where}</bdi>{#if r.environment}, <bdi>{r.environment}</bdi>{/if}</span>
+                      <span class="badge badge-err">Refused provision</span>
+                      {#if r.verified}<span class="badge badge-ok">Signed record</span>{/if}
+                      {#if r.record}<CopyableIdentifier value={r.record} label="operation record id" iconOnly={true} />{/if}
+                    </div>
+                    <p class="t-body-2">{sentence(r.message)}{#each r.codes ?? [] as c (c)}{' '}<code class="pv-code">{c}</code>{/each}</p>
+                    {#if r.next}<p class="t-body-2 pv-next" data-testid="refused-next">Next: <code title={r.next}>{r.next}</code></p>{/if}
+                    <p class="t-meta"><time datetime={r.at}>{timeLabel(r.at)}</time></p>
+                  </li>
+                  {/if}
                 {/each}
               </ul>
             {/if}
@@ -266,6 +287,7 @@
   .pv-row { gap: var(--sp-1); padding: var(--sp-1) var(--sp-3); min-width: 0; overflow-wrap: break-word; }
   .pv-stage, .pv-member, .pv-head > strong, .pv-rhead > strong { min-width: 0; overflow-wrap: anywhere; }
   .pv-rhead > .t-meta { min-width: 0; overflow-wrap: anywhere; }
+  .pv-code, .pv-next code, .pv-wrap { overflow-wrap: anywhere; }
   /* A refusal's head stays one wrapping line at every width: the versions grid
      below would stretch its badge across a column and push its record mark
      onto a second row. */

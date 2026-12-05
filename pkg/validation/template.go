@@ -10,10 +10,19 @@ import (
 )
 
 // validateTemplate checks service.template (pactoVersion 2.4): each plugin a
-// golden path names is listed once.
+// golden path names is listed once, and so is each skeleton id (2.6).
 func validateTemplate(c *contract.Contract, result *ValidationResult) {
 	if c.Service.Template == nil {
 		return
+	}
+	ids := make(map[string]int)
+	for i, s := range c.Service.Template.Skeletons {
+		if prev, exists := ids[s.ID]; exists {
+			result.AddError(fmt.Sprintf("service.template.skeletons[%d].id", i), string(finding.CodeDuplicateTemplateSkeleton),
+				fmt.Sprintf("skeleton %q is already listed at service.template.skeletons[%d]", s.ID, prev))
+			continue
+		}
+		ids[s.ID] = i
 	}
 	seen := make(map[string]int)
 	for i, p := range c.Service.Template.Plugins {

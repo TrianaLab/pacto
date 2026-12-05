@@ -125,7 +125,7 @@ test.describe('WASM demo — golden paths', () => {
     const block = page.getByTestId('golden-path-accept');
     await expect(block.getByRole('heading', { name: 'Accept springboot-service as a golden path' })).toBeFocused();
     const panel = block.getByTestId('declare');
-    await expect(panel.getByTestId('declare-command')).toContainText('pacto declare template:default/springboot-service', { timeout: T });
+    await expect(panel.getByTestId('declare-command')).toContainText('pacto block publish golden-path/springboot-service --start inferred:default/springboot-service', { timeout: T });
     await expect(panel.getByTestId('declare-signer')).toContainText('the demo has no sign-in');
     await panel.getByTestId('declare-save-draft').click();
     await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });
@@ -140,7 +140,10 @@ test.describe('WASM demo — golden paths', () => {
     await expect(row).toHaveCount(1, { timeout: T });
     await expect(row).not.toHaveClass(/gp-inferred/);
     await expect(row.getByTestId('path-open-catalog')).toHaveAttribute('href', `${CATALOG}http-service`);
-    await row.getByRole('button', { name: 'Inferred link' }).click();
-    await expect(row.locator('.help-body')).toContainText('Linked to template:default/http-service in Backstage (backstage.acme.example) by name');
+    const link = row.getByRole('button', { name: 'Inferred link' });
+    await link.click();
+    // The row can carry other marks (a path without readiness has its own); read the tip this button describes.
+    const tip = await link.getAttribute('aria-describedby');
+    await expect(page.locator(`[id="${tip}"]`)).toContainText('Linked to template:default/http-service in Backstage (backstage.acme.example) by name');
   });
 });

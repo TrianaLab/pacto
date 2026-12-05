@@ -1,0 +1,297 @@
+# Envoy Gateway, cert-manager and external-dns under platform.gateway.install,
+# platform.certManager.install and platform.externalDNS.install: the chart passes the digest-pinned chart references
+# to the operator, which applies the Flux objects once Flux is served; the
+# chart itself renders no OCIRepository or HelmRelease.
+suite: platform exposure installs
+templates:
+  - templates/deployment.yaml
+  - templates/idp/installer.yaml
+  - templates/idp/flux.yaml
+  - templates/NOTES.txt
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: passes the pinned charts and the GatewayClass under profile platform with Flux
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.flux.install: true, platform.gateway.install: true, platform.certManager.install: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-gateway-chart=oci://docker.io/envoyproxy/gateway-helm@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+      - contains: {path: 'spec.template.spec.containers[0].args', content: --idp-gateway-class=pacto}
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-cert-manager-chart=oci://quay.io/jetstack/charts/cert-manager@sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240
+
+  - it: passes no install flag by default or under platform with the values off
+    template: templates/deployment.yaml
+    set: {profile: platform}
+    asserts:
+      - notContains: {path: 'spec.template.spec.containers[0].args', content: --idp-gateway-class=pacto}
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-gateway-chart=oci://docker.io/envoyproxy/gateway-helm@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-cert-manager-chart=oci://quay.io/jetstack/charts/cert-manager@sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240
+
+  - it: renders with Flux already served instead of platform.flux.install
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.certManager.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: refuses the values without Flux
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.gateway.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "platform.gateway.install installs Envoy Gateway through Flux: set platform.flux.install=true or install Flux first"
+
+  - it: refuses the values outside profile platform
+    template: templates/deployment.yaml
+    set: {platform.certManager.install: true}
+    asserts:
+      - failedTemplate: {errorMessage: platform.certManager.install needs profile platform}
+
+  - it: refuses the values under hardened
+    template: templates/deployment.yaml
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.gateway.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.gateway.install false"
+
+  - it: refuses over another Envoy Gateway
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.gateway.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+        - gateway.networking.k8s.io/v1/GatewayClass
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "gateway.networking.k8s.io/v1/GatewayClass":
+          gvr: {group: gateway.networking.k8s.io, version: v1, resource: gatewayclasses}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: eg}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+    asserts:
+      - failedTemplate:
+          errorMessage: "Envoy Gateway is already installed (GatewayClass eg ): leave platform.gateway.install false"
+
+  - it: refuses over a cert-manager this release did not install
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.certManager.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "apiextensions.k8s.io/v1/CustomResourceDefinition":
+          gvr: {group: apiextensions.k8s.io, version: v1, resource: customresourcedefinitions}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: CustomResourceDefinition
+          apiVersion: apiextensions.k8s.io/v1
+          metadata:
+            name: certificates.cert-manager.io
+            labels: {app.kubernetes.io/instance: cert-manager}
+    asserts:
+      - failedTemplate:
+          errorMessage: "cert-manager is already installed (CustomResourceDefinition certificates.cert-manager.io): leave platform.certManager.install false"
+
+  - it: an upgrade over its own cert-manager CRD and GatewayClasses renders
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.gateway.install: true, platform.certManager.install: true}
+    release: {upgrade: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+        - gateway.networking.k8s.io/v1/GatewayClass
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "gateway.networking.k8s.io/v1/GatewayClass":
+          gvr: {group: gateway.networking.k8s.io, version: v1, resource: gatewayclasses}
+          namespaced: false
+        "apiextensions.k8s.io/v1/CustomResourceDefinition":
+          gvr: {group: apiextensions.k8s.io, version: v1, resource: customresourcedefinitions}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: pacto}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: pacto-internal}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+        - kind: CustomResourceDefinition
+          apiVersion: apiextensions.k8s.io/v1
+          metadata:
+            name: certificates.cert-manager.io
+            labels:
+              helm.toolkit.fluxcd.io/name: pacto-operator-cert-manager
+              helm.toolkit.fluxcd.io/namespace: pacto-operator-system
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: renders the installer ServiceAccount only with an install value on
+    template: templates/idp/installer.yaml
+    set: {profile: platform, platform.flux.install: true, platform.certManager.install: true}
+    asserts:
+      - containsDocument: {kind: ServiceAccount, apiVersion: v1, name: pacto-operator-idp-installer, namespace: pacto-operator-system, any: true}
+      - containsDocument: {kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installer, any: true}
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installs, namespace: pacto-operator-system, any: true}
+      # The GatewayClass rights come only with platform.gateway.install.
+      - hasDocuments: {count: 7}
+
+  - it: keeps only the operator's removal rights under platform with the values off
+    template: templates/idp/installer.yaml
+    set: {profile: platform}
+    asserts:
+      - hasDocuments: {count: 2}
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installs, namespace: pacto-operator-system, any: true}
+
+  - it: renders nothing of the installs outside profile platform
+    template: templates/idp/installer.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: renders no Flux object of its own
+    set: {profile: platform, platform.flux.install: true, platform.gateway.install: true, platform.certManager.install: true}
+    asserts:
+      - notMatchRegexRaw: {pattern: '(?m)^kind: (OCIRepository|HelmRelease)$'}
+        template: templates/idp/installer.yaml
+      - notMatchRegexRaw: {pattern: '(?m)^kind: (OCIRepository|HelmRelease)$'}
+        template: templates/idp/flux.yaml
+
+  - it: names the catalog start under profile platform only
+    template: templates/NOTES.txt
+    set: {profile: platform}
+    asserts:
+      - matchRegexRaw:
+          pattern: "Copy an offering catalog: pacto block plan offering --start catalog:<pack> --registry <registry>"
+
+  - it: never names the catalog start outside profile platform
+    template: templates/NOTES.txt
+    asserts:
+      - notMatchRegexRaw: {pattern: offering catalog}
+
+  - it: refuses the platform values under profile default
+    template: templates/deployment.yaml
+    set: {platform.flux.install: true, platform.gateway.install: true, platform.certManager.install: true}
+    asserts:
+      - failedTemplate: {errorPattern: needs profile platform}
+
+  - it: renders no platform object and no catalog line under profile default
+    asserts:
+      - notMatchRegexRaw: {pattern: offering catalog}
+        template: templates/NOTES.txt
+      - hasDocuments: {count: 0}
+        template: templates/idp/installer.yaml
+      - hasDocuments: {count: 0}
+        template: templates/idp/flux.yaml
+      - notMatchRegex: {path: 'spec.template.spec.containers[0].args[*]', pattern: '^--(platform|allowed)-'}
+        template: templates/deployment.yaml
+
+  - it: external-dns install is opt-in and pinned
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: aws, serviceAccountAnnotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/dns"}}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-external-dns-chart=oci://registry.k8s.io/external-dns/charts/external-dns@sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-external-dns-values={"domainFilters":["apps.acme.io"],"policy":"sync","provider":{"name":"aws"},"registry":"txt","serviceAccount":{"annotations":{"eks.amazonaws.com/role-arn":"arn:aws:iam::123456789012:role/dns"}},"sources":["gateway-httproute","crd"],"txtOwnerId":"pacto-operator"}'
+
+  - it: passes no external-dns flag with the value off
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.allowed.domains: [apps.acme.io]}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-external-dns-chart=oci://registry.k8s.io/external-dns/charts/external-dns@sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5
+
+  - it: names its own owner in the zone when ownerID is set
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: cloudflare, ownerID: hub-eu}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-external-dns-values={"domainFilters":["apps.acme.io"],"policy":"sync","provider":{"name":"cloudflare"},"registry":"txt","sources":["gateway-httproute","crd"],"txtOwnerId":"hub-eu"}'
+
+  - it: static dns credentials refused under platform
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: aws, credentialsSecret: route53-keys}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - failedTemplate:
+          errorMessage: "static DNS credentials (platform.externalDNS.credentialsSecret) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations"
+
+  - it: refuses external-dns without a provider
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.flux.install: true, platform.externalDNS.install: true, platform.allowed.domains: [apps.acme.io]}
+    asserts:
+      - failedTemplate: {errorMessage: platform.externalDNS.install needs platform.externalDNS.provider}
+
+  - it: refuses external-dns with no allowed domain, which would open every zone
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.flux.install: true, platform.externalDNS: {install: true, provider: aws}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "platform.externalDNS.install needs platform.allowed.domains: external-dns manages records only under them"
+
+  - it: refuses external-dns outside profile platform and without Flux
+    template: templates/deployment.yaml
+    set: {platform.externalDNS: {install: true, provider: aws}}
+    asserts:
+      - failedTemplate: {errorMessage: platform.externalDNS.install needs profile platform}
+
+  - it: renders the installer ServiceAccount for external-dns alone
+    template: templates/idp/installer.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: aws}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - containsDocument: {kind: ServiceAccount, apiVersion: v1, name: pacto-operator-idp-installer, namespace: pacto-operator-system, any: true}
+      - hasDocuments: {count: 7}

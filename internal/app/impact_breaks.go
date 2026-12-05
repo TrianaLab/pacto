@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -118,7 +120,7 @@ func (r *acceptanceReader) read(ctx context.Context, consumer fleet.ServiceKey) 
 	for _, sub := range subjects {
 		service := string(fleet.NewServiceKeyDomain(contract.OCIDomain(sub.repo), sub.c.Service.Name))
 		judged, notes, err := r.store.readAcceptances(ctx, acceptanceQuery{Subject: sub.subject, Repo: sub.repo,
-			Service: service, Version: sub.version, Owner: declaredOwner(sub.c, sub.rec), Contract: sub.c, Record: sub.rec, Expires: expires,
+			Service: service, Version: sub.version, Owner: delivery.DeclaredOwner(sub.c, sub.rec), Contract: sub.c, Record: sub.rec, Expires: expires,
 			Wants: func(a impact.Acceptance) bool { return a.Break != nil && a.Break.Announcement == ann.Announcement }})
 		if err != nil || slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, AcceptancesTruncated) }) {
 			complete = false
@@ -222,5 +224,5 @@ func revisionRepos(rev *fleet.ContractRevision) []string {
 // nothing to read, not a failed read.
 func isNotPublished(err error) bool {
 	var de *DeclareError
-	return errors.As(err, &de) && de.Code == codeNotPublished
+	return errors.As(err, &de) && de.Code == refusal.NotPublished
 }

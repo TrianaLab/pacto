@@ -1,0 +1,25 @@
+# The XRD the crossplane-provisioning scenario provisions through: a
+# Crossplane v2 namespaced XR whose only parameter is a bounded storageGi.
+# Its class is the Composition, small or large, the adapter names in
+# spec.crossplane.compositionRef; nothing here mentions a cloud.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xpostgresqls.e2e.pacto.run
+spec:
+  group: e2e.pacto.run
+  names: {kind: XPostgreSQL, plural: xpostgresqls}
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        description: A PostgreSQL database for one service.
+        properties:
+          spec:
+            type: object
+            properties:
+              storageGi: {type: integer, minimum: 10, maximum: 500}

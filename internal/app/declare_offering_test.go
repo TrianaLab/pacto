@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,8 +13,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -114,7 +118,7 @@ func (w *offeringWorld) accepted(t *testing.T, generation int, version string) *
 func (w *offeringWorld) planRefusal(t *testing.T, req DeclareRequest) *DeclareError {
 	t.Helper()
 	_, _, err := w.svc.PlanDeclare(t.Context(), req)
-	return refusal(t, err)
+	return refusalOf(t, err)
 }
 
 func TestAcceptOfferingPlanFromContribution(t *testing.T) {
@@ -177,7 +181,7 @@ func TestAcceptRefusesOpenSchema(t *testing.T) {
 	w := newOfferingWorld(t)
 	from, _ := w.contribute(t, w.repo, 2, contributionFiles(2, openOffering), w.kp)
 	de := w.planRefusal(t, w.offerReq(from))
-	if de.Code != codeOfferingSchemaOpen || !strings.Contains(de.Message, "provisioning: schema.properties.backups, provisioning: schema.properties.tags") {
+	if de.Code != refusal.OfferingSchemaOpen || !strings.Contains(de.Message, "provisioning: schema.properties.backups, provisioning: schema.properties.tags") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -222,11 +226,11 @@ func TestAcceptOfferingDirOpenConfigurations(t *testing.T) {
 	req := w.offerReq(from)
 	req.Dir = offeringDir(t, "xbucket", "configurations:\n  - name: a\n    required: false\n  - name: b\n    schema: missing.json\n    required: false\n",
 		map[string]string{})
-	if de := w.planRefusal(t, req); de.Code != codeOfferingSchemaOpen || !strings.Contains(de.Message, "a: no schema, b: schema unreadable") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingSchemaOpen || !strings.Contains(de.Message, "a: no schema, b: schema unreadable") {
 		t.Fatalf("%+v", de)
 	}
 	req.Dir = offeringDir(t, "other", "", map[string]string{})
-	if de := w.planRefusal(t, req); de.Code != codeOfferingMismatch || !strings.Contains(de.Message, "the folder offers other") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingMismatch || !strings.Contains(de.Message, "the folder offers other") {
 		t.Fatalf("%+v", de)
 	}
 	req.Dir = t.TempDir() // no pacto.yaml
@@ -262,7 +266,7 @@ func TestAcceptOfferingVersionRequired(t *testing.T) {
 	w := newOfferingWorld(t)
 	req := w.offerReq("oci://" + w.repo + ":xbucket_0.0.0-inferred.2.0")
 	req.Version = ""
-	if de := w.planRefusal(t, req); de.Code != codeVersionRequired || !strings.Contains(de.CLI, "--version <version>") {
+	if de := w.planRefusal(t, req); de.Code != refusal.VersionRequired || !strings.Contains(de.CLI, "--version <version>") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -273,14 +277,14 @@ func TestAcceptOfferingVersionConflict(t *testing.T) {
 	for _, v := range []string{"1.0", "1.0.0-rc.1", "1.0.0+build"} {
 		req := w.offerReq("oci://" + w.repo + ":xbucket_0.0.0-inferred.2.0")
 		req.Version = v
-		if de := w.planRefusal(t, req); de.Code != codeVersionConflict {
+		if de := w.planRefusal(t, req); de.Code != refusal.VersionConflict {
 			t.Errorf("%s: %+v", v, de)
 		}
 	}
 	w.withOwnerPolicy(t)
 	w.accepted(t, 2, "1.0.0")
 	from, _ := w.xbucket(t, 3)
-	if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeVersionConflict || !strings.Contains(de.Message, "already holds 1.0.0") {
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.VersionConflict || !strings.Contains(de.Message, "already holds 1.0.0") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -289,23 +293,23 @@ func TestAcceptOfferingSourceInvalid(t *testing.T) {
 	t.Parallel()
 	w := newOfferingWorld(t)
 	for _, from := range []string{"", "oci://" + w.host + "/acme/xbucket:1.0.0"} {
-		if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeOfferingSourceInvalid || !strings.Contains(de.CLI, "--from <contribution>") && from == "" {
+		if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSourceInvalid || !strings.Contains(de.CLI, "--start inferred:<contribution>") && from == "" {
 			t.Errorf("%q: %+v", from, de)
 		}
 	}
 	files := contributionFiles(2, closedOffering)
 	files["pacto.yaml"] += "workload: service\n"
 	from, _ := w.contribute(t, w.repo, 2, files, w.kp)
-	if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeOfferingSourceInvalid || !strings.Contains(de.Message, "it declares workload") {
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSourceInvalid || !strings.Contains(de.Message, "it declares workload") {
 		t.Fatalf("%+v", de)
 	}
 	files = contributionFiles(3, closedOffering)
 	files[contract.InferredRecordFile] = "not: a record\n"
 	from, _ = w.contribute(t, w.repo, 3, files, w.kp)
-	if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeOfferingSourceInvalid {
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSourceInvalid {
 		t.Fatalf("%+v", de)
 	}
-	if de := w.planRefusal(t, w.offerReq("oci://"+w.repo+":xbucket_9.9.9")); de.Code != codeRegistryUnreadable {
+	if de := w.planRefusal(t, w.offerReq("oci://"+w.repo+":xbucket_9.9.9")); de.Code != refusal.RegistryUnreadable {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -315,7 +319,7 @@ func TestAcceptOfferingPullFails(t *testing.T) {
 	w := newOfferingWorld(t)
 	from, _ := w.xbucket(t, 2)
 	w.faulty(&faultyRegistry{failPull: 1})
-	if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeRegistryUnreadable {
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.RegistryUnreadable {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -326,7 +330,7 @@ func TestAcceptOfferingMismatch(t *testing.T) {
 	_, digest := w.xbucket(t, 2)
 	req := w.offerReq("oci://" + w.repo + "@" + digest) // by digest
 	req.Service = "offering:other"
-	if de := w.planRefusal(t, req); de.Code != codeOfferingMismatch || !strings.Contains(de.Message, "offers xbucket, not other") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingMismatch || !strings.Contains(de.Message, "offers xbucket, not other") {
 		t.Fatalf("%+v", de)
 	}
 	// The repository already holds a service that offers nothing.
@@ -334,7 +338,7 @@ func TestAcceptOfferingMismatch(t *testing.T) {
 	admin := w.signer(t, personToken("admin@acme.com"))
 	w.publishBundle(t, w.host+"/acme/offerings/xbucket", "0.9.0", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: xbucket\n  version: 0.9.0\n"}, &admin)
-	if de := w.planRefusal(t, w.offerReq(from)); de.Code != codeOfferingMismatch || !strings.Contains(de.Message, "which offers nothing") {
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingMismatch || !strings.Contains(de.Message, "which offers nothing") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -345,7 +349,7 @@ func TestAcceptOfferingOwnerRequiredFirstTime(t *testing.T) {
 	from, _ := w.xbucket(t, 2)
 	req := w.offerReq(from)
 	req.Owner = ""
-	if de := w.planRefusal(t, req); de.Code != codeOwnerRequired || !strings.Contains(de.CLI, "pacto declare offering:xbucket") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto block plan offering/xbucket") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -355,7 +359,7 @@ func TestAcceptOfferingRepositoryInferred(t *testing.T) {
 	w := newOfferingWorld(t)
 	req := w.offerReq("oci://" + w.repo + ":xbucket_0.0.0-inferred.2.0")
 	req.Registry = w.host + "/acme/pacto-inferred/offerings"
-	if de := w.planRefusal(t, req); de.Code != codeClaimRepositoryInferred || !strings.Contains(de.Message, "accept the offering into a registry path outside") {
+	if de := w.planRefusal(t, req); de.Code != refusal.ClaimRepositoryInferred || !strings.Contains(de.Message, "accept the offering into a registry path outside") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -424,7 +428,7 @@ func TestAcceptOfferingAgentDrafts(t *testing.T) {
 	req := w.offerReq(from)
 	req.Agent, req.OnBehalfOf = true, "ana"
 	res := w.declare(t, req)
-	if !res.Draft || res.Tag != "draft-1" || !strings.HasPrefix(res.Plan.AcceptCLI, "pacto declare offering:xbucket --from "+from) ||
+	if !res.Draft || res.Tag != "draft-1" || !strings.HasPrefix(res.Plan.AcceptCLI, "pacto block plan offering/xbucket --start inferred:"+contract.TrimOCIScheme(from)) ||
 		!strings.HasSuffix(res.Plan.AcceptCLI, "--version 1.0.0 --from-draft draft-1") {
 		t.Fatalf("%+v", res)
 	}
@@ -460,7 +464,7 @@ func TestAcceptOfferingFromDraftNotOffered(t *testing.T) {
 	from, _ := w.xbucket(t, 2)
 	req := w.offerReq(from)
 	req.FromDraft = "draft-1"
-	if de := w.planRefusal(t, req); de.Code != codeDraftNotFound || !strings.HasPrefix(de.CLI, "pacto declare offering:xbucket --from") {
+	if de := w.planRefusal(t, req); de.Code != refusal.DraftNotFound || !strings.HasPrefix(de.CLI, "pacto block plan offering/xbucket --start inferred:") {
 		t.Fatalf("%+v", de)
 	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "dev"}, Fields: []contract.Inferred{},
@@ -468,7 +472,7 @@ func TestAcceptOfferingFromDraftNotOffered(t *testing.T) {
 			InferredFrom: "external:stripe"}}
 	w.publishBundle(t, w.host+"/acme/offerings/xbucket", "draft-1", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: xbucket\n  version: 0.1.0\n  external: stripe\n", contract.InferredRecordFile: string(rec.Marshal())}, nil)
-	if de := w.planRefusal(t, req); de.Code != codeDraftNotFound || !strings.Contains(de.Message, "holds no draft accepting offering xbucket") {
+	if de := w.planRefusal(t, req); de.Code != refusal.DraftNotFound || !strings.Contains(de.Message, "holds no draft accepting offering xbucket") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -480,8 +484,8 @@ func TestAcceptOfferingRefusesUnverifiedProducer(t *testing.T) {
 	req := w.offerReq(from)
 	req.Detected = ""
 	_, err := w.svc.Declare(t.Context(), req)
-	de := refusal(t, err)
-	if de.Code != codeOfferingSourceUnverified || !strings.Contains(de.CLI, "--detected "+detectedPlaceholder) ||
+	de := refusalOf(t, err)
+	if de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.CLI, "--detected "+detectedPlaceholder) ||
 		!strings.Contains(de.Message, "neither a detection nor a contribution trust config was given") {
 		t.Fatalf("%+v", de)
 	}
@@ -490,7 +494,7 @@ func TestAcceptOfferingRefusesUnverifiedProducer(t *testing.T) {
 	}
 	// Signed by another key than the one the installation advertises.
 	other, _ := w.contribute(t, w.repo, 3, contributionFiles(3, closedOffering), newKeypair(t))
-	if de := w.planRefusal(t, w.offerReq(other)); de.Code != codeOfferingSourceUnverified || !strings.Contains(de.Message, "the installation key of cluster") {
+	if de := w.planRefusal(t, w.offerReq(other)); de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.Message, "the installation key of cluster") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -502,7 +506,7 @@ func TestPlanVerifiesProducerWithDetected(t *testing.T) {
 	elsewhere := contract.ContributionRepository(w.host+"/acme", "idp-c2")
 	from, _ := w.contribute(t, elsewhere, 2, contributionFiles(2, closedOffering), w.kp)
 	req := w.offerReq(from)
-	if de := w.planRefusal(t, req); de.Code != codeOfferingSourceUnverified || !strings.Contains(de.Message, "advertises no offerings repository "+elsewhere) {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.Message, "advertises no offerings repository "+elsewhere) {
 		t.Fatalf("%+v", de)
 	}
 	from, _ = w.xbucket(t, 2)
@@ -515,13 +519,13 @@ func TestPlanVerifiesProducerWithDetected(t *testing.T) {
 	} {
 		req := w.offerReq(from)
 		req.Detected = detected
-		if de := w.planRefusal(t, req); de.Code != codeOfferingSourceUnverified || !strings.Contains(de.Message, why) {
+		if de := w.planRefusal(t, req); de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.Message, why) {
 			t.Errorf("%s: %+v", detected, de)
 		}
 	}
 	req = w.offerReq(from)
 	req.Detected, req.Dynamic = "k8s:pacto-system/detection", nil
-	if de := w.planRefusal(t, req); de.Code != codeOfferingSourceUnverified || !strings.Contains(de.Message, "needs a Kubernetes client") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.Message, "needs a Kubernetes client") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -570,7 +574,7 @@ func TestPlanVerifiesProducerWithGrant(t *testing.T) {
 	} {
 		req := w.offerReq(from)
 		req.Detected, req.ContributionTrust = "", trust
-		if de := w.planRefusal(t, req); de.Code != codeOfferingSourceUnverified || !strings.Contains(de.Message, why) {
+		if de := w.planRefusal(t, req); de.Code != refusal.OfferingSourceUnverified || !strings.Contains(de.Message, why) {
 			t.Errorf("%s: %+v", trust, de)
 		}
 	}
@@ -580,17 +584,63 @@ func TestAcceptOfferingCommandAndAcceptCLI(t *testing.T) {
 	t.Parallel()
 	req := DeclareRequest{Service: "offering:xbucket", From: "oci://r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0",
 		Detected: "k8s:pacto-system/pacto-operator-detected", Registry: "r/acme/offerings", Version: "1.0.0", Owner: "team-storage", Dir: "/tmp/x"}
-	want := "pacto declare offering:xbucket --from " + req.From + " --detected k8s:pacto-system/pacto-operator-detected --dir /tmp/x " +
+	want := "pacto block publish offering/xbucket --start inferred:r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --dir /tmp/x " +
 		"--registry r/acme/offerings --version 1.0.0 --owner team-storage --intent sha256:x"
 	if got := req.Command("sha256:x"); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	want = "pacto declare offering:xbucket --from " + req.From + " --detected k8s:pacto-system/pacto-operator-detected " +
+	want = "pacto block plan offering/xbucket --start inferred:r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected " +
 		"--registry r/acme/offerings --version 1.0.0 --from-draft draft-2"
 	if got := req.AcceptCLI("xbucket", "draft-2"); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got := (DeclareRequest{Service: "offering:xbucket"}).command(""); got != "pacto declare offering:xbucket --from <contribution> --registry <registry> --version <version>" {
+	if got := (DeclareRequest{Service: "offering:xbucket"}).command(""); got != "pacto block plan offering/xbucket --start inferred:<contribution> --registry <registry> --version <version>" {
 		t.Fatal(got)
+	}
+}
+
+// clusterContribution is xbucket contributed at generation, its record
+// inferring that it produces a cluster, with schema and the extra files.
+func clusterContribution(generation int, schema string, extra map[string]string) map[string]string {
+	files := contributionFiles(generation, schema)
+	rec := contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "test"},
+		Fields: []contract.Inferred{{Field: envoffering.InferredField, Value: envoffering.ProducesCluster, Source: "source/object.yaml", Confidence: contract.ConfidenceLikely}}}
+	files[contract.InferredRecordFile] = string(rec.Marshal())
+	maps.Copy(files, extra)
+	return files
+}
+
+// clusterInterface are the bundle files of a complete envoffering.InterfaceV1.
+var clusterInterface = map[string]string{
+	envoffering.StatusSchemaFile: `{"type":"object","properties":{"cluster":{"type":"object","properties":{` +
+		`"uid":{"type":"string"},"oidcIssuer":{"type":"string"},"memberKeyID":{"type":"string"}}}}}`,
+	envoffering.ConnectionKeysFile: `["kubeconfig"]`,
+}
+
+func TestDeclareClusterOfferingRefusedWithoutInterface(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	from, _ := w.contribute(t, w.repo, 2, clusterContribution(2, closedOffering, map[string]string{envoffering.ConnectionKeysFile: `["server"]`}), w.kp)
+	de := w.planRefusal(t, w.offerReq(from))
+	if de.Code != refusal.ClusterInterfaceMissing || !strings.Contains(de.Message, "lacks status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID, connection secret key kubeconfig") ||
+		!strings.Contains(de.Message, envoffering.AnnotationProduces+": cluster") {
+		t.Fatalf("%+v", de)
+	}
+	open := strings.Replace(closedOffering, `"x-pacto-tier":"contract"}}}`, `"x-pacto-tier":"contract"},"target":{"type":"string","x-pacto-provider-config":{"apiVersion":"example.io/v1","kind":"ProviderConfig"}}}}`, 1)
+	from, _ = w.contribute(t, w.repo, 3, clusterContribution(3, open, clusterInterface), w.kp)
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSchemaOpen || !strings.Contains(de.Message, "provisioning: target list (target: x-pacto-provider-config needs") {
+		t.Fatalf("%+v", de)
+	}
+}
+
+func TestDeclareClusterOfferingAccepted(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	targets := strings.Replace(closedOffering, `"x-pacto-tier":"contract"}}}`, `"x-pacto-tier":"contract"},"target":{"type":"string","enum":["prod-eu"],"x-pacto-tier":"contract",`+
+		`"x-pacto-provider-config":{"apiVersion":"example.io/v1","kind":"ProviderConfig"}}}}`, 1)
+	from, _ := w.contribute(t, w.repo, 2, clusterContribution(2, targets, clusterInterface), w.kp)
+	_, d := w.plan(t, w.offerReq(from))
+	if !envoffering.Produces(d.bundle.Contract) || len(envoffering.CheckBundle(d.bundle.FS)) != 0 {
+		t.Fatalf("%s %v", d.raw, d.files)
 	}
 }

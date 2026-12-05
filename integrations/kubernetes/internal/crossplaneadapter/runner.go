@@ -1,0 +1,770 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package crossplaneadapter
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"oras.land/oras-go/v2/registry/remote"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// Defaults of a Runner's durations.
+const (
+	DefaultInterval   = 30 * time.Second
+	DefaultReadyBound = 10 * time.Minute
+	defaultReadyPoll  = 5 * time.Second
+)
+
+// StateKey is the key of the state ConfigMap that holds the seq of the last
+// intent the adapter applied from the cluster's own intent stream; the seq
+// of a hand-off stream is under StateKey.<member uid> (stateKey).
+const StateKey = "lastSeq"
+
+// maxPending bounds the reports kept for the next tick while the Evidence
+// Server does not take them; the oldest is dropped, and logged, past it.
+const maxPending = 500
+
+// The XRD resources, newest first: a Crossplane v1 cluster serves only v1.
+var (
+	xrdV2 = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v2", Resource: "compositeresourcedefinitions"}
+	xrdV1 = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}
+)
+
+// evidenceClient posts reports, with a timeout an unanswering server cannot
+// hang a tick past.
+var evidenceClient = &http.Client{Timeout: 30 * time.Second}
+
+// Runner turns the verified provision intents of one cluster into applied
+// objects and signed reports. It reads only the registry (intents and
+// offering bundles), its own state ConfigMap and the cluster's XRDs and the
+// objects it writes; it talks to Pacto only through the Evidence Server.
+// Start makes it a manager.Runnable.
+type Runner struct {
+	// Repo is the records repository the recorder pushes intents to.
+	Repo *remote.Repository
+	// Verify verifies an intent as a record of the cluster's intent stream
+	// or of one of its Handoffs (LoadVerifier): only provision-scoped keys.
+	Verify delivery.Verifier
+	// Handoffs are the streams members hand this cluster, a hub, their
+	// control-plane changes on (delivery.ProvisionHandoffStream), each one
+	// a member recorder key in Verify is scoped to.
+	Handoffs []string
+	// Cluster is this cluster's uid.
+	Cluster string
+	// Dynamic reads the XRDs and reads and writes the objects.
+	Dynamic dynamic.Interface
+	// Client gets and updates the state ConfigMap Namespace/State, which the
+	// operator creates.
+	Client           client.Client
+	Namespace, State string
+	// Pull reads an offering bundle by its digest reference.
+	Pull func(ctx context.Context, ref string) (*contract.Bundle, error)
+	// EvidenceURL is the Evidence Server; empty posts nothing (D2).
+	EvidenceURL string
+	// HTTP posts reports; nil is a client with a 30s timeout.
+	HTTP *http.Client
+	// Key signs the reports as KeyID.
+	Key   ed25519.PrivateKey
+	KeyID string
+	// Interval is how often Start ticks; ReadyBound how long a change is
+	// watched for Ready; ReadyPoll how often it is read meanwhile.
+	Interval, ReadyBound, ReadyPoll time.Duration
+	Log                             logr.Logger
+	Now                             func() time.Time
+
+	reader    deliveryrecord.Reader
+	offerings map[string]offeringSchema
+	pending   []evidenceenvelope.Envelope
+	seq       uint64
+	wraps     map[string]*wrapTrack
+	// applied is what the adapter last reported of each object it applied,
+	// by namespace/name: its phase, reason and expiry, and when.
+	applied map[string]appliedTrack
+	// failed is the intent (stream and seq) the last ticks failed on,
+	// failedTries how many in a row.
+	failed      string
+	failedTries int
+}
+
+// outcome is what one change came to: a phase and the object it is about,
+// or why the adapter wrote nothing.
+type outcome struct {
+	phase      evidence.ProvisionPhase
+	ref        string
+	mismatches []string
+	wrap       string
+	why        string
+	// expiresAt and reason are what the object's status says: when it stops
+	// being usable unless renewed, and why it is not Ready.
+	expiresAt *time.Time
+	reason    string
+	// cluster is, for an environment, the identity of the cluster it
+	// produced once Ready (nil while a status field is missing).
+	cluster *evidence.ProducedCluster
+}
+
+// Start ticks every Interval until ctx ends. A failed tick is logged and
+// retried on the next one: nothing is skipped.
+func (r *Runner) Start(ctx context.Context) error {
+	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
+	defer t.Stop()
+	for {
+		if err := r.Tick(ctx); err != nil {
+			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// Tick deletes the expired sandbox instances, posts the reports a previous
+// tick could not, then applies the intents
+// above the last applied seq in seq order, recording each seq once its
+// changes ran, and compares every wrapped workload still observe-only with
+// what runs. An error leaves the seq where it was, so the intent runs
+// again; what an earlier run already wrote it recognizes by its intent-seq.
+func (r *Runner) Tick(ctx context.Context) error {
+	r.sweepExpired(ctx)
+	r.flush(ctx)
+	if err := r.applyIntents(ctx); err != nil {
+		return err
+	}
+	r.observeWraps(ctx)
+	r.observeApplied(ctx)
+	r.flush(ctx)
+	return nil
+}
+
+// applyIntents applies the intents above the last applied seq of the
+// cluster's own intent stream and of each hand-off stream. A failed stream
+// never holds back the others.
+func (r *Runner) applyIntents(ctx context.Context) error {
+	streams := append([]string{delivery.ProvisionIntentStream(r.Cluster)}, r.Handoffs...)
+	errs := make([]error, 0, len(streams))
+	for _, stream := range streams {
+		errs = append(errs, r.applyStream(ctx, stream))
+	}
+	return errors.Join(errs...)
+}
+
+// applyStream applies the intents of stream above its last applied seq,
+// each change only where it renders: here.
+func (r *Runner) applyStream(ctx context.Context, stream string) error {
+	last, err := r.lastSeq(ctx, stream)
+	if err != nil {
+		return err
+	}
+	intents, gap, err := r.reader.ListProvisionIntents(ctx, r.Repo, stream, r.Verify, last)
+	if err != nil {
+		return err
+	}
+	if len(intents) == 0 {
+		return nil
+	}
+	if gap {
+		r.Log.Error(nil, "provision intents are missing: they are unreadable or past the listing bound, and are not applied",
+			"stream", stream, "after", last, "next", intents[0].Intent.Seq)
+	}
+	xrds, err := r.xrds(ctx)
+	if err != nil {
+		return err
+	}
+	for _, si := range intents {
+		outcomes, err := r.runIntent(ctx, stream, si.Intent, xrds)
+		if err != nil {
+			return err
+		}
+		// Reported once the whole intent ran, so a retried intent never
+		// reports the changes that already ran twice.
+		for i, c := range si.Intent.Changes {
+			if si.Intent.RendersAt(c.ProvisionChange, r.Cluster) {
+				r.report(si.Intent, c, outcomes[i])
+			}
+		}
+		if err := r.setLastSeq(ctx, stream, si.Intent.Seq); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// runIntent runs the changes of p that render here and says how each
+// came out; an error is a change to retry on the next tick.
+func (r *Runner) runIntent(ctx context.Context, stream string, p delivery.ProvisionIntent, xrds []unstructured.Unstructured) ([]outcome, error) {
+	outcomes := make([]outcome, len(p.Changes))
+	done := make([]bool, len(p.Changes))
+	// Every change is written before any is waited on: one may need an
+	// object a later change writes (a route needs its certificate's
+	// Secret), and waiting on it first would hold the intent for
+	// ReadyBound. A delete, or a change that may not run, ends here.
+	for _, wait := range []bool{false, true} {
+		for i, c := range p.Changes {
+			if done[i] || !p.RendersAt(c.ProvisionChange, r.Cluster) {
+				continue
+			}
+			o, err := r.change(ctx, p, c, xrds, wait)
+			if err != nil {
+				if o, err = r.giveUp(stream, p.Seq, err); err != nil {
+					return nil, err
+				}
+			}
+			outcomes[i] = o
+			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
+		}
+	}
+	return outcomes, nil
+}
+
+// MaxIntentTries is how many ticks in a row one intent may fail before the
+// adapter reports its failing change Insufficient and moves on: a pinned
+// offering the registry deleted or a kind the adapter may not write never
+// blocks the intents after it.
+const MaxIntentTries = 10
+
+// giveUp is what a change that failed with err comes to: retried (err
+// returned) until the intent at seq of stream failed MaxIntentTries ticks
+// in a row, or at once when the API refused the request itself, and then why.
+func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
+	if key := stream + "@" + strconv.FormatInt(seq, 10); r.failed != key {
+		r.failed, r.failedTries = key, 0
+	}
+	r.failedTries++
+	switch {
+	case apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsMethodNotSupported(err):
+		return outcome{why: "the API refused it: " + err.Error()}, nil
+	case r.failedTries >= MaxIntentTries:
+		return outcome{why: fmt.Sprintf("failed %d ticks in a row: %v", r.failedTries, err)}, nil
+	}
+	return outcome{}, err
+}
+
+// change applies one change of p, or says why it may not; with wait it then
+// waits for the object to read Ready or Failed and reports it. An error is
+// one the next tick may not meet: the API or the registry failed.
+func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange,
+	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
+	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
+		return outcome{why: "the intent pins no offering digest"}, nil
+	}
+	gvr, kind, err := Resource(c.Offering, xrds)
+	if err != nil {
+		return outcome{why: err.Error()}, nil
+	}
+	ri := r.Dynamic.Resource(gvr).Namespace(c.Namespace)
+	existing, err := ri.Get(ctx, c.Name, metav1.GetOptions{})
+	switch {
+	case apierrors.IsNotFound(err):
+		existing = nil
+	case err != nil:
+		return outcome{}, err
+	}
+	ref := fleet.ManagedObjectRef(kind, c.Namespace, c.Name)
+	if c.Action == delivery.ProvisionDelete {
+		return r.delete(ctx, ri, existing, p, c, ref)
+	}
+	sch, why, err := r.offering(ctx, c)
+	if why != "" || err != nil {
+		return outcome{why: why}, err
+	}
+	if c.Values, err = resolveDependencyRefs(c.Values, sch.doc, p.Environment, renderedBy(p)); err != nil {
+		return outcome{why: err.Error()}, nil
+	}
+	if existing == nil || !appliedBy(existing, p, c) {
+		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
+			return outcome{why: why}, err
+		}
+	}
+	if !wait {
+		return outcome{}, nil
+	}
+	obj, err := r.waitReady(ctx, ri, c.Name)
+	if err != nil {
+		return outcome{}, err
+	}
+	expires, unreadExpiry := statusExpiry(obj)
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
+	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
+	if o.phase == evidence.PhaseReady {
+		if o = r.ready(o, c, obj, sch); o.why != "" {
+			return o, nil
+		}
+	}
+	observeCluster(&o, c, obj, p.Environment)
+	return o, nil
+}
+
+// appliedTrack is the state the adapter last reported of an applied object,
+// and when.
+type appliedTrack struct {
+	sig string
+	at  time.Time
+}
+
+// track records o as what was last reported of the object at key.
+func (r *Runner) track(key string, o outcome) {
+	if r.applied == nil {
+		r.applied = map[string]appliedTrack{}
+	}
+	r.applied[key] = appliedTrack{sig: appliedSig(o), at: r.now()}
+}
+
+// appliedSig is the part of a report that, when it changes, is reported
+// again: the phase, the reason and the expiry.
+func appliedSig(o outcome) string {
+	exp := ""
+	if o.expiresAt != nil {
+		exp = o.expiresAt.UTC().Format(time.RFC3339)
+	}
+	return string(o.phase) + "|" + o.reason + "|" + exp
+}
+
+// observeApplied reports again every object the adapter applied whose phase,
+// reason or expiry changed since its last report (a certificate reissued, a
+// route a new gateway no longer serves), and every one unchanged for
+// wrapReportEvery so its report never goes stale. An observe-only wrap is
+// observeWraps'. A failed read is logged and read again on the next tick.
+//
+// ponytail: every object the adapter labelled is read on every tick, as in
+// observeWraps; watch them if a cluster holds more than a few hundred.
+func (r *Runner) observeApplied(ctx context.Context) {
+	xrds, err := r.xrds(ctx)
+	if err != nil {
+		r.Log.Error(err, "applied objects not observed; retrying on the next tick")
+		return
+	}
+	for i := range xrds {
+		f, err := formOfXRD(&xrds[i])
+		if err != nil {
+			continue
+		}
+		list, err := r.Dynamic.Resource(f.gvr).List(ctx, metav1.ListOptions{LabelSelector: LabelService})
+		if err != nil {
+			r.Log.Error(err, "applied objects not observed; retrying on the next tick", "kind", f.kind)
+			continue
+		}
+		for j := range list.Items {
+			obj := &list.Items[j]
+			key := obj.GetNamespace() + "/" + obj.GetName()
+			if obj.GetAnnotations()[AnnotationRevision] == "" || r.wraps[key] != nil {
+				continue
+			}
+			expires, unread := statusExpiry(obj)
+			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
+				expiresAt: expires, reason: reportReason(obj, unread)}
+			if t, ok := r.applied[key]; ok && t.sig == appliedSig(o) && r.now().Sub(t.at) < wrapReportEvery {
+				continue
+			}
+			r.track(key, o)
+			p, c := wrapContext(obj)
+			r.report(p, c, o)
+		}
+	}
+}
+
+// ready is what the Ready object obj of c comes to: the paths where it
+// differs from the declared values, and each composed kind outside the
+// offering's allowlist as a resources. path; unknown when what it composed
+// cannot be read.
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
+	if !known {
+		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
+	}
+	if len(extra) > 0 {
+		r.Log.Info("composed resources outside the offering's allowlist", "resource", o.ref, "code", refusal.ProducerResourceNotAllowed, "kinds", extra)
+	}
+	o.mismatches = append(Mismatches(c.Values, obj, sch.sensitive), extra...)
+	slices.Sort(o.mismatches)
+	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
+	return o
+}
+
+// renderedBy names the object each configuration of p's consumer renders
+// in p's environment (delivery.ResourceName), none for one p deletes.
+func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
+	return func(configuration string) (string, bool) {
+		if slices.ContainsFunc(p.Changes, func(c delivery.ProvisionIntentChange) bool {
+			return c.Configuration == configuration && c.Action == delivery.ProvisionDelete
+		}) {
+			return "", false
+		}
+		return delivery.ResourceName(p.Service.Domain, p.Service.Name, configuration, p.Environment), true
+	}
+}
+
+// write creates or server-side applies the object c asks for, when Writable
+// allows it.
+func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
+	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
+		return why, nil
+	}
+	values, why := BindIdentity(c.Values, sch.identityField, c.ServiceAccount)
+	if why != "" {
+		return why, nil
+	}
+	obj, err := Render(c.ProvisionChange, values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
+	if err != nil {
+		return err.Error(), nil
+	}
+	if why := cmp.Or(labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version), labelExpires(obj, c.ProvisionChange)); why != "" {
+		return why, nil
+	}
+	ann := obj.GetAnnotations()
+	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
+	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
+		ann[AnnotationWrapPhase] = WrapManaged // a later update keeps the switch: an apply that left it out would drop it
+	}
+	if c.Wrap == delivery.WrapManage {
+		if why, err := r.mayManage(ctx, existing, kind, sch); why != "" || err != nil {
+			return why, err
+		}
+		ann[AnnotationWrapPhase] = WrapManaged
+	}
+	if ann[AnnotationWrapPhase] == WrapManaged {
+		ann[block.AnnotationRelation] = string(block.RelationWrapped)
+	}
+	obj.SetAnnotations(ann)
+	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
+		// A later update keeps the restore it composed: an apply that left
+		// spec.restore out would delete the restored resource.
+		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
+	}
+	if c.Action == delivery.ProvisionCreate {
+		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
+		if apierrors.IsAlreadyExists(err) {
+			return notOurs, nil
+		}
+		return "", err
+	}
+	// ponytail: a replace is applied like an update (Crossplane recomposes on
+	// a new Composition); delete and create it if a provider ever needs that.
+	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	return "", err
+}
+
+// existingObject is u's content, nil for no object.
+func existingObject(u *unstructured.Unstructured) map[string]any {
+	if u == nil {
+		return nil
+	}
+	return u.Object
+}
+
+// delete deletes the object of c when Writable and DeleteOptions allow it.
+// An object already gone is deleted.
+func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ref string) (outcome, error) {
+	if existing == nil {
+		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+	}
+	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
+		return outcome{why: why}, nil
+	}
+	opts, refuse := DeleteOptions(existing, c.ProvisionChange)
+	if refuse != "" {
+		return outcome{why: refuse}, nil
+	}
+	wrapped, err := r.wrapped(ctx, existing)
+	if err != nil {
+		return outcome{}, err
+	}
+	if wrapped {
+		orphan := metav1.DeletePropagationOrphan // a wrapped workload ran before Pacto and outlives it
+		opts.PropagationPolicy = &orphan
+	}
+	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
+		return outcome{}, err
+	}
+	return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+}
+
+// appliedBy reports whether p already wrote u for c: it carries this use's
+// labels, the adapter's field manager and p's seq. A run that stopped
+// before its seq was recorded finds its own writes this way.
+func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange) bool {
+	return ownLabels(u.GetLabels(), Labels(c.ProvisionChange, p.Service, p.Environment)) && ownManager(u) &&
+		u.GetAnnotations()[AnnotationIntentSeq] == strconv.FormatInt(p.Seq, 10)
+}
+
+// offering reads the offering c pins, once per digest: an unreadable bundle
+// is an error (the registry may answer next tick), a bundle with no schema
+// is why the adapter writes nothing. The plan names the repository as
+// oci://host/path; the registry client parses a bare reference.
+func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
+	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
+	if s, ok := r.offerings[ref]; ok {
+		return s, "", nil
+	}
+	b, err := r.Pull(ctx, ref)
+	if err != nil {
+		return offeringSchema{}, "", fmt.Errorf("read the offering %s: %w", ref, err)
+	}
+	s, err := readOffering(b)
+	if err != nil {
+		return offeringSchema{}, err.Error(), nil
+	}
+	if r.offerings == nil {
+		r.offerings = map[string]offeringSchema{}
+	}
+	r.offerings[ref] = s
+	return s, "", nil
+}
+
+// waitReady reads the object until it is Ready or Failed, or ReadyBound
+// passed.
+func (r *Runner) waitReady(ctx context.Context, ri dynamic.ResourceInterface, name string) (*unstructured.Unstructured, error) {
+	deadline := r.now().Add(cmp.Or(r.ReadyBound, DefaultReadyBound))
+	for {
+		obj, err := ri.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		if p := Phase(obj); p == evidence.PhaseReady || p == evidence.PhaseFailed || !r.now().Before(deadline) {
+			return obj, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(cmp.Or(r.ReadyPoll, defaultReadyPoll)):
+		}
+	}
+}
+
+// report queues the signed report of one change for the Evidence Server.
+// A change the adapter did not apply is logged with why and reported
+// Insufficient (the reason stays in the log: the evidence format carries no
+// producer text).
+func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) {
+	log := r.Log.WithValues("intent", p.Seq, "resource", c.Namespace+"/"+c.Name)
+	if o.why != "" {
+		log.Info("change not applied", "action", c.Action, "why", o.why)
+	}
+	switch {
+	case p.Revision == "":
+		log.Info("no consumer revision to report about")
+		return
+	case r.EvidenceURL == "":
+		log.Info("no Evidence Server: the report is not posted")
+		return
+	}
+	env, err := r.envelope(p, c, o)
+	if err != nil {
+		log.Error(err, "report not signed")
+		return
+	}
+	if len(r.pending) == maxPending {
+		log.Error(nil, "too many reports wait for the Evidence Server: the oldest is dropped", "dropped", r.pending[0].ID)
+		r.pending = r.pending[1:]
+	}
+	r.pending = append(r.pending, env)
+}
+
+// envelope is the signed ResourceProvisioned report of one change, about
+// the consumer revision p renders.
+func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
+	ref := contract.TrimOCIScheme(p.Revision)
+	repo, _, _ := strings.Cut(ref, "@")
+	now := r.now().UTC()
+	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}
+	prov := evidence.Provenance{Collector: ProducerID, DetectedAt: now}
+	var obs evidence.Observation
+	if o.why == "" {
+		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
+			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster}, prov)
+	} else {
+		use.Environment = p.Environment
+		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error
+	}
+	set := evidence.EvidenceSet{Subject: evidence.SubjectRef{Kind: "resource", Name: repo + "/" + p.Environment + "/configuration/" + c.Configuration},
+		ContractRef: "oci://" + ref, Source: ProducerID, ObservedAt: now, Observations: []evidence.Observation{obs}}
+	if errs := evidence.ValidateEvidenceSet(set); len(errs) > 0 {
+		return evidenceenvelope.Envelope{}, errors.Join(errs...)
+	}
+	r.seq = max(r.seq+1, uint64(now.UnixNano()))
+	env := evidenceenvelope.Envelope{ID: ProducerID + "-" + strconv.FormatUint(r.seq, 10),
+		Producer: evidenceenvelope.Producer{ID: ProducerID, KeyID: r.KeyID}, Sequence: r.seq, IssuedAt: now, EvidenceSet: set}
+	signed, _ := evidenceenvelope.Sign(env, r.Key) // a validated set always encodes
+	return signed, nil
+}
+
+// provider is the provider slug of a report: the offering repository's last
+// segment, its service, else the offering.
+func provider(c delivery.ProvisionIntentChange) string {
+	if c.OfferingRepository == "" {
+		return c.Offering
+	}
+	return path.Base(c.OfferingRepository)
+}
+
+// flush posts the queued reports in order and keeps the rest from the first
+// that fails for the next tick.
+func (r *Runner) flush(ctx context.Context) {
+	for len(r.pending) > 0 {
+		err := r.post(ctx, r.pending[0])
+		var refused refusedReport
+		switch {
+		case errors.As(err, &refused):
+			// The server refuses this report for what it says and would again:
+			// kept, it would hold every later report behind it for good.
+			r.Log.Error(err, "report refused for good; dropped", "waiting", len(r.pending)-1)
+		case err != nil:
+			r.Log.Error(err, "report not posted; retrying on the next tick", "waiting", len(r.pending))
+			return
+		}
+		r.pending = r.pending[1:]
+	}
+}
+
+// refusedReport is a report the Evidence Server refused for its content (400
+// or 422): sending it again gets the same answer. An authorization refusal
+// (401, 403) is retried, since the server's trust in the key may still come.
+type refusedReport struct{ status int }
+
+func (e refusedReport) Error() string {
+	return fmt.Sprintf("the Evidence Server refused it (%d)", e.status)
+}
+
+// post sends one signed report. A conflict is a report the server already
+// took: sending it again changes nothing.
+// ponytail: plain net/http, no client package for one POST.
+func (r *Runner) post(ctx context.Context, env evidenceenvelope.Envelope) error {
+	body, _ := json.Marshal(env) // a signed envelope always encodes
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		strings.TrimRight(r.EvidenceURL, "/")+evidenceingest.EnvelopesPath, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := cmp.Or(r.HTTP, evidenceClient).Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusConflict {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		err := fmt.Errorf("the Evidence Server answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
+			err = errors.Join(refusedReport{resp.StatusCode}, err)
+		}
+		return err
+	}
+	return nil
+}
+
+// xrds lists the cluster's XRDs at v2, or at v1 on a cluster that serves no
+// v2.
+func (r *Runner) xrds(ctx context.Context) ([]unstructured.Unstructured, error) {
+	l, err := r.Dynamic.Resource(xrdV2).List(ctx, metav1.ListOptions{})
+	if apierrors.IsNotFound(err) {
+		l, err = r.Dynamic.Resource(xrdV1).List(ctx, metav1.ListOptions{})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list the XRDs: %w", err)
+	}
+	return l.Items, nil
+}
+
+// state reads the state ConfigMap.
+func (r *Runner) state(ctx context.Context) (*corev1.ConfigMap, error) {
+	cm := &corev1.ConfigMap{}
+	if err := r.Client.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.State}, cm); err != nil {
+		return nil, fmt.Errorf("read the adapter state: %w", err)
+	}
+	return cm, nil
+}
+
+// stateKey is the state ConfigMap key of the seq of stream: StateKey for the
+// cluster's own intent stream, StateKey.<member uid> for a hand-off stream.
+func (r *Runner) stateKey(stream string) string {
+	member, ok := strings.CutPrefix(stream, delivery.ProvisionIntentStream(r.Cluster)+"/")
+	if !ok {
+		return StateKey
+	}
+	return StateKey + "." + strings.Map(func(c rune) rune {
+		if c == '-' || c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			return c
+		}
+		return '_'
+	}, member)
+}
+
+// lastSeq is the seq of the last intent of stream applied, 0 for none.
+func (r *Runner) lastSeq(ctx context.Context, stream string) (int64, error) {
+	cm, err := r.state(ctx)
+	if err != nil {
+		return 0, err
+	}
+	v, ok := cm.Data[r.stateKey(stream)]
+	if !ok {
+		return 0, nil
+	}
+	seq, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("the adapter state holds no seq: %w", err)
+	}
+	return seq, nil
+}
+
+// setLastSeq records seq as the last intent of stream applied.
+func (r *Runner) setLastSeq(ctx context.Context, stream string, seq int64) error {
+	cm, err := r.state(ctx)
+	if err != nil {
+		return err
+	}
+	if cm.Data == nil {
+		cm.Data = map[string]string{}
+	}
+	cm.Data[r.stateKey(stream)] = strconv.FormatInt(seq, 10)
+	if err := r.Client.Update(ctx, cm); err != nil {
+		return fmt.Errorf("record the adapter state: %w", err)
+	}
+	return nil
+}
+
+func (r *Runner) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}

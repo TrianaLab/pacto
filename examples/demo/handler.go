@@ -11,6 +11,10 @@ import (
 // endpoint, and says where an installed Pacto does.
 const demoMCPSource = "This demo runs in your browser and serves no MCP endpoint. An installed Pacto serves it at /mcp."
 
+// demoBadges opts the payments-team's services in to badges, as a
+// dashboard.badges entry would.
+var demoBadges = []string{"team:payments-team"}
+
 // demoHandler is the demo's in-memory API: every huma operation plus the raw
 // routes, as a live dashboard serves them.
 func demoHandler(opts dashboard.Options) http.Handler {

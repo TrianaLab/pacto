@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/google/go-containerregistry/pkg/authn"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"oras.land/oras-go/v2/registry/remote"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -74,6 +75,23 @@ type Config struct {
 	// StreamsRepository is the recorder's streams repository
 	// (--member-streams-repository); empty lists no Stage.
 	StreamsRepository string
+	// DeliveryNamespace is where delivery publishes the installation ladder;
+	// empty carries none.
+	DeliveryNamespace string
+	// GateSelector and GateNamespaceSelector are label selectors that declare
+	// the impact gate by object label or namespace label
+	// (--adoption-gate-selector, --adoption-gate-namespace-selector); empty
+	// declares none.
+	GateSelector, GateNamespaceSelector string
+	// Judge builds the operator's own impact read of the declared objects
+	// once per cycle; nil reads none, so no declared Application reads clear.
+	Judge func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict
+	// FluxGate is what the Flux gate last did for a declared Flux object; nil
+	// when the gate is off.
+	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
+	// Refresher, when set, patches an Application whose gate annotation
+	// changed with one hard refresh; nil under profile observe.
+	Refresher client.Writer
 }
 
 // ForOperator is the operator's snapshot publisher, or nil when no registry is
@@ -90,6 +108,14 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 	if len(cfg.Key) != ed25519.PrivateKeySize {
 		return nil, errors.New("the target snapshot needs the installation key")
 	}
+	gate, err := parseSelector("--adoption-gate-selector", cfg.GateSelector)
+	if err != nil {
+		return nil, err
+	}
+	nsGate, err := parseSelector("--adoption-gate-namespace-selector", cfg.GateNamespaceSelector)
+	if err != nil {
+		return nil, err
+	}
 	repo, err := openTargets(cfg)
 	if err != nil {
 		return nil, err
@@ -103,8 +129,22 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		Publisher:  "system:serviceaccount:" + cfg.Namespace + ":" + cfg.ServiceAccount,
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
-		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository, HTTP: &http.Client{Timeout: 10 * time.Second},
+		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
+		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
+		Judge: cfg.Judge, FluxGate: cfg.FluxGate, Refresher: cfg.Refresher, GateSelector: gate, GateNamespaceSelector: nsGate,
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
+}
+
+// parseSelector is the label selector s of flag, nil when s is empty.
+func parseSelector(flag, s string) (labels.Selector, error) {
+	if s == "" {
+		return nil, nil
+	}
+	sel, err := labels.Parse(s)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", flag, err)
+	}
+	return sel, nil
 }
 
 // joinName is the display name the join block publishes: the cluster's own

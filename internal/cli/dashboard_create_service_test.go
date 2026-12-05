@@ -169,11 +169,11 @@ func TestCreateServiceParameterRefusal(t *testing.T) {
 	ans := h.plan(t, in)
 	expect(t, ans.Plan == nil && ans.Refusal != nil && ans.Refusal.Code == "ParameterOutOfRange" && len(ans.Refusals) == 1, "%+v", ans)
 	r := ans.Refusals[0]
-	expect(t, r.Code == "ParameterOutOfRange" && r.Field == "configurations[database].values.storageGB" && r.Closest == float64(500) &&
+	expect(t, r.Code == "ParameterOutOfRange" && r.Field == "configurations[database].values.storageGB" && r.Closest == "500" &&
 		strings.HasPrefix(r.CLI, "pacto init invoices") && strings.Contains(r.CLI, "storageGB=500") && strings.Contains(r.MCP, `"storageGB":500`), "%+v", r)
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"memoryMi": 64}}}
 	ans = h.plan(t, in)
-	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotConsumable", "%+v", ans.Refusals)
+	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotAccepted", "%+v", ans.Refusals)
 }
 
 func TestCreateServiceSARDenied403(t *testing.T) {
@@ -305,7 +305,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	h.pushBundle(t, h.w.host+"/acme/invoices:1.0.0", map[string]string{"pacto.yaml": strings.Replace(goHTTPPath(h.w.host), "name: go-http", "name: invoices", 1)})
 	ans := h.plan(t, createIn)
 	expect(t, ans.Plan == nil && ans.Refusal != nil && ans.Refusal.Code == "ServiceExists" &&
-		ans.Refusal.Message == "invoices is already taken in this registry: pick another name, or adopt your own service with pacto declare" &&
+		ans.Refusal.Message == "invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>" &&
 		len(ans.Drafts) == 0, "%+v", ans)
 	out := h.accept(t, createIn, "draft", "sha256:x")
 	expect(t, out.Refusal != nil && out.Refusal.Code == "ServiceExists", "%+v", out)
@@ -383,9 +383,9 @@ func TestCreateFilesBounded(t *testing.T) {
 
 func TestOfferingViewsRequestedFirst(t *testing.T) {
 	q := consumableQuery(t)
-	other := offeringViews(q, nil)
+	other := offeringViews(q, nil, nil)
 	expect(t, len(other) == 1 && other[0].Offering == "postgresql" && !other[0].Requested, "%+v", other)
-	asked := offeringViews(q, []string{"postgresql"})
+	asked := offeringViews(q, nil, []string{"postgresql"})
 	expect(t, len(asked) == 1 && asked[0].Requested, "%+v", asked)
 	expect(t, asked[0].ParametersTotal == len(asked[0].Parameters) && asked[0].ClassesTotal == len(asked[0].Classes), "totals %+v", asked[0])
 	expect(t, len(asked[0].Guarantees) == 1 && asked[0].Guarantees[0].Interface == "sql" && asked[0].Guarantees[0].Text != "",
@@ -460,4 +460,12 @@ func TestCreateServicePlanPartialOfferings(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "postgresql", Values: map[string]any{"storageGB": 900}}}
 	ans := h.plan(t, in)
 	expect(t, ans.Plan == nil && ans.ConsumableCompleteness == string(fleet.CompletenessPartial) && ans.ConsumableAsOf != "", "%+v", ans)
+}
+
+// TestAllowedForReadsTheEnvironmentsInstallation: a create checks each
+// environment against the installation its view maps it to; with none
+// read, nothing.
+func TestAllowedForReadsTheEnvironmentsInstallation(t *testing.T) {
+	q := consumableQuery(t)
+	expect(t, allowedFor(q, nil)("prod") == nil, "an unread installation gave lists")
 }

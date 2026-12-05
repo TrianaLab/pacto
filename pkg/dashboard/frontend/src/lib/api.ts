@@ -30,6 +30,12 @@ export class ApiError extends Error {
   /** On a 409 for a target key that names targets in more than one cluster, the
    *  cluster-qualified keys to choose from, each with its label; empty otherwise. */
   candidates: { key: string; label: string }[] = [];
+  /** The refusal's catalog shape (empty on any other error): the input it is
+   *  about, the closest valid value, the next command and the MCP tool. */
+  path = '';
+  closest = '';
+  cli = '';
+  mcp = '';
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -85,6 +91,12 @@ export type ProvidersResult = JSON200<'fleet-providers'>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
+/** One building block, or with detail one view of it (GET /api/block/get). */
+export type BlockDetail = JSON200<'block-get'>;
+/** What installing a producer takes per member, its cloud identity included (detail install). */
+export type InstallDetail = NonNullable<BlockDetail['install']>;
+/** One page of a block's field details from its kind's schema (detail schema). */
+export type SchemaFields = NonNullable<BlockDetail['schemaFields']>;
 export type ClusterJoinState = components['schemas']['Delivery.ClusterJoinState'];
 /** A cluster the hub's GitOps or cluster managers know, matched to a member only by a UID it states. */
 export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'];
@@ -129,6 +141,13 @@ export type DeliveryQuery<P extends keyof paths> =
   paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
+export type AdoptionPage = components['schemas']['AdoptionPage'];
+/** The building-block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
+export type BlockList = components['schemas']['BlockList'];
+export type BlockPlan = components['schemas']['BlockPlan'];
+export type BlockChange = components['schemas']['BlockChangeInput'];
+export type BlockPublished = components['schemas']['BlockPublished'];
+export type AdoptionRow = components['schemas']['Delivery.AdoptionRow'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
@@ -232,6 +251,7 @@ export type ServiceEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type RevisionEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'revision' };
@@ -243,6 +263,7 @@ export type RevisionEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type TargetEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'target' };
@@ -254,6 +275,7 @@ export type TargetEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type OwnerEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'owner' };
@@ -265,6 +287,7 @@ export type OwnerEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type SourceEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'source' };
@@ -276,6 +299,7 @@ export type SourceEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type DomainEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'domain' };
@@ -287,6 +311,7 @@ export type DomainEntityDetail = Detail & {
   source?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type OfferingEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'offering' };
@@ -298,6 +323,7 @@ export type OfferingEntityDetail = Detail & {
   source?: never;
   domain?: never;
   external?: never;
+  repository?: never;
 };
 export type ExternalEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'external' };
@@ -309,6 +335,31 @@ export type ExternalEntityDetail = Detail & {
   source?: never;
   domain?: never;
   offering?: never;
+  repository?: never;
+};
+export type RepositoryEntityDetail = Detail & {
+  entity: DetailEntity & { kind: 'repository' };
+  repository: NonNullable<Detail['repository']>;
+  service?: never;
+  revision?: never;
+  target?: never;
+  owner?: never;
+  source?: never;
+  domain?: never;
+  offering?: never;
+  external?: never;
+};
+export type EnvironmentEntityDetail = Detail & {
+  entity: DetailEntity & { kind: 'environment' };
+  environment: NonNullable<Detail['environment']>;
+  service?: never;
+  revision?: never;
+  target?: never;
+  owner?: never;
+  source?: never;
+  domain?: never;
+  offering?: never;
+  external?: never;
 };
 
 /** NarrowedEntityDetail is the discriminated view of a ProductEntityDetail. */
@@ -320,7 +371,9 @@ export type NarrowedEntityDetail =
   | SourceEntityDetail
   | DomainEntityDetail
   | OfferingEntityDetail
-  | ExternalEntityDetail;
+  | ExternalEntityDetail
+  | RepositoryEntityDetail
+  | EnvironmentEntityDetail;
 
 export const isServiceDetail = (d: ProductEntityDetail): d is ServiceEntityDetail =>
   d.entity?.kind === 'service';
@@ -339,7 +392,7 @@ export const isOfferingDetail = (d: ProductEntityDetail): d is OfferingEntityDet
 
 // DETAIL_KINDS is the closed set of entity-detail payload discriminants; it doubles
 // as the payload-field names (each kind's payload lives under the same key).
-const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external'] as const;
+const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external', 'repository', 'environment'] as const;
 
 /**
  * narrowEntityDetail validates the runtime invariant the generated broad shape
@@ -386,6 +439,12 @@ function errorCode(error: unknown): { code: string; plan?: DeliveryPlan; differs
   return { code: '' };
 }
 
+// errorRefusal reads the refusal shape a delivery answer carries.
+function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp'> {
+  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp', string>>;
+  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '' };
+}
+
 // errorCandidates reads the problem-details entries a 409 for an ambiguous target key
 // carries: one {location: 'candidates', value: <key>, message: <label>} per target.
 function errorCandidates(error: unknown): { key: string; label: string }[] {
@@ -413,6 +472,7 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const { code, plan, differs } = errorCode(error);
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
+    Object.assign(err, errorRefusal(error));
     throw err;
   }
   return (data ?? null) as T;
@@ -518,6 +578,12 @@ export const api = {
       throw e;
     }
   },
+  /** What installing the producer ref pins takes per member, only cluster when set. */
+  blockInstall: async (ref: string, cluster?: string): Promise<InstallDetail | undefined> =>
+    (await unwrap(client.GET('/api/block/get', { params: { query: { ref, detail: 'install', cluster } } }))).install,
+  /** One page of the field details of the block ref pins, narrowed to path. */
+  blockSchemaFields: async (ref: string, path?: string, cursor?: string): Promise<SchemaFields | undefined> =>
+    (await unwrap(client.GET('/api/block/get', { params: { query: { ref, detail: 'schema', path, cursor } } }))).schemaFields,
   /** The YAML that installs the Pacto chart on every member through the engine from. */
   fleetClusterInstall: (from: 'argocd' | 'flux'): Promise<string> =>
     unwrap(client.GET('/api/fleet/clusters/install', { params: { query: { from } }, parseAs: 'text' })),
@@ -556,7 +622,7 @@ export const api = {
   fleetImpactByIdentity: (body: FleetImpactInput): Promise<ProductImpact> =>
     productGet(client.POST('/api/fleet/impact', { body })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
-   *  acceptance drafts: the plan, the exact pacto accept command a person runs and
+   *  acceptance drafts: the plan, the exact pacto block plan service/<repository> command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */
   fleetAccept: (serviceKey: string, fromDraft?: string): Promise<AcceptPlanAnswer> =>
     unwrap(client.POST('/api/fleet/accept', { body: fromDraft ? { serviceKey, fromDraft } : { serviceKey } })),
@@ -619,6 +685,19 @@ export const api = {
     unwrap(client.GET('/api/delivery/inbox', { params: { query } })),
   deliveryEnvironments: (query: DeliveryQuery<'/api/delivery/environments'> = {}): Promise<DeliveryEnvironments> =>
     unwrap(client.GET('/api/delivery/environments', { params: { query } })),
+  /** The declared adoptions the caller may list; a Fleet host serves it whatever the delivery capability. */
+  deliveryAdoptions: (query: DeliveryQuery<'/api/delivery/adoptions'> = {}): Promise<AdoptionPage> =>
+    unwrap(client.GET('/api/delivery/adoptions', { params: { query } })),
+  // ── Building blocks. A kind's own document (ref settings) is read with no registry; a pinned block answers its summary, an offering's producer per environment included. ──
+  blockGet: (query: DeliveryQuery<'/api/block/get'>): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query } })),
+  blockList: (query: DeliveryQuery<'/api/block/list'> = {}): Promise<BlockList> =>
+    unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Plans one block change and writes nothing. */
+  blockPlan: (body: BlockChange): Promise<BlockPlan> => unwrap(client.POST('/api/block/plan', { body })),
+  /** Publishes the change a person reviewed, bound to its intent digest. */
+  blockPublish: (body: BlockChange & { intentDigest: string }): Promise<BlockPublished> =>
+    unwrap(client.POST('/api/block/publish', { body })),
   deliveryAutonomy: (query: DeliveryQuery<'/api/delivery/autonomy'> = {}): Promise<DeliveryAutonomy> =>
     unwrap(client.GET('/api/delivery/autonomy', { params: { query } })),
   deliveryPublished: (query: DeliveryQuery<'/api/delivery/published'> = {}): Promise<DeliveryPublished> =>

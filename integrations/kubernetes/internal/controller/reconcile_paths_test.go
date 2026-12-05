@@ -306,6 +306,11 @@ func TestReconcile_OverrideViolatingPolicyIsInvalid(t *testing.T) {
 		t.Fatalf("override violating a const policy must be Invalid, got %s (validation=%+v)",
 			got.Status.ContractStatus, got.Status.Validation)
 	}
+	// The verify gate finds the Pacto that judged a version by its service:
+	// an Invalid verdict still names it, and no owner.
+	if ci := got.Status.Contract; ci == nil || ci.ServiceName != c.Service.Name || ci.Version != c.Service.Version || ci.Owner != nil {
+		t.Fatalf("an Invalid contract does not name its service: %+v", ci)
+	}
 }
 
 // Applying an override must never make a structural violation disappear. The

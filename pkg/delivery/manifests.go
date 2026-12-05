@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -94,11 +96,6 @@ func ChainScope(first, then ScopeFunc) ScopeFunc {
 	}
 }
 
-// CodeRawInfraInArtifact is the stable code of a pacto.manifests refusal of
-// raw infrastructure under profile idp (ClassPolicy.RefuseRawInfra); it
-// travels in the verdict's citation and the apply refusal record.
-const CodeRawInfraInArtifact = "RawInfraInArtifact"
-
 // rawInfraStep is the next step a raw infrastructure sentence names.
 const rawInfraStep = "declare a dependency on an offering"
 
@@ -166,6 +163,23 @@ type ManifestInspection struct {
 	ValuesFile   string
 	ValuesDigest string
 	Values       map[string]any `json:"-"`
+	// every is every object judged, its namespace filled in, and parsed
+	// the document of each plain or unpatched one, for an objects diff.
+	every  []ManifestObject
+	parsed map[ManifestObject]map[string]any
+}
+
+// Side is the inspection as one side of an objects diff: every object it
+// judged, the document of each plain manifest or unpatched Kustomize resource
+// (none for a template or a patched one) and what it could not read.
+func (in ManifestInspection) Side() DiffSide {
+	return DiffSide{Objects: in.every, Doc: in.Doc, Unread: in.Unread}
+}
+
+// Doc is the parsed document of o, false for a templated or patched one.
+func (in ManifestInspection) Doc(o ManifestObject) (map[string]any, bool) {
+	d, ok := in.parsed[o]
+	return d, ok
 }
 
 // ManifestTargetOf is the target of a Stage: its namespace, unless the applier
@@ -438,6 +452,9 @@ type doc struct {
 	override string
 	// chart marks a Helm template.
 	chart bool
+	// plain marks a document applied as written: no template and no
+	// kustomization transforms it.
+	plain bool
 }
 
 var kustomizationFiles = []string{"kustomization.yaml", "kustomization.yml", "Kustomization"}
@@ -465,7 +482,7 @@ func fluxDocs(files []tarFile, in *ManifestInspection) (string, []doc) {
 				// Argo CD evaluates jsonnet in a directory source.
 				in.Unread = append(in.Unread, f.name+" is jsonnet, which Pacto does not read")
 			case ext == ".yaml" || ext == ".yml" || ext == ".json":
-				docs = append(docs, doc{file: f.name, data: f.data})
+				docs = append(docs, doc{file: f.name, data: f.data, plain: true})
 			}
 		}
 		return "manifests", docs
@@ -507,8 +524,13 @@ func kustomizeDocs(files []tarFile, k tarFile, in *ManifestInspection) []doc {
 		in.Refused = append(in.Refused, "the kustomization moves every object to "+ns)
 		return nil
 	}
+	// Only a kustomization that lists and places its resources leaves their
+	// content as written.
+	plain := !slices.ContainsFunc(slices.Collect(maps.Keys(kz)), func(f string) bool {
+		return !slices.Contains([]string{"apiVersion", "kind", "metadata", "resources", "namespace", "sortOptions", "buildMetadata"}, f)
+	})
 	for i := range docs {
-		docs[i].override = ns
+		docs[i].override, docs[i].plain = ns, plain
 	}
 	return docs
 }
@@ -548,6 +570,8 @@ type facts struct {
 	roleRef                string
 	subjects               []subject
 	templated              bool
+	// node is the document, for a plain one's content.
+	node *yaml.Node
 }
 
 // Sentinels the template scan writes in place of a template action.
@@ -621,7 +645,9 @@ func splitFacts(data []byte) ([]facts, error) {
 		if len(n.Content) == 0 || n.Content[0].Kind == yaml.ScalarNode && n.Content[0].Value == "" {
 			continue
 		}
-		out = append(out, factsOf(n.Content[0]))
+		f := factsOf(n.Content[0])
+		f.node = n.Content[0]
+		out = append(out, f)
 	}
 }
 
@@ -770,6 +796,9 @@ func (in *ManifestInspection) judgeDoc(d doc, k kindInfo) bool {
 		if d.override != "" {
 			f.namespaces = []string{d.override}
 		}
+		if !d.plain {
+			f.node = nil
+		}
 		in.judgeObject(d.file, f, k)
 	}
 	return true
@@ -787,13 +816,14 @@ func (in *ManifestInspection) judgeObject(file string, f facts, k kindInfo) {
 		return
 	}
 	in.Total++
+	ns := ""
+	if len(f.namespaces) > 0 {
+		ns = strings.ReplaceAll(f.namespaces[0], releaseNS, in.Namespace)
+	}
 	if len(in.Objects) < MaxListedObjects {
-		ns := ""
-		if len(f.namespaces) > 0 {
-			ns = strings.ReplaceAll(f.namespaces[0], releaseNS, in.Namespace)
-		}
 		in.Objects = append(in.Objects, ManifestObject{Kind: f.kind, Namespace: ns, Name: name})
 	}
+	in.keep(ManifestObject{Kind: f.kind, Namespace: cmp.Or(ns, in.Namespace), Name: name}, f.node)
 	if group := groupOf(f.apiVersion); !deliveryGroup(group) {
 		raw, why := k.rawInfra(group, f.kind)
 		if raw {
@@ -810,6 +840,24 @@ func (in *ManifestInspection) judgeObject(file string, f facts, k kindInfo) {
 	if unread != "" {
 		in.Unread = append(in.Unread, unread)
 	}
+}
+
+// keep records o for an objects diff, with its document when node holds a
+// plain one. Two documents of one object leave its content unread.
+func (in *ManifestInspection) keep(o ManifestObject, node *yaml.Node) {
+	if slices.Contains(in.every, o) {
+		delete(in.parsed, o)
+		return
+	}
+	in.every = append(in.every, o)
+	var m map[string]any
+	if node == nil || node.Decode(&m) != nil {
+		return
+	}
+	if in.parsed == nil {
+		in.parsed = map[ManifestObject]map[string]any{}
+	}
+	in.parsed[o] = m
 }
 
 // unreadable says why Pacto cannot judge an object at all: no literal kind, or
@@ -910,7 +958,8 @@ func judgeBinding(ns, what, name string, f facts) (refused, unread string) {
 
 // Verdict is the pacto.manifests verdict: Fail on any refusal, else Unknown on
 // anything unread, else Pass. Raw infrastructure is a refusal with code
-// CodeRawInfraInArtifact when RefuseInfra holds, else unread. The citation
+// refusal.RawInfraInArtifact when RefuseInfra holds, else unread; any other
+// refusal cites refusal.ManifestRefused. The citation
 // lists the objects and the refusals, each bounded to MaxListedObjects.
 func (in ManifestInspection) Verdict() Verdict {
 	v := Verdict{Gate: GateManifests, Phase: "pre", Result: Pass, Citation: map[string]string{"artifact": in.Artifact}}
@@ -925,13 +974,17 @@ func (in ManifestInspection) Verdict() Verdict {
 	}
 	refused, unread := in.Refused, in.Unread
 	if in.RefuseInfra && len(in.Infra) > 0 {
-		refused, v.Citation["code"] = slices.Concat(refused, in.Infra), CodeRawInfraInArtifact
+		e, _ := refusal.Lookup(refusal.RawInfraInArtifact)
+		refused, v.Citation["code"], v.Citation["next"] = slices.Concat(refused, in.Infra), string(e.Code), e.Next
 	} else {
 		unread = slices.Concat(unread, in.Infra)
 	}
 	switch {
 	case len(refused) > 0:
 		v.Result, v.Citation["refused"] = Fail, listed(refused)
+		if _, cited := v.Citation["code"]; !cited { // the inspector refused it, with no more specific code
+			v.Citation["code"] = string(refusal.ManifestRefused)
+		}
 		v.Message = "the manifest inspector refuses what the version applies: " + v.Citation["refused"]
 		if len(in.Refused) == 0 {
 			v.Message = "the version carries raw infrastructure: " + v.Citation["refused"]

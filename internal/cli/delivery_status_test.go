@@ -9,8 +9,11 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
@@ -46,6 +49,51 @@ func TestDeliveryStatusText(t *testing.T) {
 		{"text", []string{"status"}, true, []string{`required flag(s) "service" not set`}},
 		{"text", []string{"status", "--service="}, true, []string{"name the service"}},
 	})
+}
+
+// heartbeatDeps is deliveryDeps whose promoter heartbeat renewed at renew,
+// or, with readErr, cannot be read.
+func heartbeatDeps(renew time.Time, readErr error) deps {
+	d := deliveryDeps("alice", nil)
+	plain := d.newDynamic
+	d.newDynamic = func() (dynamic.Interface, error) {
+		c, err := plain()
+		fc := c.(*dynamicfake.FakeDynamicClient)
+		leases := fc.Resource(schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}).Namespace(delivery.PolicyNamespace)
+		_, _ = leases.Update(context.Background(), cliHeartbeat(renew), metav1.UpdateOptions{})
+		if readErr != nil {
+			fc.PrependReactor("get", "leases", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, readErr })
+		}
+		return c, err
+	}
+	return d
+}
+
+// TestStatusPausedLine: a promoter not seen for 6m shows the Stage paused,
+// how long and as of when, in text and JSON.
+func TestStatusPausedLine(t *testing.T) {
+	renew := time.Now().Add(-6*time.Minute - 10*time.Second)
+	checkDeliveryRuns(t, heartbeatDeps(renew, nil), []deliveryRun{
+		{"text", []string{"status", "--service", "payments"}, false, []string{
+			"paused promoter not seen for 6m1", " (asOf " + renew.Local().Format("15:04") + "), 1 held"}},
+		{"json", []string{"status", "--service", "payments"}, false, []string{`"state": "paused"`, `"reason": "PromoterNotSeen"`}},
+	})
+}
+
+// TestStatusLeaseUnreadableNeverRunning: a heartbeat that cannot be read is
+// named, makes the answer partial and shows the Stage paused, never frozen
+// or any other running state.
+func TestStatusLeaseUnreadableNeverRunning(t *testing.T) {
+	d := heartbeatDeps(time.Now(), errors.New("leases is forbidden"))
+	checkDeliveryRuns(t, d, []deliveryRun{
+		{"text", []string{"status", "--service", "payments"}, false, []string{", partial\n",
+			"paused Pacto cannot read the promoter heartbeat, 1 held",
+			"the promoter heartbeat (lease " + delivery.PolicyNamespace + "/" + delivery.HeartbeatLease + "): leases is forbidden"}},
+	})
+	out, err := runDelivery(t, d, "text", "status", "--service", "payments")
+	if err != nil || strings.Contains(out, "frozen, 1 held") {
+		t.Fatalf("an unread heartbeat reads as running: %v\n%s", err, out)
+	}
 }
 
 func TestDeliveryStatusJSON(t *testing.T) {

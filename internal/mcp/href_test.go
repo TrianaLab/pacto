@@ -49,15 +49,15 @@ func TestDashboardHrefs(t *testing.T) {
 		args map[string]any
 		want []string
 	}{
-		{"pacto_fleet_entities", map[string]any{"kind": "domain"}, []string{`"href": "` + base + `/fleet/domains/payments"`}},
-		{"pacto_fleet_entity", map[string]any{"kind": "service", "key": "checkout"}, []string{`"href": "` + base + `/fleet/services/checkout"`, `"href": "` + base + `/fleet/owners/team:money"`}},
-		{"pacto_fleet_attention", map[string]any{}, []string{`"href": "` + base + `/fleet/`}},
-		{"pacto_fleet_search", map[string]any{}, []string{`"href": "` + base + `/fleet/services/checkout"`, `"href": "` + base + `/fleet/services/ledger"`}},
-		{"pacto_fleet_graph", map[string]any{"service": "checkout"}, []string{`"href": "` + base + `/fleet/services/ledger"`, `"rootHref": "` + base + `/fleet/services/checkout"`}},
-		{"pacto_fleet_status", map[string]any{}, []string{`"href": "` + base + `/fleet/`}},
+		{"pacto_fleet_entities", map[string]any{"kind": "domain"}, []string{`"href":"` + base + `/fleet/domains/payments"`}},
+		{"pacto_fleet_entity", map[string]any{"kind": "service", "key": "checkout", "detail": "full"}, []string{`"href":"` + base + `/fleet/services/checkout"`, `"href":"` + base + `/fleet/owners/team:money"`}},
+		{"pacto_fleet_attention", map[string]any{}, []string{`"href":"` + base + `/fleet/`}},
+		{"pacto_fleet_search", map[string]any{}, []string{`"href":"` + base + `/fleet/services/checkout"`, `"href":"` + base + `/fleet/services/ledger"`}},
+		{"pacto_fleet_graph", map[string]any{"service": "checkout"}, []string{`"href":"` + base + `/fleet/services/ledger"`, `"rootHref":"` + base + `/fleet/services/checkout"`}},
+		{"pacto_fleet_status", map[string]any{}, []string{`"href":"` + base + `/fleet/`}},
 		{"pacto_fleet_get", map[string]any{"service": "checkout"}, nil},
-		{"pacto_fleet_neighborhood", map[string]any{"service": "checkout"}, []string{`"href": "` + base + `/fleet/services/checkout"`, `"href": "` + base + `/fleet/services/ledger"`}},
-		{"pacto_impact", map[string]any{"old_ref": "a", "new_ref": "b"}, []string{`"href": "` + base + `/fleet/services/acme%2Fcheckout"`}},
+		{"pacto_fleet_neighborhood", map[string]any{"service": "checkout"}, []string{`"href":"` + base + `/fleet/services/checkout"`, `"href":"` + base + `/fleet/services/ledger"`}},
+		{"pacto_impact", map[string]any{"old_ref": "a", "new_ref": "b"}, []string{`"href":"` + base + `/fleet/services/acme%2Fcheckout"`}},
 	}
 	q := hrefFleet(t)
 	provide := stubImpact(&impact.Result{Consumers: []impact.AffectedConsumer{
@@ -73,7 +73,7 @@ func TestDashboardHrefs(t *testing.T) {
 				t.Errorf("%s: missing %s in\n%s", c.tool, w, text)
 			}
 		}
-		if strings.Contains(text, `"href": "/`) {
+		if strings.Contains(text, `"href":"/`) {
 			t.Errorf("%s: an href lacks the dashboard base:\n%s", c.tool, text)
 		}
 		if text := resultText(t, callToolOn(t, plain, c.tool, c.args)); strings.Contains(text, "href") {

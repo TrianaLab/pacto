@@ -81,7 +81,7 @@ helm install pacto-operator \
   --set dashboard.enabled=false
 ```
 
-- `profile` selects `default`, `hardened` or `idp`
+- `profile` selects `observe`, `govern` or `platform`, and `scope` selects `cluster` or `namespace`
   ([Choose an installation profile](profiles.md)).
 - `controller.watchNamespaces` watches only the listed namespaces (empty means
   the whole cluster).
@@ -476,8 +476,10 @@ Evidence Server included. Six things survive, in any order:
   `helm.sh/resource-policy: keep`, because deleting one takes every `Pacto`,
   `PactoRevision` and `NodeRuntimeObservation` with it. With delivery enabled
   this includes the delivery CRDs, so every `Stage`, `Operation` and
-  `Approval` and their history stay too. No finalizers, so the delete returns
-  immediately.
+  `Approval` and their history stay too. A pre-delete hook releases the
+  delivery record finalizers first, so the delete returns within
+  `delivery.uninstall.wait`. To leave delivery and keep your services running,
+  see [Leave Pacto delivery](delivery-exit.md).
 - **The dashboard's cluster-scoped RBAC**, which a namespaced owner cannot own.
 - **Anything you created by hand**: the Evidence Server's trust Secret, your
   registry-credentials Secret, a `metrics-observation-role` ClusterRole you
@@ -486,7 +488,7 @@ Evidence Server included. Six things survive, in any order:
   is gone and reused on reinstall.
 - **The namespace**, if `--create-namespace` created it.
 - **The delivery namespace** (`delivery.namespace`, `pacto-delivery` by
-  default), if delivery was on, as with `profile: idp` and the quickstart. The
+  default), if delivery was on, as with `profile: platform` and the quickstart. The
   chart marks it `helm.sh/resource-policy: keep`, so it keeps what Helm did not
   create in it: the trust config, the promoter's pins, the approvers policy and
   the recorder's signing key Secret. It still names the old release, so a

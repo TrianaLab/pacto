@@ -3,7 +3,9 @@
 This page is for an engineer who wants an AI agent, such as Claude, Cursor
 or Copilot, to use Pacto. It covers how to connect the agent, what it can do
 and the limits that keep it safe. Every tool and input is listed
-in the [MCP reference](mcp-reference.md).
+in the [MCP reference](mcp-reference.md). Once it is connected,
+[Related context, change notices and flows](mcp-agent-flows.md) shows how
+the agent works with few calls and small answers.
 
 Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),
@@ -159,8 +161,8 @@ HTTPRoute hostname. Its path is exactly `/mcp`; a path prefix is not supported. 
 names the issuer, so a client that supports MCP authorization signs in by
 itself.
 
-To turn the endpoint off, set `dashboard.mcp.enabled=false`. `profile:
-hardened` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
+To turn the endpoint off, set `dashboard.mcp.enabled=false`. `scope:
+namespace` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
 run yourself serves it with `pacto dashboard --mcp`. See
 [MCP at /mcp](integrations/kubernetes/dashboard-authentication.md#mcp-at-mcp).
 
@@ -218,18 +220,36 @@ your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
 person cannot also approve the change, which keeps two people on every
 change.
 
+Over HTTP, add `?scope=read-only` to the `/mcp` URL to drop the tools that ask
+for or cancel a change, even when the cluster counts the caller as an agent.
+`?scope=authoring` keeps what the cluster allows. Neither adds a tool the
+cluster does not allow.
+
+## Environments built from an offering
+
+An agent drafts a preview environment by editing the contract:
+`pacto_edit` with `add_environments` and an `offering` of
+`{ref, compatibility, values}` names the accepted offering that produces the
+environment's cluster. `pacto_block_plan` with kind `environment-offering`
+and the environment's name shows the provision Operation, its gates and
+whether a person must approve it, and `pacto_block_publish` raises it. The
+fleet tools read the environment as an entity of kind `environment`:
+`pacto_fleet_entities` lists it when asked, and `pacto_fleet_explain` answers
+its declarations, its offering, its targets and the cluster it produced. A
+person approves production, a target outside the unattended list and every
+delete that is not a declared expiry. See
+[Environment compositions](environment-compositions.md).
+
 ## What keeps it safe
 
 - **An agent never approves.** In delivery mode it can ask for a change, and
   Pacto's checks and the owning team decide
   ([Who may approve](integrations/kubernetes/delivery.md#who-may-approve)).
   There is no approve tool.
-- **An agent's create is a draft.** `pacto_create_service` on `/mcp` leaves
-  a `draft-<n>` a person reviews and signs in the dashboard, and only after
-  the platform team grants the caller `create` on
-  `services.pacto.trianalab.io`; see
-  [Create a service from the dashboard or an agent](golden-paths.md#create-a-service-from-the-dashboard-or-an-agent).
-  The write sends back the plan's `intent_digest` and `revision`.
+- **An agent's write is a draft.** `pacto_block_publish` leaves a
+  `draft-<n>` a person reviews and signs; it writes only the plan
+  `pacto_block_plan` answered, by its `intent_digest`; see
+  [plan and publish a block](mcp-reference.md#plan-and-publish-a-block).
 - **Calls to your service are read-only by default.** Only `GET` and `HEAD`
   operations become tools unless you pass `--allow-writes`. Each call stops
   after 30 seconds and follows no redirect.
@@ -254,20 +274,24 @@ change.
   token (`--exchange-client-id`) and the API server names the caller, as the
   dashboard does. See
   [agents over the network](integrations/kubernetes/delivery-agents.md#agents-over-the-network).
-- **Over HTTP the only contract tool is `pacto_schema`.** `pacto_create`,
-  `pacto_edit` and `pacto_check` read and write the server's folders, read
-  its kubeconfig and follow refs with its registry credentials, so they run
-  beside the agent with `pacto mcp` over stdio.
+- **Over HTTP the only contract-file tool is `pacto_schema`.** `pacto_edit`
+  and `pacto_check` read and write the server's folders and follow refs with
+  its registry credentials, and every block plan but a new contract reads its
+  cluster, folders and registries, so they run beside the agent with
+  `pacto mcp` over stdio.
+- **A required check drives an agent through `/mcp` alone.** See
+  [how Pacto checks the offering-only path](offering-only-check.md).
 
 ## Which tools exist
 
 | Tools | Mode | Read or write |
 |---|---|---|
-| `pacto_create`, `pacto_edit` | every mode but `--root`, over stdio only | Write contract files. `pacto_create` with `pactify: true` does what `pacto init` does for a folder or a cluster (see [Pactify a service](pactify.md)) |
+| `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
-| `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, `pacto_impact`, `pacto_stats` | `--fleet` (`pacto_stats` over HTTP only with `--stats-read-registry`) | Read |
+| `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, `pacto_impact`, `pacto_stats` | `--fleet` (`pacto_stats` over HTTP only with `--stats-read-registry`) | Read |
 | `pacto_catalog_revision`, plus two MCP resources (documents the agent reads): `pacto://catalog` and `pacto://catalog/closure`, the contracts you named plus everything they depend on | `--root` | Read |
 | One tool per API operation, named by its `operationId` (or `<method>_<path>`) | a bundle | Calls your service: read-only, or its write operations too with `--allow-writes` |
 | `pacto_skill` | a bundle | Read: returns the notes a bundle ships for agents in `skills/*.md` |

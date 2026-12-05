@@ -18,6 +18,30 @@ describe('VerdictList', () => {
     target.remove();
   });
 
+  it('shows the code and missing checks of a pacto.readiness verdict', () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const c = mount(VerdictList, { target, props: { verdicts: [{ gate: 'pacto.readiness', phase: 'pre', result: 'Fail',
+      message: 'readiness 70 is below minScore 90 (missing: load-test)',
+      citation: { code: 'READINESS_BELOW_MINIMUM', score: '70', minScore: '90', missing: 'load-test', provenance: 'declared' } },
+    { gate: 'pacto.diff', phase: 'pre', result: 'Pass', citation: { classification: 'NON_BREAKING' } }] } });
+    expect(target.querySelector('strong')?.textContent).toBe('Production readiness');
+    // The code is in the head, visible with the Proof still folded; the
+    // declared provenance is its tooltip, never a chip.
+    const codes = target.querySelectorAll('[data-testid="verdict-code"]');
+    expect(codes).toHaveLength(1);
+    expect(codes[0].closest('.vl-head')).not.toBeNull();
+    expect(codes[0].closest('details')).toBeNull();
+    expect(codes[0].textContent).toBe('READINESS_BELOW_MINIMUM');
+    expect(codes[0].getAttribute('title')).toContain('Declared in the contract');
+    expect(target.querySelector('[data-testid="verdict-chip"]')).toBeNull();
+    expect(target.querySelector('.vl-msg')?.textContent).toContain('missing: load-test');
+    const proof = [...target.querySelectorAll('.vl-cite dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(proof).toContainEqual(['missing', 'load-test']);
+    unmount(c);
+    target.remove();
+  });
+
   it('TestVerdictListValuesLine: says which values file of this version a pacto.manifests verdict applies', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);

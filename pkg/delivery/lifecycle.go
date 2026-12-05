@@ -1,11 +1,14 @@
 package delivery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Login freshness is off unless the promoter runs with --auth-freshness:
@@ -59,7 +62,7 @@ func ParseAuthTime(v string) (time.Time, bool) {
 // of that person's login. Its decision answers the question asked: once the
 // version shipped only an accept or a reject, and a change that needs an
 // approval is not cleared by an accepted unknown.
-func ApprovalRefusal(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, access WorkloadAccess) (code, why string) {
+func ApprovalRefusal(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, access WorkloadAccess) (code refusal.Code, why string) {
 	if code, why = approvalAnswers(spec, st, uid, a); code == "" {
 		code, why = approverMay(spec, st, a, created, p, freshness, access)
 	}
@@ -71,7 +74,7 @@ func ApprovalRefusal(spec OperationSpec, st OperationStatus, uid string, a Appro
 // asked (zero when it asked none). An approval refused anyway costs no review,
 // so a pile of approvals that cannot count never loads the apiserver. Where
 // several checks fail, the reason names one that needs no review.
-func ApprovalRefusalAsking(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, ask func() WorkloadAccess) (code, why string, access WorkloadAccess) {
+func ApprovalRefusalAsking(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, ask func() WorkloadAccess) (code refusal.Code, why string, access WorkloadAccess) {
 	if code, why = ApprovalRefusal(spec, st, uid, a, created, p, freshness, WorkloadAccess{Allowed: true}); code != "" {
 		return code, why, WorkloadAccess{}
 	}
@@ -100,43 +103,44 @@ func TeamsWaiting(owners, approved []string) []string {
 }
 
 // approvalAnswers says why a does not answer the question op asks now.
-func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec) (string, string) {
+func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec) (refusal.Code, string) {
 	floor := Decision("")
 	if st.Plan != nil {
 		floor = st.Plan.Floor.Decision
 	}
 	switch {
 	case st.Phase != PhaseHeld:
-		return "NotHeld", "the operation is not waiting for a decision"
+		return refusal.NotHeld, "the operation is not waiting for a decision"
 	case a.OperationUID != uid || a.IntentDigest != spec.IntentDigest:
-		return "OtherIntent", "it answers another operation or an older intent"
+		return refusal.OtherIntent, "it answers another operation or an older intent"
 	case !slices.Contains([]Decision{Approve, AcceptUnknown, Reject}, a.Decision):
-		return "NotADecision", fmt.Sprintf("%q is not a decision", a.Decision)
+		return refusal.NotADecision, fmt.Sprintf("%q is not a decision", a.Decision)
 	case st.Applied && a.Decision == Approve:
-		return "AlreadyShipped", "the version already shipped, so only accept-unknown or reject answers the question now"
+		return refusal.AlreadyShipped, "the version already shipped, so only accept-unknown or reject answers the question now"
 	case !st.Applied && a.Decision == AcceptUnknown && floor == Approve:
-		return "NeedsApproval", "this change needs an approval, not an accepted unknown"
+		return refusal.NeedsApproval, "this change needs an approval, not an accepted unknown"
 	}
 	return "", ""
 }
 
 // AdmitPrincipal says why an operation of class may not be raised as
-// spec names its principal: an agent names the person it acts for, never
+// spec names its principal, as a catalog code and the reason (both empty
+// when it may): an agent names the person it acts for, never
 // itself, a service account, a system user or the promoter. The name is asserted, never
 // verified; requiring it stops that person approving the change (OwnChange).
 // Only proposals are checked: a plan is a preview and names nobody.
-func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) string {
+func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusal.Code, string) {
 	switch {
 	case class != ClassAgent:
-		return ""
+		return "", ""
 	case !named(spec):
-		return "NoPrincipal: an agent must name the person it acts for (onBehalfOf); that person may not approve this change"
+		return refusal.NoPrincipal, "an agent must name the person it acts for (onBehalfOf); that person may not approve this change"
 	case samePerson(spec.OnBehalfOf.User, spec.Actor.User):
-		return "SelfPrincipal: an agent cannot act on behalf of itself; name the person who asked for this change"
+		return refusal.SelfPrincipal, "an agent cannot act on behalf of itself; name the person who asked for this change"
 	case strings.HasPrefix(strings.TrimSpace(spec.OnBehalfOf.User), "system:") || samePerson(spec.OnBehalfOf.User, p.ControllerUser):
-		return "NotAPerson: onBehalfOf names a service account, a system user or the promoter; name the person who asked for this change"
+		return refusal.NotAPerson, "onBehalfOf names a service account, a system user or the promoter; name the person who asked for this change"
 	}
-	return ""
+	return "", ""
 }
 
 // named says whether spec names a principal.
@@ -163,18 +167,18 @@ func AskedBy(spec OperationSpec, user string) bool {
 // askerMay says why a may not decide op for who asked for it: the person
 // who asked never decides, and an agent's change that names nobody it acts
 // for (admitted before that was required) has nobody who may.
-func askerMay(spec OperationSpec, st OperationStatus, a ApprovalSpec) (string, string) {
+func askerMay(spec OperationSpec, st OperationStatus, a ApprovalSpec) (refusal.Code, string) {
 	switch {
 	case st.ActorClass == ClassAgent && !named(spec):
-		return "NoPrincipal", "an agent raised this change without naming the person it acts for, so nobody may approve it; propose it again with onBehalfOf"
+		return refusal.NoPrincipal, "an agent raised this change without naming the person it acts for, so nobody may approve it; propose it again with onBehalfOf"
 	case AskedBy(spec, a.By):
-		return "OwnChange", a.By + " asked for this change, so someone else must decide it"
+		return refusal.OwnChange, a.By + " asked for this change, so someone else must decide it"
 	}
 	return "", ""
 }
 
 // approverMay says why whoever gave a may not decide op.
-func approverMay(spec OperationSpec, st OperationStatus, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, access WorkloadAccess) (string, string) {
+func approverMay(spec OperationSpec, st OperationStatus, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, access WorkloadAccess) (refusal.Code, string) {
 	var owners []string
 	if st.Plan != nil {
 		owners = st.Plan.Floor.Owners
@@ -190,13 +194,13 @@ func approverMay(spec OperationSpec, st OperationStatus, a ApprovalSpec, created
 	}
 	switch {
 	case len(owners) == 0 && p.RequireOwnerTeam:
-		return "NoOwnerTeam", "no team is declared for this service, so nobody may answer and only break-glass can override; declare service.owner"
+		return refusal.NoOwnerTeam, "no team is declared for this service, so nobody may answer and only break-glass can override; declare service.owner"
 	case !p.InTeams(a.Groups, owners):
-		return "NotYourTeam", fmt.Sprintf("%s is not in a team this question is asked of (%s)", a.By, strings.Join(owners, ", "))
+		return refusal.NotYourTeam, fmt.Sprintf("%s is not in a team this question is asked of (%s)", a.By, strings.Join(owners, ", "))
 	case created.Before(held):
-		return "AskedAgain", "it was given before the question was last asked"
+		return refusal.AskedAgain, "it was given before the question was last asked"
 	case freshness > 0 && (!ok || age < -time.Minute || age > freshness):
-		return "FreshLoginRequired", fmt.Sprintf("%s's login was not within %s of the decision; sign in again", a.By, freshness)
+		return refusal.FreshLoginRequired, fmt.Sprintf("%s's login was not within %s of the decision; sign in again", a.By, freshness)
 	}
 	return "", ""
 }
@@ -204,7 +208,7 @@ func approverMay(spec OperationSpec, st OperationStatus, a ApprovalSpec, created
 // personMay says why the author of a may not decide: only a person who may
 // update the Stage's workload does, and a review nobody could ask never says
 // yes.
-func personMay(a ApprovalSpec, p ClassPolicy, access WorkloadAccess) (string, string) {
+func personMay(a ApprovalSpec, p ClassPolicy, access WorkloadAccess) (refusal.Code, string) {
 	id := Identity{User: a.By, Groups: a.Groups}
 	switch {
 	case !p.IsHuman(id):
@@ -212,11 +216,11 @@ func personMay(a ApprovalSpec, p ClassPolicy, access WorkloadAccess) (string, st
 		q := p
 		q.BreakGlassGroups = nil
 		_, source := q.ClassifyBy(id)
-		return "AgentsMayNotApprove", "agents cannot approve: " + a.By + " is " + sourcePhrase(source)
+		return refusal.AgentsMayNotApprove, "agents cannot approve: " + a.By + " is " + sourcePhrase(source)
 	case access.Unverified != "":
-		return "ApproverUnverified", "Pacto could not ask whether " + a.By + " may " + access.Phrase() + ": " + access.Unverified
+		return refusal.ApproverUnverified, "Pacto could not ask whether " + a.By + " may " + access.Phrase() + ": " + access.Unverified
 	case !access.Allowed:
-		return "CannotUpdateWorkload", a.By + " cannot " + access.Phrase() + ", and only people who may update the workload decide its changes"
+		return refusal.CannotUpdateWorkload, a.By + " cannot " + access.Phrase() + ", and only people who may update the workload decide its changes"
 	}
 	return "", ""
 }
@@ -456,6 +460,10 @@ func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStat
 		changeLevel(s, spec)
 	case spec.Type == TypeUnfreeze:
 		s.Frozen, s.FrozenReason, s.AutoHold = false, "", false
+	case spec.Type == TypePause:
+		s.PausedReason = name + ": " + cmp.Or(spec.Reason, "paused")
+	case spec.Type == TypeResume:
+		s.PausedReason = ""
 	case spec.Type == TypeAcknowledge:
 		s.UpstreamAcknowledged = AddDigest(s.UpstreamAcknowledged, spec.Params.Record, MaxAcknowledged)
 	case spec.Type == TypeFreeze && !s.Frozen:

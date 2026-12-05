@@ -1,0 +1,83 @@
+package block
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// ProfilePlatform is the installation profile under which an offering
+// reference that names no digest is refused rather than warned about.
+const ProfilePlatform = "platform"
+
+// Profiles are the write levels the chart accepts, in order; an
+// installation names one, and namespace beside it when its scope is
+// namespace.
+var Profiles = []string{"observe", "govern", ProfilePlatform}
+
+// renamedProfiles are the old profile names and their new spelling.
+var renamedProfiles = map[string]string{"idp": "profile idp is now platform: use platform", "default": "profile default is now govern: use govern",
+	"hardened": "profile hardened is now scope namespace: use namespace beside a level"}
+
+// ProfileError is why profile, one or more installation profiles comma
+// separated, names none of Profiles: "" when every name is one (or it is
+// empty, none read).
+func ProfileError(profile string) string {
+	if profile == "" {
+		return ""
+	}
+	for _, p := range strings.Split(profile, ",") {
+		if why := renamedProfiles[p]; why != "" {
+			return why
+		}
+		if !slices.Contains(Profiles, p) && p != "namespace" {
+			return "no installation profile " + p + ": use " + strings.Join(Profiles, ", ") + ", and namespace beside it for scope namespace"
+		}
+	}
+	return ""
+}
+
+// UnpinnedOfferings is OfferingRefNotPinned for each configuration of c
+// whose registry reference resolved (refs) to an offering and names no
+// digest, and for each dependency whose registry reference names that
+// offering's repository with no digest. refused says f's profile is
+// ProfilePlatform, which refuses them; under any other profile, or none
+// read, they warn.
+func UnpinnedOfferings(c *contract.Contract, refs validation.ConfigRefs, f Facts) (found []refusal.Refusal, refused bool) {
+	offerings := map[string]string{} // repository -> offering
+	for i, cfg := range c.Configurations {
+		r := refs[cfg.Name]
+		repo, digest, ok := registryRef(cfg.Ref)
+		if !ok || r.Offering == nil || r.Offering.Service.Offering == "" {
+			continue
+		}
+		slug := r.Offering.Service.Offering
+		offerings[repo] = slug
+		if digest == "" {
+			found = append(found, *refusal.New(refusal.OfferingRefNotPinned, fmt.Sprintf("configurations[%d].ref", i),
+				"configuration "+cfg.Name+" names offering "+slug+" by "+cfg.Ref+", which pins no digest"))
+		}
+	}
+	for i, d := range c.Dependencies {
+		repo, digest, ok := registryRef(d.Ref)
+		if slug := offerings[repo]; ok && slug != "" && digest == "" {
+			found = append(found, *refusal.New(refusal.OfferingRefNotPinned, fmt.Sprintf("dependencies[%d].ref", i),
+				"dependency "+d.Name+" names offering "+slug+" by "+d.Ref+", which pins no digest"))
+		}
+	}
+	return found, slices.Contains(strings.Split(f.Profile, ","), ProfilePlatform)
+}
+
+// registryRef is ref's repository and digest when it is a registry
+// reference.
+func registryRef(ref string) (repo, digest string, ok bool) {
+	if !strings.HasPrefix(ref, contract.OCIScheme) {
+		return "", "", false
+	}
+	repo, _, digest = contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	return repo, digest, true
+}

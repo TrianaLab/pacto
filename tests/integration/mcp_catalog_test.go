@@ -236,7 +236,7 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 		uris = append(uris, r.URI)
 	}
 	slices.Sort(uris)
-	if want := []string{"pacto://catalog", "pacto://catalog/closure"}; !slices.Equal(uris, want) {
+	if want := []string{"pacto://catalog", "pacto://catalog/closure", "pacto://refusals"}; !slices.Equal(uris, want) {
 		t.Fatalf("resources = %v, want exactly %v", uris, want)
 	}
 
@@ -254,7 +254,7 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 		t.Fatalf("ListTools: %v", err)
 	}
 	// The complete list, not the catalog family of it. The shipped binary must
-	// not reach pacto_create or pacto_edit here: both write contract files, and
+	// not reach pacto_edit here: it writes contract files, and
 	// this server was asked for read-only discovery.
 	var toolNames []string
 	for _, tool := range tools.Tools {
@@ -468,7 +468,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 	// pacto_fleet_search returns all 41 services, the empty newsletter-service contract, the golden path, the second provider and the security scanning offering included
 	searchRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{
 		Name:      "pacto_fleet_search",
-		Arguments: map[string]any{},
+		Arguments: map[string]any{"detail": "full"}, // every service, past the summary cap
 	})
 	if err != nil {
 		t.Fatalf("CallTool(pacto_fleet_search): %v", err)
@@ -491,6 +491,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 		Name: "pacto_fleet_status",
 		Arguments: map[string]any{
 			"needs_attention": true,
+			"detail":          "full",
 		},
 	})
 	if err != nil {
@@ -533,7 +534,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 	// obvious way gets the attention list, never an apparent clean bill of health.
 	bareStatusRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{
 		Name:      "pacto_fleet_status",
-		Arguments: map[string]any{},
+		Arguments: map[string]any{"detail": "full"},
 	})
 	if err != nil {
 		t.Fatalf("CallTool(pacto_fleet_status, no args): %v", err)
@@ -553,6 +554,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 	// one owner opens by its key and the demo's traces surface undeclared calls.
 	call := func(name string, args map[string]any, v any) {
 		t.Helper()
+		args["detail"] = "full"
 		res, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: args})
 		if err != nil {
 			t.Fatalf("CallTool(%s): %v", name, err)

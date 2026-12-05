@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Profile idp on a real API server: each idp piece turns on only where the
+# Profile platform on a real API server: each platform piece turns on only where the
 # cluster supports it, says why in the detected rows, bootstraps Crossplane on
-# a person's request and leaves cleanly for profile default (#573).
+# a person's request and leaves cleanly for profile govern (#573).
 #
-# helm-unittest pins what idp renders; only a cluster can answer whether the
+# helm-unittest pins what platform renders; only a cluster can answer whether the
 # registry serves OCI Referrers, whether the operator then runs the Evidence
 # Server, whether the vendored Crossplane chart comes up and what Crossplane
 # leaves behind when the value goes off. The operator's evidence gate and its
@@ -12,14 +12,14 @@
 #
 # One release, pacto-operator by fullnameOverride, in namespace pacto-idp with
 # the in-cluster zot registry (native Referrers) beside it.
-#   1. idp_detects: profile=idp, registry=<zot>/acme, no signer and no trust
+#   1. idp_detects: profile=platform, registry=<zot>/acme, no signer and no trust
 #      Secret: the crossplane row reads none found with the bootstrap hint, the
 #      evidence row reads off for the trust Secret, the recorder row reads off
 #      with no signing method, and no pacto-evidence Deployment exists.
 #   2. evidence_on: the trust Secret <fullname>-evidence-trust appears with one
 #      public key and the operator restarts: pacto-evidence is Ready and the row
 #      reads on.
-#   3. crossplane_bootstrap: idp.crossplane.install=true installs Crossplane,
+#   3. crossplane_bootstrap: platform.crossplane.install=true installs Crossplane,
 #      a fixture XRD is accepted, the row reads Crossplane v2.<n>.<n> and
 #      GET /api/capabilities reads provisioning engine crossplane; a second
 #      helm upgrade with the same values succeeds (the release owns Crossplane).
@@ -30,12 +30,12 @@
 #      restart; the bundle keeps the bounds, the class enum and closes every
 #      object; the dashboard lists it with declaration=inferred, its producer
 #      row reads available and the declared offering list leaves it out;
-#      pacto declare offering:xdatabase plans the acceptance with --detected
+#      pacto block plan offering/xdatabase plans the acceptance with --detected
 #      and writes nothing, and without --detected is refused
 #      OfferingSourceUnverified; a second XRD revision pushes
 #      xdatabase_0.0.0-inferred.2.0.
-#   4. to_default: profile=default, delivery.enabled=true,
-#      idp.crossplane.install=false: no pacto-evidence, no recorder, no
+#   4. to_default: profile=govern, delivery.enabled=true,
+#      platform.crossplane.install=false: no pacto-evidence, no recorder, no
 #      --evidence-server-auto or --idp-recorder, no Crossplane Deployment; the
 #      Crossplane CRDs and the fixture XRD stay, the row reads APIs served,
 #      controller not found and the engine is no longer crossplane; a Pacto
@@ -43,8 +43,8 @@
 #      stays Ready, and with the Crossplane controller gone and its CRDs left
 #      the offering publisher pushes no new tag. Then what Crossplane left: its webhook configurations, an
 #      XRD change against them, their deletion and the same change accepted.
-#   5. reenable: helm upgrade --dry-run=server back to idp with
-#      idp.crossplane.install=true succeeds on the CRD-only cluster, and the
+#   5. reenable: helm upgrade --dry-run=server back to platform with
+#      platform.crossplane.install=true succeeds on the CRD-only cluster, and the
 #      row still reads no running Crossplane.
 set -euo pipefail
 # shellcheck source=tests/acceptance/kind/lib.sh
@@ -68,7 +68,7 @@ XRD=xbuckets.e2e.pacto.run
 XRD_KIND=compositeresourcedefinitions.apiextensions.crossplane.io
 DB_XRD=xdatabases.e2e.pacto.run
 FIX="$(dirname "$0")/fixtures/idp"
-HINT="helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true"
+HINT="helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true"
 VER="$(release_version kubernetes)"
 OP_REPO="localhost:5001/pacto-operator/pacto-controller"
 OP_IMG="${OP_REPO}:${VER}"
@@ -174,13 +174,13 @@ YAML
 }
 running_crossplane='.completeness == "complete" and (.value | startswith("Crossplane "))'
 
-section "SCENARIO 1 (idp_detects): profile idp turns on only what the cluster supports"
+section "SCENARIO 1 (idp_detects): profile platform turns on only what the cluster supports"
 adopt_crds "$REL"
-helm install "$REL" "$CHART" -n "$REL" "${SETS[@]}" --set profile=idp \
+helm install "$REL" "$CHART" -n "$REL" "${SETS[@]}" --set profile=platform \
   --set registry="$REG_HOST/acme" --wait --timeout 240s >/dev/null
 argv="$(op_args)"
 jq -e 'index("--evidence-server-auto") and index("--idp-recorder=no-signer") and index("--evidence-subject-prefix=oci://'"$REG_HOST"'/acme/")' <<<"$argv" >/dev/null \
-  || fail "the idp operator does not run with --evidence-server-auto, --idp-recorder=no-signer and the registry subject prefix: $argv"
+  || fail "the platform operator does not run with --evidence-server-auto, --idp-recorder=no-signer and the registry subject prefix: $argv"
 pass "the operator runs with --evidence-server-auto, --idp-recorder=no-signer and the subject prefix oci://$REG_HOST/acme/"
 # shellcheck disable=SC2016  # $h is a jq variable
 eventually 60 row_is crossplane --arg h "$HINT" '.value == "none found" and .completeness == "complete" and .hint == $h' \
@@ -199,7 +199,7 @@ pass "no pacto-evidence Deployment while the trust Secret is missing"
 
 section "SCENARIO 2 (evidence_on): a trust Secret with a public key turns the Evidence Server on"
 KEYDIR="$(mktemp -d)"
-"$PACTO_BIN" evidence keygen --out "$KEYDIR" --key-id idp >/dev/null
+"$PACTO_BIN" evidence keygen --out "$KEYDIR" --key-id platform >/dev/null
 kubectl -n "$NS" create secret generic "$TRUST" --from-file="$(ls "$KEYDIR"/*.pub)" >/dev/null
 kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
 wait_ready pacto-operator >/dev/null || fail "the restarted operator is not ready"
@@ -210,8 +210,8 @@ eventually 120 row_is evidence '.value == "on" and (.evidence | contains("serves
   || fail "the evidence row never read on: $(row evidence)"
 pass "evidence: $(row evidence | jq -r '"\(.value) \(.evidence)"')"
 
-section "SCENARIO 3 (crossplane_bootstrap): idp.crossplane.install installs Crossplane"
-helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set idp.crossplane.install=true --wait --timeout 300s >/dev/null
+section "SCENARIO 3 (crossplane_bootstrap): platform.crossplane.install installs Crossplane"
+helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set platform.crossplane.install=true --wait --timeout 300s >/dev/null
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 # The core serves its webhook once its init container created the CRDs and the
 # webhook configurations, a little after the Deployment reads Ready.
@@ -282,24 +282,23 @@ eventually 120 inferred_listed || fail "GET /api/fleet/entities?kinds=offering&d
 eventually 60 producer_available || fail "the producer row producer/crossplane-$CLUSTER_ID does not read available"
 declared_leaves_out || fail "the declared offering list lists the inferred offering xdatabase"
 pass "the dashboard lists xdatabase as inferred, producer/crossplane-$CLUSTER_ID reads available and the declared list leaves it out"
-FROM="oci://$REG_HOST/$REPO:$TAG1"
-DECL=(declare offering:xdatabase --from "$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-data --output-format json)
+FROM="$REG_HOST/$REPO:$TAG1"
+DECL=(block plan offering/xdatabase --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-data -o json)
 plan="$(reg_pacto "${DECL[@]}" --detected "k8s:$NS/$DETECTED" 2>/dev/null)" \
-  || fail "pacto declare offering:xdatabase --detected did not plan: $plan"
-jq -e --arg repo "$REG_HOST/acme/offerings/xdatabase" --arg p "offering:crossplane-$CLUSTER_ID/xdatabase@sha256:" \
-  '.bundleRepo == $repo and (.inferredFrom | startswith($p)) and .refusal == null' <<<"$plan" >/dev/null \
-  || fail "the acceptance plan does not name $REG_HOST/acme/offerings/xdatabase and an offering inferredFrom: $plan"
+  || fail "pacto block plan offering/xdatabase --detected did not plan: $plan"
+jq -e '(.declarations | contains("offering: xdatabase")) and (.intentDigest | startswith("sha256:")) and .exit == null' <<<"$plan" >/dev/null \
+  || fail "the acceptance plan does not declare offering xdatabase with an intent digest: $plan"
 ! curl -fsS "http://$LREG/v2/acme/offerings/xdatabase/tags/list" >/dev/null 2>&1 || fail "planning the acceptance wrote acme/offerings/xdatabase"
-pass "pacto declare offering:xdatabase plans $(jq -r .inferredFrom <<<"$plan") and writes nothing"
+pass "pacto block plan offering/xdatabase plans $(jq -r .intentDigest <<<"$plan") and writes nothing"
 refused="$(reg_pacto "${DECL[@]}" 2>/dev/null || true)"
-jq -e '.refusal.code == "OfferingSourceUnverified"' <<<"$refused" >/dev/null \
+jq -e '.exit.refusal.code == "OfferingSourceUnverified"' <<<"$refused" >/dev/null \
   || fail "accepting with no --detected was not refused OfferingSourceUnverified: $refused"
 pass "without --detected the acceptance is refused OfferingSourceUnverified"
 kubectl apply -f "$FIX/xdatabase-xrd-v2.yaml" >/dev/null || fail "the second revision of $DB_XRD was refused"
 eventually 180 has_tag xdatabase_0.0.0-inferred.2.0 || fail "the second XRD revision never pushed xdatabase_0.0.0-inferred.2.0: $(offering_tags || true)"
 pass "the second XRD revision pushed xdatabase_0.0.0-inferred.2.0"
 
-section "SCENARIO 4 (to_default): profile default keeps observation, CI reads and delivery"
+section "SCENARIO 4 (to_default): profile govern keeps observation, CI reads and delivery"
 pushed || { kill "$REG_PF" 2>/dev/null || true; fail "the operator never pushed $REG_HOST/acme/pacto-targets:cluster-$CLUSTER_ID"; }
 snapshot_digest() {
   curl -fsS -o /dev/null -D - -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
@@ -307,18 +306,18 @@ snapshot_digest() {
     tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: //p'
 }
 before="$(snapshot_digest)"
-helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set profile=default --set delivery.enabled=true \
-  --set idp.crossplane.install=false --wait --timeout 300s >/dev/null
+helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set profile=govern --set delivery.enabled=true \
+  --set platform.crossplane.install=false --wait --timeout 300s >/dev/null
 argv="$(op_args)"
 jq -e 'map(select(startswith("--evidence-server-auto") or startswith("--idp-recorder") or startswith("--enable-evidence-server"))) == []' <<<"$argv" >/dev/null \
-  || fail "the default operator still runs an idp piece: $argv"
+  || fail "the default operator still runs an platform piece: $argv"
 pass "no --evidence-server-auto, --idp-recorder or --enable-evidence-server argument"
-eventually 40 gone -n "$NS" deploy pacto-evidence || fail "pacto-evidence outlived profile default"
-eventually 40 gone -n "$NS" svc pacto-evidence || fail "the pacto-evidence Service outlived profile default"
-[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-recorder -o name)" ] || fail "profile default runs a delivery recorder"
+eventually 40 gone -n "$NS" deploy pacto-evidence || fail "pacto-evidence outlived profile govern"
+eventually 40 gone -n "$NS" svc pacto-evidence || fail "the pacto-evidence Service outlived profile govern"
+[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-recorder -o name)" ] || fail "profile govern runs a delivery recorder"
 crossplane_deploys() { kubectl get deploy -A -l app.kubernetes.io/name=crossplane -o name; }
 no_crossplane() { [ -z "$(crossplane_deploys)" ]; }
-eventually 40 no_crossplane || fail "a Crossplane Deployment outlived idp.crossplane.install=false: $(crossplane_deploys)"
+eventually 40 no_crossplane || fail "a Crossplane Deployment outlived platform.crossplane.install=false: $(crossplane_deploys)"
 pass "no pacto-evidence, no recorder and no Crossplane Deployment"
 tags_before="$(offering_tags)"
 same_tags() { [ "$(offering_tags)" = "$tags_before" ]; }
@@ -347,13 +346,13 @@ spec:
       state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
   target: {workloadRef: {name: idp-after, kind: Deployment}}
 YAML
-eventually 20 has_status idp-a idp-after || fail "a Pacto applied under profile default never got a status"
-pass "a Pacto applied under profile default reads $(pacto_status idp-a idp-after)"
+eventually 20 has_status idp-a idp-after || fail "a Pacto applied under profile govern never got a status"
+pass "a Pacto applied under profile govern reads $(pacto_status idp-a idp-after)"
 pushed_again() { local d; d="$(snapshot_digest)"; [ -n "$d" ] && [ "$d" != "$before" ]; }
 eventually 120 pushed_again || { kill "$REG_PF" 2>/dev/null || true; fail "the target snapshot cluster-$CLUSTER_ID was not pushed again after the upgrade"; }
 kill "$REG_PF" 2>/dev/null || true
 pass "the target snapshot push continues: cluster-$CLUSTER_ID moved from $before"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready under profile default"
+kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready under profile govern"
 pass "the promoter stays Ready"
 left="$(crossplane_webhooks)"
 echo "  Crossplane left these webhook configurations: ${left:-none}"
@@ -367,14 +366,14 @@ fi
 eventually 10 fixture_xrd cleaned >/dev/null || fail "an XRD change is refused after the leftover webhook configurations were deleted: $(fixture_xrd cleaned 2>&1)"
 pass "after deleting the leftover webhook configurations, an XRD change is accepted"
 
-section "SCENARIO 5 (reenable): idp with the bootstrap renders again on the CRD-only cluster"
-helm upgrade --dry-run=server "$REL" "$CHART" -n "$REL" --reuse-values --set profile=idp \
-  --set idp.crossplane.install=true >/dev/null || fail "helm upgrade --dry-run=server back to idp with idp.crossplane.install=true failed"
-pass "helm upgrade --dry-run=server to idp with idp.crossplane.install=true succeeds with the CRDs left behind"
+section "SCENARIO 5 (reenable): platform with the bootstrap renders again on the CRD-only cluster"
+helm upgrade --dry-run=server "$REL" "$CHART" -n "$REL" --reuse-values --set profile=platform \
+  --set platform.crossplane.install=true >/dev/null || fail "helm upgrade --dry-run=server back to platform with platform.crossplane.install=true failed"
+pass "helm upgrade --dry-run=server to platform with platform.crossplane.install=true succeeds with the CRDs left behind"
 row_is crossplane '.value == "Crossplane APIs served, controller not found" and .completeness == "partial"' \
   || fail "the CRDs alone read as a running Crossplane: $(row crossplane)"
 pass "the CRDs alone still read APIs served, controller not found"
 kubectl delete ns idp-a --wait=false >/dev/null 2>&1 || true
 
 echo
-echo "IDP E2E PASS"
+echo "PLATFORM E2E PASS"

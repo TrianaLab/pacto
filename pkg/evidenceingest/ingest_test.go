@@ -781,7 +781,8 @@ func ordersContract() contract.Contract {
 			{Name: "app", Schema: "configuration/schema.json"},
 		},
 		Dependencies: []contract.Dependency{{Name: "postgresql", Ref: "oci://ghcr.io/platform/postgresql"}},
-		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"}},
+		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"},
+			{Name: "pr-482", Offering: &contract.EnvironmentOffering{Ref: "oci://ghcr.io/platform/environment-vcluster:1.0.0@sha256:" + strings.Repeat("d", 64)}}},
 	}
 }
 
@@ -806,6 +807,21 @@ func provisioningAcceptor(t *testing.T, kinds []string) (*Acceptor, ed25519.Priv
 	pub, priv := testKeypair()
 	trust := evidenceenvelope.MapTrustStore{keyID: evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: "env-a", AllowedObservationKinds: kinds}}
 	return NewAcceptor(trust, fakeResolver{c: ordersContract()}, NewMemoryStore(), fixedNow), priv
+}
+
+// TestAcceptProvisioningWithNoEnvironmentsDeclared: a contract that
+// declares no environments takes a provisioning report about any of them,
+// as the provision planner provisions there.
+func TestAcceptProvisioningWithNoEnvironmentsDeclared(t *testing.T) {
+	pub, priv := testKeypair()
+	trust := evidenceenvelope.MapTrustStore{keyID: evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: "env-a", AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	c := ordersContract()
+	c.Environments = nil
+	a := NewAcceptor(trust, fakeResolver{c: c}, NewMemoryStore(), fixedNow)
+	set := provisionedSet("ghcr.io/a/orders/staging/db", fixedNow().Add(-time.Minute), provisioned("configuration", "db", "staging"))
+	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 1, "e1", set)); err != nil {
+		t.Fatalf("Accept = %v", err)
+	}
 }
 
 func TestAcceptProvisioning(t *testing.T) {
@@ -835,6 +851,8 @@ func TestAcceptProvisioning(t *testing.T) {
 		{"unknown configuration", grant, provisionedSet("ghcr.io/a/orders/production/cache", before, provisioned("configuration", "cache", "production")), ErrInvalidEvidence},
 		{"local-schema configuration", grant, provisionedSet("ghcr.io/a/orders/production/app", before, provisioned("configuration", "app", "production")), ErrInvalidEvidence},
 		{"unknown dependency", grant, provisionedSet("ghcr.io/a/orders/default/redis", before, provisioned("dependency", "redis", "")), ErrInvalidEvidence},
+		{"environment declared on an offering", grant, provisionedSet("ghcr.io/a/orders/pr-482/configuration/environment", before, provisioned("configuration", "environment", "pr-482")), nil},
+		{"environment declared on no offering", grant, provisionedSet("ghcr.io/a/orders/production/configuration/environment", before, provisioned("configuration", "environment", "production")), ErrInvalidEvidence},
 		{"unknown environment", grant, provisionedSet("ghcr.io/a/orders/staging/db", before, provisioned("configuration", "db", "staging")), ErrInvalidEvidence},
 		{"mixed with WorkloadObserved", nil, provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), evidenceenvelope.ErrKindNotAllowed},
 		{"mixed, both kinds granted", append([]string{string(evidence.WorkloadObserved)}, grant...), provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), ErrInvalidEvidence},
@@ -878,7 +896,12 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 		t.Errorf("no provisioning records: schema %q, provisioning %+v, want v2 and none", body.SchemaVersion, body.Provisioning)
 	}
 
-	set := provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"))
+	expires := fixedNow().Add(72 * time.Hour).UTC()
+	stated := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "db"},
+		evidence.ProvisionedObservation{Provider: "acme-db", ExternalRef: "orders-db", Phase: evidence.PhaseReady, Environment: "production",
+			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"},
+		evidence.Provenance{Collector: "platform-adapter", DetectedAt: fixedNow().Add(-time.Minute)})
+	set := provisionedSet("ghcr.io/a/orders/production/db", before, stated)
 	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 2, "e2", set)); err != nil {
 		t.Fatal(err)
 	}
@@ -896,8 +919,9 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 	}
 	want := ProvisioningDTO{Subject: "ghcr.io/a/orders/production/db", Service: "orders", Domain: "ghcr.io/a", Digest: "sha256:" + strings.Repeat("b", 64),
 		ContractRef: ordersRef, Producer: "env-a", ProducerKeyID: "env-a-2026", Kind: "configuration", Name: "db", Environment: "production",
-		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow()}
-	if len(body.Provisioning) != 1 || body.Provisioning[0] != want {
+		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow(),
+		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"}
+	if len(body.Provisioning) != 1 || !reflect.DeepEqual(body.Provisioning[0], want) {
 		t.Errorf("provisioning = %+v, want %+v", body.Provisioning, want)
 	}
 

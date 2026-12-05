@@ -28,9 +28,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
 // contractOf is the accepted contract of name the registry serves, which a
@@ -109,6 +111,46 @@ func TestRetireAfterGraceInCluster(t *testing.T) {
 	}
 }
 
+// TestMaxLifetimeRetiresBeforeExpires: under a platform map whose
+// maxLifetime is two days, a temporary environment starts retiring two
+// days after its Stage was created, though its expires is a month later.
+func TestMaxLifetimeRetiresBeforeExpires(t *testing.T) {
+	ss := sigtest.New(t)
+	pe := twoRungs(t, nil)
+	pe.r.Policy = withSigners(pe.r.Policy, ss)
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "production"}},
+		Ladders: []block.MapLadder{{Name: "default", Path: []string{"staging", "production"}}}, MaxLifetime: "2d"}
+	pe.r.Platform = func(context.Context) ([]byte, string, error) {
+		return signedMap(t, ss, m, "ladder", false), "sha256:m", nil
+	}
+	pe.contractOf("payments").Environments = []contract.Environment{
+		{Name: "staging", Lifetime: contract.EnvironmentTemporary, Expires: "2026-12-31T00:00:00Z"}, {Name: "production"}}
+	pe.at(time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	pe.seed(t, "payments-staging", "payments-staging")
+	pe.pass(t)
+	st := pe.state(t)
+	for i := range st.Objects {
+		st.Objects[i].CreatedAt = "2026-11-19T00:00:00Z"
+	}
+	if err := pe.r.writeState(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	pe.at(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	if e := pe.entry(t, "payments-staging", "payments-staging"); e == nil || e.RetiringSince != "" {
+		t.Fatalf("within the cap %+v", e)
+	}
+	pe.at(time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	if e := pe.entry(t, "payments-staging", "payments-staging"); e == nil || e.RetiringSince != "2026-11-21T00:00:00Z" {
+		t.Fatalf("past the cap %+v", e)
+	}
+	if e := pe.entry(t, "payments-production", "payments-production"); e == nil || e.RetiringSince != "" {
+		t.Fatalf("production %+v", e)
+	}
+}
+
 func TestDesiredAgainClearsRetiring(t *testing.T) {
 	pe := twoRungs(t, nil)
 	pe.pass(t)
@@ -125,7 +167,7 @@ func TestDesiredAgainClearsRetiring(t *testing.T) {
 	}
 }
 
-// retiringIdp is payments under profile idp, placed by a signed rule in
+// retiringIdp is payments under profile platform, placed by a signed rule in
 // payments-<environment>, namespaces Pacto created, with a workload in
 // production; production then leaves the contract and the grace passes.
 func retiringIdp(t *testing.T, funcs interceptor.Funcs) *placeEnv {
@@ -473,5 +515,39 @@ func TestStateBounded(t *testing.T) {
 	if len(got) != 2 || got[0].UID != "keep-ns" || got[1].UID != "newer" || v.Completeness != fleet.CompletenessPartial ||
 		!strings.Contains(v.CompletenessReason, "the private state holds 3 objects, over its bound of 2") {
 		t.Fatalf("state %+v view %+v", got, v)
+	}
+}
+
+// TestRetireWaitsForOpenProvision: a managed Stage whose provision operation
+// is still open, the delete of what its environment provisioned waiting for
+// a person, is kept until it concludes, so the delete never concludes
+// NoStage; a list that fails keeps it too.
+func TestRetireWaitsForOpenProvision(t *testing.T) {
+	pe := retiringIdp(t, interceptor.Funcs{})
+	op := &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-production", Name: "payments-production-provision-1"},
+		Spec: delivery.OperationSpec{Type: delivery.TypeProvision, Stage: "payments-production"}}
+	op.Status.Phase = delivery.PhaseHeld
+	must(t, pe.c.Create(t.Context(), op))
+	pe.pass(t)
+	if !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+		t.Fatal("retired while its provision is open")
+	}
+	op.Status.Phase = delivery.PhaseConcluded
+	must(t, pe.c.Update(t.Context(), op))
+	pe.pass(t)
+	if pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+		t.Fatal("kept once its provision concluded")
+	}
+
+	boom := errors.New("apiserver down")
+	pe2 := retiringIdp(t, interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+		if _, ok := l.(*dv1.OperationList); ok {
+			return boom
+		}
+		return c.List(ctx, l, opts...)
+	}})
+	if v := pe2.pass(t); !pe2.has(t, &dv1.Stage{}, "payments-production", "payments-production") ||
+		!pe2.missedHas(t, v, "the Stage payments-production/payments-production could not be retired: apiserver down") {
+		t.Fatalf("view %+v", v)
 	}
 }

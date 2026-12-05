@@ -62,9 +62,9 @@ picks one when the repository has both or neither.
 --8<-- "examples/ci/github/pacto.yml"
 ```
 
-It calls the pacto-actions reusable workflow, pinned by commit, which
-Dependabot can keep current. The `permissions` line is the most any of its jobs
-may use. Inputs, secrets and the jobs are in
+Its two jobs run the `trianalab/pacto` action, pinned by commit, which
+Dependabot can keep current: `plan` on pull requests and `publish` on the
+default branch, each with only its own permissions. See
 [GitHub Actions](github-actions.md).
 
 ### GitLab CI/CD
@@ -183,8 +183,8 @@ shown as inferred in the dashboard. `pacto migrate` rewrites the file itself.
 The service owner accepts them:
 
 ```bash
-pacto accept oci://ghcr.io/acme/reports --proposed --dry-run    # the plan and its intent digest
-pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
+pacto block plan service/oci://ghcr.io/acme/reports --proposed    # the plan and its intent digest
+pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 ```
 
 - `--proposed` accepts every proposed range of the newest published version.
@@ -198,7 +198,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
 - Only a record signed by the service's declared owner (its DRI or an email
   contact) counts. One by anybody else reads `waiting for the owner of
   reports` with who may accept. A key, an ambient OIDC token in CI or an
-  agent through `pacto_accept` writes a `pacto-accept-draft-<n>` that a
+  agent through `pacto_block_publish` writes a `pacto-accept-draft-<n>` that a
   person accepts with `--draft`.
 - A counted range reads `accepted` in the `Ranges:` line. The next
   `pacto ci --publish` pins it into the published `pacto.yaml`, where it reads
@@ -209,7 +209,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
 - One command accepts ranges or a break, never both.
 - The dashboard's service page offers **Accept all proposed ranges** inside
   **Inferred by Pacto** to a signed-in or local viewer: it shows the plan and
-  the `pacto accept` command, and, for a person who may update the service's
+  the `pacto block publish service/<ref>` command, and, for a person who may update the service's
   workload, signs with a fresh login or saves an acceptance draft, as
   [Declare this service](dashboard-service-page.md#declare-an-inferred-service)
   does.
@@ -349,20 +349,23 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
   CLI in that job exchanges with Sigstore for a certificate; the token never
   leaves the job, and the Pacto installation never holds it.
 - Keyless signing records the repository, workflow and commit in the public
-  Rekor log. A private repository that must not appear there sets the
-  `sign-key` secret, or declares `publish.sign` with a private log; see
+  Rekor log. A private repository that must not appear there passes the
+  action a `sign-key`, or declares `publish.sign` with a private log; see
   [Publish a version](publishing.md).
 - One publish runs per repository at a time; a version lost to a concurrent
   run is planned again.
-- The publisher identity is your repository on its default branch, also when
-  the workflow that signs is the shared pacto-actions one, so a newer pin
-  keeps earlier versions verifying.
+- The publisher identity is your repository on its default branch: the
+  action signs as your own workflow, and versions the retired pacto-actions
+  reusable workflow signed keep verifying.
 - Publishing never turns delivery on: a cluster rolls out a published version
   only once you set up [delivery](integrations/kubernetes/delivery.md).
 - Each published bundle carries a signed record of its image digests, so the
   operator [links the running workload](integrations/kubernetes/linked-workloads.md)
   to its contract however you deploy it, and `pacto impact` counts that
   workload as a consumer.
+- To find the repositories with no CI connected, record each one's last
+  plan and add a README badge, see
+  [Connect your CI and add a badge](ci-badges.md).
 
 ## A breaking change you need to ship { #ship-a-breaking-change }
 
@@ -378,7 +381,7 @@ breaks:
 - `pacto ci` shows each announced consumer `announced for reports, not
   accepted` and the gate holds the change.
 - Each consumer owner accepts with
-  `pacto accept oci://ghcr.io/acme/reports --break ledger@3.0.0`, signed as
+  `pacto block publish service/oci://ghcr.io/acme/reports --break ledger@3.0.0`, signed as
   for [proposed ranges](#accept-proposed-ranges). Before ledger 3.0.0 is
   published, `--from ../ledger` (its checkout or a pushed `oci://` ref) reads
   the announcement.

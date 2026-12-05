@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/dashboard"
@@ -54,6 +57,12 @@ func controllerArgs(t *testing.T) string {
 		t.Fatal(`_helpers.tpl has no define "pacto-operator.controllerArgs"`)
 	}
 	body, _, _ = strings.Cut(body, "{{- define ")
+	// A flag group controllerArgs includes (one level) counts as its own lines.
+	for _, m := range regexp.MustCompile(`include "(pacto-operator\.[A-Za-z]+Args)"`).FindAllStringSubmatch(body, -1) {
+		_, inc, _ := strings.Cut(string(raw), `{{- define "`+m[1]+`" -}}`)
+		inc, _, _ = strings.Cut(inc, "{{- define ")
+		body += inc
+	}
 	return body
 }
 
@@ -137,12 +146,14 @@ var registryFlags = map[string]string{
 	"stats-repository":     "push",
 	"publishers-registry": "read: the promoter only reads publisher signatures there; " +
 		"the pins it confirms go to the streams repository",
-	"records-repository":                "read: the promoter reads the recorder's pins from the streams repository",
-	"dashboard-stats-registry":          "read: the dashboard only reads run records",
-	"ladder-repository":                 "read: the promoter only reads ladder records from the approvals repository",
-	"member-streams-repository":         "read: names the repository the join block advertises",
-	"targets-repository":                "read: the promoter reads peer join records and snapshots",
-	"dashboard-registry":                "push",
+	"records-repository":        "read: the promoter reads the recorder's pins from the streams repository",
+	"dashboard-stats-registry":  "read: the dashboard only reads run records",
+	"ladder-repository":         "read: the promoter only reads ladder records from the approvals repository",
+	"member-streams-repository": "read: names the repository the join block advertises",
+	"targets-repository":        "read: the promoter reads peer join records and snapshots",
+	"dashboard-registry":        "push",
+	"crossplane-adapter-records-repository": "read: the operator hands it to the provider adapter, " +
+		"which only reads provision intents there",
 	"dashboard-declare-registry-secret": "push",
 }
 
@@ -252,5 +263,86 @@ func TestDashboardRepositoriesDeprecationNamesDiscoveryFlag(t *testing.T) {
 func TestSchemeKnowsOperation(t *testing.T) {
 	if _, _, err := scheme.ObjectKinds(&dv1.Operation{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestDetectorAdvertisesAllowed: the --allowed-* flags reach the installation
+// block the detector advertises, names only; without them nothing is advertised.
+func TestDetectorAdvertisesAllowed(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if allowedAd(o.allowed) != nil {
+		t.Fatal("advertised lists no flag set")
+	}
+	args := []string{"--allowed-domains=apps.acme.io", "--allowed-issuers=letsencrypt", "--allowed-identity-providers="}
+	if err := fs.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	a := allowedAd(o.allowed)
+	if a == nil || len(a.Domains) != 1 || a.Domains[0] != "apps.acme.io" || a.Issuers[0] != "letsencrypt" ||
+		len(a.IdentityProviders) != 0 {
+		t.Fatalf("advertised %+v", a)
+	}
+}
+
+// TestProviderConfigFlags: --provider-config-resources takes
+// <group>/<resource> pairs and refuses anything else;
+// --allow-static-credentials takes names.
+func TestProviderConfigFlags(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	args := []string{"--provider-config-resources=aws.upbound.io/providerconfigs, gcp.upbound.io/providerconfigs",
+		"--allow-static-credentials=lab,,legacy"}
+	if err := fs.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	want := []schema.GroupResource{{Group: "aws.upbound.io", Resource: "providerconfigs"},
+		{Group: "gcp.upbound.io", Resource: "providerconfigs"}}
+	if !slices.Equal(o.providerConfigResources, want) ||
+		!slices.Equal(o.allowStaticCredentials, []string{"lab", "legacy"}) {
+		t.Errorf("resources %v, static %v", o.providerConfigResources, o.allowStaticCredentials)
+	}
+	for _, bad := range []string{"providerconfigs", "/providerconfigs", "aws.upbound.io/"} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		bindFlags(fs, &options{})
+		if err := fs.Parse([]string{"--provider-config-resources=" + bad}); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+// TestBlocksFileFlag: --blocks-file reads the trust list the chart mounts,
+// refuses one that is missing or does not validate, and without it the
+// list is empty: no publisher is trusted.
+func TestBlocksFileFlag(t *testing.T) {
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "blocks.yaml"), filepath.Join(dir, "bad.yaml")
+	list := "publishers:\n  - {identity: ana@acme.com, issuer: https://accounts.google.com}\n"
+	if err := os.WriteFile(good, []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("publishers:\n  - {issuer: x}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parse := func(args ...string) (*options, error) {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		o := &options{}
+		bindFlags(fs, o)
+		return o, fs.Parse(args)
+	}
+	if o, err := parse(); err != nil || len(o.blocks.Publishers) != 0 {
+		t.Fatalf("no flag: %+v %v", o.blocks, err)
+	}
+	if o, err := parse("--blocks-file=" + good); err != nil || o.blocks.Publishers[0].Identity != "ana@acme.com" {
+		t.Fatalf("good: %+v %v", o.blocks, err)
+	}
+	for _, p := range []string{bad, filepath.Join(dir, "missing.yaml")} {
+		if _, err := parse("--blocks-file=" + p); err == nil {
+			t.Fatalf("%s accepted", p)
+		}
 	}
 }

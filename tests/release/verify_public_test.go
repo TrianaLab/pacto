@@ -25,7 +25,7 @@ func verifyPublic(t *testing.T, unitsDir, units string) (string, error) {
 func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 	// Every release unit, so the selection is decided by kind alone.
 	all := `["dashboard-contract-bundle","delivery-image","demo-bundles",` +
-		`"demo-compose","external-catalog","k8s-docs","k8s-module","operator-chart","operator-image","cli","core","dashboard-image"]`
+		`"demo-compose","external-catalog","k8s-docs","starter-catalog","k8s-module","operator-chart","operator-image","cli","core","dashboard-image"]`
 	out, err := verifyPublic(t, filepath.Join(repoRoot(t), "release", "units"), all)
 	if err != nil {
 		t.Fatalf("verify-public.sh list mode: %v\n%s", err, out)
@@ -41,6 +41,44 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"operator-chart trianalab/pacto/charts/pacto-operator",
 		"operator-image trianalab/pacto/operator",
 		"dashboard-image trianalab/pacto/dashboard",
+		// The starter catalog's pack, then every entry: separate GHCR
+		// packages, each created private.
+		"starter-catalog trianalab/pacto/starter-catalog",
+		"starter-catalog trianalab/pacto/catalog/postgresql",
+		"starter-catalog trianalab/pacto/catalog/bucket",
+		"starter-catalog trianalab/pacto/catalog/queue",
+		"starter-catalog trianalab/pacto/catalog/http-route",
+		"starter-catalog trianalab/pacto/catalog/certificate",
+		"starter-catalog trianalab/pacto/catalog/oidc-auth",
+		"starter-catalog trianalab/pacto/catalog/dns-record",
+		"starter-catalog trianalab/pacto/catalog/vcluster",
+		"starter-catalog trianalab/pacto/catalog/secrets-store",
+		"starter-catalog trianalab/pacto/catalog/agent-sandbox",
+		"starter-catalog trianalab/pacto/catalog/cache",
+		"starter-catalog trianalab/pacto/catalog/observability",
+		"starter-catalog trianalab/pacto/catalog/backup",
+		"starter-catalog trianalab/pacto/catalog/model",
+		"starter-catalog trianalab/pacto/catalog/pacto",
+		"starter-catalog trianalab/pacto/catalog/http-postgres",
+		"starter-catalog trianalab/pacto/catalog/worker-queue",
+		"starter-catalog trianalab/pacto/catalog/agent-service",
+		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql",
+		"starter-catalog trianalab/pacto/catalog/crossplane/bucket",
+		"starter-catalog trianalab/pacto/catalog/crossplane/queue",
+		"starter-catalog trianalab/pacto/catalog/crossplane/http-route",
+		"starter-catalog trianalab/pacto/catalog/crossplane/certificate",
+		"starter-catalog trianalab/pacto/catalog/crossplane/oidc-auth",
+		"starter-catalog trianalab/pacto/catalog/crossplane/dns-record",
+		"starter-catalog trianalab/pacto/catalog/crossplane/vcluster",
+		"starter-catalog trianalab/pacto/catalog/crossplane/secrets-store",
+		"starter-catalog trianalab/pacto/catalog/crossplane/agent-sandbox",
+		"starter-catalog trianalab/pacto/catalog/crossplane/cache",
+		"starter-catalog trianalab/pacto/catalog/crossplane/observability",
+		"starter-catalog trianalab/pacto/catalog/crossplane/backup",
+		"starter-catalog trianalab/pacto/catalog/crossplane/model",
+		"starter-catalog trianalab/pacto/catalog/crossplane/pacto",
+		// The upstream charts the release mirrors (release/mirror).
+		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
 	}, "\n")
 	if got := strings.TrimSpace(out); got != want {
 		t.Fatalf("verify-public.sh would query:\n%s\nwant:\n%s", got, want)

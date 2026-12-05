@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -70,6 +72,9 @@ type managedState struct {
 	// AllowedNamespaces are the namespace candidates a person's ladder
 	// record bound by digest: Pacto may create them.
 	AllowedNamespaces []string `json:"allowedNamespaces,omitempty"`
+	// Sources are, by managed Stage UID, the source each declared
+	// application applied from when its adopt was raised.
+	Sources []recordedSource `json:"sources,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string
@@ -83,6 +88,18 @@ type placementConfirmation struct {
 	Operation string    `json:"operation"`
 	By        string    `json:"by"`
 	At        string    `json:"at"`
+}
+
+// createdAt is when the managed Stage of svc in environment was created,
+// false when none was reported created with a creation time.
+func (s managedState) createdAt(svc delivery.ServiceRef, environment string) (time.Time, bool) {
+	for _, o := range s.Objects {
+		if o.Kind == kindStage && o.Service == svc.Name && o.Domain == svc.Domain && o.Environment == environment {
+			at, err := time.Parse(time.RFC3339, o.CreatedAt)
+			return at, err == nil && !at.IsZero()
+		}
+	}
+	return time.Time{}, false
 }
 
 func (s managedState) owns(uid types.UID) bool {
@@ -107,10 +124,16 @@ func (r *EnvironmentReconciler) readState(ctx context.Context) (managedState, er
 // readPrivate reads PlacementsConfigMap: the private state, with the
 // namespace candidates the last pass listed, and the rows.
 func (r *EnvironmentReconciler) readPrivate(ctx context.Context) (managedState, []delivery.PlacementRow, error) {
+	return readPlacements(ctx, r.APIReader, r.Namespace)
+}
+
+// readPlacements reads PlacementsConfigMap in namespace through reader: the
+// reconciler's and the uninstall hook's one decoding of the private state.
+func readPlacements(ctx context.Context, reader client.Reader, namespace string) (managedState, []delivery.PlacementRow, error) {
 	var s managedState
 	var rows []delivery.PlacementRow
 	cm := &corev1.ConfigMap{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.PlacementsConfigMap}, cm)
+	err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: delivery.PlacementsConfigMap}, cm)
 	switch {
 	case apierrors.IsNotFound(err):
 		return s, nil, nil
@@ -141,14 +164,25 @@ type placedEnv struct {
 	manager  workloadmanager.Manager
 	workload *delivery.WorkloadRef
 	deploy   *delivery.FluxApplierInput
+	// artifact is the deploy artifact reference the accepted contract
+	// publishes, the repository an adopt switches to.
+	artifact string
 }
 
 // manageService creates or updates the managed Stage of each placed
 // environment of svc whose workload an adopted applier already runs, in
 // installation ladder order, so each Stage names its upstream environment's
 // Stage, managed or hand-written. An environment it creates no Stage for says
-// why in its row.
+// why in its row. While another tool owns promotion it creates and updates
+// none, and each environment's row names that tool.
 func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placementState, svc delivery.ServiceRef, envs []placedEnv) {
+	st.noteAdoptions(svc, envs)
+	if len(st.gateOnly) > 0 {
+		for _, e := range envs {
+			e.row.Reason = cmp.Or(e.row.Reason, "promotion owned by "+strings.Join(st.gateOnly, ", ")+": Pacto gates and creates no Stage")
+		}
+		return
+	}
 	order := func(name string) int {
 		return slices.IndexFunc(st.ladder, func(l delivery.LadderRung) bool { return l.Name == name })
 	}
@@ -206,7 +240,8 @@ func handWrittenRef(st *placementState, svc delivery.ServiceRef, environment str
 
 // applyManaged creates the managed Stage of e, or restores the fields the
 // reconciler owns on the one it created (service, environment, applyRef,
-// candidates, workload, its labels and annotations). startLevel and approval
+// candidates, workload, its labels, the labelling contract's among them,
+// and annotations). startLevel and approval
 // are set only at creation. It never touches a Stage whose UID the state does
 // not hold. It returns the Stage, or nil with the reason in e's row.
 func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv, refs map[string]*delivery.StageRef) *delivery.StageRef {
@@ -219,6 +254,9 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	applier, why := r.applierOf(ctx, st, ns, svc.Name, e.manager)
 	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
 		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
+	}
+	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
+		applier, why = pointer, ""
 	}
 	var upstream *delivery.StageRef
 	if why == "" && e.upstream != "" && e.remote == nil {
@@ -235,7 +273,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		spec.Candidates = delivery.Candidates{UpstreamRecords: e.remote}
 	}
 	want := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name,
-		Labels: delivery.ManagedLabels(svc, row.Environment), Annotations: delivery.PlacementAnnotations(row.Source, *p)}, Spec: spec}
+		Labels: merged(delivery.ManagedLabels(svc, row.Environment), pactoLabels(svc, row.Environment)), Annotations: delivery.PlacementAnnotations(row.Source, *p)}, Spec: spec}
 	ref := &delivery.StageRef{Name: name, Namespace: ns}
 	cur := st.byName[ns+"/"+name]
 	switch {
@@ -273,6 +311,7 @@ func (r *EnvironmentReconciler) createManaged(ctx context.Context, st *placement
 	}
 	st.state.Objects = append(st.state.Objects, managedObject{Kind: kindStage, Namespace: ref.Namespace, Name: ref.Name, UID: want.UID,
 		Service: svc.Name, Domain: svc.Domain, Environment: row.Environment})
+	st.byName[ref.Namespace+"/"+ref.Name] = want
 	row.Stage = ref.Namespace + "/" + ref.Name
 	return ref
 }

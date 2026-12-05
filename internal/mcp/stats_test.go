@@ -24,9 +24,12 @@ type statsCall struct {
 // stubStats answers st or err and records each call.
 func stubStats(st *stats.Stats, err error) (StatsProvider, *[]statsCall) {
 	var calls []statsCall
-	return func(_ context.Context, caller *auth.TokenInfo, full, view *fleet.Query, req StatsRequest) (*stats.Stats, error) {
+	return func(_ context.Context, caller *auth.TokenInfo, full, view *fleet.Query, req StatsRequest) (*StatsAnswer, error) {
 		calls = append(calls, statsCall{caller, full, view, req})
-		return st, err
+		if err != nil {
+			return nil, err
+		}
+		return &StatsAnswer{Stats: st}, nil
 	}, &calls
 }
 
@@ -104,7 +107,7 @@ func TestStatsToolAcceptsCommaSeparatedKinds(t *testing.T) {
 func TestStatsToolErrorIsToolError(t *testing.T) {
 	p, _ := stubStats(nil, errors.New("no stats registry"))
 	res := callToolOn(t, mustNew("test", Authoring{}, statsModes(t, p, nil)), "pacto_stats", map[string]any{})
-	if !res.IsError || resultText(t, res) != "no stats registry" {
+	if !res.IsError || !strings.Contains(resultText(t, res), "pacto_stats: no stats registry\n") {
 		t.Fatalf("res = %+v", res)
 	}
 	view := func(context.Context, *auth.TokenInfo, *fleet.Query) (*fleet.Query, error) {
@@ -112,7 +115,7 @@ func TestStatsToolErrorIsToolError(t *testing.T) {
 	}
 	p, calls := stubStats(&stats.Stats{}, nil)
 	res = callToolOn(t, mustNew("test", Authoring{}, statsModes(t, p, view)), "pacto_stats", map[string]any{})
-	if !res.IsError || resultText(t, res) != "review failed" || len(*calls) != 0 {
+	if !res.IsError || !strings.Contains(resultText(t, res), "pacto_stats: review failed\n") || len(*calls) != 0 {
 		t.Fatalf("a failed view answered: %+v", res)
 	}
 }
@@ -121,7 +124,7 @@ func TestStatsToolSourceErrorIsToolError(t *testing.T) {
 	p, calls := stubStats(&stats.Stats{}, nil)
 	src := func(context.Context) (*fleet.Query, error) { return nil, errors.New("no snapshot") }
 	res := callToolOn(t, mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: src, Opts: FleetOptions{Stats: p}}}), "pacto_stats", map[string]any{})
-	if !res.IsError || resultText(t, res) != "no snapshot" || len(*calls) != 0 {
+	if !res.IsError || !strings.Contains(resultText(t, res), "pacto_stats: no snapshot\n") || len(*calls) != 0 {
 		t.Fatalf("res = %+v", res)
 	}
 }

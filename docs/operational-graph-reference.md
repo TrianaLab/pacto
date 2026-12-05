@@ -156,6 +156,7 @@ Snapshot sources carry:
 | `TARGET_SNAPSHOT_INVALID` | Missing (a pinned tag), a bad signature, a cluster other than its tag, an unknown predicate or an `asOf` in the future; not used, `unavailable` |
 | `TARGET_SNAPSHOT_BOUND` | More than 32 cluster tags, a snapshot over 8 MiB or the 20 second read timeout; `partial` or `unavailable` |
 | `TARGET_SNAPSHOT_SCOPED` | The publishing operator watches only the namespaces the message names (`controller.watchNamespaces`), so any other namespace is unknown; `partial` |
+| `ladder` | The installation ladder's declared and confirmed rungs, which the operator reads in the delivery namespace. `pacto ci` states what merging triggers from it when a key scoped to the cluster verified a fresh snapshot; clusters whose ladders differ leave it unknown, and no such snapshot falls back to the current cluster |
 | Text line | `pacto fleet status` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
 
 ### Observed calls under a restricted view
@@ -207,6 +208,7 @@ cluster:                             # optional: the cluster of every target
   name: eu-prod                      # a display name
 targets:
   - service: orders-service          # required: the service this target runs
+    domain: ghcr.io/acme             # the service's registry domain, when its revisions come from a registry
     name: commerce/orders-service    # required: unique within the scope
     scope: production-eu             # the environment, for example a cluster
     kind: kubernetes-workload        # what sort of target it is
@@ -268,6 +270,8 @@ provisioning:
     outcome: Observed              # the default; any other outcome carries no phase
     producer: platform-adapter
     observedAt: 2026-11-06T09:00:00Z
+    expiresAt: 2026-12-06T09:00:00Z # optional: when it stops being usable unless renewed
+    reason: renewal pending        # optional: why it is not Ready, in the provider's words
 ```
 
 The file is unsigned, so every surface shows its reports as unverified. See
@@ -443,7 +447,7 @@ dashboard labels it Owner unknown and never No declared owner.
 | Field or code | Meaning |
 |---|---|
 | `ownerProvenance` | `declared` (a revision's `pacto.yaml`), `attested`, `declared-via-target` (the running contract the operator read) or `inferred`, in that precedence |
-| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](backstage-catalog.md), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
+| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](backstage-catalog.md) or, for an inferred service, its workload's `team` label (`team:<value>`, where `metadata.labels.team`; a catalog's owner wins), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
 | `SERVICE_FACT_AMBIGUOUS` | A name a source reports matches more than one service, or two of its records give one service different values, so those values are left out |
 | `ownerSource` | For `attested` only: the file and line, the commit and the CI identity that signed it, such as `CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml` |
 | `provenance.signature.signerRepository`, `signerCommit` | On a revision, the repository and commit an accepted CI signer's certificate names |

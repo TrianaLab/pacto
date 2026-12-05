@@ -31,8 +31,8 @@ func TestTourStepsAreOneSentence(t *testing.T) {
 // tourStep is one step of a tour in tours.js: its title and text, its spotlight target with
 // the selector constants expanded, and whether it waits for the reader to act.
 type tourStep struct {
-	title, text, target string
-	gated               bool
+	title, text, target, hash string
+	gated                     bool
 }
 
 func tourSteps(t *testing.T, name string) []tourStep {
@@ -55,6 +55,7 @@ func tourSteps(t *testing.T, name string) []tourStep {
 	titleRe := regexp.MustCompile(`title: "([^"]+)"`)
 	textRe := regexp.MustCompile(`text: (?:NOTICE \+ )?"([^"]+)"`)
 	targetRe := regexp.MustCompile(`(?m)^\s+target: (.+?),?$`)
+	hashRe := regexp.MustCompile(`(?m)^\s+hash: "([^"]+)"`)
 	var out []tourStep
 	for _, chunk := range strings.Split(body, "\n  }, {\n") {
 		// A step that waits on the system (observe) asks the reader for nothing.
@@ -64,6 +65,9 @@ func tourSteps(t *testing.T, name string) []tourStep {
 		}
 		if m := textRe.FindStringSubmatch(chunk); m != nil {
 			s.text = m[1]
+		}
+		if m := hashRe.FindStringSubmatch(chunk); m != nil {
+			s.hash = m[1]
 		}
 		if m := targetRe.FindStringSubmatch(chunk); m != nil {
 			s.target = m[1]
@@ -230,6 +234,36 @@ func TestDemoTourClaimStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := `var STRIPE = "#/fleet/externals/stripe";`; !strings.Contains(string(js), want) {
+		t.Errorf("tours.js lacks %s", want)
+	}
+}
+
+// TestDemoTourProvisionStep: the delivery tour reads gift-cards' held
+// provision plan after the agent beat, as a reading step lighting its
+// Provisioning fold, on the page of the operation the demo raises.
+func TestDemoTourProvisionStep(t *testing.T) {
+	steps := tourSteps(t, "DELIVERY_TOUR")
+	agent, at := -1, -1
+	for i, s := range steps {
+		if s.title == "An AI agent ships like a service" {
+			agent = i
+		}
+		if s.title == "What will provisioning do?" {
+			at = i
+		}
+	}
+	if at < 0 || at != agent+1 || steps[at].gated || steps[at].target != `'[data-testid="provision-changes"]'` {
+		t.Fatalf("provision step at %d after the agent beat at %d: %+v", at, agent, steps)
+	}
+	if !strings.Contains(steps[at].text, "gift-cards") || !strings.Contains(steps[at].text, "a person") {
+		t.Errorf("the provision step names neither gift-cards nor who decides: %s", steps[at].text)
+	}
+	_, o := heldProvision(t)
+	js, err := os.ReadFile("tours.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `var PROVISION = "#/delivery/changes/` + demoProvisionEnv + `/` + o.Metadata.Name + `";`; !strings.Contains(string(js), want) {
 		t.Errorf("tours.js lacks %s", want)
 	}
 }

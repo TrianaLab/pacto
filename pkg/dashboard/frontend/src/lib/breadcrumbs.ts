@@ -1,6 +1,6 @@
 /** Breadcrumb trails derived from view state. Pure — unit-testable. */
 import {
-  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref,
+  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref, deliveryEnvironmentsUrl,
 } from './router';
 
 export interface Crumb {
@@ -57,6 +57,9 @@ export function fleetEntityBreadcrumbs(detail: any): Crumb[] {
     case 'external':
       // The Services nav item hosts the external systems, so the trail runs through it.
       return [root, services, { label: 'External systems', href: fleetExternalsUrl() }, { label: e.label || e.key || 'external system' }];
+    // The Delivery Environments view lists every environment; the page sits under it.
+    case 'environment':
+      return [root, { label: 'Environments', href: deliveryEnvironmentsUrl() }, { label: e.label || e.key || 'environment' }];
     case 'revision': {
       const leaf = detail.revision?.version ? `Revision ${detail.revision.version}` : (e.label || e.key || 'Revision');
       return [root, services, refCrumb(detail.revision?.service, 'service'), { label: leaf }];
@@ -65,6 +68,9 @@ export function fleetEntityBreadcrumbs(detail: any): Crumb[] {
       return [root, services, refCrumb(detail.target?.service, 'service'), { label: e.label || e.key || 'Operational target' }];
     case 'owner':
       return [root, { label: 'Owners', href: fleetOwnersUrl() }, { label: e.label || e.key || 'owner' }];
+    case 'repository':
+      // Repositories are a lens of Services, so the trail runs through it.
+      return [root, services, { label: e.label || e.key || 'repository' }];
     case 'source':
       return [root, { label: 'Data sources', href: fleetSourcesUrl() }, { label: e.label || e.key || 'source' }];
     // ponytail: no Externals list page yet, so an external sits under Overview.

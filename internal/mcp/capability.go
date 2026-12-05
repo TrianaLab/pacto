@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/openapi"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/skills"
 )
 
@@ -130,7 +131,7 @@ func addCapabilityTool(server *mcpsdk.Server, decl *mcpsdk.Tool, h mcpsdk.ToolHa
 		}
 	}()
 	normalizeDraft4Bounds(decl.InputSchema)
-	addTool(server, decl, h)
+	addServiceTool(server, decl, h)
 	return nil
 }
 
@@ -184,14 +185,22 @@ func convertExclusiveBound(m map[string]any, key, sibling string) {
 // arguments and never touches the network: every call answers with the reason.
 func registerUnavailable(server *mcpsdk.Server, decl *mcpsdk.Tool, cause error) {
 	reason := fmt.Errorf("operation %q is declared by the contract but Pacto could not expose it: %w", decl.Name, cause)
-	addTool(server, &mcpsdk.Tool{
+	addServiceTool(server, &mcpsdk.Tool{
 		Name:        decl.Name,
 		Annotations: readOnly(false),
 		Description: "UNAVAILABLE (" + decl.Description + "): Pacto could not register this operation's schema. Calling it reports why; it does not reach the service.",
 		InputSchema: map[string]any{"type": "object"},
 	}, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
-		return errorResult(reason), nil, nil
+		return refusalResult(refusal.New(refusal.InterfaceUnavailable, decl.Name, reason.Error()), nil), nil, nil
 	})
+}
+
+// serviceErrorResult is a generated service tool's error, as the call
+// answered it: text, no refusal.
+func serviceErrorResult(err error) *mcpsdk.CallToolResult {
+	r := textResult(err.Error())
+	r.IsError = true
+	return r
 }
 
 func countMutating(doc *openapi.Doc) int {
@@ -223,9 +232,9 @@ func capabilityHandler(op openapi.Operation, doc *openapi.Doc, baseURL string, o
 		ctx = capability.WithUserAgent(ctx, "pacto-mcp/"+opts.Version)
 		res, err := capability.Invoke(ctx, opts.HTTPClient, op, doc, baseURL, args, opts.Creds)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return serviceErrorResult(err), nil, nil
 		}
-		r, err := jsonResult(res)
+		r, err := jsonText(res)
 		return r, nil, err
 	}
 }
@@ -255,7 +264,7 @@ func skillHandler(fsys fs.FS) mcpsdk.ToolHandlerFor[skillArgs, any] {
 		}
 		content, err := skills.Read(fsys, a.Name)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "name", err.Error())
 		}
 		return textResult(content), nil, nil
 	}

@@ -76,9 +76,20 @@ type PublishArtifact struct {
 	Build PublishBuild `yaml:"build,omitempty" json:"build,omitzero"`
 	// SBOM is the SPDX (.spdx.json) or CycloneDX (.cdx.json) file the build
 	// writes, relative to the contract directory. Pacto attaches it to the
-	// image and signs it; it never makes one.
+	// image and signs it. Absent, it makes one with a generator on PATH
+	// unless scan is none.
 	SBOM string `yaml:"sbom,omitempty" json:"sbom,omitempty"`
+	// Scan is the scan result the build writes (.json or .sarif), relative
+	// to the contract directory, attached and signed like the SBOM, or none,
+	// which turns off SBOM generation and scanning for the artifact
+	// (pactoVersion 2.6). Absent, publish scans the SBOM with a scanner on
+	// PATH. Pacto never scans itself: it runs a scanner on PATH.
+	Scan string `yaml:"scan,omitempty" json:"scan,omitempty"`
 }
+
+// ScanNone is the publish.artifacts[].scan value that turns off SBOM
+// generation and scanning for an artifact.
+const ScanNone = "none"
 
 // Publish artifact types.
 const (
@@ -238,6 +249,22 @@ type Service struct {
 // that pacto init --from copies into a new service. It may be empty.
 type Template struct {
 	Plugins []TemplatePlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
+	// Ladder is the ladder the services created from the path follow
+	// (pactoVersion 2.6); the platform map stores the assignment.
+	Ladder string `yaml:"ladder,omitempty" json:"ladder,omitempty"`
+	// Skeletons are the languages a service created from the path may
+	// start from (pactoVersion 2.6).
+	Skeletons []TemplateSkeleton `yaml:"skeletons,omitempty" json:"skeletons,omitempty"`
+}
+
+// TemplateSkeleton is one language a golden path offers: its id (the
+// value of --language), its name and where its files are, a folder of the
+// bundle (skeletons/<id>), an oci:// reference pinned by digest or a git
+// repository pinned by commit.
+type TemplateSkeleton struct {
+	ID   string `yaml:"id" json:"id"`
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	Ref  string `yaml:"ref" json:"ref"`
 }
 
 // TemplatePlugin is a generate plugin a golden path offers to run when a
@@ -253,6 +280,8 @@ type TemplatePlugin struct {
 type Origin struct {
 	Ref    string `yaml:"ref" json:"ref"`
 	Digest string `yaml:"digest" json:"digest"`
+	// Skeleton is the skeleton the service started from (pactoVersion 2.6).
+	Skeleton string `yaml:"skeleton,omitempty" json:"skeleton,omitempty"`
 }
 
 // Interface describes a service interface declaration.
@@ -399,18 +428,21 @@ func IsRange(compatibility string) bool {
 const (
 	ReferenceKindPolicy = "policy"
 	ReferenceKindConfig = "config"
+	// ReferenceKindEnvironmentOffering is the offering an environment is
+	// built from, named by the environment (pactoVersion 2.6).
+	ReferenceKindEnvironmentOffering = "environment-offering"
 )
 
-// ReferenceRef is one declared config/policy reference: its kind ("policy" or
-// "config"), declared name and the raw ref string from the declaring contract.
+// ReferenceRef is one declared config, policy or environment-offering
+// reference: its kind, declared name (the environment's for an offering) and the raw ref string from the declaring contract.
 type ReferenceRef struct {
 	Kind string
 	Name string
 	Ref  string
 }
 
-// ReferenceRefs returns the contract's declared config/policy references in a
-// stable order (policies first, then configurations), skipping entries that
+// ReferenceRefs returns the contract's declared references in a stable order
+// (policies, configurations, then environment offerings), skipping entries that
 // declare an inline schema rather than a ref (empty Ref). Both the lockfile
 // builder and the demo lock generator resolve exactly this set.
 func (c *Contract) ReferenceRefs() []ReferenceRef {
@@ -423,6 +455,11 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 	for i := range c.Configurations {
 		if c.Configurations[i].Ref != "" {
 			out = append(out, ReferenceRef{Kind: ReferenceKindConfig, Name: c.Configurations[i].Name, Ref: c.Configurations[i].Ref})
+		}
+	}
+	for _, env := range c.Environments {
+		if env.Offering != nil && env.Offering.Ref != "" {
+			out = append(out, ReferenceRef{Kind: ReferenceKindEnvironmentOffering, Name: env.Name, Ref: env.Offering.Ref})
 		}
 	}
 	return out

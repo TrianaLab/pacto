@@ -2,14 +2,18 @@ package authn
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"k8s.io/client-go/rest"
 )
 
@@ -207,7 +211,7 @@ func TestSharedModeGatesTheAPI(t *testing.T) {
 			t.Errorf("signed out %s: %d, want %d", path, out.Code, want)
 		}
 		if want == http.StatusUnauthorized && (out.Header().Get("Content-Type") != "application/json" ||
-			out.Body.String() != `{"status":401,"code":"LoginRequired","detail":"sign in to use this dashboard"}`+"\n") {
+			out.Body.String() != `{"status":401,"code":"LoginRequired","detail":"sign in to use this dashboard","cli":"sign in to the dashboard"}`+"\n") {
 			t.Errorf("signed out %s: every 401 is the LoginRequired refusal: %s %q", path, out.Header(), out.Body)
 		}
 		if got := get(path, true).Code; got != http.StatusTeapot {
@@ -242,7 +246,7 @@ func (f *bearerFake) review(_ context.Context, token string) (Reviewed, error) {
 	case "link":
 		return Reviewed{Person: Person{User: "system:serviceaccount:pacto:pacto-viewer"}}, nil
 	case "noaud":
-		return Reviewed{}, &TokenRefusal{Code: "TokenAudienceRequired", Message: "mint it with --audience pacto-dashboard"}
+		return Reviewed{}, &TokenRefusal{Code: refusal.TokenAudienceRequired, Message: "mint it with --audience pacto-dashboard", CLI: "kubectl create token ci -n a --audience pacto-dashboard"}
 	case "empty":
 		return Reviewed{}, nil
 	case "forbidden":
@@ -380,4 +384,67 @@ func TestBearerIgnoredInOpenAndLocal(t *testing.T) {
 		expect(t, rec.Code == http.StatusTeapot && got.Method == "", "%s: %d %+v", name, rec.Code, got)
 	}
 	expect(t, f.calls == 0, "the reviewer was called %d times", f.calls)
+}
+
+// TestGuardRefusalBodyKeepsKeys: a 401 keeps its released status, code and
+// detail keys and adds cli, the next step: the catalog's, or the command
+// that mints the right token.
+func TestGuardRefusalBodyKeepsKeys(t *testing.T) {
+	h := bearerDashboard(&bearerFake{}).Middleware(echo(&State{}))
+	for token, want := range map[string]map[string]any{
+		"bad":   {"status": float64(401), "code": "BearerRefused", "detail": "the cluster did not accept this token: Unauthorized", "cli": "sign in with a token the cluster accepts"},
+		"noaud": {"status": float64(401), "code": "TokenAudienceRequired", "detail": "mint it with --audience pacto-dashboard", "cli": "kubectl create token ci -n a --audience pacto-dashboard"},
+	} {
+		rec := serve(h, bearerReq(http.MethodGet, "/api/backstage/entities", token))
+		var got map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || !maps.Equal(got, want) {
+			t.Errorf("%s: %v %s", token, err, rec.Body)
+		}
+	}
+}
+
+// TestNeedsSessionCoversBadge: on a sign-in dashboard an unsigned badge
+// request gets the LoginRequired refusal, the same for every name, so a
+// badge never tells a signed-out caller which services exist.
+func TestNeedsSessionCoversBadge(t *testing.T) {
+	f := newIdP(t)
+	h := NewShared(newTestOIDC(t, f), nil).Middleware(echo(&State{}))
+	var first *httptest.ResponseRecorder
+	for _, path := range []string{"/badge/invoices/ci-plan.svg", "/badge/no-such-service/match.svg", "/badge/vault/completeness.svg"} {
+		out := serve(h, httptest.NewRequest(http.MethodGet, "https://dash.example"+path, nil))
+		if out.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d", path, out.Code)
+		}
+		if first == nil {
+			first = out
+			continue
+		}
+		if out.Body.String() != first.Body.String() || !maps.EqualFunc(out.Header(), first.Header(), slices.Equal) {
+			t.Errorf("%s answers differently: %v %q", path, out.Header(), out.Body)
+		}
+	}
+	if !needsSession("/badge/x/ci-plan.svg") || needsSession("/badges") {
+		t.Error("needsSession covers exactly the /badge/ prefix")
+	}
+}
+
+// TestBearerReaderReadsFederation (KB-S14-4): a parent reads the federation
+// route with the fleet-read token this installation minted for it (a
+// dashboard-audience token, no cluster credential), only by GET, only at
+// that exact path; every other route still asks for a session.
+func TestBearerReaderReadsFederation(t *testing.T) {
+	f := &bearerFake{}
+	var got State
+	h := bearerDashboard(f).Middleware(echo(&got))
+	rec := serve(h, bearerReq(http.MethodGet, "/api/fleet/federation", "link"))
+	expect(t, rec.Code == http.StatusTeapot && got.SignedIn && got.Method == "bearer" && got.Token == "", "federation read: %d %+v", rec.Code, got)
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		rec := serve(h, bearerReq(m, "/api/fleet/federation", "link"))
+		expect(t, rec.Code == http.StatusMethodNotAllowed, "%s with the fleet-read token: %d", m, rec.Code)
+	}
+	for _, p := range []string{"/api/fleet/federation/x", "/api/fleet/federation/../snapshot", "/api/fleet/installations", "/api/block/publish"} {
+		rec := serve(h, bearerReq(http.MethodPost, p, "link"))
+		expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "LoginRequired"), "%s: %d %s", p, rec.Code, rec.Body)
+	}
+	expect(t, f.calls == 1, "the reviewer was called %d times", f.calls)
 }

@@ -23,7 +23,7 @@ import (
 )
 
 // Gate decides, on every reconcile tick, whether the Evidence Server runs
-// under profile idp (--evidence-server-auto): only while the registry serves
+// under profile platform (--evidence-server-auto): only while the registry serves
 // native OCI Referrers, a subject or subject prefix is set on that registry
 // and the trust Secret holds what the server reads as trust. A check that
 // cannot tell keeps the current state: unknown is never positive, and it
@@ -192,7 +192,7 @@ func (g *Gate) EvidenceURL() string {
 	return ""
 }
 
-// Piece is the profile idp evidence row: the gate's under
+// Piece is the profile platform evidence row: the gate's under
 // --evidence-server-auto (g set), else what evidence.enabled says.
 func Piece(g *Gate, enabled bool) detect.Entry {
 	switch {

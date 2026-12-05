@@ -452,7 +452,7 @@ func TestDetectorOwnerAndLabels(t *testing.T) {
 	if len(cm.OwnerReferences) != 1 || cm.OwnerReferences[0].Kind != "Deployment" || cm.OwnerReferences[0].Name != deploy || cm.OwnerReferences[0].UID != "deploy-uid" {
 		t.Errorf("owner = %+v", cm.OwnerReferences)
 	}
-	want := map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection", "app.kubernetes.io/managed-by": "pacto-operator"}
+	want := map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection", "app.kubernetes.io/managed-by": "pacto"}
 	if !reflect.DeepEqual(cm.Labels, want) {
 		t.Errorf("labels = %v", cm.Labels)
 	}
@@ -572,10 +572,10 @@ func TestDetectorWritesInstallationBlock(t *testing.T) {
 		t.Errorf("no installation configured, still one: %+v", res.Installation)
 	}
 	// Without --registry the block still carries the profile.
-	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"hardened"}}, func() *detect.PushResult { return nil }
+	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"namespace"}}, func() *detect.PushResult { return nil }
 	_ = d.Sync(context.Background())
 	if _, res := readResult(t, c); res.Installation == nil || res.Installation.Registry != "" ||
-		!slices.Equal(res.Installation.Profile, []string{"hardened"}) {
+		!slices.Equal(res.Installation.Profile, []string{"namespace"}) {
 		t.Errorf("profile-only installation = %+v", res.Installation)
 	}
 	inst := &detect.Installation{Registry: "ghcr.io/acme", Targets: "ghcr.io/acme/pacto-targets", SnapshotKey: "AAEC", Pushes: []string{"ghcr.io/acme/pacto-targets"}}
@@ -781,7 +781,7 @@ func TestDetectorEgressAPIServedAfterStartPartial(t *testing.T) {
 
 // TestDetectorAppendsApplierOnlyWithoutEngine: the Applier entry appears only
 // when neither GitOps engine API is served, proposes the Flux install only
-// under idp, and reads unknown when discovery failed.
+// under platform, and reads unknown when discovery failed.
 func TestDetectorAppendsApplierOnlyWithoutEngine(t *testing.T) {
 	served := func(flux, argo bool, err error, helm ...bool) func(string) (bool, error) {
 		return func(gv string) (bool, error) {
@@ -808,17 +808,17 @@ func TestDetectorAppendsApplierOnlyWithoutEngine(t *testing.T) {
 	}
 	for name, fn := range map[string]func(string) (bool, error){"flux": served(true, false, nil), "argo": served(false, true, nil),
 		"flux helm-controller only": served(false, false, nil, true)} {
-		if slices.ContainsFunc(run(fn, "idp").Entries, func(e detect.Entry) bool { return e.Kind == "applier" }) {
+		if slices.ContainsFunc(run(fn, "platform").Entries, func(e detect.Entry) bool { return e.Kind == "applier" }) {
 			t.Errorf("%s served, still an applier entry", name)
 		}
 	}
-	if e := entry(t, run(served(false, false, nil), "idp"), "applier"); e.Value != "none found" || e.Hint != detect.FluxInstallHint {
-		t.Errorf("idp applier = %+v", e)
+	if e := entry(t, run(served(false, false, nil), "platform"), "applier"); e.Value != "none found" || e.Hint != detect.FluxInstallHint {
+		t.Errorf("platform applier = %+v", e)
 	}
-	if e := entry(t, run(served(false, false, nil), "hardened", "idp"), "applier"); e.Hint != "" {
+	if e := entry(t, run(served(false, false, nil), "platform", "namespace"), "applier"); e.Hint != "" {
 		t.Errorf("hardened applier = %+v", e)
 	}
-	if e := entry(t, run(served(false, false, errors.New("boom")), "idp"), "applier"); e.Completeness != detect.Unknown || e.Hint != "" {
+	if e := entry(t, run(served(false, false, errors.New("boom")), "platform"), "applier"); e.Completeness != detect.Unknown || e.Hint != "" {
 		t.Errorf("failed discovery applier = %+v", e)
 	}
 }
@@ -893,11 +893,11 @@ func TestDetectorCrossplaneCRDsWithoutControllerPartial(t *testing.T) {
 
 func TestDetectorCrossplaneStartingIsPartial(t *testing.T) {
 	// The Deployment runs before its init container created the CRDs: never
-	// none found, so idp proposes no bootstrap.
+	// none found, so platform proposes no bootstrap.
 	core := crossplaneDeployment("x:v2.4.3", map[string]string{"app": "crossplane"})
 	c := newClient(interceptor.Funcs{}, operatorDeployment(), core)
 	d := newDetector(c, servedCrossplane())
-	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"idp"}}, func() *detect.PushResult { return nil }
+	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"platform"}}, func() *detect.PushResult { return nil }
 	if e := crossplaneEntry(t, d, c); e.Value != "Crossplane starting" || e.Completeness != detect.Partial || e.Hint != "" {
 		t.Fatalf("starting = %+v", e)
 	}
@@ -957,9 +957,9 @@ func TestDetectorWritesPiecesOnlyUnderIDP(t *testing.T) {
 	d := newDetector(c, servedCrossplane())
 	_ = d.Sync(context.Background())
 	if _, res := readResult(t, c); slices.ContainsFunc(res.Entries, func(e detect.Entry) bool { return e.Kind == "evidence" || e.Kind == "recorder" }) {
-		t.Fatalf("pieces outside idp: %+v", res.Entries)
+		t.Fatalf("pieces outside platform: %+v", res.Entries)
 	}
-	d.Pieces = func() []detect.Entry {
+	d.Pieces = func(context.Context) []detect.Entry {
 		return []detect.Entry{detect.EvidencePiece("on", "x serves OCI Referrers", nil, detect.Complete, ""), detect.RecorderPiece("no-signer")}
 	}
 	_ = d.Sync(context.Background())
@@ -972,12 +972,12 @@ func TestDetectorWritesPiecesOnlyUnderIDP(t *testing.T) {
 func TestDetectorCrossplaneHintUnderIDP(t *testing.T) {
 	c := newClient(interceptor.Funcs{}, operatorDeployment())
 	d := newDetector(c, servedCrossplane())
-	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"idp"}}, func() *detect.PushResult { return nil }
-	if e := crossplaneEntry(t, d, c); e.Hint != "helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true" {
+	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"platform"}}, func() *detect.PushResult { return nil }
+	if e := crossplaneEntry(t, d, c); e.Hint != "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true" {
 		t.Fatalf("crossplane = %+v", e)
 	}
-	// Profile hardened refuses the bootstrap, so it is never proposed.
-	d.Installation = &detect.Installation{Profile: []string{"hardened", "idp"}}
+	// Scope namespace refuses the bootstrap, so it is never proposed.
+	d.Installation = &detect.Installation{Profile: []string{"platform", "namespace"}}
 	if e := crossplaneEntry(t, d, c); e.Value != fleet.CrossplaneNoneFound || e.Hint != "" {
 		t.Fatalf("hardened crossplane = %+v", e)
 	}

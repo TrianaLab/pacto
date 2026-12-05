@@ -136,7 +136,7 @@ func TestUnresolvedDepHelper(t *testing.T) {
 	from := EntityRef{Kind: KindService, Key: "a"}
 	rel := Relationship{To: "oci://x/db", FromRevision: "a@1", RequestedRef: "oci://x/db:15", Reason: "r", External: true, Version: "15"}
 	want := UnresolvedDependency{From: from, Ref: "oci://x/db", SourceRevision: "a@1", RequestedRef: "oci://x/db:15", Reason: "r", External: true, Version: "15"}
-	if got := unresolvedDep(from, rel); got != want {
+	if got := unresolvedDep(from, rel); !reflect.DeepEqual(got, want) {
 		t.Errorf("unresolvedDep = %+v, want %+v", got, want)
 	}
 }

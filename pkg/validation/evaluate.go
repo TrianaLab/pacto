@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
@@ -112,6 +114,9 @@ func (e *evaluator) interfaces(ifaces []contract.Interface) {
 func (e *evaluator) capabilities(caps []contract.Capability) {
 	for _, cap := range caps {
 		key := cap.AssertionKey() // "health"/"metrics" for standard, the namespaced ref for extension
+		if key == envoffering.Capability {
+			continue // a marker of what the offering produces, no assertion (515-S13 Decision 2)
+		}
 		if cap.Type == contract.CapabilityExtension {
 			e.extension(key)
 			continue
@@ -215,11 +220,24 @@ func (e *evaluator) configurations(cfgs []contract.Configuration) {
 				}
 				if !p.Conformant {
 					return true, finding.CodeConfigurationMismatch,
-						fmt.Sprintf("configuration %q exists but does not conform to the declared schema", name)
+						fmt.Sprintf("configuration %q exists but does not conform to the declared schema", name) + mismatchDetail(p.Mismatches)
 				}
 				return false, "", ""
 			})
 	}
+}
+
+// mismatchDetail names each parameter mismatch as "<code> at <path>", the
+// codes block.Check gives the same values before they ship.
+func mismatchDetail(ms []evidence.ParameterMismatch) string {
+	parts := make([]string, len(ms))
+	for i, m := range ms {
+		parts[i] = m.Code + " at " + m.Path
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(parts, ", ")
 }
 
 // Workload: required iff declared. Service-scoped subject (matched by c.Service.Name).

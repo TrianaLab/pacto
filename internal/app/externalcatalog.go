@@ -20,7 +20,7 @@ const (
 	reasonCatalogChecking  = "Pacto is checking the default catalog's signature on ghcr.io; a later refresh reports the result."
 	reasonCatalogNoGHCR    = "The default catalog is checked only when a source already reads ghcr.io, so the embedded copy is used unchecked."
 	reasonCatalogNoChecker = "No provenance checker is configured, so the embedded copy of the default catalog is used unchecked."
-	reasonCatalogOneShot   = "A one-shot command does not check the default catalog's signature; the dashboard, pacto mcp and the TUI do."
+	reasonCatalogOneShot   = "A one-shot command does not check the default catalog's signature; the dashboard and pacto mcp do."
 	reasonCatalogVerified  = "Signed by the Pacto release workflow; the embedded copy in use has the digest of the signed registry artifact."
 	reasonOrgCatalogSigner = "No trusted signer is configured for the organization catalog, so its signature is not read; the digest pin is what it is trusted by."
 )
