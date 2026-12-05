@@ -37,6 +37,9 @@ var restrictDisposition = map[string]string{
 	"offeringObs":               "restricted",
 	"providerConfigs":           "restricted",
 	"providerConfigsHidden":     "restricted",
+	"offeringResources":         "restricted",
+	"hiddenOfferingResources":   "restricted",
+	"offeringResourcesCapped":   "carried: whether a reader capped the managed resources it kept, names nothing",
 	"stageTies":                 "restricted",
 	"declarationSigners":        "carried: the signer policy Build verifies declarations with, never answered",
 	"inferredLinkNotes":         "restricted",
@@ -96,7 +99,7 @@ var restrictDisposition = map[string]string{
 
 // restrictFiles are the files Restrict and its helpers live in.
 var restrictFiles = []string{"restrict.go", "replace.go", "externals_view.go", "managed_resources.go", "providers.go",
-	"scope.go", "declaration.go", "external_inferred.go", "producers.go"}
+	"scope.go", "declaration.go", "external_inferred.go", "producers.go", "offering_resources.go"}
 
 func TestRestrictCoversEveryField(t *testing.T) {
 	var src strings.Builder
