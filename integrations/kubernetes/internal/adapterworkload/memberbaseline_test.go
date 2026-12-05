@@ -276,6 +276,19 @@ func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
 	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "advertises no recorder key") }) {
 		t.Errorf("row = %+v", e)
 	}
+	// A Secret whose key.pem is no key says so on the row too.
+	notKey := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: pdelivery.EnvironmentNamespace, Name: "not-a-key"},
+		Data: map[string][]byte{"key.pem": []byte("no key")}}
+	if err := r.Client.Create(context.Background(), notKey); err != nil {
+		t.Fatal(err)
+	}
+	r.Adapter.Baseline.RecorderKeySecret = "not-a-key"
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "not-a-key: key.pem holds no PEM block") }) {
+		t.Errorf("row = %+v", e)
+	}
 	for _, bad := range [][]byte{nil, []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")} {
 		if _, err := ed25519PublicPEM(bad); err == nil {
 			t.Errorf("%q: no error", bad)

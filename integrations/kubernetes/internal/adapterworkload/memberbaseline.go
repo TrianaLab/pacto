@@ -128,7 +128,7 @@ func (a *Adapter) syncMemberBaseline(ctx context.Context, on bool) string {
 	case !on:
 		return ""
 	}
-	pub, note := r.memberRecorderPublicKey(ctx, a.Baseline.RecorderKeySecret)
+	pub, note := a.memberRecorderPublicKey(ctx, a.Baseline.RecorderKeySecret)
 	want := &unstructured.Unstructured{Object: map[string]any{"data": a.Baseline.data(pub)}}
 	want.SetGroupVersionKind(EnvironmentConfigGVK)
 	want.SetName(MemberBaselineName)
@@ -152,13 +152,13 @@ func joinNotes(a, b string) string {
 // Secret name (key key.pem), and the note to show when it cannot be read.
 // Only the public half leaves this function: the private key stays in the
 // Secret, which the produced cluster reads by reference.
-func (r *Reconciler) memberRecorderPublicKey(ctx context.Context, name string) (string, string) {
+func (a *Adapter) memberRecorderPublicKey(ctx context.Context, name string) (string, string) {
 	if name == "" {
 		return "", ""
 	}
 	sec := &corev1.Secret{}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: delivery.EnvironmentNamespace, Name: name}, sec); err != nil {
-		return "", "the member recorder key " + delivery.EnvironmentNamespace + "/" + name + " could not be read (" + reason(err) +
+	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: delivery.EnvironmentNamespace, Name: name}, sec); err != nil {
+		return "", "the member recorder key " + delivery.EnvironmentNamespace + "/" + name + " could not be read (" + evidence.APIReason(err) +
 			"), so a produced member advertises no recorder key and its intent records do not verify on the hub"
 	}
 	pub, err := ed25519PublicPEM(sec.Data["key.pem"])
@@ -183,9 +183,6 @@ func ed25519PublicPEM(priv []byte) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("key.pem holds a %T key, want Ed25519", k)
 	}
-	der, err := x509.MarshalPKIXPublicKey(ed.Public())
-	if err != nil {
-		return "", err
-	}
+	der, _ := x509.MarshalPKIXPublicKey(ed.Public()) // an Ed25519 public key always marshals
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), nil
 }
