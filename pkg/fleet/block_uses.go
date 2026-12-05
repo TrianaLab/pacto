@@ -20,11 +20,18 @@ import (
 // provider of the offering it hides. For a golden path, the services whose
 // service.origin names any revision of it. A fleet read in part for any
 // other reason, or one that holds no such service, is an error: who uses
-// the block is then unknown.
+// the block is then unknown. Read in part, the uses the fleet does show come
+// with the error, so a refusal names what it can see beside what it cannot.
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
+	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		return nil, errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = errors.New("the fleet was read in part (" + gap + ")")
 	}
+	uses, err := blockUses(snap, kind, r)
+	return uses, cmp.Or(err, gapErr)
+}
+
+func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	q, name := NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []ServiceKey{NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
 	if kind == block.KindGoldenPath {
