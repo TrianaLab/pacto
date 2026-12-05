@@ -146,7 +146,9 @@ type options struct {
 	dashboardExternalCatalog string
 	dashboardFingerprints    string
 	dashboardOwnerPolicy     string
-	dashboardDeclare         dashboard.Config // the Sigstore, TrustedRootConfigMap, Registry, DeclareRegistrySecret, DraftsTTL
+	// dashboardDeclare holds the Sigstore, TrustedRootConfigMap, Registry,
+	// DeclareRegistrySecret and DraftsTTL.
+	dashboardDeclare dashboard.Config
 
 	enableEvidence            bool
 	evidenceAuto              bool

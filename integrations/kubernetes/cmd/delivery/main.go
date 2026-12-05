@@ -273,8 +273,8 @@ func runPromoter(args []string) error {
 	}
 	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure, pinSigner, recordRule), peers)
-	if err := addMemberHandoff(mgr, *handoffCM, *member,
-		peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
+	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+		mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -577,7 +577,8 @@ func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.P
 	if err != nil {
 		return err
 	}
-	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name, RequirePostQuantum: o.RequirePostQuantum})
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name,
+		RequirePostQuantum: o.RequirePostQuantum})
 }
 
 // trustRule is the requirePostQuantum rule of the trust config in file,

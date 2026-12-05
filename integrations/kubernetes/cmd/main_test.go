@@ -259,7 +259,8 @@ func TestDashboardDraftsTTLFlag(t *testing.T) {
 	if o.dashboardDeclare.DraftsTTL != 0 {
 		t.Fatalf("default = %v", o.dashboardDeclare.DraftsTTL)
 	}
-	if err := fs.Parse([]string{"--dashboard-drafts-ttl=72h"}); err != nil || o.dashboardDeclare.DraftsTTL != 72*time.Hour {
+	err := fs.Parse([]string{"--dashboard-drafts-ttl=72h"})
+	if err != nil || o.dashboardDeclare.DraftsTTL != 72*time.Hour {
 		t.Fatalf("drafts ttl = %v %v", o.dashboardDeclare.DraftsTTL, err)
 	}
 }
