@@ -83,10 +83,11 @@ func normalized(t *testing.T, schema []byte) any {
 
 // TestStarterOfferingsMatchMapper holds the starter catalog to "never
 // special-cased": each offering's parameters, the interface core it vendors
-// byte for byte (or, before its interface ships, its own schema), are a
-// subset of what this mapper infers from the XRD of the package behind it,
-// which also keeps the legacy fields a core left: every core property is
-// one the XRD declares with the same schema. The class, which the mapper
+// byte for byte, are a subset of what this mapper infers from the XRD of
+// the package behind it, which also keeps the legacy fields a core left:
+// every core property is one the XRD declares with the same type, the rule
+// an interface holds its embedded XRD to (a core field carries a default or
+// accepts the empty value the XRD leaves out). The class, which the mapper
 // spells as the Composition enum, and extensions, which no XRD spells as a
 // parameter, are not compared.
 func TestStarterOfferingsMatchMapper(t *testing.T) {
@@ -120,7 +121,9 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 			if p == "class" || p == schemax.ExtensionsProperty {
 				continue
 			}
-			if !reflect.DeepEqual(core[p], inferred[p]) {
+			want, _ := core[p].(map[string]any)
+			got, ok := inferred[p].(map[string]any)
+			if !ok || got["type"] != want["type"] {
 				g, _ := json.MarshalIndent(inferred[p], "", "  ")
 				w, _ := json.MarshalIndent(core[p], "", "  ")
 				t.Errorf("%s: the core declares %s as\n%s\nthe XRD as\n%s", name, p, w, g)
