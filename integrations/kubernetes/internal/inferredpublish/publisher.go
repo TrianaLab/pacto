@@ -29,7 +29,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -37,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // InferredInterval is how often the operator publishes inferred contracts.
@@ -98,7 +98,7 @@ type InferredPublisher struct {
 	Namespaces []string
 	Interval   time.Duration
 	// Tick, when set, replaces the ticker (tests).
-	Tick component.Ticker
+	Tick tick.Ticker
 	Log  logr.Logger
 	// Detected, when set, is the detector's last Result: its managed
 	// resources and Secret refs join the snapshot.
@@ -110,7 +110,7 @@ type InferredPublisher struct {
 // writes the inferred contracts.
 func (p *InferredPublisher) Start(ctx context.Context) error {
 	p.run(ctx)
-	component.Every(ctx, p.Interval, p.Tick, nil, p.run)
+	tick.Every(ctx, p.Interval, p.Tick, nil, p.run)
 	return nil
 }
 

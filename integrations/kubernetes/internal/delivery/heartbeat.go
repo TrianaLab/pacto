@@ -11,8 +11,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // Heartbeat renews the Lease delivery.HeartbeatLease in Namespace every
@@ -41,7 +41,7 @@ func (h *Heartbeat) Start(ctx context.Context) error {
 		}
 	}
 	beat(ctx)
-	component.Every(ctx, h.Every, nil, nil, beat)
+	tick.Every(ctx, h.Every, nil, nil, beat)
 	return nil
 }
 

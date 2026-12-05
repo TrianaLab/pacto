@@ -11,13 +11,14 @@ import (
 	"context"
 	"time"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // The fleet-read token a child installation mints for its parent (KB-S14-4):
@@ -53,14 +54,14 @@ func (m *FleetReadMinter) Start(ctx context.Context) error {
 	return m.run(ctx, nil)
 }
 
-func (m *FleetReadMinter) run(ctx context.Context, tick component.Ticker) error {
+func (m *FleetReadMinter) run(ctx context.Context, ticker tick.Ticker) error {
 	mint := func(ctx context.Context) {
 		if err := m.Mint(ctx); err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to mint the fleet-read token", "secret", m.Namespace+"/"+m.Secret)
 		}
 	}
 	mint(ctx)
-	component.Every(ctx, fleetReadCheckEvery, tick, nil, mint)
+	tick.Every(ctx, fleetReadCheckEvery, ticker, nil, mint)
 	return nil
 }
 

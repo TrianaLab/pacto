@@ -1,10 +1,3 @@
-/*
-Copyright 2026.
-
-Licensed under the MIT License.
-See LICENSE file in the project root for full license text.
-*/
-
 // Package ucond reads the status conditions of an object Pacto knows only as
 // unstructured (a Flux, Argo CD or Crossplane object): the one reader the
 // promoter, the target snapshot and the Crossplane adapter share.

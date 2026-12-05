@@ -1,13 +1,7 @@
-/*
-Copyright 2026.
-
-Licensed under the MIT License.
-See LICENSE file in the project root for full license text.
-*/
-
 // Package flagx holds the flag parsing every operator binary shares: one
 // split of a comma-separated value, so no flag keeps a blank item or a
-// leading space another one trims.
+// leading space another one trims. It lives in the core so the Crossplane
+// adapter and the producer installer share it over a public seam.
 package flagx
 
 import (

@@ -38,9 +38,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // Nodes list is the one grant detection adds, cluster-wide installs only; the
@@ -168,7 +168,7 @@ func readerOff(e detect.Entry, running bool) detect.Entry {
 func (d *Detector) Start(ctx context.Context) error {
 	sync := func(ctx context.Context) { _ = d.Sync(ctx) }
 	sync(ctx)
-	component.Every(ctx, d.Interval, nil, d.Wake, sync)
+	tick.Every(ctx, d.Interval, nil, d.Wake, sync)
 	return nil
 }
 

@@ -33,7 +33,6 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -41,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // snapshotPage is how many objects one list request of the target snapshot
@@ -136,7 +136,7 @@ type TargetPublisher struct {
 	Now      func() time.Time
 	Interval time.Duration
 	// Tick, when set, replaces the ticker (tests).
-	Tick component.Ticker
+	Tick tick.Ticker
 	Log  logr.Logger
 	// maxBytes overrides core.MaxTargetSnapshotBytes (tests).
 	maxBytes int
@@ -166,7 +166,7 @@ func (p *TargetPublisher) Start(ctx context.Context) error {
 		}
 	}
 	p.attempt(ctx)
-	component.Every(ctx, p.Interval, p.Tick, nil, p.attempt)
+	tick.Every(ctx, p.Interval, p.Tick, nil, p.attempt)
 	return nil
 }
 

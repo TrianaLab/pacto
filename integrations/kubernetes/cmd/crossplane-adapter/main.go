@@ -29,7 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
+	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"

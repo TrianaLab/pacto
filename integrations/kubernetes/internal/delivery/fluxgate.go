@@ -22,10 +22,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // fluxGateKinds are the Flux kinds the gate holds, by list kind.
@@ -58,7 +58,7 @@ type FluxGateReconciler struct {
 	Now             func() time.Time
 	Log             logr.Logger
 	// Tick, when set, replaces the ticker (tests).
-	Tick component.Ticker
+	Tick tick.Ticker
 
 	mu   sync.Mutex
 	last map[delivery.DeclaredObject]delivery.Adoption
@@ -68,7 +68,7 @@ type FluxGateReconciler struct {
 // plain Runnable only on the elected leader.
 func (g *FluxGateReconciler) Start(ctx context.Context) error {
 	g.Resync(ctx)
-	component.Every(ctx, g.Interval, g.Tick, nil, g.Resync)
+	tick.Every(ctx, g.Interval, g.Tick, nil, g.Resync)
 	return nil
 }
 

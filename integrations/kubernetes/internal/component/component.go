@@ -27,39 +27,12 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // DefaultInterval is the periodic re-sync period when the caller sets none.
-const DefaultInterval = 5 * time.Minute
-
-// Ticker is a loop's tick seam: it returns the channel that ticks every
-// interval. Nil is a real ticker; a test passes its own channel.
-type Ticker func(interval time.Duration) <-chan time.Time
-
-// Every runs fn on every tick of interval until ctx ends, and whenever wake
-// fires (a nil wake never does). It does not run fn first: a loop that acts
-// at start calls fn once itself. A zero or negative interval is
-// DefaultInterval, where a bare ticker would panic.
-func Every(ctx context.Context, interval time.Duration, tick Ticker, wake <-chan struct{}, fn func(context.Context)) {
-	if interval <= 0 {
-		interval = DefaultInterval
-	}
-	if tick == nil {
-		t := time.NewTicker(interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(interval)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-c:
-		case <-wake:
-		}
-		fn(ctx)
-	}
-}
+const DefaultInterval = tick.DefaultInterval
 
 // Run is the manager.Runnable body: sync once, then re-sync every interval
 // while the component is enabled. A failed FIRST sync stops the manager,
@@ -74,7 +47,7 @@ func Run(ctx context.Context, name string, enabled bool, interval time.Duration,
 		return nil
 	}
 	log := logf.FromContext(ctx).WithName(name)
-	Every(ctx, interval, nil, nil, func(ctx context.Context) {
+	tick.Every(ctx, interval, nil, nil, func(ctx context.Context) {
 		if err := sync(ctx); err != nil {
 			log.Error(err, "Periodic reconciliation failed")
 		}

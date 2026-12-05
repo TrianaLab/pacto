@@ -19,8 +19,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/ucond"
 )
 
 // pathInvalid is every character a mismatch path may not hold.

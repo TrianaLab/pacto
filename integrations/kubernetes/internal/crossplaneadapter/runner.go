@@ -33,7 +33,6 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -43,6 +42,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // Defaults of a Runner's durations.
@@ -143,13 +143,13 @@ type outcome struct {
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one: nothing is skipped.
 func (r *Runner) Start(ctx context.Context) error {
-	tick := func(ctx context.Context) {
+	once := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
 		}
 	}
-	tick(ctx)
-	component.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, tick)
+	once(ctx)
+	tick.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, once)
 	return nil
 }
 

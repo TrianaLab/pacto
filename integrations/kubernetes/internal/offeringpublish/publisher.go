@@ -39,7 +39,6 @@ import (
 	"k8s.io/client-go/dynamic"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -47,6 +46,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // OfferingInterval is how often the operator maps the XRDs.
@@ -114,7 +114,7 @@ type Publisher struct {
 	cfg Config
 	// now, tick and log replace the clock, the ticker and the logger (tests).
 	now  func() time.Time
-	tick component.Ticker
+	tick tick.Ticker
 	log  logr.Logger
 	// reg, when set, replaces the scoped registry client (tests).
 	reg publish.Registry
@@ -145,7 +145,7 @@ func (p *Publisher) Start(ctx context.Context) error {
 		p.log = ctrl.Log.WithName("offerings")
 	}
 	p.run(ctx)
-	component.Every(ctx, OfferingInterval, p.tick, nil, p.run)
+	tick.Every(ctx, OfferingInterval, p.tick, nil, p.run)
 	return nil
 }
 

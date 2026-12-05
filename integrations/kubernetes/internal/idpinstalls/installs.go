@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 const (
@@ -97,7 +98,7 @@ type Installer struct {
 	GatewayClass string
 	Log          logr.Logger
 
-	tick component.Ticker
+	tick tick.Ticker
 }
 
 // Start converges at once, then every Interval until ctx ends.
@@ -108,7 +109,7 @@ func (i *Installer) Start(ctx context.Context) error {
 		}
 	}
 	converge(ctx)
-	component.Every(ctx, Interval, i.tick, nil, converge)
+	tick.Every(ctx, Interval, i.tick, nil, converge)
 	return nil
 }
 

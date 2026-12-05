@@ -21,12 +21,12 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // peerListTTL is how long the promoter reuses a join list and the members
@@ -203,7 +203,7 @@ func (m *MemberHandoff) Start(ctx context.Context) error {
 		}
 	}
 	publish(ctx)
-	component.Every(ctx, peerListTTL, nil, nil, publish)
+	tick.Every(ctx, peerListTTL, nil, nil, publish)
 	return nil
 }
 
