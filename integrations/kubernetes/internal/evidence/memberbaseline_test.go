@@ -9,13 +9,20 @@ package evidence
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -224,4 +231,67 @@ func toJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// The baseline carries the public half of the member recorder's key the
+// organization provisions, so a produced member advertises the key its
+// intent records verify under; the private key never leaves its Secret.
+func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := x509.MarshalPKCS8PrivateKey(priv)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	sec := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: pdelivery.EnvironmentNamespace, Name: "member-recorder-key"},
+		Data: map[string][]byte{"key.pem": keyPEM}}
+	r := baselineReconciler(t, interceptor.Funcs{}, sec)
+	r.Adapter.Baseline.RecorderKeySecret = "member-recorder-key"
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	data, _, _ := unstructured.NestedMap(baseline(t, r).Object, "data")
+	ref, _ := data["recorderKeyRef"].(map[string]any)
+	got, _ := ref["publicKey"].(string)
+	block, _ := pem.Decode([]byte(got))
+	if block == nil || block.Type != "PUBLIC KEY" || ref["secret"] != "member-recorder-key" {
+		t.Fatalf("recorder key ref %v", ref)
+	}
+	if k, err := x509.ParsePKIXPublicKey(block.Bytes); err != nil || !pub.Equal(k) {
+		t.Fatalf("public key %v %v", k, err)
+	}
+	if strings.Contains(toJSON(t, data), "PRIVATE") {
+		t.Fatalf("the baseline carries the private key: %v", data)
+	}
+	// A Secret that is missing or holds no Ed25519 key names the Secret, carries
+	// no public key and says why on the row.
+	r.Adapter.Baseline.RecorderKeySecret = "absent"
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	data, _, _ = unstructured.NestedMap(baseline(t, r).Object, "data")
+	if ref, _ := data["recorderKeyRef"].(map[string]any); ref["publicKey"] != nil || ref["secret"] != "absent" {
+		t.Fatalf("absent secret: %v", ref)
+	}
+	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "advertises no recorder key") }) {
+		t.Errorf("row = %+v", e)
+	}
+	for _, bad := range [][]byte{nil, []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")} {
+		if _, err := ed25519PublicPEM(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+	rsaDER, _ := x509.MarshalPKCS8PrivateKey(mustRSA(t))
+	if _, err := ed25519PublicPEM(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaDER})); err == nil || !strings.Contains(err.Error(), "want Ed25519") {
+		t.Errorf("an RSA key: %v", err)
+	}
+}
+
+func mustRSA(t *testing.T) *rsa.PrivateKey {
+	t.Helper()
+	k, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }

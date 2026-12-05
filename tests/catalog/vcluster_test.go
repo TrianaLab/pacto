@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -250,6 +251,9 @@ func TestVClusterProducesCluster(t *testing.T) {
 		required: []string{member(""), memberBaseline, adminKubeconfig}}).refused(t, "TrustedRootUnread")
 }
 
+// recorderPublicKey is a member recorder public key as the hub publishes it.
+const recorderPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAIB61oRkdVcAcjyNvklnhbwhVbFKItTGR30HL+TLqXFI=\n-----END PUBLIC KEY-----\n"
+
 // TestVClusterProvisionsWithOrganizationSecrets: when the baseline names
 // the recorder key and Evidence Server trust Secrets the organization
 // provisions in the XR's namespace, vcluster syncs both into the member by
@@ -259,7 +263,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 // chart never race for it. Without either, the member gets neither.
 func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
-		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key, publicKey: "+strconv.Quote(recorderPublicKey)+"}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
 	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
 		xr := strings.Replace(envXR, "vcluster-small", c, 1)
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
@@ -279,6 +283,11 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 		d := values["delivery"].(map[string]any)
 		ed := d["recorder"].(map[string]any)["signing"].(map[string]any)["ed25519"].(map[string]any)
 		trust := values["evidence"].(map[string]any)["trust"].(map[string]any)
+		// The public half the hub derived becomes the member recorder's
+		// publicKey, so the member advertises the key its records verify under.
+		if pub := d["recorder"].(map[string]any)["signing"].(map[string]any)["publicKey"]; pub != recorderPublicKey {
+			t.Errorf("%s: member recorder publicKey %q, want the baseline's", c, pub)
+		}
 		if d["namespace"] != "pacto-delivery" || d["createNamespace"] != false || ed["secretName"] != "pacto-recorder-key" ||
 			trust["existingSecret"] != "pacto-operator-evidence-trust" || d["publishers"] == nil || d["remote"] == nil {
 			t.Errorf("%s: member values %v", c, values)
@@ -303,8 +312,9 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 // and the composition composes no binding: the installer ServiceAccount
 // the chart binds there installs the vcluster and member charts, and the
 // composition grants no Pacto ServiceAccount and no service namespace a
-// read of either Secret. The chart side (Pacto reads no Secret cluster-wide
-// nor in pacto-environments) is rbac_inventory_test.yaml's.
+// read of either Secret. The chart side (Pacto reads no Secret cluster-wide,
+// and in pacto-environments only the member recorder key it is named) is
+// rbac_inventory_test.yaml's.
 func TestVClusterKubeconfigReaders(t *testing.T) {
 	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
 		required: []string{member(""), memberBaseline, trustedRootSecret, adminKubeconfig}})

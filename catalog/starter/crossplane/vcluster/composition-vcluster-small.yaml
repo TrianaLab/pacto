@@ -37,7 +37,11 @@
 # member by name (pacto-delivery/pacto-recorder-key and
 # pacto-operator-system/pacto-operator-evidence-trust; the composition never
 # reads them), so the member's recorder, Evidence Server and provider adapter
-# run and it provisions its own offerings. The vcluster creates
+# run and it provisions its own offerings. The baseline's
+# recorderKeyRef.publicKey, the public half the hub derived from that key,
+# becomes the member's delivery.recorder.signing.publicKey, so the member
+# advertises its recorder key and the hub verifies its intent records.
+# The vcluster creates
 # pacto-delivery, so the synced key and the member chart never race for it.
 # A named trusted root that cannot be read composes nothing, condition
 # Composed False with reason TrustedRootUnread, so the member never trusts
@@ -104,6 +108,8 @@ spec:
             {{- with getExtraResources . "baseline" }}{{ $hub = dig "resource" "data" (dict) (index . 0) }}{{ end }}
             {{- $rootSecret := dig "trustedRootRef" "secret" "" $hub }}
             {{- $recorderKey := dig "recorderKeyRef" "secret" "" $hub }}
+            {{- /* The public half the hub derived from that key: the member advertises it, so the hub verifies the member's intent records. */}}
+            {{- $recorderPublicKey := dig "recorderKeyRef" "publicKey" "" $hub }}
             {{- $evidenceTrust := dig "evidenceTrustRef" "secret" "" $hub }}
             {{- $provisions := and $env $recorderKey $evidenceTrust }}
             ---
@@ -176,7 +182,9 @@ spec:
             {{- if $provisions }}
             {{- $_ := set (get $baseline "delivery") "namespace" "pacto-delivery" }}
             {{- $_ := set (get $baseline "delivery") "createNamespace" false }}
-            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" (dict "ed25519" (dict "secretName" "pacto-recorder-key"))) }}
+            {{- $signing := dict "ed25519" (dict "secretName" "pacto-recorder-key") }}
+            {{- if $recorderPublicKey }}{{ $_ := set $signing "publicKey" $recorderPublicKey }}{{ end }}
+            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" $signing) }}
             {{- $_ := set $baseline "evidence" (dict "trust" (dict "existingSecret" "pacto-operator-evidence-trust")) }}
             {{- end }}
             {{- $uid := "" }}

@@ -1413,8 +1413,8 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 			"organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA.")
 	fs.StringVar(&a.memberRecorderKey, "hub-member-recorder-key-secret", "",
 		"With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the "+
-			"organization provisions next to each produced cluster for its member recorder; empty means a produced "+
-			"cluster provisions nothing.")
+			"organization provisions next to each produced cluster for its member recorder; the operator publishes its "+
+			"public half in pacto-member-baseline. Empty means a produced cluster provisions nothing.")
 	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
 		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
 			"provisions next to each produced cluster for its member Evidence Server.")
