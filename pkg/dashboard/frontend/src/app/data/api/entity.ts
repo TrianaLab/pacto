@@ -265,8 +265,15 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   // each observed call, by the source that saw it (the mockup's "Istio caller → service", "Traces ... calls it")
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
-  for (const e of s.relationships?.items ?? []) if (e.observed) for (const o of e.observationSources?.items ?? [])
-    out.push({ label: lab.get(o.source) ?? o.source, sub: `${refName(e.from)} → ${refName(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, src: o.source, how: 'observed' });
+  // an edge to or from a workload no contract describes is inferred from what was seen, so it draws dashed; one node per
+  // source (the mockup's one Istio and one Traces node), naming its first call and how many more it saw
+  const end = (r: Parameters<typeof refName>[0]) => { const l = refName(r); return l.startsWith('k8s:') ? l.slice(l.lastIndexOf('/') + 1) : l; };
+  const by = new Map<string, { first: string; n: number; observed: boolean }>();
+  for (const e of s.relationships?.items ?? []) if (e.observed || e.inferred) for (const o of e.observationSources?.items ?? []) {
+    const g = by.get(o.source);
+    if (g) { g.n++; g.observed ||= e.observed; } else by.set(o.source, { first: `${end(e.from)} → ${end(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, n: 1, observed: e.observed });
+  }
+  for (const [src, g] of by) out.push({ label: lab.get(src) ?? src, sub: g.n > 1 ? `${g.first} and ${plural(g.n - 1, 'more edge')}` : g.first, src, how: g.observed ? 'observed' : 'inferred' });
   // the owner a source outside every contract reports, by the source that read it (the mockup's "CODEOWNERS line 7"),
   // then the business domain a catalog reports
   const o = s.ownership?.inferred;
