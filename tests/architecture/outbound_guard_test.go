@@ -50,6 +50,7 @@ var outboundFetches = map[string]string{
 	"internal/update/update.go":                "fixed github.com and api.github.com endpoints; 5 s API timeout, JSON capped at maxGitHubJSON, download length checked",
 
 	"pkg/capability/invoke.go":              "a contract-declared server: redirects refused, 30 s timeout; the MCP caller dials through netguard (internal/mcp bundleServerClient)",
+	"pkg/delivery/budget.go":                "error budget sources dial through providerClient (netguard.Transport, as gate providers), redirects refused, 1 MiB answer cap, budgetTimeout",
 	"pkg/delivery/gate.go":                  "gate providers dial through netguard.Transport, redirects re-checked at dial, 1 MiB answer cap, CheckTimeout",
 	"pkg/doc/swaggerproxy.go":               "the Try-it proxy forwards only to the --target URLs the person names (allowlist rebuilt from them) and hands redirects back to the browser",
 	"pkg/managedres/cloud/identity.go":      "fixed cloud-provider endpoints and the GCP metadata server for the operator's own workload identity; 30 s client timeout, answers capped",

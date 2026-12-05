@@ -286,8 +286,8 @@ func walkAgentJourney(t *testing.T, j agentJourney) {
 // TestAgentJourneysOverDashboardMCP (C5): an agent that reaches Pacto only
 // through the dashboard's /mcp with its own token is served every tool the
 // delivery, federation and audit journeys call, and the instructions name
-// each of them; the block journeys plan there only a new contract
-// (ExecuteNeedsStdio names the stdio server for the rest).
+// each of them; the block journeys plan there as agent drafts in the
+// caller's view (C0c), so an offering outside that view is NotFound.
 func TestAgentJourneysOverDashboardMCP(t *testing.T) {
 	_, h := newDashMCP(t)
 	var init struct{ Instructions string }
@@ -303,5 +303,5 @@ func TestAgentJourneysOverDashboardMCP(t *testing.T) {
 		}
 	}
 	text, isErr := remoteCall(t, h, "agent", "pacto_block_plan", `{"kind":"offering","name":"pg","registry":"reg.io/acme"}`)
-	expect(t, isErr && strings.Contains(text, string(refusal.ExecuteNeedsStdio)) && strings.Contains(text, "stdio"), "an offering plan over HTTP: %s", text)
+	expect(t, isErr && strings.Contains(text, string(refusal.NotFound)), "an offering plan over HTTP outside the view: %s", text)
 }
