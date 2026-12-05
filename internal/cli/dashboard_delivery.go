@@ -700,6 +700,17 @@ func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error)
 // HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
 func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
 
+// Quota reads the pod quota of a Stage's namespace as the caller: their own
+// permissions decide what they see of it.
+func (a dashDelivery) Quota(ctx context.Context, ns string, w delivery.WorkloadRef) (*delivery.NamespaceQuota, error) {
+	return a.d.Quota(ctx, ns, w)
+}
+
+// Backups lists the backups a restore in ns can name, as the caller.
+func (a dashDelivery) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return a.d.Backups(ctx, ns)
+}
+
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
 	return a.access(ctx, ns, w)
 }

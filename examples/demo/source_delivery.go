@@ -1671,6 +1671,29 @@ func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
 	return &now, &duration, nil
 }
 
+// Quota is the pod quota of a Stage's namespace as the platform team set it:
+// 40 pods, most used by the namespace's other workloads, and the 3 replicas
+// each demo workload runs, so a scale-override has a few pods of room.
+func (d *demoDelivery) Quota(_ context.Context, ns string, w delivery.WorkloadRef) (*delivery.NamespaceQuota, error) {
+	running := 3
+	return &delivery.NamespaceQuota{Name: ns, Namespace: ns, Pods: 40, Used: 28 + len(ns+w.Name)%9, Running: &running}, nil
+}
+
+// Backups are the backups of a Stage's namespace a restore can name, as the
+// mockup lists them: this morning's volume snapshot, yesterday's Velero
+// backup and a database base backup three days old, at the demo's clock.
+func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup, error) {
+	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
+	if day.After(d.now()) {
+		day = day.Add(-24 * time.Hour)
+	}
+	return []delivery.Backup{
+		{Name: ns + "-data-0600", Kind: "VolumeSnapshot", Taken: day.Format(time.RFC3339)},
+		{Name: ns + "-daily", Kind: "Backup.velero.io", Taken: day.Add(-24 * time.Hour).Format(time.RFC3339)},
+		{Name: ns + "-base", Kind: "Backup.postgresql.cnpg.io", Taken: day.Add(-72 * time.Hour).Format(time.RFC3339)},
+	}, nil
+}
+
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	now := d.now()
 	declared := d.orgLadderRungs()

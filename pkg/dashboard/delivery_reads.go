@@ -549,6 +549,45 @@ type EnvironmentRow struct {
 	// installation ladder.
 	Source    string         `json:"source,omitempty" enum:"declared,ladder,inferred-confirmed,hand-written" doc:"Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), or a Stage a person wrote (hand-written); empty where the promoter publishes no installation ladder"`
 	Placement *PlacementView `json:"placement,omitempty" doc:"Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only"`
+	// Quota and QuotaUnread are read only with service, on this cluster.
+	Quota       *delivery.NamespaceQuota `json:"quota,omitempty" doc:"With service, on this cluster: the ResourceQuota that bounds pods in the Stage's namespace and the replicas its workload runs, which bound a scale-override; absent when no quota there bounds pods or it cannot be read"`
+	QuotaUnread string                   `json:"quotaUnread,omitempty" doc:"Why the namespace's ResourceQuota could not be read; absent when it was read or the host reads none"`
+	// Backups and BackupsUnread are read only with service, on this cluster.
+	Backups       []delivery.Backup `json:"backups,omitempty" doc:"With service, on this cluster: the backups a restore in the Stage's namespace can name as its snapshot, newest first, at most 20; absent when there is none or they cannot be read"`
+	BackupsUnread string            `json:"backupsUnread,omitempty" doc:"Why the backups could not be listed; absent when they were or the host lists none"`
+}
+
+// namespaceReader is a host that reads what a day-2 operation is bounded by
+// in a Stage's namespace, as the caller: its pod quota and the backups a
+// restore can name. A host without it shows neither.
+type namespaceReader interface {
+	Quota(ctx context.Context, namespace string, w delivery.WorkloadRef) (*delivery.NamespaceQuota, error)
+	Backups(ctx context.Context, namespace string) ([]delivery.Backup, error)
+}
+
+// quotas fills each row of this cluster with its namespace's pod quota and
+// backups. rows are the rows of shown, in its order.
+func quotas(ctx context.Context, api DeliveryAPI, shown []delivery.StageObject, rows []EnvironmentRow) {
+	qr, ok := api.(namespaceReader)
+	if !ok {
+		return
+	}
+	for i, st := range shown {
+		if st.Metadata.Cluster != "" {
+			continue
+		}
+		if b, err := qr.Backups(ctx, st.Metadata.Namespace); err != nil {
+			rows[i].BackupsUnread = err.Error()
+		} else {
+			rows[i].Backups = b
+		}
+		q, err := qr.Quota(ctx, st.Metadata.Namespace, st.Spec.WorkloadOf())
+		if err != nil {
+			rows[i].QuotaUnread = err.Error()
+			continue
+		}
+		rows[i].Quota = q
+	}
 }
 
 // PlacementView is where a service runs in one environment and why. On a
@@ -929,6 +968,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
+		quotas(ctx, api, shown, out.Body.Environments)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)
 	}
 	narrowRows(ctx, api, out.Body.Environments, caller.Class, f.access(shown)(""))

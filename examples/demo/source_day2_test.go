@@ -46,3 +46,19 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 		t.Fatalf("restore of no backup: %s %v", p.Predicted, err)
 	}
 }
+
+// The service page's Scale reads the pod quota of the Stage's namespace and its Restore the backups there: the board
+// read with a service carries both.
+func TestDay2ScaleReadsTheNamespaceQuota(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := d.Quota(t.Context(), story.Prod, delivery.WorkloadRef{Kind: "Deployment", Name: orgShowcase})
+	if err != nil || q == nil || q.Running == nil || q.Room() <= 0 || q.MaxReplicas() != *q.Running+q.Room() {
+		t.Fatalf("quota %+v %v", q, err)
+	}
+	if b, err := d.Backups(t.Context(), story.Prod); err != nil || len(b) != 3 || b[0].Taken <= b[1].Taken {
+		t.Fatalf("Restore lists the backups newest first: %+v %v", b, err)
+	}
+}
