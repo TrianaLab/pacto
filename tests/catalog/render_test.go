@@ -101,7 +101,8 @@ func implementing(t *testing.T, dir string, s *catalogsrc.Source, repo string) b
 // standInPublishedBucket replaces the bucket offering of the tree copy dir
 // with the published 1.0.0 one, standalone on the bucket package: every
 // starter offering implements an interface, so it stands in for one that
-// renders its own Compositions, and http-postgres sets its class.
+// renders its own Compositions. http-postgres claims the bucket interface,
+// so its values stay as they are.
 func standInPublishedBucket(t *testing.T, dir string) {
 	t.Helper()
 	bucketDir := filepath.Join(dir, "offerings", "bucket")
@@ -109,10 +110,5 @@ func standInPublishedBucket(t *testing.T, dir string) {
 	if err != nil || os.RemoveAll(bucketDir) != nil || os.CopyFS(bucketDir, os.DirFS(filepath.Join(published, "bucket"))) != nil ||
 		os.MkdirAll(filepath.Join(bucketDir, "docs"), 0o755) != nil || os.WriteFile(filepath.Join(bucketDir, "docs", "overview.md"), overview, 0o600) != nil {
 		t.Fatal("cannot stand the published bucket in", err)
-	}
-	gp := filepath.Join(dir, "templates", "http-postgres", "pacto.yaml")
-	raw, err := os.ReadFile(gp)
-	if err != nil || os.WriteFile(gp, []byte(strings.Replace(string(raw), "      quotaGi: 10\n", "      class: seaweedfs\n", 1)), 0o600) != nil {
-		t.Fatal("cannot point http-postgres at the published bucket", err)
 	}
 }
