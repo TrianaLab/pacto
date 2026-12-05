@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -47,18 +48,23 @@ type OfferingDrift struct {
 // InferredOfferingFacts is what an inferred offering's list row says: the
 // producer and offering, the source object it was read from (<kind> <name>
 // as the bundle's source/object.yaml names it) and its generation, the
-// classes its configuration schema offers, when the producer made it, the
-// ref an acceptance takes and, when a person accepted it, the declared
-// service.
+// classes its configuration schema offers, the canonical interfaces its
+// record names as candidates, when the producer made it, the ref an
+// acceptance takes and, when a person accepted it, the declared service
+// and whether that service is an adapter of a canonical interface.
 type InferredOfferingFacts struct {
 	Producer   string     `json:"producer" doc:"The producer that contributed the inferred offering"`
 	Offering   string     `json:"offering" doc:"The offering slug"`
 	From       string     `json:"from,omitempty" doc:"The source object, <kind> <name>, as the bundle's source/object.yaml names it"`
 	Generation int64      `json:"generation,omitempty" doc:"The source object's generation"`
 	Classes    []string   `json:"classes,omitempty" doc:"The classes its configuration schema offers"`
+	Candidates []string   `json:"candidates,omitempty" doc:"The canonical interfaces the source object may implement, best first: the one its pacto.trianalab.io/implements annotation names, then those whose required fields it declares, ranked by overlap (pacto block plan adapter/<name> --implements)"`
 	AsOf       *time.Time `json:"asOf,omitempty" doc:"When the producer made the record, from its signed manifest"`
 	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_block_plan start inferred)"`
-	AcceptedAs *EntityRef `json:"acceptedAs,omitempty" doc:"The declared offering a person accepted it as, when visible"`
+	AcceptedAs *EntityRef `json:"acceptedAs,omitempty" doc:"The declared offering, or adapter, a person accepted it as, when visible"`
+	// AcceptedAsAdapter is set when the accepted service is an adapter of a
+	// canonical interface: no declared offering exists for the source.
+	AcceptedAsAdapter bool `json:"acceptedAsAdapter,omitempty" doc:"True when it was accepted as an adapter of a canonical interface, which creates no declared offering"`
 }
 
 // recordHead keeps rev, a contribution just accepted, when it is its
@@ -230,7 +236,7 @@ func inferredOfferingFacts(snap *FleetSnapshot, s *ServiceRecord) *InferredOffer
 	newest := newestRevision(snap, s)
 	from, gen := offeringSource(newest)
 	facts := &InferredOfferingFacts{Producer: s.Contribution.Producer, Offering: s.Offering, From: from, Generation: gen,
-		Classes: offeringClasses(newest), AsOf: s.Contribution.AsOf}
+		Classes: offeringClasses(newest), Candidates: offeringCandidates(newest), AsOf: s.Contribution.AsOf}
 	if newest != nil && newest.ResolvedRef != "" {
 		facts.Ref = contract.OCIScheme + contract.TrimOCIScheme(newest.ResolvedRef)
 	}
@@ -316,6 +322,26 @@ func offeringClasses(rev *ContractRevision) []string {
 	return nil
 }
 
+// offeringCandidates are the candidate interfaces rev's inferred record
+// names (contract.InferredImplementsField), in its order and bounded.
+func offeringCandidates(rev *ContractRevision) []string {
+	if rev == nil || rev.Record == nil {
+		return nil
+	}
+	var out []string
+	for _, f := range rev.Record.Fields {
+		if f.Field != contract.InferredImplementsField {
+			continue
+		}
+		for c := range strings.SplitSeq(f.Value, ",") {
+			if c = strings.TrimSpace(c); c != "" && len(out) < maxOfferingClasses {
+				out = append(out, capLen(c, maxRuntimeValueLen))
+			}
+		}
+	}
+	return out
+}
+
 // acceptedOfferings maps each producer/service a visible declared offering
 // was accepted from to that offering's service.
 func (q *Query) acceptedOfferings() map[string]*ServiceRecord {
@@ -333,10 +359,13 @@ func (q *Query) acceptedOfferings() map[string]*ServiceRecord {
 func (q *Query) inferredOfferingRef(s *ServiceRecord, accepted map[string]*ServiceRecord) EntityRef {
 	ref := q.serviceListRef(s, OriginCount{})
 	facts := *s.inferredOffering
-	facts.Classes = slices.Clone(facts.Classes)
+	facts.Classes, facts.Candidates = slices.Clone(facts.Classes), slices.Clone(facts.Candidates)
 	if a := accepted[facts.Producer+"/"+s.Name]; a != nil {
 		r := serviceEntityRef(a)
 		facts.AcceptedAs = &r
+		if rev := newestRevision(q.snap, a); rev != nil && rev.Contract.Service.Implements != nil {
+			facts.AcceptedAsAdapter = rev.Contract.Service.Implements.Adapter != ""
+		}
 	}
 	ref.InferredOffering = &facts
 	return ref

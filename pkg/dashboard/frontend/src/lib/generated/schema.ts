@@ -6318,13 +6318,17 @@ export interface components {
             services?: number;
         };
         "Fleet.InferredOfferingFacts": {
-            /** @description The declared offering a person accepted it as, when visible */
+            /** @description The declared offering, or adapter, a person accepted it as, when visible */
             acceptedAs?: components["schemas"]["Fleet.EntityRef"];
+            /** @description True when it was accepted as an adapter of a canonical interface, which creates no declared offering */
+            acceptedAsAdapter?: boolean;
             /**
              * Format: date-time
              * @description When the producer made the record, from its signed manifest
              */
             asOf?: string;
+            /** @description The canonical interfaces the source object may implement, best first: the one its pacto.trianalab.io/implements annotation names, then those whose required fields it declares, ranked by overlap (pacto block plan adapter/<name> --implements) */
+            candidates?: string[] | null;
             /** @description The classes its configuration schema offers */
             classes?: string[] | null;
             /** @description The source object, <kind> <name>, as the bundle's source/object.yaml names it */
