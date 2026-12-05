@@ -1450,7 +1450,7 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 // topLevelKeyOrder is the order marshalContract writes the top-level fields
 // in: the newest schema's order.
 var topLevelKeyOrder = []string{
-	"pactoVersion", "service", "interfaces", "configurations", "environments",
+	"pactoVersion", "service", "interface", "interfaces", "configurations", "environments",
 	"policies", "dependencies", "breaks", "state", "workload", "capabilities", "readiness", "publish", "checks", "metadata", "extensions",
 }
 
