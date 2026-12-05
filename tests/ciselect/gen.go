@@ -32,12 +32,19 @@ var fullPaths = []string{
 // kindGroups put the scenarios that install the same profile on one runner.
 // Every scenario still creates and deletes its own cluster, so none reads
 // state another one left; the group saves the runner, the toolchain setup and
-// the image download.
+// the image download. A group's steps run one after another, so a group stays
+// under about 45 minutes of scenario time (PR #641's job times, minus setup)
+// or it becomes the run's long pole: environment-offerings (four scenarios of
+// 11-16 minutes) and idp (15-21 minutes each) are two groups each, and
+// agent-infra (over 40 minutes) runs apart from its refusals.
 var kindGroups = []group{
-	{"environment-offerings", []string{"environment-offerings-create", "environment-offerings-retire", "environment-offerings-refusals", "environment-offerings-ci"}},
-	{"idp", []string{"idp", "idp-starter", "idp-starter-extend", "idp-share-blocks"}},
+	{"environment-offerings", []string{"environment-offerings-create", "environment-offerings-refusals"}},
+	{"environment-offerings-lifecycle", []string{"environment-offerings-retire", "environment-offerings-ci"}},
+	{"idp", []string{"idp", "idp-share-blocks"}},
+	{"idp-starter", []string{"idp-starter", "idp-starter-extend"}},
+	{"agent-infra", []string{"agent-infra"}},
+	{"agent-infra-refusals", []string{"agent-infra-refusals"}},
 	{"producers", []string{"producer-install", "producer-member"}},
-	{"agent-infra", []string{"agent-infra", "agent-infra-refusals"}},
 	{"day-one", []string{"day-one", "day-one-agent"}},
 	{"adoption", []string{"adoption-argocd", "adoption-flux"}},
 	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync", "linked-workloads"}},

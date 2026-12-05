@@ -117,7 +117,7 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/gitops-kargo.sh"}, pr,
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"a fixture runs the scenarios that read it", []string{"tests/acceptance/kind/fixtures/environments/crossplane-compose-vcluster.yaml"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "idp": {"idp-starter-extend", "idp-share-blocks"}}, vitest: []string{"none"}}},
+			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-lifecycle": allKind["environment-offerings-lifecycle"], "idp": {"idp-share-blocks"}, "idp-starter": {"idp-starter-extend"}}, vitest: []string{"none"}}},
 		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/App.svelte"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/App.svelte"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"a browser spec runs only itself", []string{frontend + "e2e/settings.spec.ts"}, pr,

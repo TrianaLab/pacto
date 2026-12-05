@@ -677,8 +677,13 @@
         "name": "environment-offerings",
         "scenarios": [
           "environment-offerings-create",
+          "environment-offerings-refusals"
+        ]
+      },
+      {
+        "name": "environment-offerings-lifecycle",
+        "scenarios": [
           "environment-offerings-retire",
-          "environment-offerings-refusals",
           "environment-offerings-ci"
         ]
       },
@@ -686,9 +691,26 @@
         "name": "idp",
         "scenarios": [
           "idp",
-          "idp-starter",
-          "idp-starter-extend",
           "idp-share-blocks"
+        ]
+      },
+      {
+        "name": "idp-starter",
+        "scenarios": [
+          "idp-starter",
+          "idp-starter-extend"
+        ]
+      },
+      {
+        "name": "agent-infra",
+        "scenarios": [
+          "agent-infra"
+        ]
+      },
+      {
+        "name": "agent-infra-refusals",
+        "scenarios": [
+          "agent-infra-refusals"
         ]
       },
       {
@@ -696,13 +718,6 @@
         "scenarios": [
           "producer-install",
           "producer-member"
-        ]
-      },
-      {
-        "name": "agent-infra",
-        "scenarios": [
-          "agent-infra",
-          "agent-infra-refusals"
         ]
       },
       {
