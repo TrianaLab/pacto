@@ -631,6 +631,12 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 	if _, err := k.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
 	}
+	// A block that can no longer be planned is refused as the plan is.
+	gone := p
+	gone.Change = e.change(block.Ref{Repo: e.src.Repo, Version: "9.9.9", Digest: "sha256:" + strings.Repeat("d", 64)}, "")
+	if _, err := (importPlanner{s: e.svc}).Publish(ctx, gone, block.Approval{}); err == nil {
+		t.Fatal("a block that cannot be planned was published")
+	}
 }
 
 // TestImportGradesAgainstTheCopy: importing a newer version over a copy
