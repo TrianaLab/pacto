@@ -15,9 +15,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/rest"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -45,17 +47,25 @@ func wavedDeps(t *testing.T, verified ...any) deps {
 }
 
 // wavesAnswers plans the promote to cliB through pacto delivery plan,
-// pacto_delivery_operation_plan and POST /api/delivery/plan.
-func wavesAnswers(t *testing.T, d deps) (cli, mcp, route delivery.PlanAnswer) {
+// pacto_delivery_operation_plan and POST /api/delivery/plan; with the hub's
+// detection file detected each reads the members' Stages as it is served.
+func wavesAnswers(t *testing.T, d deps, detected string) (cli, mcp, route delivery.PlanAnswer) {
 	t.Helper()
-	out, err := runDelivery(t, d, "json", "plan", "-n", "prod", "--stage", "payments-prod", "--to", cliB)
+	args, flags := []string{"plan", "-n", "prod", "--stage", "payments-prod", "--to", cliB}, map[string]string(nil)
+	act := actFor(t, d)
+	if detected != "" {
+		args, flags = append(args, "--detected", detected), map[string]string{"detected": detected}
+		d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) { return d.newDynamic() }
+		act.PeerStages = app.NewService(nil, nil).PlanPeerStages(dashboardJoins(d, &rest.Config{}, detected, delivery.PolicyNamespace))
+	}
+	out, err := runDelivery(t, d, "json", args...)
 	expect(t, err == nil, "cli: %v\n%s", err, out)
-	text, isErr := callText(t, mcpReadServer(t, d, nil), "pacto_delivery_operation_plan",
+	text, isErr := callText(t, mcpReadServer(t, d, flags), "pacto_delivery_operation_plan",
 		map[string]any{"namespace": "prod", "stage": "payments-prod", "to": cliB})
 	expect(t, !isErr, "mcp: %s", text)
 	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, delivery.PolicyNamespace)
 	h := dashboard.NewServer(dashboard.Options{Delivery: func(*http.Request) (dashboard.DeliveryAPI, error) {
-		return newDashDelivery(id, actFor(t, d), ""), nil
+		return newDashDelivery(id, act, ""), nil
 	}}).APIHandler()
 	body, _ := json.Marshal(delivery.Request{Namespace: "prod", Stage: "payments-prod", To: cliB})
 	rec := httptest.NewRecorder()
@@ -83,7 +93,7 @@ func TestWavesGateParity(t *testing.T) {
 		{"pending", nil, string(refusal.WavePending), delivery.Unknown},
 		{"verified", []any{cliB}, "", delivery.Pass},
 	} {
-		c, m, r := wavesAnswers(t, wavedDeps(t, tc.verified...))
+		c, m, r := wavesAnswers(t, wavedDeps(t, tc.verified...), "")
 		i := slices.IndexFunc(c.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GateWaves })
 		expect(t, i >= 0, "%s: no waves verdict: %+v", tc.name, c.Verdicts)
 		v := c.Verdicts[i]

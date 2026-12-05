@@ -17,10 +17,13 @@ import (
 
 	"github.com/spf13/viper"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
@@ -39,9 +42,9 @@ import (
 const peerStream = euProd + "/prod/payments-eu"
 
 // peeredEnv is a hub whose approved member eu-prod records peerStream,
-// signed by its recorder key, with one verified promote of cliB, and the
+// signed by its recorder key, with one verified promote to to, and the
 // member as the promoter's join list carries it.
-func peeredEnv(t *testing.T) (*clusterEnv, delivery.ClusterJoinState) {
+func peeredEnv(t *testing.T, to string) (*clusterEnv, delivery.ClusterJoinState) {
 	t.Helper()
 	e := newClusterEnv(t, capabilities.ReferrersNative)
 	streams := strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository) + "streams"
@@ -61,7 +64,7 @@ func peeredEnv(t *testing.T) (*clusterEnv, delivery.ClusterJoinState) {
 	anchor := deliveryrecord.Anchor(peerStream)
 	expect(t, ocireferrer.Push(t.Context(), repo, anchor) == nil, "anchor")
 	st := delivery.Statement{Type: delivery.StatementType, PredicateType: delivery.PredicateOperation, Predicate: delivery.RecordPredicate{
-		Kind: delivery.RecordOperation, Type: &delivery.RecordType{ID: delivery.TypePromote}, Intent: delivery.RecordIntent{Params: &delivery.Params{To: cliB}},
+		Kind: delivery.RecordOperation, Type: &delivery.RecordType{ID: delivery.TypePromote}, Intent: delivery.RecordIntent{Params: &delivery.Params{To: to}},
 		Outcome: &delivery.RecordOutcome{Result: delivery.Succeeded, Verification: delivery.Verified},
 		Chain:   delivery.Chain{Stream: peerStream, Seq: 1}, Time: delivery.RecordTime{Finished: "2026-12-04T10:00:00Z"}}}
 	b, _, err := delivery.SignRecord(t.Context(), edSigner(rec), st)
@@ -78,7 +81,7 @@ func peeredEnv(t *testing.T) (*clusterEnv, delivery.ClusterJoinState) {
 // Stage, VerifiedAt carried. Without the hub's detection none is read, and
 // remote MCP reads them only when it reads the hub (--k8s --detected k8s:).
 func TestClientPlansReadPeerStagesAsThePromoter(t *testing.T) {
-	e, joined := peeredEnv(t)
+	e, joined := peeredEnv(t, cliB)
 	svc := delivery.ServiceRef{Name: "payments"}
 	open := func(p string) (*remote.Repository, error) { return ocireferrer.Open(p, ocireferrer.Options{}) }
 	want, err := deliveryrecord.PeerStages(t.Context(), []delivery.ClusterJoinState{joined}, clusterHubUID, svc, "prod", open, signing.OpenKey)
@@ -119,7 +122,7 @@ func TestClientPlansReadPeerStagesAsThePromoter(t *testing.T) {
 // member's promoter does, so it reads the peers unknown: the waves hold for
 // a person, never proceed on what it could not read.
 func TestClientPlanOnAMemberReadsPeersUnknown(t *testing.T) {
-	e, _ := peeredEnv(t)
+	e, _ := peeredEnv(t, cliB)
 	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: clusterHubUID,
 		Installation: &detect.Installation{Registry: "r", Targets: e.repo, Member: true}})
 	path := filepath.Join(t.TempDir(), "detected.json")
@@ -211,4 +214,74 @@ func TestWavesPlanReadsPeerStages(t *testing.T) {
 	expect(t, rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &route) == nil, "route: %d %s", rec.Code, rec.Body.String())
 	i := slices.IndexFunc(route.Verdicts, func(x delivery.Verdict) bool { return x.Gate == delivery.GateWaves })
 	expect(t, i >= 0 && reflect.DeepEqual(route.Verdicts[i], v), "the dashboard answers %+v, the client %+v", route.Verdicts, v)
+}
+
+// TestWavesPeersEndToEnd drives pacto delivery plan --detected, the stdio
+// MCP plan tool (pacto mcp --delivery --detected) and POST
+// /api/delivery/plan, each built as it is served, against one hub: a waved
+// Stage in wave 2 whose own first wave verified cliB, and an approved member
+// eu-prod whose signed stream records a Stage of the same service and
+// environment that verified only cliA. All three plan WavePending with the
+// member's Stage in wave 1, the verdict the promoter's reader gives; without
+// the detection they would all predict the wave proceeds.
+func TestWavesPeersEndToEnd(t *testing.T) {
+	e, joined := peeredEnv(t, cliA)
+	d := wavedDeps(t, cliB)
+	waved := d.newDynamic
+	d.newDynamic = func() (dynamic.Interface, error) {
+		c, err := waved()
+		f := c.(*dynamicfake.FakeDynamicClient)
+		ns := u("v1", "Namespace", "kube-system", nil)
+		ns.SetNamespace("")
+		ns.SetUID(clusterHubUID)
+		_, nerr := f.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Create(context.Background(), ns, metav1.CreateOptions{})
+		policy, _ := json.Marshal(e.policy) // the approver who approved eu-prod
+		cm := u("v1", "ConfigMap", delivery.PolicyConfigMap, map[string]any{"data": map[string]any{delivery.PolicyKey: string(policy)}})
+		cm.SetNamespace(delivery.PolicyNamespace)
+		_, cerr := f.Resource(schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}).Namespace(delivery.PolicyNamespace).Create(context.Background(), cm, metav1.CreateOptions{})
+		stages := f.Resource(schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}).Namespace("prod")
+		for _, name := range []string{"payments-prod", "payments-canary"} { // the environment eu-prod's stream names
+			s, gerr := stages.Get(context.Background(), name, metav1.GetOptions{})
+			expect(t, gerr == nil, "stage %s: %v", name, gerr)
+			_ = unstructured.SetNestedField(s.Object, "prod", "spec", "environment")
+			_, gerr = stages.Update(context.Background(), s, metav1.UpdateOptions{})
+			expect(t, gerr == nil, "stage %s: %v", name, gerr)
+		}
+		expect(t, nerr == nil && cerr == nil, "hub: %v %v", nerr, cerr)
+		f.PrependReactor("create", "subjectaccessreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			user, _, _ := unstructured.NestedString(a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).Object, "spec", "user")
+			ok, rerr := e.userReview(user) // the approver may still approve
+			return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"allowed": ok}}}, rerr
+		})
+		return c, err
+	}
+	waves := func(p delivery.PlanAnswer) delivery.Verdict {
+		i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GateWaves })
+		expect(t, i >= 0, "no waves verdict: %+v", p.Verdicts)
+		return p.Verdicts[i]
+	}
+
+	c, m, r := wavesAnswers(t, d, "")
+	for _, p := range []delivery.PlanAnswer{c, m, r} {
+		expect(t, waves(p).Result == delivery.Pass, "without the detection a client predicts it proceeds: %+v", waves(p))
+	}
+
+	act := actFor(t, d)
+	act.PeerStages = func(ctx context.Context, svc delivery.ServiceRef, env string) ([]delivery.StageObject, error) {
+		open := func(p string) (*remote.Repository, error) { return ocireferrer.Open(p, ocireferrer.Options{}) }
+		return deliveryrecord.PeerStages(ctx, []delivery.ClusterJoinState{joined}, clusterHubUID, svc, env, open, signing.OpenKey)
+	}
+	promoter, _, err := act.Plan(t.Context(), delivery.Request{Namespace: "prod", Stage: "payments-prod", To: cliB})
+	expect(t, err == nil, "promoter plan: %v", err)
+	want := waves(promoter)
+	expect(t, want.Result == delivery.Unknown && want.Citation["code"] == string(refusal.WavePending), "the promoter waits: %+v", want)
+
+	c, m, r = wavesAnswers(t, d, detectedFile(t, e.repo))
+	for i, p := range []delivery.PlanAnswer{c, m, r} {
+		surface := []string{"cli", "mcp", "dashboard"}[i]
+		expect(t, reflect.DeepEqual(waves(p), want), "%s plans %+v, the promoter %+v", surface, waves(p), want)
+		expect(t, reflect.DeepEqual(p.Waves, promoter.Waves), "%s waves %+v, the promoter %+v", surface, p.Waves, promoter.Waves)
+	}
+	expect(t, slices.ContainsFunc(c.Waves.Waves[0].Stages, func(s delivery.WaveTarget) bool { return strings.Contains(s.Stage, "payments-eu") }),
+		"eu-prod's Stage is in wave 1: %+v", c.Waves)
 }
