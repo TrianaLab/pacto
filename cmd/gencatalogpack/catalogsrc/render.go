@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 )
 
@@ -20,17 +21,23 @@ import (
 type RenderRunner func(ctx context.Context, args ...string) ([]byte, error)
 
 // CrossplaneCLI runs the crossplane CLI found on PATH; the render runs the
-// composition functions in Docker.
+// composition functions in Docker. No CLI, or no Docker daemon to run the
+// functions in, is adapterkit.ErrRendererUnavailable.
 func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
 	if _, err := exec.LookPath("crossplane"); err != nil {
-		return nil, errors.New("the crossplane CLI is not on PATH, so nothing was rendered")
+		return nil, fmt.Errorf("%w: the crossplane CLI is not on PATH, so nothing was rendered", adapterkit.ErrRendererUnavailable)
 	}
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "crossplane", args...)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("crossplane %s: %v\n%s", args[0], err, stderr.Bytes())
+		err = fmt.Errorf("crossplane %s: %v\n%s", args[0], err, stderr.Bytes())
+		// ponytail: the daemon's own message is the only signal crossplane gives.
+		if bytes.Contains(stderr.Bytes(), []byte("Cannot connect to the Docker daemon")) {
+			err = fmt.Errorf("%w: %w", adapterkit.ErrRendererUnavailable, err)
+		}
+		return nil, err
 	}
 	return out, nil
 }
@@ -40,15 +47,20 @@ func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
 // crossplane xpkg build packs whole.
 const GoldenDir = "render"
 
-// Render is suite check 9 for the tree's offerings: each Composition of the
-// offering's package (crossplane/<offering>/composition-*.yaml) renders an
-// XR of the fixture values with the crossplane CLI (run), compared with its
-// golden under GoldenDir. With update it writes the goldens instead. An
-// offering with no package or no golden, or a render that does not run,
-// leaves the check not run: a golden is committed by running
-// gencatalogpack check --update-golden where Docker runs.
+// Render is suite check 9 for the tree's blocks. An adapter runs the render
+// leg of the conformance kit (adapterkit.Render) through the crossplane CLI
+// (run): assertions, no golden. For an offering, each Composition of its
+// package (crossplane/<offering>/composition-*.yaml) renders an XR of the
+// fixture values, compared with its golden under GoldenDir; with update it
+// writes the goldens instead. An offering with no package or no golden, or
+// a render that does not run, leaves the check not run: a golden is
+// committed by running gencatalogpack check --update-golden where Docker
+// runs.
 func (s *Source) Render(run RenderRunner, update bool) block.RenderFunc {
 	return func(ctx context.Context, b block.Block, fixtures map[string]any) (string, error) {
+		if b.Kind == block.KindAdapter {
+			return "", s.renderAdapter(ctx, b, run)
+		}
 		pkg := filepath.Join(s.Dir, "crossplane", b.Name)
 		comps, _ := filepath.Glob(filepath.Join(pkg, "composition-*.yaml"))
 		if len(comps) == 0 {
@@ -112,7 +124,7 @@ func renderInputs(pkg, comp string, fixtures map[string]any) ([]byte, []byte, er
 	}
 	var meta struct {
 		Spec struct {
-			DependsOn []struct{ Function, Version string } `yaml:"dependsOn"`
+			DependsOn []dependency `yaml:"dependsOn"`
 		}
 	}
 	if err := errors.Join(readYAML(comp, &c), readYAML(filepath.Join(pkg, "crossplane.yaml"), &meta)); err != nil {
@@ -124,13 +136,25 @@ func renderInputs(pkg, comp string, fixtures map[string]any) ([]byte, []byte, er
 	}
 	xr, _ := yaml.Marshal(map[string]any{"apiVersion": c.Spec.CompositeTypeRef.APIVersion, "kind": c.Spec.CompositeTypeRef.Kind,
 		"metadata": map[string]any{"name": "fixture", "namespace": "fixture"}, "spec": spec}) // plain data
+	return xr, functionObjects(meta.Spec.DependsOn), nil
+}
+
+// dependency is one dependsOn item of a package's crossplane.yaml.
+type dependency struct{ Function, Version string }
+
+// functionObjects are the Function objects crossplane render runs for the
+// functions deps names, each named as Crossplane names a dependency.
+func functionObjects(deps []dependency) []byte {
 	var fns bytes.Buffer
-	for _, d := range meta.Spec.DependsOn {
+	for _, d := range deps {
+		if d.Function == "" {
+			continue
+		}
 		parts := strings.Split(d.Function, "/")
-		name := strings.Join(parts[max(len(parts)-2, 0):], "-") // as Crossplane names a dependency
+		name := strings.Join(parts[max(len(parts)-2, 0):], "-")
 		fmt.Fprintf(&fns, "---\napiVersion: pkg.crossplane.io/v1\nkind: Function\nmetadata: {name: %s}\nspec: {package: %s@%s}\n", name, d.Function, d.Version)
 	}
-	return xr, fns.Bytes(), nil
+	return fns.Bytes()
 }
 
 // readYAML decodes the YAML file at path into v.

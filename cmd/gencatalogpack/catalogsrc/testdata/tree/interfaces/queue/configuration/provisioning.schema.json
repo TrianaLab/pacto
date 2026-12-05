@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "retentionHours": {"type": "integer", "minimum": 1, "maximum": 168, "default": 24, "x-pacto-tier": "tunable"},
+    "extensions": {"type": "object"}
+  }
+}

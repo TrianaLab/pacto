@@ -1,0 +1,10 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.1.0
+  owner: {team: platform}
+  offering: postgresql
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}

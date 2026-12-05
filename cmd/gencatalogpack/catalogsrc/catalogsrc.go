@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing/fstest"
 
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
@@ -26,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // SourceBase is the registry path the tree's own coordinates name: a golden
@@ -41,13 +44,16 @@ type Source struct {
 }
 
 // Entry is one entry of the tree: its name and kind as in the pack, the
-// directory holding it (relative to the tree) and the version it is
-// published under.
+// directory holding it (relative to the tree), the version it is
+// published under and, for an adapter, the interface it implements and its
+// adapter key (which place it in the pack).
 type Entry struct {
-	Name    string `yaml:"name"`
-	Kind    string `yaml:"kind"`
-	Path    string `yaml:"path"`
-	Version string `yaml:"version"`
+	Name      string `yaml:"name"`
+	Kind      string `yaml:"kind"`
+	Path      string `yaml:"path"`
+	Version   string `yaml:"version"`
+	Interface string `yaml:"interface,omitempty"`
+	Adapter   string `yaml:"adapter,omitempty"`
 }
 
 // Load reads dir/catalog.yaml strictly.
@@ -67,20 +73,28 @@ func Load(dir string) (*Source, error) {
 
 // packEntry is e as a pack entry with no source yet.
 func (e Entry) packEntry() catalogpack.Entry {
-	return catalogpack.Entry{Name: e.Name, Kind: e.Kind, Version: e.Version}
+	return catalogpack.Entry{Name: e.Name, Kind: e.Kind, Version: e.Version, Interface: e.Interface, Adapter: e.Adapter}
 }
 
-// Repo is where e is published under base: <base>/catalog/<name>, a package
-// under <base>/catalog/crossplane/<name>.
+// PackPath is where e lands in the pack (catalogpack.Entry.Path).
+func (e Entry) PackPath() string { return e.packEntry().Path() }
+
+// Repo is where e is published under base: <base>/catalog/<pack path>
+// (catalogpack.Entry.Path).
 func Repo(base string, e Entry) string {
 	return base + "/catalog/" + e.packEntry().Path()
 }
 
-// Bundles are the entries that hold a Pacto bundle, offerings first, so a
-// golden path is built after every offering it references.
+// bundleKinds are the kinds of entries that hold a Pacto bundle, in build
+// order: an entry is built after every entry it may reference (an adapter
+// its interface, an offering its interface and adapters, a golden path its
+// offerings and interfaces).
+var bundleKinds = []string{catalogpack.KindInterface, catalogpack.KindAdapter, catalogpack.KindOffering, catalogpack.KindTemplate}
+
+// Bundles are the entries that hold a Pacto bundle, in build order.
 func (s *Source) Bundles() []Entry {
 	var out []Entry
-	for _, kind := range []string{catalogpack.KindOffering, catalogpack.KindTemplate} {
+	for _, kind := range bundleKinds {
 		for _, e := range s.Entries {
 			if e.Kind == kind {
 				out = append(out, e)
@@ -115,7 +129,8 @@ func (s *Source) Check(ctx context.Context, e Entry, withStore bool) (*app.Valid
 
 // Validate runs Check, with the tree's store, on every bundle and fails on
 // any error: an offering's open or badly defaulted schema, a golden path's
-// value outside an offering's parameters, any contract error.
+// value outside an offering's parameters, any contract error; then the
+// tree's own shape (Layout).
 func (s *Source) Validate(ctx context.Context) error {
 	var errs []error
 	for _, e := range s.Bundles() {
@@ -128,14 +143,14 @@ func (s *Source) Validate(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: %s [%s] %s", e.Name, v.Path, v.Code, v.Message))
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.Layout(ctx))...)
 }
 
-// entryAt is the bundle entry the tree coordinate ref names (an oci://
-// scheme, a tag and a digest are allowed), and its tag and digest.
+// entryAt is the entry the tree coordinate ref names (an oci:// scheme, a
+// tag and a digest are allowed), and its tag and digest.
 func (s *Source) entryAt(ref string) (e Entry, tag, digest string, ok bool) {
 	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
-	for _, e := range s.Bundles() {
+	for _, e := range s.Entries {
 		if Repo(SourceBase, e) == repo {
 			return e, tag, digest, true
 		}
@@ -150,7 +165,7 @@ type store struct{ s *Source }
 
 func (st store) Pull(ctx context.Context, ref string) (*contract.Bundle, error) {
 	e, tag, digest, ok := st.s.entryAt(ref)
-	if !ok || (tag != "" && tag != e.Version) {
+	if !ok || e.Kind == catalogpack.KindPackage || (tag != "" && tag != e.Version) {
 		return nil, &oci.ArtifactNotFoundError{Ref: ref}
 	}
 	b, err := st.s.Bundle(ctx, e)
@@ -172,7 +187,7 @@ func (st store) Resolve(ctx context.Context, ref string) (string, error) {
 }
 
 func (st store) ListTags(_ context.Context, repo string) ([]string, error) {
-	if e, _, _, ok := st.s.entryAt(repo); ok {
+	if e, _, _, ok := st.s.entryAt(repo); ok && e.Kind != catalogpack.KindPackage {
 		return []string{e.Version}, nil
 	}
 	return nil, &oci.ArtifactNotFoundError{Ref: repo}
@@ -207,13 +222,29 @@ func CrossplaneXpkg(dir, out string) error {
 }
 
 // Build validates the tree and builds its pack at version for base,
-// writing each package's xpkg file under out.
+// writing each package's xpkg file under out: the packages first (a
+// package after every package of the tree it depends on, that dependency
+// pinned to its digest under base), then the bundles in build order, each
+// reference to an entry of the tree pinned to its digest under base.
 func (s *Source) Build(ctx context.Context, base, version, out string, xpkg XpkgBuilder) (*Built, error) {
 	if err := s.Validate(ctx); err != nil {
 		return nil, err
 	}
 	b := &Built{Pack: catalogpack.Pack{Name: s.Name, Version: version}, Bundles: map[string]*contract.Bundle{}, Packages: map[string]string{}}
-	digests := map[string]string{}
+	digests := map[string]string{} // by pack path
+	pkgs, err := s.packageOrder()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range pkgs {
+		pe, file, err := s.buildPackage(e, base, out, digests, xpkg)
+		if err != nil {
+			return nil, err
+		}
+		digests[pe.Path()] = pe.Digest()
+		b.Pack.Entries = append(b.Pack.Entries, pe)
+		b.Packages[pe.Path()] = file
+	}
 	for _, e := range s.Bundles() {
 		bundle, refs, err := s.pinned(ctx, e, base, digests)
 		if err != nil {
@@ -223,61 +254,75 @@ func (s *Source) Build(ctx context.Context, base, version, out string, xpkg Xpkg
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
-		digests[e.Name] = d
-		b.Bundles[e.packEntry().Path()] = bundle
+		digests[e.PackPath()] = d
+		b.Bundles[e.PackPath()] = bundle
 		pe := e.packEntry()
 		pe.Ref, pe.References = Repo(base, e)+"@"+d, refs
 		b.Pack.Entries = append(b.Pack.Entries, pe)
 	}
-	for _, e := range s.Entries {
-		if e.Kind != catalogpack.KindPackage {
-			continue
-		}
-		file := filepath.Join(out, e.Name+".xpkg")
-		if err := xpkg(s.dir(e), file); err != nil {
-			return nil, err
-		}
-		img, err := tarball.ImageFromPath(file, nil)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
-		}
-		d, err := img.Digest()
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
-		}
-		pe := e.packEntry()
-		pe.Ref = Repo(base, e) + "@" + d.String()
-		b.Pack.Entries = append(b.Pack.Entries, pe)
-		b.Packages[pe.Path()] = file
-	}
 	return b, b.Pack.Validate()
 }
 
-// pinned is e's bundle with every reference to another entry of the tree
-// rewritten to that entry's coordinate under base pinned by the digest it
-// was built with, and the names of those entries. A bundle that references
-// no entry is returned as read, byte for byte.
+// buildPackage builds the package e into out with its dependencies on
+// packages of the tree pinned to their digests under base.
+func (s *Source) buildPackage(e Entry, base, out string, digests map[string]string, xpkg XpkgBuilder) (catalogpack.Entry, string, error) {
+	dir, err := s.pinnedPackage(e, base, digests)
+	if err != nil {
+		return catalogpack.Entry{}, "", err
+	}
+	if dir != s.dir(e) {
+		defer func() { _ = os.RemoveAll(dir) }()
+	}
+	file := filepath.Join(out, e.Name+".xpkg")
+	if err := xpkg(dir, file); err != nil {
+		return catalogpack.Entry{}, "", err
+	}
+	img, err := tarball.ImageFromPath(file, nil)
+	if err != nil {
+		return catalogpack.Entry{}, "", fmt.Errorf("%s: %w", file, err)
+	}
+	d, err := img.Digest()
+	if err != nil {
+		return catalogpack.Entry{}, "", fmt.Errorf("%s: %w", file, err)
+	}
+	pe := e.packEntry()
+	pe.Ref = Repo(base, e) + "@" + d.String()
+	return pe, file, nil
+}
+
+// pinned is e's bundle with every reference to another entry of the tree,
+// in its pacto.yaml and its producers file, rewritten to that entry's
+// coordinate under base pinned by the digest it was built with, and the
+// pack paths of those entries. A bundle that references no entry is
+// returned as read, byte for byte.
 func (s *Source) pinned(ctx context.Context, e Entry, base string, digests map[string]string) (*contract.Bundle, []string, error) {
 	b, err := s.Bundle(ctx, e)
 	if err != nil {
 		return nil, nil, err
 	}
 	raw := b.RawYAML
-	var names []string
-	for _, ref := range bundleRefs(b.Contract) {
+	producers, _ := fs.ReadFile(b.FS, producer.OfferingFile)
+	var paths []string
+	for _, ref := range slices.Concat(bundleRefs(b.Contract), producerRefs(producers)) {
 		to, tag, _, ok := s.entryAt(ref)
 		if !ok {
 			continue
 		}
-		if tag != to.Version || digests[to.Name] == "" {
+		d := digests[to.PackPath()]
+		if tag != to.Version || d == "" {
 			return nil, nil, fmt.Errorf("%s: references %s; the tree holds %s %s as %s", e.Name, ref, to.Kind, to.Name, to.Version)
 		}
-		raw = bytes.ReplaceAll(raw, []byte(ref), []byte(contract.OCIScheme+Repo(base, to)+":"+to.Version+"@"+digests[to.Name]))
-		if !slices.Contains(names, to.Name) {
-			names = append(names, to.Name)
+		pin := Repo(base, to) + ":" + to.Version + "@" + d
+		if strings.HasPrefix(ref, contract.OCIScheme) {
+			pin = contract.OCIScheme + pin
+		}
+		raw = bytes.ReplaceAll(raw, []byte(ref), []byte(pin))
+		producers = bytes.ReplaceAll(producers, []byte(ref), []byte(pin))
+		if !slices.Contains(paths, to.PackPath()) {
+			paths = append(paths, to.PackPath())
 		}
 	}
-	if names == nil {
+	if paths == nil {
 		return b, nil, nil
 	}
 	c, err := contract.Parse(bytes.NewReader(raw))
@@ -288,7 +333,24 @@ func (s *Source) pinned(ctx context.Context, e Entry, base string, digests map[s
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
-	return &contract.Bundle{Contract: c, RawYAML: raw, FS: files, Inferred: b.Inferred}, names, nil
+	if producers != nil {
+		files[producer.OfferingFile] = &fstest.MapFile{Data: producers, Mode: 0o644}
+	}
+	return &contract.Bundle{Contract: c, RawYAML: raw, FS: files, Inferred: b.Inferred}, paths, nil
+}
+
+// producerRefs are the OCI references a producers file names: the adapters
+// an offering binds and the package an adapter installs.
+func producerRefs(data []byte) []string {
+	b, err := producer.ParseBinding(data)
+	if err != nil || data == nil {
+		return nil
+	}
+	out := slices.Sorted(maps.Values(b.AdapterRefs()))
+	if b.Producer != "" {
+		out = append(out, b.Producer)
+	}
+	return out
 }
 
 // bundleRefs are the OCI references c names: its configuration and policy

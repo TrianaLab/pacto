@@ -1,6 +1,9 @@
 # The source of a catalog pack: its name and its entries. Each entry is a
-# directory holding a Pacto bundle (an offering or a golden path) or a
-# Crossplane Configuration package, and the version it is published under.
+# directory holding a Pacto bundle (a canonical interface, an adapter, an
+# offering or a golden path) or a Crossplane Configuration package, and the
+# version it is published under. An adapter entry also names the interface
+# it implements and its lowerCamelCase adapter key (interface: postgresql,
+# adapter: awsRds), which place it at adapters/<interface>/<kebab key>.
 # A published entry version never changes: change an entry, raise its
 # version. go run ./cmd/gencatalogpack build packs this tree.
 name: starter-catalog

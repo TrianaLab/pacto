@@ -1,0 +1,5 @@
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/queue-nats-jetstream:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Queue}
+classes: {default: queue-nats-jetstream}
+creates: [{group: jetstream.nats.io, kind: Stream}, {group: "", kind: Secret}]
+outputs: {keys: [url]}

@@ -361,5 +361,6 @@ nav:
   - Changelog:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
+      - Catalog pack layout: maintainers/catalog-pack-layout.md
       - MCP tool review: maintainers/mcp-tool-review.md
       - Registry index: maintainers/registry-index.md

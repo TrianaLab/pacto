@@ -1,0 +1,17 @@
+pactoVersion: "2.6"
+service:
+  name: queue
+  version: 1.0.0
+  owner: {team: platform}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: Queue
+  xrd: crossplane/xrd.yaml
+  outputs:
+    keys: [url]
+  conditions: [Ready]
+  creates:
+    - {group: jetstream.nats.io}
+    - {group: "", kind: Secret}
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}

@@ -1,0 +1,8 @@
+pactoVersion: "2.6"
+service:
+  name: queue-nats-jetstream
+  version: 1.0.0
+  owner: {team: platform}
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
+    adapter: natsJetstream
