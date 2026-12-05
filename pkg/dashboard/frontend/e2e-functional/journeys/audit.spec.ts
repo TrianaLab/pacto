@@ -115,6 +115,8 @@ test.describe('UC-DECLARE', () => {
     const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
     await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
     await d.click();
+    // the mockup's confirm (data-act declare): Declare <service> or Cancel
+    await page.getByRole('dialog').getByRole('button', { name: 'Declare legacy-billing', exact: true }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
   });
 });

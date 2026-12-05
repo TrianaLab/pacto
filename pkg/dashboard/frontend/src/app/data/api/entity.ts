@@ -318,8 +318,9 @@ export async function loadService(name: string) {
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
-  // the mockup's Code: the contract and the first two Stages that deliver it, as the delivery read reports them
-  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e) => e.service === name).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
+  // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
+  // several clusters is listed once per cluster), as the delivery read reports them
+  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
   return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
 }
 

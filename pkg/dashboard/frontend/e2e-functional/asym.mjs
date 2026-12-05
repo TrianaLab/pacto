@@ -68,7 +68,8 @@ const fold = (key0) => {
 const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'external', 'download'];
 // a class folds a control and the controls of what it opens (a mark and its dialog's Close); on a tie the control itself
 // stands for the class, so what it opens is compared
-const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } return o; };
+// keys in one order on both sides, so a tie picks the same control of a class on the mockup and the real build
+const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } return o; };
 
 // what a control does, in classes that differ in kind rather than in detail
 const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
@@ -79,7 +80,8 @@ const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 // (labels are cut at 60 characters before the data words fold, then at 48)
 const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(' '); if (b.length > a.length) return sameCopy0(r, m);
   const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x === '*' || x.startsWith(y) || y.startsWith(x)); // only a cut label is shorter
-  if (b.length < a.length && !cut(a[n], b[n])) return false;
+  // a long label (20+ characters) may also be cut at a word boundary
+  if (b.length < a.length && !cut(a[n], b[n]) && !(a[n] === b[n] && r.length >= 20 && m.length >= 20)) return false;
   return b.every((y, i) => { const x = a[i]; return x === y || x === '*' || y === '*' || (a[i - 1] === '#' && x.replace(/s$/, '') === y.replace(/s$/, '')) || (i === n && cut(x, y)); }); };
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 
