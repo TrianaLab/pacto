@@ -338,7 +338,11 @@ plan=""
 policy_read() {
   plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" && ! jq -e '[.notes[]?] | any(contains("verified owner policy"))' <<<"$plan" >/dev/null
 }
-eventually 40 policy_read || fail "pacto block plan offering/xpostgres read no verified owner policy from the target snapshots: $plan"
+# Held for a while: the operator pod the upgrade replaced may still publish
+# a snapshot without the owner policy until it is gone, and the publish
+# below reads the snapshots again.
+policy_stays() { policy_read && always 4 policy_read; }
+eventually 40 policy_stays || fail "pacto block plan offering/xpostgres read no verified owner policy from the target snapshots: $plan"
 INTENT="$(jq -r '.intentDigest // empty' <<<"$plan")"
 if [[ "$INTENT" != sha256:* ]] || ! jq -e '.declarations | contains("offering: xpostgres")' <<<"$plan" >/dev/null; then
   fail "the acceptance plan does not declare offering xpostgres with an intent digest: $plan"
