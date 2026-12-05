@@ -342,6 +342,11 @@ if phase_wanted refusals; then
 fi
 TOKEN_FILE="$WORK/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
+# The dashboard logs warnings only, and each MCP tool call's audit line
+# (actorKind, client) is INFO. The operator applies the Deployment
+# server-side, so an env var it does not own stays.
+kubectl -n "$NS" set env deploy/pacto-dashboard PACTO_VERBOSE=true >/dev/null
+kubectl -n "$NS" rollout status deploy/pacto-dashboard --timeout=180s >/dev/null || fail "the dashboard did not roll out with INFO logging"
 mcp_forward "$LOCAL_MCP_PORT"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 METRICS="${RUNNER_TEMP:-$WORK}/agent-infra-metrics.json"
