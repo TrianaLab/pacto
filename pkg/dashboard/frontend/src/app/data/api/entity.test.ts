@@ -222,7 +222,7 @@ describe('the entity pages', () => {
     // a range kept unknown comes first, so the figure's cap of seven never hides its mark
     expect(m.fields.map((f) => [f.path, f.accepted, f.source])).toEqual([['dependencies.ledger', false, 'no version observed'], ['dependencies.payments-service', true, 'observed 2.1.0']]);
     // what Pacto saw, by kind of evidence: the workload the cluster read and the catalog record that names its system
-    const seen = inferredModel({ ...d, service: { ...d.service, workload: { kind: 'Deployment' }, inferredBusinessDomain: { source: 'backstage-catalog', value: 'billing', where: 'component:default/legacy-billing' }, ownership: { ...d.service.ownership, inferred: { source: 'acme-billing-codeowners', value: 'team:billing-ops', where: 'line 7 in acme/billing' } } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code).seen;
+    const seen = inferredModel({ ...d, service: { ...d.service, workload: { kind: 'Deployment' }, inferredBusinessDomain: { source: 'backstage-catalog', value: 'billing', where: 'component:default/legacy-billing' }, ownership: { inferred: { source: 'acme-billing-codeowners', value: 'team:billing-ops', where: 'line 7 in acme/billing' } } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code).seen;
     expect(seen).toEqual([{ label: 'Workload', sub: 'Deployment shop/legacy-billing', src: 'cluster-detection', how: 'observed' }, { label: 'CODEOWNERS', sub: 'line 7 in acme/billing', src: 'acme-billing-codeowners', how: 'inferred' }, { label: 'Backstage', sub: 'system billing', src: 'backstage-catalog', how: 'inferred' }]);
     app = mount(ViewInferred, { target: document.body, props: { m } });
     flushSync();
