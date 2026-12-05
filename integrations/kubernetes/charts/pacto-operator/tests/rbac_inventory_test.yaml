@@ -19,7 +19,7 @@
 # Member requests (delivery.remote, 514-S6) add their own ClusterRole and
 # binding in delivery/member-intake-rbac.yaml wherever delivery renders with a
 # registry (`platform with registry`): Stage read, Operation create and read,
-# create subjectaccessreviews and the identities ConfigMap by name.
+# create subjectaccessreviews and the identities and placements ConfigMaps by name.
 # The helm uninstall hook (delivery/uninstall-hook.yaml) renders its own
 # ServiceAccount, ClusterRole and binding in every delivery render, deleted with
 # the hook whatever its outcome; `delivery with uninstall deleteNamespaces` pins
@@ -8621,7 +8621,7 @@ tests:
           resources: [subjectaccessreviews]
           verbs: [create]
         - apiGroups: ['']
-          resourceNames: [pacto-delivery-identities]
+          resourceNames: [pacto-delivery-identities, pacto-delivery-placements]
           resources: [configmaps]
           verbs: [get]
       documentIndex: 0

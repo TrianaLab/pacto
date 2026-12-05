@@ -10,6 +10,7 @@ package member
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -100,6 +101,10 @@ type Intake struct {
 	// namespaces (empty: every namespace).
 	Allow    core.RequestAllowlist
 	Observed []string
+	// PlacementsNamespace is the delivery namespace, where the promoter
+	// keeps the placement rows of the Stages it created
+	// (core.PlacementsConfigMap); "" reads none.
+	PlacementsNamespace string
 	// RecordedTTL is the recorder's Operation TTL; 0 adds no bound.
 	RecordedTTL time.Duration
 	Now         func() time.Time
@@ -436,6 +441,13 @@ func (i *Intake) raise(ctx context.Context, policy core.ClassPolicy, r request, 
 	if r.req.Reason != "" {
 		reason += ": " + r.req.Reason
 	}
+	q, err := i.placementQuestion(ctx, st)
+	if err != nil {
+		return err
+	}
+	if q != "" {
+		reason = q + " " + reason
+	}
 	spec := core.OperationSpec{Type: core.TypePromote, Stage: st.Name, Facet: core.FacetPointer,
 		Params: core.Params{From: st.Status.Pointer, To: r.req.Digest}, Reason: reason, CorrelationID: r.req.CorrelationID,
 		Actor: i.Self, OnBehalfOf: &core.Principal{User: r.user}}
@@ -448,6 +460,39 @@ func (i *Intake) raise(ctx context.Context, policy core.ClassPolicy, r request, 
 	}
 	i.Log.Info("raised a promote for a member request", "request", r.manifest, "operation", st.Namespace+"/"+op.Name, "requester", r.user)
 	return nil
+}
+
+// placementQuestion is the placement sentence the promote of a Stage the
+// promoter created starts with while that placement waits for a person, as
+// the promoter's own promotes do: the person who approves the promote then
+// confirms the placement, and the promoter unsuspends what it applies
+// through. "" for a Stage the promoter did not create or whose placement
+// needs no person. A placement state that cannot be read is an error, so no
+// promote is raised without the sentence; the next poll tries again.
+func (i *Intake) placementQuestion(ctx context.Context, st *dv1.Stage) (string, error) {
+	if i.PlacementsNamespace == "" || st.Labels[core.ManagedLabel] != core.ManagedBy {
+		return "", nil
+	}
+	cm := &corev1.ConfigMap{}
+	err := i.Reader.Get(ctx, client.ObjectKey{Namespace: i.PlacementsNamespace, Name: core.PlacementsConfigMap}, cm)
+	switch {
+	case apierrors.IsNotFound(err):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("the placement of Stage %s/%s could not be read: %w", st.Namespace, st.Name, err)
+	}
+	var rows []core.PlacementRow
+	if v := cm.Data["rows.json"]; v != "" {
+		if err := json.Unmarshal([]byte(v), &rows); err != nil {
+			return "", fmt.Errorf("the placement rows of %s: %w", core.PlacementsConfigMap, err)
+		}
+	}
+	for _, row := range rows {
+		if row.Stage == st.Namespace+"/"+st.Name && row.Placement != nil && row.Placement.Confirm {
+			return core.PlacementQuestion(st.Spec.Service.Name, *row.Placement), nil
+		}
+	}
+	return "", nil
 }
 
 // ownHub is the hub that approved this cluster's own key, by the join
