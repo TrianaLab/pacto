@@ -59,16 +59,18 @@ func (c *VEXCounts) add(s VEXStatus) {
 // images' newest scans. Untrusted counts evidence that was there and not
 // used.
 type Summary struct {
-	Packages   int       `json:"packages"`
-	SBOMFormat Format    `json:"sbomFormat,omitempty" enum:"spdx,cyclonedx"`
-	Open       Counts    `json:"open"`
-	VEX        VEXCounts `json:"vex"`
-	Exceptions int       `json:"exceptions"`
-	LastScan   time.Time `json:"lastScan,omitzero"`
-	Scanner    string    `json:"scanner,omitempty"`
-	Status     string    `json:"status" enum:"scanned,unknown"`
-	Reason     string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,indexIncomplete" doc:"Why the status is unknown"`
-	Untrusted  int       `json:"untrusted" doc:"Evidence documents attached and not verified: listed, never used"`
+	Packages   int    `json:"packages"`
+	SBOMFormat Format `json:"sbomFormat,omitempty" enum:"spdx,cyclonedx"`
+	// SBOMVersion is the specification version the SBOM of SBOMFormat declares.
+	SBOMVersion string    `json:"sbomVersion,omitempty" doc:"The specification version the SBOM declares (SPDX 2.3, CycloneDX 1.5), empty when it declares none"`
+	Open        Counts    `json:"open"`
+	VEX         VEXCounts `json:"vex"`
+	Exceptions  int       `json:"exceptions"`
+	LastScan    time.Time `json:"lastScan,omitzero"`
+	Scanner     string    `json:"scanner,omitempty"`
+	Status      string    `json:"status" enum:"scanned,unknown"`
+	Reason      string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,indexIncomplete" doc:"Why the status is unknown"`
+	Untrusted   int       `json:"untrusted" doc:"Evidence documents attached and not verified: listed, never used"`
 }
 
 // Summarize counts one revision's evidence. A vulnerability is counted once
@@ -102,7 +104,9 @@ func (s *Summary) addImage(v imageView, o Options, ex []Exception, seen, pkgs ma
 				pkgs[k], s.Packages = true, s.Packages+1
 			}
 		}
-		s.SBOMFormat = Format(firstOf(string(s.SBOMFormat), string(v.inv[0].Format)))
+		if s.SBOMFormat == "" {
+			s.SBOMFormat, s.SBOMVersion = v.inv[0].Format, v.inv[0].Version
+		}
 	}
 	for _, st := range v.vex {
 		s.VEX.add(st.Status)

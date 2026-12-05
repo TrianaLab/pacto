@@ -9327,7 +9327,7 @@
   "target": "src/app/views/arrives/VRing.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audMayReadPlatform",

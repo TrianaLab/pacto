@@ -8,6 +8,7 @@
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
+  import VRing, { type RingHit } from './VRing.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -16,11 +17,13 @@
   import Copyable from '../entity/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
+  import AudMini from '../entity/AudMini.svelte';
+  import type { Aud } from '../../data/api/entity.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, q, G } from '../../kit/kit.ts';
   import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
   import type { ProductAffected } from '../../../lib/api.ts';
-  let { id, adv, gates }: { id: string; adv: ProductAffected | null; gates: VGate[] | null } = $props();
+  let { id, adv, gates, aud = null }: { id: string; adv: ProductAffected | null; gates: VGate[] | null; aud?: Aud | null } = $props();
   const VLENS = '#/?show=all&lens=security';
   // a drawer address names one drawer: opening or closing one clears the other's key
   const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), { focus: '', do: '', ...o });
@@ -49,10 +52,12 @@
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
     lt: 'Revisions that carry it', rt: `Who depends on them (${cons.length})`,
-    left: S.concat(unk.slice(0, 3)).map((it): FocusNode => ({ label: it.status === 'unknown' ? it.service : `${it.service} ${revOf(it)}`, sub: it.status === 'unknown' ? `${owner(it)} · never safe` : it.status === 'notAffected' ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: grp(it), tone: st(it), muted: it.status === 'notAffected', href: vHref({ focus: 'svc:' + it.service }),
+    left: S.concat(unk.slice(0, 3)).map((it): FocusNode => ({ label: it.status === 'unknown' ? it.service : `${it.service} ${revOf(it)}`, sub: it.status === 'unknown' ? `${owner(it)} · never safe` : it.status === 'notAffected' ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: grp(it), tone: st(it), muted: it.status === 'notAffected', href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: it.status === 'unknown' ? { label: `Unknown: ${it.reason ?? 'no evidence'}`, style: 'dot' } : it.status === 'notAffected' ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: st(it) } })),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
   });
+  // the mockup's ring: the same revisions and consumers as the focus diagram, which draws them below 760 px
+  const ring = $derived(S.concat(perService(unk).slice(0, 3)).map((it): RingHit => ({ svc: it.service, rev: revOf(it), st: it.status === 'unknown' ? 'unknown' : it.status === 'notAffected' ? 'notAffected' : 'affected', where: !(it.runsIn ?? []).length ? 'none' : (it.runsIn ?? []).some((r) => isProd(r.environment)) ? 'production' : 'running', ver: pkgOf(it), on: whereOf(it), owner: owner(it), exc: it.coveredBy === 'exception', why: it.reason ?? 'no evidence' })));
   const seg = (n: number, cls: string, t: string) => ({ n, cls, t });
   const segs = $derived(c ? [seg(c.prod ?? 0, 'vl-prod', 'in production'), seg(c.run - (c.prod ?? 0), 'vl-stg', c.prod == null ? 'running, environment unknown' : 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(Math.min(c.unk, 3), 'vl-unk', 'Unknown')] : []);
   const segMax = $derived(Math.max(1, segs.reduce((x, s) => x + s.n, 0)));
@@ -69,10 +74,17 @@
   const excCmd = $derived(`pacto block plan service/${excFor?.service ?? '<service>'} --accept-vulnerability ${id} --until <date> --reason '<reason>'`);
   const excSpec = $derived(promptOf({ kind: 'vulnerability-exception', name: id, goal: `Prepare an exception that lets ${excFor?.service ?? 'a service'} pass the production gate despite ${id}`, payoff: 'a deliberate, time-boxed decision instead of a disabled gate', ev: [`${id} blocks ${excFor?.service ?? 'the service'} at the gate (VulnerabilityBlocksPromotion)`, "the owner's mitigation and the date it expires, at most 90 days ahead"], codes: ['VulnerabilityBlocksPromotion'], cmd: excCmd, mcp: 'pacto_block_plan {accept_vulnerability: {id, until, reason}}', person: true, personAct: `accept ${id}`, steps: ['Draft the exception with pacto_block_plan accept_vulnerability: the advisory, a reason and an expiry.', 'Do not sign it: only a person who owns the service signs the exception.', 'Hand the draft to that person.'] }));
   const vexDoc = (it: AffectedItem) => JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', statements: [{ vulnerability: { name: id }, products: [{ '@id': `${it.service}@${it.revision.digest || '<image digest>'}` }], status: 'not_affected', justification: 'vulnerable_code_not_in_execute_path', impact_statement: '<the owner\'s reason>' }] }, null, 2);
-  const fit = $derived(f.startsWith('svc:') ? L.find((it) => it.service === f.slice(4)) : undefined);
+  const fit = $derived(/^(svc|edge):/.test(f) ? L.find((it) => it.service === f.slice(f.indexOf(':') + 1)) : undefined);
+  const dep = $derived.by(() => { if (!f.startsWith('dep:')) return null; const [cn, via] = f.slice(4).split('>'); const c0 = cons.find((x) => x.name === cn && x.via === via); const h = L.find((it) => it.service === via); return c0 && h ? { c: c0, h } : null; });
   const owners = $derived(c?.owners.length ?? 0);
-  // the Code view: the same answer pacto fleet affected prints (JSON is YAML), read-only
-  const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [{ name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) }] } : null);
+  // the Code view (the mockup's vCode): the same answer pacto fleet affected prints (JSON is YAML), read-only, beside what
+  // each action writes: the VEX statement, the exception's plan and the gate the Stages declare
+  const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [
+    { name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) },
+    ...(A[0] ? [{ name: 'vex-statement.yaml', kind: 'VexStatement (record a VEX statement)', text: vexDoc(A[0]) }] : []),
+    { name: 'exception.yaml', kind: 'VulnerabilityException (add an exception, a person approves)', text: `# the block plan body (POST /api/block/plan, pacto_block_plan); a person who owns the service signs it\n# ${excCmd}\nkind: service\nname: ${excFor?.service ?? '<service>'}\nacceptVulnerability:\n  id: ${id}\n  until: <date, at most 90 days ahead>\n  reason: <the owner's mitigation>` },
+    ...(G0 ? [{ name: 'gate.yaml', kind: `Stage gate (the way into ${G0.into})`, text: `# the Stages into ${G0.into}: ${G0.rule}\nspec:\n  gates:\n    vulnerabilities:\n      minSeverity: ${G0.min}\n      maxScanAge: ${G0.age}` }] : []),
+  ] } : null);
   const audHref = $derived('#/audit?' + new URLSearchParams({ act: 'sbomAttached,scanAttached,vexAttached', obj: S.map((it) => it.service).join(','), range: '90d' }).toString());
 </script>
 
@@ -84,9 +96,9 @@
   <div class="ph"><h1>{id}</h1><AsOf asOf={adv.asOf} /></div><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
   <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions">{#if code}<CodeBtn {code} />{/if}<AgentPrompt spec={readSpec} /></span></div>
-  <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box or a line for details." key={false}>
+  <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
-    <div class="vfocus-w"><Focus {spec} /></div>
+    <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
   </Fig>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
     <ul class="rows">{#each S as it (it.service)}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={it.status === 'notAffected' ? 'ok' : st(it) === 'err' ? 'err' : 'warn'} word={it.status === 'notAffected' ? 'not affected (VEX)' : it.status === 'underInvestigation' ? 'under investigation' : 'affected'} /></span><span class="s">{pkgOf(it)} · RunsIn {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.coveredBy === 'exception' ? ' · an exception covers it' : ''}</span></li>{/each}
@@ -98,9 +110,11 @@
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {G0.age}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Severity threshold and scan freshness</a></p></section>{/if}
+  {#if aud}<AudMini {aud} ref="vulnerability/{id}" />{/if}
   <Tv n={plural(L.length + cons.length, 'row')}><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => it.status === 'unknown' ? `Unknown (${it.reason})` : it.status === 'notAffected' ? 'not affected (VEX)' : it.status }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: it.status === 'notAffected' }))} label="Affected revisions" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={cons} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} />{#if (adv.total ?? 0) > L.length}<p class="more">{plural(adv.total - L.length, 'more revision')} past this page: <span class="mono">{cmd}</span> lists them all.</p>{/if}</Tv>
   <Cli s={cmd} mcp="pacto_fleet_affected" />
   {#if f === 'pkg'}<Drawer title={pkg} closeHref={vHref()} foot={closeFoot}><dl class="kvg"><dt>advisory</dt><dd>{id} · <Sw status={TONE[sev] ?? 'unknown'} word={sev} /></dd>{#if purl}<dt>package</dt><dd><Copyable full={purl} /></dd>{/if}{#if fix}<dt>fixed in</dt><dd>{fix}</dd>{/if}<dt>matched</dt><dd>{line}</dd></dl></Drawer>
+  {:else if dep}<Drawer title="{dep.c.name} calls {dep.h.service}" closeHref={vHref()}>{#snippet foot()}<a class="btn" href={'#/services/' + encodeURIComponent(dep.c.name)}>Open {dep.c.name}</a><a class="btn" href={vHref()}>Close</a>{/snippet}<p>{dep.c.name} calls {dep.h.service} {revOf(dep.h)}, which carries {pkgOf(dep.h)}. If {dep.h.service} stops, {dep.c.name} loses that dependency.</p><dl class="kvg"><dt>consumer owner</dt><dd>{dep.c.owner || 'no owner'}</dd><dt>provider owner</dt><dd>{owner(dep.h)}</dd><dt>where</dt><dd>{where(dep.h)}</dd></dl></Drawer>
   {:else if fit}<Drawer title="{fit.service} {fit.status === 'unknown' ? '' : revOf(fit)}" closeHref={vHref()}>{#snippet foot()}{#if fit.status === 'affected'}<a class="btn primary" href={vHref({ do: 'plan' })}>Plan the upgrade</a>{/if}<a class="btn" href={svcHref(fit)}>Open {fit.service}</a><a class="btn" href={vHref()}>Close</a>{/snippet}
     <dl class="kvg"><dt>state</dt><dd>{fit.status}{fit.reason ? ` (${fit.reason})` : ''}</dd><dt>revision</dt><dd>{revOf(fit)}</dd>{#if fit.revision.digest}<dt>digest</dt><dd><Copyable full={fit.revision.digest} shown={fit.revision.digest.slice(0, 19) + '…'} /></dd>{/if}<dt>RunsIn</dt><dd>{(fit.runsIn ?? []).map((r) => `${r.environment || '?'} on ${r.cluster || r.target}`).join(', ') || 'published, not deployed'}{fit.runsInTotal > (fit.runsIn ?? []).length ? ` and ${fit.runsInTotal - (fit.runsIn ?? []).length} more` : ''}</dd><dt>owner</dt><dd>{owner(fit)}</dd>{#if pkgOf(fit)}<dt>package</dt><dd>{pkgOf(fit)}{fit.fixedIn ? `, fixed in ${fit.fixedIn}` : ''}</dd>{/if}{#if fit.vex}<dt>VEX</dt><dd>{fit.vex.status}{fit.vex.justification ? `: ${fit.vex.justification}` : ''}</dd>{/if}{#if fit.lastScan}<dt>last scan</dt><dd>{fit.lastScan}{fit.scanner ? ` by ${fit.scanner}` : ''}</dd>{/if}<dt>consumers</dt><dd>{(fit.consumers.items ?? []).map((x) => x.service.replace(/^service:/, '')).join(', ') || 'none'}{fit.consumers.total > (fit.consumers.items ?? []).length ? ` and ${fit.consumers.total - (fit.consumers.items ?? []).length} more` : ''}</dd></dl></Drawer>
   {:else if d === 'plan'}<Drawer title="Plan the upgrade off {pkg}" closeHref={vHref()} foot={closeFoot}><p class="more">{fix ? `${pkg} ${fix} fixes ${id}. ` : ''}The owner bumps the package and rebuilds; then a contract bump goes through the same gates.</p><ul class="vplan">{#each A as it (it.service)}<li><p><a href={svcHref(it)}>{it.service}</a> {revOf(it)} <span class="tag">contract bump</span></p><code class="mono vp-cmd">pacto block plan service/{it.service}</code><div class="actions"><AgentPrompt spec={planSpec(it)} /></div></li>{/each}</ul><Cli s="pacto block plan service/<name>" mcp="pacto_block_plan" /></Drawer>

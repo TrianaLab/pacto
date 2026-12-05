@@ -62,7 +62,7 @@ const fold = (key0) => {
   // a chain ghost names the digest of the subject the filters hide, a few hex letters or none (before <data rows>)
   if (k === 'button' && /^subject hidden by the filters/.test(l)) return 'button:subject hidden by the filters';
   // a digest of digits only folds to sha#, with no hex letter left to say it is one
-  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\bsha#/.test(l)) return k + ':<data rows>';
+  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\bsha#|\*#[a-f]{2,}\b/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
@@ -78,16 +78,25 @@ const fold = (key0) => {
 const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'external', 'download'];
 // a class folds a control and the controls of what it opens (a mark and its dialog's Close); on a tie the control itself
 // stands for the class, so what it opens is compared
+// keys in one order on both sides, so a tie picks the same control of a class on the mockup and the real build
 // what a real class opens is what any of its members opens (titles, buttons and headings together), so the mockup's
 // member that stands for the class is matched whichever demo row the page's order puts first (the mockup's order of its
 // fleet's rows is not the demo's)
 const union = (a, b) => (!a ? b : !b ? a : { title: a.title, titles: [...new Set([...(a.titles || [a.title]), ...(b.titles || [b.title])])], buttons: [...new Set([...a.buttons, ...b.buttons])], headings: [...new Set([...a.headings, ...b.headings])] });
-const merge = (d, all) => { const o = {}, op = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } if (!k.includes(' > ')) op[f] = union(op[f], v.opens); const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } if (all) for (const f of Object.keys(op)) if (op[f] && o[f]) o[f].opens = op[f]; return o; };
+const merge = (d, all) => { const o = {}, op = {}; for (const [k, v] of Object.entries(d).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) { const f = fold(k); if (f === k) { o[k] = v; continue; } if (!k.includes(' > ')) op[f] = union(op[f], v.opens); const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } if (all) for (const f of Object.keys(op)) if (op[f] && o[f]) o[f].opens = op[f]; return o; };
 
 // what a control does, in classes that differ in kind rather than in detail
 const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
 const sim = (a, b) => { const g = (s) => { const o = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2).toLowerCase(); o.set(k, (o.get(k) || 0) + 1); } return o; }; const A = g(a), B = g(b); let n = 0; for (const [k, v] of A) n += Math.min(v, B.get(k) || 0); return (2 * n) / Math.max(1, a.length - 1 + b.length - 1); };
 const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
+// the same copy once the fleet's data is set aside: word by word, a * on either side is a word the crawler took for the
+// fleet's data, a count's noun follows its count (# consumer, # consumers), and the shorter label may stop inside a word
+// (labels are cut at 60 characters before the data words fold, then at 48)
+const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(' '); if (b.length > a.length) return sameCopy0(r, m);
+  const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x === '*' || x.startsWith(y) || y.startsWith(x)); // only a cut label is shorter
+  // a long label (20+ characters) may also be cut at a word boundary
+  if (b.length < a.length && !cut(a[n], b[n]) && !(a[n] === b[n] && r.length >= 20 && m.length >= 20)) return false;
+  return b.every((y, i) => { const x = a[i]; return x === y || x === '*' || y === '*' || (a[i - 1] === '#' && x.replace(/s$/, '') === y.replace(/s$/, '')) || (i === n && cut(x, y)); }); };
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 
 // what a control opens names the fleet's data too (the mockup's billing and dev → staging, the demo's own services and
@@ -134,7 +143,7 @@ for (const rk of Object.keys(REAL).sort()) {
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
-    if (best) { used.add(best); add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
+    if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
   // with the same copy and a real word there is the same control, not an extra (a pattern with no copy besides * never pairs)
@@ -162,9 +171,9 @@ for (const rk of Object.keys(REAL).sort()) {
       const o = b.opens || { title: '', buttons: [], headings: [] };
       if (!b.opens) add(route, 'missing', `${k} > opens`, w);
       else {
-        if (a.opens.title && !(o.titles || [o.title]).some((u) => same(a.opens.title, u))) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
-        for (const x of a.opens.buttons) if (!o.buttons.some((y) => same(x, y))) add(route, 'missing', `${k} > opens-button:${x}`, w);
-        for (const x of a.opens.headings) if (!o.headings.some((y) => same(x, y))) add(route, 'missing', `${k} > opens-heading:${x}`, w);
+        if (a.opens.title && !(o.titles || [o.title]).some((u) => same(a.opens.title, u) || sameCopy0(a.opens.title, u))) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
+        for (const x of a.opens.buttons) if (!o.buttons.some((y) => same(x, y) || sameCopy0(x, y))) add(route, 'missing', `${k} > opens-button:${x}`, w);
+        for (const x of a.opens.headings) if (!o.headings.some((y) => same(x, y) || sameCopy0(x, y))) add(route, 'missing', `${k} > opens-heading:${x}`, w);
       }
     }
   }

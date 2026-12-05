@@ -141,9 +141,11 @@ export async function pagesIfLong(page: Page, scope: Locator = view(page)) {
 // ctl(page, name): a visible control by its text or label (button, link, summary, menu item), whatever its role
 export const ctl = (page: Page, name: string | RegExp) => view(page).locator('a, button, summary, [role=button], [role=menuitem], [role=tab]').filter({ hasText: name }).filter({ visible: true }).first();
 // act(page, name): click an action, opening the page's "More actions" menu first when the action lives in it
+// (an open menu floats on its own layer at the end of the page on a wide screen, as the mockup's does: body > .ovm-l)
+export const menuItem = (page: Page, name: string | RegExp) => page.locator('body > .ovm-l, main .view.on .ovm-l').locator('button, a, [role=menuitem]').filter({ hasText: name }).filter({ visible: true }).first();
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
-  if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) await more.click(); }
+  if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
   await ctl(page, name).click();
 }
 // problemDoc(r): a refusal is a problem document with a reason (and a stable code where the API has one), never the

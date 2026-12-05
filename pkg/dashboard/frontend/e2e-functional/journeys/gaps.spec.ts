@@ -299,7 +299,7 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
     { const l = page.locator('#sec-lens, [aria-label^="Colour services by their highest open vulnerabil"]').first(); await expect(l, 'the security lens colouring is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is the current colouring').toBe(true); }
-    await known('D-15.2', async () => navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);

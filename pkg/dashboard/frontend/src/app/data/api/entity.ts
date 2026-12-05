@@ -7,6 +7,7 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { AUD_CHAIN } from './ops.ts';
+import { stageFile } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -193,7 +194,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   const r = s.security?.running?.[0] ?? s.security?.newest;
   if (!r) return null;
   const x = r.security;
-  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
 }
 
 // obsUrlOf: the evidence URL of the revision's observability readiness claim, when it declares one as an http(s) URL
@@ -258,6 +259,10 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   const f = s.inferredBusinessDomain;
   if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
+  // each observed call, by the source that saw it (the mockup's "Istio caller → service", "Traces ... calls it")
+  const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
+  for (const e of s.relationships?.items ?? []) if (e.observed) for (const o of e.observationSources?.items ?? [])
+    out.push({ label: lab.get(o.source) ?? o.source, sub: `${refName(e.from)} → ${refName(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, src: o.source, how: 'observed' });
   return out;
 }
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
@@ -299,7 +304,7 @@ export async function loadService(name: string) {
     // the declaration plan writes nothing: it is what a contract would say, and the Code view shows its YAML
     const declare = await cached(`declare:${d.entity.key}`, () => api.fleetDeclare({ serviceKey: d.entity.key })).catch(() => null);
     const cmd = declare?.command || `pacto block plan service --start workload:${name}`;
-    const code: CodeSpec = declare?.plan ? { title: name, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
+    const code: CodeSpec = declare?.plan ? { title: `service ${name}`, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
     return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name)) };
   }
   const cur = d.service.currentRevision?.key;
@@ -313,7 +318,10 @@ export async function loadService(name: string) {
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
-  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+  // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
+  // several clusters is listed once per cluster), as the delivery read reports them
+  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
+  return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -397,7 +405,7 @@ function provOf(r: RevisionDetail['revision']): Prov {
     source: r.provenance?.source ?? '', sig: b?.signature ?? null, ownerRight: b?.ownerRight ? { allowed: b.ownerRight.allowed, message: b.ownerRight.message ?? '' } : null,
     signers: (b?.signers ?? []).map((x) => x.subject), checkedAt: b?.checkedAt ?? '',
     referrers: b && !b.referrersUnavailable ? (b.referrers?.items ?? []).map((x) => ({ type: x.artifactType, digest: x.digest })) : null, referrersWhy: b?.referrersUnavailable ?? (b ? '' : 'Pacto read this revision without its bundle'),
-    sbom: sb ? { format: SBOM_FORMAT[sb.format ?? ''] ?? sb.format ?? 'unknown format', packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })), other: sb.otherLicensed ?? 0 } : null,
+    sbom: sb ? { format: [SBOM_FORMAT[sb.format ?? ''] ?? sb.format ?? 'unknown format', sb.version].filter(Boolean).join(' '), packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })), other: sb.otherLicensed ?? 0 } : null,
   };
 }
 
