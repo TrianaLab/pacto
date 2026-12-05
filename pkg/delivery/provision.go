@@ -84,6 +84,13 @@ type ProvisionChange struct {
 	// keeps it until a person approves a move to another adapter.
 	// +optional
 	AdapterDigest string `json:"adapterDigest,omitempty" doc:"The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move"`
+	// DroppedExtensions are the extension keys the consumer sets for
+	// adapters not bound in this environment, sorted: the change renders
+	// without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+	// environment does not get.
+	// +optional
+	// +kubebuilder:validation:MaxItems=16
+	DroppedExtensions []string `json:"droppedExtensions,omitempty" maxItems:"16" doc:"The extension keys the consumer sets for adapters not bound in this environment, which the change renders without"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
@@ -278,6 +285,7 @@ type request struct {
 	// binds for the request, and composition the Composition it picks.
 	adapter, adapterDigest, composition string
 	ext                                 map[string]any // the bound adapter's extensions schema
+	dropped                             []string       // the consumer's extension keys of adapters not bound here
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -465,6 +473,9 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
 		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
 		Stateful: side.stateful, DeletionPolicy: DeletionDelete}
+	if cur != nil {
+		c.DroppedExtensions = cur.dropped
+	}
 	if c.Stateful {
 		c.DeletionPolicy = DeletionOrphan
 	}

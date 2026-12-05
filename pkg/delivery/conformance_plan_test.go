@@ -49,6 +49,7 @@ var planElsewhere = map[string]string{
 	"adapter output undeclared":                                "pkg/block TestOfferingPlanRerunsStaticLeg",
 	"adapter partial coverage":                                 "pkg/block TestOfferingPlanRerunsStaticLeg",
 	"adapter not conformant":                                   "TestAdapterProofGate",
+	"extension not applied":                                    "TestProvisionPicksTheAdapterPerEnvironment",
 	"extension owner mismatch":                                 "pkg/validation TestBindingValueFindings",
 	"interface not served":                                     "pkg/block TestResolveInterface",
 	"placement in use":                                         "pending 511-S9",

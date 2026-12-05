@@ -1078,11 +1078,11 @@ rows:
   - name: extension not applied
     kinds: [service, offering]
     fixture: ""
-    input: "values.extensions.awsRds set by a consumer validated for staging, where the offering binds cloudnativepg and binds aws-rds only in production (a note of pacto check)"
+    input: "values.extensions.awsRds set by a consumer validated for staging, where the offering binds cloudnativepg and binds aws-rds only in production (a note of pacto check; the provision plan's droppedExtensions)"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI8 the offering binding plan notes dropped extensions"
+    plan: EXTENSION_NOT_APPLIED
     admission: n/a
     after_apply: n/a
     kind: n/a

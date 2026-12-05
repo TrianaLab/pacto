@@ -962,6 +962,16 @@ spec:
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);
@@ -2583,6 +2593,16 @@ spec:
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);

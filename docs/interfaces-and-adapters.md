@@ -11,7 +11,9 @@ A provision records the adapter bound for the Stage's environment and class
 in the change's `adapter` and `adapterDigest`, and its `class` becomes that
 adapter's Composition, or its `default` Composition when the interface has
 no class. The rendered values keep the consumer's extensions for that
-adapter and add the platform values the binding sets there.
+adapter and add the platform values the binding sets there. The change
+lists the consumer's other extension keys in `droppedExtensions`, so a
+reviewer sees what this environment renders without.
 
 The offering gate runs the conformance kit's static leg again and requires
 a proof signed by an identity the trust policy lists with

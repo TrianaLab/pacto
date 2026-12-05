@@ -89,7 +89,7 @@ func bindAdapter(req *request, r validation.ResolvedConfigRef, env string) strin
 		b.Outputs.SecretStore = req.binding.Outputs.SecretStore
 	}
 	req.binding = &b
-	req.values = renderValues(req.values, ad, a.Binding, env)
+	req.values, req.dropped = renderValues(req.values, ad, a.Binding, env)
 	return ""
 }
 
@@ -98,13 +98,19 @@ func bindAdapter(req *request, r validation.ResolvedConfigRef, env string) strin
 // are dropped, EXTENSION_NOT_APPLIED), and the platform values the binding
 // b sets there for the fields ad's extensions schema marks platform-owned,
 // merged under extensions.<key>. Ownership keeps the two sets disjoint, so
-// no value overrides another (D8).
-func renderValues(values map[string]any, ad validation.OfferingAdapter, b producer.Binding, env string) map[string]any {
-	out := maps.Clone(values)
+// no value overrides another (D8). dropped is the consumer's other
+// extension keys, sorted.
+func renderValues(values map[string]any, ad validation.OfferingAdapter, b producer.Binding, env string) (out map[string]any, dropped []string) {
+	out = maps.Clone(values)
 	if out == nil {
 		out = map[string]any{}
 	}
 	ext, _ := values[schemax.ExtensionsProperty].(map[string]any)
+	for _, k := range slices.Sorted(maps.Keys(ext)) {
+		if k != ad.Key {
+			dropped = append(dropped, k)
+		}
+	}
 	mine, _ := ext[ad.Key].(map[string]any)
 	mine = maps.Clone(mine)
 	if mine == nil {
@@ -122,7 +128,7 @@ func renderValues(values map[string]any, ad validation.OfferingAdapter, b produc
 	if len(mine) > 0 {
 		out[schemax.ExtensionsProperty] = map[string]any{ad.Key: mine}
 	}
-	return out
+	return out, dropped
 }
 
 // changeAdapter is the adapter the implementing offering r binds that

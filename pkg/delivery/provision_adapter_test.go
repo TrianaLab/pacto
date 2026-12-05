@@ -139,6 +139,9 @@ func TestProvisionPicksTheAdapterPerEnvironment(t *testing.T) {
 		if c.Adapter != want.repo || c.AdapterDigest != want.digest || c.Class != want.class || c.RendersOn != producer.RendersOnWorkload {
 			t.Fatalf("%s: %+v", env, c)
 		}
+		if dropped := slices.Equal(c.DroppedExtensions, []string{"awsRds"}); dropped != (env == "staging") {
+			t.Fatalf("%s: the plan names the awsRds extension it drops only where aws-rds is not bound: %v", env, c.DroppedExtensions)
+		}
 		reqs, _ := provisionRequests(to, env)
 		ext := reqs["database"].values["extensions"].(map[string]any)
 		mine := ext[want.key].(map[string]any)

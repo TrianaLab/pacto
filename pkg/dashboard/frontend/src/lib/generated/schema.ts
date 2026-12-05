@@ -3861,6 +3861,8 @@ export interface components {
             deletionPolicy: "Orphan" | "Delete";
             /** @description True for a delete, replace or shrink of a stateful offering, or a move to another adapter: a person decides */
             destructive?: boolean;
+            /** @description The extension keys the consumer sets for adapters not bound in this environment, which the change renders without */
+            droppedExtensions?: string[] | null;
             /**
              * Format: date-time
              * @description When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire
