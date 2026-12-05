@@ -111,7 +111,8 @@ func TestRunKeepsTheIndexCurrent(t *testing.T) {
 		done <- ix.Run(ctx, Maintenance{Paths: []string{repoPath, "down.io/x"}, Store: store,
 			SyncEvery: time.Millisecond, ReconcileEvery: time.Millisecond, CheckpointEvery: time.Millisecond})
 	}()
-	for store.saved() < 2 || !strings.Contains(log.String(), "pass=reconcile") {
+	// Two syncs: the first at once, the next from its ticker.
+	for store.saved() < 2 || !strings.Contains(log.String(), "pass=reconcile") || strings.Count(log.String(), "pass=sync") < 2 {
 		time.Sleep(time.Millisecond)
 	}
 	cancel()

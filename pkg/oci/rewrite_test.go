@@ -76,3 +76,41 @@ func TestRewriteBundleRefsPulledBundle(t *testing.T) {
 		t.Errorf("ref %q", got.Contract.Dependencies[0].Ref)
 	}
 }
+
+// failFS fails to read the file named bad.
+type failFS struct {
+	fstest.MapFS
+	bad string
+}
+
+func (f failFS) Open(name string) (fs.File, error) {
+	if name == f.bad {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f failFS) ReadFile(name string) ([]byte, error) {
+	if name == f.bad {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.ReadFile(name)
+}
+
+// A bundle with no pacto.yaml, a swap that leaves no contract and a file
+// that cannot be copied are each an error.
+func TestRewriteBundleRefsErrors(t *testing.T) {
+	c, _ := contract.Parse(strings.NewReader(rewriteYAML))
+	swap := map[string]string{"oci://src.test/x:1.0": "oci://dst.test/x:2.0"}
+	if _, err := oci.RewriteBundleRefs(&contract.Bundle{Contract: c, FS: fstest.MapFS{}}, swap); err == nil {
+		t.Error("no pacto.yaml was read")
+	}
+	b := &contract.Bundle{Contract: c, RawYAML: []byte(rewriteYAML), FS: fstest.MapFS{}}
+	if _, err := oci.RewriteBundleRefs(b, map[string]string{"pactoVersion": "not a field"}); err == nil {
+		t.Error("an unparsable rewrite was returned")
+	}
+	b.FS = failFS{MapFS: fstest.MapFS{"docs/x": {Data: []byte("x")}}, bad: "docs/x"}
+	if _, err := oci.RewriteBundleRefs(b, swap); err == nil {
+		t.Error("an unreadable file was not an error")
+	}
+}

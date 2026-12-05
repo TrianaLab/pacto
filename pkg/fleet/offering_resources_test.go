@@ -68,3 +68,46 @@ func TestOfferingResourcesLines(t *testing.T) {
 		t.Fatalf("lines = %q", got)
 	}
 }
+
+// TestOfferingResourcesRestrictKeepsWhatItShows: a resource on no cluster
+// is read under the cluster-wide answer, a visible one is kept with a
+// consumer the view hides counted, never named, and a viewer that may read
+// everything hides no resource.
+func TestOfferingResourcesRestrictKeepsWhatItShows(t *testing.T) {
+	webDB := RawOfferingResource{Offering: "xpostgres", Type: "platform.acme.io/XPostgres", Cluster: "uid-a", Namespace: "web", Name: "web-db",
+		ConnectionSecrets: []string{"shop/orders-db-conn"}}
+	snap := buildManaged(t, managedK8s("k8s", mClusterA(), "shop", "orders"),
+		NewMemorySource("detected", SourceKindDetection, &Collection{
+			OfferingResources: []RawOfferingResource{webDB, xpostgres("", "local-db", "True"), xpostgres("uid-a", "orders-db", "True")},
+			SecretRefs:        []RawSecretRef{ordersRef("uid-a", "orders")}}))
+	all := NewQuery(snap).Restrict(func(string, string) bool { return true }, func(string, string, string) bool { return true })
+	if p := all.offeringResources("xpostgres", MaxDetailPreview); p.Total != 3 || p.Hidden != 0 {
+		t.Fatalf("everything visible = %+v", p)
+	}
+	q := NewQuery(snap).Restrict(func(_, ns string) bool { return ns != "shop" }, func(_, ns, _ string) bool { return ns != "shop" })
+	p := q.offeringResources("xpostgres", MaxDetailPreview)
+	if p.Total != 2 || p.Hidden != 1 {
+		t.Fatalf("restricted preview = %+v", p)
+	}
+	for _, it := range p.Items {
+		if it.Name == "web-db" && (len(it.Consumers) != 0 || it.HiddenConsumers != 1) {
+			t.Fatalf("web-db = %+v", it)
+		}
+	}
+}
+
+// TestInferredOfferingRowCarriesItsResources: an inferred offering's row
+// previews the resources of its offering.
+func TestInferredOfferingRowCarriesItsResources(t *testing.T) {
+	q := offFleet(t, nil, []RawRevision{xbucket(2)}, []OfferingObservation{freshObs("xbucket")},
+		NewMemorySource("resources", SourceKindDetection, &Collection{OfferingResources: []RawOfferingResource{
+			{Offering: "xbucket", Type: "storage.example.io/XBucket", Namespace: "shop", Name: "b1"}}}))
+	res := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred})
+	if len(res.Entities) != 1 || res.Entities[0].InferredOffering == nil || res.Entities[0].InferredOffering.Resources == nil ||
+		res.Entities[0].InferredOffering.Resources.Total != 1 {
+		t.Fatalf("inferred row = %+v", res.Entities)
+	}
+	if NewestRevision(q.snap, nil, nil) != nil {
+		t.Fatal("no service has no newest revision")
+	}
+}

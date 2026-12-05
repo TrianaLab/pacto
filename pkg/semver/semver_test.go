@@ -83,3 +83,15 @@ func TestParseModes(t *testing.T) {
 		}
 	}
 }
+
+func TestNewConstraint(t *testing.T) {
+	c, err := NewConstraint("^1.2.0")
+	in, _ := Parse("1.3.0", Strict)
+	out, _ := Parse("2.0.0", Strict)
+	if err != nil || !c.Check(in) || c.Check(out) {
+		t.Fatal(err)
+	}
+	if _, err := NewConstraint("not a range"); err == nil {
+		t.Fatal("a bad range parsed")
+	}
+}

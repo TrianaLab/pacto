@@ -374,3 +374,46 @@ func TestBudgetSourceOnAnInternalAddressNeedsAllowPrivate(t *testing.T) {
 		t.Fatalf("a loopback budget source without allowPrivate was read: %+v", got)
 	}
 }
+
+// TestBudgetSourceReadErrors: a client the promoter cannot keep off internal
+// addresses is refused, a base that does not parse is no query, and an
+// OpenSLO or Mira count that does not answer leaves the budget unknown.
+func TestBudgetSourceReadErrors(t *testing.T) {
+	custom := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })}
+	if _, err := NewBudgets([]ProviderConfig{{Name: "p", Type: ProviderPrometheus, URL: "https://p", Query: "q"}}, custom); err == nil ||
+		!strings.Contains(err.Error(), "set allowPrivate") {
+		t.Fatalf("custom transport: %v", err)
+	}
+	if _, err := promValue(t.Context(), http.DefaultClient, "http://a b", "q"); err == nil || !strings.Contains(err.Error(), "does not parse") {
+		t.Fatalf("bad base: %v", err)
+	}
+	for _, missing := range []string{`good{service="payments"}`, `total{service="payments"}`} {
+		counts := map[string]string{`good{service="payments"}`: "995", `total{service="payments"}`: "1000", "slow": "2", "all": "100"}
+		delete(counts, missing)
+		srv := promServer(t, func(q string) string { return counts[q] }, nil)
+		b := budgets(t, ProviderConfig{Name: "slos", Type: ProviderOpenSLO, URL: srv.URL, SLOs: openSLODoc})
+		if got := b.Read(t.Context(), "payments", "prod", "", now); got.Remaining != nil {
+			t.Fatalf("%s unanswered: %+v", missing, got)
+		}
+	}
+	for _, failErrs := range []bool{false, true} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var q miraQuery
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			if failErrs == (len(q.Where) == 3) {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"rows": make([]struct{}, 100)})
+		}))
+		t.Cleanup(srv.Close)
+		mira := ProviderConfig{Name: "mira", Type: ProviderMira, URL: srv.URL, Objective: 0.99}
+		if got := budgets(t, mira).Read(t.Context(), "payments", "prod", "", now); got.Remaining != nil || !strings.Contains(got.Why, "502") {
+			t.Fatalf("mira errors %v: %+v", failErrs, got)
+		}
+	}
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -86,10 +86,7 @@ func (s *InstallationSource) read(ctx context.Context) (*fleet.FederationAnswer,
 	if err := CheckTokenURL(fleet.SourceKindInstallation, s.spec.URL, s.spec.Token); err != nil {
 		return nil, "", fmt.Errorf("installation %s: %w", s.spec.Name, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+"/api/fleet/federation", nil)
-	if err != nil {
-		return nil, "", fmt.Errorf("installation %s: %w", s.spec.Name, err)
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+"/api/fleet/federation", nil) // CheckTokenURL parsed it
 	req.Header.Set(fleet.FederationPathHeader, strings.Join(s.path, ","))
 	if s.spec.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+s.spec.Token)

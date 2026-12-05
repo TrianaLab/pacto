@@ -144,10 +144,7 @@ func (q *Query) offeringResources(offering string, limit int) OfferingResourcesP
 	}
 	shown, total, trunc := boundSlice(items, limit)
 	p := OfferingResourcesPreview{Total: total, Count: len(shown), Truncated: trunc, Items: shown, Hidden: q.snap.hiddenOfferingResources[offering],
-		Completeness: CompletenessComplete, AsOf: asOf}
-	if p.Items == nil {
-		p.Items = []OfferingResource{}
-	}
+		Completeness: CompletenessComplete, AsOf: asOf} // boundSlice never answers a nil Items
 	if q.snap.offeringResourcesCapped {
 		p.Completeness = CompletenessPartial
 	}

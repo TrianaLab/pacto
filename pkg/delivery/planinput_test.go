@@ -310,6 +310,9 @@ func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
 	if e, _ := in.Vulnerabilities(context.Background()); !e.NoImage || len(src.vulnTo) != 1 || src.vulnTo[0].Digest != dB {
 		t.Fatalf("%+v %v", e, src.vulnTo)
 	}
+	if b := in.ErrorBudget(context.Background(), ""); b.Why != "the fake reads none" {
+		t.Fatalf("the budget is not read through the sources: %+v", b)
+	}
 	if in, _ = AssemblePlanInput(context.Background(), src, OperationSpec{Type: TypeRollback, Facet: FacetPointer, Params: Params{From: dB, To: dA}}, stage, ClassAgent, now, false); in.Vulnerabilities != nil {
 		t.Fatal("a rollback reads vulnerabilities")
 	}

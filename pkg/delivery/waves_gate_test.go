@@ -97,6 +97,22 @@ func TestWavesGateWait(t *testing.T) {
 	if v := verdict(t, p, GateWaves); v.Citation["code"] != string(refusal.WavesUnknown) || p.Floor.Decision != AcceptUnknown {
 		t.Fatalf("a verification time not recorded is unknown, never a pass: %+v %+v", v, p.Floor)
 	}
+	in := wavesIn(t, g, verifiedAt(now.Add(-time.Hour)), verifiedAt(now.Add(-time.Hour)))
+	in.Now = time.Time{}
+	if v := verdict(t, PlanFor(context.Background(), in), GateWaves); v.Citation["code"] != string(refusal.WavesUnknown) || !strings.Contains(v.Message, "no clock") {
+		t.Fatalf("a wait with no clock is unknown: %+v", v)
+	}
+}
+
+// TestSplitWavesDropsAnEmptyWave: two cuts at the same place make one wave,
+// and a Stage in none of them is in wave 0.
+func TestSplitWavesDropsAnEmptyWave(t *testing.T) {
+	in := wavesIn(t, &WavesGate{Waves: 2}, StageStatus{}, StageStatus{})
+	targets := in.Stages[:2]
+	plan := splitWaves(in, targets, "prod/payments-b", []int{1, 1, 2})
+	if len(plan.Waves) != 2 || plan.Current != 1 || waveOf(plan, "prod/nowhere") != 0 {
+		t.Fatalf("%+v", plan)
+	}
 }
 
 func TestWavesGateFailedWaveHoldsForAPerson(t *testing.T) {

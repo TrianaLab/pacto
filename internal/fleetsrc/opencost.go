@@ -118,10 +118,7 @@ func (s *OpenCostSource) get(ctx context.Context, path string, v any) error {
 	if err := CheckTokenURL("opencost", s.spec.URL, s.spec.Token); err != nil {
 		return fmt.Errorf("cost source %s: %w", s.spec.Name, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+path, nil)
-	if err != nil {
-		return fmt.Errorf("cost source %s: %w", s.spec.Name, err)
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+path, nil) // CheckTokenURL parsed it
 	if s.spec.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+s.spec.Token)
 	}
