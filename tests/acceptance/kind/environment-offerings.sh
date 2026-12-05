@@ -399,7 +399,7 @@ member_up() {
   # port-forward dies with the pod it reached: this one forwards again.
   if [ -z "${VC_PF_LOOP:-}" ]; then
     port_open "$LOCAL_VC_PORT" && fail "127.0.0.1:$LOCAL_VC_PORT already answers before the port-forward to $XR started"
-    ( while :; do kubectl -n "$ENVNS" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1; sleep 1; done ) &
+    ( trap - EXIT; while :; do kubectl -n "$ENVNS" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
     VC_PF_LOOP=$!
   fi
   eventually 60 port_open "$LOCAL_VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
@@ -446,7 +446,7 @@ member_diag() {
 # request before it is refused NoStage, which is final for that request.
 member_placed() {
   placed() { vc get stages.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -e --arg e "$1" 'any(.items[]; .spec.service.name == "payments" and .spec.environment == $e)' >/dev/null; }
-  eventually 200 placed || { member_diag; fail "the member never placed a Stage of payments in $1"; }
+  eventually 200 placed "$1" || { member_diag || true; fail "the member never placed a Stage of payments in $1"; }
 }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 

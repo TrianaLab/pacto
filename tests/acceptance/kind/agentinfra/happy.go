@@ -687,7 +687,7 @@ func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
 // Ready in staging with a signed report naming its producer: the snapshot
 // the dashboard reads refreshes on an interval.
 func (h *agentRun) reported(ctx context.Context, offering string) error {
-	var last json.RawMessage
+	var last []string
 	// The service page outgrows even the full answer, which then leaves out
 	// its consumed offerings; the offering's page lists invoices' use of it
 	// with the same provisioning statuses.
@@ -696,12 +696,13 @@ func (h *agentRun) reported(ctx context.Context, offering string) error {
 		pages = append(pages, map[string]any{"kind": "offering", "key": offering, "detail": "full"})
 	}
 	err := waitFor(ctx, 5*time.Minute, 20*time.Second, func() (bool, error) {
+		last = last[:0]
 		for _, args := range pages {
 			a, err := h.s.Call(ctx, "pacto_fleet_entity", args)
 			if err != nil {
 				return false, err
 			}
-			last = a.Structured
+			last = append(last, fmt.Sprintf("%s %s: %s", args["kind"], args["key"], statuses(a.Structured)))
 			if !a.IsError && provisioned(a.Structured, "staging") {
 				return true, nil
 			}
@@ -709,7 +710,7 @@ func (h *agentRun) reported(ctx context.Context, offering string) error {
 		return false, nil
 	})
 	if err != nil {
-		return fmt.Errorf("pacto_fleet_entity never read invoices' database Ready in staging with a signed report: %w (last: %.2000s)", err, last)
+		return fmt.Errorf("pacto_fleet_entity never read invoices' database Ready in staging with a signed report: %w (last: %.4000s)", err, strings.Join(last, "; "))
 	}
 	return nil
 }
@@ -737,6 +738,37 @@ func provisioned(raw json.RawMessage, env string) bool {
 		return false
 	}
 	return walk(v)
+}
+
+// statuses is what raw says of provisioning, for a failure: every object
+// carrying a phase, and what its cap left out.
+func statuses(raw json.RawMessage) string {
+	var v any
+	_ = json.Unmarshal(raw, &v)
+	var out []any
+	var walk func(any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			if _, ok := t["phase"]; ok {
+				out = append(out, t)
+				return
+			}
+			if c, ok := t["capped"]; ok {
+				out = append(out, map[string]any{"capped": c})
+			}
+			for _, c := range t {
+				walk(c)
+			}
+		case []any:
+			for _, c := range t {
+				walk(c)
+			}
+		}
+	}
+	walk(v)
+	b, _ := json.Marshal(out)
+	return string(b)
 }
 
 // ask writes request (holding body) in the handshake directory and waits for
