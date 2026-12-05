@@ -270,7 +270,7 @@ test.describe('UC-SETTINGS', () => {
     await selects(bg.getByRole('combobox', { name: /^For$/ }));
     await edits(fld(bg, /^Reason/), 'incident e2e');
     await expect(btn(bg, /^Request break-glass/), 'Request break-glass').toBeEnabled({ timeout: 3000 });
-    await known('D-20.16', async () => expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 }));
+    await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
 });
