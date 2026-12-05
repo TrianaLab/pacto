@@ -178,3 +178,15 @@ func TestMaxLifetimeIsDays(t *testing.T) {
 		t.Fatalf("%+v", rs)
 	}
 }
+
+// TestBlockValuesOfAPlacementListing: a listed placement answers its
+// declaration's values; a block of another kind answers none.
+func TestBlockValuesOfAPlacementListing(t *testing.T) {
+	b := Block{Kind: KindPlacement, Files: map[string][]byte{"placement.yaml": []byte("environment: preview\ntarget:\n  offering: r/v@sha256:a\n")}}
+	if v := b.Values(); v["environment"] != "preview" || v["target"].(map[string]any)["offering"] != "r/v@sha256:a" {
+		t.Fatalf("%v", v)
+	}
+	if v := (Block{Kind: KindOffering, Files: b.Files}).Values(); v != nil {
+		t.Fatalf("an offering: %v", v)
+	}
+}

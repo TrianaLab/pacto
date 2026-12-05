@@ -8,6 +8,8 @@
 package block
 
 import (
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -132,6 +134,17 @@ type Block struct {
 	// Schema signed with the import's acceptance: values are checked
 	// against both, so it can only refuse more (see [Check]).
 	Overlay schemax.Doc
+}
+
+// Values is the declaration of an installation document a listing answers
+// (settings, agent access or a placement) as decoded values; nil for any
+// other kind.
+func (b Block) Values() map[string]any {
+	var v map[string]any
+	if b.Kind == KindSettings || b.Kind == KindAgentAccess || b.Kind == KindPlacement {
+		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v) // the kernel wrote it from decoded values
+	}
+	return v
 }
 
 // Output is one thing a block produces: an interface, a capability or a

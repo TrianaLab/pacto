@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -37,8 +36,8 @@ type BlockView struct {
 	// file; absent for a block that ships none.
 	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
 	// Values is also an agent access document's identities, tools and
-	// namespaces (blockViewOf).
-	Values map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
+	// namespaces, and a placement's environment and target (block.Block.Values).
+	Values map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history; a placement's environment and target (a cluster, a namespace or an environment offering pinned by digest), in a placement listing"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -73,14 +72,12 @@ func blockViewOf(b block.Block) BlockView {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
 	}
-	if b.Kind == block.KindSettings || b.Kind == block.KindAgentAccess {
-		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v.Values) // the kernel wrote it from decoded values
-	}
+	v.Values = b.Values()
 	return v
 }
 
 type blockListInput struct {
-	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
+	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind; placement lists each placement's newest declaration with its values"`
 	Registry     string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
 	Source       string `query:"source" enum:"installation,catalogs" doc:"Where to list from: the organization index (installation, the default) or the catalogs the installation reads"`
 	Touched      bool   `query:"touched" doc:"List the objects Pacto touches instead of blocks; a local dashboard only, since they are read with its own cluster credentials"`

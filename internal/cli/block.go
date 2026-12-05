@@ -56,6 +56,8 @@ type blockView struct {
 	Produces  []block.Output      `json:"produces,omitempty"`
 	Requires  []block.Requirement `json:"requires,omitempty"`
 	Setup     []string            `json:"setup,omitempty"`
+	// Values is a settings, agent access or placement declaration's values.
+	Values map[string]any `json:"values,omitempty"`
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference (pacto block get).
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
@@ -65,7 +67,7 @@ type blockView struct {
 func viewOf(b block.Block) blockView {
 	p := b.Provenance
 	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Params: b.Params, Produces: b.Produces, Requires: b.Requires}
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Params: b.Params, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 
 // blockJSON says the caller asked for JSON, with -o or --output-format.
@@ -97,6 +99,9 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 
   # The blocks of the catalogs the installation's trust file lists
   pacto block list --source catalogs --trust-file blocks.yaml
+
+  # Where each environment runs, an environment offering target included
+  pacto block list --registry ghcr.io/acme --kind placement -o json
 
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
@@ -158,7 +163,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)")
 	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
 	f.StringVar(&source, "source", "", "list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)")
 	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")

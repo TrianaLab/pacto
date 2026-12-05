@@ -296,6 +296,9 @@ pacto block list [flags]
   # The blocks of the catalogs the installation's trust file lists
   pacto block list --source catalogs --trust-file blocks.yaml
 
+  # Where each environment runs, an environment offering target included
+  pacto block list --registry ghcr.io/acme --kind placement -o json
+
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
 
@@ -311,7 +314,7 @@ pacto block list [flags]
       --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
       --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
-      --kind string               list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)
+      --kind string               list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
       --q string                  keep only the blocks or objects whose name holds this text, ignoring case

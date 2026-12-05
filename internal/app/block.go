@@ -344,7 +344,8 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // so a kind filter answers a short page with Next rather than pulling the
 // whole index. An index read in part, or a listed bundle that cannot be
 // read, makes the page partial. The settings kind lists the settings
-// history instead (settingsHistory).
+// history instead (settingsHistory), the placement kind each placement's
+// newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
 // the caller may consume in the fleet the registry publishes.
@@ -357,6 +358,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindSettings {
 		return g.s.settingsHistory(ctx, q)
+	}
+	if q.Kind == block.KindPlacement {
+		return g.s.listPlacements(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

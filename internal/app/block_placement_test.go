@@ -242,3 +242,56 @@ func TestPlacementDeletePublishesTheEmptyDeclaration(t *testing.T) {
 		t.Fatalf("publish: %+v %v", r, err)
 	}
 }
+
+// TestPlacementListReadsEachNewestDeclaration: listing placements answers
+// each placement's newest declaration by name, a page at a time, so an
+// edit starts from its environment offering target; a removed placement
+// is not listed and no registry is NoRegistry.
+func TestPlacementListReadsEachNewestDeclaration(t *testing.T) {
+	e := newSettingsEnv(t)
+	k := e.svc.BlockKernel()
+	m := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "preview"}, {Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging", "preview"}}}}
+	bc := e.person
+	bc.Map = m
+	ctx := WithBlockCaller(t.Context(), bc)
+	off := "reg.io/offerings/vcluster@sha256:" + strings.Repeat("a", 64)
+	for _, c := range []block.Change{
+		{Name: "staging", Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a"}}}},
+		{Name: "preview", Edit: &block.Edit{Values: map[string]any{"environment": "preview", "target": map[string]any{"cluster": "team-a"}}}},
+		{Name: "preview", Edit: &block.Edit{Values: map[string]any{"environment": "preview", "target": map[string]any{"offering": off}}}},
+	} {
+		c.Kind, c.Registry = block.KindPlacement, e.registry
+		p, err := k.PlanChange(ctx, c)
+		if err == nil {
+			_, err = k.Publish(ctx, p, block.Approval{})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := k.List(ctx, block.ListQuery{Kind: block.KindPlacement, Registry: e.registry, Limit: 1})
+	if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != "preview" || page.Blocks[0].Version != "preview-2" || page.Next != "1" ||
+		!strings.Contains(string(page.Blocks[0].Files["placement.yaml"]), off) {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if page, err = k.List(ctx, block.ListQuery{Kind: block.KindPlacement, Registry: e.registry, Cursor: page.Next}); err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != "staging" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	bc.Map = &block.PlatformMap{Environments: m.Environments[1:], Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	ctx = WithBlockCaller(t.Context(), bc)
+	del := block.Change{Kind: block.KindPlacement, Name: "preview", Registry: e.registry, Action: block.ActionDelete}
+	if p, err := k.PlanChange(ctx, del); err != nil {
+		t.Fatal(err)
+	} else if _, err = k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err = k.List(ctx, block.ListQuery{Kind: block.KindPlacement, Registry: e.registry}); err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != "staging" {
+		t.Fatalf("removed: %+v %v", page, err)
+	}
+	if _, err = k.List(ctx, block.ListQuery{Kind: block.KindPlacement, Registry: e.registry, Cursor: "9"}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a cursor past the list: %v", err)
+	}
+	if _, err = k.List(WithBlockCaller(t.Context(), e.person), block.ListQuery{Kind: block.KindPlacement}); codeOf(err) != refusal.NoRegistry {
+		t.Fatalf("no registry: %v", err)
+	}
+}
