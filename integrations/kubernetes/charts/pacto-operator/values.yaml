@@ -237,10 +237,11 @@ blocks:
   # -- Publishers whose building blocks this installation accepts on import:
   # `{identity, issuer}` for a keyless signer (the certificate identity and its
   # OIDC issuer) or `{key}` for a PEM public key, each with optional `kinds`,
-  # the block kinds it is trusted for (empty: every kind but `producer`, which
-  # a publisher of producer packages lists). Empty trusts no publisher: every
-  # import waits for a person. Rendered into the ConfigMap `<fullname>-blocks`
-  # the operator advertises. At most 32.
+  # the block kinds it is trusted for (empty: every kind but `producer`,
+  # `interface` and `adapter`, which a publisher of them lists), and optional
+  # `attests: [adapter]`, the one role that signs adapter conformance proofs.
+  # Empty trusts no publisher: every import waits for a person. Rendered into
+  # the ConfigMap `<fullname>-blocks` the operator advertises. At most 32.
   publishers: []
   # -- Catalogs this installation reads blocks from: `{name, ref, identity,
   # issuer}`, a DNS-label name, the catalog's OCI reference and the keyless

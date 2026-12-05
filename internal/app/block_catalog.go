@@ -287,16 +287,16 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 // revision of it: pinned there, its reference would name a manifest the
 // publish never writes.
 func (pl catalogPlanner) skipUnpinnable(ctx context.Context, pack catalogpack.Pack, rows []catalogRow) error {
-	byName := map[string]int{}
+	byPath := map[string]int{}
 	for i, e := range pack.Entries {
-		byName[e.Name] = i
+		byPath[e.Path()] = i
 	}
 	for i, e := range pack.Entries {
 		if rows[i].Action != catalogRewrite {
 			continue
 		}
 		for _, name := range e.References {
-			j := byName[name]
+			j := byPath[name]
 			if rows[j].Action != catalogKeep {
 				continue
 			}

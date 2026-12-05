@@ -11,7 +11,7 @@ interface:
     keys: [host, port, user, password]
     status:
       - {path: secretName, required: true}
-      - {path: restored, required: false, echoes: restore}
+      - {path: restored, required: false}
   conditions: [Ready]
   creates:
     - {group: rds.aws.upbound.io}

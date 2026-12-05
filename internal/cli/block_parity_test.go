@@ -767,3 +767,50 @@ func TestGateInUseParity(t *testing.T) {
 		t.Fatalf("no map published: %+v", a.Refusals)
 	}
 }
+
+// kindRegistry lists one published block of each registered kind, filtered
+// by the listing's kind.
+type kindRegistry struct{ parityRegistry }
+
+func (kindRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+	var page block.ListPage
+	for _, s := range block.Kinds() {
+		if q.Kind == "" || q.Kind == s.Kind {
+			name := "a-" + string(s.Kind)
+			page.Blocks = append(page.Blocks, block.Block{Kind: s.Kind, Name: name, Ref: block.Ref{Repo: "reg.io/acme/" + name, Version: "1.0.0", Digest: "sha256:" + name}})
+		}
+	}
+	return page, nil
+}
+
+// TestBlockListParityEveryKind: pacto block list --kind, pacto_block_list
+// {kind} and GET /api/block/list?kind= list the same blocks for each of the
+// sixteen kinds, canonical interfaces and adapters included.
+func TestBlockListParityEveryKind(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: kindRegistry{}})
+	kinds := block.Kinds()
+	if len(kinds) != 16 || !slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindInterface }) ||
+		!slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindAdapter }) {
+		t.Fatalf("%d kinds", len(kinds))
+	}
+	for _, spec := range kinds {
+		k := string(spec.Kind)
+		var cli, mcp, route listAnswer
+		out, stderr, _ := runRoot(t, s.d, nil, "block", "list", "--kind", k, "-o", "json")
+		if err := json.Unmarshal([]byte(out), &cli); err != nil {
+			t.Fatalf("%s: %v\n%s%s", k, err, out, stderr)
+		}
+		res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: map[string]any{"kind": k}})
+		if err != nil || json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcp) != nil {
+			t.Fatal(k, err, res)
+		}
+		w := httptest.NewRecorder()
+		s.http.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/block/list?kind="+k, nil))
+		if err := json.Unmarshal(w.Body.Bytes(), &route); err != nil {
+			t.Fatal(k, err, w.Body)
+		}
+		if len(cli.Blocks) != 1 || cli.Blocks[0].Kind != k || !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli, route) {
+			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", k, cli, mcp, route)
+		}
+	}
+}

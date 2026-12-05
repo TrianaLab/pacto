@@ -19,9 +19,10 @@ type blockCatalogs struct{ s *Service }
 // catalogKinds are the block kinds of the catalog entries a listing holds:
 // a Crossplane package is no block, so it is copied by a catalog start and
 // never listed.
-var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindTemplate: block.KindGoldenPath}
+var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindTemplate: block.KindGoldenPath,
+	catalogpack.KindInterface: block.KindInterface, catalogpack.KindAdapter: block.KindAdapter}
 
-// Entries are c's offering and golden-path entries, read only once c's
+// Entries are c's offering, golden-path, interface and adapter entries, read only once c's
 // signature verified against c's own identity and issuer: a signature that
 // does not verify is BlockSignatureUnverified, a catalog the registry does
 // not hold NotFound and one it cannot read RegistryUnreadable.

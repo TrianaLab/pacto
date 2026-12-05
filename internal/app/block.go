@@ -87,7 +87,8 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
-		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{}}
+		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
+		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change

@@ -302,53 +302,90 @@ func (k *kit) mapped() {
 // preserve-unknown fields, receives two sources, has another type than
 // its source, or takes a format into a non-string field.
 func (k *kit) fieldTargets() {
-	coreProps, _ := k.core["properties"].(map[string]any)
-	extProps, _ := k.ext["properties"].(map[string]any)
 	seen := map[string]string{}
 	for _, src := range slices.Sorted(maps.Keys(k.doc.Fields)) {
 		f := k.doc.Fields[src]
-		at := "fields." + src
-		var srcNode map[string]any
-		ext, isExt := strings.CutPrefix(src, schemax.ExtensionsProperty+"."+k.key+".")
-		if isExt {
-			srcNode, _ = extProps[ext].(map[string]any)
-		} else {
-			srcNode, _ = coreProps[src].(map[string]any)
-		}
-		segs := strings.Split(f.To, ".")
-		n, preserved := node(k.target, segs)
-		why := ""
-		switch {
-		case srcNode == nil || src == schemax.ExtensionsProperty:
-			why = "maps " + src + ", which is neither a core field nor a field of the adapter's own extensions"
-		case len(segs) < 2 || segs[0] != "spec":
-			why = "lands on " + f.To + ", outside spec"
-		case slices.Contains(crossplaneOwned, segs[1]):
-			why = "lands on " + f.To + ", under spec." + segs[1] + ", which Crossplane owns"
-		case seen[f.To] != "":
-			why = "lands on " + f.To + ", which " + seen[f.To] + " already maps to"
-		case n == nil && !(isExt && preserved):
-			why = "lands on " + f.To + ", which the target XRD does not declare"
-		case preserved && !isExt:
-			why = "lands on " + f.To + ", under preserve-unknown fields, where the API server checks nothing"
-		case n != nil && n["type"] == nil && !preserved:
-			why = "lands on " + f.To + ", which has no type"
-		case f.Format != "" && (strings.Count(f.Format, "{}") != 1 || n == nil || n["type"] != "string"):
-			why = "formats into " + f.To + ": a format is one string with a single {} into a string field"
-		case f.Format == "" && n != nil && srcNode["type"] != nil && n["type"] != nil && srcNode["type"] != n["type"]:
-			why = fmt.Sprintf("lands on %s, typed %v, from a field typed %v", f.To, n["type"], srcNode["type"])
+		if why := k.fieldProblem(src, f, seen); why != "" {
+			k.refuse(refusal.AdapterFieldTargetInvalid, "fields."+src, "the adapter's field "+src+" "+why)
 		}
 		seen[f.To] = src
-		if why != "" {
-			k.refuse(refusal.AdapterFieldTargetInvalid, at, "the adapter's field "+src+" "+why)
-		}
 	}
-	if len(extProps) > 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(k.doc.Fields)), func(s string) bool {
+	k.extensionsLand()
+}
+
+// source is the schema node of the fields source src, a core field or
+// extensions.<key>.<field> of the adapter's own extensions; nil when it is
+// neither.
+func (k *kit) source(src string) (n map[string]any, isExt bool) {
+	if ext, ok := strings.CutPrefix(src, schemax.ExtensionsProperty+"."+k.key+"."); ok {
+		props, _ := k.ext["properties"].(map[string]any)
+		n, _ = props[ext].(map[string]any)
+		return n, true
+	}
+	props, _ := k.core["properties"].(map[string]any)
+	if src != schemax.ExtensionsProperty {
+		n, _ = props[src].(map[string]any)
+	}
+	return n, false
+}
+
+// fieldProblem is why the fields entry src, landing as f, is invalid; ""
+// when it is not. seen are the targets mapped so far, by target.
+func (k *kit) fieldProblem(src string, f Field, seen map[string]string) string {
+	srcNode, isExt := k.source(src)
+	if srcNode == nil {
+		return "maps " + src + ", which is neither a core field nor a field of the adapter's own extensions"
+	}
+	segs := strings.Split(f.To, ".")
+	switch {
+	case len(segs) < 2 || segs[0] != "spec":
+		return "lands on " + f.To + ", outside spec"
+	case slices.Contains(crossplaneOwned, segs[1]):
+		return "lands on " + f.To + ", under spec." + segs[1] + ", which Crossplane owns"
+	case seen[f.To] != "":
+		return "lands on " + f.To + ", which " + seen[f.To] + " already maps to"
+	}
+	n, preserved := node(k.target, segs)
+	return targetProblem(f, n, srcNode, preserved, isExt)
+}
+
+// targetProblem is why the target node n of f is invalid for a source
+// typed like src: undeclared, under preserve-unknown fields (an extension
+// may sit there), untyped, or what typeProblem refuses.
+func targetProblem(f Field, n, src map[string]any, preserved, isExt bool) string {
+	switch {
+	case n == nil && (!isExt || !preserved):
+		return "lands on " + f.To + ", which the target XRD does not declare"
+	case preserved && !isExt:
+		return "lands on " + f.To + ", under preserve-unknown fields, where the API server checks nothing"
+	case n != nil && n["type"] == nil && !preserved:
+		return "lands on " + f.To + ", which has no type"
+	}
+	return typeProblem(f, n, src)
+}
+
+// typeProblem is why the target node n of f does not take its source's
+// value: a format that is not one string with a single {} into a string
+// field, or, unformatted, another type than src's.
+func typeProblem(f Field, n, src map[string]any) string {
+	switch {
+	case f.Format != "" && (strings.Count(f.Format, "{}") != 1 || n == nil || n["type"] != "string"):
+		return "formats into " + f.To + ": a format is one string with a single {} into a string field"
+	case f.Format == "" && n != nil && src["type"] != nil && n["type"] != nil && src["type"] != n["type"]:
+		return fmt.Sprintf("lands on %s, typed %v, from a field typed %v", f.To, n["type"], src["type"])
+	}
+	return ""
+}
+
+// extensionsLand refuses an adapter with extensions none of whose fields
+// it maps, when the target XRD declares no spec.extensions for them.
+func (k *kit) extensionsLand() {
+	props, _ := k.ext["properties"].(map[string]any)
+	mapsOne := slices.ContainsFunc(slices.Collect(maps.Keys(k.doc.Fields)), func(s string) bool {
 		return strings.HasPrefix(s, schemax.ExtensionsProperty+".")
-	}) {
-		if n, _ := node(k.target, []string{"spec", schemax.ExtensionsProperty}); n == nil {
-			k.refuse(refusal.AdapterFieldTargetInvalid, "fields", "the adapter's extensions land on spec.extensions."+k.key+", which the target XRD does not declare")
-		}
+	})
+	if n, _ := node(k.target, []string{"spec", schemax.ExtensionsProperty}); len(props) > 0 && !mapsOne && n == nil {
+		k.refuse(refusal.AdapterFieldTargetInvalid, "fields", "the adapter's extensions land on spec.extensions."+k.key+", which the target XRD does not declare")
 	}
 }
 
@@ -403,16 +440,8 @@ func (k *kit) classes() {
 		return
 	}
 	for _, c := range slices.Sorted(maps.Keys(k.doc.Classes)) {
-		comp, carried := k.comps[k.doc.Classes[c]]
-		switch {
-		case !hasClass && c != "default":
-			k.refuse(refusal.ClassNotOffered, "classes."+c, "the interface has no class, so the adapter maps only default")
-			continue
-		case hasClass && len(enum) > 0 && !slices.Contains(enum, any(c)):
-			k.refuse(refusal.ClassNotOffered, "classes."+c, "the interface's classes do not include "+c)
-			continue
-		case len(k.comps) > 0 && (!carried || comp.Spec.CompositeTypeRef.APIVersion != k.doc.Target.APIVersion || comp.Spec.CompositeTypeRef.Kind != k.doc.Target.Kind):
-			k.refuse(refusal.ClassNotOffered, "classes."+c, "class "+c+" picks "+k.doc.Classes[c]+", which is no Composition of the target the adapter carries")
+		if why := k.classProblem(c, hasClass, enum); why != "" {
+			k.refuse(refusal.ClassNotOffered, "classes."+c, why)
 			continue
 		}
 		k.r.Serves = append(k.r.Serves, c)
@@ -420,6 +449,27 @@ func (k *kit) classes() {
 	if !hasClass && len(k.r.Serves) == 0 {
 		k.refuse(refusal.ClassNotOffered, "classes.default", "the interface has no class, so the adapter maps default to its Composition")
 	}
+	k.partial(enum)
+}
+
+// classProblem is why the adapter may not serve class c of an interface
+// that has a class (hasClass) of enum; "" when it may.
+func (k *kit) classProblem(c string, hasClass bool, enum []any) string {
+	comp, carried := k.comps[k.doc.Classes[c]]
+	switch {
+	case !hasClass && c != "default":
+		return "the interface has no class, so the adapter maps only default"
+	case hasClass && len(enum) > 0 && !slices.Contains(enum, any(c)):
+		return "the interface's classes do not include " + c
+	case len(k.comps) > 0 && (!carried || comp.Spec.CompositeTypeRef.APIVersion != k.doc.Target.APIVersion || comp.Spec.CompositeTypeRef.Kind != k.doc.Target.Kind):
+		return "class " + c + " picks " + k.doc.Classes[c] + ", which is no Composition of the target the adapter carries"
+	}
+	return ""
+}
+
+// partial notes the classes of enum an adapter that serves some leaves
+// out.
+func (k *kit) partial(enum []any) {
 	var left []string
 	for _, v := range enum {
 		if s, _ := v.(string); !slices.Contains(k.r.Serves, s) {
@@ -469,36 +519,16 @@ func (k *kit) narrows() {
 // each one the adapter honours as attested: only the live leg verifies.
 func (k *kit) guarantees() {
 	ic, ac := k.iface.Contract, k.adapter.Contract
-	weaker := func(at, msg string) {
-		k.refuse(refusal.ProviderCannotSatisfy, at, "the adapter's "+msg+" is weaker than the interface's")
-	}
-	honour := func(name string) {
-		k.r.Guarantees = append(k.r.Guarantees, Guarantee{Name: name, Status: GuaranteeAttested})
-	}
-	if is := ic.State; is != nil {
-		as := ac.State
-		switch {
-		case as == nil:
-			weaker("state", "state (none)")
-		case as.Type != is.Type:
-			weaker("state.type", "state type "+as.Type)
-		case is.Persistence.Durability == contract.DurabilityPersistent && as.Persistence.Durability != contract.DurabilityPersistent:
-			weaker("state.persistence.durability", "durability "+as.Persistence.Durability)
-		case is.Persistence.Scope != "" && as.Persistence.Scope != is.Persistence.Scope:
-			weaker("state.persistence.scope", "persistence scope "+as.Persistence.Scope)
-		case slices.Index(criticality, as.DataCriticality) < slices.Index(criticality, is.DataCriticality):
-			weaker("state.dataCriticality", "dataCriticality "+as.DataCriticality)
-		default:
-			honour("state")
-		}
+	if ic.State != nil {
+		k.weakerOr("state", stateProblem(ic.State, ac.State))
 	}
 	if ic.Readiness != nil {
 		for _, c := range ic.Readiness.Claims {
-			if ac.Readiness == nil || !slices.ContainsFunc(ac.Readiness.Claims, func(a contract.ReadinessClaim) bool { return a.ID == c.ID }) {
-				weaker("readiness.claims", "readiness, which lacks the claim "+c.ID+",")
-				continue
+			why := "readiness lacks the claim " + c.ID
+			if ac.Readiness != nil && slices.ContainsFunc(ac.Readiness.Claims, func(a contract.ReadinessClaim) bool { return a.ID == c.ID }) {
+				why = ""
 			}
-			honour("readiness." + c.ID)
+			k.weakerOr("readiness."+c.ID, why)
 		}
 	}
 	for _, i := range ic.Interfaces {
@@ -506,15 +536,43 @@ func (k *kit) guarantees() {
 			continue
 		}
 		dep := contract.Dependency{Requires: []contract.Requirement{{Interface: i.Name, Guarantees: *i.Guarantees}}}
+		why := ""
 		if unmet := contract.Unmet(k.r.Interface.Slug, dep, ac); len(unmet) > 0 {
-			weaker("interfaces."+i.Name, "interface "+i.Name+" ("+unmet[0].String()+")")
-			continue
+			why = "interface " + i.Name + " (" + unmet[0].String() + ")"
 		}
-		honour("interfaces." + i.Name)
+		k.weakerOr("interfaces."+i.Name, why)
 	}
 	for _, r := range schemax.Restores(k.core) {
-		honour("restore." + r) // the core carries it: every adapter honours it, verified by the live leg's echo
+		k.weakerOr("restore."+r, "") // the core carries it: every adapter honours it, verified by the live leg's echo
 	}
+}
+
+// weakerOr refuses the guarantee name as weaker for why, or records it
+// honoured (attested) when why is "".
+func (k *kit) weakerOr(name, why string) {
+	if why != "" {
+		k.refuse(refusal.ProviderCannotSatisfy, name, "the adapter's "+why+", which is weaker than the interface's")
+		return
+	}
+	k.r.Guarantees = append(k.r.Guarantees, Guarantee{Name: name, Status: GuaranteeAttested})
+}
+
+// stateProblem is how the adapter's state as is weaker than the
+// interface's is; "" when it is not.
+func stateProblem(is, as *contract.State) string {
+	switch {
+	case as == nil:
+		return "state is none"
+	case as.Type != is.Type:
+		return "state type is " + as.Type
+	case is.Persistence.Durability == contract.DurabilityPersistent && as.Persistence.Durability != contract.DurabilityPersistent:
+		return "durability is " + as.Persistence.Durability
+	case is.Persistence.Scope != "" && as.Persistence.Scope != is.Persistence.Scope:
+		return "persistence scope is " + as.Persistence.Scope
+	case slices.Index(criticality, as.DataCriticality) < slices.Index(criticality, is.DataCriticality):
+		return "dataCriticality is " + as.DataCriticality
+	}
+	return ""
 }
 
 // criticality orders state.dataCriticality.

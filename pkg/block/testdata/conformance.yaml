@@ -933,7 +933,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: interface core invalid
-    kinds: [offering]
+    kinds: [interface]
     fixture: interface-invalid
     input: "a canonical interface whose provisioning core lacks the reserved extensions property"
     form: n/a
@@ -955,13 +955,13 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: extension shadows core
-    kinds: [offering]
+    kinds: [adapter]
     fixture: ""
-    input: "an adapter whose extensions schema declares storageGi, a field of the interface core"
-    form: "pending: CI2 conformance kit"
+    input: "an adapter whose extensions schema declares storageGi, a field of the interface core (pacto block test, conformance kit)"
+    form: n/a
     mcp: n/a
     check: n/a
-    plan: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -977,13 +977,13 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: adapter interface mismatch
-    kinds: [offering]
+    kinds: [offering, adapter]
     fixture: ""
-    input: "an implementing offering whose parameter schema differs by one byte from the interface core at the pinned digest"
-    form: "pending: CI2 conformance kit"
+    input: "an implementing offering whose parameter schema differs by one byte from the interface core at the pinned digest, or an adapter checked against a same-slug interface of another signer (pacto block test, conformance kit)"
+    form: n/a
     mcp: n/a
     check: n/a
-    plan: n/a
+    plan: "pending: CI3 bindings"
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -995,6 +995,61 @@ rows:
     mcp: n/a
     check: n/a
     plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter core unmapped
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose producers.yaml maps no target for the core field version and whose target XRD declares no spec.version (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter field target invalid
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose fields map storageGi to spec.writeConnectionSecretToRef.name, a field Crossplane owns (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter output missing
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose outputs.keys leave out password, a connection key of the interface (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter output undeclared
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter that writes the extra connection key arn without its awsRds. prefix (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter partial coverage
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter that serves small and large of the interface classes small, medium and large (a note of pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 offering plan re-runs the static leg"
     admission: n/a
     after_apply: n/a
     kind: n/a

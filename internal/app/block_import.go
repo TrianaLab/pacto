@@ -595,3 +595,24 @@ func verdictIn(v string, known []string) string {
 func isImportType(artifactType string) bool {
 	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
 }
+
+// canonicalPlanner plans the interface and adapter kinds: a block another
+// installation or a catalog published, imported by digest.
+// ponytail: the import start alone; the catalog start (CI8) and a brownfield adapter's inferred start (CI9) join with their phases.
+type canonicalPlanner struct{ importPlanner }
+
+// Plan plans c's import, the one start the kinds register here.
+func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() != "import" {
+		return block.Plan{}, block.NoStart(c)
+	}
+	return pl.importPlanner.Plan(ctx, c)
+}
+
+// Publish copies the imported block p planned.
+func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() != "import" {
+		return block.Ref{}, block.NoStart(p.Change)
+	}
+	return pl.importPlanner.Publish(ctx, p, a)
+}
