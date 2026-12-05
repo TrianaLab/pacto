@@ -47,7 +47,9 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // "N change(s) · N target(s)" (the narrow layout's environment rows) and "the N consumer(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
-const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
+// 80–90"): the fleet's data
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer)s\b/g, '# $1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
@@ -93,7 +95,7 @@ const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 // long label matches without its last few characters (cut at 48 before a name was folded to *, so its folded length varies)
 const same = (a, b) => {
   if (a === b) return true;
-  const n = (x) => x.replace(ENV, '*');
+  const n = (x) => x.replace(/readiness #–#/g, 'readiness #').replace(ENV, '*');
   const re = (x) => { const cut = x.length >= 36, c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
   const A = n(a), B = n(b);
   if (re(A).test(B) || re(B).test(A)) return true;
