@@ -1,0 +1,48 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// A person's day-2 operation, freeze and restore on an organization Stage plan on the Stage as it stands and are
+// proposed with the plan's intent: the service page's one confirm reaches its end in the demo. A restore of a
+// configuration whose offering keeps no backup is refused at its gate.
+func TestDay2OperationsPlanAndPropose(t *testing.T) {
+	var later []func()
+	d, err := newDemoDelivery(time.Now, func(f func()) { later = append(later, f) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.orgDelivery(time.Now())
+	d.persona = story.Dana.Name
+	r := int32(3)
+	for _, req := range []delivery.Request{
+		{Type: delivery.TypeRestart}, {Type: delivery.TypeFreeze, Reason: "incident"}, {Type: delivery.TypeUnfreeze},
+		{Type: delivery.TypeScaleOverride, Reason: "load", Params: &delivery.Params{Replicas: &r, ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}},
+		{Type: delivery.TypeRotateSecret, Params: &delivery.Params{Claim: "secrets", Key: "token"}},
+	} {
+		req.Namespace, req.Stage = story.Prod, orgShowcase
+		p, err := d.Plan(t.Context(), req)
+		if err != nil || p.Predicted != delivery.PredictProceeds || p.IntentDigest == "" {
+			t.Fatalf("%s: plan %s %v %v", req.Type, p.Predicted, p.Conflicts, err)
+		}
+		req.IntentDigest = p.IntentDigest
+		if o, _, err := d.Propose(t.Context(), req); err != nil || o == nil {
+			t.Fatalf("%s: propose %v", req.Type, err)
+		}
+	}
+	// the promoter's next moves run (a day-2 operation once crashed here, moving the pointer to no revision)
+	for len(later) > 0 {
+		f := later[0]
+		later = later[1:]
+		f()
+	}
+	p, err := d.Plan(t.Context(), delivery.Request{Namespace: story.Prod, Stage: orgShowcase, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "nothing"}})
+	if err != nil || p.Predicted != delivery.PredictRejected {
+		t.Fatalf("restore of no backup: %s %v", p.Predicted, err)
+	}
+}

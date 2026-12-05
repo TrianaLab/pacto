@@ -23,7 +23,8 @@
   const GLYPH = { ok: '✓', warn: '▲', err: '✕', unknown: '?' };
   const sbom = $derived(revision.sbom ?? null);
   const SBOM_FORMATS = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
-  const sbomFormat = $derived(SBOM_FORMATS[sbom?.format] ?? (sbom?.format || 'Unrecognized'));
+  // the format and the specification version the document declares (SPDX 2.3)
+  const sbomFormat = $derived([SBOM_FORMATS[sbom?.format] ?? (sbom?.format || 'Unrecognized'), sbom?.version].filter(Boolean).join(' '));
   const sbomDir = $derived(sbom?.format === 'cyclonedx' ? 'sbom/*.cdx.json' : 'sbom/*.spdx.json');
   const lic = $derived(licenceBars(sbom));
   const artifacts = $derived(publish?.artifacts ?? []);
@@ -78,7 +79,7 @@
 
   {#if sbom}
     <h3 class="t-subsection-title cp-h" data-testid="revision-sbom">Software inventory <span class="t-meta">{formatCount(sbom.packages)} {sbom.packages === 1 ? 'package' : 'packages'} · {sbomFormat}</span></h3>
-    <div data-field={df(P, 'sbom.format', 'sbom.licenses', 'sbom.otherLicensed', 'sbom.packages')}>
+    <div data-field={df(P, 'sbom.format', 'sbom.licenses', 'sbom.otherLicensed', 'sbom.packages', 'sbom.version')}>
       <HorizontalBars title="Licences" level={4} description="Every package counted once, including those that declare no licence." items={lic.bars} unit="packages" unitOne="package" emptyLabel="This inventory records no packages." />
       {#if lic.rest.length}
         <details class="disclosure" data-testid="sbom-other-licences">

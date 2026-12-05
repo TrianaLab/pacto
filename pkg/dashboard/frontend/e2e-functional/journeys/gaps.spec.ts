@@ -180,10 +180,10 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page the mockup draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
-  ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
-  ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
-  ['D-31.13', 'repository', '#/repositories/github.com/trianalab/payments-service'], ['', 'service-inferred', `#/services/${INF}`],
+  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
+  ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
+  ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
 test.describe('UC-EXPLAIN-CAUSE', () => {
   for (const [id, r, hash] of MARKS) {
@@ -284,7 +284,9 @@ test.describe('UC-REPO-BADGE', () => {
     // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
     await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     await known('D-14.3', async () => { await expect(btn(view(page), /^Publish and CI runs/)).toBeVisible({ timeout: 3000 }); await expect(view(page).locator('button[aria-label="Next page"]').first()).toBeVisible(); });
-    await known('D-14.4', async () => { await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible(); });
+    // the Badges fold opens closed, as the mockup's does; the demo opts payments-team's services in, so it reads on
+    await view(page).locator('#r-badges summary').click();
+    await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible();
     await btn(view(page), /^Copy https:/).click({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
@@ -299,7 +301,7 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
     { const l = page.locator('#sec-lens, [aria-label^="Colour services by their highest open vulnerabil"]').first(); await expect(l, 'the security lens colouring is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is the current colouring').toBe(true); }
-    await known('D-15.2', async () => navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);

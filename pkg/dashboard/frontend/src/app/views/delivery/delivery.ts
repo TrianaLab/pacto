@@ -76,7 +76,7 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 
 // The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
 // step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
-export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl'>>): CodeSpec {
+export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
@@ -85,7 +85,12 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source
   const at = M.decl && M.ladders.some((l) => /^the chart values? /.test(l.source)) ? M.decl.indexOf('@') : -1;
   const ref = at > 0 ? `oci://${M.decl!.slice(0, at)}` : 'the delivery environments read (/api/delivery/environments)';
-  return { title: 'Environments and ladders', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+  // the change at the head of the map, as the delivery reads answer it (the mockup's Code: delivery lists the ladder beside
+  // the Promotion that moves along it); every operation is read in full with pacto delivery get
+  const t = (M.toks ?? []).find((x) => x.ver && x.name && !/^(frozen|paused|blocked):/.test(x.key));
+  const env = t ? M.rungs[t.k]?.name ?? '' : '';
+  const promo = t ? [{ name: `promotion-${t.svc}-${t.ver}.yaml`, kind: 'Promotion, as read', text: `# ${t.svc} ${t.ver} on the map, as of ${M.asOf}; pacto delivery get ${t.name} -n ${t.ns} reads the whole Operation\n${toYaml({ service: t.svc, version: t.ver, environment: env || undefined, state: t.st, why: t.why, operation: `${t.ns}/${t.name}` }).trimStart()}`, nodiff: true }] : [];
+  return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...promo] };
 }
 
 // ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a

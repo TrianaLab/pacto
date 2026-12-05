@@ -232,7 +232,7 @@ func fleetDetailRows() []surfaceRow {
 		alike("", "", "GET /api/fleet/compare", whyCompareRoute, "service", "a", "b"),
 		alike("", "", "GET /api/fleet/team", whyTeamRoute, "owner"),
 		alike("", "", "GET /api/fleet/people/{id}", whyTeamRoute, "id", "cursor", "page-size"),
-		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by"),
+		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by", "window"),
 		[]surfaceRow{
 			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
 			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard reads by offset, the CLI and MCP by a cursor"},

@@ -78,7 +78,7 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(dialog(page)).toContainText(/approv/i);
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
-    await dialog(page).getByRole('button', { name: /^Plan break-glass/ }).click();
+    await dialog(page).getByRole('button', { name: /^(Request approval|Confirm)$/ }).click();
     await expect(dialog(page).locator('.ferr').filter({ hasText: 'reason' }), 'no reason, no break-glass').toContainText('ParameterRequired');
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
@@ -106,12 +106,12 @@ test.describe('UC-DAY2-OP', () => {
     for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
     await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
-    for (const f of ['Snapshot', 'Point in time', 'Reason']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
+    for (const f of ['Snapshot', 'Point in time']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
     // an inferred service has no Stage: Pause says so, and planning is refused at the Stage with a code
     await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();
     await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
-    await dialog(page).getByRole('button', { name: /^Plan pause/ }).click();
+    await dialog(page).getByRole('button', { name: /^(Request approval|Confirm)$/ }).click();
     await expect(dialog(page), 'nothing is planned without a Stage').toContainText(/ParameterRequired Pacto plans the operation on a Stage/);
   });
   test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {

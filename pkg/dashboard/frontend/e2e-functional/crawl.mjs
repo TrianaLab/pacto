@@ -147,6 +147,10 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the mockup's
+  // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
+  // toast, a plan's verdicts or an audit row is not a refusal of this write
+  const r = await p.evaluate(() => [...document.querySelectorAll('.ferr')].filter((e) => e.offsetParent).map((e) => e.innerText.trim()).find((x) => /^Parameter(Required|OutOfRange)\b/.test(x)) || '').catch(() => ''); if (r) return 'named: ' + r.slice(0, 80).replace(/\s+/g, ' ');
   return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
 }
 // a toast that says the click did not do its job is a failure, never an effect
@@ -258,8 +262,9 @@ async function crawlRoute(ctx, r, vp) {
       }
     } catch (e) {
       rec.err = e.message.split('\n')[0].slice(0, 120); dirty = true;
-      // say why a click could not land: what covers the control's centre, or that it is off screen
-      const why = await el.evaluate((x) => { const b = x.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) return 'off screen'; const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || x.contains(t) || t.contains(x)) return ''; const d = t.closest('[id]'); return 'covered by ' + t.tagName.toLowerCase() + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (d ? ' in #' + d.id : ''); }).catch(() => '');
+      // say why a click could not land: what covers the control's centre (any part of a drawer is the drawer), or that it
+      // is off screen
+      const why = await el.evaluate((x) => { const b = x.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) return 'off screen'; const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || x.contains(t) || t.contains(x)) return ''; if (t.closest('.drawer, .drawer-bg')) return 'covered by div.drawer'; const d = t.closest('[id]'); return 'covered by ' + t.tagName.toLowerCase() + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (d ? ' in #' + d.id : ''); }).catch(() => '');
       if (why) rec.err = 'cannot click: ' + why;
     }
     p.off('download', ondl); ctx.off('page', onpop); results.push(rec);
@@ -323,7 +328,7 @@ for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
-  if (x.end && x.end !== 'signed') F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
+  if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];

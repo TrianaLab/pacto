@@ -1,21 +1,22 @@
 <script lang="ts">
   // The mockup's costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
-  // converts or adds two currencies, and a figure no source reports is Unknown, never 0. Each source reports its own
-  // window, so the window is the sources' and spending over time is unknown.
+  // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
+  // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
   import Fig from '../../kit/Fig.svelte';
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText } from '../../kit/kit.ts';
-  import { COST_BY, type Cost } from '../../data/api/ops.ts';
+  import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
+  import { scope } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
 
   let { cost, route }: { cost: Cost | null; route: Route } = $props();
-  const by = $derived(COST_BY.find(([m]) => m === route.query.get('by'))?.[0] ?? 'team');
+  const by = $derived(costBy(route.query.get('by'), scope.teams.length)[0]);
   const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   const read = $derived((cost?.sources ?? []).filter((s) => s.status === 'available' || s.asOf));
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
-  const win = $derived([...new Set(read.map((s) => (s.window || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
+  const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
   const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => (xs ?? []).filter((x) => x.currency === cur).reduce((a, x) => a + x.amount, 0);
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
@@ -52,6 +53,6 @@
       </Fig>
     </div>
   {/each}
-  <Cli s="pacto fleet cost --by {apiBy}" mcp="pacto_fleet_cost" />
-  <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${by}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy}`, `pacto_fleet_cost {by: ${apiBy}}`))} /></div>
+  <Cli s="pacto fleet cost --by {apiBy} --window {cost.window}" mcp="pacto_fleet_cost" />
+  <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${by}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy} --window ${cost.window}`, `pacto_fleet_cost {by: ${apiBy}, window: ${cost.window}}`))} /></div>
 {/if}
