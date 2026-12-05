@@ -283,14 +283,17 @@ PIDS+=("$DASH_PF")
 TOKEN="$(kubectl -n "$NS" create token pacto-viewer --audience pacto-dashboard --duration 1h)"
 SESSION="$(dash_token_login "$LOCAL_DASH_PORT" "$TOKEN")"
 [[ -n "$SESSION" && "$SESSION" != *" "* ]] || fail "the pacto-viewer token did not sign in to the dashboard: $SESSION"
-offering_keys() { jq -c '[.. | objects | select(.inferredOffering? != null) | .inferredOffering.offering] | unique'; }
+# A row's key: MCP's budget may empty the row's inferredOffering facts to
+# fit one row (capped names pacto_fleet_entity for the rest), never its
+# scalars.
+offering_keys() { jq -c '[.. | objects | select(.inferredOffering? != null) | .key] | unique'; }
 DASH_KEYS=""
 MCP_KEYS=""
 same_inferred() {
   DASH_KEYS="$(curl -fsS -H "Cookie: __Host-pacto-session=$SESSION" \
     "http://127.0.0.1:${LOCAL_DASH_PORT}/api/fleet/entities?kinds=offering&declaration=inferred" | offering_keys)" || return 1
   MCP_KEYS="$(mcp_tool "http://127.0.0.1:${LOCAL_DASH_PORT}/mcp" "$TOKEN" pacto_fleet_entities '{"kind":"offering","declaration":"inferred"}' | offering_keys)" || return 1
-  jq -e 'index("xpostgres")' <<<"$DASH_KEYS" >/dev/null && [ "$DASH_KEYS" = "$MCP_KEYS" ]
+  jq -e 'any(.[]; test("xpostgres"))' <<<"$DASH_KEYS" >/dev/null && [ "$DASH_KEYS" = "$MCP_KEYS" ]
 }
 eventually 60 same_inferred || fail "the dashboard and MCP do not list the same inferred offerings with xpostgres: dashboard $DASH_KEYS, MCP $MCP_KEYS"
 pass "GET /api/fleet/entities and pacto_fleet_entities list the same inferred offerings: $DASH_KEYS"
