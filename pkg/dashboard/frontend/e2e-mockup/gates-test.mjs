@@ -25,6 +25,7 @@ if (ENV.REAL) {
   const steps = {}; for (const [to, t, from] of G.drawn) if (from) (steps[`${from}>${to}`] ||= []).push(t);
   ok(Object.values(steps).every((ts) => new Set(ts).size === ts.length), 'one gate per type on every step');
   ok(Object.entries(steps).every(([k, ts]) => ts.every((t) => (G.read[k] || []).includes(t))), 'each gate on a step is one the read serves for it');
+  await p.evaluate(() => { if (![...document.querySelectorAll('#lm-host [data-gate]')].some((e) => e.checkVisibility())) document.querySelector('#lm-host .mt-mk:not([hidden]) details')?.setAttribute('open', ''); }); // every gate folded: open one chip
   await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /State/.test(dg), 'a gate opens its rule, where it is set and its state'); await p.keyboard.press('Escape');
   for (const w of ['every gate kind is a block with a closed schema (create flow step 2, valid and invalid values)', 'the Build palette, a drop onto a segment and one block on two ladders', 'delete refused with BlockInUse naming the places']) ENV.arrives('Build, with the building-block API (510-S10)', w);
   ENV.arrives('Audit log, with the Metrics and sources port (M9)', 'gate verdicts as referrers in the Audit log, Run again');
