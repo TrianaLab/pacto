@@ -823,7 +823,12 @@
         "name": "kargo",
         "scenarios": [
           "delivery-argocd",
-          "gitops-kargo",
+          "gitops-kargo"
+        ]
+      },
+      {
+        "name": "delivery-lifecycle",
+        "scenarios": [
           "delivery-lifecycle"
         ]
       },

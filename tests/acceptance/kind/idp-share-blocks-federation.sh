@@ -133,9 +133,10 @@ pass "the parent runs profile platform with the pacto offering served ($CHART_DI
 
 section "STEP 2 (child): the parent provisions the child through its pacto offering"
 TIMING_PHASE=child
-infra "create kind cluster $CHILD" kind create cluster --name "$CHILD" --wait 90s
+# kind writes the new cluster into $KUBECONFIG and makes it current: the
+# child gets its own file, so kubectl keeps reaching the parent.
 KC_CHILD="$(mktemp)"
-kind get kubeconfig --name "$CHILD" > "$KC_CHILD"
+KUBECONFIG="$KC_CHILD" infra "create kind cluster $CHILD" kind create cluster --name "$CHILD" --wait 90s
 # The chart pulls its operator image by the name it defaults to, at its
 # appVersion: this build's image, loaded under that name, is what runs.
 APP_VER="$(awk '$1 == "appVersion:" { gsub(/"/, "", $2); print $2 }' "$PACTO_CHART/Chart.yaml")"

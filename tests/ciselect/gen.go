@@ -53,7 +53,11 @@ var kindGroups = []group{
 	{"adoption", []string{"adoption-argocd", "adoption-flux"}},
 	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync", "linked-workloads", "opencost"}},
 	{"flux", []string{"gitops-flux", "managed-resources"}},
-	{"kargo", []string{"delivery-argocd", "gitops-kargo", "delivery-lifecycle"}},
+	{"kargo", []string{"delivery-argocd", "gitops-kargo"}},
+	// delivery-lifecycle creates and deletes Kargo's CRDs, which gitops-kargo
+	// installed and the reset deleted a minute before: the apiserver keeps the
+	// deleted CRD's stopped cache, and deleting it again never finishes.
+	{"delivery-lifecycle", []string{"delivery-lifecycle"}},
 	{"ladders", []string{"delivery-environments", "delivery-ladders"}},
 	{"cluster-join", []string{"cluster-join", "cluster-install"}},
 	{"members", []string{"member-review", "delivery-member"}},
