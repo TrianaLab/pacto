@@ -67,6 +67,9 @@ describe('problem marks', () => {
     document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div><div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div>';
     expect(problemFor($('#m'))).toBe('checks:b'); // a service's mark opens its findings
     expect(problemFor($('#t'))).toBeNull();
+    // a figure's glyph is drawn beside the node it marks, so that node's entity answers for it
+    document.body.insertAdjacentHTML('beforeend', '<svg><a class="fn" data-ent="svc:c" href="#/services/c"><rect/></a><g class="fn-g fn-gp" id="g"><text>✕</text></g></svg>');
+    expect(problemFor($('#g'))).toBe('checks:c');
     const of = problems.of;
     problems.of = (e) => (e === 'svc:b' ? 'range:b:c' : null);
     expect(problemFor($('#m'))).toBe('range:b:c');

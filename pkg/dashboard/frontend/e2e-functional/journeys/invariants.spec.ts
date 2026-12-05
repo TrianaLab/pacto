@@ -162,9 +162,7 @@ test.describe('UC-CONTRACT', () => {
     const claims = await view(page).locator('#svc-infra li').count();
     expect(claims, 'the service has claims').toBeGreaterThan(0);
     expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
-    await known('D-219', async () => {
-      expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
-    });
+    expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
   });
 });
 

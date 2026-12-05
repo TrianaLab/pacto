@@ -18,7 +18,6 @@ crawler:
   - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ text:Value$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
-  - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
   - { defect: D-163, finding: build-16, match: '^(build-code)@\d+ (.* > )?layout:invisible-text$' }
@@ -60,13 +59,6 @@ asymmetry:
   - { defect: D-76, match: '^service missing link:Runtime details live' }
   - { defect: D-76, match: '^service missing link:<env>$' }
   - { defect: D-99, match: '^(sources|sources-connect) (extra button:OpenCost\?arrives with|missing button:OpenCost · on)' }
-  - { defect: D-31.5, match: '^cluster (effect|missing) button:<problem marks>' }
-  - { defect: D-31.6, match: '^external (effect|missing) button:<problem marks>' }
-  - { defect: D-31.7, match: '^golden-path (effect|missing) button:<problem marks>' }
-  - { defect: D-31.8, match: '^offering (effect|missing) button:<problem marks>' }
-  - { defect: D-31.10, match: '^domain missing button:<problem marks>' }
-  - { defect: D-31.11, match: '^person missing button:<problem marks>' }
-  - { defect: D-31.13, match: '^repository missing button:<problem marks>' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) missing button:<problem marks> > opens-(button:Next step up: on its own to (audit|\*)|heading:(Unknown|Fix|Impact))$' }
   - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
   - { defect: D-65, match: '^(settings|metrics-runs) missing (button|link):<data rows>' }
