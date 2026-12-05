@@ -541,8 +541,10 @@ test.describe('UC-MAP', () => {
     const drawn = (await frame(page)).t.map((t) => t.s);
     const groups: string[] = ((await api(page, 'GET', '/api/fleet/map?groupBy=team')).body?.groups ?? []).filter((g: { services: number }) => g.services > 0).map((g: { label: string }) => g.label);
     expect(groups.length, 'the fleet has teams').toBeGreaterThan(1);
-    const whole = (l: string) => drawn.some((t) => t === l || t.startsWith(`${l} ·`));
-    await known('D-244', async () => expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]));
+    // a title wrapped onto two or three lines (after a space or a dash) is whole: its lines are drawn one after the other
+    const join = (ls: string[]) => ls.reduce((a, t) => (a ? a + (a.endsWith('-') ? '' : ' ') + t : t), '');
+    const whole = (l: string) => drawn.some((t, i) => t === l || t.startsWith(`${l} ·`) || [2, 3].some((n) => join(drawn.slice(i, i + n)) === l));
+    expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]);
   });
 });
 

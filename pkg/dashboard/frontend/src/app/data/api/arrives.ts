@@ -2,18 +2,19 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
-import { api, ApiError } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
-import { graphOf, clusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
+import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
 import { ownsToday } from './home.ts';
 import type { RepositoryEntityDetail } from '../../../lib/api.ts';
-import type { SetDecl } from './settings.ts';
+import { versionOf, type SetDecl } from './settings.ts';
+import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
@@ -64,9 +65,12 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 // holds that a person may still accept.
 // a data source id names its kind and a generated uuid; the card names the kind (build-32)
 export const srcWord = (id: string) => { const k = srcKind(id); return k === id ? id : `found by ${k}`; };
-export function cfFound(goal: string, cat: Catalog | null): CfPick[] {
+// An inferred offering's card says what it gives (its summary) and where its producer found it, the mockup's
+// "Crossplane · <cluster>"; where names the cluster each producer reads, by producer.
+export function cfFound(goal: string, cat: Catalog | null, where: Record<string, string> = {}): CfPick[] {
   if (!cat) return [];
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub ? `found by ${o.pub}` : 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
+  const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub ? srcWord(g.pub) : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
@@ -153,7 +157,10 @@ export const readRegistry = (): Promise<RegistryData> => cached('arr:registry', 
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
-export type Repo = { k: string; t: string; kinds: string[]; count: number };
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string };
+// what a repository holds, in the mockup's words (regRepos' q)
+const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
+  ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
 // The kind an artifact type names, in the mockup's words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
 export function kindWord(t: string): string {
@@ -167,7 +174,7 @@ export function reposOf(kinds: Count[]): Repo[] {
   const by = new Map<string, Repo>();
   for (const c of kinds) {
     const w = kindWord(c.value), ref = REFERRER_KINDS.has(w), k = ref ? 'records' : w;
-    const r = by.get(k) ?? { k, t: ref ? 'Records and evidence' : title(w), kinds: [], count: 0 };
+    const r = by.get(k) ?? { k, t: ref ? 'Records and evidence' : title(w), kinds: [], count: 0, q: REPO_Q[k] ?? '' };
     r.kinds.push(c.value); r.count += c.count; by.set(k, r);
   }
   const all = [...by.values()];
@@ -204,8 +211,12 @@ export const readBreaks = (): Promise<Breaks> => cached('arr:breaks', async () =
   if (best < 0) return null;
   const top = list[best];
   const consumers = (nbs[best]?.nodes ?? []).filter((x) => !x.focus).map((x) => ({ name: x.ref.label, href: '#/services/' + encodeURIComponent(x.ref.label) }));
-  const major = parseInt(top.version ?? '', 10);
-  return { name: top.label, version: top.version ?? '', next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
+  // a list row may carry no version: the neighborhood's own node names the version it read
+  // a service row carries no version: its detail's current revision names the version it runs
+  const det = await soft(api.fleetEntityDetail('service', top.key));
+  const version = top.version || (det && isServiceDetail(det) ? det.service.currentRevision?.version : '') || '';
+  const major = parseInt(version, 10);
+  return { name: top.label, version, next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
 });
 
 // The platform map (#600, M10b): the mockup's metro builder over the environments read. Stations are environments, each
@@ -243,30 +254,46 @@ export const readClusters = (): Promise<string[] | null> => cached('arr:clusters
 export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
-// The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
-// values from the read. Code mode shows it and Preview the impact plans it.
-export function mapYaml(m: NonNullable<PlatformMap>, d?: EdDraft): string {
-  const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
-  const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
-  for (const r of m.rungs) { lines.push(`    - name: ${q(r.name)}`); const a = d?.avail?.[r.id]; if (a?.length) lines.push(`      offerings: [${a.map(q).join(', ')}]`); }
-  lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
-  for (const l of m.ladders) {
-    lines.push(`    - name: ${q(l.name)}`, `      path: [${l.path.map(q).join(', ')}]`);
-    const g = Object.entries(l.gates).filter(([, v]) => v.length);
-    if (g.length) { lines.push('      gates:'); for (const [k, v] of g) lines.push(`        "${k.replace('>', ' -> ')}": [${v.map((x) => q(x.type)).join(', ')}]`); }
-  }
-  // which services follow which ladder: one assignment per rule set in the draft
+// The platform map as the ladder document takes it (ladder.schema.json): the environments, the named ladders over them
+// with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the
+// read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
+// as its slug. Code mode shows it as YAML and Preview the impact plans it.
+export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+  const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
-  if (rules.length) { lines.push('  assignments:'); for (const [n, r] of rules) lines.push(`    - ladder: ${q(n)}`, `      ${r.k === 'default' ? 'default: true' : `${r.k}: ${JSON.stringify(r.v ?? '')}`}`); }
-  return lines.join('\n') + '\n';
+  return {
+    environments: m.rungs.map((r) => ({ name: slugName(r.name), ...(d?.avail?.[r.id]?.length ? { offerings: d.avail[r.id] } : {}) })),
+    ladders: m.ladders.map((l) => {
+      const g = Object.entries(l.gates).filter(([, v]) => v.length);
+      return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), [...new Set(v.map((x) => slugName(x.type)))]])) } : {}) };
+    }),
+    ...(rules.length ? { assignments: rules.map(([n, r]) => ({ ladder: slugName(n), [r.k]: r.k === 'default' ? true : r.v ?? '' })) } : {}),
+  };
+}
+export const mapYaml = (m: NonNullable<PlatformMap>, d?: EdDraft): string => toYaml(mapDoc(m, d)).replace(/^\n/, '') + '\n';
+// The ladder change for the draft: the form's document, or the Code view's text when a person edited it.
+// ponytail: an edited Code view is read as JSON (the app carries no YAML parser); one replaces it when the app needs it
+export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values: Record<string, unknown> } | { code: string; message: string } {
+  let values: unknown = src === mapYaml(m, d) ? mapDoc(m, d) : null;
+  if (!values) try { values = JSON.parse(src); } catch { /* not JSON: refused below */ }
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'Pacto reads an edited Code view as the ladder document in JSON; Discard the edit to plan the form.' };
+  return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
 
 // A refused plan or publish as the page shows it: the refusal code and message the route answers. A dashboard with no
 // registry to publish to serves no block routes: it says so, never a bare 404.
 export const refusalOf = (e: unknown): { code: string; message: string } => e instanceof ApiError
   ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
-  : { code: 'unknown', message: String(e) };
+  : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'unknown', message: String(e) };
 
+// A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
+export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };
+export function selMatch(sel: string, clusters: string[], labels: ClusterLabels): string[] {
+  const kv = selOf(sel); return kv && labels ? clusters.filter((c) => labels.get(c)?.[kv[0]] === kv[1]) : [];
+}
+// the clusters' labels, by name and UID, from the candidates the hub matched (inferred); null when unread
+export const readClusterLabels = (): Promise<ClusterLabels> => cached('clusters', () => api.fleetClusters()).then(clusterLabels, () => null);
 // The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
 // here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans
 // the draft's declarations through POST /api/block/plan and Publish sends the reviewed plan to /api/block/publish.
@@ -279,7 +306,9 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
 // gates are the gate types the draft puts on a ladder's step (<from>><to>), on top of the ones the read gives it (the
 // mockup's gateAttach: dragged from the Gates palette or picked under + Add gate), written as the ladder's gates.
-export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
+// sel is an environment's Runs on, a cluster label selector (region=eu): the clusters whose labels match run it, each
+// written as a placement.
+export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
@@ -330,6 +359,7 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
   if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
   if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);
+  if (d.envs.some((e) => e.sel && !selOf(e.sel))) errs.push(['ParameterOutOfRange', 'Use label=value, e.g. region=eu.']);
   return errs;
 }
 // What the draft changes against the read, in words.
@@ -337,6 +367,7 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
   d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
+  d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
     if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
@@ -365,6 +396,41 @@ export const readSettingsAudit = () => cached('arr:set-aud', () => soft(api.audi
 export async function readSettingsDecl(): Promise<SetDecl> {
   const [g, l, c, a] = await Promise.all([soft(api.blockGet({ ref: 'settings', detail: 'input_schema' })), soft(api.blockList({ kind: 'settings', pageSize: 10 })), soft(api.capabilities()), soft(api.blockList({ kind: 'agent-access' }))]);
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
+}
+
+// The mockup's settings-rollback (Promote version N): the confirm plans that version's values as the next signed
+// settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
+let setActs = false;
+export function installSettingsActs() {
+  if (setActs) return;
+  setActs = true;
+  const plan = actions.plan, confirm = actions.confirm;
+  const planned = new Map<string, { values: Record<string, unknown>; intent: string }>();
+  const P = 'settings-rollback:';
+  actions.plan = async (id) => {
+    if (!id.startsWith(P)) return plan(id);
+    const v = id.slice(P.length), title = `Promote settings version ${v}`;
+    const steps = [`Publish version ${v}'s values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
+    const d = await readSettingsDecl();
+    const h = d.history.find((x) => versionOf(x) === v);
+    if (!h) return { title, plan: steps, impact: '', why: '', signed: false, done: title, refused: `Pacto reads no settings version ${v}: it may be outside the newest ten.` };
+    const values = (h.values ?? {}) as Record<string, unknown>;
+    let refused: string | undefined;
+    try {
+      const p = await api.blockPlan({ kind: 'settings', values });
+      planned.set(id, { values, intent: p.intentDigest ?? '' });
+      if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
+    } catch (e) { refused = e instanceof ApiError ? `${e.code || e.status}: ${e.message}` : String(e); }
+    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Promoted settings version ${v}`, refused };
+  };
+  actions.confirm = async (id) => {
+    if (!id.startsWith(P)) return confirm(id);
+    const x = planned.get(id);
+    if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
+    const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
+    window.dispatchEvent(new Event('pacto:refresh'));
+    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : `Published ${r.ref}` };
+  };
 }
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
@@ -409,10 +475,14 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'new') {
     if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }
-    const [cat, releases, teams, reg] = await Promise.all([readCatalog(), r.query.get('goal') === 'offer' ? readReleases() : null, readTeams(), readRegistry()]);
+    const offer = r.query.get('goal') === 'offer';
+    const [cat, releases, teams, reg, prov, joins] = await Promise.all([readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
+      offer ? soft(cached('clusters', () => api.fleetClusters())) : null]);
+    // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
+    const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
     // the registry the block publishes to: the one the Audit log reads
     const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
-    return { cat, releases, teams, registry };
+    return { cat, releases, teams, registry, where };
   }
   if (a === 'build' && b === 'registry') {
     const registry = await readRegistry();

@@ -15,16 +15,11 @@
 crawler:
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ select:Add an environment to ' }
-  - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ text:Value$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-163, finding: build-16, match: '^(build-code)@\d+ (.* > )?layout:invisible-text$' }
-  - { defect: D-162, finding: build-11 home-17, match: '^(x-build-env|x-build-gate|x-build-ladder)@\d+ (.* > )?layout:covered$' }
-  - { defect: D-160, finding: metrics-16, match: '^(x-contract-2|x-contract-dep|x-gp-step2|x-gp-step3|x-gp-step4)@\d+ (.* > )?layout:page-overflow$' }
-  - { defect: D-140, finding: delivery-27, match: '^(audit|audit-chain|build|build-code|build-envs|build-goal-offer|build-new|build-registry|cluster|compare|contract|delivery|delivery-autonomy|delivery-decision|delivery-history|delivery-published|delivery-stages|domain|external|golden-path|golden-path-create|golden-paths|home|home-cluster|home-externals|home-security|home-team|me|offering|offering-create|offerings|owner|person|repository|revision|service|service-changes|service-declare|service-inferred|settings|source|sources|sources-connect|stage|target|vulnerability|welcome|x-add-cluster-found|x-build-env|x-build-gate|x-build-ladder|x-build-list|x-contract-2|x-contract-dep|x-delivery-env|x-envs-step4|x-gp-step2|x-gp-step3|x-gp-step4|x-home-inferred|x-home-scope|x-home-scope-team|x-offer-step3|x-offer-step4|x-request-step2|x-request-step3|x-request-step4|x-request-step5|x-request-step6|x-service-2|x-sources-cluster|x-sources-crossplane|x-sources-touched)@\d+ ', got: 'Copy failed' }
   - { defect: D-165, finding: catalog-36 build-18, match: '^(home-security@\d+ link-target:#/domains/ghcr\.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11|delivery@\d+ link-target:#/services/pacto-dashboard|x-delivery-env@\d+ link-target:#/clusters/prod)$' }
   - { defect: D-168, finding: delivery-03 metrics-06, match: '^(offering@\d+ link:\*@#)$' }
   - { defect: D-180, finding: home-10 home-12, match: '^(graph@\d+ button:Declared ↔ observed match #of what Pacto can obs|home-cluster@\d+ button:Fit the whole fleet|home-externals@\d+ button:Fit the whole fleet|home-externals@\d+ button:Groups|home-externals@\d+ button:Services|home-team@\d+ button:Fit the whole fleet|home-team@\d+ button:Groups|home-team@\d+ button:Services|home@\d+ button:Fit the whole fleet|home@\d+ button:Groups|home@\d+ button:Services|me@\d+ button:Fit the whole fleet|me@\d+ button:Groups|me@\d+ button:Services)$' }
@@ -83,19 +78,16 @@ asymmetry:
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
   - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
-  - { defect: D-88.3, match: '^build(-code|-envs)? missing button:Create▾|^home-security missing button:Create▾' }
   - { defect: D-88.4, match: '^build missing button:More for <env>' }
   - { defect: D-88.5, match: '^build missing button:[a-z]+: .* · would hold|^build missing button:regulated: ' }
   - { defect: D-88.6, match: '^build(-code)? extra button:(check|person|readiness|impact|messaging|redis|provided by .*|\* → prod: .*|test → .*|\*# target.*|<env># target.*)$' }
   - { defect: D-88.7, match: '^build effect button:<data rows>' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs effect select:Add an environment to' }
-  - { defect: D-16.6, match: '^build-envs missing text:Runs on' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs missing text:Value' }
   - { defect: D-91, match: '^build-goal-offer missing button:(\* (PostgreSQL with backups|bucket and service account|queue and its policy|replication group)|\* · (Helm release|Kubernetes objects)|Publish with defaults: |redisrunning · Helm release|s#-bucketS# bucket)' }
   - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }
   - { defect: D-93, match: '^golden-path-create extra text:(Namespace|Owner)' }
   - { defect: D-94, match: '^offering-create missing button:Environments: ' }
-  - { defect: D-95, match: '^welcome missing button:Why\?' }
   - { defect: D-96, match: '^audit extra button:Copy digest' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
@@ -148,4 +140,3 @@ asymmetry:
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
-  - { defect: D-145, finding: contracts-15 contracts-29, match: '^#/(services/[^ ]+/changes) lint:example-host$' }

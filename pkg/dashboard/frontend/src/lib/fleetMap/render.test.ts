@@ -270,6 +270,13 @@ describe('fleet map render', () => {
     expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', '5 running', 'prod', '3 running']));
   });
 
+  it('wraps a dashed team name after its middle dash rather than dropping it (home-18)', () => {
+    const groups = [{ ...mapAnswer().groups![0], key: 'pi', label: 'partner-integrations', kind: 'team', r: 30 }] as MapGroup[];
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'team' }));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['partner-', 'integrations']));
+  });
+
   it('TestFleetMapStatesNotColourOnly', () => {
     // Every legend state has a shape, a glyph or a dash of its own: none differs from another by colour alone.
     const cue = (e: (typeof LEGEND)[number]) => `${e.shape}|${e.glyph ?? ''}|${(e.dash ?? []).join(',')}`;

@@ -19,7 +19,8 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
-  import { readSettingsDecl } from '../../data/api/arrives.ts';
+  import { readSettingsDecl, installSettingsActs } from '../../data/api/arrives.ts';
+  installSettingsActs();
   import { SETG, SETI, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../../data/api/settings.ts';
   import type { components } from '../../../lib/generated/schema';
   import type { AuditPage } from '../ops/ops.ts';
@@ -48,18 +49,17 @@
   const shownItems = $derived(SETI.filter((it) => !D.schema || fields.has(it.key)));
   const SRC = 'Where the current value comes from';
 
-  // the pending change: edits over the current declaration, or a whole earlier version promoted again
+  // the pending change: edits over the current declaration (Promote version N plans an earlier version through its confirm)
   let edits = $state<Values>({});
-  let promote = $state<{ v: string; values: Values } | null>(null);
   let plan = $state<BlockPlan | null>(null), planErr = $state(''), planning = $state(false), confirming = $state(false);
   let published = $state<BlockPublished | null>(null), pubErr = $state('');
   const current = $derived((cur?.values ?? {}) as Values);
-  const pending = $derived(promote ? diffOf(current, promote.values) : changes(current, [...fields.values()], edits));
+  const pending = $derived(changes(current, [...fields.values()], edits));
   const personKeys = $derived(pending.map(([k]) => k).filter((k) => needsPerson(sensitive, k)));
-  const values = (): Values => promote ? promote.values : mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
+  const values = (): Values => mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
   const reset = () => { plan = null; planErr = ''; confirming = false; };
-  const set = (f: Field, raw: string | boolean) => { promote = null; edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
-  const discard = () => { edits = {}; promote = null; reset(); toast('The change was discarded; nothing was published'); };
+  const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
+  const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
   async function preview() {
     planning = true; reset();
@@ -69,7 +69,7 @@
     pubErr = '';
     try {
       published = await api.blockPublish({ kind: 'settings', values: values(), intentDigest: plan?.intentDigest ?? '' });
-      edits = {}; promote = null; reset();
+      edits = {}; reset();
       fresh = await readSettingsDecl();
     } catch (e) { pubErr = errOf(e); }
   }
@@ -133,8 +133,8 @@
   const dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([yaml], { type: 'text/yaml' })); a.download = 'settings.yaml'; a.click(); URL.revokeObjectURL(a.href); toast('Downloaded settings.yaml'); };
 </script>
 
-{#snippet ctl(it: SetItem, f: Field | undefined, x: ReturnType<typeof valueAt>, id: string)}{@const v = f && f.key in edits ? edits[f.key] : promote ? undefined : x?.v}
-  {#if viewer || !f || f.readOnly || promote}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{/if}
+{#snippet ctl(it: SetItem, f: Field | undefined, x: ReturnType<typeof valueAt>, id: string)}{@const v = f && f.key in edits ? edits[f.key] : x?.v}
+  {#if viewer || !f || f.readOnly}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{/if}
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
   {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
@@ -157,7 +157,7 @@
   {:else}<p class="more">You can edit (platform-admin). <a href={withQ(here, { as: 'viewer' })}>See the page as a reader</a></p>{/if}
 </div>
 {#if pending.length && !viewer}
-  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{promote ? `Promote version ${promote.v}: ` : ''}{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
+  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
     <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
     {#if planErr}<p class="ferr" role="alert">{planErr}</p>{/if}
     {#if plan}<section class="set-plan" aria-labelledby="pv-h"><h3 class="h4" id="pv-h">What changes when you apply</h3>
@@ -186,7 +186,7 @@
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
 {/if}
-<details class="fold" data-sg="history"><summary><b>History</b><span class="more">{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}</span></summary><div class="fold-b">{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer && !gitops}<span class="r"><button type="button" class="btn sm" onclick={() => { edits = {}; promote = { v: versionOf(h), values: (h.values ?? {}) as Values }; reset(); }}>Promote version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <span class="mono">{h.ref.split('@')[1]?.slice(0, 19) ?? h.ref}</span></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</div></details>
+<details class="fold" data-sg="history"><summary><b>History</b><span class="more">{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}</span></summary><div class="fold-b">{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer && !gitops}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">Promote version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <span class="mono">{h.ref.split('@')[1]?.slice(0, 19) ?? h.ref}</span></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</div></details>
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
 <section class="card set-export" id="set-export" aria-labelledby="sx-h"><h2 id="sx-h" class="h4">Installation <span class="more">Helm release pacto · revision unknown</span></h2>

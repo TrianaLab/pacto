@@ -63,6 +63,18 @@ var (
 	demoObjectstore3 = demoXRD{slug: "objectstore", kind: "CompositeResourceDefinition", name: "xobjectstores.storage.acme.io", generation: 3,
 		summary: "A shared object store.", classes: []string{"archive", "standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
+	// The other XRDs the operator found on the hub, offered by nobody yet:
+	// the Found in your clusters candidates of Create an offering.
+	demoXPostgres = demoXRD{slug: "rds-postgres", kind: "CompositeResourceDefinition", name: "xpostgresinstances.db.acme.io", generation: 3,
+		summary: "RDS PostgreSQL with backups", classes: []string{"production", "standard"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
+    "storageGB": {"type": "integer", "minimum": 20, "maximum": 1000, "x-pacto-tier": "contract"}`}
+	demoXRedis = demoXRD{slug: "elasticache-redis", kind: "CompositeResourceDefinition", name: "xredis.cache.acme.io", generation: 1,
+		summary: "Redis replication group", classes: []string{"small"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
+	demoXQueue = demoXRD{slug: "sqs-queue", kind: "CompositeResourceDefinition", name: "xqueues.messaging.acme.io", generation: 1,
+		summary: "SQS queue and its policy", classes: []string{"standard"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
 	// demoObjectstore4 is the XRD after a region was added: what drifted.
 	demoObjectstore4 = demoXRD{slug: "objectstore", kind: demoObjectstore3.kind, name: demoObjectstore3.name, generation: 4,
 		summary: demoObjectstore3.summary, classes: demoObjectstore3.classes,
@@ -147,17 +159,26 @@ func demoOfferingTimes() (recorded, observed time.Time) {
 	return demoNow().Add(-40 * time.Minute), demoNow().Add(-2 * time.Minute)
 }
 
-// demoInferredOfferings are the operator's newest records: xbucket and
-// objectstore at generation 4.
+// demoInferredOfferings are the operator's newest records: xbucket,
+// objectstore at generation 4 and the XRDs nobody offers yet.
 func demoInferredOfferings() []fleet.RawRevision {
 	recorded, _ := demoOfferingTimes()
-	return []fleet.RawRevision{demoXBucket.revision(recorded), demoObjectstore4.revision(recorded)}
+	var out []fleet.RawRevision
+	for _, x := range demoFoundXRDs() {
+		out = append(out, x.revision(recorded))
+	}
+	return out
+}
+
+// demoFoundXRDs are the XRDs the operator's newest records cite.
+func demoFoundXRDs() []demoXRD {
+	return []demoXRD{demoXBucket, demoObjectstore4, demoXPostgres, demoXRedis, demoXQueue}
 }
 
 // demoOfferingObservation is what the installation advertised it observed.
 func demoOfferingObservation() fleet.OfferingObservation {
 	_, observed := demoOfferingTimes()
-	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"objectstore", "xbucket"}, AsOf: &observed}
+	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"elasticache-redis", "objectstore", "rds-postgres", "sqs-queue", "xbucket"}, AsOf: &observed}
 }
 
 // demoOfferingRow is the producer row of the installation's offerings.
@@ -326,7 +347,7 @@ func (demoOfferingPlanner) Publish(context.Context, block.Plan, block.Approval) 
 // repository@digest the fleet shows.
 func demoOfferingSources() map[string]demoXRD {
 	out := map[string]demoXRD{}
-	for _, x := range []demoXRD{demoXBucket, demoObjectstore4} {
+	for _, x := range demoFoundXRDs() {
 		out[demoOfferingRepository+"@"+x.digest()] = x
 	}
 	return out
