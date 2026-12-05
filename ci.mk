@@ -34,7 +34,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
 # gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -137,8 +137,10 @@ ci-perf-envtest:
 # published v4 chart + its v4 CRDs, server-side apply the new CRDs, helm upgrade to
 # the v5 chart, prove existing resources survive). dashboard-modes + upgrade run
 # first (fast guards); reconcile.sh then covers the full enabled reconcile cycle.
-# CI shards these self-provisioning scenarios across a matrix (each spins up its
-# own kind cluster, so they run independently in parallel); `make
+# CI runs these self-provisioning scenarios in groups (.github/ci-selection.json),
+# one job per group: each spins up its own kind cluster locally, and in a CI
+# group one cluster serves the group, reset to fresh after each scenario
+# (scripts/ci/kind-scenario.sh, lib.sh shared_reset); `make
 # test-acceptance-kind` still runs them all locally. The evidence scenario proves
 # the operator-managed Evidence Server component (Deployment/Service/retained PVC,
 # readiness, dashboard auto-wiring) in the existing operator chart.
@@ -284,16 +286,16 @@ test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-off
 	test-acceptance-kind-environment-offerings-ci
 
 test-acceptance-kind-environment-offerings-create:
-	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=pacto-env-offerings-create bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-retire:
-	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=pacto-env-offerings-retire bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-retire} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-refusals:
-	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=pacto-env-offerings-refusals bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-refusals} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-ci:
-	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=pacto-env-offerings-ci bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
@@ -523,7 +525,7 @@ test-acceptance-kind-day-one:
 # a person types over the dashboard's /mcp, and the apiserver's audit log shows
 # it wrote no cluster object.
 test-acceptance-kind-day-one-agent:
-	DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent bash tests/acceptance/kind/day-one.sh
+	DAY_ONE_MODE=agent KIND_CLUSTER=$${KIND_CLUSTER:-pacto-day-one-agent} bash tests/acceptance/kind/day-one.sh
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
@@ -735,18 +737,26 @@ ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
 $(error ENGINE_SHARD=$(ENGINE_SHARD): want app, rest or unset)
 endif
-ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/internal/app$$')$(if $(filter rest,$(ENGINE_SHARD)), | grep -v '/internal/app$$'))
+ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/internal/app$$')$(if $(filter rest,$(ENGINE_SHARD)), | grep -v '/internal/app$$')$(AFFECTED_FILTER))
+
+# GO_AFFECTED narrows the unit, race and coverage run to the packages a pull
+# request affects (tests/ciselect, ci.yml's changes job: the reverse closure of
+# the change over `go list -deps`). Unset or empty runs every package, as on a
+# laptop, on main and on the schedule. The 100% gate holds on what runs.
+AFFECTED_FILTER = $(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p)))
 
 ci-test:
 	@echo "==> Running unit tests with race detector and coverage..."
-	@go test -race -timeout 20m $(ENGINE_PKGS) -coverprofile=coverage.out
-	@total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
+	@pkgs="$(ENGINE_PKGS)"; \
+	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
+	go test -race -timeout 20m $$pkgs -coverprofile=coverage.out || exit 1; \
+	total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
 	if [ "$$total" != "100.0%" ]; then \
 		echo "FAIL: total coverage is $$total, expected 100.0%"; \
 		go tool cover -func=coverage.out | grep -v '100.0%'; \
 		exit 1; \
-	fi
-	@echo "    total coverage: 100.0%"
+	fi; \
+	echo "    total coverage: 100.0%"
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
 	@go test -race ./examples/...
@@ -758,9 +768,14 @@ endif
 # (the npm side of what release/scripts/retry.sh does for Go).
 NPM_CI = npm ci --ignore-scripts --prefer-offline --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
+# VITEST_RELATED (ci.yml's changes job) runs only the unit tests related to the
+# changed frontend sources (`vitest related`); "none" runs none, unset or empty
+# runs them all.
+VITEST_RUN = $(if $(VITEST_RELATED),$(if $(filter none,$(VITEST_RELATED)),echo "no frontend source changed: unit tests skipped",npx vitest related --run --passWithNoTests $(VITEST_RELATED)),npm test)
+
 ci-ui:
 	@echo "==> Running frontend lint & tests..."
-	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && npm test
+	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN)
 
 ci-fmt:
 	@echo "==> Checking formatting..."

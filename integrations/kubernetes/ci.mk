@@ -7,17 +7,21 @@ ci: ci-static ci-test ci-chart
 
 ci-static: ci-fmt ci-vet ci-lint
 
+# GO_AFFECTED narrows the run to the packages a pull request affects (the root
+# ci.mk explains it); unset or empty runs every package.
 ci-test: envtest setup-envtest
 	@echo "==> Running unit/integration tests with coverage..."
-	@KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
-		go test $$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/) -coverprofile=cover.out
-	@total=$$(go tool cover -func=cover.out | grep '^total:' | awk '{print $$NF}'); \
+	@pkgs="$$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/$(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p))))"; \
+	if [ -z "$$pkgs" ]; then echo "    no affected package: unit tests skipped"; exit 0; fi; \
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
+		go test $$pkgs -coverprofile=cover.out || exit 1; \
+	total=$$(go tool cover -func=cover.out | grep '^total:' | awk '{print $$NF}'); \
 	if [ "$$total" != "100.0%" ]; then \
 		echo "FAIL: total coverage is $$total, expected 100.0%"; \
 		go tool cover -func=cover.out | grep -v '100.0%'; \
 		exit 1; \
-	fi
-	@echo "    total coverage: 100.0%"
+	fi; \
+	echo "    total coverage: 100.0%"
 
 ci-chart: crd-sync-check flux-vendor-check helm-deps-check helm-lint helm-template helm-golden helm-unittest helm-schema helm-docs-check docs-generate-check chart-flags-check
 
