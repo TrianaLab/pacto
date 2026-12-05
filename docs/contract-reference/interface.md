@@ -60,7 +60,8 @@ when it breaks one of these rules:
 - It reserves one property, `extensions: {"type": "object"}`, whose keys are
   adapter keys. The core never describes their content.
 - Every property carries `x-pacto-tier` and is listed in `required` or
-  carries a `default`.
+  carries a `default`. A property that names another configuration
+  (`x-pacto-dependency`) needs neither: absent, it names none.
 - No property carries `x-pacto-owner`.
 - Every property but `class` and `extensions` is declared with the same type
   in the `v<major>` spec of the embedded XRD.

@@ -26,7 +26,9 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 // InterfaceRefusals refuses, with InterfaceInvalid, a canonical interface
 // c whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
 // reserved extensions property, marks a field x-pacto-owner, has a field
-// with no tier or with neither a required entry nor a default, or is not a
+// with no tier or with neither a required entry nor a default (a field
+// naming another configuration, x-pacto-dependency, needs neither: absent,
+// it names none), or is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
 // status path the XRD cannot report. A core file that does not read is
 // the file and bounds checks' to report. Nil for a contract that is no
@@ -81,7 +83,8 @@ func coreFindings(core map[string]any) []string {
 		if t, _ := node[schemax.TierKeyword].(string); t != schemax.TierContract && t != schemax.TierTunable {
 			untiered = append(untiered, name)
 		}
-		if _, def := node["default"]; !def && !slices.Contains(required, any(name)) {
+		_, dependency := schemax.Dependency(node) // absent, it names no other configuration: one meaning everywhere
+		if _, def := node["default"]; !def && !dependency && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -42,6 +43,10 @@ func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// errImplementing leaves check 9 of an implementing offering not run: it
+// renders through the adapters it binds, each with its own render leg.
+var errImplementing = errors.New("an implementing offering renders through the adapters it binds, each checked by its own render leg")
+
 // GoldenDir is where an offering's golden renders live in the tree:
 // render/<offering>/<composition file>, outside the package root, which
 // crossplane xpkg build packs whole.
@@ -52,7 +57,8 @@ const GoldenDir = "render"
 // (run): assertions, no golden. For an offering, each Composition of its
 // package (crossplane/<offering>/composition-*.yaml) renders an XR of the
 // fixture values, compared with its golden under GoldenDir; with update it
-// writes the goldens instead. An offering with no package or no golden, or
+// writes the goldens instead. An implementing offering is not run here:
+// its adapters render. An offering with no package or no golden, or
 // a render that does not run, leaves the check not run: a golden is
 // committed by running gencatalogpack check --update-golden where Docker
 // runs.
@@ -60,6 +66,9 @@ func (s *Source) Render(run RenderRunner, update bool) block.RenderFunc {
 	return func(ctx context.Context, b block.Block, fixtures map[string]any) (string, error) {
 		if b.Kind == block.KindAdapter {
 			return "", s.renderAdapter(ctx, b, run)
+		}
+		if slices.ContainsFunc(b.Requires, func(q block.Requirement) bool { return q.Kind == string(block.KindInterface) }) {
+			return "", errImplementing
 		}
 		pkg := filepath.Join(s.Dir, "crossplane", b.Name)
 		comps, _ := filepath.Glob(filepath.Join(pkg, "composition-*.yaml"))

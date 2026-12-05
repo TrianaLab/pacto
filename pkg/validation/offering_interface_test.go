@@ -100,6 +100,10 @@ func TestInterfaceCoreRules(t *testing.T) {
 		"neither required nor default": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(props(core)["storageGi"].(map[string]any), "default")
 		}, "neither a required entry nor a default, so an omitted value means different things across adapters: storageGi"},
+		"a dependency with neither required nor default": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
+			delete(props(core)["storageGi"].(map[string]any), "default")
+			props(core)["storageGi"].(map[string]any)["x-pacto-dependency"] = "bucket"
+		}, ""},
 		"no tier": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(props(core)["storageGi"].(map[string]any), "x-pacto-tier")
 		}, "no x-pacto-tier (contract or tunable): storageGi"},

@@ -94,12 +94,13 @@ func open(m map[string]any) bool {
 }
 
 // propertyWalk appends the open paths of the property name, node v, of the
-// node at path: a class property with no enum is open, and the reserved
-// extensions property at the root is closed by each adapter's extensions
-// schema.
+// node at path: a class property with no enum is open unless an
+// installation list closes it (x-pacto-allowed, as a model name is: each
+// adapter serves its own), and the reserved extensions property at the
+// root is closed by each adapter's extensions schema.
 func propertyWalk(name string, v any, path string, out *[]string) {
 	p := path + ".properties." + name
-	if sub, ok := v.(map[string]any); ok && name == ClassProperty && sub["enum"] == nil {
+	if sub, ok := v.(map[string]any); ok && name == ClassProperty && sub["enum"] == nil && !allowedClass(sub) {
 		*out = append(*out, p)
 		return
 	}
@@ -178,4 +179,11 @@ func eachPath(node any, path string, depth int, fn func(path string, depth int, 
 			}
 		}
 	}
+}
+
+// allowedClass reports whether the class node sub is closed by an
+// installation list and bounded as a string.
+func allowedClass(sub map[string]any) bool {
+	_, listed := Allowed(sub)
+	return listed && sub["type"] == "string" && sub["maxLength"] != nil
 }
