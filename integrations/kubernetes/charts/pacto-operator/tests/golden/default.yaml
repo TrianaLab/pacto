@@ -4539,6 +4539,7 @@ spec:
             - --metrics-bind-address=:8443
             - --metrics-secure=true
             - --chart-version=VERSION
+            - --vulnerability-scan-max-age=168h
             - --enable-probing=auto
             - --enable-metrics-observation=auto
             - --egress-gateway-logs=auto
