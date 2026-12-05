@@ -51,6 +51,10 @@ type PeerOptions struct {
 	// the key an automatic join of a produced cluster verifies under
 	// (delivery.AutomaticJoinTrust). Empty counts no automatic join.
 	PinSigner []byte
+	// RequirePostQuantum is the record trust's rule (--record-trust-config):
+	// an automatic join verified under PinSigner keeps it, so a classical
+	// recorder key counts no join where the rule lists record.
+	RequirePostQuantum []string
 	// Client asks the SubjectAccessReviews.
 	Client client.Client
 	// Registry reaches the repository.
@@ -133,9 +137,14 @@ func (p *peerReader) joinsLocked(ctx context.Context) (delivery.ClusterJoinList,
 }
 
 // provisioned is the trust an automatic join of this hub verifies under:
-// its own recorder key, scoped to its environment streams.
+// its own recorder key, scoped to its environment streams, under the record
+// trust's requirePostQuantum rule.
 func (p *peerReader) provisioned(context.Context) (*delivery.TrustConfig, string) {
-	return delivery.AutomaticJoinTrust(p.o.PinSigner, p.o.ClusterID)
+	trust, why := delivery.AutomaticJoinTrust(p.o.PinSigner, p.o.ClusterID)
+	if trust != nil {
+		trust.RequirePostQuantum = p.o.RequirePostQuantum
+	}
+	return trust, why
 }
 
 // fetch reads the snapshot bundle at reference and the ref it resolved to.

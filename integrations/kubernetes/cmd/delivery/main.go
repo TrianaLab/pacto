@@ -261,16 +261,20 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return fmt.Errorf("--pin-signer-config: %w", err)
 	}
+	recordRule, err := trustRule(*recordTrustConfig)
+	if err != nil {
+		return fmt.Errorf("--record-trust-config: %w", err)
+	}
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
-		keychain, insecure, pinSigner))
+		keychain, insecure, pinSigner, recordRule))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
 	if err != nil {
 		return err
 	}
 	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
-		keychain, insecure, pinSigner), peers)
-	if err := addMemberHandoff(mgr, *handoffCM, *member, *recordTrustConfig,
-		peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(), keychain, insecure, pinSigner)); err != nil {
+		keychain, insecure, pinSigner, recordRule), peers)
+	if err := addMemberHandoff(mgr, *handoffCM, *member,
+		peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -562,22 +566,18 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 
 // addMemberHandoff keeps the approved members' hand-off keys in ref (the
 // --handoff-configmap, namespace/name) on a hub that reads joins, under the
-// requirePostQuantum rule of recordTrust (--record-trust-config); nothing
-// on a member, without a targets repository or with no ref.
-func addMemberHandoff(mgr manager.Manager, ref string, member bool, recordTrust string, o delivery.PeerOptions) error {
+// record trust's requirePostQuantum rule o carries; nothing on a member,
+// without a targets repository or with no ref.
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
 	ns, name, ok := strings.Cut(ref, "/")
 	if !ok || member || o.Repository == "" {
 		return nil
-	}
-	rule, err := trustRule(recordTrust)
-	if err != nil {
-		return fmt.Errorf("--record-trust-config: %w", err)
 	}
 	c, err := client.New(mgr.GetConfig(), client.Options{})
 	if err != nil {
 		return err
 	}
-	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name, RequirePostQuantum: rule})
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name, RequirePostQuantum: o.RequirePostQuantum})
 }
 
 // trustRule is the requirePostQuantum rule of the trust config in file,
@@ -592,11 +592,12 @@ func trustRule(file string) ([]string, error) {
 
 // peerOptions read the members that joined this cluster from targets, the
 // --targets-repository: none when it is empty. pinSigner, this cluster's
-// recorder key, judges the automatic joins of the clusters it produced.
+// recorder key, judges the automatic joins of the clusters it produced under
+// rule, the record trust's requirePostQuantum.
 func peerOptions(targets, clusterID string, member bool, policy core.ClassPolicy, c client.Client,
-	keychain authn.Keychain, insecure []string, pinSigner []byte) delivery.PeerOptions {
+	keychain authn.Keychain, insecure []string, pinSigner []byte, rule []string) delivery.PeerOptions {
 	return delivery.PeerOptions{Repository: targets, ClusterID: clusterID, Member: member, Policy: policy, Client: c,
-		Registry: readOnlyOptions(keychain, insecure), PinSigner: pinSigner, Now: time.Now}
+		Registry: readOnlyOptions(keychain, insecure), PinSigner: pinSigner, RequirePostQuantum: rule, Now: time.Now}
 }
 
 // readOptional is the content of file, nil when file is empty.
