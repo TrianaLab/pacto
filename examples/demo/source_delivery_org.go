@@ -103,6 +103,9 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
 	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 changes only its version since the release prod runs. Promote it to prod?")
 	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
+	// An agent's break-glass on payments-worker in prod, approved by alice
+	// 20 minutes ago for an hour: Settings lists it among the open grants.
+	w.breakGlass(svcs[3], story.Prod, now.Add(-20*time.Minute))
 	// A Stage that stopped promoting.
 	frozen := d.stage(story.Prod, "payments-batch")
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
@@ -194,6 +197,24 @@ func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
 // names the version's minor with %d.
 func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time, question string) {
 	w.heldAs(delivery.TypePromote, s, env, m, at, question)
+}
+
+// breakGlass is an hour's edit elevation in env on s's Stage, asked by the
+// payments agent and approved by alice, concluded at at.
+func (w *orgWorld) breakGlass(s orgSvc, env string, at time.Time) {
+	typ, _ := delivery.TypeByID(delivery.TypeBreakGlass)
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: s.Name, Facet: typ.Facet, Reason: "the settlement batch is stuck and no Pacto operation reaches its queue",
+		Params: delivery.Params{Role: "edit", Namespace: env, Minutes: 60}, Actor: delivery.Actor{User: story.PayAgent.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, w.stage(s, env).Spec)
+	w.seq++
+	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, "break-glass", strconv.Itoa(w.seq)), "sha256:")
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-break-glass-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at.Add(-4 * time.Minute))}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.PayAgent.User})
+	o.Status.Approvals = []delivery.ApprovalRecord{{Name: o.Metadata.Name + "-approval", By: story.Alice.User, Decision: delivery.Approve,
+		AuthTime: stamp(at.Add(-time.Minute)), Record: recordID(o.Metadata.Name + "-approval")}}
+	o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Succeeded
+	o.Status.Times.Admitted, o.Status.Times.Finished = stamp(at.Add(-4*time.Minute)), stamp(at)
+	w.d.ops = append(w.d.ops, o)
 }
 
 // heldAs is held for an Operation of type id.

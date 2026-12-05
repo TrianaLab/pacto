@@ -80,6 +80,7 @@ var httpBudgets = []httpBudget{
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
 	{"delivery-inbox", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inbox" }},
 	{"delivery-inflight", 20_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inflight" }},
+	{"delivery-breakglass", 20_000, 300, 900, func(scaleKeys) string { return "/api/delivery/breakglass" }},
 	{"delivery-environments", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/environments" }},
 	{"delivery-autonomy", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/autonomy" }},
 	{"delivery-published", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/published" }},

@@ -494,7 +494,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
   if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), readCatalog(), readAdopt()]); return { found, breaks, cat, adopt }; }
-  if (a === 'settings') { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
+  if (a === 'settings') { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
   // the mockup's audSection of the advisory: the Audit log about the services that carry it
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], b); return { adv, gates, aud }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
