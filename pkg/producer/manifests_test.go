@@ -26,7 +26,7 @@ func TestManifestsPinPackagesWithDependencyResolutionOff(t *testing.T) {
 			t.Fatalf("metadata %v", meta)
 		}
 	}
-	want := "DeploymentRuntimeConfig/pacto-provider-aws Provider/provider-aws DeploymentRuntimeConfig/pacto-provider-family-aws Provider/provider-family-aws Function/fn"
+	want := "DeploymentRuntimeConfig/pacto-provider-family-aws Provider/provider-family-aws Function/fn DeploymentRuntimeConfig/pacto-provider-aws Provider/provider-aws"
 	if strings.Join(kinds, " ") != want {
 		t.Fatalf("objects %v", kinds)
 	}
