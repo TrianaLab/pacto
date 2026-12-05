@@ -1,6 +1,9 @@
 package adapterkit
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"maps"
 	"slices"
@@ -68,6 +71,25 @@ func (p Proof) Stale(rep Report) string {
 		return "its render or live leg failed"
 	}
 	return ""
+}
+
+// SpecHash is the hash of obj's spec a brownfield proof records and the
+// cluster's reading is compared with: sha256 of its JSON, whose map keys
+// encoding/json sorts, so the same spec hashes alike wherever it is read.
+func SpecHash(obj map[string]any) string {
+	data, _ := json.Marshal(obj["spec"]) //nolint:errchkjson // a decoded object always encodes
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// BrownfieldOf is a brownfield target as cluster holds it now: the hash of
+// its XRD's spec and of each of its Compositions' specs, by name.
+func BrownfieldOf(cluster string, xrd map[string]any, compositions map[string]map[string]any) Brownfield {
+	out := Brownfield{XRD: SpecHash(xrd), Compositions: map[string]string{}, Cluster: cluster}
+	for name, c := range compositions {
+		out.Compositions[name] = SpecHash(c)
+	}
+	return out
 }
 
 // Drift is how the brownfield target the cluster holds now differs from

@@ -1877,6 +1877,9 @@ type FleetSnapshot struct {
 	// when none was: every interface reference resolves through it, per
 	// environment, by the one resolver (block.ResolveInterface).
 	PlatformMap *block.PlatformMap `json:"platformMap,omitempty"`
+	// Brownfield are the composite kinds the sources read on their clusters,
+	// with the XRD and Composition hashes (see [Collection.Brownfield]).
+	Brownfield  []BrownfieldTarget `json:"brownfield,omitempty"`
 	Limitations []Limitation       `json:"limitations,omitempty"`
 	// Clusters are the clusters any source reported, sorted by id. Target keys
 	// carry a cluster component only when there are two or more.

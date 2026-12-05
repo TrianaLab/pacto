@@ -97,7 +97,10 @@ Fleet runs the conformance kit's static leg again over the two bundles, then
 judges the proofs a registry source read as the offering gate judges them.
 The state is `conformant`, `notConformant` or `unknown`, with each guarantee
 `verified` or `attested`. `brownfield` marks a proof taken on a platform's
-XRD, and `selfAttested` a proof only the adapter's publisher signed.
+XRD, and `selfAttested` a proof only the adapter's publisher signed. The
+operator's detection reports the hash of each XRD and of its Compositions.
+A change since the proof is drift, and the adapter reads `notConformant`
+with the drift named.
 
 `pacto fleet offerings --output-format json`, `pacto_fleet_get` with
 `offering` and `GET /api/fleet/entities/offering` return the same
@@ -115,6 +118,10 @@ a configuration non-portable:
 | `OFFERING_NOT_PORTABLE` | It references the offering instead of the interface |
 | `EXTENSION_NOT_PORTABLE` | It sets `values.extensions.<adapter>`, or a workload reads an adapter-prefixed output key such as `awsRds.readerHost` |
 | `ADAPTER_PARTIAL_COVERAGE` | A bound adapter does not serve its class |
+
+Pacto reads the key names a workload reads from its pod spec and never reads
+Secret data. A workload that reads a connection Secret whole sets
+`keysUnread` with the reason, since the keys it uses are unknown.
 
 ## Impact on portability
 

@@ -247,3 +247,25 @@ func (q *Query) MovesTo(offering string) string {
 	}
 	return out[0]
 }
+
+// BrownfieldTarget is one composite kind a cluster defines (Target, its
+// <group>/<Kind>) and the hashes of its XRD and Compositions there now.
+type BrownfieldTarget struct {
+	Target string `json:"target"`
+	adapterkit.Brownfield
+}
+
+// brownfieldNow is target as the cluster a proof of p names holds it now,
+// nil when no source read it there: a brownfield proof is then unknown,
+// never held.
+func (q *Query) brownfieldNow(target string, p *adapterkit.Proofs) *adapterkit.Brownfield {
+	for _, sp := range p.Proofs {
+		for _, b := range q.snap.Brownfield {
+			if was := sp.Proof.Brownfield; was != nil && b.Target == target && b.Cluster == was.Cluster {
+				now := b.Brownfield
+				return &now
+			}
+		}
+	}
+	return nil
+}

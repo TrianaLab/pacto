@@ -216,6 +216,28 @@ func TestAdapterConformanceStates(t *testing.T) {
 		t.Errorf("a brownfield proof with no cluster read = %+v", c)
 	}
 
+	// Brownfield drift: the cluster's XRD and Compositions as a source read
+	// them now, against the ones the proof was taken on.
+	xrd := map[string]any{"spec": map[string]any{"group": "catalog.pacto.trianalab.io"}}
+	comps := map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}}
+	proven := adapterkit.BrownfieldOf("uid-a", xrd, comps)
+	drift := func(now adapterkit.Brownfield) fleet.AdapterConformance {
+		col := testutil.CanonicalCollection(t)
+		col.Revisions[testutil.CanonicalAwsRdsRev].Provenance.Conformance.Proofs[0].Proof.Brownfield = &proven
+		col.Brownfield = []fleet.BrownfieldTarget{{Target: "catalog.pacto.trianalab.io/PostgreSQL", Brownfield: now}}
+		return implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Adapters[0].Conformance
+	}
+	if c := drift(proven); c.State != fleet.ConformanceConformant || !c.Brownfield {
+		t.Errorf("no drift = %+v", c)
+	}
+	comps["pg-small"]["spec"] = map[string]any{"mode": "Resources"}
+	if c := drift(adapterkit.BrownfieldOf("uid-a", xrd, comps)); c.State != fleet.ConformanceNotConformant || !strings.Contains(c.Reason, "the Composition pg-small changed") {
+		t.Errorf("a changed Composition = %+v", c)
+	}
+	if c := drift(adapterkit.BrownfieldOf("uid-b", xrd, comps)); c.State != fleet.ConformanceUnknown {
+		t.Errorf("the target read on another cluster only = %+v", c)
+	}
+
 	col := testutil.CanonicalCollection(t)
 	acme := col.Revisions[testutil.CanonicalAcmeRev].Bundle
 	acme.FS = testutil.Overlay(acme.FS, map[string]string{"producers.yaml": "target: {apiVersion: other.acme.io/v1, kind: Other}\nclasses: {small: x}\n"})

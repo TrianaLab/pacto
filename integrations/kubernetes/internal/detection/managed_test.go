@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -414,5 +416,36 @@ func TestXRDVersion(t *testing.T) {
 		if got := xrdVersion(u); got != tc.want {
 			t.Errorf("%v = %q", tc.versions, got)
 		}
+	}
+}
+
+// TestDetectorReadsBrownfieldHashes: each composite kind an XRD defines is
+// reported with the hashes of its XRD and of the Compositions that select
+// it, never their specs; Compositions the operator may not list leave the
+// targets unread, and a failed list leaves the entry unknown.
+func TestDetectorReadsBrownfieldHashes(t *testing.T) {
+	comp := map[string]any{"metadata": map[string]any{"name": "pg-dev"}, "spec": map[string]any{
+		"compositeTypeRef": map[string]any{"apiVersion": "platform.example.org/v1alpha1", "kind": "XPostgreSQLInstance"}, "mode": "pipeline-marker"}}
+	o := objects()
+	o["CompositionList"] = []map[string]any{comp}
+	d, c := managedDetector(&cluster{objects: o})
+	if err := d.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cm, res := readResult(t, c)
+	want := fleet.BrownfieldTarget{Target: "platform.example.org/XPostgreSQLInstance",
+		Brownfield: adapterkit.BrownfieldOf("cluster-uid", xrd(), map[string]map[string]any{"pg-dev": comp})}
+	if len(res.Brownfield) != 2 || !reflect.DeepEqual(res.Brownfield[0], want) || len(res.Brownfield[1].Compositions) != 0 {
+		t.Fatalf("brownfield = %+v", res.Brownfield)
+	}
+	if strings.Contains(cm.Data[detect.ConfigMapKey], "pipeline-marker") {
+		t.Error("a Composition's spec left the cluster")
+	}
+	res = managedResult(t, &cluster{objects: o, forbidden: []string{"CompositionList"}})
+	if e := entry(t, res, fleet.ProviderManagedResources); len(res.Brownfield) != 0 || !slices.Contains(e.Details, "unread apiextensions.crossplane.io/compositions") {
+		t.Errorf("compositions forbidden = %+v %+v", res.Brownfield, e)
+	}
+	if e := entry(t, managedResult(t, &cluster{objects: o, failing: []string{"CompositionList"}}), fleet.ProviderManagedResources); e.Completeness != detect.Unknown {
+		t.Errorf("compositions failing = %+v", e)
 	}
 }

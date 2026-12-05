@@ -175,6 +175,10 @@ type Collection struct {
 	// PlatformMap is the platform map the installation publishes, nil when
 	// the source read none: fleet resolves interface references through it.
 	PlatformMap *block.PlatformMap
+	// Brownfield are the composite kinds the cluster defines, each with the
+	// hashes of its XRD and Compositions as the cluster holds them now: what
+	// a brownfield conformance proof is judged against for drift.
+	Brownfield []BrownfieldTarget
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external

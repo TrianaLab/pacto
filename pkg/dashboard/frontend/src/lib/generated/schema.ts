@@ -4902,6 +4902,14 @@ export interface components {
             /** @description The publisher's repository and the digest the copy keeps */
             source: string;
         };
+        "Fleet.BrownfieldTarget": {
+            cluster: string;
+            compositions: {
+                [key: string]: string;
+            };
+            target: string;
+            xrd: string;
+        };
         "Fleet.BundleProvenance": {
             /** Format: date-time */
             checkedAt: string;
@@ -6317,6 +6325,7 @@ export interface components {
             totals: components["schemas"]["Fleet.MapTotals"];
         };
         "Fleet.FleetSnapshot": {
+            brownfield?: components["schemas"]["Fleet.BrownfieldTarget"][] | null;
             clusters?: components["schemas"]["Fleet.ClusterRecord"][] | null;
             completeness: string;
             externalCatalogs?: components["schemas"]["Fleet.ExternalCatalogRef"][] | null;

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/workloadshape"
@@ -67,7 +68,11 @@ func TestDetectionSourceCarriesManagedResources(t *testing.T) {
 // and the Result itself is left unchanged.
 func TestDetectionSourceStampsResourceCluster(t *testing.T) {
 	res := managedResult()
+	res.Brownfield = []fleet.BrownfieldTarget{{Target: "platform.acme.io/XPostgres", Brownfield: adapterkit.Brownfield{XRD: "sha256:x", Cluster: "forged"}}}
 	col := collectDetection(t, NewDetectionResultSource("detection", res, clockAt(detectionNow)))
+	if len(col.Brownfield) != 1 || col.Brownfield[0].Cluster != "uid-prod" || res.Brownfield[0].Cluster != "forged" {
+		t.Errorf("brownfield %+v, the Result's %+v", col.Brownfield, res.Brownfield)
+	}
 	m, r := col.ManagedResources[0], col.SecretRefs[0]
 	if m.Cluster != "uid-prod" || m.ClusterName != "prod" || r.Cluster != "uid-prod" || r.ClusterName != "prod" {
 		t.Fatalf("resource %+v, ref %+v: want cluster uid-prod/prod", m, r)

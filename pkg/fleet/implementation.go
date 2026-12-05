@@ -282,6 +282,12 @@ func (im *implementation) conformance(ref string) AdapterConformance {
 		out.State, out.Reason = ConformanceUnknown, "no source read its conformance proofs"
 		return out
 	}
+	if t := im.adapters.ByRef[ref].Binding.Target; t != nil && proofs.Cluster == nil {
+		group, _, _ := strings.Cut(t.APIVersion, "/")
+		judged := *proofs
+		judged.Cluster = im.q.brownfieldNow(group+"/"+t.Kind, proofs)
+		proofs = &judged
+	}
 	held, why, refused := proofs.Judge(rep, true)
 	switch {
 	case refused != "":
