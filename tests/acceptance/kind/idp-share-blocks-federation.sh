@@ -115,6 +115,12 @@ rm -rf "$WORK/starter-fed" && cp -R "$_PACTO_ROOT/catalog/starter" "$WORK/starte
 perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/charts/pacto-operator$|$1url: oci://'"$REG_HOST"'/charts/pacto-operator\n$1insecure: true|; s|ref: \{digest: sha256:[0-9a-f]{64}\}|ref: {digest: '"$CHART_DIGEST"'}|' \
   "$WORK/starter-fed/crossplane/pacto/composition-pacto-installation.yaml"
 grep -q "$CHART_DIGEST" "$WORK/starter-fed/crossplane/pacto/composition-pacto-installation.yaml" || fail "the pacto composition copy does not read the pushed chart"
+# The catalog maps its profiles to the names of the chart it pins (6.6.0:
+# idp, default); this build's chart names them platform and govern.
+perl -pi -e 's|\(ternary "idp" "default" \(eq \$spec\.profile "platform"\)\)|(ternary "platform" "govern" (eq \$spec.profile "platform"))|' \
+  "$WORK/starter-fed/crossplane/pacto/composition-pacto-installation.yaml"
+grep -qF '(ternary "platform" "govern"' "$WORK/starter-fed/crossplane/pacto/composition-pacto-installation.yaml" \
+  || fail "the pacto composition copy does not map the profiles to this build's chart"
 PACK="$(IDP_CATALOG_DIR="$WORK/starter-fed" idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
 idp_configurations "$WORK/catalog-plan.json" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"

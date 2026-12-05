@@ -446,6 +446,9 @@ _shared_clear() {
     _shared_left "$@" || { echo "the cluster could not be listed"; return 1; }
     [ -n "$all" ] || return 0
     [ "$round" -ne 20 ] && [ "$round" -ne 40 ] || _shared_unblock <<<"$all"
+    # What a controller wrote again once its owner went (a package's
+    # Functions) is deleted again.
+    [ $((round % 5)) -ne 0 ] || _shared_delete <<<"$all"
     sleep 3
   done
   echo "$(head -5 <<<"$all" | paste -sd' ' -) would not go"
@@ -464,9 +467,14 @@ shared_reset() {
       echo "  shared cluster $CLUSTER: reset to its install" >&2
       return 0
     fi
-    echo "  shared cluster $CLUSTER: install dropped, $why" >&2
+    # A profile platform install reset to fresh and installed again on the
+    # same cluster leaves Crossplane's core init denied by the installer
+    # admission binding ("no params found"): the next scenario gets a new
+    # cluster instead.
+    echo "  shared cluster $CLUSTER: deleted, install dropped, $why" >&2
     rm -rf "$st/install"
-    why=''
+    _delete_cluster
+    return 0
   fi
   if [ ! -f "$st/config" ] || [ -f "$st/audit" ]; then
     why="it has no record to reset to or writes an audit log"

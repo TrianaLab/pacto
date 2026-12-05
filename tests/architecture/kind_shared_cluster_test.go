@@ -179,13 +179,13 @@ func TestSharedResetBringsTheInstallBack(t *testing.T) {
 }
 
 // TestSharedResetDropsAnInstallItCannotBringBack: an object of the install a
-// scenario changed drops the install and resets the cluster to fresh, the
-// install's objects with it.
+// scenario changed drops the install and deletes the cluster: a profile
+// platform install reset to fresh does not install again on it.
 func TestSharedResetDropsAnInstallItCannotBringBack(t *testing.T) {
 	files := installFiles(installRecord + "default|secrets/changed\n")
 	files["st/install/objects"] = installRecord + "default|secrets/changed\n"
 	out := runShared(t, files, installStubs+`shared_reset; [ -d "$T/st/install" ] || echo "install gone"`)
-	for _, want := range []string{"install dropped, default|secrets/changed changed", "kubectl delete namespaces/pacto", "reset to fresh", "install gone"} {
+	for _, want := range []string{"deleted, install dropped, default|secrets/changed changed", "cluster deleted", "install gone"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
