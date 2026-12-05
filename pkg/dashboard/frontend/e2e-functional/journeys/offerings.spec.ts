@@ -3,7 +3,7 @@
 import { test, expect, open, view, title, api, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
 
 const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: the mockup's postgresql)
-const INFERRED = 'xbucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)
+const INFERRED = 's3-bucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)
 const GP = 'http-service'; // the demo's golden path (names.mjs: go-http-postgres)
 
 test.describe('UC-OFFER-REQUEST', () => {

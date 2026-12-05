@@ -2528,7 +2528,7 @@ export function installScaleFixture(): void {
       const paths = Array.from({ length: 8 }, (_, i) => `provisioning: schema.properties.${longName(`parameters-${i}`).replace(/[^a-z0-9-]/g, '')}`);
       return { status: 200, contentType: 'application/json', body: JSON.stringify({ signing: { mode: 'none', reason: 'the demo has no sign-in' }, write: { available: true },
         refusal: { code: 'OfferingSchemaOpen', message: `the offering's parameters are not a closed space, open at ${paths.join(', ')}: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir`,
-          command: `pacto block plan offering/xbucket --start inferred:<ref> --from oci://ghcr.io/acme/pacto-inferred/crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/services@sha256:${'4c'.repeat(32)} --registry demo.pacto.local --version 1.0.0` } }) };
+          command: `pacto block plan offering/s3-bucket --start inferred:<ref> --from oci://ghcr.io/acme/pacto-inferred/crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/services@sha256:${'4c'.repeat(32)} --registry demo.pacto.local --version 1.0.0` } }) };
     }
     if (flags.__pactoCreateService && flags.__pactoCreateService !== 'off' && method === 'POST' && route === '/api/fleet/services') {
       const a = createServiceAnswer(body);
@@ -3319,8 +3319,8 @@ export const claimRoute = (mode: '' | 'refused') => async (page: Page) => {
   await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
 };
 
-/** The contributed xbucket's page (515-S4), its key as the fleet routes it. */
-export const XBUCKET = `#/fleet/services/${encodeURIComponent('ghcr.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/xbucket')}`;
+/** The contributed s3-bucket's page (515-S4), its key as the fleet routes it. */
+export const XBUCKET = `#/fleet/services/${encodeURIComponent('ghcr.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/s3-bucket')}`;
 
 /** The Offerings list on its inferred offerings, by deep link and again after a reload;
  *  `onlyInferred` answers with no declared offering, so the empty state carries the link. */
@@ -3337,7 +3337,7 @@ export const inferredOfferingsRoute = (onlyInferred: boolean) => async (page: Pa
   await expect(page.getByTestId('offering-inferred').first()).toBeVisible({ timeout: 30_000 });
 };
 
-/** xbucket's Accept panel planned with a 63-character owner, or refused for an open schema. */
+/** s3-bucket's Accept panel planned with a 63-character owner, or refused for an open schema. */
 export const acceptOfferingRoute = (open: boolean) => async (page: Page) => {
   if (open) await page.addInitScript(() => { (window as unknown as { __offeringSchemaOpen?: boolean }).__offeringSchemaOpen = true; });
   await page.goto(`/${XBUCKET}?declare=1`);
@@ -5158,7 +5158,7 @@ export const ROUTES: Route[] = [
   { name: 'external entity, claim refused', open: claimRoute('refused') },
   // 515-S4: the Offerings list switched to its inferred offerings (a deep link that
   // survives a reload), the list with no declared offering beside them, the contributed
-  // xbucket's Accept panel planned and refused for an open schema, and a provider's drift.
+  // s3-bucket's Accept panel planned and refused for an open schema, and a provider's drift.
   { name: 'offerings, inferred shown', list: true, open: inferredOfferingsRoute(false) },
   { name: 'offerings, only inferred', list: true, open: inferredOfferingsRoute(true) },
   { name: 'inferred offering page, accept panel', open: acceptOfferingRoute(false) },

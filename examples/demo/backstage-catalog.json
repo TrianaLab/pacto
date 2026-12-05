@@ -39,6 +39,17 @@
       "apiVersion": "scaffolder.backstage.io/v1beta3",
       "kind": "Template",
       "metadata": {
+        "name": "objectstore-service",
+        "namespace": "default",
+        "title": "Object store service",
+        "description": "A Go service that serves files from the platform object store, with the platform CI"
+      },
+      "spec": {"owner": "group:default/platform-team", "type": "service"}
+    },
+    {
+      "apiVersion": "scaffolder.backstage.io/v1beta3",
+      "kind": "Template",
+      "metadata": {
         "name": "http-service",
         "namespace": "default",
         "title": "HTTP service",
