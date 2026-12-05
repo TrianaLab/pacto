@@ -25,7 +25,7 @@
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
   import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
-  import { toneOf, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, toneOf, type OfferingPage } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
   let { page, name, route }: { page: OfferingPage | null; name: string; route: Route } = $props();
@@ -40,12 +40,12 @@
   const engine = $derived((page?.engines ?? []).find((e) => /crossplane/i.test(e.name)));
   // the reference a person copies: the declared offering's published one, or the record an inferred one was read from
   const ref = $derived(inferred ? (o?.ref ?? '') : prov?.consume?.ref ? `${prov.consume.ref}:${prov.currentRevision?.version ?? o?.v ?? ''}` : '');
-  const code = $derived<CodeSpec | null>(o?.snippet ? { title: o.n, ref: o.snippet.ref, digest: o.snippet.digest, cmd: `pacto fleet entities --kind offering --text ${o.n}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] } : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
+  const code = $derived<CodeSpec | null>(o?.snippet ? offeringCode(o, page?.decl, `pacto fleet entities --kind offering --text ${o.n}`, 'pacto_fleet_get') : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
     : page?.record ? { title: name, ref: o?.ref ?? '', cmd: `pacto fleet get ${o?.key ?? name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'the inferred record Pacto read, not accepted', text: page.record }] } : null);
   const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
   const left = $derived<FocusNode[]>(cs.slice(0, 7).map((c) => ({ label: c.consumer.label, sub: c.compatibility ? `accepts ${c.compatibility}` : '', tone: toneOf(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object)
-  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'unnamed environment', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
+  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'unnamed environment', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     : `${plural(d.consumers.total, 'service')} request it${d.hiddenConsumers ? ` and ${plural(d.hiddenConsumers, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
   const del = $derived<DelItem[]>(o ? [

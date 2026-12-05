@@ -54,7 +54,7 @@
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
   {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || cmd(x)}</pre></details>
-  <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
+  <div class="actions">{#if !done}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
 
 {#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{#if copyRef}<button type="button" class="ovm-i" data-copyref={copyRef} onclick={copy}>Copy reference</button>{/if}{#if auditHref}<a class="ovm-i" href={auditHref}>Show in Audit log</a>{/if}{#each items as x (x.key)}<button type="button" class="ovm-i" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}</div></details>{/if}

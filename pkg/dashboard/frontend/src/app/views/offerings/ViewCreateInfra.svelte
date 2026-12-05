@@ -21,15 +21,15 @@
   import { withQ, pathOf, detailHref, GLOSS, lbxSummary } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import Sw from './Sw.svelte';
-  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
+  import { checkValues, configsOf, offeringCode, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { copyText } from '../../ui.svelte.ts';
+  import { copyText, openDialog, closeDialog } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
   let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
-  const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', 'I published it', 'See evidence', null];
+  const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', null, 'See evidence', null];
   // the service the request is for: the address's, else the first choice (yours first), as the mockup starts on one
   let mineFirst = $state('');
   $effect(() => { if (!route.query.get('svc')) untrack(() => serviceChoices('').then((l) => (mineFirst = l[0]?.n ?? ''), () => {})); });
@@ -37,7 +37,7 @@
   // the step the address asks for, held at Choices until a service is named and the offering is one you may consume, so
   // the stepper never ticks a step that did not pass
   const s = $derived.by(() => { const want = Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)); return want > 1 && (!svc || !off?.requestable) ? 1 : want; });
-  const code = $derived<CodeSpec | null>(off?.snippet ? { title: off.n, ref: off.snippet.ref, digest: off.snippet.digest, cmd: 'pacto fleet offerings --consumable', mcp: 'pacto_fleet_entities', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: off.snippet.yaml }] } : null);
+  const code = $derived<CodeSpec | null>(off?.snippet ? offeringCode(off, off.decl, 'pacto fleet offerings --consumable', 'pacto_fleet_entities') : null);
   // a step's address from the route, so its link carries what the address holds now (svc, p.<path>), not what it held
   // when the link first rendered
   const stepHref = (i: number) => { const q = new URLSearchParams(route.query); q.set('step', String(i)); if (svc && i > 0) q.set('svc', svc); return `#${route.path}?${q}`; };
@@ -119,15 +119,23 @@
   const envWord = $derived(picked.length ? picked.map((e) => e.name).join(', ') : 'every environment');
   const params = (h: Record<string, string>) => (off?.tune ?? []).flatMap((t) => { const v = h[t.k] ?? t.def; return v == null || v === '' || t.p?.sensitive ? [] : [`${t.k}: ${v}`]; }).join(', ') || 'the defaults';
   const reqAp = $derived(off ? promptOf({ kind: 'request', name: `${off.n} for ${svc || 'the service'}`, goal: `Apply ${off.n} for ${svc || 'the service'} in ${envWord}`, cmd: 'pacto publish', mcp: 'pacto_edit', ev: [`values: ${params(vals)}`, `environments: ${envWord}`, plan ? `the change:\n${plan}` : null], steps: [`Add the change to ${svc || 'the service'}'s pacto.yaml (pacto_edit).`, 'Run pacto check and fix what it refuses.', 'Stop before publishing: a person publishes the change.'], person: true, personAct: `publish ${svc || 'the service'} with ${off.n}` }) : null);
+  // the agent path of the step's next action: what the step checks, for an agent that prepares it and stops before publishing
+  const nextAp = $derived(off && (s === 2 || s === 3) ? promptOf({ kind: 'offerings', name: off.n, goal: `${NEXT[s]} for offerings ${off.n}`, cmd: `pacto block plan service/${svc || '<service>'}`, mcp: 'pacto_block_plan {kind: service}', ev: [`service: ${svc || 'not named yet'}`, `values: ${params(vals)}`, `environments: ${envWord}`], steps: s === 2 ? ['Plan the change to the service contract (pacto_block_plan) and read what it touches.', 'Report every consumer the change affects.', 'Stop before publishing: a person publishes the change.'] : ['Read the change and the check of every value.', 'Name who may publish it (the service owners).', 'Stop before publishing: a person publishes the change.'] }) : null);
+  // the labels Pacto writes on what the request creates (block.Labels and block.Annotations)
+  const lblYaml = (e: string) => `labels:\n  app.kubernetes.io/managed-by: pacto\n  pacto.trianalab.io/block: ${off?.n ?? ''}\n  pacto.trianalab.io/block-version: ${off?.v ?? ''}\n  pacto.trianalab.io/service: ${svc || '<service>'}\n  pacto.trianalab.io/environment: ${e || '<environment>'}\nannotations:\n  pacto.trianalab.io/source: ${off?.snippet?.ref ?? '<reference>'}@${off?.snippet?.digest ?? '<digest>'}`;
+  // Request: the exact change, copied for the owners who publish it; Apply copies it and moves on to Applied
+  const request = () => { copyText(plan, `Copied the change for ${svc}'s owners to publish`); closeDialog(); location.hash = stepHref(5); };
   const STW: Record<string, string> = { ok: 'compliant', err: 'not compliant', warn: 'warning', unknown: 'Unknown', reference: 'not evaluated' };
 </script>
+
+{#snippet reqDlg()}<h2 tabindex="-1">Apply: {off?.n} for {svc} in {envWord}</h2><h3 class="h4">What will happen</h3><p class="more">The change to {svc}'s contract, as its owners publish it. Pacto copies it for them; nothing is published from this page.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc}\n${plan}`}</pre>{/if}<div class="actions"><button type="button" class="btn primary" data-ci-apply="1" onclick={request}>Apply</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
 
 {#if !off && s > 0}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Back to Offerings</a></div>
 {:else}
   {#if s === 0}<Crumb parts={svc ? [['Services', '#/services'], [svc, detailHref('svc', svc)], ['Use an offering']] : [['Services', '#/services'], ['Use an offering']]} />{:else if off}<Crumb parts={[['Offerings', '#/offerings'], [off.n, '#/offerings/' + encodeURIComponent(off.n)], ['Use in a service']]} />{/if}
-  <PageHeader title={s === 0 || !off ? `Use an offering in ${svc || 'a service'}` : `Use ${off.n} in a service`} code={s === 0 ? null : code} />
+  <PageHeader title={s === 0 || !off ? `Use an offering in ${svc || 'a service'}` : `Use ${off.n} in a service`} {code} />
   <BuiltBy />
   <p class="purpose">A <Term k="claim" text="claim" /> adds the offering to the service's contract, pinned by <span title={GLOSS.digest[1]}>digest</span>, and goes through the same lifecycle.</p>
   <Fig question="Where is this request on its way to a running resource?" answer="Step {s + 1} of {CI2.length}: {CI2[s]}. Later steps open once this one passes." key={false}>
@@ -142,7 +150,8 @@
           {#each picked as e (e.name)}{#if ev[e.name]}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} env={e.name} bind:vals={ev[e.name]} check={envChecker(c, e.name)} name={(k) => ek(e.name, k)} onset={(k, v) => setEnvVal(e.name, k, v)} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}{/if}{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}
         {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
-        {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}. Nothing exists until it passes the gate.</p>{/if}
+        {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}. Nothing exists until it passes the gate.</p>
+          <ul class="rows">{#each picked.length ? picked.map((e) => e.name) : [''] as e (e)}<li><span class="t1">create a {off.n} request {svc || 'the service'}{e ? `-${e}` : ''} <span class="more">the platform team <Term k="render" text="renders" /> it {e ? `in ${e}` : 'wherever the service runs'}</span></span><span class="s"><details class="lbl"><summary>labels</summary><pre class="code">{lblYaml(e)}</pre></details></span></li>{/each}</ul>{/if}
       {:else if s === 3 && off}
         {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
         {:else}<ul class="rows ci-impact">
@@ -152,10 +161,8 @@
         </ul>{/if}
       {:else if s === 4 && off}
         <dl class="kvg"><dt>Service</dt><dd>{svc}</dd><dt>Offering</dt><dd>{off.n} {off.v}</dd><dt>{picked.length > 1 ? 'Environments' : 'Environment'}</dt><dd>{envWord}</dd><dt>Parameters</dt><dd>{#if picked.length}{#each picked as e, i (e.name)}{#if i}<br>{/if}{e.name}: {params(ev[e.name] ?? vals)}{/each}{:else}{params(vals)}{/if}</dd><dt>Impact</dt><dd>{already ? `sets the values ${svc} already uses` : 'adds a claim; no interface changes'}</dd></dl>
-        <p class="lede">Add this to {svc || 'the service'}'s contract and publish it as you publish any contract change. CI checks it, publishes it signed and the gate checks it before it reaches an environment.</p>
-        {#if plan}<div class="su-cmd"><pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre><button type="button" class="btn sm" onclick={() => copyText(plan, 'Copied the change')}>Copy</button></div>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot write the change for you.</p>{/if}
-        <p class="more">From your terminal, in the service's folder: <span class="mono">pacto publish</span>. An agent prepares the same change; a person publishes it.</p>
-        {#if reqAp}<div class="actions"><AgentPrompt spec={reqAp} /></div>{/if}
+        <p class="more">Requesting hands {svc || 'the service'}'s owners the exact change: they publish it as they publish any contract change, signed, and the gate checks it before it reaches an environment. From the service's folder: <span class="mono">pacto publish</span>.</p>
+        <div class="actions"><button type="button" class="btn primary big" data-ci-request="1" disabled={!plan} onclick={() => openDialog({ kind: 'custom', label: `Apply: ${off.n} for ${svc} in ${envWord}`, body: reqDlg })}>Request</button>{#if reqAp}<AgentPrompt spec={reqAp} />{/if}</div>
       {:else if s === 5 && off}
         {#if users === undefined}<p class="more" role="status">Pacto is reading who uses {off.n}…</p>
         {:else if mine}<div class="gate"><Sw status="ok" word="applied" /><div><b>{svc} uses {off.n}.</b> Pacto read it in {svc}'s published contract.</div></div>
@@ -167,6 +174,6 @@
       {/if}
     </div>
   </Fig>
-  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1" onclick={(e) => { if (blocked) e.preventDefault(); }} aria-disabled={blocked ? 'true' : undefined}>{NEXT[s]}</a>{:else if s === 6 && svc}<a class="btn primary big" href={detailHref('svc', svc)}>Open {svc}</a>{/if}</div>
+  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1" onclick={(e) => { if (blocked) e.preventDefault(); }} aria-disabled={blocked ? 'true' : undefined}>{NEXT[s]}</a>{#if nextAp}<AgentPrompt spec={nextAp} />{/if}{:else if s === 6 && svc}<a class="btn primary big" href={detailHref('svc', svc)}>Open {svc}</a>{/if}</div>
   <Cli s="pacto fleet offerings --consumable" mcp="pacto_fleet_entities" />
 {/if}

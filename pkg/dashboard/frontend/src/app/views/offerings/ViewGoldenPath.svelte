@@ -33,7 +33,7 @@
   const nKids = $derived(t?.createdServices?.total ?? kids.length);
   const gaps = $derived(t?.unresolvedRequirements?.items ?? []);
   const cmd = $derived(t?.instantiate?.cli ?? '');
-  const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
+  const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
   const left = $derived<FocusNode[]>([
     ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: 'offering', tone: toneOf(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
     ...gaps.map((r) => ({ label: r.ref, sub: 'unresolved in the template', tone: 'warn', edge: { label: 'gap', style: 'dash' as const, tone: 'warn' } })),

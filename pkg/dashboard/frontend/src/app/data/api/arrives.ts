@@ -49,11 +49,13 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
 export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build' };
-export type Release = { cluster: string; ns: string; name: string };
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean> };
+// A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
+// Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
+export type Release = { cluster: string; ns: string; name: string; kind: 'helm' | 'objects'; found: boolean };
 export const CF_KINDS = ['offer', 'golden-path'];
 export const cfKind = (goal: string) => (goal === 'offer' ? 'offering' : 'golden-path');
-export const cfNew = (goal: string): CfDraft => ({ goal, tab: 'found', pick: null, name: '', version: '0.1.0', owner: '', ownRef: '' });
+export const cfNew = (goal: string): CfDraft => ({ goal, tab: 'found', pick: null, name: '', version: '0.1.0', owner: '', ownRef: '', tried: {} });
 const CF_KEY = 'pacto-cf';
 export function cfLoad(goal: string): CfDraft {
   try { const d = JSON.parse(sessionStorage.getItem(CF_KEY) || 'null'); if (d?.goal === goal) return { ...cfNew(goal), ...d }; } catch { /* a draft that does not parse starts over */ }
@@ -67,11 +69,13 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 export const srcWord = (id: string) => { const k = srcKind(id); return k === id ? id : `found by ${k}`; };
 // An inferred offering's card says what it gives (its summary) and where its producer found it, the mockup's
 // "Crossplane · <cluster>"; where names the cluster each producer reads, by producer.
-export function cfFound(goal: string, cat: Catalog | null, where: Record<string, string> = {}): CfPick[] {
+export function cfFound(goal: string, cat: Catalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
   if (!cat) return [];
   const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
-  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub ? srcWord(g.pub) : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
+    .concat(running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })));
+  // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
+  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
@@ -94,7 +98,7 @@ export function cfChartPick(ref: string): CfPick | { code: string; message: stri
   return { src: 'own', id: chart, title: `${chart} ${chartVersion}`, says: `the Helm chart ${chart}, version ${chartVersion}, from ${repository}`, tag: 'your chart', start: { wrap: { kind: 'helm', chart, chartVersion, repository } }, params: [] };
 }
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
-export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: 'helm', name: r.name, namespace: r.ns } }, params: [] });
+export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: r.kind, name: r.name, namespace: r.ns } }, params: [] });
 // The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
 // new one in catalog/starter shows up before this list learns it.
 const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
@@ -102,14 +106,24 @@ export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
   const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
   return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
 }
-// A target's label is "cluster / namespace / name", or "namespace/kind/name" where its cluster is unnamed.
-export function releaseOf(label: string): Release | null {
-  const a = label.split(' / ');
-  if (a.length === 3) return { cluster: a[0], ns: a[1], name: a[2] };
-  const b = label.split('/');
-  return b.length === 3 ? { cluster: 'unknown', ns: b[0], name: b[2] } : null;
+// The units that run and nobody declared: the groups of the inferred services, one per group. Found in your clusters lists
+// a plain Helm release or a labelled group of objects that serves (no GitOps object declares it, and it runs more than a
+// batch job); Not listed? offers every group, a lone workload as its own objects.
+// ponytail: one page of 500 inferred services; page through them when a cluster runs more
+const SERVES = ['Deployment', 'StatefulSet', 'DaemonSet'];
+export function releasesOf(rows: { scope?: string; secondary?: string; label: string; group?: { rule: string; namespace?: string; name: string; key: string } }[], cluster: (key: string) => string): Release[] {
+  const by = new Map<string, Release>();
+  for (const e of rows) {
+    const g = e.group, name = g?.name || e.label.split('/').pop() || e.label, ns = g?.namespace || e.scope || '';
+    const key = g?.key || `${ns}/${name}`, found = !!g && ['helm', 'instance', 'part-of'].includes(g.rule) && SERVES.includes(e.secondary ?? '');
+    const r = by.get(key) ?? { cluster: cluster(key), ns, name, kind: g?.rule === 'helm' || g?.rule === 'flux-helmrelease' ? 'helm' : 'objects', found };
+    r.found ||= found; by.set(key, r);
+  }
+  return [...by.values()];
 }
-export const readReleases = (): Promise<Release[] | null> => cached('arr:releases', () => soft(api.fleetEntities({ kinds: ['target'], limit: 200 }).then((l) => (l.entities ?? []).map((e) => releaseOf(e.label)).filter((r): r is Release => !!r))));
+// ponytail: every group is named after the hub; read the member from the group key's cluster id once members run them
+export const readReleases = (): Promise<Release[] | null> => cached('arr:releases', () => soft(Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(cached('clusters', () => api.fleetClusters()))])
+  .then(([l, j]) => releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster'))));
 export const readTeams = (): Promise<string[] | null> => cached('arr:teams', () => soft(api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).filter(ownsToday).map((e) => e.label))])));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
@@ -120,7 +134,8 @@ export type CfErr = { step: number; f: string; code: string; msg: string };
 export function cfErrs(d: CfDraft, first = false): CfErr[] {
   const out: CfErr[] = [];
   if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
-  if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
+  // the name follows the pick, as the mockup's draft does: nothing picked is the one thing to do
+  if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;

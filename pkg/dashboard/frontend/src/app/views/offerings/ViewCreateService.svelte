@@ -50,7 +50,7 @@
   const refusals = $derived([...(plan?.refusal ? [plan.refusal] : []), ...(plan?.refusals ?? [])]);
   const code = $derived<CodeSpec | null>(!gp ? null : plan?.plan?.contract.text
     ? { title: plan.plan.service, ref: plan.plan.bundleRepo, cmd: plan.plan.initCli, mcp: 'pacto_block_plan', files: [{ name: 'pacto.yaml', kind: 'contract of the new service', text: plan.plan.contract.text }] }
-    : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
+    : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
 
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
   const inputs = (name = svc.trim(), ns = namespace.trim()) => ({ path: gp!.d.entity.key, name, owner: owner.trim() || undefined, namespace: ns, repository: repository.trim() || undefined, language: language || undefined });
