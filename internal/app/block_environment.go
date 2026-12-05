@@ -125,10 +125,7 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 // where no environment is provisioned. An installation it cannot read is
 // no refusal: the plan reads the rest and the promoter decides.
 func (s *Service) scopeNamespaced(ctx context.Context, detected string) bool {
-	if detected == "" {
-		return false
-	}
-	read := s.InstallationConfig(detected)
+	read := s.InstallationConfig(detected) // nil when detected is empty
 	if read == nil {
 		return false
 	}

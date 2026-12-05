@@ -329,7 +329,9 @@ func TestServeSwaggerOnListener_JSONSpec(t *testing.T) {
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
@@ -363,7 +365,9 @@ func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_MultiSpec(t *testing.T) {
@@ -440,7 +444,9 @@ paths: {}
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {

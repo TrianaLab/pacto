@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/goldentest"
@@ -17,6 +18,10 @@ import (
 // and the recorder; profile platform with environments, where the promoter
 // creates its appliers; and the gates beside delivery. Moving a block into a
 // named template must change none of it.
+// docBlankLines is the blank lines before a document separator or the end:
+// helm 4.0 drops them and 4.3 keeps them, and CI installs the latest helm.
+var docBlankLines = regexp.MustCompile(`\n{2,}(---\n|$)`)
+
 func TestAdmissionPolicyTemplatesGolden(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is not installed")
@@ -58,6 +63,7 @@ func TestAdmissionPolicyTemplatesGolden(t *testing.T) {
 			if err != nil {
 				t.Fatalf("helm template: %v: %s", err, stderr.String())
 			}
+			out = docBlankLines.ReplaceAll(out, []byte("\n$1"))
 			path := filepath.Join("testdata", v.golden)
 			if os.Getenv(goldentest.UpdateEnv) == "1" {
 				if err := os.WriteFile(path, out, 0o600); err != nil {

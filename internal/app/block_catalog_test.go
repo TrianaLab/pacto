@@ -385,6 +385,11 @@ func TestCatalogRefusesUnverifiedPack(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
+	// Under requirePostQuantum the classical vendor signature is refused as such.
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{RequirePostQuantum: true}})
+	if _, err := k.PlanChange(ctx, e.change()); !isRefusal(err, refusal.PostQuantumSignatureRequired) {
+		t.Fatal(err)
+	}
 }
 
 func TestCatalogRefusesPackVersionMismatch(t *testing.T) {
@@ -586,6 +591,18 @@ func TestCatalogCopyErrors(t *testing.T) {
 	broken := e.pushBundle(t, e.host+"/vendor/catalog/broken", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: broken\n  version: 1.0.0\n  template: {}\n", nil)
 	gp := catalogpack.Entry{Name: "broken", Kind: catalogpack.KindTemplate, Ref: e.host + "/vendor/catalog/broken@" + broken, Version: "1.0.0"}
 	if _, err := pl.rewriteRefs(t.Context(), catalogDraft{registry: e.registry}, gp, "127.0.0.1:1/y", signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+	// A rewrite that leaves the contract unreadable (two metadata keys made
+	// one) is refused.
+	src := e.host + "/vendor/catalog/"
+	old := "oci://" + src + "postgresql:1.0.0@" + e.pg
+	clash := e.pushBundle(t, src+"clash", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: clash\n  version: 1.0.0\n  template: {}\n"+
+		"metadata:\n  \""+old+"\": a\n  \"oci://"+e.registry+"/postgresql:1.0.0@"+e.pg+"\": b\n"+
+		"configurations:\n  - name: db\n    ref: "+old+"\n", nil)
+	d := catalogDraft{registry: e.registry, pack: catalogpack.Pack{Entries: []catalogpack.Entry{entry}}}
+	cl := catalogpack.Entry{Name: "clash", Kind: catalogpack.KindTemplate, Ref: src + "clash@" + clash, Version: "1.0.0"}
+	if _, err := pl.rewriteRefs(t.Context(), d, cl, e.registry+"/clash", signing.Signer{}); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

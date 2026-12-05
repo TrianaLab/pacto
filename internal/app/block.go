@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -392,13 +393,20 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
 			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
 	}
-	for i := start; i < len(rd.entries); i++ {
+	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	return page, nil
+}
+
+// listFrom reads into page at most q.Limit of entries from start, setting
+// page.Next where it stopped.
+func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
+	for i := start; i < len(entries); i++ {
 		if i-start == q.Limit {
 			page.Next = strconv.Itoa(i)
-			break
+			return
 		}
-		r := block.ParseRef(rd.entries[i].Bundle)
-		r.Version = rd.entries[i].Version
+		r := block.ParseRef(entries[i].Bundle)
+		r.Version = entries[i].Version
 		if !q.Sees(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue
@@ -412,7 +420,6 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			page.Blocks = append(page.Blocks, b)
 		}
 	}
-	return page, nil
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among
