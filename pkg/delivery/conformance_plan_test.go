@@ -51,7 +51,7 @@ var planElsewhere = map[string]string{
 	"adapter not conformant":                                   "TestAdapterProofGate",
 	"extension not applied":                                    "TestProvisionPicksTheAdapterPerEnvironment",
 	"extension owner mismatch":                                 "pkg/validation TestBindingValueFindings",
-	"interface not served":                                     "pkg/block TestResolveInterface",
+	"interface not served":                                     "TestProvisionInterfaceRefRefused",
 	"placement in use":                                         "pending 511-S9",
 	"catalog in use":                                           "pending 515-S14",
 	"block in use":                                             "pkg/block TestProducerDeleteInUseIsBlockInUse",

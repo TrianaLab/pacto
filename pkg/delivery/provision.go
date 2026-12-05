@@ -411,21 +411,19 @@ func environment(rev Revision, env string) contract.Environment {
 func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env string) (*request, string) {
 	switch {
 	case r.Err != nil:
+		var re *refusal.Refusal
+		if errors.As(r.Err, &re) && slices.Contains(interfaceRefusals, re.Code) {
+			return nil, string(re.Code) + ": " + re.Error()
+		}
 		return nil, r.Err.Error()
-	case r.Offering == nil && r.Provider != nil && r.Provider.Interface != nil:
-		// ponytail: MQ1's interface ref resolves through the platform map
-		// (block.ResolveInterface), which no PlanSources reads yet; unknown
-		// until one does, never a plan with nothing to provision.
+	case referencesInterface(r):
+		// Unresolved: the caller read no platform map (ResolveInterfaces).
 		return nil, "configuration " + claim.Configuration + " references the interface " + r.Ref + ": the offering that serves it in " + env +
-			" resolves through the platform map, which a provision plan does not read yet"
+			" resolves through the platform map, which this plan did not read"
 	case r.Offering == nil:
 		return nil, ""
 	}
-	var given any
-	if v, ok := claim.Environments[env]; ok {
-		given = v
-	}
-	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	values := claimValues(claim, env)
 	repo, _, digest := contract.SplitOCIRef(r.Ref)
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
@@ -449,6 +447,16 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
 	}
 	return req, ""
+}
+
+// claimValues is what claim sets in env: its values with env's over them.
+func claimValues(claim contract.Claim, env string) map[string]any {
+	var given any
+	if v, ok := claim.Environments[env]; ok {
+		given = v
+	}
+	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	return values
 }
 
 // offeringBinding is the producers file an offering bundle ships, nil when

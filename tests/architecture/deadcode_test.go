@@ -82,10 +82,7 @@ var deadCodeAllowlist = map[string]string{
 	// Canonical interfaces and adapters (plan 2026-12-05) land in phases: a
 	// rule a later phase wires is written with the phase that owns its
 	// data, so it is live with tests only until that phase calls it.
-	"pkg/block.AttestsFor":       canonicalPhase + " CI4 (the bind and provision gates judge the proof's attester)",
-	"pkg/schemax.SensitivePaths": canonicalPhase + " CI4 (the provision runner masks sensitive extension paths)",
-	"pkg/block.ResolveInterface": canonicalPhase + " CI4 (plan, gate and provision resolve an interface reference)",
-	"pkg/block.InterfaceOf":      canonicalPhase + " CI4 (plan, gate and provision resolve an interface reference)",
+	"pkg/schemax.SensitivePaths": canonicalPhase + " CI5 (the provider adapter masks sensitive extension paths)",
 
 	"integrations/kubernetes/api/v1.CollectionRunning":  crdVocabulary,
 	"integrations/kubernetes/api/v1.CollectionDegraded": crdVocabulary,

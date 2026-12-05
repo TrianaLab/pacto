@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"context"
 	"io/fs"
 	"maps"
 	"os"
@@ -337,14 +338,103 @@ func TestRebindingNeedsAPerson(t *testing.T) {
 	}
 }
 
-// TestProvisionInterfaceRefIsUnknown: a configuration that references a
-// canonical interface plans nothing it cannot resolve and says so, so the
-// gate is unknown rather than an empty plan that passes.
-func TestProvisionInterfaceRefIsUnknown(t *testing.T) {
-	iface := kitFixture(t, "interface")
-	r := validation.ResolvedConfigRef{Name: "database", Ref: ifaceAt, Provider: iface.Contract}
-	p := planProvision(Revision{}, consumer(c2, "", r), nil)
-	if len(p.Changes) != 0 || len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], "references the interface") {
-		t.Fatalf("%+v", p)
+// interfaceReader serves postgresql with postgresql-shared in staging and
+// production, the offering resolving to served; asked records each ref
+// Resolve read.
+func interfaceReader(served validation.ResolvedConfigRef, asked *[]string) InterfaceReader {
+	m := block.PlatformMap{Environments: []block.MapEnvironment{
+		{Name: "staging", Interfaces: map[string]string{"postgresql": "postgresql-shared"}},
+		{Name: "production", Interfaces: map[string]string{"postgresql": "postgresql-shared"}},
+		{Name: "qa"},
+	}}
+	return InterfaceReader{Map: &m,
+		Newest: func(_ context.Context, name string) (string, error) { return "reg.example/" + name + "@" + c3, nil },
+		Resolve: func(_ context.Context, ref string) validation.ResolvedConfigRef {
+			*asked = append(*asked, ref)
+			return served
+		}}
+}
+
+// ifaceConsumer is invoices referencing the canonical postgresql
+// interface, declaring staging, production and qa.
+func ifaceConsumer(t *testing.T) Revision {
+	r := validation.ResolvedConfigRef{Name: "database", Ref: ifaceAt, Provider: kitFixture(t, "interface").Contract}
+	to := consumer(c2, "", r)
+	to.Bundle.Contract.Environments = append(to.Bundle.Contract.Environments,
+		contract.Environment{Name: "production", File: "staging.yaml"}, contract.Environment{Name: "qa", File: "staging.yaml"})
+	return to
+}
+
+// TestProvisionResolvesTheInterfaceRef: a configuration that references
+// the canonical interface provisions, per environment, through the
+// offering the platform map names and the adapter that offering binds
+// there (MQ1, block.ResolveInterface).
+func TestProvisionResolvesTheInterfaceRef(t *testing.T) {
+	var asked []string
+	to := ifaceConsumer(t)
+	r := interfaceReader(cnpgByDefault(t, c3, cnpgFixture(t)), &asked)
+	for env, repo := range map[string]string{"staging": cnpgRepo, "production": rdsRepo} {
+		resolved := ResolveInterfaces(context.Background(), to, env, r)
+		c := onlyChange(t, PlanProvision(ProvisionInput{Environment: env, Namespace: "team-billing", Service: ServiceRef{Name: "invoices"}, To: resolved}))
+		if c.Adapter != repo || c.OfferingDigest != c3 || c.Configuration != "database" {
+			t.Fatalf("%s: %+v", env, c)
+		}
+	}
+	if len(asked) != 2 || asked[0] != "reg.example/postgresql-shared@"+c3 || to.ConfigRefs["database"].Offering != nil {
+		t.Fatalf("asked %v; the revision changed in place: %+v", asked, to.ConfigRefs["database"])
+	}
+}
+
+// TestProvisionInterfaceRefRefused: an interface the platform map serves
+// with no offering in the environment, or served by an offering of another
+// interface, fails the target gate with one code naming the environment
+// and the interface; with no platform map read it is unknown.
+func TestProvisionInterfaceRefRefused(t *testing.T) {
+	var asked []string
+	other := cnpgByDefault(t, c3, cnpgFixture(t))
+	other.Offering.Service.Implements = &contract.Implements{Ref: "oci://reg.example/interfaces/mysql@" + c1}
+	for name, tc := range map[string]struct {
+		env  string
+		r    InterfaceReader
+		want refusal.Code
+		in   string
+	}{
+		"not served":      {"qa", interfaceReader(cnpgByDefault(t, c3, cnpgFixture(t)), &asked), refusal.InterfaceNotServed, "environments.qa.interfaces.postgresql"},
+		"other interface": {"staging", interfaceReader(other, &asked), refusal.AdapterInterfaceMismatch, "implements mysql"},
+		"no map":          {"staging", InterfaceReader{Why: "this client reads no platform map"}, "", "this client reads no platform map"},
+	} {
+		to := ResolveInterfaces(context.Background(), ifaceConsumer(t), tc.env, tc.r)
+		p := PlanProvision(ProvisionInput{Environment: tc.env, Namespace: "team-billing", Service: ServiceRef{Name: "invoices"}, To: to})
+		if len(p.Changes) != 0 || len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], tc.in) {
+			t.Fatalf("%s: %+v", name, p)
+		}
+		in := PlanInput{Spec: OperationSpec{Params: Params{To: to.ContractRef}}, Stage: StageSpec{Environment: tc.env}, Running: to.ContractRef, To: to}
+		v, wantResult := provisionTargetGate(in, p), Unknown
+		if tc.want != "" {
+			wantResult = Fail
+		}
+		if v.Result != wantResult || !strings.Contains(v.Message, string(tc.want)) {
+			t.Fatalf("%s: %+v", name, v)
+		}
+	}
+}
+
+// TestPlannedInterfacesPinTheApprovedOffering: the intent resolves an
+// interface reference to the offering digest the approved change renders,
+// never the platform map's or the registry's newest.
+func TestPlannedInterfacesPinTheApprovedOffering(t *testing.T) {
+	var asked []string
+	served := cnpgByDefault(t, c3, cnpgFixture(t))
+	resolve := func(_ context.Context, ref string) validation.ResolvedConfigRef {
+		asked = append(asked, ref)
+		return served
+	}
+	plan := &ProvisionPlan{Environment: "staging", Changes: []ProvisionChange{{Configuration: "database", OfferingRepository: "reg.example/postgresql-shared", OfferingDigest: c1}}}
+	to := PlannedInterfaces(context.Background(), ifaceConsumer(t), plan, resolve)
+	if len(asked) != 1 || asked[0] != "reg.example/postgresql-shared@"+c1 || to.ConfigRefs["database"].Offering == nil {
+		t.Fatalf("asked %v, got %+v", asked, to.ConfigRefs["database"])
+	}
+	if got := PlannedInterfaces(context.Background(), ifaceConsumer(t), plan, nil); got.ConfigRefs["database"].Offering != nil {
+		t.Fatal("no resolver must leave the reference unresolved")
 	}
 }

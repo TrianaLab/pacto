@@ -37,7 +37,9 @@ type fakeSources struct {
 	offeringRefs []string
 	// adapterProofs is what AdapterProofs answers and adapterRefs the
 	// adapter refs it was asked.
-	adapterProofs  []AdapterProofs
+	adapterProofs []AdapterProofs
+	// interfaces is what Interfaces answers.
+	interfaces     InterfaceReader
 	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
@@ -84,6 +86,8 @@ func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []str
 	f.adapterRefs = refs
 	return f.adapterProofs
 }
+
+func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
 
 func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
 	return f.provisioned, f.provisionedWhy
@@ -313,5 +317,24 @@ func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
 	}
 	if in, _ = AssemblePlanInput(context.Background(), src, OperationSpec{Type: TypeRollback, Facet: FacetPointer, Params: Params{From: dB, To: dA}}, stage, ClassAgent, now, false); in.Vulnerabilities != nil {
 		t.Fatal("a rollback reads vulnerabilities")
+	}
+}
+
+// TestAssemblePlanInputProvisionResolvesInterfaces: a provision resolves a
+// configuration that references a canonical interface through the
+// source's reader before it checks offering signatures and adapter proofs,
+// so both read the offering and adapters that serve it.
+func TestAssemblePlanInputProvisionResolvesInterfaces(t *testing.T) {
+	var asked []string
+	to := ifaceConsumer(t)
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{to.ContractRef: to},
+		pactos:     []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		interfaces: interfaceReader(cnpgByDefault(t, c3, cnpgFixture(t)), &asked)}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{To: to.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.To.ConfigRefs["database"].Offering == nil || len(src.offeringRefs) != 1 || len(src.adapterRefs) != 2 {
+		t.Fatalf("got %+v, offerings %v, adapters %v, %v", in.To.ConfigRefs["database"], src.offeringRefs, src.adapterRefs, err)
 	}
 }

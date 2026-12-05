@@ -112,6 +112,10 @@ type Delivery struct {
 	// provision plan binds, under the installation's trust; nil reads none,
 	// so every adapter's conformance is unknown and the plan asks a person.
 	AdapterProofs func(ctx context.Context, refs []string) []delivery.AdapterProofs
+	// Interfaces resolves the configurations a provision plan reads that
+	// reference a canonical interface, as the promoter does; nil reads no
+	// platform map, so each of them is unknown and the plan asks a person.
+	Interfaces func(ctx context.Context) delivery.InterfaceReader
 	// Vulnerabilities reads the evidence attached to the images of a
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
@@ -621,6 +625,15 @@ func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, 
 		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
 	}
 	return p.d.AdapterProofs(ctx, refs)
+}
+
+// Interfaces reads with Delivery.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.d.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "this client reads no platform map"}
+	}
+	return p.d.Interfaces(ctx)
 }
 
 // Offerings checks the offerings' signatures with Delivery.Offerings; with

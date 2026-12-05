@@ -773,6 +773,9 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 		if to.Err != "" {
 			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
 		}
+		if op.Status.Plan != nil {
+			to = delivery.PlannedInterfaces(ctx, to, op.Status.Plan.Provision, planSources{w.Cluster}.Interfaces(ctx, stageObject(w.stage)).Resolve)
+		}
 	}
 	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to, workloadServiceAccount(ctx, w.Cluster.Client, w.stage))
 	if err != nil {

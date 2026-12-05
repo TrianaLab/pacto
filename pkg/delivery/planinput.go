@@ -48,6 +48,10 @@ type PlanSources interface {
 	// adapter's publisher and, for a brownfield proof, the target as the
 	// cluster holds it now. A reader that reads none says so in Err.
 	AdapterProofs(ctx context.Context, stage StageObject, refs []string) []AdapterProofs
+	// Interfaces is what resolves the configurations that reference a
+	// canonical interface (InterfaceReader), with Why set when it reads
+	// none: they stay unknown then.
+	Interfaces(ctx context.Context, stage StageObject) InterfaceReader
 	// Provisioned reads the provisioning reports providers' adapters sent,
 	// and why they are not all read ("" when they are): with no report
 	// source Pacto cannot tell who else uses a resource.
@@ -225,6 +229,10 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 		in.To = SandboxRevision(ctx, sb, src.Contract(ctx, stage, sb.Ref()))
 	} else if err := assembleRunning(ctx, src, &in, stage, pactos, listErr); err != nil {
 		return in, err
+	}
+	if referencesAnInterface(in.From, in.To) {
+		ir, env := src.Interfaces(ctx, stage), stage.Spec.Environment
+		in.From, in.To = ResolveInterfaces(ctx, in.From, env, ir), ResolveInterfaces(ctx, in.To, env, ir)
 	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))

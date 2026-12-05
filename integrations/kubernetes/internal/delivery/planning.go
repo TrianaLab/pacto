@@ -181,6 +181,15 @@ func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, 
 	return p.c.AdapterProofs(ctx, refs)
 }
 
+// Interfaces reads with Cluster.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.c.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "the promoter reads no platform map"}
+	}
+	return p.c.Interfaces(ctx)
+}
+
 // Offerings checks the offerings' signatures with Cluster.Offerings; with
 // none configured it checks nothing, which reads acceptance unknown.
 func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {

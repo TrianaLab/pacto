@@ -5,6 +5,16 @@ honours. An adapter implements one interface on one platform, and an
 offering binds adapters per environment in its `producers.yaml`
 ([Producers](producers.md#an-offering-that-implements-an-interface)).
 
+## How a provision picks the offering
+
+A configuration can reference the interface instead of an offering. The
+provision then reads the platform map: the offering named under the
+environment's `interfaces` serves it, at its newest published version.
+An environment with no offering for the interface fails with
+`InterfaceNotServed`, and an offering of another interface or major fails
+with `AdapterInterfaceMismatch`. The provision intent renders the offering
+digest the approved plan names, even after a newer version is published.
+
 ## How a provision picks the adapter
 
 A provision records the adapter bound for the Stage's environment and class

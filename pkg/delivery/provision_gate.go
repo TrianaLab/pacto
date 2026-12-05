@@ -153,6 +153,11 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 			notes = append(notes, note{Fail, refusal.ProvisionTooLarge, "ask a person to split the contract's configurations", u})
 			continue
 		}
+		if code, ok := interfaceRefusal(u); ok {
+			e, _ := refusal.Lookup(code)
+			notes = append(notes, note{Fail, code, e.Next, u})
+			continue
+		}
 		notes = append(notes, note{result: Unknown, msg: u})
 	}
 	return gateVerdict(GateProvisionTarget, short(in.Spec.Params.To)+" runs in "+in.Stage.Environment, notes)
