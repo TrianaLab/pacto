@@ -387,9 +387,13 @@ env_has_key() {
 }
 eventually 120 env_has_key || fail "the invoices pod does not read $RES through envFrom"
 kubectl config use-context "$CTX_M" >/dev/null
-entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
+# The member's adapter reports provisioning to its own Evidence Server, the
+# only source a provisioning status, and so wired, is read from.
+EV_PF_PID="$(pf 5613 svc/pacto-evidence 8686)" || fail "port-forwarding the member's Evidence Server failed"
+entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --evidence-url http://127.0.0.1:5613 --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
+kill "$EV_PF_PID" 2>/dev/null || true
 pass "Pacto left the harness's Kustomization unpatched, the pod reads $RES and Resources reads wired: yes"
 
 section "case_member_delete_refused_while_in_use"
