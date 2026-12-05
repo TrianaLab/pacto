@@ -430,7 +430,7 @@ func perfDashboard(t testing.TB, cp *controlPlane, cnt *counter, q *atomic.Point
 			// The identity layer names the person from the ID token's claims.
 			return authn.State{SignedIn: tok != "", Token: tok, Person: authn.Claims{}.Person(tok)}
 		},
-		revisions: map[string]delivery.Revision{}, reads: newReadCache()}
+		reads: newReadCache()}
 	id.viewer = authn.NewViewer(oneReview(clusterReview(cp.config(perfDashboardSA.token, 0), newClient, reviewCluster)))
 	o := dashboard.Options{UI: fstest.MapFS{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Fleet:     func(context.Context) (*fleet.Query, error) { return q.Load(), nil },

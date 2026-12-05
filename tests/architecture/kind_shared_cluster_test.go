@@ -14,7 +14,12 @@ import (
 // cluster deletion is logged.
 const sharedHarness = `source "$1"; T="$2"; PACTO_KIND_SHARED=1; CLUSTER=pacto-g
 _shared_state() { echo "$T/st"; }
-_shared_objects() { cat "$T/now"; }
+# The real _shared_objects and the records it writes are sorted (C order):
+# comm and diff read them so, and GNU comm refuses unsorted input.
+_shared_objects() { LC_ALL=C sort -u "$T/now"; }
+for f in "$T/st/objects" "$T/st/install/objects" "$T/st/install/fingerprint"; do
+  [ ! -f "$f" ] || LC_ALL=C sort -u -o "$f" "$f"
+done
 _shared_kube_system() { cat "$T/ks"; }
 _shared_node_dirs() { :; }
 _kubeconfig_for_cluster() { :; }

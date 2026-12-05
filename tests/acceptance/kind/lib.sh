@@ -377,7 +377,9 @@ _shared_kube_system() { kubectl -n kube-system get configmap -o json | jq -S '[.
 _shared_node_dirs() {
   local node
   for node in $(kind get nodes --name "$CLUSTER" 2>/dev/null); do
-    docker exec "$node" ls /etc/containerd/certs.d 2>/dev/null | sed "s#^#$node #"
+    # A fresh node has no certs.d: ls exits 2, which pipefail would turn into
+    # the caller's exit under set -e.
+    { docker exec "$node" ls /etc/containerd/certs.d 2>/dev/null || true; } | sed "s#^#$node #"
   done | LC_ALL=C sort
 }
 

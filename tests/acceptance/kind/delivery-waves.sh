@@ -48,6 +48,11 @@ phase_waves() {
     apply_env "$N" rollout "$V1"
     eventually 60 reconciled "$N" rollout || fail "$N/rollout was never reconciled"
     waves_stage "$N"
+    # The first version, as every phase starts: a promote from no pointer
+    # while the applier runs another digest would read as a foreign write.
+    # waves-1 verifies it first, so the second wave may take it too.
+    eventually 60 published_in "$N" rollout "$V1" || fail "rollout 1.0.0 was never verified as published in $N"
+    first "$N" rollout "$T" "$V1"
   done
   V2="$(publish W2 "$R2" rollout)"; candidate W2 rollout
   for N in waves-1 waves-2; do
