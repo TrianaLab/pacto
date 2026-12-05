@@ -67,7 +67,7 @@ describe('Metrics', () => {
 
   // metrics-09: the lens draws the sources' spend, one group per currency, never one sum across currencies
   it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
-    const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', total: 2, managed: 'unknown', completeness: 'complete',
+    const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', window: '7d', total: 2, managed: 'unknown', completeness: 'complete',
       items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
       idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
       sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
@@ -78,7 +78,10 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
     // idle is a share of everything the EUR source read: 100 of 600
     expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
-    expect(document.body.textContent).not.toMatch(/Showing:|Last 7 days/);
+    // the window is the person's to pick (7, 30 or 90 days, as the address holds it); the lens has no Showing
+    expect(document.body.textContent).not.toMatch(/Showing:/);
+    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days']);
+    expect(document.querySelector('.cost-cur .fa')?.textContent ?? document.body.textContent).toMatch(/last 7 days/);
   });
 
   // metrics-07, metrics-11, metrics-12, metrics-13

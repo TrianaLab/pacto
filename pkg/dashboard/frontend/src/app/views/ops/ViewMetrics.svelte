@@ -68,9 +68,9 @@
 {#snippet kpi(l: string, v: string, s?: string)}<div class="kpi"><div class="l">{l}</div><div class="v">{v}</div>{#if s}<div class="s">{s}</div>{/if}</div>{/snippet}
 
 {#if lensC}
-  <!-- fleet-cost answers the whole fleet you can read over each source's own window: the lens has no Showing and no window to choose -->
+  <!-- fleet-cost answers the whole fleet you can read over the window you pick: the lens has no Showing -->
   <PageHeader title="Metrics" asOf={cost?.meta?.asOf} purpose="What Pacto caught, over time." />
-  <p class="lede">Who spends what, from OpenCost.</p>{@render lensBar()}<CostLens {cost} {route} />
+  <p class="lede">Who spends what, from OpenCost.</p>{@render lensBar()}{@render winBar()}<CostLens {cost} {route} />
 {:else}
   <PageHeader title="Metrics" asOf={stats?.asOf} purpose="What Pacto caught, over time.">{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
   <p class="lede">What did your contracts and gates do for your teams?</p>{@render lensBar()}
