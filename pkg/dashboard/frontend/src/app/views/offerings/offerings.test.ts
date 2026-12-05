@@ -80,6 +80,9 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('I published it');
+    // Publish the request reviews it as the mockup's step 4 does, and an agent may prepare it
+    expect(document.querySelector('.ci-body .kvg')?.textContent).toContain('gifts');
+    expect(document.querySelector('.ci-body [data-ap-prev]')).not.toBeNull();
     unmount(app!); app = undefined;
     detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'gifts', status: 'Compliant' } }] } } });
     show('#/offerings/postgresql/create?step=6&svc=gifts', { catalog: cat, off: cat.offerings[0] });
