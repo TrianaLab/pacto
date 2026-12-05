@@ -442,11 +442,16 @@ member_diag() {
   echo "  -- member namespace candidates and unread:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '{candidates: (.data["namespaces.json"] // "null" | fromjson), unread: (.data["unread.json"] // "null" | fromjson)}' 2>&1 | sed 's/^/    /'
   echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
 }
-# member_placed ENV — the member's ladder placed payments' Stage in ENV: a
-# request before it is refused NoStage, which is final for that request.
+# member_placed ENV DIGEST — the member's ladder placed payments' Stage in
+# ENV and its publisher check accepted DIGEST there: a request before either
+# is refused (NoStage, or the published gate fails), and that refusal is
+# final for the request.
 member_placed() {
-  placed() { vc get stages.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -e --arg e "$1" 'any(.items[]; .spec.service.name == "payments" and .spec.environment == $e)' >/dev/null; }
-  eventually 200 placed "$1" || { member_diag || true; fail "the member never placed a Stage of payments in $1"; }
+  placed() {
+    vc get stages.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -e --arg e "$1" --arg d "$2" \
+      'any(.items[]; .spec.service.name == "payments" and .spec.environment == $e and ((.status.published // []) | index($d)))' >/dev/null
+  }
+  eventually 200 placed "$1" "$2" || { member_diag || true; fail "the member never placed a Stage of payments in $1 that accepted $2"; }
 }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 
@@ -648,7 +653,7 @@ phase_retire() {
   TIMING_PHASE=deploy
   vc create clusterrolebinding alice-requests --clusterrole=edit --user=oidc:alice@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
   vc create clusterrolebinding bob-approves --clusterrole=edit --user=oidc:bob@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
-  member_placed "$ENV"
+  member_placed "$ENV" "$DEPLOY_0_9_0"
   joinsign_person req-090 both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test \
     -service payments -environment "$ENV" -digest "$DEPLOY_0_9_0" -reason "preview payments 0.9.0 in $ENV"
   intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
@@ -827,7 +832,7 @@ phase_ci() {
   member_platform
   vc create clusterrolebinding alice-requests --clusterrole=edit --user=oidc:alice@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
   vc create clusterrolebinding bob-approves --clusterrole=edit --user=oidc:bob@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
-  member_placed "$ENV"
+  member_placed "$ENV" "$DEPLOY_0_9_0"
   joinsign_person req-ci both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test \
     -service payments -environment "$ENV" -digest "$DEPLOY_0_9_0" -reason "preview payments 0.9.0 in $ENV"
   member_plan() {
