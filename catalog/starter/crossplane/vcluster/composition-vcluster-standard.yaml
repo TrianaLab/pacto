@@ -326,11 +326,16 @@ spec:
               storageNamespace: pacto-operator-system
               interval: 10m
               chartRef: {kind: OCIRepository, name: {{ $name }}-member}
+              # The member's API server can drop requests while its control
+              # plane settles; a failed install or upgrade retries instead of
+              # stalling until the release's values change.
               install:
                 createNamespace: true
                 crds: CreateReplace
+                remediation: {retries: 5}
               upgrade:
                 crds: CreateReplace
+                remediation: {retries: 5}
               values:
                 {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---
