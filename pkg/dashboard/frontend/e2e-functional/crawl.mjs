@@ -28,6 +28,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
+import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -320,7 +321,7 @@ if (RECORD) {
 }
 
 // ---- compare with the mockup and judge ----
-const MOCK = fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {};
+const MOCK = dropNotInChart(fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {});
 const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));

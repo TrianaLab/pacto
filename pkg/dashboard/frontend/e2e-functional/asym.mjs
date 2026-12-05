@@ -14,6 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
+import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUTD = path.join(HERE, '.out');
@@ -54,6 +55,8 @@ const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
+  if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane$/.test(l)) return 'button:<hub>control plane';
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
@@ -125,6 +128,7 @@ const same = (a, b) => {
   const name = (w) => /^[a-z][a-z0-9-]*$/.test(w) && !VOCAB.test(w);
   return x.length === y.length && d.length === 1 && d[0] > 0 && name(x[d[0]]) && name(y[d[0]]);
 };
+dropNotInChart(MOCK);
 const items = new Map(); // line -> Set(widths)
 const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
 const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();

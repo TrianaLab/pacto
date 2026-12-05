@@ -46,13 +46,11 @@ asymmetry:
   - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement|missing button:(Approve: |Confirm placement: ))' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(CODEOWNERS→|<data rows>$)' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
-  - { defect: D-65, match: '^cluster missing button:<data rows>' }
   - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
   - { defect: D-76, match: '^service missing link:Runtime details live' }
   - { defect: D-76, match: '^service missing link:<env>$' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) missing button:<problem marks> > opens-(button:Next step up: on its own to (audit|\*)|heading:(Unknown|Fix|Impact))$' }
   - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
-  - { defect: D-65, match: '^(settings|metrics-runs) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^cluster missing button:subject hidden by the filters' }
   # the summary names the demo's offerings where the mockup names its seeded ones; UC-OWNERS asserts it matches the chips
   - { spec: UC-OWNERS, asserts: 'Offerings it uses', match: '^owner extra button:Offerings it uses' }
