@@ -75,4 +75,29 @@ describe('the day-2 operations dialog', () => {
     expect(propose).not.toHaveBeenCalled();
     expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy gate');
   });
+
+  it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', source: 'VolumeSnapshot', at: '2026-12-05T06:00:00Z' }] } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
+    const g = frame();
+    await settle();
+    expect(g.querySelector('.ops-facts')!.textContent).toContain('ResourceQuota pods: pods 36 of 40 used, room for 4 more');
+    g.querySelector<HTMLButtonElement>('[data-op^="scale-override|"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] input[data-opf=replicas]')!.closest('label')!.textContent).toContain('From 0 to 7: the contract allows 0 to 1000; ResourceQuota pods leaves room for 4 more pods (3 run now)');
+    ui.dialog = null; flushSync();
+    g.querySelector<HTMLButtonElement>('[data-op^="rotate-secret|"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] input[data-opf=claim], [role=dialog] input[data-opf=key]')).toBeNull();
+    ui.dialog = null; flushSync();
+    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('input[data-opf=config]')).toBeNull();
+    expect(dlg.querySelector<HTMLSelectElement>('select[data-opf=snap]')!.value).toBe('payments-data-1205');
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
+  });
 });
