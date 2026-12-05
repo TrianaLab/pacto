@@ -1,0 +1,53 @@
+pactoVersion: "2.4"
+service:
+  name: orders
+  version: 1.4.1
+  domain: orders
+  owner:
+    team: orders
+workload: service
+dependencies:
+  - name: payments
+    ref: oci://registry.example/story/payments
+    required: true
+    compatibility: "^2"
+    requires:
+      - interface: http
+        idempotent: true
+publish:
+  bundle: oci://registry.example/story/orders
+  deploy: manifests
+  artifacts:
+    - name: manifests
+      type: manifests
+      ref: oci://registry.example/story/deploy/orders
+      build:
+        command: [sh, -c, 'cp deploy/*.yaml "$PACTO_OUT"/']
+  sign:
+    key: cosign.key
+    transparencyLog: false
+metadata:
+  summary: "Keeps orders, as 1.4.0 does, with its load test not done yet. Accepts payments 2 only."
+# Declared readiness 70 of minScore 90: the load test is not done, so pacto.readiness refuses it in prod.
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims:
+    - id: runbook
+      type: url
+      category: documentation
+      status: done
+      evidence: https://runbooks.example.com/orders
+      weight: 40
+    - id: dashboard
+      type: url
+      category: observability
+      status: done
+      evidence: https://dashboards.example.com/orders
+      weight: 30
+    - id: load-test
+      type: url
+      category: testing
+      status: not-done
+      evidence: https://reports.example.com/orders/load-test
+      weight: 30

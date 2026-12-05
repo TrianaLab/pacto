@@ -68,7 +68,7 @@ func TestEveryContractValidates(t *testing.T) {
 		n++
 		return nil
 	})
-	if err != nil || n != 13 {
+	if err != nil || n != 14 {
 		t.Fatalf("walked %d contracts: %v", n, err)
 	}
 }
