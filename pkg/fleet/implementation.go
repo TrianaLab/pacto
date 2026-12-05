@@ -124,6 +124,10 @@ type ConfigurationPortability struct {
 	Portable      bool                `json:"portable"`
 	Adapters      []string            `json:"adapters,omitempty" doc:"The adapter keys the configuration is tied to"`
 	Reasons       []PortabilityReason `json:"reasons,omitempty"`
+	// KeysUnread says why the adapter-prefixed keys its workloads read are
+	// unknown: one reads a managed resource's connection Secret whole, and
+	// Pacto holds no grant to read Secret data.
+	KeysUnread string `json:"keysUnread,omitempty" doc:"Why the adapter-prefixed output keys its workloads read are unknown: a workload reads a connection Secret whole and Pacto reads no Secret data. Unknown is never portable or not"`
 }
 
 // PortabilityReason is one reason a configuration is not portable: the
@@ -506,6 +510,10 @@ func (im *implementation) judge(c *ConfigurationPortability, i int, cfg contract
 			c.Reasons = append(c.Reasons, PortabilityReason{Code: string(finding.CodeExtensionNotPortable), Field: "workloads",
 				Message: "a workload reads " + strings.Join(read, ", ") + ", output keys only adapter " + key + " writes"})
 		}
+	}
+	if whole := im.q.snap.wholeConnectionReads(svc); len(whole) > 0 {
+		c.KeysUnread = "a workload reads the whole connection Secret " + strings.Join(whole, ", ") +
+			": Pacto reads no Secret data, so which adapter-prefixed keys it uses is unknown"
 	}
 	if class, _ := cfg.Values[schemax.ClassProperty].(string); class != "" {
 		for _, ad := range im.boundAdapters() {

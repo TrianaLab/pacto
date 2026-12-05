@@ -338,3 +338,28 @@ func TestCanonicalNeverServiceRows(t *testing.T) {
 		t.Errorf("search %d services, overview %+v", search.Total, ov.Summary)
 	}
 }
+
+// TestPortabilityKeysUnread: a workload that reads a managed resource's
+// connection Secret whole leaves the adapter-prefixed keys it uses
+// unknown, said so on its configuration; one that reads another Secret
+// whole says nothing.
+func TestPortabilityKeysUnread(t *testing.T) {
+	read := func(connection string) fleet.ConfigurationPortability {
+		col := testutil.CanonicalCollection(t)
+		col.ManagedResources[0].ConnectionSecrets = []string{connection}
+		col.SecretRefs = append(col.SecretRefs, fleet.RawSecretRef{Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db", Key: "*"})
+		for _, c := range implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Portability.Items {
+			if c.Consumer.Label == "orders" {
+				return c
+			}
+		}
+		t.Fatal("no orders")
+		return fleet.ConfigurationPortability{}
+	}
+	if c := read("shop/orders-db"); !strings.Contains(c.KeysUnread, "shop/orders-db") {
+		t.Errorf("a whole connection Secret read = %+v", c)
+	}
+	if c := read("finance/ledger-db"); c.KeysUnread != "" {
+		t.Errorf("another Secret read whole = %+v", c)
+	}
+}

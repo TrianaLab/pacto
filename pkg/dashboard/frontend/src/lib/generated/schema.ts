@@ -5192,6 +5192,8 @@ export interface components {
             consumer: components["schemas"]["Fleet.EntityRef"];
             /** @description On an interface reference: the environments the platform map resolves it to this offering in */
             environments?: string[] | null;
+            /** @description Why the adapter-prefixed output keys its workloads read are unknown: a workload reads a connection Secret whole and Pacto reads no Secret data. Unknown is never portable or not */
+            keysUnread?: string;
             portable: boolean;
             reasons?: components["schemas"]["Fleet.PortabilityReason"][] | null;
             /** @enum {string} */

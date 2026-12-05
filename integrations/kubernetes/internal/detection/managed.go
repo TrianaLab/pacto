@@ -253,22 +253,36 @@ type secretRefs struct {
 }
 
 // add records the Secret names p references for its owner, p itself when it
-// has none, keeping them while fewer than detect.MaxSecretRefs are kept and
-// counting every one. Only the names in the pod spec are read, never a
-// Secret.
+// has none, with the adapter-prefixed keys it reads of each or that it reads
+// one whole. Only the names in the pod spec are read, never a Secret.
 func (s *secretRefs) add(owner detect.Object, p *corev1.Pod) {
 	if owner.Kind == "" {
 		owner = detect.Object{Kind: "Pod", Namespace: p.Namespace, Name: p.Name}
 	}
 	spec, _ := runtime.DefaultUnstructuredConverter.ToUnstructured(&p.Spec)
-	for _, secret := range workloadshape.SecretNames("Pod", map[string]any{"spec": map[string]any{"template": map[string]any{"spec": spec}}}) {
+	pod := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": spec}}}
+	reads := workloadshape.AdapterKeyReads("Pod", pod)
+	for _, secret := range workloadshape.SecretNames("Pod", pod) {
 		ref := fleet.RawSecretRef{Cluster: s.cluster, ClusterName: s.name, Namespace: p.Namespace, Kind: owner.Kind, Name: owner.Name, Secret: secret}
-		if s.seen[ref] {
-			continue
+		s.keep(ref)
+		// The keys the pod reads by name, or that it reads the Secret whole:
+		// read from the pod spec, never from the Secret, which the operator
+		// holds no grant to read.
+		for _, k := range reads[secret] {
+			ref.Key = k
+			s.keep(ref)
 		}
-		s.seen[ref], s.total = true, s.total+1
-		if len(s.out) < detect.MaxSecretRefs {
-			s.out = append(s.out, ref)
-		}
+	}
+}
+
+// keep records ref once, while fewer than detect.MaxSecretRefs are kept,
+// counting every one.
+func (s *secretRefs) keep(ref fleet.RawSecretRef) {
+	if s.seen[ref] {
+		return
+	}
+	s.seen[ref], s.total = true, s.total+1
+	if len(s.out) < detect.MaxSecretRefs {
+		s.out = append(s.out, ref)
 	}
 }

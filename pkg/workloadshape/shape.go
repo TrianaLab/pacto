@@ -7,6 +7,7 @@
 package workloadshape
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,22 +122,35 @@ func SecretNames(kind string, obj map[string]any) []string {
 	return slices.Compact(names)
 }
 
-// SecretKeys is, per Secret name, the keys the pod template of obj reads
-// from it by name: an env secretKeyRef's key and a secret or projected
-// volume's items keys. Names only, never a value; a Secret read whole
-// (envFrom, a volume with no items) lists no key.
-func SecretKeys(kind string, obj map[string]any) map[string][]string {
+// WholeSecret is the key AdapterKeyReads records for a Secret the pod
+// template reads every key of: through envFrom, or a secret or projected
+// volume with no items.
+const WholeSecret = "*"
+
+// adapterKeyRE matches an adapter-prefixed output key, <adapterKey>.<name>:
+// a key only one adapter writes.
+var adapterKeyRE = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,62}\.[-._a-zA-Z0-9]+$`)
+
+// AdapterKeyReads is, per Secret name, what the pod template of obj reads
+// of it that says whether it depends on one adapter: each adapter-prefixed
+// key it reads by name (an env secretKeyRef or a volume item) and
+// WholeSecret when it reads every key. Any other key name is left out,
+// and never a value: the template holds names only.
+func AdapterKeyReads(kind string, obj map[string]any) map[string][]string {
 	_, pod := podTemplate(kind, obj)
 	out := map[string][]string{}
 	add := func(secret, key any) {
 		s, _ := secret.(string)
 		k, _ := key.(string)
-		if s != "" && k != "" && !slices.Contains(out[s], k) {
+		if s != "" && (k == WholeSecret || adapterKeyRE.MatchString(k)) && !slices.Contains(out[s], k) {
 			out[s] = append(out[s], k)
 		}
 	}
-	items := func(secret any, src any) {
+	items := func(secret, src any) {
 		list, _ := dig(src, "items").([]any)
+		if len(list) == 0 {
+			add(secret, WholeSecret)
+		}
 		for _, it := range list {
 			add(secret, dig(it, "key"))
 		}
@@ -148,14 +162,22 @@ func SecretKeys(kind string, obj map[string]any) map[string][]string {
 			for _, e := range env {
 				add(dig(e, "valueFrom", "secretKeyRef", "name"), dig(e, "valueFrom", "secretKeyRef", "key"))
 			}
+			envFrom, _ := dig(c, "envFrom").([]any)
+			for _, e := range envFrom {
+				add(dig(e, "secretRef", "name"), WholeSecret)
+			}
 		}
 	}
 	volumes, _ := dig(pod, "volumes").([]any)
 	for _, v := range volumes {
-		items(dig(v, "secret", "secretName"), dig(v, "secret"))
+		if sec := dig(v, "secret"); sec != nil {
+			items(dig(sec, "secretName"), sec)
+		}
 		sources, _ := dig(v, "projected", "sources").([]any)
 		for _, src := range sources {
-			items(dig(src, "secret", "name"), dig(src, "secret"))
+			if sec := dig(src, "secret"); sec != nil {
+				items(dig(sec, "name"), sec)
+			}
 		}
 	}
 	for s := range out {

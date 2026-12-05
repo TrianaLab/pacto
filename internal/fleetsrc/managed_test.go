@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/workloadshape"
 )
 
 func managedResult() detect.Result {
@@ -90,7 +91,9 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn"},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn", Key: "awsRds.readerHost"},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-tls"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-tls", Key: workloadshape.WholeSecret},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "CronJob", Name: "nightly", Secret: "orders-db-conn"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "CronJob", Name: "nightly", Secret: "orders-db-conn", Key: workloadshape.WholeSecret},
 	}
 	if !slices.Equal(col.SecretRefs, want) {
 		t.Fatalf("refs = %+v\nwant %+v", col.SecretRefs, want)
@@ -107,7 +110,7 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 		}
 	}
 	noCluster, err := NewWorkloadSource("w", nil, &workloadFake{pages: map[string][2]string{"deployments||": {deploy}}}, nil).Collect(context.Background())
-	if err != nil || len(noCluster.SecretRefs) != 3 || noCluster.SecretRefs[0].Cluster != "" {
+	if err != nil || len(noCluster.SecretRefs) != 4 || noCluster.SecretRefs[0].Cluster != "" {
 		t.Errorf("refs with no cluster = %+v, %v", noCluster.SecretRefs, err)
 	}
 }

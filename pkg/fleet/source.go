@@ -412,9 +412,10 @@ type RawSecretRef struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Secret      string `json:"secret"`
-	// Key is one key of Secret the workload reads by name (an env
-	// secretKeyRef or a volume item), a name only; empty for a ref to the
-	// whole Secret.
+	// Key is one adapter-prefixed key of Secret the workload reads by name
+	// (an env secretKeyRef or a volume item), or "*" when it reads every key
+	// (envFrom, or a volume with no items): a name only, never a value. Empty
+	// on the ref that says the workload references the Secret at all.
 	Key string `json:"key,omitempty"`
 }
 

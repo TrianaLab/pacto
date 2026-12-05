@@ -197,7 +197,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	snap.Limitations = append(snap.Limitations, opts.ExternalCatalogLimitations...)
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
-	indexSecretReaders(snap, ext.refs)
+	indexSecretReaders(snap, ext.refs, ext.resources)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
 	foldServiceFacts(snap, facts)

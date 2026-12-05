@@ -97,7 +97,7 @@ func TestDetectorReadsOnlyAllowlistedEnv(t *testing.T) {
 	}
 	// The envFrom Secret's name is kept only as a Secret ref, for the
 	// connection-secret join; nothing it holds is read.
-	if strings.Count(cm.Data[detect.ConfigMapKey], "from-envfrom") != 1 || len(res.SecretRefs) != 1 || res.SecretRefs[0].Secret != "from-envfrom" {
+	if strings.Count(cm.Data[detect.ConfigMapKey], "from-envfrom") != 2 || len(res.SecretRefs) != 2 || res.SecretRefs[0].Secret != "from-envfrom" || res.SecretRefs[1].Key != "*" {
 		t.Errorf("secret refs = %+v", res.SecretRefs)
 	}
 	if got := envFacts(p.Spec.Containers[0].Env); got != nil {

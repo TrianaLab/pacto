@@ -266,31 +266,57 @@ func TestDetectorReportsSecretRefs(t *testing.T) {
 	p := pod("shop", "orders-1", "orders-5d9", "ghcr.io/acme/orders:1")
 	p.Labels = map[string]string{"pod-template-hash": "5d9"}
 	p.Spec.Containers[0].Env = []corev1.EnvVar{{Name: "DB", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-		LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "url"}}}}
+		LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "url"}}},
+		{Name: "READER", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "awsRds.readerHost"}}},
+		{Name: "PLAIN", Value: "hunter2"}}
 	p.Spec.Volumes = []corev1.Volume{{Name: "v", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "orders-db-conn"}}}}
 	p2 := p.DeepCopy()
 	p2.Name, p2.UID = "orders-2", "orders-2"
 	bare := pod("shop", "job", "", "ghcr.io/acme/job:1")
 	bare.Spec.Containers[0].EnvFrom = []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "job-env"}}}}
-	c := newClient(interceptor.Funcs{}, operatorDeployment(), p, p2, bare)
-	_ = newDetector(c, servedAll).Sync(context.Background())
-	_, res := readResult(t, c)
-	want := []fleet.RawSecretRef{
-		{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: "Pod", Name: "job", Secret: "job-env"},
-		{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn"},
+	noSecret := interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*corev1.Secret); ok {
+				t.Errorf("the detector read the Secret %s", key)
+			}
+			return cl.Get(ctx, key, obj, opts...)
+		},
+		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*corev1.SecretList); ok {
+				t.Error("the detector listed Secrets")
+			}
+			return cl.List(ctx, list, opts...)
+		},
 	}
-	slices.SortFunc(res.SecretRefs, func(a, b fleet.RawSecretRef) int { return strings.Compare(a.Name, b.Name) })
+	c := newClient(noSecret, operatorDeployment(), p, p2, bare)
+	_ = newDetector(c, servedAll).Sync(context.Background())
+	cm, res := readResult(t, c)
+	// The names the pod spec gives, with the adapter-prefixed key it reads
+	// by name and the Secrets it reads whole; any other key, and every value,
+	// stays unread: no Secret is read at all.
+	ref := func(kind, name, secret, key string) fleet.RawSecretRef {
+		return fleet.RawSecretRef{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: kind, Name: name, Secret: secret, Key: key}
+	}
+	want := []fleet.RawSecretRef{ref("Pod", "job", "job-env", ""), ref("Pod", "job", "job-env", "*"),
+		ref("Deployment", "orders", "orders-db-conn", ""), ref("Deployment", "orders", "orders-db-conn", "*"), ref("Deployment", "orders", "orders-db-conn", "awsRds.readerHost")}
+	slices.SortFunc(res.SecretRefs, func(a, b fleet.RawSecretRef) int { return strings.Compare(a.Name+a.Key, b.Name+b.Key) })
 	if !slices.Equal(res.SecretRefs, want) {
 		t.Errorf("refs = %+v", res.SecretRefs)
 	}
-	if res.SecretRefsTotal != 2 || res.SecretRefsCapped() {
+	if res.SecretRefsTotal != 5 || res.SecretRefsCapped() {
 		t.Errorf("total %d", res.SecretRefsTotal)
+	}
+	for _, leak := range []string{"hunter2", `"url"`, "PLAIN"} {
+		if strings.Contains(cm.Data[detect.ConfigMapKey], leak) {
+			t.Errorf("the detection holds %s: %s", leak, cm.Data[detect.ConfigMapKey])
+		}
 	}
 	// Past the bound no ref is kept, and each is counted once.
 	refs := secretRefs{seen: map[fleet.RawSecretRef]bool{}, out: make([]fleet.RawSecretRef, detect.MaxSecretRefs)}
 	refs.add(detect.Object{}, bare)
 	refs.add(detect.Object{}, bare)
-	if len(refs.out) != detect.MaxSecretRefs || refs.total != 1 {
+	if len(refs.out) != detect.MaxSecretRefs || refs.total != 2 {
 		t.Errorf("kept %d refs, counted %d", len(refs.out), refs.total)
 	}
 }
