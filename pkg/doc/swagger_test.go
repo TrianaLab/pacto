@@ -328,10 +328,7 @@ func TestServeSwaggerOnListener_JSONSpec(t *testing.T) {
 		t.Error("expected JSON spec content")
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
@@ -364,10 +361,7 @@ func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
 		t.Errorf("expected 404 for missing spec, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_MultiSpec(t *testing.T) {
@@ -443,10 +437,7 @@ paths: {}
 		t.Error("expected spec data-url for api")
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {
@@ -476,10 +467,7 @@ func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {
 		t.Errorf("expected 404, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
@@ -514,10 +502,7 @@ func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
 		t.Errorf("expected 500 for invalid spec, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_TargetProxy(t *testing.T) {
@@ -627,10 +612,7 @@ paths: {}
 		t.Errorf("expected proxied query, got %q", bodyStr)
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_PerInterfaceTargets(t *testing.T) {
@@ -753,10 +735,7 @@ paths: {}
 		t.Error("expected data-proxy-url attribute in multi-spec page with targets")
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestProxyHandler_MissingScalarURL(t *testing.T) {
@@ -983,10 +962,7 @@ paths: {}
 		t.Error("expected title in multi-spec page")
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
-		t.Errorf("serve: %v", err)
-	}
+	stopServe(t, cancel, errCh)
 }
 
 func TestProxyHandler_InvalidTargetURL(t *testing.T) {
@@ -1092,5 +1068,14 @@ func TestOverrideServers_InvalidJSON(t *testing.T) {
 	_, err := overrideServers([]byte(`{invalid`), "http://localhost:8080")
 	if err == nil {
 		t.Error("expected error for invalid JSON")
+	}
+}
+
+// stopServe cancels a server's context and checks the error it stopped with.
+func stopServe(t *testing.T, cancel context.CancelFunc, errCh <-chan error) {
+	t.Helper()
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
 	}
 }
