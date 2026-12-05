@@ -26,7 +26,7 @@
 </script>
 
 <Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources'], [m.name]]} />
-<div class="ph"><h1>{m.name}</h1><St s={state} label={word} /><span class="asof">{m.role}<AsOf asOf={m.meta.asOf || m.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1>{m.name}</h1><St s={state} label={word} /><span class="asof">{m.role}<AsOf asOf={m.meta.asOf || m.asOf} /></span>{#if m.code}<span class="ph-actions"><CodeBtn code={m.code} /></span>{/if}</div>
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="{plural(m.servicesTotal, 'service')} run here.{m.environments.length ? ` Environments: ${m.environments.join(', ')}.` : ''}"><Focus {spec} /></Fig></div>
 <div class="folds"><details class="fold"><summary><b>Coverage by kind of evidence</b><span class="more">{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}</span></summary><div class="fold-b"><div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.label}</a></span><span class="s">{x.kind} · <St s={srcTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? `Pacto could not read which sources report ${m.name}: unknown, not none.` : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></div></details></div>
 <AudMini aud={m.aud} ref="cluster/{m.name}" />

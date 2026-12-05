@@ -13,6 +13,8 @@
   import { openDialog, copyText, toast } from '../../ui.svelte.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
   // story, by and hint: a write this page cannot plan yet names what brings it and what to do until then
   let { items, copyRef = '', auditHref = '', story = '', by = '', hint = '' }: { items: DelItem[]; copyRef?: string; auditHref?: string; story?: string; by?: string; hint?: string } = $props();
   const extra = $derived(!!(copyRef || auditHref));
@@ -37,6 +39,8 @@
   }
   const stepAt = $derived(done ? 3 : plan ? 2 : refusal ? 1 : 0);
   const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };
+  // the dialog's agent path (the mockup's delSpecAP): an agent prepares the same plan and stops before publishing
+  const spec = (x: DelItem) => promptOf({ kind: 'deletion', name: `${x.kind} ${x.name}`, goal: `Prepare this deletion: ${x.label.toLowerCase()} (${x.kind} ${x.name})`, person: true, personAct: `${x.label.toLowerCase()} ${x.name}`, ev: x.uses.length ? x.uses : ['nothing uses it'], codes: refusal ? [refusal.code] : [], cmd: cmd(x), mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refusal ? `Resolve ${refusal.code} first: ${refusal.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   const copy = (e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); copyText(copyRef, 'Reference copied'); };
 </script>
 
@@ -44,13 +48,13 @@
   <h3 class="h4">{x.usesLabel} <span class="more">{x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else}<p class="more">Nothing uses it that you can see.</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if story}<p class="more" data-arrives={story}><span class="g g-wait" aria-hidden="true">⧗</span> {x.verb} from this page arrives with {by}. {hint}</p>
-  <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions"><AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}
   {#if refusal}<div class="callout err" role="alert"><b class="mono">{refusal.code}</b> {refusal.message}</div>{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
   {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || cmd(x)}</pre></details>
-  <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
+  <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
 
 {#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{#if copyRef}<button type="button" class="ovm-i" data-copyref={copyRef} onclick={copy}>Copy reference</button>{/if}{#if auditHref}<a class="ovm-i" href={auditHref}>Show in Audit log</a>{/if}{#each items as x (x.key)}<button type="button" class="ovm-i" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}</div></details>{/if}

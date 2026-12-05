@@ -97,6 +97,12 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toContain('ParameterRequired');
   });
+  it('marks a required field only when it has no default, as the mockup marks hostname and not its tunables', () => {
+    const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
+    const el = show({ schema, vals: held({}), check: null });
+    const lab = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('label')!.querySelector('span')!.textContent;
+    expect([lab('size'), lab('storageGi')]).toEqual(['size', 'storageGi *']);
+  });
   it('secretsNeverInCode: a writeOnly field takes no literal and shows none, even one an address carried', () => {
     const el = show({ schema: { type: 'object', properties: { password: { type: 'string', writeOnly: true } } }, vals: held({ password: 'hunter2' }), check: null });
     const c = el.querySelector<HTMLInputElement>('[name="p.password"]')!;

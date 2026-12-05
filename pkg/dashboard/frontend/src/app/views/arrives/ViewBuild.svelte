@@ -17,7 +17,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, refusalOf, cfHref, STARTER, edLoad, edSave, edNewLadder, edAddGate, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, edLoad, edSave, edNewLadder, edAddGate, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -91,8 +91,10 @@
   let published = $state('');
   async function preview() {
     busy = true; refused = null; plan = null; published = '';
+    const c = M ? ladderChange(M, d, src) : null;
+    if (!c || 'code' in c) { refused = c && 'code' in c ? c : null; busy = false; return; }
     try {
-      plan = await api.blockPlan({ kind: 'ladder', name: 'platform-map', start: { scratch: {} }, values: { declarations: src } });
+      plan = await api.blockPlan(c);
     } catch (e) {
       refused = refusalOf(e);
     } finally { busy = false; }
@@ -103,7 +105,9 @@
     if (!plan?.intentDigest) return;
     busy = true;
     try {
-      const r = await api.blockPublish({ kind: 'ladder', name: 'platform-map', intentDigest: plan.intentDigest, start: { scratch: {} }, values: { declarations: src } });
+      const c = ladderChange(M!, d, src);
+      if ('code' in c) throw new Error(c.message);
+      const r = await api.blockPublish({ ...c, intentDigest: plan.intentDigest });
       published = r.ref;
     } catch (e) {
       refused = refusalOf(e);

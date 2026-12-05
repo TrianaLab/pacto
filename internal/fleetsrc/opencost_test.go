@@ -36,12 +36,15 @@ func TestOpenCostAttributesByLabel(t *testing.T) {
 		t.Fatalf("id %s kind %s", src.ID(), src.Kind())
 	}
 	col, err := src.Collect(context.Background())
-	if err != nil || col.State != nil || !col.Advisory || len(col.Spend) != 3 {
+	// one read per window, each figure keeping the window it was read over
+	if err != nil || col.State != nil || !col.Advisory || len(col.Spend) != 3*len(fleet.CostWindows) {
 		t.Fatalf("collection %+v, %v", col, err)
 	}
 	got := map[string]fleet.RawSpend{}
 	for _, s := range col.Spend {
-		got[s.Service+"|"+s.Environment+"|"+s.Block] = s
+		if s.Window == "7d" {
+			got[s.Service+"|"+s.Environment+"|"+s.Block] = s
+		}
 	}
 	if o := got["orders|prod|postgresql"]; o.Amount != 12.5 || o.Currency != "EUR" || o.Window != "7d" {
 		t.Errorf("orders %+v", o)
@@ -54,7 +57,7 @@ func TestOpenCostAttributesByLabel(t *testing.T) {
 func TestOpenCostReadsTheReportedCurrency(t *testing.T) {
 	srv := openCostServer(t, "USD", `{"data":[{"cart/prod":{"totalCost":1}}]}`)
 	col, _ := NewOpenCostSource(OpenCostSpec{Name: "us", URL: srv.URL, Token: "tok"}, srv.Client(), costNow).Collect(context.Background())
-	if len(col.Spend) != 1 || col.Spend[0].Currency != "USD" || col.Spend[0].Service != "cart" || col.Spend[0].Block != "" {
+	if len(col.Spend) != len(fleet.CostWindows) || col.Spend[2].Window != "90d" || col.Spend[0].Currency != "USD" || col.Spend[0].Service != "cart" || col.Spend[0].Block != "" {
 		t.Errorf("spend %+v", col.Spend)
 	}
 }

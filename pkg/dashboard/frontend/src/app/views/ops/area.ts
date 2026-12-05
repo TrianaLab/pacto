@@ -2,10 +2,11 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, readCost, COST_BY, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
 import { readTeams } from '../../data/api/home.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
+import { scope } from '../../kit/scope.ts';
 
 export default OpsPage;
 
@@ -27,8 +28,8 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
   }
   if (seg0 === 'metrics') {
-    // the Cost lens reads fleet-cost, grouped as the address's ?by= asks (team by default); an unread cost is unknown
-    if (p.get('lens') === 'cost') return { cost: await readCost(COST_BY.find(([m]) => m === p.get('by'))?.[1] ?? 'owner').catch(() => null) };
+    // the Cost lens reads fleet-cost over the address's window, grouped as its ?by= asks; an unread cost is unknown
+    if (p.get('lens') === 'cost') return { cost: await readCost(costBy(p.get('by'), scope.teams.length)[1], costWindow(p.get('window'))).catch(() => null) };
     if (!statsOn()) return { stats: null };
     const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams()]);
     return { stats, teams };

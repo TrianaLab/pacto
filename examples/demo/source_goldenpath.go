@@ -1,0 +1,55 @@
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Masterminds/semver/v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// demoGoldenPathPlanner plans, for the block kernel, a golden path accepted
+// from a template the tab's catalog lists (start inferred, the template's
+// <namespace>/<name>), as the app's planner does through the declare
+// engine: a release version, a template the read names, and the contract
+// the golden path holds (demoTemplatePlan's). It signs nothing.
+type demoGoldenPathPlanner struct{ q func() *fleet.Query }
+
+func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
+		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
+	}
+	v, verr := semver.StrictNewVersion(c.Version)
+	switch {
+	case c.Version == "":
+		return refuse(refusal.VersionRequired, "set the version the golden path is published at")
+	case verr != nil || v.Prerelease() != "":
+		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+	case c.Start == nil || c.Start.Inferred == nil:
+		return refuse(refusal.TemplateNotFound, "the demo plans only a golden path from a template your catalog holds: pick one under Found in your catalog")
+	}
+	entity := fleet.TemplateSubjectPrefix + c.Start.Inferred.Repo
+	t, _ := p.q().InferredTemplate(entity)
+	if t == nil {
+		return refuse(refusal.TemplateNotFound, entity+" is no template this tab read")
+	}
+	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n", c.Name, c.Version)
+	if t.Summary != "" {
+		text += fmt.Sprintf("  summary: %q\n", t.Summary)
+	}
+	if c.Owner != "" {
+		text += fmt.Sprintf("  owner:\n    team: %s\n", c.Owner)
+	}
+	text += "  template: {}\n"
+	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path\n" + text)}, nil
+}
+
+// Publish answers what a live host answers an unsigned caller: a person
+// signs a golden path, and nobody signs in the demo.
+func (demoGoldenPathPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, "the demo publishes a golden path only with a person's signature, and nobody signs in the demo")
+}

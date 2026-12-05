@@ -2,7 +2,7 @@
 // targets, repositories and advisories (#600 M12b; use-cases.yaml UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER,
 // UC-SERVICE, UC-CONTRACT, UC-EXTERNAL, UC-OWNERS, UC-RUNTIME, UC-EVIDENCE, UC-REPO-BADGE, UC-SECURITY-LENS, UC-AUTHOR).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act, menuItem } from './lib';
 
 const SVC = 'payments-service';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
@@ -78,11 +78,11 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
     await expect(more).toBeVisible();
     await more.click();
-    await expect(view(page).locator('.ovm-l button', { hasText: 'Deprecate service' })).toBeVisible();
+    await expect(menuItem(page, 'Deprecate service')).toBeVisible();
     // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
     for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^(Request: remove|Delete claim)/], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
-      if (!(await view(page).locator('.ovm-l').isVisible())) await more.click();
-      await view(page).locator('.ovm-l button', { hasText: act }).first().click();
+      if (!(await menuItem(page, act).isVisible())) await more.click();
+      await menuItem(page, act).click();
       await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
       await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${act} hands over to an agent`).toBeVisible();
       await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
@@ -230,7 +230,8 @@ test.describe('UC-REPO-BADGE', () => {
   test('[UC-REPO-BADGE] happy: a repository shows what it publishes and its badges', async ({ page }) => {
     await open(page, '#/repositories/github.com/trianalab/payments-service');
     await expect(view(page)).toContainText('What does', { timeout: 3000 });
-    await known('D-14.4', async () => expect(btn(page, /Turn badges (off|on)/)).toBeVisible({ timeout: 3000 }));
+    await view(page).locator('#r-badges summary').click();
+    await expect(btn(page, 'Turn badges off')).toBeVisible({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
     await unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e');

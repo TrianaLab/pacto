@@ -69,6 +69,8 @@ type demoDeclarer struct {
 type demoDraft struct {
 	tag, digest, onBehalfOf, intent string
 	accept                          []string
+	// signer is who signed it (a person's login or CI's keyless workflow identity); nil for an unsigned draft
+	signer *contract.InferredSigner
 }
 
 func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
@@ -76,11 +78,14 @@ func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
 }
 
 // seedDrafts gives legacy-billing the drafts the story left waiting for its
-// owner: one from CI, one an agent proposed and one from bob that requests
-// the payments-service range, so the Drafts panel opens on real work.
+// owner: one CI signed, one an agent proposed unsigned and one bob signed that
+// requests the payments-service range, so the Drafts panel opens on real work.
 func (d *demoDeclarer) seedDrafts() {
 	key := string(fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing")))
-	for i, dr := range []demoDraft{{onBehalfOf: "ci-bot"}, {onBehalfOf: "pacto-agent"}, {onBehalfOf: "bob@acme.io", accept: []string{"payments-service"}}} {
+	for i, dr := range []demoDraft{
+		{onBehalfOf: "ci-bot", signer: &contract.InferredSigner{Subject: "ci-bot", Issuer: "https://token.actions.githubusercontent.com", Class: contract.SignerClassAgent}},
+		{onBehalfOf: "pacto-agent"},
+		{onBehalfOf: "bob@acme.io", accept: []string{"payments-service"}, signer: &contract.InferredSigner{Subject: "bob@acme.io", Issuer: demoSignIssuer, Class: contract.SignerClassHuman}}} {
 		dr.tag = fmt.Sprintf("draft-%d", i+1)
 		dr.digest = digestOf(key + "\n" + dr.tag)
 		d.drafts[key] = append(d.drafts[key], dr)
@@ -372,8 +377,12 @@ func (d *demoDeclarer) views(w dashboard.DeclareWorkload) []dashboard.DeclareDra
 	list := d.drafts[w.Key]
 	for i := len(list) - 1; i >= 0 && len(out) < 20; i-- {
 		dr := list[i]
-		out = append(out, dashboard.DeclareDraft{Tag: dr.tag, Digest: dr.digest, State: contract.DeclarationDraft,
-			Asker: unsignedAsker, OnBehalfOf: dr.onBehalfOf, Requested: requested(dr.accept, demoProposals[w.Name])})
+		v := dashboard.DeclareDraft{Tag: dr.tag, Digest: dr.digest, State: contract.DeclarationDraft,
+			Asker: unsignedAsker, OnBehalfOf: dr.onBehalfOf, Requested: requested(dr.accept, demoProposals[w.Name])}
+		if dr.signer != nil {
+			v.Asker, v.Signed = *dr.signer, true
+		}
+		out = append(out, v)
 	}
 	return out
 }

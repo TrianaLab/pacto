@@ -1343,6 +1343,9 @@ type SBOMSummary struct {
 	// Format is the source document format the parser recognized ("spdx" or
 	// "cyclonedx").
 	Format string `json:"format,omitempty"`
+	// Version is the specification version the document declares (SPDX 2.3,
+	// CycloneDX 1.5), empty when it declares none.
+	Version string `json:"version,omitempty"`
 	// Packages is the COMPLETE package count of the document, never a bounded one.
 	Packages int `json:"packages"`
 	// Licenses buckets packages by declared license, most common first, with

@@ -7,6 +7,7 @@ import GlossTip from './kit/GlossTip.svelte';
 import { installSelection } from './kit/selection.ts';
 import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
+import { installOvm } from './kit/ovm.ts';
 import { installHooks } from './hooks.ts';
 import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
@@ -25,6 +26,7 @@ installSelection();
 // data-act buttons confirm with the server's plan; the page post-processors run after every change of the page
 installActing();
 installPost();
+installOvm();
 installHooks();
 // the palette searches the fleet as you type
 installPalette();

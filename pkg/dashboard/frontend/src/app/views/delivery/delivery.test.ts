@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -125,7 +125,7 @@ describe('the Delivery data layer', () => {
     expect(ladderNeed({ ...(l as object), canConfirm: false } as never)).toBeNull();
     expect(ladderNeed(l)).toMatchObject({ title: 'perf: confirm the new environment', acts: [['ladder:sha256:p', 'Confirm perf']] });
     modelOf(ENV, { ...INBOX, ladder: l } as never);
-    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm perf: add it to the installation ladder', signed: false });
+    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm: add the perf environment', signed: false });
     expect(ladderPlan('ladder:sha256:other')).toBeNull();
   });
 
@@ -497,5 +497,26 @@ describe('Published agrees with the map (delivery-25)', () => {
     expect(whereRuns([{ version: '2.0.0', stages: [run('staging'), run('prod', false)] }, { version: '1.4.2', stages: [run('prod')] }])).toEqual(['staging', 'prod (1.4.2)']);
     expect(whereRuns([{ version: '2.0.0', stages: [run('dev', false)] }])).toEqual([]);
     expect(whereRuns([{ version: '2.0.0', stages: [run('prod'), run('prod')] }, { version: '1.0.0', stages: null }])).toEqual(['prod']);
+  });
+});
+
+describe('a Stage whose promoter is down', () => {
+  it('draws a held chip on the map that says why first and that what it shows is Unknown', () => {
+    const env = { ...ENV, environments: [...(ENV.environments ?? []), { environment: 'staging', cluster: 'hub', namespace: 'chk', service: 'checkout', stage: 'chk-staging', version: '1.8.0', paused: { reason: 'WatchFailed', message: 'the watch of the Stage\'s applier keeps failing' } }] } as unknown as DeliveryEnvironments;
+    const t = modelOf(env, null).toks.find((x) => x.key === 'paused:chk/chk-staging')!;
+    expect(t).toMatchObject({ svc: 'checkout', ver: '1.8.0', st: 'held', why: 'paused: the watch of the Stage\'s applier keeps failing' });
+    expect(t.pv.map(([k]) => k)).toEqual(['Why', 'Unknown', 'Stage', 'Environment']);
+  });
+});
+
+describe('a Stage whose newest candidate the plan refuses', () => {
+  it('draws the change held with why, its impact and the fix', () => {
+    const { rungs, ladders } = graphOf(ENV);
+    const row = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: 'sha256:c', candidateVersion: '1.4.1' };
+    const p = { reasons: [{ code: 'PlanRejected', message: 'the plan rejects it', fix: 'x' }], plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', message: 'readiness 70 is below minScore 90 (missing: load-test)', citation: { score: '70', minScore: '90', missing: 'load-test' } }, { gate: 'pacto.impact', result: 'Pass', message: '0 consumers, none incompatible' }] } };
+    const [t] = blockedToks([{ row, p } as never], rungs, ladders);
+    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'held: readiness 70 below 90' });
+    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
+    expect(blockedToks([{ row, p: { reasons: [{ code: 'Held', message: 'm' }] } } as never], rungs, ladders)).toEqual([]);
   });
 });
