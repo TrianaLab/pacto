@@ -424,17 +424,19 @@ func (h *agentRun) provision(ctx context.Context) error {
 		return err
 	}
 	updated := make(chan error, 1)
+	// A delivery notice names the operation as <namespace>/<name>.
+	qualified := h.c.namespace + "/" + op
 	// ponytail: the subscription starts before the person is asked and lands in
 	// one round trip, while the shell's approval takes seconds.
 	go func() {
-		_, err := h.s.WaitUpdated(ctx, changesURI, op, personWait+clusterWait)
+		_, err := h.s.WaitUpdated(ctx, changesURI, qualified, personWait+clusterWait)
 		updated <- err
 	}()
 	if _, err := h.ask(ctx, "PROVISION", h.c.namespace+"/"+op, "PROVISIONED"); err != nil {
 		return err
 	}
 	if err := <-updated; err != nil {
-		return fmt.Errorf("no update on %s named the provision %s: %w", changesURI, op, err)
+		return fmt.Errorf("no update on %s named the provision %s: %w", changesURI, qualified, err)
 	}
 	resource := h.c.xr
 	if ch.Kind != "" {

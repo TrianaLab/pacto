@@ -267,7 +267,7 @@ func notify(f *fixture, stop <-chan struct{}, ids ...string) {
 	for {
 		for _, id := range ids {
 			meta := mcpsdk.Meta{"pacto/changes": map[string]any{"topic": "delivery", "changes": []map[string]any{
-				{"kind": "operation", "operation": "provision-staging-" + id, "correlationId": id}}}}
+				{"kind": "operation", "operation": "team-a/provision-staging-" + id, "correlationId": id}}}}
 			_ = f.server.ResourceUpdated(context.Background(), &mcpsdk.ResourceUpdatedNotificationParams{URI: changesURI, Meta: meta})
 		}
 		select {
@@ -288,7 +288,7 @@ func TestWaitUpdatedMatchesCorrelationID(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), "corr-1") || strings.Contains(string(raw), "other") {
 		t.Fatalf("%s %v", raw, err)
 	}
-	raw, err = s.WaitUpdated(t.Context(), changesURI, "provision-staging-corr-1", 10*time.Second)
+	raw, err = s.WaitUpdated(t.Context(), changesURI, "team-a/provision-staging-corr-1", 10*time.Second)
 	if err != nil || !json.Valid(raw) {
 		t.Fatalf("an operation name matches too: %s %v", raw, err)
 	}
