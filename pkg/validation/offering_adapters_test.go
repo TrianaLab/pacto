@@ -202,23 +202,30 @@ func adapterBundle(name, key, classes, ext string) *contract.Bundle {
 	}
 }
 
-// TestResolveImplementingOffering: a consumer reference to an implementing
-// offering resolves the interface and every bound adapter, is not
-// portable, and its values are judged per environment against the adapter
-// bound there.
-func TestResolveImplementingOffering(t *testing.T) {
+// implementingWorld is, by ref, the postgresql offering implementing the
+// interface (cloudnativepg by default, aws-rds in production with its
+// platform values), the interface and both adapters.
+func implementingWorld() map[string]*contract.Bundle {
 	offering := &contract.Bundle{
 		Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.1.0", Offering: "postgresql", Implements: &contract.Implements{Ref: ifaceRef}},
 			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "provisioning.json"}}},
 		FS: fstest.MapFS{"provisioning.json": {Data: []byte(coreJSON)},
 			producer.OfferingFile: {Data: []byte("adapter: " + cnpgRef + "\nadapters:\n  production: {ref: " + rdsRef + ", values: {region: eu-west-1}}\n")}},
 	}
-	r := pgResolver(map[string]*contract.Bundle{
+	return map[string]*contract.Bundle{
 		implOfferingRef:    offering,
 		ifaceRef:           {Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.0.0"}, Interface: &contract.CanonicalInterface{Kind: "PostgreSQL"}}, FS: fstest.MapFS{}},
 		"oci://" + cnpgRef: adapterBundle("postgresql-cloudnativepg", "cloudnativepg", "{small: a, medium: b, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instances":{"type":"integer","x-pacto-tier":"tunable"}}}`),
 		"oci://" + rdsRef:  adapterBundle("postgresql-aws-rds", "awsRds", "{small: a, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instanceClass":{"type":"string","x-pacto-tier":"tunable"},"region":{"type":"string","x-pacto-tier":"contract","x-pacto-owner":"platform"}}}`),
-	})
+	}
+}
+
+// TestResolveImplementingOffering: a consumer reference to an implementing
+// offering resolves the interface and every bound adapter, is not
+// portable, and its values are judged per environment against the adapter
+// bound there.
+func TestResolveImplementingOffering(t *testing.T) {
+	r := pgResolver(implementingWorld())
 	c := refConsumer("2.6", implOfferingRef, map[string]any{"class": "medium", "extensions": map[string]any{"awsRds": map[string]any{"instanceClass": "db.r7g.2xlarge"}}})
 	c.Environments = []contract.Environment{{Name: "staging"}, {Name: "production"}}
 	refs, res := ResolveConfigRefs(t.Context(), c, nil, ConfigRefOptions{Resolver: r, Strict: true})
@@ -239,18 +246,7 @@ func TestResolveImplementingOffering(t *testing.T) {
 // an extension of an adapter bound only elsewhere is a warning, and what
 // the inline values alone already answer is not said twice.
 func TestEnvironmentFileJudgedAgainstBoundAdapter(t *testing.T) {
-	offering := &contract.Bundle{
-		Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.1.0", Offering: "postgresql", Implements: &contract.Implements{Ref: ifaceRef}},
-			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "provisioning.json"}}},
-		FS: fstest.MapFS{"provisioning.json": {Data: []byte(coreJSON)},
-			producer.OfferingFile: {Data: []byte("adapter: " + cnpgRef + "\nadapters:\n  production: {ref: " + rdsRef + ", values: {region: eu-west-1}}\n")}},
-	}
-	r := pgResolver(map[string]*contract.Bundle{
-		implOfferingRef:    offering,
-		ifaceRef:           {Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.0.0"}, Interface: &contract.CanonicalInterface{Kind: "PostgreSQL"}}, FS: fstest.MapFS{}},
-		"oci://" + cnpgRef: adapterBundle("postgresql-cloudnativepg", "cloudnativepg", "{small: a, medium: b, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instances":{"type":"integer","x-pacto-tier":"tunable"}}}`),
-		"oci://" + rdsRef:  adapterBundle("postgresql-aws-rds", "awsRds", "{small: a, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instanceClass":{"type":"string","x-pacto-tier":"tunable"},"region":{"type":"string","x-pacto-tier":"contract","x-pacto-owner":"platform"}}}`),
-	})
+	r := pgResolver(implementingWorld())
 	c := refConsumer("2.6", implOfferingRef, map[string]any{"class": "small"})
 	c.Environments = []contract.Environment{{Name: "staging", File: "staging.yaml"}, {Name: "production", File: "production.yaml"}}
 	fsys := fstest.MapFS{"staging.yaml": {Data: []byte("db:\n  storageGi: 20\n  extensions: {awsRds: {instanceClass: db.r7g.2xlarge}}\n")}, "production.yaml": {Data: []byte("db:\n  class: medium\n")}}
@@ -261,5 +257,108 @@ func TestEnvironmentFileJudgedAgainstBoundAdapter(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("%s lacks %s", got, want)
 		}
+	}
+}
+
+// TestEnvironmentFileDoesNotRepeatInline: what the inline values already
+// answer (an extension of an adapter bound only elsewhere) is not said again
+// at the environment file that keeps it.
+func TestEnvironmentFileDoesNotRepeatInline(t *testing.T) {
+	c := refConsumer("2.6", implOfferingRef, map[string]any{"class": "small", "extensions": map[string]any{"awsRds": map[string]any{"instanceClass": "db.r7g.2xlarge"}}})
+	c.Environments = []contract.Environment{{Name: "staging", File: "staging.yaml"}}
+	fsys := fstest.MapFS{"staging.yaml": {Data: []byte("db:\n  storageGi: 20\n")}}
+	refs, _ := ResolveConfigRefs(t.Context(), c, nil, ConfigRefOptions{Resolver: pgResolver(implementingWorld()), Strict: true})
+	st := EnvironmentStageWith(c, fsys, refs)
+	if got := findingCodes(ValidationResult{Errors: st.Errors, Warnings: st.Warnings}); strings.Contains(got, "EXTENSION_NOT_APPLIED") {
+		t.Fatalf("said twice: %s", got)
+	}
+}
+
+// TestResolveImplementingOfferingPartly: an interface that does not read
+// leaves Interface unset; an adapter that does not read, or a bundle that
+// is no adapter, leaves the adapters partial, so their keys are unknown,
+// never refused; a producers file that binds no adapter binds none.
+func TestResolveImplementingOfferingPartly(t *testing.T) {
+	resolve := func(edit func(map[string]*contract.Bundle)) ResolvedConfigRef {
+		w := implementingWorld()
+		edit(w)
+		c := refConsumer("2.6", implOfferingRef, map[string]any{"class": "small"})
+		refs, _ := ResolveConfigRefs(t.Context(), c, nil, ConfigRefOptions{Resolver: pgResolver(w)})
+		return refs["db"]
+	}
+	if got := resolve(func(w map[string]*contract.Bundle) { delete(w, ifaceRef) }); got.Interface != nil || got.Adapters == nil {
+		t.Fatalf("interface unread: %+v", got)
+	}
+	for name, edit := range map[string]func(map[string]*contract.Bundle){
+		"adapter unread": func(w map[string]*contract.Bundle) { delete(w, "oci://"+rdsRef) },
+		"no adapter":     func(w map[string]*contract.Bundle) { w["oci://"+rdsRef] = w[ifaceRef] },
+	} {
+		got := resolve(edit)
+		if got.Adapters == nil || !got.Adapters.Partial || len(got.Adapters.ByRef) != 1 {
+			t.Fatalf("%s: %+v", name, got.Adapters)
+		}
+		if f := ExtensionValueFindings(*got.Adapters, "", "values", map[string]any{"extensions": map[string]any{"awsRds": map[string]any{}}}); f != nil {
+			t.Fatalf("%s: a key the unread adapter may declare is refused: %+v", name, f)
+		}
+	}
+	got := resolve(func(w map[string]*contract.Bundle) {
+		w[implOfferingRef].FS.(fstest.MapFS)[producer.OfferingFile] = &fstest.MapFile{Data: []byte("unknown: x\n")}
+	})
+	if got.Interface == nil || got.Adapters != nil {
+		t.Fatalf("no binding: %+v", got)
+	}
+}
+
+// TestReadOfferingAdapterRefuses: a bundle that is no adapter, or whose
+// producers file does not read, is no bound adapter.
+func TestReadOfferingAdapterRefuses(t *testing.T) {
+	if _, _, err := ReadOfferingAdapter(&contract.Contract{Service: contract.Service{Name: "postgresql", Implements: &contract.Implements{Ref: ifaceRef}}}, fstest.MapFS{}); err == nil ||
+		!strings.Contains(err.Error(), "no service.implements.adapter") {
+		t.Fatalf("an offering read as an adapter: %v", err)
+	}
+	b := adapterBundle("postgresql-aws-rds", "awsRds", "{small: a}", `{}`)
+	b.FS.(fstest.MapFS)[producer.OfferingFile] = &fstest.MapFile{Data: []byte("unknown: x\n")}
+	if _, _, err := ReadOfferingAdapter(b.Contract, b.FS); err == nil {
+		t.Fatal("an unreadable producers file read")
+	}
+}
+
+// TestInterfaceReferenceTakesCoreOnly: extensions set on a reference to
+// the interface itself are refused: an interface takes core fields only.
+func TestInterfaceReferenceTakesCoreOnly(t *testing.T) {
+	c := refConsumer("2.6", ifaceRef, map[string]any{"extensions": map[string]any{"awsRds": map[string]any{"instanceClass": "x"}}})
+	refs, res := ResolveConfigRefs(t.Context(), c, nil, ConfigRefOptions{Resolver: pgResolver(implementingWorld()), Strict: true})
+	st := ConfigRefStage(c, refs, res, ConfigRefOptions{})
+	if got := findingCodes(ValidationResult{Errors: st.Errors, Warnings: st.Warnings}); !strings.Contains(got, "E:ParameterNotDeclared@configurations[0].values.extensions") {
+		t.Fatalf("got %s", got)
+	}
+}
+
+// TestBindingValueFindingsOncePerField: platform fields missing from a
+// binding are each required once, in field order, however many
+// environments read the same default values.
+func TestBindingValueFindingsOncePerField(t *testing.T) {
+	a := pgAdapters(nil)
+	rds := a.ByRef[rdsRef]
+	rds.Ext = extSchema(map[string]any{
+		"zone":   map[string]any{"type": "string", "x-pacto-owner": "platform"},
+		"region": map[string]any{"type": "string", "x-pacto-owner": "platform"}})
+	a.ByRef[rdsRef] = rds
+	a.Binding = producer.Binding{Adapter: rdsRef, Adapters: map[string]producer.AdapterBinding{"production": {Values: map[string]any{}}}}
+	var got []string
+	for _, r := range BindingValueFindings(a, nil) {
+		got = append(got, string(r.Code)+"@"+r.Path)
+	}
+	if !slices.Equal(got, []string{"ParameterRequired@adapterValues.region", "ParameterRequired@adapterValues.zone"}) {
+		t.Fatal(got)
+	}
+}
+
+// TestUnknownKeyNamesTheBoundKeys: an extension key an offering that binds
+// no adapter does not know names none as bound.
+func TestUnknownKeyNamesTheBoundKeys(t *testing.T) {
+	f := ExtensionValueFindings(OfferingAdapters{ByRef: map[string]OfferingAdapter{}}, "staging", "values", map[string]any{"extensions": map[string]any{"azure": map[string]any{}}})
+	if len(f) != 1 || f[0].Code != finding.CodeParameterNotDeclared || !strings.HasSuffix(f[0].Message, "bound keys are none") {
+		t.Fatalf("%+v", f)
 	}
 }
