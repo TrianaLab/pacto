@@ -275,8 +275,10 @@ func (p *planner) validateTemplate(ctx context.Context) error {
 	// The refusal is the first error's catalog code, else ContractInvalid,
 	// so pacto init --from codes it as pacto_block_plan and the dashboard do.
 	code, path := refusal.ContractInvalid, "pacto.yaml"
-	if e, ok := refusal.Lookup(refusal.Code(r.Errors[0].Code)); ok && e.Family != refusal.FamilyInfo {
-		code, path = e.Code, r.Errors[0].Path
+	if c, ok := refusal.Parse(r.Errors[0].Code); ok {
+		if e, _ := refusal.Lookup(c); e.Family != refusal.FamilyInfo {
+			code, path = c, r.Errors[0].Path
+		}
 	}
 	return refusal.New(code, path, fmt.Sprintf("the contract created from %s is not valid:\n%s", t.Ref, strings.Join(lines, "\n")))
 }
