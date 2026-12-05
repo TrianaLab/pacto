@@ -663,7 +663,7 @@ func TestConfirmPlacementDeclaredAndWriteFailures(t *testing.T) {
 	if err := pe.c.Delete(t.Context(), cm); err != nil {
 		t.Fatal(err)
 	}
-	if pe.r.writeState(t.Context(), managedState{}) == nil {
+	if pe.r.store().writeState(t.Context(), managedState{}) == nil {
 		t.Fatal("no ConfigMap")
 	}
 }

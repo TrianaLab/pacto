@@ -16,9 +16,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
@@ -89,11 +87,11 @@ func (s *managedState) drop(gone managedObject) {
 	}
 }
 
-// retirer retires the managed Stages whose environment stopped being desired, with what Pacto created for them,
-// and reports the environment events a pass records. It reads and deletes only objects the private state names.
+// retirer retires the managed Stages whose environment stopped being desired, with what Pacto created for them
+// (deleted through the state store), and reports the environment events a pass records.
 type retirer struct {
 	client   client.Client
-	reader   client.Reader
+	store    stateStore
 	now      func() time.Time
 	after    time.Duration // the grace, EnvironmentReconciler.after
 	events   record.EventRecorder
@@ -102,7 +100,7 @@ type retirer struct {
 
 // retirer is the reconciler's retirer, over its client, clock, grace and event sinks.
 func (r *EnvironmentReconciler) retirer() retirer {
-	return retirer{client: r.Client, reader: r.APIReader, now: r.Now, after: r.RetireAfter, events: r.Events,
+	return retirer{client: r.Client, store: r.store(), now: r.Now, after: r.RetireAfter, events: r.Events,
 		cdEvents: r.CDEvents}
 }
 
@@ -184,7 +182,7 @@ func (r retirer) retire(ctx context.Context, st *placementState, s managedObject
 		return
 	}
 	for _, o := range append(st.state.dependents(s), s) {
-		if err := r.deleteOwned(ctx, o); err != nil {
+		if err := r.store.deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+o.Kind+" "+o.Namespace+"/"+o.Name+" could not be retired: "+err.Error())
 			return
 		}
@@ -230,27 +228,6 @@ func (s managedState) dependents(stage managedObject) []managedObject {
 		}
 	}
 	return out
-}
-
-// deleteOwned deletes o when the object of that name is still the one Pacto
-// created. One gone, or replaced by another, is no longer Pacto's.
-func (r retirer) deleteOwned(ctx context.Context, o managedObject) error {
-	u := &unstructured.Unstructured{}
-	u.SetGroupVersionKind(ownedGVK(o.Kind))
-	err := r.reader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u)
-	switch {
-	case apierrors.IsNotFound(err):
-		return nil
-	case err != nil:
-		return err
-	case u.GetUID() != o.UID:
-		return nil
-	}
-	uid := o.UID
-	if err := r.client.Delete(ctx, u, client.Preconditions{UID: &uid}); err != nil && !apierrors.IsNotFound(err) {
-		return err
-	}
-	return nil
 }
 
 // ownedGVK is the kind of an object the private state records, other than a

@@ -396,7 +396,7 @@ func TestRetireDeletesTheRootWithTheLastPointer(t *testing.T) {
 	pe.pass(t)
 	for _, o := range pe.state(t).Objects {
 		if o.Kind == kindSecret && o.Namespace == "staging" {
-			if err := pe.r.retirer().deleteOwned(t.Context(), o); err != nil {
+			if err := pe.r.store().deleteOwned(t.Context(), o); err != nil {
 				t.Fatal(err)
 			}
 		}

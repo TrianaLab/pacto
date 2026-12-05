@@ -33,7 +33,7 @@ func ownedBy(ctx context.Context, envs *EnvironmentReconciler) (func(types.UID) 
 	if envs == nil || envs.Off {
 		return func(types.UID) bool { return false }, nil
 	}
-	s, err := envs.readState(ctx)
+	s, err := envs.store().readState(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("which Stages Pacto created could not be read: %w", err)
 	}

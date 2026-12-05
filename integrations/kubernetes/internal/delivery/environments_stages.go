@@ -113,20 +113,6 @@ func (s managedState) confirmed(ns, name string) bool {
 	return i >= 0 && slices.ContainsFunc(s.Confirmations, func(c placementConfirmation) bool { return c.Stage == s.Objects[i].UID })
 }
 
-// readState reads the private state from PlacementsConfigMap; none yet is
-// empty. A state that cannot be read or decoded is an error: Pacto then
-// cannot tell its Stages from hand-written ones and acts on none.
-func (r *EnvironmentReconciler) readState(ctx context.Context) (managedState, error) {
-	s, _, err := r.readPrivate(ctx)
-	return s, err
-}
-
-// readPrivate reads PlacementsConfigMap: the private state, with the
-// namespace candidates the last pass listed, and the rows.
-func (r *EnvironmentReconciler) readPrivate(ctx context.Context) (managedState, []delivery.PlacementRow, error) {
-	return readPlacements(ctx, r.APIReader, r.Namespace)
-}
-
 // readPlacements reads PlacementsConfigMap in namespace through reader: the
 // reconciler's and the uninstall hook's one decoding of the private state.
 func readPlacements(ctx context.Context, reader client.Reader, namespace string) (managedState, []delivery.PlacementRow, error) {

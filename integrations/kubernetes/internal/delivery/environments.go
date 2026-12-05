@@ -154,10 +154,9 @@ type EnvironmentReconciler struct {
 	// declarations from, which the operation reconciler reads.
 	declMu   sync.Mutex
 	declared declared
-	// adoptObjects is, by managed Stage, the objects diff the last adoption
-	// pass read, which the adopt's plan shows (AdoptionObjects).
-	adoptMu      sync.Mutex
-	adoptObjects map[types.NamespacedName]adoptRead
+	// adopted is what the last adoption pass read, by managed Stage, which
+	// the adopt's plan shows (AdoptionObjects) and a Flux switch creates from.
+	adopted adoptReads
 	// kept is the newest platform map and gate blocks that verified, which
 	// stay when a newer one cannot be read or does not verify.
 	kept keptDeclarations
@@ -560,7 +559,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	}
 	st.advertised = delivery.AdvertisedEnvironments(nil, r.ClusterName, r.NameSource)
 	st.hosted = delivery.HostedRungs(st.ladder, st.advertised)
-	if st.state, err = r.readState(ctx); err != nil {
+	if st.state, err = r.store().readState(ctx); err != nil {
 		view.Idle = "the private state in " + delivery.PlacementsConfigMap + " could not be read (" + err.Error() + "), so Pacto places no service"
 		return append(unread, "the private state: "+err.Error()), nil
 	}
