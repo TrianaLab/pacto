@@ -15,14 +15,16 @@ const api = vi.hoisted(() => ({
   fleetAffected: vi.fn(),
   blockGet: vi.fn(),
   blockList: vi.fn(),
+  deliveryAdoptions: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
+import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
 import { route as resolve, type Route } from '../../router.ts';
@@ -36,14 +38,6 @@ const ENV = {
 
 describe('the arrives-with routes (M10)', () => {
   beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); document.body.innerHTML = ''; });
-
-  it('names every arrival in product words and never by an issue number alone', () => {
-    for (const a of Object.values(ARRIVES)) {
-      expect(a.text).toMatch(/ arrives? with the [a-z]/);
-      expect(a.text).not.toMatch(/#?\d{3}|S\d+/);
-      expect(a.story).toMatch(/^\d{3}-S\d+$/);
-    }
-  });
 
   it('reads the platform map from the ladders of the environments read and the catalog', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -60,8 +54,12 @@ describe('the arrives-with routes (M10)', () => {
 
   it('leaves a read that fails unknown instead of failing the page', async () => {
     api.deliveryEnvironments.mockRejectedValue(new Error('403'));
+    api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
+    expect(await load(at('#/build'))).toMatchObject({ map: null });
+    resetCore();
+    // nothing read at all (build-33: the engine did not load): the page fails with its Try again, never a blank map
     api.fleetEntities.mockRejectedValue(new Error('down'));
-    expect(await load(at('#/build'))).toEqual({ map: null, cat: null });
+    await expect(load(at('#/build'))).rejects.toThrow('403');
   });
 
   it('plans the map through POST /api/block/plan and shows the refusal the kernel answers', async () => {
@@ -127,9 +125,11 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetOverview.mockResolvedValue({ summary: { services: 9, inferredServices: 4, goldenPaths: 2 }, meta });
     api.fleetProviders.mockRejectedValue(new Error('down'));
     api.fleetEntities.mockRejectedValue(new Error('down'));
+    api.deliveryAdoptions.mockRejectedValue(new Error('down'));
     const w = await load(at('#/welcome'));
     expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
     expect(w.breaks).toBeNull();
+    expect(w.adopt).toBeNull();
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
     expect(await load(at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
@@ -358,7 +358,9 @@ describe('the arrives-with routes (M10)', () => {
 
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
     api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'target' ? [{ label: 'hub / shop / redis', key: 't' }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o', services: 1 }, { label: 'team/payments', key: 'old' }] : [], count: 0, total: 0, meta }));
+    api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/acme', state: 'read', events: 1 }], facets: { kinds: [] }, total: 1, hidden: 0, ...meta });
     const p = await load(at('#/build/new?goal=offer&step=1'));
+    expect(p.registry).toBe('ghcr.io/acme');
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
     expect(p.teams).toEqual(['payments']);
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -438,9 +440,11 @@ describe('the arrives-with routes (M10)', () => {
     expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
     unmount(one);
     document.body.innerHTML = '';
+    // xbucket is published for the first time: it names its owner (OwnerRequired at the Owner field otherwise)
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('pacto-cf') || '{}'), owner: 'payments' }));
     const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' } });
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' } });
     (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
@@ -449,7 +453,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('shows the refusal a plan answers and keeps Publish off', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', pick: cfFound('offer', CAT as never)[0] }));
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never)[0] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
@@ -511,6 +515,13 @@ describe('the arrives-with routes (M10)', () => {
     const a = { ...d, avail: { prod: ['postgres', 'redis'] } };
     expect(mapYaml(edGraph(m, a), a)).toContain('    - name: prod\n      offerings: [postgres, redis]\n');
     expect(edDiff(m, a)).toEqual(['Offerings in prod: postgres, redis']);
+    // a gate dragged onto a step (build: D-43): drawn on the step, written under the ladder, refused twice
+    const g = edFrom(m); const onStep = (x: typeof g) => edGraph(m, x).ladders[0].gates['staging>prod'] ?? [];
+    expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')).toBeNull();
+    expect(onStep(g).map((x) => x.type)).toContain('soak');
+    expect(mapYaml(edGraph(m, g), g)).toMatch(/"staging -> prod": \[[^\]]*soak\]/);
+    expect(edDiff(m, g)).toEqual(['Gate soak on web: staging → prod']);
+    expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')?.[0]).toBe('GateAlreadyOnStep');
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
@@ -525,7 +536,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(web()).toEqual(['staging', 'dev', 'prod']);
     (document.body.querySelector('[data-edl="web"] .lm-nf button') as HTMLButtonElement).click();
     flushSync();
+    // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays (the mockup's data-ld-del)
     expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');
+    expect(document.body.querySelector('[data-edl="web"]')).not.toBeNull();
     (document.body.querySelector('[data-edk="staging"] .lm-nf button') as HTMLButtonElement).click();
     flushSync();
     expect(document.body.querySelector('[data-edk="staging"] .ed-bad')?.textContent).toContain('EnvironmentInUse');

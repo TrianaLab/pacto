@@ -1,24 +1,32 @@
 <script lang="ts">
   // The mockup's viewWelcome() (#600, M10b): what Pacto found at install, before any contract. The counts come from the
   // fleet overview and the detected providers; Build your first block opens the create flow; the suggestions start from
-  // what Pacto found; Who would a real change break previews the service most others call and its callers. Moving GitOps
-  // objects to OCI arrives with its story.
+  // what Pacto found; Who would a real change break previews the service most others call and its callers. Move your Argo CD
+  // and Flux objects to OCI lists the objects that declare a step, from the declared adoptions.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Focus from '../../kit/Focus.svelte';
-  import Arrives from './Arrives.svelte';
+  import Sw from '../entity/Sw.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
   import { toYaml } from '../../data/api/delivery.ts';
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import CreateMenu from './CreateMenu.svelte';
-  import { cfHref, type Found, type Breaks } from '../../data/api/arrives.ts';
+  import { cfHref, type Found, type Breaks, type Adopt } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
 
-  let { found = null, breaks = null, cat = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null } = $props();
+  let { found = null, breaks = null, cat = null, adopt = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null; adopt?: Adopt } = $props();
+  // Move your Argo CD and Flux objects to OCI: the mockup's adoptBlock() over the declared adoptions
+  const AK: Record<string, string> = { Application: 'Argo CD Application', ApplicationSet: 'Argo CD ApplicationSet', Kustomization: 'Flux Kustomization', HelmRelease: 'Flux HelmRelease' };
+  const adoptRows = $derived(adopt?.adoptions ?? []);
+  const fromGit = $derived(adoptRows.filter((x) => x.step !== 'oci'));
+  const adoptPay = 'Declare them so every deploy is a signed artifact the gate checks; Pacto never needs Git write';
+  const adoptSpec = $derived(promptOf({ kind: 'delivery sources', name: fromGit.map((x) => `${AK[x.object.kind] ?? x.object.kind} ${x.object.name}`).join(', ') || 'the Git-backed objects', goal: 'Declare the Argo CD Applications and Flux objects that read from Git so Pacto moves them to OCI', payoff: 'every deploy becomes a signed artifact the gate checks; Pacto never needs Git write',
+    ev: adoptRows.map((x) => `${AK[x.object.kind] ?? x.object.kind} ${x.object.namespace}/${x.object.name}: ${x.step === 'oci' ? 'reads from OCI' : 'reads from Git'}`), codes: [], cmd: `pacto block plan adoption/${fromGit[0]?.object.name ?? '<name>'} --step oci`, mcp: 'pacto_block_plan',
+    steps: ['List the Git-backed objects and their owners.', 'Propose the declaration for each: the annotation pacto.trianalab.io/declare: "true" or adoption.declare in the chart values.', 'Preview what moves to OCI and who is affected; stop for a person to apply it.', 'The operator reconciles: it publishes the artifact and points the source at an OCIRepository. Removing the declaration reverts.'] }));
   // the report as Markdown, from the same answer the page shows
   const report = (f: NonNullable<Found>) => `## What Pacto reads and what it gives our teams\n\n- Services Pacto reads: ${fmt(f.services)}\n- Services with no contract yet: ${fmt(f.inferred)}\n- Golden paths: ${fmt(f.goldenPaths)}\n\nAs of ${asOfText(f.asOf)}; completeness: ${f.completeness}. Counts come from Pacto's contract records.`;
   // the Code view: what Pacto found, as the overview, the providers read and the catalog answer it (nothing written yet)
@@ -57,5 +65,8 @@
     </Fig></div></details>{/if}
   <section class="card report" aria-labelledby="vr-h"><h2 id="vr-h">What you built and what it gives your teams</h2>{#if found}<dl class="kv"><dt>Services Pacto reads</dt><dd>{fmt(found.services)}</dd><dt>Services with no contract yet</dt><dd>{fmt(found.inferred)}</dd><dt>Golden paths</dt><dd>{fmt(found.goldenPaths)}</dd></dl>{:else}<p class="more">Unknown: Pacto could not read the fleet.</p>{/if}<p class="more">From contract records{found ? `, ${asOfText(found.asOf)}` : ''}.</p>{#if found}<div class="actions"><button type="button" class="btn" data-copyreport="1" onclick={() => copyText(report(found!), 'Report copied')}>Copy as Markdown</button></div>{/if}</section>
 </div>
-<details class="fold"><summary><b>Move your Argo CD and Flux objects to OCI</b><span class="more">read from Git today</span></summary><div class="fold-b"><section class="card adopt2" aria-labelledby="ad-h"><h2 id="ad-h">Your Argo CD Applications and Flux objects</h2><Arrives a="adoption" /><div class="actions"><a class="btn" href="#/build/registry">Where your platform lives</a></div></section></div></details>
+<details class="fold"><summary><b>Move your Argo CD and Flux objects to OCI</b><span class="more">read from Git today</span></summary><div class="fold-b"><section class="card adopt2" aria-labelledby="ad-h"><h2 id="ad-h">Your Argo CD Applications and Flux objects</h2>{#if !adopt}<p class="lede">Unknown: Pacto could not read the declared objects.</p>{:else}<p class="lede">{fromGit.length} read from Git today. Declare them and Pacto moves them to OCI.</p>{#if adopt.completeness === 'partial' && adopt.unlisted?.length}<p class="more">Partial: you may not list {adopt.unlisted.join(', ')}, so their objects are left out.</p>{:else if !adoptRows.length && adopt.reason}<p class="more">{adopt.reason}.</p>{/if}
+   <ul class="rows">{#each adoptRows as x (x.object.kind + '/' + x.object.namespace + '/' + x.object.name)}<li><span class="t1">{x.object.name}</span><span class="more">{AK[x.object.kind] ?? x.object.kind}</span><span class="r">{#if x.step === 'oci'}<Sw status="ok" word="reads from OCI" />{:else}<Sw status="unknown" word="reads from Git" />{/if}</span><span class="s">namespace {x.object.namespace} · {x.revert}</span></li>{/each}</ul>{/if}
+   <ol class="trace"><li>Annotate the object with <span class="mono">pacto.trianalab.io/declare: "true"</span>, or set <span class="mono">adoption.declare</span> in the chart values</li><li>Preview what moves to OCI and who it affects</li><li>The operator reconciles: it publishes the artifact and points the source at an OCIRepository</li><li>Remove the declaration to revert</li></ol>
+   <span class="payoff pay-i" title={adoptPay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{adoptPay}</span></span><div class="actions"><a class="btn" href="#/build/registry">Where your platform lives</a><AgentPrompt spec={adoptSpec} /></div></section></div></details>
 <p class="more"><a href="#/">Open the contract map of every service</a> · <a href="#/build">Open your platform</a> · <a href="#/build/registry">Where your platform lives</a></p>

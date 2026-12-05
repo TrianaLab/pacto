@@ -7,9 +7,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 
 | id | area | defect | found by |
 |----|------|--------|----------|
-| D-02.3 | offerings | A parameter value out of its range is not refused at its field with a code. | UC-OFFER-REQUEST edge |
-| D-04.1 | offerings | The offering's ⋯ menu > Delete offering opens no confirm. | UC-OFFER-AUTHOR edge |
-| D-04.2 | offerings | Delete offering shows no impact (consumers, refusal) before it acts. | UC-OFFER-AUTHOR edge |
 | D-08.5 | services | Scale's Replicas reads no scaling range from the contract and no namespace quota (the mockup's "From # to #: the contract allows # to #; ResourceQuota ... leaves room for # more pods"): pactoVersion declares no scaling range, so the field is bounded by the promoter's 0 to 1000 only. Needs a contract field or a quota read. | crawl service* |
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
 | D-14.3 | repositories | The repository page's "Publish and CI runs" list has no pager on the demo: payments-service's repository has fewer than 20 runs and publishes (the server returns at most 10 CI runs), and the fold's summary is no role=button the journey finds. | gaps UC-REPO-BADGE happy |
@@ -17,39 +14,11 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
 | D-15.12 | security | At 390 px the advisory page draws no problem marks where the mockup's ring drawing marks each revision (the port draws the focus diagram, not the mockup's vRing). | asym vulnerability |
 | D-15.11 | services | The service page's Security summary now counts the open vulnerabilities by severity from the demo's signed evidence (payments-reconciler: 1 critical), but names the SBOM format without its specification version ("SBOM SPDX", the mockup's "SBOM SPDX 2.3"): neither the fleet's SBOM summary nor the vulnerability summary carries the version the document declares. | asym service |
-| D-16.4 | build | Build > Environments: no "Add an environment to <ladder>" select. | crawl build-envs; gaps |
 | D-16.6 | build | Build > Environments: the new environment has no "Runs on" selector field. | crawl build-envs; gaps |
-| D-16.7 | build | Build > Environments: no "Services that follow it" rule select per ladder. | crawl build-envs; gaps |
-| D-16.8 | build | Build > Environments: no rule Value field (domain/team/label =). | crawl build-envs; gaps |
-| D-16.9 | build | Build > Environments: no "Group targets by the cluster label" select. | crawl build-envs; gaps |
-| D-16.11 | build | Build > Environments: "Delete ladder" is missing or not refused with LadderInUse while services follow it. | crawl build-envs; gaps |
-| D-16.12 | build | Build > Environments: the "Gate into <env>: <gate>" markers are missing or open nothing. | crawl build-envs; gaps |
-| D-16.13 | build | Build > Environments: "Why <env>?" opens no drawer with "Find a target or environment in <env>". | crawl build-envs; gaps |
-| D-16.15 | build | Build > Environments has no proposed-ladder link ("perf: proposed", the open ladder decision). | asym build-envs |
-| D-16.16 | build | Build > Environments: "{ } Code" navigates away instead of opening the Code dialog the other pages open. | asym build-envs (mockup dom+focus, real nav) |
 | D-17.1 | build | Build > Registry: "Remove imported catalog" cannot be clicked or opens nothing. | UC-SHARE-CATALOG edge; gaps |
 | D-17.2 | build | Remove imported catalog does not list the blocks from it in use. | gaps UC-SHARE-CATALOG edge |
 | D-17.3 | build | Remove imported catalog is not refused with CatalogInUse while its blocks are in use. | gaps UC-SHARE-CATALOG edge |
-| D-20.1 | settings | Settings has no "Find a setting" filter. | crawl settings; UC-SETTINGS happy; gaps |
-| D-20.2 | settings | Settings does not group its settings ("N settings in N groups"). | gaps UC-SETTINGS happy |
-| D-20.3 | settings | Settings has no editable Level setting. | crawl settings; gaps |
-| D-20.4 | settings | Settings has no editable Scope setting. | crawl settings; gaps |
-| D-20.5 | settings | Settings has no Form / Code / Schema switch. | crawl settings; gaps |
-| D-20.6 | settings | Settings has no History overlay ("version N is current"). | crawl settings; gaps |
-| D-20.7 | settings | "Reset overrides to default" opens no confirm. | crawl settings; gaps |
-| D-20.8 | settings | "Expose the dashboard" opens no overlay about the login it needs. | crawl settings; gaps |
-| D-20.9 | settings | Export as chart: "Download the chart" downloads nothing. | crawl settings; gaps |
-| D-20.10 | settings | Agent access: "Revoke <scope>" opens no confirm. | crawl settings; gaps |
-| D-20.11 | settings | Agent access: "+ New agent access" goes nowhere. | crawl settings; gaps |
-| D-20.12 | settings | Break-glass in Settings: no "Agent identity" select. | crawl settings; gaps |
-| D-20.13 | settings | Break-glass in Settings: no "For" duration select. | crawl settings; gaps |
-| D-20.14 | settings | Break-glass in Settings: no Reason field. | crawl settings; gaps |
-| D-20.15 | settings | Break-glass in Settings: no "Request break-glass" button. | crawl settings; gaps |
 | D-20.16 | settings | Settings lists no open break-glass grants. | gaps UC-SETTINGS edge |
-| D-20.17 | settings | Settings has no audit log of the installation settings. | gaps UC-SETTINGS edge |
-| D-20.18 | settings | Settings header links are missing: "Reference" (schema docs), "See the page as a reader", "With Argo CD". | asym settings |
-| D-20.19 | settings | Settings has no "{ } Code" view. | asym settings |
-| D-20.20 | settings | Export as chart has no target choice (Download a folder / Push to an OCI repository). | asym settings toggle:xp-to |
 | D-31.5 | detail pages | The problem marks (▲ ? ✕ "explain cause") on cluster are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.6 | detail pages | The problem marks (▲ ? ✕ "explain cause") on external are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.7 | detail pages | The problem marks (▲ ? ✕ "explain cause") on golden-path are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
@@ -57,19 +26,13 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.10 | detail pages | The problem marks (▲ ? ✕ "explain cause") on domain are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.11 | detail pages | The problem marks (▲ ? ✕ "explain cause") on person are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
-| D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
-| D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |
+| D-31.15 | delivery | The Delivery map draws its held and frozen marks and each opens its change (Why first, its autonomy track and next step up), but draws no mark for a promoter that stopped reporting (the mockup's "paused: promoter not seen", Unknown, never counted as passed): the map reads no promoter heartbeat, which the server reads only for the promotion counts (DeliveryPromotion.Paused). Nor does the demo hold a change for its readiness (the mockup's Fix and Impact). | asym delivery* |
 | D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |
-| D-43.1 | build | The Build map: dragging a gate from the Gates palette onto a line attaches nothing. | gaps UC-BUILD-WRITE happy |
-| D-43.2 | build | The Build map: a selected line offers no "+ Add gate" (the keyboard path for the drag). | gaps UC-BUILD-WRITE happy |
 | D-43.3 | build | Create an offering (`#/build/new?goal=offer`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.4 | build | Create a golden path (`goal=gp`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.5 | build | Create an environment (`goal=env`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.6 | build | Create a ladder (`goal=ladder`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.7 | build | Create a gate (`goal=gate`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
-| D-44 | home | Home's Repositories fold now counts and lists the repositories (508-S9); the mockup's Me review item "have a contract but no CI run" with its "Connect them so every push is checked before it merges" link is still missing. | asym home* |
-| D-82.1 | delivery | No ladder gate names its readiness minimum (the mockup's "readiness 70"): the minimum is each contract's readiness.minScore, and the environments read (delivery_ladders.go stageGates) does not read the contracts of a step's Stages, so the gate says only "readiness". Needs that server read. | asym delivery*, build-envs |
 | D-82.3 | delivery | No waves gate on the ladders: the promoter has no wave gate type (a step's gates are check, impact, readiness, person, verify and soak) and no story designs one. | asym delivery*, build-envs |
 | D-82.4 | delivery | No error-budget marker on the ladders: a budget gate needs an applier that splits traffic and an observability source for the budget; no story designs either. | asym delivery*, build-envs |
 | D-64 | clusters | Blocked on demo data: the "Coverage by kind of evidence" fold now names the kinds of evidence the cluster's sources report (workloads, edges, traces, egress, evidence, catalog), but the demo's cluster is reported by a target snapshot only, so it reads "evidence" where the mockup's lists six. | asym cluster |
@@ -79,24 +42,18 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-76 | services | The parity service, payments-reconciler, has no "Runtime details live in your observability tool" link: the page reads the observability URL the contract declares in its readiness claims, and the Showcase declares none on purpose (DeclaresReadiness excludes it). The mockup's link is a fixed Grafana URL no source gives. Needs a product decision on which declared URL to read (a target's or a source's). | asym service |
 | D-78 | declare | The inferred service's figure now names the workload and the Backstage system Pacto read for legacy-billing, but the mockup also names the mesh edge (Istio: caller → service), the traces that saw a call and a CODEOWNERS line: the figure does not yet draw the observed calls by the source that saw them, and the demo reads no CODEOWNERS file. | asym service-inferred, service-declare |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
-| D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |
 | D-88.4 | build | The Build map has no "More for <env>" menus. | asym build |
 | D-88.5 | build | The Build map has no placement rows ("<ladder>: <x> · would hold N"). | asym build |
 | D-88.6 | build | The Build map and code view have chips the mockup does not (gate chips check, person, readiness, impact; offering chips redis, messaging, "provided by …"; per-ladder gate lists). | asym build, build-code (extra) |
 | D-88.7 | build | The Build map's ladder rows act in place where the mockup opens the ladder. | asym build |
-| D-88.8 | build | Recipe tiles say "N slots" without "filled". | asym build, build-code |
-| D-89 | build | The Build "New …" links lose their space ("Newgolden path", "Newladder", "Newoffering") and there are extra "New environment" and "New gate" links. | asym build |
-| D-90 | build | Build has controls the mockup does not: "everything Pacto found" link and "Check the draft". | asym build, build-code (extra) |
 | D-91 | build | Create an offering > Found in your clusters lists none of the mockup's candidates (Crossplane PostgreSQL with backups, bucket, queue, replication group, Helm releases, Kubernetes objects; "Publish with defaults" per candidate). | asym build-goal-offer |
-| D-92 | build | The registry view has an extra "every one, in the Audit log" link. | asym build-registry (extra) |
 | D-93 | golden paths | The golden-path create page has Namespace and Owner fields the mockup does not. | asym golden-path-create (extra) |
 | D-94 | offerings | The request form has no "Environments: <env> ▾" picker. | asym offering-create |
 | D-95 | welcome | First run has no "Why?" explainer. | asym welcome |
 | D-96 | audit | The audit log has an extra "Copy digest" button per row. | asym audit (extra) |
 | D-99 | sources | Data sources: OpenCost is an "arrives with OpenCost" row; the mockup's "OpenCost · on N of N clusters" is missing. | asym sources, sources-connect |
 | D-100 | contracts | Contract, revision and compare differ from the mockup after the fix lines merged: the "Accepted ranges and breaks" summary counts breaks without the number, there is no "Copy https://" evidence button and no "Last breaking" link, the dependency list adds "objectstore" and "redis" satisfied rows, and "Signed by" redraws the page where the mockup filters in place. | asym contract, revision, compare (M10c) |
-| D-101 | home | Home and its groupings have no "Use an offering in one of your services" link, and the map's level buttons (Names, Services, Groups) and a click on the canvas do something other than the mockup (they scroll or navigate where the mockup redraws in place). | asym home*, me (M10c) |
 | D-102 | owners | The owner page adds team relation links ("receipts", "payments") and a "Confirm placement" decision for receipts' held raise (the wave-8 demo data) that the mockup does not draw; its inline decisions name the demo's seven held changes ("Approve: <digest> on Stage ...") where the mockup names its own ("Approve: X promotes on its own; Y stays gated"). | asym owner (M10c) |
 | D-103 | detail pages | Some lists page or draw record rows where the mockup does not: the service page's Previous/Next page buttons and its record rows, the domain page's record rows and the Build code view's record rows. | asym service, domain, build-code (M10c) |
 | D-104 | golden paths | The golden-path create page's Language select is disabled on the demo (one language offered) where the mockup lets a person pick one. | asym golden-path-create (M10c) |
@@ -114,47 +71,16 @@ the journeys in `journeys/audit.spec.ts`.
 | id | area | defect | found by |
 |----|------|--------|----------|
 | D-105 | build | Create agent access (`goal=agent`) never calls /api/block/plan or reaches an enabled Publish [build-06]. | gaps UC-BUILD-WRITE edge |
-| D-106 | home | The command palette lists no actions on an empty query, and typing a command (settings) returns no command that Enter runs [metrics-01]. | audit UC-SEARCH happy |
-| D-108 | home | A URL the Agents panel tells a person to paste (`/llms.txt`, `/mcp`) does not answer, and the panel does not say it is unavailable offline [metrics-05]. | audit UC-AGENT happy |
-| D-109 | home | j and k do not walk the queue with an "n of N" status line [home-02]. | audit UC-HOME happy |
-| D-110 | home | Full screen keeps the sidebar, or Escape does not leave it [home-05]. | audit UC-HOME happy |
-| D-111 | home | When /api/me answers late, Home falls back to Showing: Everything instead of your team [home-01]. | audit UC-HOME edge |
-| D-113 | offerings | Steps of an offering request are stubs or have no way forward, while the stepper ticks them done [catalog-01]. | audit UC-OFFER-REQUEST happy |
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
-| D-115 | sources | Connecting Argo CD stops at a stub; step 3 has no enabled Publish [catalog-20]. | audit UC-CONNECT-SOURCE happy |
-| D-116 | sources | An endpoint outside the allowed hosts is not refused at its field with ParameterOutOfRange [catalog-21]. | audit UC-CONNECT-SOURCE edge |
-| D-120 | offerings | "Accept and sign" on an inferred offering does not end signed [catalog-14]. | audit UC-OFFER-ACCEPT happy |
-| D-121 | golden paths | Publishing from a golden path does not reach a declared service whose Download zip downloads [catalog-16]. | audit UC-GP-CREATE happy |
-| D-122 | golden paths | The created-service result has no `step=done` address and does not survive a reload [catalog-17]. | audit UC-GP-CREATE happy |
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
-| D-126 | delivery | The approve dialog has no Impact, Consumers or Signer row [delivery-12, delivery-04]. | audit UC-APPROVE happy |
-| D-127 | delivery | The sidebar's Delivery badge does not equal the page's "N need you" [delivery-20]. | audit UC-PROMOTE edge |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
-| D-135 | offerings | Retire offering opens a dialog with Close only, no Retire confirm [catalog-13, catalog-18]. | audit UC-OFFER-AUTHOR edge |
-| D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
-| D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
-| D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub; journey lint (guard in journeys/lib.ts) |
-| D-142 | copy | A story id (510-S10, 515-S15, 508-S9) in the copy. [home-12, home-13, build-27, catalog-04, catalog-10, catalog-13, metrics-18] | crawl lint:story-id; journey lint (guard in journeys/lib.ts) |
-| D-143 | copy | A raw id as a heading or dialog title (approve:<id>, claim:stripe). [home-03, catalog-33, build-15] | crawl lint:raw-title |
-| D-144 | copy | A count of one with a plural noun (1 services, 1 interfaces). [home-09, home-20, home-21, contracts-35, catalog-08, catalog-36] | crawl lint:plural; journey lint (guard in journeys/lib.ts) |
-| D-145 | copy | An example host (registry.example, grafana.example) shown as real data. [contracts-15, contracts-29] | crawl lint:example-host; journey lint (guard in journeys/lib.ts) |
-| D-146 | copy | A raw UUID in a visible label. [home-15, build-32, catalog-09, catalog-14] | crawl lint:uuid; journey lint (guard in journeys/lib.ts) |
-| D-147 | copy | A raw media type (application/vnd.pacto...) in the copy. [catalog-35] | crawl lint:media-type; journey lint (guard in journeys/lib.ts) |
-| D-148 | copy | A placeholder (<repository>, <file>) in the copy. [contracts-22] | crawl lint:placeholder; journey lint (guard in journeys/lib.ts) |
-| D-149 | copy | A raw enum (NON_BREAKING) in prose. [metrics-14, delivery-12] | crawl lint:enum; journey lint (guard in journeys/lib.ts) |
-| D-150 | copy | "unnamed environment" where the environment has a name. [contracts-01] | crawl lint:unnamed-env; journey lint (guard in journeys/lib.ts) |
-| D-151 | copy | [object Object] in the copy or in a link; the link opens nothing. [contracts-02] | crawl lint:object; crawl lint:href-broken; crawl link targets; journey lint (guard in journeys/lib.ts) |
-| D-152 | copy | "This page is not on the new dashboard yet" or "could not load" where the mockup draws a page. [build-29, catalog-35] | crawl lint:not-on-dashboard |
-| D-156 | copy | A repeated word or name (check check, unsigned unsigned). [build-31, home-10, contracts-11, contracts-35, catalog-37] | crawl lint:repeated-word |
-| D-159 | copy | A link leaves the new dashboard for a legacy #/fleet address. [catalog-15] | crawl lint:href-legacy; journey lint (guard in journeys/lib.ts) |
+| D-145 | copy | An example host shown as real data: the agent command on a service's Changes names the demo story's registry, oci://registry.example/story, which the story contracts and their digests carry. [contracts-15, contracts-29] | journey lint (guard in journeys/lib.ts) |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |
-| D-164 | delivery | A decision link names a hashed id that changes on every boot of the engine: opened fresh, the page says "No decision <id>". [home-04, delivery-01] | crawl link targets |
 | D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
-| D-167 | errors | A page error (a Svelte each_key_duplicate) while the route draws. [contracts-34] | crawl route:pageerror |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
 | D-180 | home | Home, its groupings and the map: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-10, home-12] | crawl; asym |
 | D-181 | home | The security lens on Home: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-13] | crawl; asym |
@@ -178,41 +104,15 @@ the journeys in `journeys/audit.spec.ts`.
 | D-199 | services | The service pages (both services): controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [contracts-16, contracts-17, contracts-29, contracts-33] | crawl; asym |
 | D-200 | services | The inferred service and its declaration: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [contracts-10, contracts-11] | crawl; asym |
 | D-201 | catalog | The cluster, domain, external, owner, person, repository, source and advisory pages: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-34, catalog-35, catalog-36, catalog-37, build-28] | asym |
-| D-202 | settings | Settings and the first run: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-02, build-29, metrics-19] | crawl; asym |
+| D-202 | settings | Settings against the mockup, what is left (.out/asymmetry.txt lists each): the mockup's rows whose key the operator chart does not carry (log level and format, vulnerability threshold and scan freshness, registry retention, request limits, operator CPU and memory, dashboard replicas, OpenCost currency, the CI version, the identity-provider groups and owner-policy toggles, a Backstage toggle) have no control, and the Advanced and Security groups say what the chart's keys hold instead; Default approvers and OIDC issuers are typed lists, not chips with Add and Remove; Promote version N opens the pending change and its plan, not the mockup's confirm dialog; the drift fold's Adopt live and Fix are missing; Revoke opens its dialog but the kernel refuses removing agent access (it cannot check what uses it), so it has no Request: revoke button; the 1440 crawl finds controller.egressGatewayLogs under the top bar. [metrics-02, build-29, metrics-19] | crawl; asym |
 | D-203 | sources | Add a cluster and the clusters list: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-30, catalog-31, catalog-32] | crawl; asym |
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
-| D-207 | delivery | A change waiting in Needs you (payments-ledger 1.6.0 → test, chargebacks-service 1.6.0 → prod) also shows as shipped in Just now or History [delivery-07]. | invariants UC-FEED edge |
-| D-208 | delivery | The History environment filter applies to the current page only: `?env=test` shows "Nothing in this environment yet" although test has rows on later pages [delivery-08]. | invariants UC-FEED edge |
-| D-209 | delivery | The History pager range ("1–25 of 58 Stages") does not match the rows on the page (16) and counts Stages, not changes [delivery-09]. | invariants UC-FEED edge |
-| D-210 | delivery | The Showing scope is lost on the History and Published tabs [delivery-19]. | invariants UC-FEED happy |
-| D-211 | delivery | A waiting chip's preview has no Impact, Readiness or Waiting for, and says "As far as it goes" for a change that waits [delivery-11]. | invariants UC-FEED happy |
-| D-212 | delivery | Delivery names its ladder rule as the raw path "the chart value delivery.environments.ladder" [delivery-18]. | invariants UC-FEED edge |
-| D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
 | D-219 | contracts | An infrastructure claim shows "phase unknown": no provider in the demo reports a provisioning phase for payments-reconciler's claims (the digest it is pinned to is shown) [contracts-30]. | invariants UC-CONTRACT happy |
-| D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
-| D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
-| D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
-| D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
-| D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
-| D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
-| D-226 | delivery | Next step up opens "Ask: pay-agent goes to auto-nonbreaking": the title names the raw autonomy level, and Ask stays enabled although the plan says proposing it is refused [delivery-06]. | audit UC-AUTONOMY edge |
-| D-227 | delivery | Each ladder chip is captioned with its whole Needs you question after a leading comma (", payments-ledger 1.6.0 changes the refunds API ... Promote it to test?") [delivery-14]. | audit UC-FEED edge |
-| D-228 | catalog | The inferred golden path springboot-service, listed under Golden paths, opens "No golden path named springboot-service", whose copy runs "see it.Back to golden paths" [catalog-19]. | audit UC-GP-ACCEPT edge |
-| D-229 | metrics | The Showing filter on Metrics sits on its own row under the page title instead of in the header row [metrics-13]. | audit UC-METRICS edge |
-| D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
-| D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
-| D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
-| D-233 | home | Home's Agent prompts share one label per problem ("Agent prompt: Resolve: Its range excludes the provider's successor") instead of naming their service [catalog-38]. | audit UC-AGENT edge |
-| D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
-| D-235 | home | Home under a team scope heads two blocks "Waiting for you" with different counts (3 and 13) [home-11]. | audit UC-HOME edge |
+| D-232 | sources | The sidebar's Data sources count ("18 of 20", sources that answered) counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
-| D-243 | home | Group by Team keeps the map on the Names level of the highlighted item instead of returning to Groups [home-18]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
-| D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
-| D-246 | build | An engine that fails to load on Build leaves the page with no message and no retry [build-33]. | audit UC-BUILD-WRITE edge |
-| D-247 | metrics | Contract completeness reads 75% over "39 of 111 fully described" (35%) [metrics-07]. | audit UC-METRICS edge |
 
 ## Audit findings whose check passes on this demo
 
@@ -239,3 +139,42 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [build-20] Review and publish names the registry it signs to, What Pacto writes and the History: invariants `[UC-BUILD-WRITE] happy: Review and publish says where it signs to`.
+- [build-24] An empty owner on a first publish is refused at the Owner field with OwnerRequired, as its hint says; the offering then publishes by digest: invariants `[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest`.
+- [build-33] An engine that fails to load on Build says so with Try again: audit `[UC-BUILD-WRITE] edge: an engine that fails to load on Build`.
+- [delivery-06] A raise the plan refuses names the level in words and its Ask is disabled: audit `[UC-AUTONOMY] edge: a raise the plan refuses names the level in words`.
+- [delivery-07] A change waiting in Needs you never shows as shipped: in History it reads "not finished yet": invariants `[UC-FEED] edge: a change waiting in Needs you is never shown as shipped`.
+- [delivery-08] The History environment filter keeps that environment's rows over every page: invariants `[UC-FEED] edge: the History environment filter keeps the rows`.
+- [delivery-09] The History pager range equals the rows on the page and counts changes: invariants `[UC-FEED] edge: the History pager range equals the rows on the page`.
+- [delivery-11] A waiting chip previews its impact, readiness and what it waits for: invariants `[UC-FEED] happy: a waiting chip previews its impact`.
+- [delivery-12] The approve dialog names its impact, consumers and signer: audit `[UC-APPROVE] happy: the approve dialog names the change`.
+- [delivery-14] A ladder chip names its state, the question stays in its preview: audit `[UC-FEED] edge: a ladder chip names its state`.
+- [delivery-18] Delivery names its ladder rule in words: invariants `[UC-FEED] edge: Delivery names its ladder rule in words`.
+- [delivery-19] The Showing scope chosen on Now stays on History and Published: invariants `[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs`.
+- [delivery-20] The sidebar's Delivery badge equals the page's "N need you": audit `[UC-PROMOTE] edge: the sidebar badge equals the changes that need you`.
+- [delivery-22] The delivery Code dialog names environments.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
+- [metrics-01] The command palette lists actions on an empty query and Enter runs a typed command (settings): audit `[UC-SEARCH] happy: the palette lists commands and Enter runs them`.
+- [home-02] j and k walk the queue with an "n of N" status line: audit `[UC-HOME] happy: j and k walk the queue`.
+- [home-05] Full screen hides the sidebar and Escape leaves it: audit `[UC-HOME] happy: Full screen hides the sidebar`.
+- [home-06] A domain picked from search filters the map: audit `[UC-HOME] edge: a domain from search filters the map`.
+- [catalog-38] Each Agent prompt on Home names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
+- [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
+- [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
+- [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.
+- [metrics-05] The Agents panel's hosted context link answers, offline too: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page`.
+- [home-14] The map groups services without a domain in one group: invariants `[UC-MAP] edge: the map groups services without a domain in one group`.
+- [asym home*] Waiting for you lists the repositories with a contract but no CI run under Review and links to Connect them: crawl asymmetry on the Home routes.
+- [asym home*, me] Waiting for you ends with Use an offering in one of your services, and the map's level buttons and canvas redraw in place: crawl asymmetry on the Home routes.
+- [catalog-13, catalog-18] Retire offering opens a confirm with a Retire button: audit `[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire`.
+- [catalog-11] An offering's revisions are in version and publish order: invariants `[UC-OFFER-AUTHOR] edge: an offering's revisions are in version and date order`.
+- [metrics-11] The coverage chart draws the records its tiles read: invariants `[UC-METRICS] edge: the coverage chart is not empty while its tiles show the series`.
+- [catalog-19] The inferred golden path the list shows opens its own page: audit `[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page`.
+- [metrics-13] The Showing filter sits in the Metrics header row: audit `[UC-METRICS] edge: the Showing filter sits in the page header row`.
+- [metrics-10] A deep link to Metrics opens on the scope a click opens: audit `[UC-METRICS] edge: a deep link and a click give the same default scope`.
+- [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.
+- [catalog-16] Publishing from a golden path declares the service and its Download zip downloads: audit `[UC-GP-CREATE] happy: publish from the golden path, then the zip downloads and the result survives a reload`.
+- [catalog-21] An endpoint outside the allowed hosts is refused at its field with HostNotAllowed: audit `[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code`.
+- [catalog-07] Every offering card can be requested or reviewed: audit `[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed`.
+- [metrics-12] The publish-to-promotion chart has an hours axis: audit `[UC-METRICS] edge: the publish-to-promotion chart has an axis`.
+- [metrics-15] The table view covers every change the chart counts: invariants `[UC-METRICS] edge: the table view covers every change the chart counts`.
+- [home-03] The approve dialog is titled in words, never by a raw id (approve:<id>): the copy lint (`lint:raw-title`) on every route and dialog, and audit `[UC-APPROVE] happy: the approve dialog names the change`.

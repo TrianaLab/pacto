@@ -66,7 +66,9 @@ const fold = (key0) => {
   return key;
 };
 const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'external', 'download'];
-const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f]; if (!c || RANK.indexOf(cls(v.eff)) > RANK.indexOf(cls(c.eff))) o[f] = { ...v, editable: undefined, suggest: undefined }; } return o; };
+// a class folds a control and the controls of what it opens (a mark and its dialog's Close); on a tie the control itself
+// stands for the class, so what it opens is compared
+const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } return o; };
 
 // what a control does, in classes that differ in kind rather than in detail
 const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';

@@ -35,8 +35,10 @@ type BlockView struct {
 	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 	// RendersOn is where an offering's claims render, from its producers
 	// file; absent for a block that ships none.
-	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
-	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	// Values is also an agent access document's identities, tools and
+	// namespaces (blockViewOf).
+	Values map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -71,8 +73,8 @@ func blockViewOf(b block.Block) BlockView {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
 	}
-	if b.Kind == block.KindSettings {
-		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
+	if b.Kind == block.KindSettings || b.Kind == block.KindAgentAccess {
+		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v.Values) // the kernel wrote it from decoded values
 	}
 	return v
 }

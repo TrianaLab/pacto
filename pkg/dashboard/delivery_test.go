@@ -33,6 +33,8 @@ const (
 
 // fakeDelivery is a cluster as one caller sees it.
 type fakeDelivery struct {
+	// readiness is what the contract of dRun declares.
+	readiness *contract.Readiness
 	// members is what Members answers; membersAsked records each ask.
 	members      []delivery.MemberPlan
 	membersAsked []string
@@ -276,7 +278,7 @@ func (f *fakeDelivery) Cancel(_ context.Context, ns, name string) error {
 func (f *fakeDelivery) Describe(_ context.Context, _ *delivery.StageObject, digest string) delivery.Revision {
 	if digest == dRun {
 		return delivery.Revision{Digest: digest, Repository: "r/payments-deploy", ContractRef: cmp.Or(f.contract, "oci://r/payments@sha256:c"), SourceRevision: f.source,
-			Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: f.owner}, Domain: f.businessDomain}}}}
+			Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: f.owner}, Domain: f.businessDomain}, Readiness: f.readiness}}}
 	}
 	if v, ok := f.known[digest]; ok {
 		return delivery.Revision{Digest: digest, Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Version: v}}}}

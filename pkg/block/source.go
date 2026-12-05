@@ -149,11 +149,15 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.token",
 			"a static token is read from a Secret: set token.secretKeyRef {name, key}, never the token itself")}, nil
 	}
-	if out = schemaRefusals(schema, s.Doc); out != nil {
-		return out, nil
+	// the host is judged with the schema and comes first: a plan answers its first refusal, and a person filling the
+	// form in order hears about the URL before the fields under it
+	out = schemaRefusals(schema, s.Doc)
+	invalid := out != nil
+	if r := hostRefusal(s, f); r != nil && (!invalid || hostOf(s) != "") {
+		out = append([]refusal.Refusal{*r}, out...)
 	}
-	if r := hostRefusal(s, f); r != nil {
-		out = append(out, *r)
+	if invalid {
+		return out, nil
 	}
 	if !slices.Contains(appliers, s.Type()) {
 		return out, nil
@@ -215,7 +219,10 @@ func hostRefusal(s Source, f Facts) *refusal.Refusal {
 	if raw == "" {
 		return nil
 	}
-	u, _ := url.Parse(raw) // the schema checked its format
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil // the schema refuses its format
+	}
 	switch {
 	case !f.Read || f.Trust == nil:
 		return refusal.New(refusal.HostNotAllowed, "values.url", "the installation's sources.allowedHosts was not read, so "+u.Host+" is not allowed: read the installation with --detected or --trust-file")
@@ -223,6 +230,15 @@ func hostRefusal(s Source, f Facts) *refusal.Refusal {
 		return refusal.New(refusal.HostNotAllowed, "values.url", u.Host+" is not in sources.allowedHosts: use an allowed host, or ask a person to add it to the installation's settings")
 	}
 	return nil
+}
+
+// hostOf is the host of the source URL; empty when it names none.
+func hostOf(s Source) string {
+	u, err := url.Parse(s.str("url"))
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 // schemaRefusals are the document's schema failures, one ArgumentInvalid

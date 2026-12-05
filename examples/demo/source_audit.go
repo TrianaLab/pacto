@@ -14,7 +14,9 @@ import (
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 )
 
@@ -176,6 +178,20 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 		sig := auditDemoDesc(srcPath, version+"-sig", auditSignature, "signed", ci, demoMeshID, pub.Digest, at(len(objects), r, 17*time.Minute))
 		reg.tags[srcPath][version] = pub
 		reg.refer(srcPath, pub.Digest, sig)
+		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
+	}
+	// The installation's settings declarations (source_settings.go), each
+	// published by its signer and signed, oldest first, so Settings has Audit
+	// log events about the settings it reads.
+	setPath := demoProducerRegistry + "/" + oci.SettingsRepository
+	reg.tags[setPath] = map[string]ociindex.Descriptor{}
+	for i, b := range slices.Backward(demoSettingsHistory()) {
+		r := len(demoSettingsDocs) - 1 - i
+		pub := auditDemoDesc(setPath, b.Version, delivery.SettingsArtifactType, "published", b.Provenance.Signer, oci.SettingsRepository, "", at(len(objects), r, 2*time.Hour))
+		pub.Digest = b.Ref.Digest
+		sig := auditDemoDesc(setPath, b.Version+"-sig", auditSignature, "signed", b.Provenance.Signer, oci.SettingsRepository, pub.Digest, at(len(objects), r, 2*time.Hour+17*time.Minute))
+		reg.tags[setPath][b.Version] = pub
+		reg.refer(setPath, pub.Digest, sig)
 		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
 	auditVulnEvidence(reg, verdicts, func(i int) time.Time { return at(len(objects)+1+i, 0, 0) })

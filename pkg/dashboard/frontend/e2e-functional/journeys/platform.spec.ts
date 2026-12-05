@@ -115,11 +115,9 @@ test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
     await open(page, '#/settings');
     await expect(view(page)).toContainText('Pacto governs itself');
-    await known('D-20.1', async () => {
-      const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
-      await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
-      await f.fill('7'); await expect(f).toHaveValue('7');
-    });
+    const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
+    await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
+    await f.fill('7'); await expect(f).toHaveValue('7');
   });
   test('[UC-SETTINGS] edge: the signed-in person is known and a person-only setting refuses an agent', async ({ page }) => {
     await open(page, '#/settings');
@@ -186,19 +184,24 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
 
 // maintainer preview 2026-12-04: Settings as the mockup draws it: one Agent prompt in the header, one Security group (its
 // settings, then where the gates sit), the settings declaration's version and its History (pacto block list --kind
-// settings), each row's value from it with where it comes from; the demo is a shared dashboard without settingsWrite,
-// so it reads every value and says where a change is made (a local dashboard)
+// settings), each row's value from it with where it comes from; the demo's writer plans settings for its caller
+// (settingsWrite), so the page edits as the mockup's platform-admin and links the reader's view
 test('[UC-SETTINGS] happy: Settings matches the mockup', async ({ page }) => {
   await open(page, '#/settings');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
   await expect(page.locator('.ph .n')).toContainText(/version 3/);
-  await expect(view(page).locator('[data-skey="replicaCount"] .set-ro')).toHaveText('2');
+  await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
-  await expect(view(page).locator('.set-ctx .callout.warn')).toContainText('local dashboard');
+  await expect(view(page).locator('.set-ctx')).toContainText('You can edit (platform-admin)');
+  await expect(view(page).getByRole('link', { name: 'See the page as a reader' })).toBeVisible();
   const hist = view(page).locator('details[data-sg="history"]');
   await hist.locator('summary').click();
   await expect(hist.locator('summary')).toContainText('version 3 is current · 3 versions');
   await expect(hist).toContainText('replicaCount: 1 → 2');
+  // beyond the mockup's rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
+  await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
+  await view(page).locator('details[data-sg="integrations"] summary').click();
+  await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
 });

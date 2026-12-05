@@ -387,12 +387,12 @@ func (b *mapBuild) addService(g *mapGroupAcc, s *ServiceRecord, key, sub string)
 	g.g.Inferred += b2i(s.Inferred())
 }
 
-// domainGroup is the group of s by business domain.
+// domainGroup is the group of s by business domain. A service whose domain
+// Pacto cannot tell (an inferred one) declares none either, so it shares the
+// one No domain group, as the mockup's map draws a single catch-all; the
+// business-domain filters still tell the two apart.
 func (b *mapBuild) domainGroup(s *ServiceRecord) *mapGroupAcc {
-	switch {
-	case s.BusinessDomainUnknown:
-		return b.group(UnknownBusinessDomain, "Domain unknown", MapKindUnknown)
-	case s.BusinessDomain == "":
+	if s.BusinessDomainUnknown || s.BusinessDomain == "" {
 		return b.group(NoBusinessDomain, "No domain", MapKindNone)
 	}
 	return b.group(s.BusinessDomain, s.BusinessDomain, MapKindDomain)
