@@ -207,9 +207,10 @@ func environmentAdapterFindings(a OfferingAdapters, env string, cfg contract.Con
 	info := refusal.CodesOf(refusal.FamilyInfo)
 	for _, f := range ExtensionValueFindings(a, env, cfg.Name, values) {
 		msg := "environment " + env + ": " + f.Message
+		code, _ := refusal.Parse(string(f.Code)) // every value finding is a catalog code
 		switch {
 		case said[f.Field+"\x00"+string(f.Code)]:
-		case slices.Contains(info, refusal.Code(f.Code)):
+		case slices.Contains(info, code):
 			r.AddWarning(path, string(f.Code), msg)
 		default:
 			fail(string(f.Code), strings.Split(f.Field, "."), raw, msg)

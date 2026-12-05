@@ -20,7 +20,7 @@ interface:
     - {group: postgresql.cnpg.io}
     - {group: "", kind: Secret}
 configurations:
-  - {name: provisioning, schema: configuration/provisioning.schema.json}
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
 state:
   type: stateful
   persistence: {scope: shared, durability: persistent}

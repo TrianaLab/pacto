@@ -226,6 +226,57 @@ func TestInstallerInstallsDependenciesAsPinnedObjects(t *testing.T) {
 	}
 }
 
+// adapterYAML is an interface adapter's package: a configuration that
+// depends on its interface's package, the provider it composes with and a
+// function.
+const adapterYAML = `kind: Producer
+name: postgresql-aws-rds
+version: 1.0.0
+spec:
+  type: configuration
+  package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds@sha256:aa00000000000000000000000000000000000000000000000000000000000000
+  dependencies:
+    - type: configuration
+      package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql@sha256:bb00000000000000000000000000000000000000000000000000000000000000
+    - type: provider
+      package: xpkg.upbound.io/upbound/provider-aws-rds@sha256:cc00000000000000000000000000000000000000000000000000000000000000
+    - type: function
+      package: ` + pkgFn + `
+  install:
+    - member: hub
+      identity: ` + ourID + `
+`
+
+// TestInstallerInstallsAdapterDependenciesFirst: an adapter's declared
+// interface package, provider and function install, under producer-kind
+// trust, before the adapter's own package, so nothing waits on dependency
+// resolution, which stays off; an untrusted declaration installs none.
+func TestInstallerInstallsAdapterDependenciesFirst(t *testing.T) {
+	e := newEnv(t, adapterYAML)
+	if err := e.r.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	for _, a := range e.dyn.Actions() {
+		if c, ok := a.(k8stesting.CreateAction); ok {
+			created = append(created, c.GetObject().(*unstructured.Unstructured).GetKind()+"/"+c.GetObject().(*unstructured.Unstructured).GetName())
+		}
+	}
+	want := []string{"Configuration/postgresql", "DeploymentRuntimeConfig/" + producer.RuntimeConfigPrefix + "provider-aws-rds",
+		"Provider/provider-aws-rds", "Function/function-patch-and-transform", "Configuration/postgresql-aws-rds"}
+	if strings.Join(created, " ") != strings.Join(want, " ") {
+		t.Fatalf("created %v", created)
+	}
+	if skip, _, _ := unstructured.NestedBool(e.get("Provider", "provider-aws-rds").Object, "spec", "skipDependencyResolution"); !skip {
+		t.Fatal("the declared provider resolves its dependencies")
+	}
+	e = newEnv(t, adapterYAML)
+	e.r.Publishers = nil
+	if err := e.r.Tick(t.Context()); err != nil || e.writes() != 0 {
+		t.Fatalf("an untrusted adapter declaration: tick %v wrote %d", err, e.writes())
+	}
+}
+
 func TestInstallerSetsRuntimeConfigServiceAccount(t *testing.T) {
 	e := newEnv(t, providerYAML)
 	if err := e.r.Tick(t.Context()); err != nil {

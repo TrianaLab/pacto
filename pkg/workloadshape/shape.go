@@ -7,6 +7,7 @@
 package workloadshape
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,6 +120,70 @@ func SecretNames(kind string, obj map[string]any) []string {
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+// WholeSecret is the key AdapterKeyReads records for a Secret the pod
+// template reads every key of: through envFrom, or a secret or projected
+// volume with no items.
+const WholeSecret = "*"
+
+// adapterKeyRE matches an adapter-prefixed output key, <adapterKey>.<name>:
+// a key only one adapter writes.
+var adapterKeyRE = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,62}\.[-._a-zA-Z0-9]+$`)
+
+// AdapterKeyReads is, per Secret name, what the pod template of obj reads
+// of it that says whether it depends on one adapter: each adapter-prefixed
+// key it reads by name (an env secretKeyRef or a volume item) and
+// WholeSecret when it reads every key. Any other key name is left out,
+// and never a value: the template holds names only.
+func AdapterKeyReads(kind string, obj map[string]any) map[string][]string {
+	_, pod := podTemplate(kind, obj)
+	out := map[string][]string{}
+	add := func(secret, key any) {
+		s, _ := secret.(string)
+		k, _ := key.(string)
+		if s != "" && (k == WholeSecret || adapterKeyRE.MatchString(k)) && !slices.Contains(out[s], k) {
+			out[s] = append(out[s], k)
+		}
+	}
+	items := func(secret, src any) {
+		list, _ := dig(src, "items").([]any)
+		if len(list) == 0 {
+			add(secret, WholeSecret)
+		}
+		for _, it := range list {
+			add(secret, dig(it, "key"))
+		}
+	}
+	for _, list := range []string{"containers", "initContainers"} {
+		containers, _ := dig(pod, list).([]any)
+		for _, c := range containers {
+			env, _ := dig(c, "env").([]any)
+			for _, e := range env {
+				add(dig(e, "valueFrom", "secretKeyRef", "name"), dig(e, "valueFrom", "secretKeyRef", "key"))
+			}
+			envFrom, _ := dig(c, "envFrom").([]any)
+			for _, e := range envFrom {
+				add(dig(e, "secretRef", "name"), WholeSecret)
+			}
+		}
+	}
+	volumes, _ := dig(pod, "volumes").([]any)
+	for _, v := range volumes {
+		if sec := dig(v, "secret"); sec != nil {
+			items(dig(sec, "secretName"), sec)
+		}
+		sources, _ := dig(v, "projected", "sources").([]any)
+		for _, src := range sources {
+			if sec := dig(src, "secret"); sec != nil {
+				items(dig(sec, "name"), sec)
+			}
+		}
+	}
+	for s := range out {
+		slices.Sort(out[s])
+	}
+	return out
 }
 
 // readProbes is every readiness, liveness and startup probe of c, in that

@@ -298,7 +298,7 @@ func (q *Query) placementKnown(s *ServiceRecord) bool {
 func (q *Query) fleetCompleteness() FleetCompleteness {
 	var k KnowledgeTally
 	for _, s := range q.snap.Services {
-		if !s.Template && !s.Inferred() {
+		if !s.Template && !s.Inferred() && s.listed() {
 			k.addCompleteness(q.serviceCompleteness(s))
 		}
 	}
@@ -517,7 +517,7 @@ var contractUnreadAlone = knowledgeItem{"Current contract unread", "Pacto could 
 func (q *Query) knowledgeAttention() []AttentionItem {
 	var out []AttentionItem
 	for _, s := range q.snap.Services {
-		if s.Template || s.Inferred() {
+		if s.Template || s.Inferred() || !s.listed() {
 			continue
 		}
 		gaps, cause := q.serviceKnowledge(s)

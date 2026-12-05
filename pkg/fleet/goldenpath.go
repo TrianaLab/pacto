@@ -117,11 +117,19 @@ func (q *Query) goldenPath(k ServiceKey) bool {
 	return s != nil && s.Template
 }
 
+// apart reports whether k is a service the population leaves out: a golden
+// path, an interface or an adapter. A key no service has is no service,
+// so nothing is left out for it.
+func (q *Query) apart(k ServiceKey) bool {
+	s := q.snap.Services[k]
+	return s != nil && (s.Template || !s.listed())
+}
+
 // populationService reports whether k is a service the population summaries
-// count: one in the snapshot that is no golden path.
+// count: one in the snapshot that is no golden path, interface or adapter.
 func (q *Query) populationService(k ServiceKey) bool {
 	s := q.snap.Services[k]
-	return s != nil && !s.Template
+	return s != nil && !s.Template && s.listed()
 }
 
 // deployedTemplateAttention reports each service whose newest readable

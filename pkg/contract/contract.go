@@ -262,8 +262,8 @@ type Implements struct {
 // CanonicalInterface is the interface block of a canonical interface
 // (pactoVersion 2.6): the group and version and the kind of its embedded
 // XRD, the XRD's path in the bundle, its category and family (a
-// classification from the closed table of the schema, which promises no
-// portability), the outputs every adapter writes, the conditions it reports
+// classification from the closed table of the schema; portability comes
+// from the interface), the outputs every adapter writes, the conditions it reports
 // and the ceiling of kinds any adapter may compose. Its core is the
 // configuration named CoreConfiguration.
 type CanonicalInterface struct {

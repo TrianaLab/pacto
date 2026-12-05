@@ -162,6 +162,15 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	ref.Availability, ref.AvailabilityProvenance = av.State, rowProvenance(av)
 	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
 	ref.ImportedFrom = q.offeringImports(f.providers)
+	q.setImplementation(ref, f.providers)
+}
+
+// setImplementation sets ref, an offering reference, from what its
+// providers say of the canonical interface they implement.
+func (q *Query) setImplementation(ref *EntityRef, providers []*ServiceRecord) {
+	if im := q.offeringImplementation(ref.Key, slices.Clone(providers)); im != nil {
+		ref.Implementation, ref.Category, ref.Family = im, im.Interface.Category, im.Interface.Family
+	}
 }
 
 // offeringImports are where providers' current revisions (their newest

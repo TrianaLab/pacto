@@ -31,6 +31,14 @@ adapter and add the platform values the binding sets there. The change
 lists the consumer's other extension keys in `droppedExtensions`, so a
 reviewer sees what this environment renders without.
 
+The workload reads the XR's own connection Secret, the one the platform's
+Composition writes. When the adapter's `outputs.keyMap` renames a key, such
+as `user` from the platform's `username`, the connection patch reads each
+key by name: an env var per canonical key through
+`valueFrom.secretKeyRef`, and a volume named like the Secret whose `items`
+put each platform key at its canonical path. Pacto writes no Secret of its
+own.
+
 The offering gate runs the conformance kit's static leg again and requires
 a proof signed by an identity the trust policy lists with
 `attests: [adapter]`. A missing, untrusted, stale or self-attested proof is
@@ -48,3 +56,87 @@ adapter digest it was provisioned with: the change that moves it lists
 `adapter` in its fields, is destructive and waits for a person's approval.
 The provision intent refuses a revision that renders through another
 adapter than the approved one.
+
+## Category and family
+
+Every interface declares `interface.category` and `interface.family` from the
+closed table in the
+[contract reference](contract-reference/interface.md#category-and-family).
+They group interfaces for navigation, filters and policy selectors. The
+interface itself carries the portability promise.
+
+The same filter serves every surface:
+
+- CLI: `pacto fleet offerings --category database` and
+  `pacto fleet entities --family relational`.
+- MCP: the `category` and `family` arguments of `pacto_fleet_entities`.
+- Dashboard API: `GET /api/fleet/entities?category=database&family=relational`.
+
+A filter with no kind lists interfaces, adapters and the offerings that
+implement them.
+
+## Interfaces and adapters in the fleet
+
+`pacto fleet entities --kind interface` and `--kind adapter` list them as
+entity kinds of one shape. Each row carries `canonical`: the version, the
+interface an adapter implements, its adapter key and target, an interface's
+adapters and the offerings that use either. `pacto fleet offerings` lists the
+organization's offerings only.
+
+An offering that implements an interface carries `implementation`:
+
+- `interface`: the pinned reference, version, category and family.
+- `adapters`: one entry per `producers.yaml` path, with its environment,
+  class, adapter key, target and `conformance`.
+- `resources`: the existing composites of a bound adapter's target. They join
+  the offering and stay portable.
+- `portability`: the portable and non-portable consumer configurations, each
+  with its reasons.
+
+Fleet runs the conformance kit's static leg again over the two bundles, then
+judges the proofs a registry source read as the offering gate judges them.
+The state is `conformant`, `notConformant` or `unknown`, with each guarantee
+`verified` or `attested`. `brownfield` marks a proof taken on a platform's
+XRD, and `selfAttested` a proof only the adapter's publisher signed. The
+operator's detection reports the hash of each XRD and of its Compositions.
+A change since the proof is drift, and the adapter reads `notConformant`
+with the drift named.
+
+`pacto fleet offerings --output-format json`, `pacto_fleet_get` with
+`offering` and `GET /api/fleet/entities/offering` return the same
+`implementation`.
+
+## Consumer portability
+
+A configuration that references the interface resolves per environment
+through the platform map, by the resolver the provision uses. Its
+`environments` lists where it resolves to the offering. These reasons make
+a configuration non-portable:
+
+| Code | Reason |
+|---|---|
+| `OFFERING_NOT_PORTABLE` | It references the offering instead of the interface |
+| `EXTENSION_NOT_PORTABLE` | It sets `values.extensions.<adapter>`, or a workload reads an adapter-prefixed output key such as `awsRds.readerHost` |
+| `ADAPTER_PARTIAL_COVERAGE` | A bound adapter does not serve its class |
+
+Pacto reads the key names a workload reads from its pod spec and never reads
+Secret data. A workload that reads a connection Secret whole sets
+`keysUnread` with the reason, since the keys it uses are unknown.
+
+## Impact on portability
+
+`pacto impact` and `pacto_impact` add a `portability` section for an
+implementing offering or an adapter:
+
+- A `producers.yaml` path that moves to another adapter is a rebinding. It
+  lists the live resources the old adapter holds there, and any live
+  resource makes the change `BREAKING`.
+- A consumer whose extensions the new adapter drops gets
+  `EXTENSION_NOT_APPLIED`, and one whose class it does not serve gets
+  `ADAPTER_PARTIAL_COVERAGE`. Both are warnings.
+- A workload that reads a key only the old adapter writes gets a breaking
+  `EXTENSION_NOT_PORTABLE` line.
+- An adapter release that narrows or removes an extension field is
+  `BREAKING` when a consumer sets that field, and `NON_BREAKING` otherwise.
+- Removing an offering accepted from an inferred one names, in `movesTo`, the
+  canonical offering its consumers move to.

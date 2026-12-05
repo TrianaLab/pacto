@@ -597,3 +597,48 @@ func TestUnobservedOfferingNeedsAContribution(t *testing.T) {
 		t.Fatal("a record with no contribution read unobserved")
 	}
 }
+
+// TestInferredOfferingCandidates: the list row carries the candidate
+// interfaces the record names, in its order.
+func TestInferredOfferingCandidates(t *testing.T) {
+	rev := xbucket(2)
+	fsys := rev.Bundle.FS.(fstest.MapFS)
+	rec, err := contract.ParseInferredRecord(fsys[contract.InferredRecordFile].Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Fields = append(rec.Fields, contract.Inferred{Field: contract.InferredImplementsField, Value: "postgresql, mysql",
+		Source: offObject, Confidence: contract.ConfidencePossible})
+	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: rec.Marshal()}
+	q := offFleet(t, nil, []RawRevision{rev}, []OfferingObservation{freshObs("xbucket")})
+	if got := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering; !slices.Equal(got.Candidates, []string{"postgresql", "mysql"}) {
+		t.Fatalf("candidates = %v", got.Candidates)
+	}
+	q = offFleet(t, nil, []RawRevision{xbucket(2)}, []OfferingObservation{freshObs("xbucket")})
+	if got := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering; got.Candidates != nil {
+		t.Fatalf("a record naming none: %v", got.Candidates)
+	}
+	if offeringCandidates(nil) != nil || offeringCandidates(&ContractRevision{}) != nil {
+		t.Fatal("a revision with no record names candidates")
+	}
+}
+
+// TestInferredOfferingAcceptedAsAdapter: an inferred offering a person
+// accepted as an adapter names the adapter and says so; one accepted as an
+// offering does not.
+func TestInferredOfferingAcceptedAsAdapter(t *testing.T) {
+	src := xbucket(2)
+	adapter := offAccepted("acme-xbucket", "0.1.0", offRoot+"/adapters", fromOf(src))
+	adapter.Bundle.Contract.PactoVersion = "2.6"
+	adapter.Bundle.Contract.Service.Offering = ""
+	adapter.Bundle.Contract.Service.Implements = &contract.Implements{Ref: "oci://" + offRoot + "/interfaces/bucket@sha256:1", Adapter: "acmeXbucket"}
+	q := offFleet(t, []RawRevision{adapter}, []RawRevision{src}, []OfferingObservation{freshObs("xbucket")})
+	f := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering
+	if f.AcceptedAs == nil || f.AcceptedAs.Key != string(NewServiceKeyDomain(offRoot+"/adapters", "acme-xbucket")) || !f.AcceptedAsAdapter {
+		t.Fatalf("facts = %+v", f)
+	}
+	q = offFleet(t, []RawRevision{offAccepted("xbucket", "1.0.0", offRoot+"/a", fromOf(src))}, []RawRevision{src}, []OfferingObservation{freshObs("xbucket")})
+	if f := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering; f.AcceptedAs == nil || f.AcceptedAsAdapter {
+		t.Fatalf("an offering accepted as an offering: %+v", f)
+	}
+}

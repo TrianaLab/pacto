@@ -36,18 +36,35 @@ configurations:
 |---|---|---|---|
 | `apiVersion` | string | Yes | The group and version of the embedded XRD. A new major publishes a new XRD under group `v<N>.catalog.pacto.trianalab.io` |
 | `kind` | string | Yes | The composite kind the XRD defines |
+| `category` | string | Yes | The interface's category: `database`, `cache`, `messaging`, `storage`, `network`, `identity`, `security`, `observability`, `compute`, `ai` or `platform` |
+| `family` | string | Yes | The interface's family, from the list its category allows |
 | `xrd` | string | Yes | The path of the embedded XRD in the bundle |
-| `category` | string | Yes | What the interface is: `database`, `cache`, `messaging`, `storage`, `network`, `identity`, `security`, `observability`, `compute`, `ai` or `platform` |
-| `family` | string | Yes | The family within the category, from its closed list (database: `relational`, `document`, `keyValue`, `wideColumn`, `graph` or `timeSeries`; messaging: `queue` or `stream`) |
 | `outputs.keys` | string list | No | The keys of the connection Secret every adapter writes |
 | `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
 
-`category` and `family` classify the interface for catalog filters, policy
-selectors and fleet search. Two interfaces of one family stay two
-interfaces, so the classification makes no consumer portable. A category the
-table lacks, or a family outside its category's list, fails validation with
+### Category and family
+
+`category` and `family` classify the interface for catalog navigation,
+fleet filters and policy selectors. Portability comes from the interface
+itself. Each category allows a closed list of families:
+
+| Category | Families |
+|---|---|
+| `database` | `relational`, `document`, `keyValue`, `wideColumn`, `graph`, `timeSeries` |
+| `cache` | `keyValue` |
+| `messaging` | `queue`, `stream` |
+| `storage` | `object`, `block`, `file`, `backup` |
+| `network` | `route`, `dns` |
+| `identity` | `authentication` |
+| `security` | `certificate`, `secrets` |
+| `observability` | `telemetry` |
+| `compute` | `cluster`, `sandbox` |
+| `ai` | `model` |
+| `platform` | `controlPlane` |
+
+A category or family outside this table fails validation with
 `InterfaceTaxonomyUnknown`.
 
 ### The core

@@ -226,3 +226,18 @@ func TestMissingOutputs(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestBrownfieldHashes: a spec hashes alike whatever its key order, the
+// target names its cluster, and a changed Composition is drift.
+func TestBrownfieldHashes(t *testing.T) {
+	a := map[string]any{"spec": map[string]any{"a": 1, "b": 2}}
+	b := map[string]any{"metadata": map[string]any{"name": "x"}, "spec": map[string]any{"b": 2, "a": 1}}
+	if SpecHash(a) != SpecHash(b) || !strings.HasPrefix(SpecHash(a), "sha256:") {
+		t.Fatalf("%s %s", SpecHash(a), SpecHash(b))
+	}
+	was := BrownfieldOf("uid", a, map[string]map[string]any{"small": a})
+	now := BrownfieldOf("uid", a, map[string]map[string]any{"small": {"spec": map[string]any{"a": 3}}})
+	if was.Cluster != "uid" || (Proof{Brownfield: &was}).Drift(was) != "" || (Proof{Brownfield: &was}).Drift(now) != "the Composition small changed" {
+		t.Errorf("was %+v now %+v", was, now)
+	}
+}

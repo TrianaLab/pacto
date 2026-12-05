@@ -164,6 +164,10 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			ext.add(src.ID(), r.col)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
+			if snap.PlatformMap == nil {
+				snap.PlatformMap = r.col.PlatformMap
+			}
+			snap.Brownfield = append(snap.Brownfield, r.col.Brownfield...)
 			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
 			for _, t := range r.col.StageTies {
 				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
@@ -194,7 +198,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	snap.Limitations = append(snap.Limitations, opts.ExternalCatalogLimitations...)
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
-	indexSecretReaders(snap, ext.refs)
+	indexSecretReaders(snap, ext.refs, ext.resources)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
 	foldServiceFacts(snap, facts)
@@ -2184,6 +2188,9 @@ func aggregateServices(snap *FleetSnapshot) {
 		snap.Limitations = append(snap.Limitations, deriveOwner(snap, s)...)
 		snap.Limitations = append(snap.Limitations, deriveBusinessDomain(snap, s)...)
 		deriveTemplate(snap, s, placed)
+		if s.Declaration == DeclarationDeclared {
+			s.Canonical = canonicalKind(newestReadable(serviceRevisions(snap, s)))
+		}
 		snap.Limitations = append(snap.Limitations, deriveOffering(snap, s)...)
 	}
 }

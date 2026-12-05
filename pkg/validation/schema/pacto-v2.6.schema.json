@@ -327,7 +327,7 @@
             "ai",
             "platform"
           ],
-          "description": "What the interface is, for catalog navigation, policy selectors and fleet search: a classification that promises no portability. Two interfaces of one category stay two interfaces."
+          "description": "The interface's category, a facet for catalog navigation, fleet filters and policy selectors: database, cache, messaging, storage, network, identity, security, observability, compute, ai or platform. Portability comes from the interface itself."
         },
         "family": {
           "type": "string",

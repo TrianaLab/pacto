@@ -279,6 +279,16 @@ pacto impact --running . \
   listed; the last line counts the rest, and the answer never clears over them.
 - **Output.** `running` lists the revisions that run and those Pacto could not read.
 
+### Interface consumers
+
+| Change | The `portability` section names |
+|---|---|
+| An implementing offering moves a `producers.yaml` path to another adapter | The live resources the old adapter holds there; any makes the change `BREAKING` |
+| The same rebinding, for each consumer | `EXTENSION_NOT_APPLIED`, `ADAPTER_PARTIAL_COVERAGE` and adapter-prefixed keys its workloads read |
+| An adapter narrows or removes an extension field | The consumers that set it; with none the change is `NON_BREAKING` |
+| An offering accepted from an inferred one is removed | The canonical offering its consumers move to |
+| A consumer references the interface | It counts wherever the platform map resolves it to the offering ([Impact on portability](interfaces-and-adapters.md#impact-on-portability)) |
+
 ## The MCP tool and the dashboard
 
 Agents get the same analysis as the read-only `pacto_impact` MCP tool. It belongs

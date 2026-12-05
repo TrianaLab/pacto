@@ -200,6 +200,34 @@ func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 	}
 }
 
+// TestInterfaceTaxonomy: the schema's closed table judges an interface's
+// category and family, and an unknown one is the one code
+// InterfaceTaxonomyUnknown at the field, never a generic schema violation.
+func TestInterfaceTaxonomy(t *testing.T) {
+	doc := func(category, family string) []byte {
+		return []byte("pactoVersion: \"2.6\"\nservice: {name: queue}\ninterface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Queue, category: " + category +
+			", family: " + family + ", xrd: crossplane/xrd.yaml, outputs: {keys: [url]}, conditions: [Ready], creates: [{group: jetstream.nats.io}]}\n")
+	}
+	for name, tc := range map[string]struct{ category, family, path string }{
+		"known":                      {"messaging", "stream", ""},
+		"unknown category":           {"queues", "queue", "interface.category"},
+		"family of another category": {"database", "queue", "interface.family"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := ValidateStructuralRaw(doc(tc.category, tc.family))
+			if tc.path == "" {
+				if len(r.Errors) > 0 {
+					t.Fatalf("want valid, got %+v", r.Errors)
+				}
+				return
+			}
+			if len(r.Errors) != 1 || r.Errors[0].Code != string(refusal.InterfaceTaxonomyUnknown) || r.Errors[0].Path != tc.path {
+				t.Fatalf("want one InterfaceTaxonomyUnknown at %s, got %+v", tc.path, r.Errors)
+			}
+		})
+	}
+}
+
 func TestOwnerKeywordNeeds26(t *testing.T) {
 	ext := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 		"region": map[string]any{"type": "string", "x-pacto-owner": "platform"}}}

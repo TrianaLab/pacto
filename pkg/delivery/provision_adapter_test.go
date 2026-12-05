@@ -2,6 +2,8 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -436,5 +438,127 @@ func TestPlannedInterfacesPinTheApprovedOffering(t *testing.T) {
 	}
 	if got := PlannedInterfaces(context.Background(), ifaceConsumer(t), plan, nil); got.ConfigRefs["database"].Offering != nil {
 		t.Fatal("no resolver must leave the reference unresolved")
+	}
+}
+
+// TestProvisionAdapterNotBoundOrNotRead: a class the offering binds no
+// adapter for in the environment, an adapter whose bundle was not read and
+// an interface reference no platform map resolved each leave the
+// configuration unknown, saying why, and plan no change.
+func TestProvisionAdapterNotBoundOrNotRead(t *testing.T) {
+	byClass := implementingOffering(t, c3, "adapterByClass: {large: "+rdsRepo+"@"+rdsDigest+"}\n",
+		map[string]validation.OfferingAdapter{rdsRepo + "@" + rdsDigest: bound(t, kitFixture(t, "aws-rds"), rdsRepo, rdsDigest)})
+	unread := implementingOffering(t, c3, "adapter: "+cnpgRepo+"@"+cnpgDigest+"\n", map[string]validation.OfferingAdapter{})
+	for name, tc := range map[string]struct {
+		to   Revision
+		want string
+	}{
+		"no adapter for the class": {consumer(c2, "", byClass), "binds no adapter for class small in staging"},
+		"adapter not read":         {consumer(c2, "", unread), "the adapter " + cnpgRepo + "@" + cnpgDigest + " offering postgresql binds in staging could not be read"},
+		"interface not resolved":   {ifaceConsumer(t), "resolves through the platform map, which this plan did not read"},
+	} {
+		p := planProvision(Revision{}, tc.to, nil)
+		if len(p.Changes) != 0 || len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], tc.want) {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+}
+
+// TestProvisionPlatformValuesWithoutConsumerValues: a consumer that sets no
+// value still renders the platform values the binding sets for its
+// adapter, under that adapter's key.
+func TestProvisionPlatformValuesWithoutConsumerValues(t *testing.T) {
+	to := consumer(c2, "", cnpgByDefault(t, c3, cnpgFixture(t)))
+	to.Bundle.Contract.Configurations[0].Values = nil
+	reqs, _ := provisionRequests(to, "staging")
+	ext, _ := reqs["database"].values["extensions"].(map[string]any)
+	if mine, _ := ext["cloudnativepg"].(map[string]any); len(ext) != 1 || mine["region"] != "eu-west-1" {
+		t.Fatalf("values %v", reqs["database"].values)
+	}
+}
+
+// TestAdapterGateInterfaceNotRead: with the interface the offering
+// implements unread, the kit cannot run, so the offering gate is unknown,
+// never a pass.
+func TestAdapterGateInterfaceNotRead(t *testing.T) {
+	r := cnpgByDefault(t, c3, cnpgFixture(t))
+	r.Interface = nil
+	v := verdictOf(t, planOf(adapterIn(t, r, "")), GateOffering)
+	if v.Result != Unknown || !strings.Contains(v.Message, "the interface its offering implements could not be read") {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// TestAdapterProofsUnreadByTheReader: a reader that reads no conformance
+// proofs leaves every adapter's conformance unknown with its reason, so a
+// person decides.
+func TestAdapterProofsUnreadByTheReader(t *testing.T) {
+	in := adapterIn(t, cnpgByDefault(t, c3, cnpgFixture(t)), "")
+	in.Adapters = UnreadProofs(adapterRefs(in.To), "this client reads no conformance proofs")
+	if len(in.Adapters) != 2 {
+		t.Fatalf("%+v", in.Adapters)
+	}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || !strings.Contains(v.Message, "this client reads no conformance proofs") {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// TestSelfAttestedNeedsTheBindingsSignature: a self-attested proof passes
+// only when a person's signature on the binding was verified; an offering
+// whose signature was not read, or that was not read at all, fails.
+func TestSelfAttestedNeedsTheBindingsSignature(t *testing.T) {
+	cnpg := cnpgFixture(t)
+	self := AdapterProofs{Ref: cnpgRepo + "@" + cnpgDigest, Publisher: "release@acme",
+		Proofs: []SignedProof{{Proof: proofOf(t, cnpg), Signer: "release@acme", Attests: true}}}
+	for name, drop := range map[string]func(*PlanInput){
+		"signature not read": func(in *PlanInput) { in.Offerings[0].Signature = nil },
+		"offering not read":  func(in *PlanInput) { in.Offerings = nil },
+	} {
+		in := adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+		in.Adapters = []AdapterProofs{self}
+		drop(&in)
+		if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.AdapterNotConformant) {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+}
+
+// TestBrownfieldAdapterNeedsNoProducer: an adapter that names no package
+// renders through the platform's own Compositions, so the offering gate
+// asks no producer of the cluster.
+func TestBrownfieldAdapterNeedsNoProducer(t *testing.T) {
+	files := maps.Clone(cnpgFixture(t).Files)
+	_, rest, _ := strings.Cut(string(files["producers.yaml"]), "\n")
+	files["producers.yaml"] = []byte(rest)
+	cnpg := bundleOf(t, files)
+	in := adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Place.Producers = nil // the cluster's packages were not read
+	in.Adapters = []AdapterProofs{{Ref: cnpgRepo + "@" + cnpgDigest, Proofs: []SignedProof{{Proof: proofOf(t, cnpg), Signer: "release@acme", Attests: true}}}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// TestOpenConformance: a conformance proof opens only when its statement
+// is a conformance statement and its signature verifies; a field a newer
+// kit adds is ignored.
+func TestOpenConformance(t *testing.T) {
+	want := adapterkit.Proof{Interface: adapterkit.Identity{Slug: "postgresql", Major: 1}, Core: "sha256:c", Adapter: "sha256:a", Kit: "v1", Serves: []string{"small"}}
+	payload, _ := json.Marshal(map[string]any{"_type": StatementType, "subject": []Subject{{Name: cnpgRepo, Digest: map[string]string{"sha256": "a"}}},
+		"predicateType": adapterkit.PredicateConformance, "predicate": want})
+	b, err := plainSigner{}.Sign(t.Context(), PayloadType, []byte(strings.Replace(string(payload), `"kit":"v1"`, `"kit":"v1","newerField":true`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := OpenConformance(b, func([]byte) error { return nil })
+	if err != nil || got.Adapter != want.Adapter || got.Interface != want.Interface || !slices.Equal(got.Serves, want.Serves) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := OpenConformance(b, func([]byte) error { return errors.New("untrusted") }); err == nil || !strings.HasPrefix(err.Error(), "signature: ") {
+		t.Fatalf("an unverified proof opened: %v", err)
+	}
+	other, _, _ := SignRefusal(t.Context(), plainSigner{}, NewRefusalStatement("sha256:ab", PublishRefusal{}))
+	if _, err := OpenConformance(other, func([]byte) error { return nil }); err == nil {
+		t.Fatal("a refusal opened as a conformance proof")
 	}
 }

@@ -86,10 +86,8 @@ func bindAdapter(req *request, r validation.ResolvedConfigRef, env string) strin
 // no value overrides another (D8). dropped is the consumer's other
 // extension keys, sorted.
 func renderValues(values map[string]any, ad validation.OfferingAdapter, b producer.Binding, env string) (out map[string]any, dropped []string) {
-	out = maps.Clone(values)
-	if out == nil {
-		out = map[string]any{}
-	}
+	out = map[string]any{}
+	maps.Copy(out, values)
 	ext, _ := values[schemax.ExtensionsProperty].(map[string]any)
 	for _, k := range slices.Sorted(maps.Keys(ext)) {
 		if k != ad.Key {
@@ -117,14 +115,15 @@ func renderValues(values map[string]any, ad validation.OfferingAdapter, b produc
 }
 
 // changeAdapter is the adapter the implementing offering r binds that
-// change c renders through, false when c binds none or r did not read it.
+// change c renders through, false when c binds none. A change PlanProvision
+// made from r always names an adapter r read (bindAdapter refuses one it
+// did not), so there is no separate "not read" case.
 func changeAdapter(r validation.ResolvedConfigRef, c ProvisionChange) (validation.OfferingAdapter, bool) {
-	if r.Adapters == nil || c.Adapter == "" {
-		return validation.OfferingAdapter{}, false
-	}
-	for ref, ad := range r.Adapters.ByRef {
-		if sameAdapter(ref, c) {
-			return ad, true
+	if r.Adapters != nil && c.Adapter != "" {
+		for ref, ad := range r.Adapters.ByRef {
+			if sameAdapter(ref, c) {
+				return ad, true
+			}
 		}
 	}
 	return validation.OfferingAdapter{}, false
@@ -207,7 +206,7 @@ func adapterValueNotes(r validation.ResolvedConfigRef, defaults, given map[strin
 	info := refusal.CodesOf(refusal.FamilyInfo)
 	var out []note
 	for _, f := range validation.ExtensionValueFindings(*r.Adapters, env, "values", values) {
-		code := refusal.Code(f.Code)
+		code, _ := refusal.Parse(string(f.Code)) // every value finding is a catalog code
 		if slices.Contains(info, code) {
 			continue
 		}

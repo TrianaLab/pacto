@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -62,7 +64,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)")
+	f.String("kind", "", "entity kind ("+strings.Join(fleet.EntityKinds(), ", ")+"; empty lists services, owners, domains and offerings)")
 	f.String("class", "", "with --kind external, external systems of this class ("+strings.Join(fleet.ExternalClasses(), ", ")+")")
 	f.Bool("outside-contract", false, "external systems with a managed resource no offering produced (lists kind external)")
 	f.String("owner", "", "free-text owner search over team, DRI and contacts")
@@ -99,6 +101,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.Int("offset", 0, "result offset for paging")
 	f.String("repository", "", "a repository URL or key: that repository and the services and revisions it publishes or that name it")
 	addRepositoryFlags(cmd)
+	addTaxonomyFlags(cmd)
 	addStatsReadRegistryFlag(f)
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
@@ -171,8 +174,24 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 		Scope: get("scope"), Readiness: get("readiness"), SourceHealth: get("source-health"), Class: get("class"), OutsideContract: outside,
 	}
 	repositoryFilterFromCmd(cmd, &f)
+	taxonomyFilterFromCmd(cmd, &f)
 	f.Kinds = fleet.ListKinds(get("kind"), f)
 	return f
+}
+
+// addTaxonomyFlags adds --category and --family, the interface taxonomy
+// filters (MQ7) the entity and offering lists share.
+func addTaxonomyFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String("category", "", "interfaces, adapters and implementing offerings of this interface category; the table: "+fleet.TaxonomyText())
+	f.String("family", "", "interfaces, adapters and implementing offerings of this interface family, from the same table")
+	_ = cmd.RegisterFlagCompletionFunc("category", staticCompletions(slices.Sorted(maps.Keys(validation.InterfaceTaxonomy()))...))
+}
+
+// taxonomyFilterFromCmd sets f's category and family from cmd's flags.
+func taxonomyFilterFromCmd(cmd *cobra.Command, f *fleet.EntityFilter) {
+	f.Category, _ = cmd.Flags().GetString("category")
+	f.Family, _ = cmd.Flags().GetString("family")
 }
 
 // addRepositoryFlags adds the filters that keep repositories only.

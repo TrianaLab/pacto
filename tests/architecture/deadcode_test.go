@@ -79,19 +79,10 @@ var deadCodeAllowlist = map[string]string{
 		"is the controller-gen deepcopy of integrations/kubernetes/api/delivery/v1, a generated file " +
 		"this gate does not read",
 
-	// Canonical interfaces and adapters (plan 2026-12-05) land in phases: a
-	// rule a later phase wires is written with the phase that owns its
-	// data, so it is live with tests only until that phase calls it.
-	"pkg/schemax.SensitivePaths": canonicalPhase + " CI5 (the provider adapter masks sensitive extension paths)",
-
 	"integrations/kubernetes/api/v1.CollectionRunning":  crdVocabulary,
 	"integrations/kubernetes/api/v1.CollectionDegraded": crdVocabulary,
 	"integrations/kubernetes/api/v1.CollectionFailed":   crdVocabulary,
 }
-
-// canonicalPhase is why a rule of the canonical interfaces plan has no
-// production caller yet: the phase named after it calls it.
-const canonicalPhase = "a canonical-interfaces rule whose production caller lands in phase"
 
 // crdVocabulary is the operator's counterpart of schemaVocabulary: the values
 // of a CRD field enum (+kubebuilder:validation:Enum), written by the node agent

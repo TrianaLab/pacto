@@ -188,7 +188,7 @@ func (p *Publisher) run(ctx context.Context) {
 	}
 	observed, skipped, collided, failed := []string{}, 0, 0, 0
 	for _, x := range xrds {
-		o, err := xrdoffering.Map(&x, comps, p.cfg.Pacto)
+		o, err := xrdoffering.Map(&x, xrds, comps, p.cfg.Pacto)
 		if err == nil && slices.Contains(observed, o.Slug) {
 			// An XRD that maps to an offering but loses its slug is left out
 			// of a run that would otherwise read complete: say so. One that

@@ -211,6 +211,7 @@ func major(version string) string { return semver.Major("v" + version) }
 // interfaceRefusal is the code an unknown line of a provision plan starts
 // with when it is an interface resolution refusal (interfaceRefusals).
 func interfaceRefusal(u string) (refusal.Code, bool) {
-	code, _, ok := strings.Cut(u, ": ")
-	return refusal.Code(code), ok && slices.Contains(interfaceRefusals, refusal.Code(code))
+	head, _, cut := strings.Cut(u, ": ")
+	code, _ := refusal.Parse(head) // "" for a code outside the catalog, which is no interface refusal
+	return code, cut && slices.Contains(interfaceRefusals, code)
 }

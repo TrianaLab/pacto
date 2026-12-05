@@ -60,7 +60,7 @@ func change(action string) delivery.ProvisionChange {
 
 func render(t *testing.T, c delivery.ProvisionChange, env string, seq int64) *unstructured.Unstructured {
 	t.Helper()
-	obj, err := Render(c, map[string]any{"storageGB": float64(20), "class": c.Class}, classes, svc, env, seq, "rec-1", xrds(t))
+	obj, err := Render(c, map[string]any{"storageGB": float64(20), "class": c.Class}, classes, nil, svc, env, seq, "rec-1", xrds(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestAdapterRefusesClassOutsideEnum(t *testing.T) {
 	for _, class := range []string{"huge", ""} {
 		c := change(delivery.ProvisionCreate)
 		c.Class = class
-		_, err := Render(c, map[string]any{"class": class}, classes, svc, "staging", 1, "r", xrds(t))
+		_, err := Render(c, map[string]any{"class": class}, classes, nil, svc, "staging", 1, "r", xrds(t))
 		if !errors.Is(err, ErrClassNotOffered) {
 			t.Errorf("class %q: err = %v", class, err)
 		}
@@ -149,12 +149,12 @@ func TestAdapterRefusesClassOutsideEnum(t *testing.T) {
 
 func TestRenderAmbiguousSlug(t *testing.T) {
 	two := append(xrds(t), xrd(t, "xrd-v2.yaml"))
-	if _, err := Render(change(delivery.ProvisionCreate), nil, classes, svc, "staging", 1, "r", two); !errors.Is(err, ErrAmbiguousSlug) {
+	if _, err := Render(change(delivery.ProvisionCreate), nil, classes, nil, svc, "staging", 1, "r", two); !errors.Is(err, ErrAmbiguousSlug) {
 		t.Errorf("err = %v", err)
 	}
 	c := change(delivery.ProvisionCreate)
 	c.Offering = "redis"
-	if _, err := Render(c, nil, classes, svc, "staging", 1, "r", xrds(t)); !errors.Is(err, ErrNoXRD) {
+	if _, err := Render(c, nil, classes, nil, svc, "staging", 1, "r", xrds(t)); !errors.Is(err, ErrNoXRD) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestRenderRefusesClusterScopedXRD(t *testing.T) {
 	for name, x := range map[string]unstructured.Unstructured{"xbucket": legacyXR, "postgresqlinstance": clusterV2} {
 		c := change(delivery.ProvisionCreate)
 		c.Offering = name
-		if _, err := Render(c, nil, classes, svc, "staging", 1, "r", []unstructured.Unstructured{x}); !errors.Is(err, ErrNotNamespaced) {
+		if _, err := Render(c, nil, classes, nil, svc, "staging", 1, "r", []unstructured.Unstructured{x}); !errors.Is(err, ErrNotNamespaced) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -176,7 +176,7 @@ func TestRenderRefusesClusterScopedXRD(t *testing.T) {
 func TestRenderRefusesXRDWithoutReferenceableVersion(t *testing.T) {
 	x := xrd(t, "xrd-v2.yaml")
 	_ = unstructured.SetNestedSlice(x.Object, []any{map[string]any{"name": "v1", "served": true}}, "spec", "versions")
-	_, err := Render(change(delivery.ProvisionCreate), nil, classes, svc, "staging", 1, "r", []unstructured.Unstructured{x})
+	_, err := Render(change(delivery.ProvisionCreate), nil, classes, nil, svc, "staging", 1, "r", []unstructured.Unstructured{x})
 	if !errors.Is(err, ErrNoVersion) {
 		t.Errorf("err = %v", err)
 	}
@@ -184,7 +184,7 @@ func TestRenderRefusesXRDWithoutReferenceableVersion(t *testing.T) {
 
 func TestRenderHashesDomainLabel(t *testing.T) {
 	d := delivery.ServiceRef{Domain: "ghcr.io/acme", Name: "invoices"}
-	obj, err := Render(change(delivery.ProvisionCreate), nil, classes, d, "staging", 1, "r", xrds(t))
+	obj, err := Render(change(delivery.ProvisionCreate), nil, classes, nil, d, "staging", 1, "r", xrds(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestMismatchesBounded(t *testing.T) {
 	for i := range 25 {
 		declared[fmt.Sprintf("k%02d", i)] = int64(i)
 	}
-	got := Mismatches(declared, observed(map[string]any{}), nil)
+	got := Mismatches(declared, nil, observed(map[string]any{}), nil)
 	if len(got) != evidence.MaxProvisionMismatches || !slices.IsSorted(got) || got[0] != "k00" {
 		t.Errorf("got %v", got)
 	}
@@ -322,7 +322,7 @@ func TestMismatchesBounded(t *testing.T) {
 
 func TestMismatchesSkipWriteOnlyAndPassword(t *testing.T) {
 	declared := map[string]any{"password": "hunter2", "auth": map[string]any{"token": "t"}, "size": int64(2)}
-	got := Mismatches(declared, observed(map[string]any{"size": int64(2)}), map[string]bool{"password": true, "auth": true})
+	got := Mismatches(declared, nil, observed(map[string]any{"size": int64(2)}), map[string]bool{"password": true, "auth": true})
 	if len(got) != 0 {
 		t.Errorf("got %v", got)
 	}
@@ -342,7 +342,7 @@ func TestMismatchesArePathsOnly(t *testing.T) {
 		"same":    int64(3),
 		"list":    []any{"a", "b"},
 	})
-	got := Mismatches(declared, obs, nil)
+	got := Mismatches(declared, nil, obs, nil)
 	want := []string{"bad_key", ("deep." + strings.Repeat("x", 300))[:maxPath], "storage.gb", "storage.tier"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -435,13 +435,13 @@ func TestRenderResolvesAnnotatedOffering(t *testing.T) {
 	all := []unstructured.Unstructured{named("Route", "routes", "http-route"),
 		named("OIDCAuth", "oidcauths", "oidc-auth"), named("PostgreSQL", "postgresqls", "")}
 	for i, offering := range []string{"http-route", "oidc-auth", "postgresql"} {
-		o, err := xrdoffering.Map(&all[i], nil, "6.5.0")
+		o, err := xrdoffering.Map(&all[i], nil, nil, "6.5.0")
 		if err != nil || o.Slug != offering {
 			t.Fatalf("mapper slug %q, err %v, want %q", o.Slug, err, offering)
 		}
 		c := change(delivery.ProvisionCreate)
 		c.Offering = offering
-		obj, err := Render(c, nil, classes, svc, "staging", 1, "r", all)
+		obj, err := Render(c, nil, classes, nil, svc, "staging", 1, "r", all)
 		if err != nil {
 			t.Fatalf("%s: %v", offering, err)
 		}

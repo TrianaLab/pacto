@@ -7,7 +7,7 @@ service:
     ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:5e1c000000000000000000000000000000000000000000000000000000000000
     adapter: awsRds
 configurations:
-  - {name: extensions, schema: configuration/extensions.schema.json}
+  - {name: extensions, schema: configuration/extensions.schema.json, required: false}
 state:
   type: stateful
   persistence: {scope: shared, durability: persistent}

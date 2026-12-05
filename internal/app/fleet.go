@@ -337,7 +337,7 @@ func (s *Service) fileSources(opts FleetOptions, cat *externalcatalog.Catalog) [
 func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fleetsrc.OCISource {
 	src := fleetsrc.NewOCISource(id, s.BundleStore, refs)
 	if opts.Provenance != nil {
-		src.Provenance = opts.Provenance.Check
+		src.Provenance = opts.Provenance.withConformance(s.adapterProofs)
 		policy := s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile)
 		src.OwnerRights, src.Evidence = opts.Provenance.ownerRights(policy), opts.Provenance.evidenceOf(policy)
 		src.ProvenanceBudget = opts.Provenance.Budget

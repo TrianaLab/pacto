@@ -14,6 +14,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -147,6 +148,20 @@ func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identi
 	return p.check(ctx, source, ref, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
+}
+
+// withConformance is Check that also reads, for an adapter's bundle, the
+// conformance proofs proofs reads under the caller's trust, so fleet judges
+// the adapter as the offering gate does.
+func (p *ProvenanceChecker) withConformance(proofs func(context.Context, string) adapterkit.Proofs) func(context.Context, string, string, *contract.Contract) *fleet.BundleProvenance {
+	return func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance {
+		res := p.Check(ctx, source, ref, c)
+		if c != nil && c.Service.Implements != nil && c.Service.Implements.Adapter != "" {
+			got := proofs(ctx, ref)
+			res.Conformance = &got
+		}
+		return res
+	}
 }
 
 // check checks ref with judge, remembered under key.

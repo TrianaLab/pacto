@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -47,6 +48,7 @@ type managedRun struct {
 	// Secret of each claim by its ref.
 	composites   map[string]managedres.ComposedClaim
 	claimSecrets map[string]string
+	brownfield   []fleet.BrownfieldTarget
 }
 
 // managed reads the managed resources of the catalog kinds discovery serves,
@@ -96,6 +98,7 @@ func (d *Detector) managed(ctx context.Context, res *detect.Result) {
 		}
 	}
 	res.ManagedResources, res.ManagedResourcesTotal, res.ManagedResourcesUnclassified = run.resources, run.total, run.unclassified
+	res.Brownfield = run.brownfield
 	res.Entries = append(res.Entries, detect.ManagedEntry(slices.Compact(groups), run.unread, run.total, run.unverified, false))
 }
 
@@ -141,6 +144,9 @@ func (d *Detector) claims(ctx context.Context, run *managedRun) error {
 	if err != nil {
 		return err
 	}
+	if err := d.brownfield(ctx, run, xrds); err != nil {
+		return err
+	}
 	for _, xrd := range xrds {
 		group, version := str(xrd, "spec", "group"), xrdVersion(xrd)
 		lists := []struct{ kind, plural string }{
@@ -168,6 +174,39 @@ func (d *Detector) claims(ctx context.Context, run *managedRun) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// compositionGVK is the Composition list a brownfield target's hashes read.
+var compositionGVK = schema.GroupVersionKind{Group: "apiextensions.crossplane.io", Version: "v1", Kind: "Composition"}
+
+// brownfield records, for each composite kind xrds define (at most
+// detect.MaxBrownfieldTargets), the hashes of its XRD and of the
+// Compositions whose compositeTypeRef names it, as the cluster holds them
+// now (adapterkit.BrownfieldOf, the hashes a brownfield proof records).
+// Compositions the operator may not list leave every target unread, never
+// one with none.
+func (d *Detector) brownfield(ctx context.Context, run *managedRun, xrds []*unstructured.Unstructured) error {
+	byKind := map[string]map[string]map[string]any{}
+	err := d.listAll(ctx, compositionGVK, func(u *unstructured.Unstructured) {
+		group, _, _ := strings.Cut(str(u, "spec", "compositeTypeRef", "apiVersion"), "/")
+		k := group + "/" + str(u, "spec", "compositeTypeRef", "kind")
+		if byKind[k] == nil {
+			byKind[k] = map[string]map[string]any{}
+		}
+		byKind[k][u.GetName()] = u.Object
+	})
+	switch {
+	case errors.Is(err, errUnread):
+		run.unread = append(run.unread, compositionGVK.Group+"/compositions")
+		return nil
+	case err != nil:
+		return err
+	}
+	for _, xrd := range xrds[:min(len(xrds), detect.MaxBrownfieldTargets)] {
+		k := str(xrd, "spec", "group") + "/" + str(xrd, "spec", "names", "kind")
+		run.brownfield = append(run.brownfield, fleet.BrownfieldTarget{Target: k, Brownfield: adapterkit.BrownfieldOf(d.Cluster, xrd.Object, byKind[k])})
 	}
 	return nil
 }
@@ -253,22 +292,36 @@ type secretRefs struct {
 }
 
 // add records the Secret names p references for its owner, p itself when it
-// has none, keeping them while fewer than detect.MaxSecretRefs are kept and
-// counting every one. Only the names in the pod spec are read, never a
-// Secret.
+// has none, with the adapter-prefixed keys it reads of each or that it reads
+// one whole. Only the names in the pod spec are read, never a Secret.
 func (s *secretRefs) add(owner detect.Object, p *corev1.Pod) {
 	if owner.Kind == "" {
 		owner = detect.Object{Kind: "Pod", Namespace: p.Namespace, Name: p.Name}
 	}
 	spec, _ := runtime.DefaultUnstructuredConverter.ToUnstructured(&p.Spec)
-	for _, secret := range workloadshape.SecretNames("Pod", map[string]any{"spec": map[string]any{"template": map[string]any{"spec": spec}}}) {
+	pod := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": spec}}}
+	reads := workloadshape.AdapterKeyReads("Pod", pod)
+	for _, secret := range workloadshape.SecretNames("Pod", pod) {
 		ref := fleet.RawSecretRef{Cluster: s.cluster, ClusterName: s.name, Namespace: p.Namespace, Kind: owner.Kind, Name: owner.Name, Secret: secret}
-		if s.seen[ref] {
-			continue
+		s.keep(ref)
+		// The keys the pod reads by name, or that it reads the Secret whole:
+		// read from the pod spec, never from the Secret, which the operator
+		// holds no grant to read.
+		for _, k := range reads[secret] {
+			ref.Key = k
+			s.keep(ref)
 		}
-		s.seen[ref], s.total = true, s.total+1
-		if len(s.out) < detect.MaxSecretRefs {
-			s.out = append(s.out, ref)
-		}
+	}
+}
+
+// keep records ref once, while fewer than detect.MaxSecretRefs are kept,
+// counting every one.
+func (s *secretRefs) keep(ref fleet.RawSecretRef) {
+	if s.seen[ref] {
+		return
+	}
+	s.seen[ref], s.total = true, s.total+1
+	if len(s.out) < detect.MaxSecretRefs {
+		s.out = append(s.out, ref)
 	}
 }
