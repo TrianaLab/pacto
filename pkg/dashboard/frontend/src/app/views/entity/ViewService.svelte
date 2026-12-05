@@ -31,6 +31,7 @@
   import AudMini from './AudMini.svelte';
   import SecSection from './SecSection.svelte';
   import DelMenu, { svcDelItems } from './DelMenu.svelte';
+  import OwnerEdit from './OwnerEdit.svelte';
   import { G, STL, plural, detailHref, q, withQ, asOfText } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
@@ -67,7 +68,7 @@
 
 <Crumb parts={[[m.name]]} />
 <div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
-  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <Infra claims={m.claims} />
 <Strip4 name={m.name} status={m.status} />

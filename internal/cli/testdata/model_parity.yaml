@@ -496,7 +496,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: backend first (pkg/block ServiceEditPaths has no owner path), then a Reassign on the owner and service pages plans each service's next version with the new owner"
+      # Edit owner plans the service's next version with service.owner.team (and dri); a person publishes it from the folder
+      dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owedit}
+      pending: "M13c3: no journey reassigns a service's owner and plans its next version"
     delete:
       na: "a team disappears when no contract names it"
       decision: "amendment 2026-12-05 22:00: teams/owners only where Pacto holds them; Pacto holds no team record, only each contract's owner field"
@@ -582,7 +584,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: backend first (pkg/block ServiceEditPaths has no owner.contacts path), then the service's Edit adds a contact route"
+      dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owadd}
+      pending: "M13c3: no journey adds a contact route and plans the service's next version"
     read:
       api: fleet-team
       mcp: pacto_fleet_get
@@ -593,12 +596,14 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: backend first (owner.contacts edit path), then the service's Edit changes a contact route"
+      dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owc=\"value:{i}\""}
+      pending: "M13c3: no journey changes a contact route and plans the service's next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: backend first (owner.contacts edit path), then the service's Edit removes a contact route"
+      dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owrm}
+      pending: "M13c3: no journey removes a contact route and plans the service's next version"
 
   # badges: the installation's dashboard.badges list, the services whose
   # repositories may show a status badge without sign-in; one settings row

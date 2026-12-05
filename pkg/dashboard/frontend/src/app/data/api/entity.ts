@@ -166,6 +166,8 @@ export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === '
 export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string };
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
+  // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
+  contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
   consumers: (Row & { name: string; state: string })[]; hiddenConsumers: number; deps: Dep[];
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
@@ -223,6 +225,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
   const o = s.origin;
   return {
+    contacts: (s.ownership?.contacts?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !!s.ownership?.contacts?.truncated,
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),

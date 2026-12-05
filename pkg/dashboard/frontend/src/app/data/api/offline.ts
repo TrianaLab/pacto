@@ -31,6 +31,7 @@ const envs = (d: Details) => envsOf({ environments: { items: d.environments ?? [
 export function offlineService(d: Details): ServiceModel {
   return {
     kind: 'service', name: d.name, key: d.name, team: d.owner?.team ?? '', domain: d.domain ?? '', version: d.version, summary: d.summary ?? '',
+    contacts: (d.owner?.contacts ?? []).map((c) => ({ type: c.type, value: c.value, purpose: c.purpose ?? '' })), contactsTruncated: false,
     status: null, state: stateOf(d.contractStatus), meta: META,
     consumers: [], hiddenConsumers: 0, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], problemsTotal: 0, code: codeOf(d),
