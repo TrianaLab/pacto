@@ -21,9 +21,7 @@ crawler:
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-163, finding: build-16, match: '^(build-code)@\d+ (.* > )?layout:invisible-text$' }
-  - { defect: D-162, finding: build-11 home-17, match: '^(x-build-env|x-build-gate|x-build-ladder)@\d+ (.* > )?layout:covered$' }
-  - { defect: D-160, finding: metrics-16, match: '^(x-contract-2|x-contract-dep|x-gp-step2|x-gp-step3|x-gp-step4)@\d+ (.* > )?layout:page-overflow$' }
+  - { defect: D-160, finding: metrics-16, match: '^(x-contract-2|x-contract-dep)@\d+ (.* > )?layout:page-overflow$' }
   - { defect: D-140, finding: delivery-27, match: '^(audit|audit-chain|build|build-code|build-envs|build-goal-offer|build-new|build-registry|cluster|compare|contract|delivery|delivery-autonomy|delivery-decision|delivery-history|delivery-published|delivery-stages|domain|external|golden-path|golden-path-create|golden-paths|home|home-cluster|home-externals|home-security|home-team|me|offering|offering-create|offerings|owner|person|repository|revision|service|service-changes|service-declare|service-inferred|settings|source|sources|sources-connect|stage|target|vulnerability|welcome|x-add-cluster-found|x-build-env|x-build-gate|x-build-ladder|x-build-list|x-contract-2|x-contract-dep|x-delivery-env|x-envs-step4|x-gp-step2|x-gp-step3|x-gp-step4|x-home-inferred|x-home-scope|x-home-scope-team|x-offer-step3|x-offer-step4|x-request-step2|x-request-step3|x-request-step4|x-request-step5|x-request-step6|x-service-2|x-sources-cluster|x-sources-crossplane|x-sources-touched)@\d+ ', got: 'Copy failed' }
   - { defect: D-165, finding: catalog-36 build-18, match: '^(home-security@\d+ link-target:#/domains/ghcr\.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11|delivery@\d+ link-target:#/services/pacto-dashboard|x-delivery-env@\d+ link-target:#/clusters/prod)$' }
   - { defect: D-168, finding: delivery-03 metrics-06, match: '^(offering@\d+ link:\*@#)$' }
@@ -95,7 +93,6 @@ asymmetry:
   - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }
   - { defect: D-93, match: '^golden-path-create extra text:(Namespace|Owner)' }
   - { defect: D-94, match: '^offering-create missing button:Environments: ' }
-  - { defect: D-95, match: '^welcome missing button:Why\?' }
   - { defect: D-96, match: '^audit extra button:Copy digest' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
@@ -148,4 +145,3 @@ asymmetry:
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
-  - { defect: D-145, finding: contracts-15 contracts-29, match: '^#/(services/[^ ]+/changes) lint:example-host$' }

@@ -6,7 +6,7 @@ import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
-import { graphOf, clusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
+import { graphOf, clusterLabels, toYaml, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail } from './entity.ts';
@@ -248,29 +248,38 @@ export const readClusters = (): Promise<string[] | null> => cached('arr:clusters
 export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
-// The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
-// values from the read. Code mode shows it and Preview the impact plans it.
-export function mapYaml(m: NonNullable<PlatformMap>, d?: EdDraft): string {
-  const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
-  const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
-  for (const r of m.rungs) { lines.push(`    - name: ${q(r.name)}`); const a = d?.avail?.[r.id]; if (a?.length) lines.push(`      offerings: [${a.map(q).join(', ')}]`); }
-  lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
-  for (const l of m.ladders) {
-    lines.push(`    - name: ${q(l.name)}`, `      path: [${l.path.map(q).join(', ')}]`);
-    const g = Object.entries(l.gates).filter(([, v]) => v.length);
-    if (g.length) { lines.push('      gates:'); for (const [k, v] of g) lines.push(`        "${k.replace('>', ' -> ')}": [${v.map((x) => q(x.type)).join(', ')}]`); }
-  }
-  // which services follow which ladder: one assignment per rule set in the draft
+// The platform map as the ladder document takes it (ladder.schema.json): the environments, the named ladders over them
+// with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the
+// read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
+// as its slug. Code mode shows it as YAML and Preview the impact plans it.
+export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+  const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
-  if (rules.length) { lines.push('  assignments:'); for (const [n, r] of rules) lines.push(`    - ladder: ${q(n)}`, `      ${r.k === 'default' ? 'default: true' : `${r.k}: ${JSON.stringify(r.v ?? '')}`}`); }
-  return lines.join('\n') + '\n';
+  return {
+    environments: m.rungs.map((r) => ({ name: slugName(r.name), ...(d?.avail?.[r.id]?.length ? { offerings: d.avail[r.id] } : {}) })),
+    ladders: m.ladders.map((l) => {
+      const g = Object.entries(l.gates).filter(([, v]) => v.length);
+      return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), [...new Set(v.map((x) => slugName(x.type)))]])) } : {}) };
+    }),
+    ...(rules.length ? { assignments: rules.map(([n, r]) => ({ ladder: slugName(n), [r.k]: r.k === 'default' ? true : r.v ?? '' })) } : {}),
+  };
+}
+export const mapYaml = (m: NonNullable<PlatformMap>, d?: EdDraft): string => toYaml(mapDoc(m, d)).replace(/^\n/, '') + '\n';
+// The ladder change for the draft: the form's document, or the Code view's text when a person edited it.
+// ponytail: an edited Code view is read as JSON (the app carries no YAML parser); one replaces it when the app needs it
+export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values: Record<string, unknown> } | { code: string; message: string } {
+  let values: unknown = src === mapYaml(m, d) ? mapDoc(m, d) : null;
+  if (!values) try { values = JSON.parse(src); } catch { /* not JSON: refused below */ }
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'Pacto reads an edited Code view as the ladder document in JSON; Discard the edit to plan the form.' };
+  return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
 
 // A refused plan or publish as the page shows it: the refusal code and message the route answers. A dashboard with no
 // registry to publish to serves no block routes: it says so, never a bare 404.
 export const refusalOf = (e: unknown): { code: string; message: string } => e instanceof ApiError
   ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
-  : { code: 'unknown', message: String(e) };
+  : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'unknown', message: String(e) };
 
 // The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
 // here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans

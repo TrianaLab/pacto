@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -48,8 +48,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(m.ladders[0]).toMatchObject({ id: 'web', path: ['dev', 'prod'] });
     expect(m.gates).toEqual([{ type: 'approval', label: expect.any(String), steps: 1 }]);
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
-    expect(mapYaml(m)).toContain('path: [dev, prod]');
-    expect(mapYaml(m)).toContain('"dev -> prod": [approval]');
+    expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
+    expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
   });
 
   it('leaves a read that fails unknown instead of failing the page', async () => {
@@ -240,8 +240,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
     expect(b.querySelector('#set-pend')).toBeNull();
     // Promote an earlier version: its whole document is the change
-    [...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.click(); flushSync();
-    expect(b.querySelector('#set-pend h2')!.textContent).toContain('Promote version 1');
+    // Promote an earlier version opens the mockup's settings-rollback confirm, which plans that version (installSettingsActs)
+    expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.dataset.act).toBe('settings-rollback:1');
     unmount(app); document.body.innerHTML = '';
   });
 
@@ -392,19 +392,24 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-cfaddrule="approval"]') as HTMLButtonElement).click();
     flushSync();
     expect(document.body.querySelectorAll('.cf-rule').length).toBe(1);
+    const who = document.body.querySelector<HTMLInputElement>('[aria-label="Who approves"]')!;
+    who.value = 'team:payments'; who.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     unmount(two);
     document.body.innerHTML = '';
     const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('ArgumentInvalid'));
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'policy', name: 'production-gate', values: { ladder: 'web', into: 'prod', rules: [{ type: 'approval', count: 1 }] } });
+    // one gate block per rule, attached to its step by the platform map
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'policy', name: 'production-gate', values: { type: 'approval', approvers: ['team:payments'], count: 1 } });
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'ladder', name: 'platform-map', values: expect.objectContaining({ ladders: [expect.objectContaining({ gates: { 'dev>prod': ['approval', 'production-gate'] } })] }) });
     expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
     expect(document.body.textContent).not.toMatch(/arrives with/);
     unmount(four);
   });
 
-  it('holds an environment at step 1 until it has a name and plans it as an environment-offering', async () => {
+  it('holds an environment at step 1 until it has a name and plans it as an entry of the platform map and a placement', async () => {
     sessionStorage.clear();
-    api.blockPlan.mockResolvedValue({ kind: 'environment-offering', name: 'staging', declarations: 'kind: Environment', intentDigest: 'sha256:e', refusals: [] });
+    const map = mapOf({ ...ENV, ...meta } as never);
+    api.blockPlan.mockResolvedValue({ kind: 'placement', name: 'staging', declarations: 'environment: staging', intentDigest: 'sha256:e', refusals: [] });
     const one = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=1'), map: null, clusters: ['hub'] } });
     flushSync();
     (document.body.querySelector('[data-cfnext="1"]') as HTMLButtonElement).click();
@@ -413,9 +418,10 @@ describe('the arrives-with routes (M10)', () => {
     unmount(one);
     document.body.innerHTML = '';
     sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ name: 'staging' }));
-    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=4'), map: null, clusters: ['hub'] } });
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
     await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
-    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'environment-offering', name: 'staging', values: expect.objectContaining({ runsOn: 'namespace', cluster: 'hub', namespace: 'staging' }) }));
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'staging', values: { environment: 'staging', target: { cluster: 'hub', namespace: 'staging' } } });
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'ladder', name: 'platform-map', values: expect.objectContaining({ environments: expect.arrayContaining([expect.objectContaining({ name: 'staging', limits: expect.objectContaining({ defaultDeny: true }) })]) }) });
     unmount(four);
   });
 
@@ -509,17 +515,17 @@ describe('the arrives-with routes (M10)', () => {
     expect(edErrors(r, m).map((e) => e[1])).toEqual(['One ladder takes "everything else".', 'A rule needs a value.']);
     r.ladders[0].rule = { k: 'default' as never, v: '' };
     expect(edErrors(r, m)).toEqual([]);
-    expect(mapYaml(edGraph(m, r), r)).toContain('  assignments:\n    - ladder: web\n      default: true\n    - ladder: data\n      domain: "data"');
+    expect(mapDoc(edGraph(m, r), r).assignments).toEqual([{ ladder: 'web', default: true }, { ladder: 'data', domain: 'data' }]);
     expect(edDiff(m, r)).toEqual(['web takes everything else', 'data takes domain = data']);
     // Add to… (build-14): an environment's whole offerings list once the draft adds one there, written under it
     const a = { ...d, avail: { prod: ['postgres', 'redis'] } };
-    expect(mapYaml(edGraph(m, a), a)).toContain('    - name: prod\n      offerings: [postgres, redis]\n');
+    expect(mapDoc(edGraph(m, a), a).environments).toContainEqual({ name: 'prod', offerings: ['postgres', 'redis'] });
     expect(edDiff(m, a)).toEqual(['Offerings in prod: postgres, redis']);
     // a gate dragged onto a step (build: D-43): drawn on the step, written under the ladder, refused twice
     const g = edFrom(m); const onStep = (x: typeof g) => edGraph(m, x).ladders[0].gates['staging>prod'] ?? [];
     expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')).toBeNull();
     expect(onStep(g).map((x) => x.type)).toContain('soak');
-    expect(mapYaml(edGraph(m, g), g)).toMatch(/"staging -> prod": \[[^\]]*soak\]/);
+    expect((mapDoc(edGraph(m, g), g).ladders as { gates: Record<string, string[]> }[])[0].gates['staging>prod']).toContain('soak');
     expect(edDiff(m, g)).toEqual(['Gate soak on web: staging → prod']);
     expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')?.[0]).toBe('GateAlreadyOnStep');
 

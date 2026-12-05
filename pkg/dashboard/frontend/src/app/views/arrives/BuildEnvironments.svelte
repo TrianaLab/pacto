@@ -20,7 +20,7 @@
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -90,7 +90,7 @@
   let refused = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
   let published = $state('');
-  const change = () => ({ kind: 'ladder', name: NAME, start: { scratch: {} }, values: { declarations: src } });
+  const change = () => { const c = G ? ladderChange(G, d, src) : { code: 'NotFound', message: 'Pacto could not read the platform map.' }; if ('code' in c) throw c; return c; };
   async function preview() {
     busy = true; refused = null; plan = null;
     try { plan = await api.blockPlan(change()); } catch (e) { refused = refusalOf(e); } finally { busy = false; }

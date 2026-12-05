@@ -8,12 +8,12 @@
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, cfHref, refusalOf, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, type PlatformMap } from '../../data/api/arrives.ts';
 
   type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null };
   let { goal, kind, step, map = null, clusters = null }: Props = $props();
 
-  type Rule = { t: string; n?: number };
+  type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string; temp: boolean; days: number;
     joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string };
   const DEF: Record<string, Partial<Draft>> = { environment: { where: 'namespace', name: '' }, gate: { name: 'production-gate' }, agent: { mode: 'read', name: 'agents-read-only' } };
@@ -27,20 +27,33 @@
 
   const ladders = $derived(map?.ladders ?? []);
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
-  const gateTypes = $derived(map?.gates ?? []);
   $effect(() => { if (!d.cluster && clusters?.length) d.cluster = clusters[0]; });
   $effect(() => { if (goal === 'gate' && !d.seg && ladders[0]?.path.length > 1) { d.segLad = ladders[0].id; d.seg = ladders[0].path.at(-1)!; } });
   const segLadder = $derived(ladders.find((l) => l.id === d.segLad));
   const segFrom = $derived(segLadder ? segLadder.path[segLadder.path.indexOf(d.seg) - 1] ?? '' : '');
 
+  // the gate types a gate block takes (policy.schema.json, one type per block), in the mockup's order and words
+  const GATE_TYPES: [string, string][] = [['policy', 'Policy'], ['impact', 'Impact'], ['readiness', 'Readiness'], ['approval', 'Approval'], ['runtime', 'Runtime match'], ['window', 'Change window'], ['progressive', 'Progressive'], ['external', 'External check'], ['vulnerability', 'Vulnerability check']];
+  const NEW_RULE: Record<string, Rule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100' }, external: { t: 'external', prov: '' } };
+  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  // the tools each agent mode grants (tools/list names, the mockup's read-only and authoring grants)
+  const AGENT_TOOLS: Record<string, string[]> = { read: ['pacto_block_list', 'pacto_block_get', 'pacto_fleet_search'], propose: ['pacto_block_list', 'pacto_block_get', 'pacto_block_plan', 'pacto_fleet_search'] };
+
   // the mistakes a draft has, each with the step that fixes it
   type Err = { step: number; f: string; code: string; msg: string };
+  // what a rule needs before it can be planned; its values are judged by the plan's document check, never here
+  const ruleErr = (r: Rule): string => r.t === 'approval' && !(r.who ?? '').trim() ? 'Name who approves.'
+    : r.t === 'policy' && !(r.bundle ?? '').trim() ? 'Name the policy bundle.'
+    : r.t === 'external' && !(r.prov ?? '').trim() ? 'Name the provider that signs the verdict.'
+    : r.t === 'progressive' && !waves(r).length ? 'Waves are percentages separated by commas, such as 10,50,100.' : '';
+  const waves = (r: Rule) => (r.waves ?? '').split(/[\s,]+/).filter((x) => /^\d+$/.test(x));
   const errs = $derived.by(() => {
     const out: Err[] = [];
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
     if (goal === 'environment' && d.where !== 'vcluster' && !d.cluster) out.push({ step: 1, f: 'cluster', code: 'ParameterRequired', msg: 'Pick a cluster Pacto reads.' });
     if (goal === 'gate' && !d.seg) out.push({ step: 1, f: 'seg', code: 'ParameterRequired', msg: 'Pick the promotion this gate controls.' });
     if (goal === 'gate' && !d.rules.length) out.push({ step: 2, f: 'rules', code: 'ParameterRequired', msg: 'Add at least one rule.' });
+    if (goal === 'gate') d.rules.forEach((r, i) => { const m = ruleErr(r); if (m) out.push({ step: 2, f: 'r' + i, code: 'ParameterRequired', msg: m }); });
     if (goal === 'agent' && !d.ids.trim()) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: 'Name at least one agent identity.' });
     return out;
   });
@@ -49,32 +62,68 @@
   let touched = $state<Record<string, boolean>>({});
   const next = () => { const bad = errs.filter((e) => e.step === step); if (bad.length) { tried[step] = true; return; } location.hash = cfHref(goal, step + 1); };
 
-  // the values the plan sends: the draft's own fields, nothing Pacto invents
-  const values = $derived(goal === 'environment'
-    ? { runsOn: d.where, ...(d.where !== 'vcluster' ? { cluster: d.cluster } : {}), ...(d.where === 'namespace' ? { namespace: d.ns || d.name, limits: { cpu: d.cpu, memoryGi: d.mem, pods: d.pods, defaultCpu: d.defCpu } } : {}),
-      network: { denyOtherNamespaces: d.deny, ingress: d.ingress }, ...(d.temp ? { expiresAfterDays: d.days } : {}), ladders: Object.entries(d.joins).map(([ladder, after]) => ({ ladder, after })) }
-    : goal === 'gate' ? { ladder: d.segLad, into: d.seg, rules: d.rules.map((r) => ({ type: r.t, ...(r.n ? { count: r.n } : {}) })) }
-    : { mode: d.mode, environments: d.envs, identities: d.ids.split(/[\s,]+/).filter(Boolean), expiresAfterDays: d.expDays });
-  let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
+  // A gate rule as the gate block it plans (policy.schema.json): one type with its own parameters.
+  function ruleDoc(r: Rule): Record<string, unknown> {
+    switch (r.t) {
+      case 'approval': return { type: 'approval', approvers: (r.who ?? '').split(/[\s,]+/).filter(Boolean), count: r.n ?? 1 };
+      case 'readiness': return { type: 'readiness', minScore: r.min };
+      case 'impact': return { type: 'impact', unknown: 'hold' };
+      case 'window': return { type: 'window', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ...(r.days?.length ? { days: r.days } : {}), ...(r.hours ? { hours: r.hours } : {}) };
+      case 'policy': return { type: 'policy', bundle: r.bundle };
+      case 'progressive': return { type: 'progressive', waves: waves(r).length };
+      case 'external': return { type: 'external', provider: r.prov };
+      default: return { type: r.t };
+    }
+  }
+  const gateName = (r: Rule) => (d.rules.length === 1 ? d.name : `${d.name}-${r.t}`).slice(0, 63);
+  const envName = (id: string) => slugName(map?.rungs.find((x) => x.id === id)?.name ?? id);
+  type Doc = { environments: Record<string, unknown>[]; ladders: { name: string; path: string[]; gates?: Record<string, string[]> }[] };
+  // The changes the draft plans, each the document of its own kind: an environment is an entry of the platform map (the
+  // ladder document) plus where it runs (a placement); a gate is one gate block per rule, attached to its step by the
+  // platform map; agent access is one agent-access document. Nothing Pacto invents beyond the draft's own fields.
+  type Change = { kind: string; name: string; values: Record<string, unknown> };
+  const changes = $derived.by((): Change[] => {
+    if (goal === 'agent') return [{ kind: 'agent-access', name: d.name, values: { identities: d.ids.split(/[\s,]+/).filter(Boolean), tools: AGENT_TOOLS[d.mode] ?? AGENT_TOOLS.read, namespaces: ['*'], ...(d.envs.length ? { environments: d.envs.map(slugName) } : {}) } }];
+    if (!map) return [];
+    const doc = JSON.parse(JSON.stringify(mapDoc(map))) as Doc;
+    const lad = (id: string) => doc.ladders.find((x) => x.name === slugName(ladders.find((l) => l.id === id)?.name ?? id));
+    if (goal === 'gate') {
+      const l = lad(d.segLad); const seg = `${envName(segFrom)}>${envName(d.seg)}`;
+      if (l) l.gates = { ...(l.gates ?? {}), [seg]: [...new Set([...(l.gates?.[seg] ?? []), ...d.rules.map(gateName)])] };
+      return [...d.rules.map((r) => ({ kind: 'policy', name: gateName(r), values: ruleDoc(r) })), { kind: 'ladder', name: 'platform-map', values: doc }];
+    }
+    const ns = d.where === 'namespace';
+    const limits = d.where === 'vcluster' ? null : { ...(ns ? { resourceQuota: { hard: { 'requests.cpu': String(d.cpu), 'requests.memory': `${d.mem}Gi`, pods: String(d.pods) } }, limitRange: [{ type: 'Container', defaultRequest: { cpu: String(d.defCpu) } }] } : {}), defaultDeny: d.deny, ingressClassName: d.ingress };
+    doc.environments.push({ name: d.name, ...(limits ? { limits } : {}) });
+    for (const [lid, after] of Object.entries(d.joins)) { const l = lad(lid); if (l) l.path.splice(l.path.indexOf(envName(after)) + 1, 0, d.name); }
+    return [{ kind: 'ladder', name: 'platform-map', values: doc }, ...(d.where === 'vcluster' ? [] : [{ kind: 'placement', name: d.name, values: { environment: d.name, target: { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) } } }])];
+  });
+  let plans = $state<{ c: Change; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
   let busy = $state(false);
   let published = $state('');
-  // the block kind the kernel plans: an environment is the environment-offering kind
-  const blockKind = $derived(kind === 'environment' ? 'environment-offering' : kind);
-  const change = () => ({ kind: blockKind, name: d.name, values: $state.snapshot(values) as Record<string, unknown> });
-  async function preview() { busy = true; plan = null; refused = null; try { plan = await api.blockPlan(change()); } catch (e) { refused = refusalOf(e); } finally { busy = false; } }
-  async function publish() { if (!plan?.intentDigest) return; busy = true; try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; } catch (e) { refused = refusalOf(e); } finally { busy = false; } }
-  const sig = $derived(JSON.stringify(values) + d.name);
+  async function preview() {
+    busy = true; plans = [];
+    const cs = $state.snapshot(changes) as Change[];
+    plans = await Promise.all(cs.map(async (c) => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e) }; } }));
+    busy = false;
+  }
+  async function publish() {
+    busy = true; const refs: string[] = [];
+    try { for (const p of plans) refs.push((await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! })).ref); published = refs.join(', '); }
+    catch (e) { const r = refusalOf(e); plans = plans.map((p, i) => (i === refs.length ? { ...p, refused: r } : p)); } finally { busy = false; }
+  }
+  const sig = $derived(JSON.stringify(changes));
   let planned = '';
   $effect(() => { if (step === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
-  const pErrs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
-  const canPublish = $derived(!!plan?.intentDigest && !pErrs.length && !busy && !published);
+  const pErrs = $derived(plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))].map((e) => ({ ...e, message: `${p.c.kind} ${p.c.name}: ${e.message}` }))));
+  const decls = $derived(plans.filter((p) => p.plan?.declarations).map((p) => `# ${p.c.kind} ${p.c.name}\n${p.plan!.declarations}`).join('\n'));
+  const canPublish = $derived(plans.length > 0 && plans.every((p) => !!p.plan?.intentDigest) && !pErrs.length && !busy && !published);
 
   const what = $derived(goal === 'environment'
     ? `Pacto creates ${d.where === 'namespace' ? `namespace ${d.ns || d.name || '<name>'} on ${d.cluster || 'the cluster you pick'}` : d.where === 'cluster' ? `the environment on cluster ${d.cluster || 'the cluster you pick'}` : 'a virtual cluster per request'} with these limits. ${Object.keys(d.joins).length ? `It joins ${ladders.filter((l) => d.joins[l.id]).map((l) => `${l.name} after ${d.joins[l.id]}`).join('; ')}.` : 'It joins no ladder: a standalone environment.'}`
     : goal === 'gate' ? `Promotions into ${d.seg || '<environment>'} pass ${plural(d.rules.length, 'rule')}: ${d.rules.map((r) => ruleWords(r)).join('; ') || 'none yet'}. Publishing needs a second person to approve.`
     : `Agents with ${d.name || '<name>'} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
-  function ruleWords(r: Rule) { const g = gateTypes.find((x) => x.type === r.t); return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : g?.label || r.t; }
+  function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
   const spec = $derived(promptOf({ kind, name: d.name || kind, goal: `Plan a new ${kind}`, cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan',
     steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Fix every refusal code the plan answers.', 'Stop before publishing: a person publishes it.'] }));
 </script>
@@ -109,8 +158,8 @@
     <details class="cf-adv" open={d.temp}><summary>Advanced</summary><label class="chk"><input type="checkbox" data-cff="temp" bind:checked={d.temp}> Temporary: delete it after a while</label>{#if d.temp}<label class="fld"><span>Delete it after</span><span class="set-num"><input type="number" data-cff="days" bind:value={d.days}><span aria-hidden="true">days</span></span></label>{/if}</details>
   {:else if goal === 'gate'}
     <h2 id="cf-h" tabindex="-1">What must a change pass?</h2><p class="more cf-total" role="status">{d.rules.length ? plural(d.rules.length, 'rule') : `Add the rules a change into ${d.seg} must pass.`}</p>
-    <ol class="cf-rules">{#each d.rules as r, i (r.t)}<li class="cf-rule"><div class="cf-rule-f">{#if r.t === 'approval'}<input type="number" bind:value={r.n} aria-label="How many approvals"> approvals, never the author{:else}{ruleWords(r)}{/if}</div><button type="button" class="btn sm" data-cfrulerm={i} onclick={() => d.rules.splice(i, 1)}>Remove this rule</button></li>{/each}</ol>{@render ferr('rules')}
-    <div class="cf-addrule" role="group" aria-label="Add a rule"><span class="more">Add a rule:</span> {#each [{ type: 'approval', label: 'Approvals' }, ...gateTypes.filter((g) => g.type !== 'approval')] as g (g.type)}<button type="button" class="btn sm" data-cfaddrule={g.type} disabled={d.rules.some((r) => r.t === g.type)} title={d.rules.some((r) => r.t === g.type) ? `${g.label} is already a rule of this gate; edit that rule instead.` : undefined} onclick={() => d.rules.push(g.type === 'approval' ? { t: 'approval', n: 1 } : { t: g.type })}>Add {g.label.toLowerCase()}</button> {/each}</div>
+    <ol class="cf-rules">{#each d.rules as r, i (r.t)}<li class="cf-rule"><div class="cf-rule-f">{#if r.t === 'approval'}<input type="number" bind:value={r.n} aria-label="How many approvals"> approvals from <input bind:value={r.who} oninput={() => (touched['r' + i] = true)} placeholder="team:<name>, role:<name>" aria-label="Who approves" autocomplete="off" spellcheck="false"> never the author{:else if r.t === 'window'}Not on <span class="chips" role="group" aria-label="Days">{#each DAYS as x (x)}<label class="chk"><input type="checkbox" checked={r.days?.includes(x)} onchange={(e) => (r.days = e.currentTarget.checked ? [...(r.days ?? []), x] : (r.days ?? []).filter((y) => y !== x))}> {x}</label>{/each}</span> <input bind:value={r.hours} placeholder="hours, e.g. 09:00-17:00 (optional)" aria-label="Hours (optional)" autocomplete="off">{:else if r.t === 'readiness'}Readiness at least <input type="number" bind:value={r.min} aria-label="Minimum readiness">{:else if r.t === 'policy'}Satisfies <input bind:value={r.bundle} oninput={() => (touched['r' + i] = true)} placeholder="oci://registry/policies/pci@sha256:…" aria-label="Policy" autocomplete="off" spellcheck="false">{:else if r.t === 'progressive'}Waves of <input bind:value={r.waves} aria-label="Waves in percent" autocomplete="off">%{:else if r.t === 'external'}A signed verdict from <input bind:value={r.prov} oninput={() => (touched['r' + i] = true)} placeholder="security-scan" aria-label="Who signs the verdict" autocomplete="off" spellcheck="false">{:else}{ruleWords(r)}{/if}</div><span class="more">{ruleWords(r)}</span>{@render ferr('r' + i)}<button type="button" class="btn sm" data-cfrulerm={i} onclick={() => d.rules.splice(i, 1)}>Remove this rule</button></li>{/each}</ol>{@render ferr('rules')}
+    <div class="cf-addrule" role="group" aria-label="Add a rule"><span class="more">Add a rule:</span> {#each GATE_TYPES as [t, l] (t)}<button type="button" class="btn sm" data-cfaddrule={t} disabled={d.rules.some((r) => r.t === t)} title={d.rules.some((r) => r.t === t) ? `${l} is already a rule of this gate; edit that rule instead.` : undefined} onclick={() => d.rules.push({ ...(NEW_RULE[t] ?? { t }) })}>Add {(l === 'Approval' ? 'Approvals' : l).toLowerCase()}</button> {/each}</div>
   {:else}
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
     <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? 'No environment yet.' : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map; production is off unless you turn it on</small></fieldset>
@@ -129,7 +178,7 @@
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   <section class="cf-rev"><h3 class="h4">What happens</h3><p>{what}</p></section>
-  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plan}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if plan?.declarations}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{plan.declarations}</pre></details>{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
+  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
   <section class="cf-rev"><h3 class="h4">Impact</h3><p>{goal === 'gate' ? 'Changes already on their way keep their place; the gate holds the next ones.' : 'No running service changes.'}</p></section>
   {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg} <span class="mono cf-code">{e.code}</span> <a href={cfHref(goal, e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message} <span class="mono cf-code">{e.code}</span></p>{/each}</div>{/if}
   <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(goal, 3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>{goal === 'gate' || (goal === 'agent' && d.mode === 'propose') ? 'Request approval' : `Publish ${d.name || kind}`}</button></span></div>

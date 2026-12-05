@@ -78,7 +78,8 @@ const PAGE_LIB = () => {
   // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the mockup keeps every other view in the DOM, the build does not
   const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); return [...s].sort((a, b) => b.length - a.length); };
-  const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) o = o.replace(new RegExp('(?<![\\w-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), '*'); return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
+  // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
+  const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean);
   window.__ctl = {
     list(only) {
@@ -118,7 +119,8 @@ const PAGE_LIB = () => {
       for (const r of roots) for (const e of r.querySelectorAll('*')) { if (!vis(e) || e.closest('svg, .visually-hidden, .sr-only, [role=tooltip]')) continue;
         const field = /^(TEXTAREA|INPUT)$/.test(e.tagName); const own = field ? (e.value || '').trim() : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(); if (!own) continue;
         const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
-        if (alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
+        // a code editor's transparent textarea is read through the highlighted copy drawn under it (the mockup's hlYaml)
+        if ((alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) && !(field && e.parentElement?.querySelector(':scope > .cv-hl'))) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
         if (innerWidth <= 400 && !field && e.closest('.ph, header, h1, h2, [role=dialog], dialog') && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && !/auto|scroll/.test(cs.overflowX) && cs.display !== 'inline') out.push({ rule: 'clipped', sample: css(e) + ' "' + own.slice(0, 40) + '"' });
         const b = e.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || b.width < 4 || b.height < 4) continue;
         const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || e.contains(t) || t.contains(e) || t.closest('[role=tooltip], #tip, #chart-tip, #toast, .apl')) continue;

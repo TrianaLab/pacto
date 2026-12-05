@@ -336,8 +336,29 @@ test.describe('UC-BUILD-WRITE', () => {
     }
     { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); }
   });
-  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments
-  for (const [id, at, what] of [['D-43.3', 'goal=offer&step=2', 'an offering'], ['D-43.4', 'goal=golden-path&step=2', 'a golden path'], ['D-43.5', 'goal=environment&step=2', 'an environment'], ['D-43.6', '#/build/environments?step=4', 'a ladder'], ['D-43.7', 'goal=gate&step=2', 'a gate'], ['D-105', 'goal=agent&step=2', 'an agent access']] as const) {
+  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments.
+  // Each walk fills what its goal needs (a pick, a name, a rule, an identity, an edit) and reaches Review and publish,
+  // where the draft is planned through /api/block/plan and the plan can be published.
+  // each Continue waits for the next step to draw before the next one is pressed
+  const cont = async (page: Page, n: number) => { for (let i = 0; i < n; i++) { const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1); await view(page).locator(`[data-cfnext="${at}"]`).click({ timeout: 3000 }); await expect(page, `step ${at + 1} draws`).toHaveURL(new RegExp(`step=${at + 1}`), { timeout: 5000 }); await expect(view(page).locator(`[data-cfstep="${at + 1}"], [data-cfnext="${at + 1}"], [data-cfpublish]`).first()).toBeVisible({ timeout: 5000 }); } };
+  // the first thing Pacto found (the found tab draws once the catalog is read)
+  const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick]').first().click({ timeout: 8000 }); };
+  // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
+  const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
+    await expect(view(page)).toContainText(/Review and publish|Publish the ladders/);
+    await expect.poll(plans, { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
+    await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
+  };
+  const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
+    // a found pick names the draft after what it accepts (the kernel refuses another name with OfferingMismatch)
+    ['an offering', async (page, plans) => { await open(page, '#/build/new?goal=offer&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
+    ['a golden path', async (page, plans) => { await open(page, '#/build/new?goal=golden-path&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
+    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await planned(page, plans, /^Publish perf-e2e$/); }],
+    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="impact"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
+    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
+    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the ladders$/); }],
+  ];
+  for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
       // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
       await page.addInitScript(() => {
@@ -345,14 +366,7 @@ test.describe('UC-BUILD-WRITE', () => {
         Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
       });
       let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
-      await open(page, '#/build/new?step=1');
-      await expect(view(page)).toContainText(/What do you want to build|Offer something to teams/);
-      await known(id, async () => {
-        await open(page, at.startsWith('#') ? at : `#/build/new?${at}`);
-        for (const n of [/^Continue/, /^Review/, /^Preview/]) { const b = btn(view(page), n); if (await b.count()) await b.click({ timeout: 3000 }).catch(() => {}); }
-        await expect.poll(async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)), { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
-        await expect(btn(view(page), /^Publish/), 'the plan can be published').toBeEnabled();
-      });
+      await walk(page, async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)));
     });
   }
 });
