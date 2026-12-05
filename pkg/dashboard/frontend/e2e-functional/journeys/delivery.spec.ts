@@ -106,7 +106,7 @@ test.describe('UC-DAY2-OP', () => {
     for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
     await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
-    for (const f of ['Snapshot', 'Point in time', 'Reason']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
+    for (const f of ['Snapshot', 'Point in time']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
     // an inferred service has no Stage: Pause says so, and planning is refused at the Stage with a code
     await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();

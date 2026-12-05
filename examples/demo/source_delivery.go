@@ -361,7 +361,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 		for _, env := range []string{story.Test, story.Prod} {
 			s := newStage(svc, env)
 			if svc != "fraud" {
-				s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.example/story/records@sha256:" + svc + env, RegistryMode: "native"}
+				s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.pacto.demo/story/records@sha256:" + svc + env, RegistryMode: "native"}
 				s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 				d.streams[stageKey(env, svc)] = &stream{}
 			} else {
@@ -471,7 +471,7 @@ func (d *demoDelivery) raiseRamp() {
 		if env == story.Test { // fed through a Flux OCIRepository, so no registry watch judges it
 			s.Spec.Candidates = delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: rampService + "-candidates"}}
 		}
-		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.example/story/records@sha256:" + rampService + env, RegistryMode: "native"}
+		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.pacto.demo/story/records@sha256:" + rampService + env, RegistryMode: "native"}
 		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 		s.Status.Applier = adoptedApplier(s, d.clock())
 		d.streams[stageKey(env, rampService)] = &stream{}
@@ -826,6 +826,8 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		spec.Params = delivery.Params{From: cmpOr(req.From, string(delivery.CurrentLevel(st.Spec, st.Status))), To: req.To}
 	case t.Facet == delivery.FacetRestore: // as the cluster dashboard plans it: the running revision, restored
 		spec.Params = delivery.Params{From: st.Status.Pointer, To: st.Status.Pointer, Restore: req.Restore}
+	case delivery.IsDay2(typ) && req.Params != nil: // replicas, a secret's claim and key, a break-glass window
+		spec.Params = *req.Params
 	}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	return spec, nil
@@ -850,10 +852,19 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	if err != nil {
 		return delivery.Plan{}, spec, err
 	}
-	// A day-2 operation, a pause or a resume moves no version, so no story beat plans it: the promoter's own plan does, over
-	// the Stage as it is now (its floor: an agent only prepares it, a person approves).
-	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze {
-		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}), spec, nil
+	// A day-2 operation, a pause or a resume, or a restore moves no version, so no story beat plans it: the promoter's own
+	// plan does, over the Stage as it is now (its floor: an agent only prepares it, a person approves); a restore reads the
+	// revision that runs (the backup it restores is that revision's claim's)
+	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze || spec.Type == delivery.TypeRestore {
+		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
+		if spec.Type == delivery.TypeRestore {
+			in.Running = st.Status.Pointer
+			if in.Spec.Params.To == "" {
+				in.Spec.Params.To = st.Status.Pointer
+			}
+			in.To = d.Describe(context.Background(), st, st.Status.Pointer)
+		}
+		return delivery.PlanFor(context.Background(), in), spec, nil
 	}
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
@@ -970,7 +981,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
 	if st.Status.Stream.Anchor != "" { // the recorder writes an intent record for every admitted operation
 		id := recordID(o.Metadata.UID)
-		o.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: "registry.example/story/records@" + id}
+		o.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: "registry.pacto.demo/story/records@" + id}
 	}
 	d.ops = append(d.ops, o)
 	switch p.Predicted {
@@ -991,8 +1002,14 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
 	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
-	switch o.Spec.Facet {
-	case delivery.FacetLevel, delivery.FacetWorkload, delivery.FacetFreeze: // the change is the write itself (delivery.ApplyEffects freezes and unfreezes): nothing to check after it
+	if delivery.IsDay2(o.Spec.Type) || o.Spec.Facet == delivery.FacetWorkload || o.Spec.Facet == delivery.FacetFreeze || o.Spec.Facet == delivery.FacetRestore {
+		// as the promoter does: a day-2 operation, a freeze or a restore moves no pointer (delivery.ApplyEffects freezes and
+		// unfreezes); the demo has no workload to restart or backup to read, so it concludes as the adapter reports it done, unverified
+		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
+		d.conclude(o, delivery.Succeeded, delivery.Unverified)
+		return
+	}
+	if o.Spec.Facet == delivery.FacetLevel { // a level change is the swap itself: nothing to check after it
 		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
 		d.conclude(o, delivery.Succeeded, "")
 		return
@@ -1662,7 +1679,7 @@ func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView
 	view := &delivery.EnvironmentsView{Declared: declared, Proposal: proposal, ProposalDigest: delivery.ProposalDigest(proposal),
 		Confirmed: []delivery.LadderRung{{Name: demoLeaf, Source: "namespaces *-preview, 2 found", Provenance: delivery.RungConfirmed}},
 		Record:    recordID("ladder"), ConfirmedBy: story.Alice.User, ConfirmedAt: stamp(now.Add(-24 * time.Hour)),
-		Repository: "registry.example/story/approvals", Stream: clusterID + "/pacto-delivery/ladder",
+		Repository: "registry.pacto.demo/story/approvals", Stream: clusterID + "/pacto-delivery/ladder",
 		UnplacedCount: 2, AsOf: stamp(now), Completeness: "complete"}
 	rows := []delivery.PlacementRow{
 		{Service: "payments", Environment: story.Test, Source: delivery.DesiredFromLadder, Stage: stageKey(story.Test, "payments")},

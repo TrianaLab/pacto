@@ -21,7 +21,7 @@ pacto fleet search --local examples/demo/bundles
   frontend                     NotEvaluated owner=frontend-team  domain=commerce     offering=-            revs=2 targets=0
   fulfillment-service          NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
   gift-cards                   NotEvaluated owner=checkout       domain=commerce     offering=-            revs=1 targets=0
-  http-service                 NotEvaluated owner=platform       domain=-            offering=-            revs=1 targets=0 golden path
+  http-service                 NotEvaluated owner=platform       domain=-            offering=-            revs=2 targets=0 golden path
   inventory-service            NotEvaluated owner=catalog-team   domain=fulfillment  offering=-            revs=4 targets=0
   loyalty-service              NotEvaluated owner=growth-team    domain=loyalty      offering=-            revs=3 targets=0
   newsletter-service           NotEvaluated owner=-              domain=-            offering=-            revs=1 targets=0 (name inferred from chart/Chart.yaml:2)

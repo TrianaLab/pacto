@@ -12,7 +12,9 @@
   let { m }: { m: DomainModel } = $props();
   const err = $derived(m.services.filter((s) => s.state === 'err'));
   const warn = $derived(m.services.filter((s) => s.state === 'warn').length);
-  const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, edge: { label: plural(x.n, 'call') } });
+  // the mockup's dn: a link that carries a problem is red and its mark opens the worst service of the domain
+  const worst = $derived(err[0]?.name ?? m.services.find((s) => s.state === 'warn')?.name);
+  const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? 'checks:' + worst : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${err.length} ▲ ${warn}`, tone: err.length ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
 </script>
 

@@ -5649,6 +5649,7 @@ export interface components {
             total: number;
             truncated?: boolean;
             unattributed?: components["schemas"]["Fleet.CostAmount"][] | null;
+            window: string;
         };
         "Fleet.CostRow": {
             amounts: components["schemas"]["Fleet.CostAmount"][] | null;
@@ -8912,6 +8913,7 @@ export interface components {
             otherLicensed?: number;
             /** Format: int64 */
             packages: number;
+            version?: string;
         };
         "Fleet.SchemaContent": {
             description?: string;
@@ -12745,6 +12747,7 @@ export interface components {
         "Sbom.Document": {
             format: string;
             packages: components["schemas"]["Sbom.Package"][] | null;
+            version?: string;
         };
         "Sbom.Package": {
             license?: string;
@@ -13736,6 +13739,8 @@ export interface components {
             reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge" | "indexIncomplete";
             /** @enum {string} */
             sbomFormat?: "spdx" | "cyclonedx";
+            /** @description The specification version the SBOM declares (SPDX 2.3, CycloneDX 1.5), empty when it declares none */
+            sbomVersion?: string;
             scanner?: string;
             /** @enum {string} */
             status: "scanned" | "unknown";
@@ -16264,6 +16269,8 @@ export interface operations {
             query?: {
                 /** @description Group by (default service) */
                 by?: "service" | "owner" | "offering" | "environment";
+                /** @description The window the spend was read over (default 7d); figures of two windows are never added */
+                window?: "7d" | "30d" | "90d";
                 limit?: number;
                 offset?: number;
             };

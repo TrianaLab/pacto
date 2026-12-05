@@ -80,6 +80,9 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('I published it');
+    // Publish the request reviews it as the mockup's step 4 does, and an agent may prepare it
+    expect(document.querySelector('.ci-body .kvg')?.textContent).toContain('gifts');
+    expect(document.querySelector('.ci-body [data-ap-prev]')).not.toBeNull();
     unmount(app!); app = undefined;
     detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'gifts', status: 'Compliant' } }] } } });
     show('#/offerings/postgresql/create?step=6&svc=gifts', { catalog: cat, off: cat.offerings[0] });
@@ -214,11 +217,13 @@ describe('the catalog pages', () => {
     accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
     show('#/golden-paths/http-service/create', { gp });
     const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
-    set(0, 'gifts'); set(1, 'payments-team'); set(2, 'prod');
+    // with no one team to tell, the form asks the owner; the namespace is never asked: it is the service's name
+    set(0, 'gifts'); set(1, 'payments-team');
     flushSync();
+    expect([...document.querySelectorAll('.form label > span')].map((x) => x.textContent)).not.toContain('Namespace');
     document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
     await settle();
-    expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'prod', repository: undefined, intentDigest: undefined });
+    expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'gifts', repository: undefined, intentDigest: undefined });
     expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
     expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
   });

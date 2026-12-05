@@ -133,7 +133,8 @@ export function markProblems(root: ParentNode = document) {
 export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
 export function problemFor(el: HTMLElement) {
   if (el.dataset.drill) return el.dataset.drill;
-  const host = el.closest<HTMLElement>('[data-ent]'); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';
+  // a figure's glyph sits beside the node it marks (the mockup's focus draws it after the node's link): that node is its host
+  const host = el.closest<HTMLElement>('[data-ent]') ?? (el.classList.contains('fn-g') ? (el.previousElementSibling as HTMLElement | null)?.closest<HTMLElement>('[data-ent]') : null); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';
   return ek ? problems.of(ek) : null;
 }
 

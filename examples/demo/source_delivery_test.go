@@ -376,7 +376,7 @@ func TestReplaySignedEvals(t *testing.T) {
 // admitted operation on a recorded Stage names its intent record.
 func TestDemoApprovalSigners(t *testing.T) {
 	d, _ := demoServer(t)
-	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.example/story/records@sha256:") {
+	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.pacto.demo/story/records@sha256:") {
 		t.Fatalf("pay-agent 1.1.0 names its intent record: %+v", r)
 	}
 	if r := d.op("prod-us", "checkout-promote-20").Status.IntentRecord; r != nil {

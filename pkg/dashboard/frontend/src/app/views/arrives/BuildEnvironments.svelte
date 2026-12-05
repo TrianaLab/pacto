@@ -19,8 +19,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
-  import type { Gate, Rung } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusters, readClusterLabels, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -90,18 +90,28 @@
   let refused = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
   let published = $state('');
-  const change = () => ({ kind: 'ladder', name: NAME, start: { scratch: {} }, values: { declarations: src } });
+  // Runs on: the joined clusters and their labels, and the placement each environment's selector writes per matching cluster
+  let clusters = $state<string[]>([]);
+  let labels = $state<ClusterLabels>(null);
+  readClusters().then((c) => (clusters = c ?? []));
+  readClusterLabels().then((l) => (labels = l));
+  const runsOn = (sel: string) => selMatch(sel, clusters, labels);
+  const placements = $derived(d.envs.flatMap((e) => (e.sel ? runsOn(e.sel).map((c) => ({ kind: 'placement', name: slug(`${e.name}-${c}`), values: { environment: slugName(e.name), target: { cluster: c } } })) : [])));
+  let pPlans = $state<{ c: (typeof placements)[number]; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
+  const change = () => { const c = G ? ladderChange(G, d, src) : { code: 'NotFound', message: 'Pacto could not read the platform map.' }; if ('code' in c) throw c; return c; };
   async function preview() {
     busy = true; refused = null; plan = null;
-    try { plan = await api.blockPlan(change()); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    const cs = $state.snapshot(placements) as typeof placements;
+    try { [plan, pPlans] = await Promise.all([api.blockPlan(change()), Promise.all(cs.map(async (c) => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e) }; } }))]); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
-  const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
+  const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message })),
+    ...pPlans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: `placement ${p.c.name}: ${r.message}` })))]);
 
   let tg = $state(tgPref());
   // the cluster label keys to group by (the mockup's LKEYS), read from the clusters the hub matched; the chosen one stays listed
@@ -156,6 +166,8 @@
       <section class="sec" id="ed-order" aria-labelledby="ede-h"><h2 id="ede-h" class="h4">Environments</h2><div class="ed-grid">{#each d.envs as e (e.id)}{@const r = G.rungs.find((x) => x.id === e.id)}
         <section class="card lm-n ed-n" data-edk={e.id} aria-label="Environment {e.name}"><h3 class="lm-nh" id="ed-{e.id}">{e.name}{#if !map.rungs.some((x) => x.id === e.id)} <span class="tag acc">new</span>{:else if r?.source === 'inferred'} <span class="tag dash">inferred</span>{/if}</h3>
           <label class="fld"><span>Name</span><input data-led-name={e.id} value={e.name} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.name = slug(ev.currentTarget.value); })}></label>
+          <label class="fld"><span>Runs on</span><input data-led-sel={e.id} value={e.sel ?? ''} placeholder={r?.envs.length ? 'unchanged, or region=eu' : 'region=eu'} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.sel = ev.currentTarget.value.trim() || undefined; })}></label>
+          {#if e.sel}{@const on = runsOn(e.sel)}<p class="ed-pv">{on.length ? `runs on ${plural(on.length, 'cluster')}: ${on.slice(0, 3).join(', ')}${on.length > 3 ? ` +${on.length - 3}` : ''}` : labels ? `no cluster matches ${e.sel}` : 'the cluster labels are unknown: Pacto could not read them'}</p>{/if}
           <p class="ed-pv">{#if r?.envs.length}<span class="lm-ds" aria-hidden="true">{#each r.envs as t (t.name)}<i class="lmd lmd-{t.st}"></i>{/each}</span><span class="ed-cnt">today: {plural(r.envs.length, 'target')}</span> <span class="more ed-names" title={r.envs.map((t) => t.name).join(', ')}>{r.envs.slice(0, 3).map((t) => t.name).join(', ')}{r.envs.length > 3 ? ` +${r.envs.length - 3}` : ''}</span>{:else}<span class="ed-cnt">no target yet</span>{/if}</p>
           <p class="more">{r?.ladders.length ? `On ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'On no ladder'}</p>
           {#if fieldErr['env:' + e.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr['env:' + e.id][0]}</span> {fieldErr['env:' + e.id][1]}</p>{/if}

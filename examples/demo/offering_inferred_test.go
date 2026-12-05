@@ -51,8 +51,8 @@ func TestDemoOfferingBundlesValid(t *testing.T) {
 	}
 }
 
-// TestDemoInferredOfferingListed: declaration=inferred lists xbucket and
-// objectstore with their source object, generation and classes; objectstore
+// TestDemoInferredOfferingListed: declaration=inferred lists xbucket,
+// objectstore and the three XRDs nobody offers yet, xbucket and objectstore with their source object, generation and classes; objectstore
 // names the declared offering it was accepted as. The declared list counts
 // them apart.
 func TestDemoInferredOfferingListed(t *testing.T) {
@@ -63,7 +63,7 @@ func TestDemoInferredOfferingListed(t *testing.T) {
 		got[e.InferredOffering.Offering] = e.InferredOffering
 	}
 	x, o := got["xbucket"], got["objectstore"]
-	if res.Total != 2 || x == nil || o == nil {
+	if res.Total != len(demoFoundXRDs()) || x == nil || o == nil || got["rds-postgres"] == nil {
 		t.Fatalf("inferred offerings = %+v", res.Entities)
 	}
 	if x.Producer != demoOfferingProducer || x.From != "CompositeResourceDefinition xbuckets.storage.acme.io" || x.Generation != 2 ||
@@ -81,7 +81,7 @@ func TestDemoInferredOfferingListed(t *testing.T) {
 func testDeclaredListCountsApart(t *testing.T, q *fleet.Query) {
 	t.Helper()
 	declared := offeringList(t, q, "")
-	if declared.InferredTotal != 2 {
+	if declared.InferredTotal != len(demoFoundXRDs()) {
 		t.Errorf("declared list inferredTotal = %d", declared.InferredTotal)
 	}
 	for _, e := range declared.Entities {

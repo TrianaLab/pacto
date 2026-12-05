@@ -655,12 +655,15 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, promote: offer ? `promote:${offer.namespace}/${offer.stage}` : '',
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
-    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => {
-      const { namespace, stage, service: _s, environment, offers: _o, ...status } = r;
-      return { name: `${stage}.yaml`, kind: 'Stage', text: toYaml({ apiVersion: 'delivery.pacto.trianalab.io/v1', kind: 'Stage', metadata: { name: stage, namespace }, spec: { service: { name: svc }, environment }, status }).trimStart(), nodiff: true };
-    }) } : null,
+    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
     headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
   };
+}
+
+// One Stage as the Code view shows it: the object the delivery read reports, its status as read
+export function stageFile(svc: string, r: NonNullable<DeliveryEnvironments['environments']>[number]) {
+  const { namespace, stage, service: _s, environment, offers: _o, ...status } = r;
+  return { name: `${stage}.yaml`, kind: 'Stage', text: toYaml({ apiVersion: 'delivery.pacto.trianalab.io/v1', kind: 'Stage', metadata: { name: stage, namespace }, spec: { service: { name: svc }, environment }, status }).trimStart(), nodiff: true };
 }
 
 export async function readStage(svc: string, envName: string): Promise<StageM> {
