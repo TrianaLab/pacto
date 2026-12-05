@@ -49,12 +49,14 @@ func TestMapIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(root, mapFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("%s is stale: run `go run ./tests/ciselect -gen` and commit it", mapFile)
+	for name, b := range want {
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, b) {
+			t.Errorf("%s is stale: run `go run ./tests/ciselect -gen` and commit it", name)
+		}
 	}
 }
 
@@ -131,6 +133,8 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.test.ts"}, e2e: 0, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"a browser spec runs only itself", []string{frontend + "e2e/settings.spec.ts"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"none"}, e2e: 1, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the dashboard route map runs every browser shard, not everything", []string{dashFile}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, e2e: 9, goLacks: []string{appPkg}}},
 		{"a doc generator runs its package and no cluster", []string{"cmd/gendocs/main.go"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{rootModule + "/cmd/gendocs"}, goLacks: []string{appPkg}}},
 		{"the domain model runs every unit and every cluster", []string{"pkg/contract/contract.go"}, pr,

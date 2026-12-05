@@ -84,6 +84,8 @@ jobs:
               # only host. So the exporter and its CLI wiring are inputs too.
               - 'pkg/doc/**'
               - 'internal/cli/doc.go'
+              # The route→spec map dashboard-e2e narrows by (tests/ciselect).
+              - '.github/ci-selection-dashboard.json'
             kubernetes:
               - 'integrations/kubernetes/**'
               - 'go.work'
@@ -440,7 +442,7 @@ jobs:
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
   # test-browser in the Makefile). The `required` aggregate sees one
   # dashboard-e2e result that is failure if any shard fails.
-  # The shards come from .github/ci-selection.json: all nine, or the layout
+  # The shards come from .github/ci-selection-dashboard.json: all nine, or the layout
   # matrix and the specs of the routes the change touches (matrix.specs,
   # PW_SPECS); shared UI code runs all nine.
   dashboard-e2e:

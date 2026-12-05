@@ -358,14 +358,27 @@ func ciFilter(root, name string) ([]string, error) {
 }
 
 func writeMap(root string, m *selectionMap) error {
-	b, err := marshalMap(m)
+	files, err := marshalMap(m)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, mapFile), b, 0o644)
+	for name, b := range files {
+		if err := os.WriteFile(filepath.Join(root, name), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func marshalMap(m *selectionMap) ([]byte, error) {
-	b, err := json.MarshalIndent(m, "", "  ")
-	return append(b, '\n'), err
+// marshalMap renders the map's two committed files, by path.
+func marshalMap(m *selectionMap) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	for name, v := range map[string]any{mapFile: m, dashFile: m.Dashboard} {
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		files[name] = append(b, '\n')
+	}
+	return files, nil
 }

@@ -42,14 +42,12 @@ func TestDashboardE2EShardsEveryLegOnce(t *testing.T) {
 		t.Error("dashboard-e2e no longer takes its matrix from the changes job (dashboard_e2e)")
 	}
 	var sel struct {
-		Dashboard struct {
-			E2E []legShard `json:"e2e"`
-		} `json:"dashboard"`
+		E2E []legShard `json:"e2e"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, root, ".github", "ci-selection.json")), &sel); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, root, ".github", "ci-selection-dashboard.json")), &sel); err != nil {
 		t.Fatal(err)
 	}
-	checkLegShards(t, sel.Dashboard.E2E)
+	checkLegShards(t, sel.E2E)
 
 	run := ""
 	for _, s := range job.Steps {

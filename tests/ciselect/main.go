@@ -5,7 +5,7 @@
 // and passes the result to every job through GITHUB_OUTPUT.
 //
 //	git diff --name-only HEAD^1 HEAD | go run ./tests/ciselect
-//	go run ./tests/ciselect -gen   # regenerate .github/ci-selection.json
+//	go run ./tests/ciselect -gen   # regenerate .github/ci-selection{,-dashboard}.json
 //
 // Run it from the repository root.
 package main
@@ -25,7 +25,7 @@ import (
 
 func main() {
 	log.SetFlags(0)
-	gen := flag.Bool("gen", false, "regenerate "+mapFile+" and exit")
+	gen := flag.Bool("gen", false, "regenerate "+mapFile+" and "+dashFile+" and exit")
 	flag.Parse()
 	if *gen {
 		m, err := generate(".")
