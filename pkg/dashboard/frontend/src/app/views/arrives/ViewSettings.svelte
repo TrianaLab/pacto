@@ -18,6 +18,7 @@
   import Cli from '../../kit/Cli.svelte';
   import { plural, withQ, navTo } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
+  import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan, type BlockPublished, type DeliveryBreakGlass } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
@@ -77,6 +78,8 @@
     if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
     el.value = '';
   };
+  // Fix re-applies the declaration as the mockup's does, at once: the current version is published again, with Undo
+  const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
   async function preview() {
@@ -162,7 +165,7 @@
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
   <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}{#if it.key === 'delivery.breakGlass.enabled'}{' '}<a href="#/settings#breakglass">The operation and its open grants</a>{/if}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
-    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer && !gitops}<span class="set-fix"><button type="button" class="btn sm" data-act="settings-rollback:{ver}">Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
+    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer && !gitops}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
 <PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
