@@ -1,0 +1,43 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xpostgres.platform.acme.io
+  annotations: {pacto.trianalab.io/implements: postgresql}
+spec:
+  group: platform.acme.io
+  names: {kind: XPostgres, plural: xpostgres}
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                parameters:
+                  type: object
+                  properties:
+                    size: {type: string}
+                    pgVersion: {type: string, enum: ["17"]}
+            status:
+              type: object
+              properties:
+                connection:
+                  type: object
+                  properties:
+                    secretName: {type: string}
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: xpostgres-dev}
+spec:
+  compositeTypeRef: {apiVersion: platform.acme.io/v1alpha1, kind: XPostgres}
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: xpostgres-prod}
+spec:
+  compositeTypeRef: {apiVersion: platform.acme.io/v1alpha1, kind: XPostgres}

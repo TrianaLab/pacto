@@ -91,6 +91,14 @@ const (
 	// platform-owned field, or a binding a consumer-owned one. A write
 	// family code until the binding check (CI3) emits it at check and plan.
 	ExtensionOwnerMismatch Code = "ExtensionOwnerMismatch"
+	// The conformance kit's static leg: an adapter that leaves a core
+	// input unmapped, maps a field to a target the target XRD does not
+	// declare, or writes the interface's outputs incompletely or with an
+	// unprefixed key of its own.
+	AdapterCoreUnmapped       Code = "AdapterCoreUnmapped"
+	AdapterFieldTargetInvalid Code = "AdapterFieldTargetInvalid"
+	AdapterOutputMissing      Code = "AdapterOutputMissing"
+	AdapterOutputUndeclared   Code = "AdapterOutputUndeclared"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -346,6 +354,7 @@ const (
 	AvailabilityUnchecked       Code = "AVAILABILITY_UNCHECKED"
 	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
 	ExtensionNotPortable        Code = "EXTENSION_NOT_PORTABLE"
+	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
 )
 
 // Shared next steps and MCP tools.
@@ -449,6 +458,10 @@ var catalog = []Entry{
 	{Code: ExtensionShadowsCore, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema against the interface core and an extension carries the name of a core field", Next: "rename the extension field, or map the core field with fields in producers.yaml", MCP: "pacto_check"},
 	{Code: AdapterInterfaceMismatch, Family: FamilyWrite, Meaning: "Pacto checked the interface an offering or adapter names and it differs from the one it carries: the offering's vendored core is not a byte-identical copy of the interface core at the pinned digest, or the adapter implements another interface", Next: "copy the interface core at the pinned digest into the offering unchanged, or bind an adapter of the same interface", MCP: "pacto_check"},
 	{Code: ExtensionOwnerMismatch, Family: FamilyWrite, Meaning: "Pacto checked who sets the adapter extension field and the field belongs to the other owner: a consumer set a field x-pacto-owner marks platform, or a binding set a consumer-owned one", Next: "move the value: a platform-owned field is set in the offering's producers.yaml (adapterValues), a consumer-owned one in the consumer's values.extensions", MCP: "pacto_check"},
+	{Code: AdapterCoreUnmapped, Family: FamilyWrite, Meaning: "Pacto checked that the adapter maps every input of the interface core to its target and one maps to nothing: fields names no target for it and the target XRD declares no spec field of its name", Next: "map the core field in the adapter's producers.yaml fields, or declare it in the target XRD's spec", MCP: "pacto_block_test"},
+	{Code: AdapterFieldTargetInvalid, Family: FamilyWrite, Meaning: "Pacto checked each target of the adapter's fields against the target XRD and one is not a declared, typed spec field: it is absent, sits under preserve-unknown fields or a Crossplane-owned field, receives two sources, has another type or takes a format into a non-string field", Next: "point the field at a declared, typed spec field of the target XRD that no other field maps to", MCP: "pacto_block_test"},
+	{Code: AdapterOutputMissing, Family: FamilyWrite, Meaning: "Pacto checked that the adapter writes every output the interface declares and one is missing: a connection key absent from outputs.keys, or a required status path the target XRD's status does not declare", Next: "add the key to outputs.keys, or map the status path in outputs.status to one the target XRD reports", MCP: "pacto_block_test"},
+	{Code: AdapterOutputUndeclared, Family: FamilyWrite, Meaning: "Pacto checked the adapter's own outputs and one is not the interface's: an extra connection key without the <adapterKey>. prefix, or a keyMap entry for a key the interface does not declare", Next: "prefix the extra key with the adapter key and a dot, or drop the keyMap entry", MCP: "pacto_block_test"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -656,4 +669,5 @@ var catalog = []Entry{
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 	{Code: ExtensionNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters", Next: "keep the extension when the adapter is required, or drop values.extensions to stay portable", MCP: "pacto_check"},
+	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -223,7 +224,7 @@ func TestExtensionSchemaRules(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ext := awsRdsExtensions()
 			tc.edit(ext)
-			got := ExtensionSchemaFindings(ext, coreSchema())
+			got := adapterkit.ExtensionSchemaFindings(ext, coreSchema())
 			if tc.want == "" {
 				if len(got) > 0 {
 					t.Fatalf("want none, got %+v", got)
@@ -295,5 +296,23 @@ func TestVendoredCore(t *testing.T) {
 	off[len(off)-1] = ' '
 	if r := CheckVendoredCore(off, core, "configuration/provisioning.schema.json"); r == nil || r.Code != refusal.AdapterInterfaceMismatch {
 		t.Fatalf("one byte off: %+v", r)
+	}
+}
+
+// TestUnreadableCanonicalFilesAreLeftToTheFileChecks: a core or an
+// extensions schema that does not read is the file checks' to report,
+// and an adapter's other configurations are no extensions schema.
+func TestUnreadableCanonicalFilesAreLeftToTheFileChecks(t *testing.T) {
+	c, fsys := interfaceWith(t, coreSchema())
+	fsys["core.json"] = &fstest.MapFile{Data: []byte("{")}
+	if got := InterfaceRefusals(c, fsys); got != nil {
+		t.Fatalf("an unreadable core: %v", got)
+	}
+	a := &contract.Contract{Service: contract.Service{Implements: &contract.Implements{Ref: "oci://r/x@sha256:" + strings.Repeat("a", 64), Adapter: "awsRds"}},
+		Configurations: []contract.Configuration{{Name: "other", Schema: "o.json"}, {Name: contract.ExtensionsConfiguration, Schema: "e.json"}}}
+	var r ValidationResult
+	adapterFindings(a, fstest.MapFS{"e.json": {Data: []byte("{")}}, &r)
+	if len(r.Errors) != 0 {
+		t.Fatalf("%v", r.Errors)
 	}
 }

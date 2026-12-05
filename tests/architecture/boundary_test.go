@@ -41,6 +41,7 @@ import (
 // exporter build on, so a k8s edge here would reach every consumer of either.
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
+	"github.com/trianalab/pacto/v4/pkg/adapterkit/...",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
 	"github.com/trianalab/pacto/v4/pkg/block/...",
 	"github.com/trianalab/pacto/v4/pkg/catalog/...",

@@ -9,38 +9,45 @@ import (
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
-// interfaceFindings refuses, with InterfaceInvalid, a canonical interface c
-// whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
+// interfaceFindings adds to result each InterfaceRefusals of c.
+func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
+	for _, r := range InterfaceRefusals(c, fsys) {
+		addOfferingFinding(result.AddError, r.Path, r.Code, r.Message)
+	}
+}
+
+// InterfaceRefusals refuses, with InterfaceInvalid, a canonical interface
+// c whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
 // reserved extensions property, marks a field x-pacto-owner, has a field
 // with no tier or with neither a required entry nor a default, or is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
-// status path the XRD cannot report.
-func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
+// status path the XRD cannot report. A core file that does not read is
+// the file and bounds checks' to report. Nil for a contract that is no
+// interface.
+func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if c.Interface == nil || fsys == nil {
-		return
+		return nil
 	}
-	add := func(msg string) {
-		addOfferingFinding(result.AddError, "interface", refusal.InterfaceInvalid, msg)
-	}
+	var out []refusal.Refusal
+	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
 	i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool {
 		return cfg.Name == contract.CoreConfiguration && cfg.Schema != ""
 	})
 	if i < 0 {
 		add("the interface has no " + contract.CoreConfiguration + " configuration with a schema, which holds its core")
-		return
+		return out
 	}
 	var core map[string]any
 	data, err := fs.ReadFile(fsys, c.Configurations[i].Schema)
 	if err != nil || json.Unmarshal(data, &core) != nil || schemax.CheckBounds(core) != nil {
-		return // the file and bounds checks report it
+		return out
 	}
 	for _, msg := range coreFindings(core) {
 		add("the core " + c.Configurations[i].Schema + " " + msg)
@@ -48,6 +55,7 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
 		add(msg)
 	}
+	return out
 }
 
 // coreFindings is each rule of a canonical core the schema core breaks.
@@ -126,18 +134,10 @@ func xrdFindings(ci *contract.CanonicalInterface, core map[string]any, fsys fs.F
 // no such version.
 func embeddedXRD(ci *contract.CanonicalInterface, fsys fs.FS) (root map[string]any, version, problem string) {
 	group, version, _ := strings.Cut(ci.APIVersion, "/")
-	var xrd struct {
-		Spec struct {
-			Group string `yaml:"group"`
-			Names struct {
-				Kind string `yaml:"kind"`
-			} `yaml:"names"`
-			Versions []xrdVersion `yaml:"versions"`
-		} `yaml:"spec"`
-	}
 	data, err := fs.ReadFile(fsys, ci.XRD)
+	var xrd adapterkit.XRD
 	if err == nil {
-		err = yaml.NewDecoder(bytes.NewReader(data)).Decode(&xrd)
+		xrd, err = adapterkit.ReadXRD(data)
 	}
 	if err != nil {
 		return nil, version, fmt.Sprintf("the embedded XRD %s does not read: %v", ci.XRD, err)
@@ -145,23 +145,15 @@ func embeddedXRD(ci *contract.CanonicalInterface, fsys fs.FS) (root map[string]a
 	if xrd.Spec.Group != group || xrd.Spec.Names.Kind != ci.Kind {
 		return nil, version, fmt.Sprintf("the embedded XRD %s defines %s in group %s, not %s in group %s", ci.XRD, xrd.Spec.Names.Kind, xrd.Spec.Group, ci.Kind, group)
 	}
-	v := slices.IndexFunc(xrd.Spec.Versions, func(x xrdVersion) bool { return x.Name == version })
-	if v < 0 {
+	root, ok := xrd.Schema(version)
+	if !ok {
 		return nil, version, fmt.Sprintf("the embedded XRD %s serves no version %s", ci.XRD, version)
 	}
-	return xrd.Spec.Versions[v].Schema.OpenAPIV3Schema, version, ""
-}
-
-// xrdVersion is one version an XRD serves and its schema.
-type xrdVersion struct {
-	Name   string `yaml:"name"`
-	Schema struct {
-		OpenAPIV3Schema map[string]any `yaml:"openAPIV3Schema"`
-	} `yaml:"schema"`
+	return root, version, ""
 }
 
 // adapterFindings refuses an adapter c's extensions schema (its
-// ExtensionsConfiguration) when it breaks a rule of ExtensionSchemaFindings.
+// ExtensionsConfiguration) when it breaks a rule of adapterkit.ExtensionSchemaFindings.
 // The interface core is not in the adapter's bundle, so shadowing is the
 // conformance kit's to judge.
 func adapterFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
@@ -177,41 +169,10 @@ func adapterFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult)
 		if err != nil || json.Unmarshal(data, &ext) != nil || schemax.CheckBounds(ext) != nil {
 			continue // the file and bounds checks report it
 		}
-		for _, r := range ExtensionSchemaFindings(ext, nil) {
+		for _, r := range adapterkit.ExtensionSchemaFindings(ext, nil) {
 			addOfferingFinding(result.AddError, fmt.Sprintf("configurations[%d].schema", i), r.Code, "the extensions schema "+cfg.Schema+": "+r.Message)
 		}
 	}
-}
-
-// ExtensionSchemaFindings judges an adapter's extensions schema ext: open
-// (OfferingSchemaOpen, an x-pacto-owner naming neither owner included), a
-// consumer-owned field listed in required (ExtensionRequired: an absent
-// extension leaves the adapter's own default) and, when core, the
-// interface core, is given, a field named like a core field
-// (ExtensionShadowsCore). Paths are extensions.<field>.
-func ExtensionSchemaFindings(ext, core map[string]any) []refusal.Refusal {
-	var out []refusal.Refusal
-	if open := schemax.OpenPaths(ext); len(open) > 0 || ext["additionalProperties"] != false {
-		out = append(out, *refusal.New(refusal.OfferingSchemaOpen, "extensions", "the extensions schema is open"+strings.TrimSuffix(" at "+strings.Join(open, ", "), " at ")))
-	}
-	props, _ := ext["properties"].(map[string]any)
-	coreProps, _ := core["properties"].(map[string]any)
-	required, _ := ext["required"].([]any)
-	for _, name := range slices.Sorted(maps.Keys(props)) {
-		node, _ := props[name].(map[string]any)
-		at := "extensions." + name
-		owner, ok := schemax.Owner(node)
-		switch {
-		case !ok:
-			out = append(out, *refusal.New(refusal.OfferingSchemaOpen, at, at+" marks "+schemax.OwnerKeyword+" with neither "+schemax.OwnerConsumer+" nor "+schemax.OwnerPlatform))
-		case owner == schemax.OwnerConsumer && slices.Contains(required, any(name)):
-			out = append(out, *refusal.New(refusal.ExtensionRequired, at, at+" is consumer-owned and required, so a consumer that sets no extension could not use the adapter"))
-		}
-		if _, shadows := coreProps[name]; shadows {
-			out = append(out, *refusal.New(refusal.ExtensionShadowsCore, at, at+" carries the name of the core field "+name))
-		}
-	}
-	return out
 }
 
 // ExtensionOwnerFindings refuses, with ExtensionOwnerMismatch, each field
