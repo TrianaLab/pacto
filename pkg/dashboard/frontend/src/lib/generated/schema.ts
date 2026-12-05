@@ -9235,6 +9235,23 @@ export interface components {
              */
             unknownRange: "warn" | "fail";
         };
+        "Impact.PortabilityImpact": {
+            lines?: components["schemas"]["Impact.PortabilityLine"][] | null;
+            /** @description On the removal of an offering accepted from an inferred one: the canonical offering its consumers move to */
+            movesTo?: string;
+            /** @description The implementing offering the change is about, or whose adapter it is */
+            offering?: string;
+            rebinds?: components["schemas"]["Impact.Rebind"][] | null;
+        };
+        "Impact.PortabilityLine": {
+            breaking?: boolean;
+            /** @enum {string} */
+            code: "OFFERING_NOT_PORTABLE" | "EXTENSION_NOT_PORTABLE" | "EXTENSION_NOT_APPLIED" | "ADAPTER_PARTIAL_COVERAGE";
+            configuration: string;
+            /** @description The consumer's service key */
+            consumer: string;
+            message: string;
+        };
         "Impact.ProductChange": {
             classification: string;
             newTruncated?: boolean;
@@ -9270,6 +9287,14 @@ export interface components {
              * @description How many edges have an unknown range, including those beyond the bound
              */
             unknownTotal?: number;
+        };
+        "Impact.Rebind": {
+            /** @description The producers.yaml path that binds the adapter */
+            at: string;
+            from?: string;
+            /** @description The live resources (requested, provisioning or ready) the old adapter holds there */
+            live?: components["schemas"]["Fleet.ProvisioningStatus"][] | null;
+            to?: string;
         };
         "Impact.RegistryLookup": {
             /**
@@ -9355,6 +9380,8 @@ export interface components {
             pin?: string;
             /** @description The range policy the answer was held to; absent on an event answer */
             policy?: components["schemas"]["Impact.Policy"];
+            /** @description What the change does to consumer portability: the adapters an implementing offering rebinds with the live resources they hold, the consumers it leaves non-portable or reaches, the consumers that set an extension field an adapter narrows, or the canonical offering a retired offering's consumers move to */
+            portability?: components["schemas"]["Impact.PortabilityImpact"];
             potentiallyBreakingChanges?: components["schemas"]["Diff.Change"][] | null;
             /** @description The service keys of the services that provide the offering of an offering event */
             providers?: string[] | null;

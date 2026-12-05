@@ -60,6 +60,7 @@ func analyzeOfferingEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Domain+"/"+rows[i].Service < rows[j].Domain+"/"+rows[j].Service })
 	res.Consumers = rows
+	res.notePortableSuccessor(q, ev)
 	res.collectOwnersAndTargets(snap, providers...)
 	res.ChangedOwnerKey = ""
 	res.noteUnlistedOffering(q, providers)
@@ -190,4 +191,22 @@ func (r *Result) providersNote() string {
 		_, names[i] = fleet.ParseServiceKey(fleet.ServiceKey(k))
 	}
 	return " (" + plural(len(names), "provider ", "providers ") + strings.Join(names, ", ") + ")"
+}
+
+// notePortableSuccessor names, on the removal of an offering a person
+// accepted from an inferred one that is now mapped to an interface (D17),
+// the canonical offering its consumers move to, on the answer and on each
+// consumer.
+func (r *Result) notePortableSuccessor(q *fleet.Query, ev Event) {
+	to := ""
+	if ev.Kind == EventRemoved {
+		to = q.MovesTo(ev.Offering)
+	}
+	if to == "" {
+		return
+	}
+	r.Portability = &PortabilityImpact{Offering: ev.Offering, MovesTo: to}
+	for i := range r.Consumers {
+		r.Consumers[i].Note = strings.TrimPrefix(r.Consumers[i].Note+"; moves to the canonical offering "+to, "; ")
+	}
 }

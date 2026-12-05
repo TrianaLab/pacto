@@ -2,12 +2,10 @@ package fleet_test
 
 import (
 	"errors"
-	"io/fs"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
@@ -57,8 +55,8 @@ func TestFleetOfferingsListsOnlyOrganizationOfferings(t *testing.T) {
 	for _, r := range rows {
 		names = append(names, r.Label)
 	}
-	if !slices.Equal(names, []string{"cache", "postgresql"}) {
-		t.Fatalf("offerings = %v, want cache and postgresql alone", names)
+	if !slices.Equal(names, []string{"cache", "postgresql", "xpostgres"}) {
+		t.Fatalf("offerings = %v, want cache, postgresql and xpostgres alone", names)
 	}
 	if c := row(t, rows, fleet.KindOffering, "cache"); c.Implementation != nil || c.Category != "" {
 		t.Errorf("cache implements no interface: %+v", c)
@@ -172,6 +170,24 @@ func TestOfferingImplementation(t *testing.T) {
 	if !reflect.DeepEqual(q.OfferingImplementation("postgresql"), im) || q.OfferingImplementation("cache") != nil {
 		t.Error("OfferingImplementation differs from the row")
 	}
+	if all := q.OfferingConsumers("postgresql"); !reflect.DeepEqual(all, p.Items) || q.OfferingConsumers("cache") != nil {
+		t.Errorf("OfferingConsumers = %+v", all)
+	}
+	if ad, ok := q.BoundAdapter(testutil.CanonicalAcmeRef); !ok || ad.Key != "acmeXpostgres" {
+		t.Errorf("BoundAdapter = %+v %v", ad, ok)
+	}
+	if _, ok := q.BoundAdapter(testutil.CanonicalMissingRef); ok {
+		t.Error("an adapter no revision holds read")
+	}
+	if _, ok := q.BoundAdapter(testutil.CanonicalOfferingRef); ok {
+		t.Error("an offering read as an adapter")
+	}
+	if got := q.MovesTo("xpostgres"); got != "postgresql" {
+		t.Errorf("xpostgres's consumers move to %q, want postgresql", got)
+	}
+	if got := q.MovesTo("cache"); got != "" {
+		t.Errorf("cache was accepted from no inferred offering, yet moves to %q", got)
+	}
 }
 
 // TestAdapterConformanceStates: the static leg refuses an adapter whose
@@ -201,7 +217,7 @@ func TestAdapterConformanceStates(t *testing.T) {
 
 	col := testutil.CanonicalCollection(t)
 	acme := col.Revisions[testutil.CanonicalAcmeRev].Bundle
-	acme.FS = overlay{acme.FS, map[string]string{"producers.yaml": "target: {apiVersion: other.acme.io/v1, kind: Other}\nclasses: {small: x}\n"}}
+	acme.FS = testutil.Overlay(acme.FS, map[string]string{"producers.yaml": "target: {apiVersion: other.acme.io/v1, kind: Other}\nclasses: {small: x}\n"})
 	if c := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Adapters[4].Conformance; c.State != fleet.ConformanceNotConformant {
 		t.Errorf("an adapter of another target = %+v", c)
 	}
@@ -221,7 +237,7 @@ func TestImplementationWithoutPlatformMapOrProducers(t *testing.T) {
 	col := testutil.CanonicalCollection(t)
 	col.PlatformMap = nil
 	o := col.Revisions[testutil.CanonicalOfferingRev].Bundle
-	o.FS = overlay{o.FS, map[string]string{"producers.yaml": "adapter: " + testutil.CanonicalAwsRdsRef + "\n"}}
+	o.FS = testutil.Overlay(o.FS, map[string]string{"producers.yaml": "adapter: " + testutil.CanonicalAwsRdsRef + "\n"})
 	q := fleet.NewQuery(testutil.BuildCanonical(t, col))
 	if p := implementation(t, q).Portability; len(p.Items) != 1 || p.Items[0].Via != fleet.ViaOffering {
 		t.Errorf("with no platform map only the offering reference counts: %+v", p)
@@ -231,7 +247,7 @@ func TestImplementationWithoutPlatformMapOrProducers(t *testing.T) {
 	}
 	col = testutil.CanonicalCollection(t)
 	o = col.Revisions[testutil.CanonicalOfferingRev].Bundle
-	o.FS = overlay{o.FS, map[string]string{"producers.yaml": "adapter: [not, a, ref]\n"}}
+	o.FS = testutil.Overlay(o.FS, map[string]string{"producers.yaml": "adapter: [not, a, ref]\n"})
 	q = fleet.NewQuery(testutil.BuildCanonical(t, col))
 	im := implementation(t, q)
 	if im.Unread == "" || len(im.Adapters) != 0 {
@@ -272,17 +288,4 @@ func TestTaxonomyFilter(t *testing.T) {
 	if !strings.Contains(fleet.TaxonomyText(), "database (relational, document, keyValue, wideColumn, graph, timeSeries)") {
 		t.Errorf("TaxonomyText = %s", fleet.TaxonomyText())
 	}
-}
-
-// overlay is base with files in place of its own.
-type overlay struct {
-	base  fs.FS
-	files map[string]string
-}
-
-func (o overlay) Open(name string) (fs.File, error) {
-	if data, ok := o.files[name]; ok {
-		return fstest.MapFS{name: {Data: []byte(data)}}.Open(name)
-	}
-	return o.base.Open(name)
 }

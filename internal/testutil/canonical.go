@@ -76,11 +76,14 @@ var CanonicalMissingRef = "oci://registry.acme.io/catalog/adapters/postgresql/go
 // class small in production and, in dev, an adapter no revision holds; the
 // plain offering cache, which implements no interface; the consumer orders,
 // which references the offering, sets awsRds extensions, asks for class
-// medium and runs a workload that reads awsRds.readerHost; billing, which
+// medium, runs a workload that reads awsRds.readerHost and holds a Ready
+// resource in staging; billing, which
 // references the interface with class small in staging and one more
 // configuration this fleet does not hold; payments, which references the
-// interface with class large and declares no environment; a target of a
-// service no revision describes; the platform map, whose staging and
+// interface with class large and declares no environment; xpostgres, an
+// offering a person accepted from the platform's inferred XPostgres, which
+// acmeXpostgres was accepted from too, and legacy, which depends on it; a
+// target of a service no revision describes; the platform map, whose staging and
 // production serve postgresql by the offering, dev serves no interface and
 // qa names an offering no provider publishes; and one existing XPostgres
 // composite of the platform.
@@ -104,6 +107,14 @@ func CanonicalCollection(t testing.TB) *fleet.Collection {
 	billing := consumer("billing", "finance", "  - {name: db, required: true, ref: \""+CanonicalInterfaceRef+"\", values: {class: small}}\n"+
 		"  - {name: other, required: false, ref: \"oci://registry.acme.io/other@"+canonicalDigest("1", "1")+"\"}\nenvironments:\n  - {name: staging}\n")
 	payments := consumer("payments", "finance", "  - {name: db, required: true, ref: \""+CanonicalInterfaceRef+"\", values: {class: large}}\n")
+	// xpostgres was accepted from the platform's inferred XPostgres offering,
+	// and acmeXpostgres too, once a person mapped it to the interface.
+	accepted := acceptedFromXPostgres()
+	xpostgres := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: xpostgres, version: 1.0.0, offering: xpostgres, owner: {team: platform}}\n",
+		fstest.MapFS{contract.InferredRecordFile: {Data: accepted}})
+	acme.FS = Overlay(acme.FS, map[string]string{contract.InferredRecordFile: string(accepted)})
+	legacy := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: legacy, version: 1.0.0, owner: {team: finance}}\ndependencies:\n"+
+		"  - {name: xpostgres, ref: \"oci://registry.acme.io/catalog/xpostgres@"+canonicalDigest("4", "4")+"\", required: true, compatibility: ^1.0.0}\n", fstest.MapFS{})
 	at := canonicalNow
 	rev := func(b *contract.Bundle, ref string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		repo, dgst, _ := strings.Cut(contract.TrimOCIScheme(ref), "@")
@@ -119,12 +130,16 @@ func CanonicalCollection(t testing.TB) *fleet.Collection {
 			rev(orders, "oci://registry.acme.io/orders@"+canonicalDigest("d", "d"), nil),
 			rev(billing, "oci://registry.acme.io/billing@"+canonicalDigest("e", "e"), nil),
 			rev(payments, "oci://registry.acme.io/payments@"+canonicalDigest("3", "3"), nil),
+			rev(xpostgres, "oci://registry.acme.io/catalog/xpostgres@"+canonicalDigest("4", "4"), nil),
+			rev(legacy, "oci://registry.acme.io/catalog/legacy@"+canonicalDigest("5", "5"), nil),
 		},
 		Targets: []fleet.RawTarget{
 			{Scope: "shop", Kind: fleet.SourceKindKubernetes, Name: "orders", Service: "orders", Domain: "registry.acme.io", Digest: canonicalDigest("d", "d"),
 				Compliance: fleet.StatusCompliant, Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: "orders"}},
 			{Scope: "shop", Kind: fleet.SourceKindKubernetes, Name: "ghost", Service: "ghost", Domain: "registry.acme.io", Compliance: fleet.StatusUnknown},
 		},
+		Provisioning: []fleet.RawProvisioning{{Service: "orders", Domain: "registry.acme.io", Digest: canonicalDigest("d", "d"), Kind: "configuration", Name: "db",
+			Environment: "staging", Provider: "crossplane", Phase: "Ready", Outcome: "Observed", Verified: true, ObservedAt: at}},
 		SecretRefs: []fleet.RawSecretRef{{Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db", Key: "awsRds.readerHost"}},
 		ManagedResources: []fleet.RawManagedResource{{Source: "crossplane", Identity: "acme/xpostgres/platform/eu-west-1/ledger-db",
 			Type: "platform.acme.io/XPostgres", Namespace: "finance", Name: "ledger-db", ObservedAt: &at}},
@@ -135,6 +150,49 @@ func CanonicalCollection(t testing.TB) *fleet.Collection {
 			{Name: "qa", Offerings: []string{"ghost"}, Interfaces: map[string]string{"postgresql": "ghost"}},
 		}},
 	}
+}
+
+// acceptedFromXPostgres is the inferred record of a declaration a person
+// accepted from the platform's inferred XPostgres offering.
+func acceptedFromXPostgres() []byte {
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0", Discovery: "1"},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+			Asker:        contract.InferredSigner{Subject: "ana@acme.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman},
+			InferredFrom: "offering:acme-platform/xpostgres@" + canonicalDigest("9", "9")}}
+	return rec.Marshal()
+}
+
+// Overlay is base with files (path to content) in place of, or beside, its
+// own: a bundle a test changes one file of.
+func Overlay(base fs.FS, files map[string]string) fs.FS { return overlay{base, files} }
+
+type overlay struct {
+	base  fs.FS
+	files map[string]string
+}
+
+func (o overlay) Open(name string) (fs.File, error) {
+	if data, ok := o.files[name]; ok {
+		return fstest.MapFS{name: {Data: []byte(data)}}.Open(name)
+	}
+	return o.base.Open(name)
+}
+
+// ReadDir lists base's directory with the root files overlay adds, so a
+// walk finds them.
+func (o overlay) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(o.base, name)
+	if err != nil || name != "." {
+		return entries, err
+	}
+	added := fstest.MapFS{}
+	for path, data := range o.files {
+		if _, err := fs.Stat(o.base, path); err != nil && !strings.Contains(path, "/") {
+			added[path] = &fstest.MapFile{Data: []byte(data)}
+		}
+	}
+	more, _ := fs.ReadDir(added, ".")
+	return append(entries, more...), nil
 }
 
 // awsRdsProofs is the conformance proofs a source read for the awsRds

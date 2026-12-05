@@ -227,3 +227,25 @@ func (q *Query) canonicalDetail(kind EntityKind, key string) (*EntityDetail, err
 	}
 	return &EntityDetail{Meta: q.productMetaWith(nil), Entity: q.canonicalRef(s, rev)}, nil
 }
+
+// MovesTo is the canonical offering the consumers of offering move to once
+// a person mapped the inferred offering it was accepted from to an
+// interface (D17): the first offering, by name, binding an adapter accepted
+// from that same inferred offering; "" when none does.
+func (q *Query) MovesTo(offering string) string {
+	from := map[string]bool{}
+	for _, s := range q.offeringProviders(offering) {
+		from[s.offeringFrom] = s.offeringFrom != ""
+	}
+	var out []string
+	for _, a := range q.snap.Services {
+		if rev := newestReadable(serviceRevisions(q.snap, a)); from[a.offeringFrom] && canonicalKind(rev) == KindAdapter {
+			out = append(out, q.offeringsUsing(KindAdapter, a.Name, rev)...)
+		}
+	}
+	slices.Sort(out)
+	if len(out) == 0 {
+		return ""
+	}
+	return out[0]
+}

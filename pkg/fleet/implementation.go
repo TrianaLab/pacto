@@ -155,13 +155,7 @@ type implementation struct {
 // interface it implements, nil when no visible provider implements one.
 // Impact reads consumers and adapters through it.
 func (q *Query) OfferingImplementation(offering string) *OfferingImplementation {
-	var providers []*ServiceRecord
-	for _, s := range q.snap.Services {
-		if s.Offering == offering && !s.Inferred() {
-			providers = append(providers, s)
-		}
-	}
-	return q.offeringImplementation(offering, providers)
+	return q.offeringImplementation(offering, q.offeringProviders(offering))
 }
 
 // offeringImplementation is [Query.OfferingImplementation] over providers.
@@ -339,10 +333,27 @@ func (im *implementation) joinedResources() JoinedResources {
 	return JoinedResources{Total: total, Truncated: trunc, Items: append([]ManagedResource{}, shown...)}
 }
 
-// portability is every consumer configuration of im's offering: the
-// configurations that reference one of its providers and the ones that
-// reference its interface and resolve to it in some environment.
+// portability tallies every consumer configuration of im's offering and
+// lists the first MaxImplementationItems.
 func (im *implementation) portability() ImplementationPortability {
+	all := im.consumers()
+	out := ImplementationPortability{Items: []ConfigurationPortability{}}
+	for _, c := range all {
+		if c.Portable {
+			out.Portable++
+		} else {
+			out.NonPortable++
+		}
+	}
+	shown, _, trunc := boundSlice(all, MaxImplementationItems)
+	out.Items, out.Truncated = append(out.Items, shown...), trunc
+	return out
+}
+
+// consumers is every consumer configuration of im's offering, by consumer
+// key: the configurations that reference one of its providers and the ones
+// that reference its interface and resolve to it in some environment.
+func (im *implementation) consumers() []ConfigurationPortability {
 	im.pinned = map[RevisionKey]map[string]bool{}
 	for _, rel := range im.q.snap.Relationships {
 		if p := im.q.snap.Services[rel.ToService]; rel.Type == RelationshipConfigRef && p != nil && p.Offering == im.offering {
@@ -364,16 +375,41 @@ func (im *implementation) portability() ImplementationPortability {
 		}
 		all = append(all, im.consumerConfigurations(s, rev)...)
 	}
-	out := ImplementationPortability{Items: []ConfigurationPortability{}}
-	for _, c := range all {
-		if c.Portable {
-			out.Portable++
-		} else {
-			out.NonPortable++
+	return all
+}
+
+// OfferingConsumers is every consumer configuration of the offering named
+// with its portability, unbounded: impact reads consumers through it, the
+// interface references the platform map resolves to the offering included.
+// None when no visible provider implements an interface.
+func (q *Query) OfferingConsumers(offering string) []ConfigurationPortability {
+	im := q.implementationOf(offering, q.offeringProviders(offering))
+	if im == nil {
+		return nil
+	}
+	return im.consumers()
+}
+
+// BoundAdapter is the adapter the pinned ref names, read from this view as
+// validation reads it (the one loader of a bound adapter); false when the
+// view holds no adapter at that digest.
+func (q *Query) BoundAdapter(ref string) (validation.OfferingAdapter, bool) {
+	rev := q.revisionAt(ref)
+	if rev == nil {
+		return validation.OfferingAdapter{}, false
+	}
+	ad, _, err := validation.ReadOfferingAdapter(rev.Contract, rev.BundleFS())
+	return ad, err == nil
+}
+
+// offeringProviders is the declared providers of offering.
+func (q *Query) offeringProviders(offering string) []*ServiceRecord {
+	var out []*ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Offering == offering && !s.Inferred() {
+			out = append(out, s)
 		}
 	}
-	shown, _, trunc := boundSlice(all, MaxImplementationItems)
-	out.Items, out.Truncated = append(out.Items, shown...), trunc
 	return out
 }
 
