@@ -117,24 +117,37 @@ export function mkPos(x1: number, x2: number, y1: number, y2: number, half: numb
   for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; const x = (1 - t) ** 3 * x1 + 3 * (1 - t) * t * xm + t ** 3 * x2; if (x < xt) lo = t; else hi = t; }
   return { x: xt, y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3 * y2 };
 }
-// rows are laid out from estimates; after paint the real station heights are remembered and the map lays out again once
-export const MT_H: Record<string, number> = {};
-export function mtFit(root: ParentNode = document) { let grew = false; for (const el of root.querySelectorAll<HTMLElement>('.mt-map .mt-st[data-mh]')) { if (!el.checkVisibility?.()) continue; const [k, h] = el.dataset.mh!.split('|'); if (Math.abs(el.offsetHeight - +h) > 6) { MT_H[k] = el.offsetHeight; grew = true; } } return grew; }
+// rows are laid out from estimates; every layout pass measures the stations into the map's own heights (H) and says whether
+// one differs, so the map lays its rows out again
+export function mtFit(root: ParentNode, H: Record<string, number>) { let grew = false; for (const el of root.querySelectorAll<HTMLElement>('.mt-map .mt-st[data-mh]')) { if (!el.checkVisibility?.()) continue; const [k, h] = el.dataset.mh!.split('|'); if (Math.abs(el.offsetHeight - +h) > 6) { H[k] = el.offsetHeight; grew = true; } } return grew; }
 // After paint every gate marker is placed ON its own ladder's segment: the first point, walking back from the destination,
-// where it clears the stations and the markers already placed; two gate stacks never overlap.
-const MK_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9].concat(Array.from({ length: 22 }, (_, i) => 0.67 - i * 0.03), [0.93, 0.96]);
+// where it clears the stations and the markers already placed; two gate stacks never overlap. A step whose ladders' markers
+// do not all fit folds into its one step chip (chunking: its ladders listed inside), and the map is placed again.
+export const MT_GFIT = 2; // a ladder shows up to two gate icons on a step; more fold into one chip
+const MK_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9].concat(Array.from({ length: 64 }, (_, i) => 0.67 - i * 0.01), [0.93, 0.96]);
 export function mtPlace(root: ParentNode = document) {
   for (const map of root.querySelectorAll<HTMLElement>('.mt-map')) {
     if (map.classList.contains('z') || !map.checkVisibility?.()) continue;
-    const MR = map.getBoundingClientRect(); const pad = 3; type B = { l: number; r: number; t: number; b: number };
+    const MR = map.getBoundingClientRect(); const pad = 2; type B = { l: number; r: number; t: number; b: number };
     const ov = (a: B, b: B) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-    const S = [...map.querySelectorAll('.mt-st')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - pad, r: r.right + pad, t: r.top - pad, b: r.bottom + pad }; }); const placed: B[] = [];
+    const S = [...map.querySelectorAll('.mt-st')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - pad, r: r.right + pad, t: r.top - pad, b: r.bottom + pad }; });
     const segOf = (m: HTMLElement) => { const [lad, sg] = m.dataset.mseg!.split('|'); return map.querySelector<SVGPathElement>(`.mt-l[data-mhl="${CSS.escape(lad)}"] path.mt-p[data-seg="${CSS.escape(sg)}"]`); };
-    for (const m of [...map.querySelectorAll<HTMLElement>('[data-mseg]')].map((m) => [m, segOf(m)?.getTotalLength?.() ?? 1e9] as const).sort((x, y) => x[1] - y[1]).map((x) => x[0])) {
-      const path = segOf(m); const ctm = path?.getScreenCTM?.(); if (!path || !ctm) continue;
-      const L = path.getTotalLength(); const w = m.offsetWidth, h = m.offsetHeight; let best: { cost: number; pt: DOMPoint; R: B } | null = null;
-      for (const f of MK_PREF) { const pt = path.getPointAtLength(L * f).matrixTransform(ctm); const R = { l: pt.x - w / 2 - pad, r: pt.x + w / 2 + pad, t: pt.y - h / 2 - pad, b: pt.y + h / 2 + pad }; const cost = S.reduce((a, x) => a + ov(R, x), 0) * 40 + placed.reduce((a, x) => a + ov(R, x), 0) * 1000; if (!best || cost < best.cost) best = { cost, pt, R }; if (cost === 0) break; }
-      if (!best) continue; placed.push(best.R); m.style.left = `${best.pt.x - MR.left}px`; m.style.top = `${best.pt.y - MR.top}px`;
+    const place = () => {
+      const placed: B[] = []; const bad = new Set<string>();
+      for (const m of [...map.querySelectorAll<HTMLElement>('[data-mseg]')].filter((m) => !m.hidden).map((m) => [m, segOf(m)?.getTotalLength?.() ?? 1e9] as const).sort((x, y) => x[1] - y[1]).map((x) => x[0])) {
+        const path = segOf(m); const ctm = path?.getScreenCTM?.(); if (!path || !ctm) continue;
+        const L = path.getTotalLength(); const w = m.offsetWidth, h = m.offsetHeight; let best: { cost: number; pt: DOMPoint; R: B } | null = null;
+        for (const f of MK_PREF) { const pt = path.getPointAtLength(L * f).matrixTransform(ctm); const R = { l: pt.x - w / 2 - pad, r: pt.x + w / 2 + pad, t: pt.y - h / 2 - pad, b: pt.y + h / 2 + pad }; const cost = S.reduce((a, x) => a + ov(R, x), 0) * 40 + placed.reduce((a, x) => a + ov(R, x), 0) * 1000; if (!best || cost < best.cost) best = { cost, pt, R }; if (cost === 0) break; }
+        if (!best) continue; if (best.cost > 0 && m.dataset.edge) bad.add(m.dataset.edge);
+        placed.push(best.R); m.style.left = `${best.pt.x - MR.left}px`; m.style.top = `${best.pt.y - MR.top}px`;
+      }
+      return bad;
+    };
+    const fold = (edge: string, on: boolean) => map.querySelectorAll<HTMLElement>(`[data-edge="${CSS.escape(edge)}"][data-mseg]`).forEach((m) => { m.hidden = m.classList.contains('mt-sfold') ? !on : on; });
+    map.querySelectorAll<HTMLElement>('.mt-sfold').forEach((c) => fold(c.dataset.sfold!, false));
+    for (let i = 0, bad = place(); bad.size && i < 4; i++) {
+      const go = [...bad].filter((e) => map.querySelector(`.mt-sfold[data-sfold="${CSS.escape(e)}"][hidden]`)); if (!go.length) break;
+      go.forEach((e) => fold(e, true)); bad = place();
     }
   }
 }

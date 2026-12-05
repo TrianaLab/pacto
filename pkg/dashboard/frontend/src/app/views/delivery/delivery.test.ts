@@ -346,8 +346,8 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
     expect(document.querySelectorAll('.mt-list .mt-sb[data-mst]').length).toBe(5);
     expect(document.querySelectorAll('.mt-lines .mt-l path.mt-p').length).toBe(4);
-    // one gate per type on each step, the step named on the port
-    expect([...document.querySelectorAll('[data-edge="staging>prod"] .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
+    // one gate per type on each step, the step named on the port (the step chip, hidden until mtPlace folds the step, lists them again)
+    expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
     expect(document.querySelector('#nu-n')!.textContent).toBe('1');
