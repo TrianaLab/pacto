@@ -272,7 +272,7 @@ xr_resources() {
   XR_RES="$(inferred | jq -c '[.offerings[] | select(.inferredOffering.offering == "xpostgres") | .inferredOffering.resources.items[]?]')" || return 1
   jq -e --arg ns "$SHOP_NS" '
     (map(select(.namespace == $ns and .provenance == "observed" and .ready == "true") | .name) | sort) == ["invoices-db", "orders-db"]
-    and any(.[]; .name == "orders-db" and any(.consumers[]?; .key | test("(^|[/:])orders$")))' <<<"$XR_RES" >/dev/null
+    and any(.[]; .name == "orders-db" and any(.consumers[]?; .label | test("(^|[/:])orders$")))' <<<"$XR_RES" >/dev/null
 }
 eventually 60 xr_resources || fail "orders-db and invoices-db do not read as Ready resources of xpostgres with orders joined to orders-db: ${XR_RES:-none}"
 pass "orders-db and invoices-db read as resources of xpostgres; orders joins orders-db through orders-db-conn: $(jq -c 'map({name, ready, consumers: [.consumers[]?.key]})' <<<"$XR_RES")"

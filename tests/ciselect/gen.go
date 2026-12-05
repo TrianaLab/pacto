@@ -43,7 +43,12 @@ var fullPaths = []string{
 var kindGroups = []group{
 	{"environment-offerings", []string{"environment-offerings-create", "environment-offerings-refusals"}},
 	{"environment-offerings-lifecycle", []string{"environment-offerings-retire", "environment-offerings-ci"}},
-	{"idp", []string{"idp", "idp-share-blocks"}},
+	{"idp", []string{"idp"}},
+	// idp-share-blocks installs profile platform again where idp's install
+	// was reset to fresh: Crossplane's core init then stayed denied by the
+	// installer-accepted binding ("no params found") although the operator
+	// had written its params, so it runs on its own cluster.
+	{"idp-share-blocks", []string{"idp-share-blocks"}},
 	{"idp-share-blocks-federation", []string{"idp-share-blocks-federation"}},
 	{"idp-starter", []string{"idp-starter", "idp-starter-extend"}},
 	{"agent-infra", []string{"agent-infra"}},
