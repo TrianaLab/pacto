@@ -13,7 +13,6 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
-  - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ select:Add an environment to ' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ text:Value$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
@@ -44,11 +43,9 @@ asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   - { defect: D-100, match: '^(contract|revision|compare) (copy button:Accepted ranges and breaks|missing button:Copy https://|missing link:Last breaking|effect select:Signed by)' }
   - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement|missing button:(Approve: |Confirm placement: ))' }
-  - { defect: D-78, match: '^service-(inferred|declare) missing link:(CODEOWNERS→|<data rows>$)' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
   - { defect: D-65, match: '^cluster missing button:<data rows>' }
   - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
-  - { defect: D-76, match: '^service missing link:Runtime details live' }
   - { defect: D-76, match: '^service missing link:<env>$' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) missing button:<problem marks> > opens-(button:Next step up: on its own to (audit|\*)|heading:(Unknown|Fix|Impact))$' }
   - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
@@ -59,7 +56,6 @@ asymmetry:
   - { spec: UC-SECURITY-LENS, asserts: 'Notify \d+ owners?', match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
   - { spec: UC-SECURITY-LENS, asserts: ': vulnerabilities$', match: '^(build|build-code) extra button:vulnerabilities$|^build-envs copy button:Gate into <env>: readiness # => button:Gate into <env>: vulnerabilities$' }
   - { defect: D-74, match: '^settings missing button:digest$' }
-  - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
   - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }

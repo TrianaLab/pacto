@@ -103,11 +103,24 @@ func blockCallers(snap *FleetSnapshot, providers []ServiceKey) []string {
 	}
 	for _, c := range snap.UncontractedCallers {
 		if slices.Contains(providers, c.ToService) {
-			names = append(names, c.Caller)
+			names = append(names, callerName(snap, c))
 		}
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+// callerName is how a person reads an uncontracted caller: the inferred
+// service it is, else its workload's name and namespace, never the escaped
+// cluster id of its identity.
+func callerName(snap *FleetSnapshot, c UncontractedCaller) string {
+	if rec := snap.Services[c.Entity]; c.Entity != "" && rec != nil {
+		return rec.Name
+	}
+	if _, ns, kind, name, ok := ParseK8sCaller(c.Caller); ok {
+		return name + " (" + kind + " in " + ns + ")"
+	}
+	return c.Caller
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only

@@ -498,3 +498,14 @@ func TestShopFleetFixture(t *testing.T) {
 		t.Fatal("vault must be hidden from a reader without secret")
 	}
 }
+
+// An uncontracted caller reads as its inferred service or its workload, never its escaped cluster identity.
+func TestCallerNameIsReadable(t *testing.T) {
+	snap := &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{"k8s:shop/Deployment/billing": {Name: "billing"}}}
+	if got := callerName(snap, UncontractedCaller{Caller: K8sCaller("uid-1", "shop", "Deployment", "billing"), Entity: "k8s:shop/Deployment/billing"}); got != "billing" {
+		t.Errorf("entity: %q", got)
+	}
+	if got := callerName(snap, UncontractedCaller{Caller: K8sCaller("uid-1", "shop", "Deployment", "worker")}); got != "worker (Deployment in shop)" {
+		t.Errorf("workload: %q", got)
+	}
+}
