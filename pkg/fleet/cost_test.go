@@ -147,3 +147,22 @@ func hasCostRow(rows []CostRow, key string, unknown bool) bool {
 	}
 	return false
 }
+
+// TestCostOwnersKeepsTheirServicesOnly: a team filter keeps its services'
+// spend and leaves out what names no service (unattributed and idle).
+func TestCostOwnersKeepsTheirServicesOnly(t *testing.T) {
+	snap := costSnap(t)
+	for _, s := range snap.Services {
+		if s.Name == "orders" {
+			s.Owner = contract.Owner{Team: "checkout"}
+		}
+	}
+	q := NewQuery(snap)
+	res, _ := q.Cost(CostQuery{Owners: []string{"checkout"}})
+	if len(res.Items) != 1 || res.Unattributed != nil || res.Idle != nil {
+		t.Errorf("checkout's spend = %+v", res)
+	}
+	if res, _ := q.Cost(CostQuery{Owners: []string{"nobody"}}); len(res.Items) != 0 {
+		t.Errorf("a team with no service has spend %+v", res.Items)
+	}
+}
