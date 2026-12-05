@@ -7,6 +7,7 @@ import (
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
@@ -192,4 +193,25 @@ func orgAudit(q *fleet.Query) []auditDemoObject {
 		}
 	}
 	return orgAuditObjects(services[min(len(services), 12):], sources, clusters)
+}
+
+// orgProvisioning is what the platform adapters report about orgShowcase's
+// claims, as the mockup's invoices shows each claim's phase: postgresql, redis
+// and the object store are Ready in production for the revision production
+// runs, and in staging for the next one, which test runs. Dated off the demo
+// clock, so they stay current.
+func orgProvisioning() []fleet.RawProvisioning {
+	at := demoNow().Add(-30 * time.Minute)
+	s, _ := orgByName(orgShowcase)
+	prov := map[string]string{"postgresql": "platform-db", "redis": "platform-cache", "objectstore": "platform-storage"}
+	var out []fleet.RawProvisioning
+	for m, env := range []string{"production", "staging"} {
+		v := s.Version(m)
+		for _, name := range []string{"postgresql", "redis", "objectstore"} {
+			out = append(out, fleet.RawProvisioning{Service: s.Name, Digest: orgDigest("contract", s.Name, v), Kind: "dependency", Name: name,
+				Environment: env, Provider: prov[name], ExternalRef: name + "/" + s.Name + "-" + env, Phase: string(evidence.PhaseReady),
+				Outcome: string(evidence.Observed), Producer: "platform-adapter", ObservedAt: at})
+		}
+	}
+	return out
 }

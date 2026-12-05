@@ -239,7 +239,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
+		Provisioning: append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),
@@ -410,7 +410,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
 			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service:1.2.0"},
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
@@ -425,7 +425,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service"},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"},
 			Findings: []finding.Finding{
 				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "nothing listens on the declared http interface",
 					EvidenceRefs: []finding.EvidenceRef{{Source: "k8s", ObservedAt: older.Format(time.RFC3339), Collector: "k8s-observer+ebpf", DetectedAt: older.Format(time.RFC3339)}}},
@@ -437,7 +437,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.1.0", Compliance: fleet.StatusUnknown,
 			Coverage: cov(2, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service"}},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"}},
 		{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service", Compliance: fleet.StatusUnknown,
 			Coverage: cov(1, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),
