@@ -1348,6 +1348,9 @@ func sourceStateFor(src Source, col *Collection, now time.Time, revCount, target
 		if st.Kind == "" {
 			st.Kind = src.Kind()
 		}
+		if st.Cluster == nil {
+			st.Cluster = collectionCluster(col)
+		}
 		st.RevisionCount = revCount
 		st.TargetCount = targetCount
 		status, invalid := canonicalSourceStatus(st.Status)
@@ -1406,7 +1409,18 @@ func sourceStateFor(src Source, col *Collection, now time.Time, revCount, target
 		ID: src.ID(), Kind: src.Kind(), Status: status,
 		LastSuccessfulSync: &t, ObservedAt: &t,
 		RevisionCount: revCount, TargetCount: targetCount,
+		Cluster: collectionCluster(col),
 	}, nil
+}
+
+// collectionCluster is the cluster a collection says it describes, copied, so
+// a source's state names the cluster it reads (nil when it names none).
+func collectionCluster(col *Collection) *Cluster {
+	if col.Cluster == nil {
+		return nil
+	}
+	c := *col.Cluster
+	return &c
 }
 
 // unavailableState builds a sanitized unavailable state for a failed source.

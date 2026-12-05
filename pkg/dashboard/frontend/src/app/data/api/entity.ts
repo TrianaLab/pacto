@@ -548,9 +548,10 @@ const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', '
 export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
-export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec; aud: Aud; srcs: ClusterSrc[] | null };
+export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null };
 export async function loadCluster(name: string) {
   const joins = await cached('clusters', () => api.fleetClusters()).catch(() => null);
+  name ||= joins?.hub?.name ?? ''; // no name: the hub
   const hub = joins?.hub?.name === name || joins?.hub?.uid === name;
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);
   if (!hub && !c) return { name, candidates: [] };
