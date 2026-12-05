@@ -343,23 +343,28 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no control installs a producer from Detected providers"
+      # Install a producer, in the Provisioning card of Data sources, plans the values set and publishes the plan reviewed
+      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-prinstall}
+      pending: "M13c3: no journey installs a producer"
     read:
-      api: fleet-providers
-      mcp: pacto_fleet_status
-      cli: fleet providers
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "made by"}
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "kind: 'producer'"}
       pending: "M13c3: no journey reads a producer"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no control edits a producer"
+      # Edit shows the declaration as published and plans only the values set over it
+      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-predit}
+      pending: "M13c3: no journey edits a producer and publishes its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      pending: "M13c2: no control removes a producer"
+      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "label: 'Remove producer'"}
+      pending: "M13c3: no journey removes a producer"
 
   cluster-member:
     block: cluster-member
