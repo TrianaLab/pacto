@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestAgentBudgetCLI(t *testing.T) {
 		for _, args := range cliBudgetCalls(t, q) {
 			row := cliBudgetRow(t, args)
 			var size int
-			took := medianRun(func() { size = runCLIBudget(t, args) })
+			took := medianRun(func() func() { return cliBudgetRun(t, args, &size) })
 			t.Logf("n=%d %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
 			limit := time.Duration(row.MS3000) * time.Millisecond
 			if n > 3000 {
@@ -121,26 +122,35 @@ func cliBudgetRowFor(t *testing.T, surface, read string) fleet.Budget {
 
 // runCLIBudget runs a pacto command with --output-format json and returns
 // the size of what it printed.
-func runCLIBudget(t *testing.T, args []string) int {
+// cliBudgetRun builds a root command for args, the fixture, and returns the
+// read the budget times: executing it, its output's size written to size.
+func cliBudgetRun(t *testing.T, args []string, size *int) func() {
 	t.Helper()
 	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
 	root.SetArgs(append(slices.Clone(args), "--output-format", "json"))
 	var out, errb bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errb)
-	if err := root.Execute(); err != nil {
-		t.Fatalf("%v: %v\n%s", args, err, errb.String())
+	return func() {
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, errb.String())
+		}
+		*size = out.Len()
 	}
-	return out.Len()
 }
 
-// medianRun runs f once to warm up, then 5 times, and returns the median.
-func medianRun(f func()) time.Duration {
-	f()
+// medianRun times the steady state of the read prepare returns: once to warm
+// up, then the median of 5. prepare builds each run's fixture and the
+// garbage of earlier reads is collected before the clock starts, so neither
+// is charged to the read.
+func medianRun(prepare func() func()) time.Duration {
+	prepare()()
 	times := make([]time.Duration, 5)
 	for i := range times {
+		run := prepare()
+		runtime.GC()
 		start := time.Now()
-		f()
+		run()
 		times[i] = time.Since(start)
 	}
 	slices.Sort(times)
@@ -178,13 +188,15 @@ func TestAgentBudgetEnvironmentPlan(t *testing.T) {
 		session := sessionOn(t, server)
 		args := map[string]any{"kind": string(block.KindEnvironmentOffering), "name": "pr-1"}
 		var size int
-		took := medianRun(func() {
-			res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
-			if err != nil || res.IsError {
-				t.Fatalf("pacto_block_plan %v: %v %+v", args, err, res)
+		took := medianRun(func() func() {
+			return func() {
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+				if err != nil || res.IsError {
+					t.Fatalf("pacto_block_plan %v: %v %+v", args, err, res)
+				}
+				b, _ := json.Marshal(res)
+				size = len(b)
 			}
-			b, _ := json.Marshal(res)
-			size = len(b)
 		})
 		t.Logf("n=%d pacto_block_plan %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
 		limit := time.Duration(row.MS3000) * time.Millisecond

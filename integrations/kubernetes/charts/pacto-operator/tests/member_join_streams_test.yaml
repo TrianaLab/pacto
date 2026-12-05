@@ -168,3 +168,24 @@ tests:
           path: metadata.name
           pattern: member-intake
         template: templates/clusterrole.yaml
+
+  - it: a produced member's baseline (an Ed25519 recorder Secret and the public key the hub published) renders the pin signer
+    set:
+      registry: ghcr.io/acme
+      delivery.enabled: true
+      delivery.recorder.enabled: true
+      delivery.recorder.signing.ed25519.secretName: pacto-recorder-key
+      delivery.recorder.signing.publicKey: |
+        -----BEGIN PUBLIC KEY-----
+        MCowBQYDK2VwAyEA
+        -----END PUBLIC KEY-----
+      delivery.publishers.registry: ghcr.io/acme
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --recorder-trust-file=/etc/pacto/member-recorder/pin-signer.yaml
+        template: templates/deployment.yaml
+      - matchRegex:
+          path: data["pin-signer.yaml"]
+          pattern: "publicKey: \\|"
+        template: templates/delivery/member-recorder-key.yaml

@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -437,5 +438,28 @@ func TestPlanProvisionReadsOnlyItsEnvironment(t *testing.T) {
 	to.Bundle.Contract.Environments[0].File = ""
 	if c := onlyChange(t, planProvision(Revision{}, to, nil)); c.Configuration != "database" {
 		t.Errorf("got %+v", c)
+	}
+}
+
+// TestDeletionPolicyAdoption: a provision of an offering that adopts what
+// already runs is kept on delete whatever its state type; a created one is
+// kept only when stateful.
+func TestDeletionPolicyAdoption(t *testing.T) {
+	adopts, observed := &producer.Binding{Adopts: true}, &producer.Binding{Observed: &producer.Observed{Name: "pg", Detection: "d"}}
+	for _, tc := range []struct {
+		name string
+		r    request
+		want string
+	}{
+		{"adopted stateless", request{binding: adopts}, DeletionOrphan},
+		{"adopted stateful", request{binding: adopts, stateful: true}, DeletionOrphan},
+		{"observed stateless", request{binding: observed}, DeletionOrphan},
+		{"created stateless", request{binding: &producer.Binding{}}, DeletionDelete},
+		{"created with no producers file", request{}, DeletionDelete},
+		{"created stateful", request{stateful: true}, DeletionOrphan},
+	} {
+		if c, _ := classifyChange(nil, &tc.r); c.DeletionPolicy != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, c.DeletionPolicy, tc.want)
+		}
 	}
 }

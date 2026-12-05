@@ -38,6 +38,10 @@ type Binding struct {
 	// Observed is the producer a detection observed, which Pacto never
 	// installs: an offering accepted from what a cluster runs.
 	Observed *Observed `json:"observed,omitempty" yaml:"observed,omitempty" doc:"The producer a detection observed, which Pacto never installs"`
+	// Adopts says the offering's claims adopt a workload that already runs
+	// (pacto block plan offering --start wrap drafts it): what Pacto adopted
+	// outlives a removal, so its provisions are always kept on delete.
+	Adopts bool `json:"adopts,omitempty" yaml:"adopts,omitempty" doc:"True when the offering's claims adopt a workload that already runs; its provisions are always kept on delete"`
 	// Cost is what the producers say an instance costs: none, or unset,
 	// which is a cost.
 	Cost      string  `json:"cost,omitempty" yaml:"cost,omitempty" doc:"none when an instance costs nothing; unset is a cost"`
@@ -85,6 +89,10 @@ func ParseBinding(data []byte) (Binding, error) {
 	}
 	return b, b.valid()
 }
+
+// Adopted reports whether b's claims adopt what already runs: a wrapped
+// workload, or a producer a detection observed. Nil adopts nothing.
+func (b *Binding) Adopted() bool { return b != nil && (b.Adopts || b.Observed != nil) }
 
 // valid is what the decoder cannot say about b.
 func (b Binding) valid() error {

@@ -191,7 +191,7 @@ func eq(t *testing.T, what string, got, want any) {
 func TestWrapProducersFileListsCreates(t *testing.T) {
 	d, _ := Generate(objectsSource(t), []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}})
 	b, err := producer.ParseBinding(d.Files[producersFile])
-	if err != nil || !slices.Contains(b.Creates, producer.GVK{Group: "kubernetes.m.crossplane.io", Kind: "Object"}) || !slices.Contains(b.Creates, producer.GVK{Group: "apps", Kind: "Deployment"}) ||
+	if err != nil || !b.Adopts || !slices.Contains(b.Creates, producer.GVK{Group: "kubernetes.m.crossplane.io", Kind: "Object"}) || !slices.Contains(b.Creates, producer.GVK{Group: "apps", Kind: "Deployment"}) ||
 		slices.Contains(b.Creates, producer.GVK{Kind: "Secret"}) || len(producer.CheckBinding(b, nil)) != 0 {
 		t.Errorf("%+v %v", b, err)
 	}

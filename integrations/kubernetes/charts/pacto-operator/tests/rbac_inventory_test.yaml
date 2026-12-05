@@ -66,6 +66,10 @@
 # ServiceAccount pacto-composition-installer the starter compositions'
 # HelmReleases run as, a Role on the kinds the vcluster and Valkey charts install
 # (Secrets among them: Helm's release storage) and its RoleBinding.
+# With the Crossplane adapter on and hub.memberRecorderKeySecret set
+# (role.yaml), the operator may get that one Secret by name in
+# pacto-environments, to publish the member recorder key's public half in the
+# member baseline: idp_member_baseline_test.yaml pins the rule.
 # Profile platform (idp/installer.yaml) lets the operator get, create, patch and
 # delete OCIRepositories and HelmReleases in the release namespace, so turning
 # platform.gateway.install or platform.certManager.install off removes its HelmRelease.

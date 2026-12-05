@@ -755,7 +755,7 @@ func (w *wrap) files() map[string][]byte {
 // A kind no offering may create is left out, so the kernel refuses it once.
 func (w *wrap) producers(files map[string][]byte) []byte {
 	found, _ := producer.Inventory(files, nil) // a wrap's Release names no chart URL, so none is read
-	var b producer.Binding
+	b := producer.Binding{Adopts: true} // a wrap adopts what already runs
 	for _, f := range found {
 		g := producer.GVK{Group: f.Group, Kind: f.Kind}
 		if producer.Denied(g) == "" && !slices.Contains(b.Creates, g) {
