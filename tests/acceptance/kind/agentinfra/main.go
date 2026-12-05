@@ -356,7 +356,9 @@ func maxBytes(calls []agentmcp.Call) int {
 }
 
 // metricRow is one case in agent-infra-metrics.json, the file the evaluation
-// (#625) reads.
+// (#625) reads. CI keeps it per scenario as metrics/agent-infra.json and
+// metrics/agent-infra-refusals.json (scripts/ci/kind-scenario.sh), uploaded
+// as kind-agent-infra-metrics and kind-agent-infra-refusals-metrics.
 type metricRow struct {
 	Case    string          `json:"case"`
 	Outcome string          `json:"outcome"`

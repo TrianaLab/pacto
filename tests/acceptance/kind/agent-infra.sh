@@ -344,6 +344,8 @@ TOKEN_FILE="$WORK/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
 mcp_forward "$LOCAL_MCP_PORT"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
+# The grader's call metrics. In CI, scripts/ci/kind-scenario.sh keeps them as
+# metrics/<scenario>.json for the kind-<group>-metrics artifact.
 METRICS="${RUNNER_TEMP:-$WORK}/agent-infra-metrics.json"
 pass "$AGENT_NS/$AGENT_SA holds a token for pacto-dashboard and the cluster; /mcp is $MCP_URL"
 
