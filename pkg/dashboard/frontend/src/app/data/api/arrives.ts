@@ -306,9 +306,11 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
 // gates are the gate types the draft puts on a ladder's step (<from>><to>), on top of the ones the read gives it (the
 // mockup's gateAttach: dragged from the Gates palette or picked under + Add gate), written as the ladder's gates.
+// drop are the gate types the draft takes off a step the read gives them (the step card's Remove), written as the ladder
+// without them.
 // sel is an environment's Runs on, a cluster label selector (region=eu): the clusters whose labels match run it, each
 // written as a placement.
-export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
+export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
@@ -345,7 +347,35 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
 export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string): EdErr | null {
   if (g.some((x) => x.type === type)) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
   const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  if (l.drop?.[seg]?.includes(type)) { l.drop[seg] = l.drop[seg].filter((t) => t !== type); return null; }
   l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), type] };
+  return null;
+}
+// A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.
+export function edDropGate(d: EdDraft, lid: string, seg: string, type: string): EdErr | null {
+  const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  if (l.gates?.[seg]?.includes(type)) { l.gates[seg] = l.gates[seg].filter((t) => t !== type); return null; }
+  l.drop = { ...(l.drop ?? {}), [seg]: [...new Set([...(l.drop?.[seg] ?? []), type])] };
+  return null;
+}
+// Removing a gate type from the steps into `to` (from `from`, or every step into it when from is empty) on every ladder
+// that holds it there, outside any draft (the gate panel's Remove): the steps it leaves, the ladder change that writes the
+// platform map without it, and whether another step still lists it. A gate block nobody lists is deleted after the map
+// publishes; the kernel refuses deleting one a step still names (BlockInUse).
+export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders'>, to: string, from: string, type: string) {
+  const full = { ...m, gates: [], asOf: '', completeness: '' }; const d = edFrom(full); const steps: string[] = [];
+  for (const l of m.ladders) l.path.forEach((x, i) => { const seg = `${l.path[i - 1]}>${x}`; if (i && x === to && (!from || l.path[i - 1] === from) && l.gates[seg]?.some((g) => g.type === type)) { edDropGate(d, l.id, seg, type); steps.push(`${l.name}: ${seg.replace('>', ' → ')}`); } });
+  const g = edGraph(full, d);
+  return { steps, change: { kind: 'ladder', name: 'platform-map', values: mapDoc(g, d) }, stillUsed: g.ladders.some((l) => Object.values(l.gates).some((gs) => gs.some((x) => x.type === type))) };
+}
+// The gate block a gate on a step is (a step names its gate blocks by type, as mapDoc writes them) and the rule its edit
+// starts from, read from the rule the step states; null for a gate no block sets: the contract check runs on every
+// promotion, verify and soak are each Stage's own verify gates and the vulnerability gate is a setting.
+export function gateEdit(type: string, rule: string): { name: string; rule: { t: string; n?: number; who?: string; min?: number } } | null {
+  const name = slugName(type);
+  if (type === 'impact') return { name, rule: { t: 'impact' } };
+  if (type === 'readiness') return { name, rule: { t: 'readiness', min: Number(rule.match(/\d+/)?.[0] ?? 70) } };
+  if (type === 'person') return { name, rule: { t: 'approval', n: 1, who: '' } };
   return null;
 }
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
@@ -371,7 +401,8 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
     if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
-    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
+    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); });
+    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove gate ${t} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
   return out;
@@ -382,6 +413,7 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { gates[sg] = [...(gates[sg] ?? []), ...ts.filter((t) => !gates[sg]?.some((g) => g.type === t)).map((t) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0 }))]; });
+    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates, id: l.id, name: l.name, path: l.path.filter((x) => ok.has(x)) }; });
   const rungs = d.envs.map((e) => { const b = by.get(e.id); return { ...(b ?? { source: 'declared', prov: 'new, not published yet', envs: [] }), id: e.id, name: e.name, ladders: ladders.filter((l) => l.path.includes(e.id)).map((l) => l.id),
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });

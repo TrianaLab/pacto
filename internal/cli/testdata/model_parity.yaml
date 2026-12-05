@@ -211,12 +211,18 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: a gate on the Delivery map, in Build environments and in the ladder drill opens no Edit (rules, threshold, approvers)"
+      # the gate panel (Delivery map, ladder drill, Build environments) opens the create-a-gate form prefilled with the
+      # gate block and its rule; it replans that block and lists the keys it changes
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: ">Edit gate</button>"}
+      pending: "M13c3: no journey edits a gate from its panel and plans the change"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      pending: "M13c2: a gate opens no Delete, and the Build map removes no gate from a step"
+      # Remove gate plans the platform map without the gate on the step, then deletes the gate block no step names;
+      # the Build map's step card takes it off the step in the ladder draft (data-gdel)
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      pending: "M13c3: no journey removes a gate from a step and deletes its block"
 
   agent-access:
     block: agent-access

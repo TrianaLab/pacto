@@ -2,10 +2,11 @@
   // The mockup's delItems for a service page and its contract: retire the current version, deprecate the service (its
   // next version sets service.lifecycle.deprecated), delete each claim (its next version drops the dependency). Pacto cannot tell which offering is stateful, so a claim's impact names the default deletionPolicy Orphan.
   // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item
-  // with none removes through its own call (act).
+  // with none removes through its own call (act). then is the change planned and published once change is published,
+  // for a removal the kernel only takes after it (a gate block once the platform map no longer names it).
   import type { BlockChangeBody } from '../../../lib/api.ts';
   // short: the mockup's ovmDel button on a list row, its text (the row names what it removes; aria names both)
-  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; sensitive?: boolean; change?: BlockChangeBody; act?: () => Promise<string>; short?: string };
+  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; sensitive?: boolean; change?: BlockChangeBody; act?: () => Promise<string>; short?: string; then?: BlockChangeBody };
   export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
     const it: DelItem[] = [];
     // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
@@ -57,6 +58,13 @@
       else if (i.change && plan?.intentDigest) {
         const p = await api.blockPublish({ ...i.change, intentDigest: plan.intentDigest });
         toast(`${i.label}: ${p.draft ? 'requested, waits for a person to sign' : 'done'} · ${p.ref}`);
+        if (i.then) {
+          const t = await api.blockPlan(i.then);
+          const r = t.refusals?.[0];
+          if (r) { refused = { code: r.code, message: `${i.then.kind} ${i.then.name}: ${r.message}`, cli: r.cli }; return; }
+          const q = await api.blockPublish({ ...i.then, intentDigest: t.intentDigest ?? '' });
+          toast(`${i.then.kind} ${i.then.name}: ${q.draft ? 'requested, waits for a person to sign' : 'removed'} · ${q.ref}`);
+        }
       }
       forget();
       closeDialog();

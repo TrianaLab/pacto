@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, edDropGate, gateRemoval, gateEdit, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -412,6 +412,43 @@ describe('the arrives-with routes (M10)', () => {
     unmount(four);
   });
 
+  it('takes a gate off a step from the Build map step card, as a draft the map plans without it (M13c2)', () => {
+    sessionStorage.clear();
+    const app = mount(Page, { target: document.body, props: { route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    flushSync();
+    const rm = document.body.querySelector<HTMLButtonElement>('[data-gdel="web|dev>prod|approval"]')!;
+    expect(rm.getAttribute('aria-label')).toBe('Remove gate approval from dev to prod');
+    rm.click();
+    flushSync();
+    expect(document.body.querySelector('[data-gdel="web|dev>prod|approval"]')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['approval'] });
+    unmount(app);
+  });
+
+  it('edits a gate: plans its one gate block again, lists what changes and leaves the platform map (M13c2)', async () => {
+    sessionStorage.clear();
+    const map = mapOf({ ...ENV, ...meta } as never);
+    api.blockPlan.mockResolvedValue({ kind: 'policy', name: 'readiness', declarations: 'type: readiness\nminScore: 90', intentDigest: 'sha256:g', changed: ['minScore'], refusals: [] });
+    sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: 'readiness', edit: 'readiness', seg: 'prod', segLad: 'web', rules: [{ t: 'readiness', min: 90 }] }));
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
+    expect(api.blockPlan).toHaveBeenCalledTimes(1);
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'policy', name: 'readiness', values: { type: 'readiness', minScore: 90 } });
+    expect(document.body.querySelector('[data-cfchanged]')?.textContent).toBe('Changes minScore');
+    expect(document.body.textContent).toContain('Editing gate readiness');
+    // a gate block holds one rule
+    unmount(four);
+    document.body.innerHTML = '';
+    sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: 'readiness', edit: 'readiness', seg: 'prod', segLad: 'web', rules: [{ t: 'readiness', min: 90 }, { t: 'impact' }] }));
+    const two = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
+    flushSync();
+    expect(document.body.querySelector('#cf-blk')?.textContent).toContain('ParameterOutOfRange');
+    (document.body.querySelector('[data-cfstopedit]') as HTMLButtonElement).click();
+    flushSync();
+    expect(JSON.parse(sessionStorage.getItem('pacto-cf-gate')!).edit).toBe('');
+    unmount(two);
+  });
+
   it('holds an environment at step 1 until it has a name and plans it as an entry of the platform map and a placement', async () => {
     sessionStorage.clear();
     const map = mapOf({ ...ENV, ...meta } as never);
@@ -506,6 +543,30 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfChartPick('bitnami/redis:latest')).toMatchObject({ code: 'ProducerVersionMissing' });
     expect(cfChartPick('redis')).toMatchObject({ code: 'OfferingWithoutProducer' });
   });
+  it('takes a gate off a step, in the draft and from the gate panel, and names the gate block an edit plans (M13c2)', () => {
+    const m = mapOf({ ...ENV, ...meta } as never);
+    const g = edFrom(m); const onStep = () => edGraph(m, g).ladders[0].gates['dev>prod'].map((x) => x.type);
+    expect(onStep()).toEqual(['approval']);
+    expect(edDropGate(g, 'web', 'dev>prod', 'approval')).toBeNull();
+    expect(onStep()).toEqual([]);
+    expect(edDiff(m, g)).toEqual(['Remove gate approval from web: dev → prod']);
+    expect((mapDoc(edGraph(m, g), g).ladders as { gates?: unknown }[])[0].gates).toBeUndefined();
+    // putting it back undoes the drop rather than adding a second one
+    expect(edAddGate(g, [], 'web', 'dev>prod', 'approval')).toBeNull();
+    expect(edDiff(m, g)).toEqual([]);
+    // the gate panel's Remove: every ladder step into prod that holds it, the platform map without it, and no step left
+    const rm = gateRemoval(m, 'prod', '', 'approval');
+    expect(rm.steps).toEqual(['web: dev → prod']);
+    expect(rm.change).toMatchObject({ kind: 'ladder', name: 'platform-map' });
+    expect(JSON.stringify(rm.change.values)).not.toContain('approval');
+    expect(rm.stillUsed).toBe(false);
+    expect(gateRemoval(m, 'prod', 'staging', 'approval').steps).toEqual([]);
+    // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
+    expect(gateEdit('readiness', 'Declared readiness at least 85 in production')).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
+    expect(gateEdit('person', 'A person approves')).toEqual({ name: 'person', rule: { t: 'approval', n: 1, who: '' } });
+    expect(gateEdit('impact', 'No consumer breaks')?.rule.t).toBe('impact');
+    for (const t of ['check', 'verify', 'soak', 'vuln']) expect(gateEdit(t, '')).toBeNull();
+  });
   it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);
     const d = edFrom(m);
@@ -540,6 +601,8 @@ describe('the arrives-with routes (M10)', () => {
     expect((mapDoc(edGraph(m, g), g).ladders as { gates: Record<string, string[]> }[])[0].gates['staging>prod']).toContain('soak');
     expect(edDiff(m, g)).toEqual(['Gate soak on web: staging → prod']);
     expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')?.[0]).toBe('GateAlreadyOnStep');
+    expect(edDropGate(g, 'web', 'staging>prod', 'soak')).toBeNull();
+    expect(edDiff(m, g)).toEqual([]);
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
