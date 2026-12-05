@@ -2,7 +2,7 @@
 // targets, repositories and advisories (#600 M12b; use-cases.yaml UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER,
 // UC-SERVICE, UC-CONTRACT, UC-EXTERNAL, UC-OWNERS, UC-RUNTIME, UC-EVIDENCE, UC-REPO-BADGE, UC-SECURITY-LENS, UC-AUTHOR).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act, menuItem } from './lib';
 
 const SVC = 'payments-service';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
@@ -77,7 +77,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
     await expect(more).toBeVisible();
     await more.click();
-    await expect(view(page).locator('.ovm-l button', { hasText: 'Deprecate service' })).toBeVisible();
+    await expect(menuItem(page, 'Deprecate service')).toBeVisible();
   });
 });
 

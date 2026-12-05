@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, settled, title } from './lib';
+import { test, expect, open, view, api, known, settled, title, act as actIn } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -283,9 +283,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
-      const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
-      if (await more.count()) await more.click();
-      await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
+      await actIn(page, act);
       const d = dialog(page);
       await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
     });
@@ -295,9 +293,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/offerings/postgresql');
-    const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
-    if (await more.count()) await more.click();
-    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
+    await actIn(page, /^Retire offering/);
     await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {

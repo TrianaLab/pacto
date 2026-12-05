@@ -2,7 +2,7 @@
 // the same fact read in two places, counts that must add up, orders that must hold and flows walked to their end. Each
 // check names the DEFECTS.md row of the audit finding it catches; titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known } from './lib';
+import { test, expect, open, view, api, known, act } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const text = (page: Page) => view(page).innerText();
@@ -145,8 +145,7 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] edge: Retire refuses with VersionInUse counting the same consumers it lists (contracts-18)', async ({ page }) => {
     await open(page, '#/services/payments-service');
-    await view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first().click();
-    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire version/ }).first().click();
+    await act(page, /^Retire version/);
     // the plan is read after the dialog opens: wait for its refusal
     await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
     const t = await dialog(page).innerText();
