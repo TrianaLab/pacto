@@ -99,7 +99,7 @@ func Kinds() []KindSpec {
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
 			EditPaths: ContractEditPaths,
-			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
+			NA:        map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true, EditPaths: ContractEditPaths,
 			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
