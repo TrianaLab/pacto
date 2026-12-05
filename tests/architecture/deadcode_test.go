@@ -74,9 +74,8 @@ var deadCodeAllowlist = map[string]string{
 	"pkg/contract.EvidenceTypeTicket":       schemaVocabulary,
 	"pkg/contract.EvidenceTypeURL":          schemaVocabulary,
 
-	"pkg/delivery.DeepCopyInto": "the delivery CRDs embed the pkg/delivery wire types, and the only caller " +
-		"is the controller-gen deepcopy of integrations/kubernetes/api/delivery/v1, a generated file " +
-		"this gate does not read",
+	"integrations/kubernetes/internal/goldentest.Assert": "the golden comparison the operator's pod spec, " +
+		"flag, wiring and admission template tests share across packages: a _test.go file cannot export it",
 
 	"integrations/kubernetes/api/v1.CollectionRunning":  crdVocabulary,
 	"integrations/kubernetes/api/v1.CollectionDegraded": crdVocabulary,
