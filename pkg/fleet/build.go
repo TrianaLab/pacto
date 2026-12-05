@@ -3488,13 +3488,13 @@ func externalCatalogRefs(refs []externalcatalog.Ref) []ExternalCatalogRef {
 }
 
 // revisionReferenceEdges builds config- and policy-reference edges (kept
-// distinct) for a revision. An environment's offering is no configuration
-// of the revision, so it makes no edge here.
+// distinct) for a revision. An environment's offering and the implemented
+// interface are no configuration of the revision, so they make no edge here.
 func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRevision) []Relationship {
 	var out []Relationship
 	index := !snap.Services[rev.ServiceKey].Template
 	for _, ref := range rev.Contract.ReferenceRefs() {
-		if ref.Kind == contract.ReferenceKindEnvironmentOffering {
+		if ref.Kind == contract.ReferenceKindEnvironmentOffering || ref.Kind == contract.ReferenceKindImplements {
 			continue
 		}
 		typ := RelationshipConfigRef

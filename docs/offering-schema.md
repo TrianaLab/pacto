@@ -43,6 +43,7 @@ open.
 | `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](expose-a-service.md#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
 | `x-pacto-below` | The name of a sibling parameter | The value must stay below that parameter's, each read with its default when unset; otherwise `ParameterNotBelow`. The `certificate` offering keeps `renewBeforeDays` below `durationDays` with it |
+| `x-pacto-owner` | `consumer` or `platform` | On an adapter's extensions field (pactoVersion 2.6): who sets it. See [Extensions](#extensions) |
 | `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
 
 The `http-route` offering of the starter catalog uses four of them:
@@ -77,6 +78,28 @@ created outside Pacto reads the same chart values from the ConfigMap
 `<release>-idp-allowed`, as the
 [reference compositions](expose-a-service.md#the-compositions-check-the-lists-too)
 do.
+
+## Extensions
+
+An adapter of a [canonical interface](contract-reference/interface.md)
+declares the fields only it understands, such as an RDS instance class, in
+its configuration named `extensions`. A consumer sets them under
+`values.extensions.<adapter key>`, beside the core values. `pacto check` and
+the plan apply these rules:
+
+- The extensions schema is closed (`OfferingSchemaOpen`).
+- Each field keeps `x-pacto-tier` and declares its owner with
+  `x-pacto-owner`: `consumer` (the default) or `platform`, which only the
+  offering's binding sets.
+- A consumer-owned field is optional: listing one in `required` is
+  `ExtensionRequired`. An absent field leaves the adapter's own default.
+- A field named like a core field is `ExtensionShadowsCore`.
+- A value set by the other owner is `ExtensionOwnerMismatch`.
+- A `writeOnly` or `format: password` field is sensitive: a literal is
+  `ParameterSensitive` and no message carries its value.
+- A consumer that sets an extension gets the warning
+  `EXTENSION_NOT_PORTABLE`: its configuration works only where that adapter
+  is bound.
 
 ## Pin by digest
 

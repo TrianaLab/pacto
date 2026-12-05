@@ -186,3 +186,97 @@ func Restores(doc any) []string {
 	}
 	return out
 }
+
+// OwnerKeyword, on a property of an adapter's extensions schema
+// (pactoVersion 2.6), says who sets the field: OwnerConsumer (the default)
+// in the consumer's values.extensions.<adapter>, or OwnerPlatform only in
+// the offering's binding. It is separate from TierKeyword, whose meaning
+// stays. JSON Schema validation ignores it.
+const OwnerKeyword = "x-pacto-owner"
+
+// The owners OwnerKeyword names.
+const (
+	OwnerConsumer = "consumer"
+	OwnerPlatform = "platform"
+)
+
+// Owner is who sets the field node describes: OwnerConsumer when node
+// declares no owner. ok is false for a value that is neither owner.
+func Owner(node map[string]any) (owner string, ok bool) {
+	v, set := node[OwnerKeyword]
+	if !set {
+		return OwnerConsumer, true
+	}
+	owner, _ = v.(string)
+	return owner, owner == OwnerConsumer || owner == OwnerPlatform
+}
+
+// ExtensionsProperty is the one property an interface core reserves: an
+// object keyed by adapter key, whose content the core never describes.
+// Each adapter's extensions schema validates its own key.
+const ExtensionsProperty = "extensions"
+
+// ReservedExtensions reports whether node, a property of a schema root, is
+// the reserved extensions property: an object and nothing more than its
+// description. OpenPaths reads it closed at the root.
+func ReservedExtensions(node any) bool {
+	m, _ := node.(map[string]any)
+	for k := range m {
+		if k != "type" && k != "description" {
+			return false
+		}
+	}
+	return m["type"] == "object"
+}
+
+// UsesKeyword reports whether doc, a JSON Schema, carries keyword on any
+// node, under any key.
+func UsesKeyword(doc any, keyword string) bool {
+	switch v := doc.(type) {
+	case map[string]any:
+		for k, sub := range v {
+			if k == keyword || UsesKeyword(sub, keyword) {
+				return true
+			}
+		}
+	case []any:
+		for _, sub := range v {
+			if UsesKeyword(sub, keyword) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// SecretNode reports whether node marks a secret: writeOnly or of format
+// password. Its path never appears in a mismatch, a status or a finding.
+func SecretNode(node map[string]any) bool {
+	return node["writeOnly"] == true || node["format"] == "password"
+}
+
+// SensitivePaths is the dotted path of every property of doc that is
+// a SecretNode, following properties from the root and stopping at the first
+// sensitive node of each branch, sorted.
+func SensitivePaths(doc map[string]any) []string {
+	var out []string
+	var walk func(node map[string]any, prefix string)
+	walk = func(node map[string]any, prefix string) {
+		props, _ := node["properties"].(map[string]any)
+		for k, v := range props {
+			sub, _ := v.(map[string]any)
+			path := k
+			if prefix != "" {
+				path = prefix + "." + k
+			}
+			if SecretNode(sub) {
+				out = append(out, path)
+				continue
+			}
+			walk(sub, path)
+		}
+	}
+	walk(doc, "")
+	slices.Sort(out)
+	return out
+}

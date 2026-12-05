@@ -1,0 +1,89 @@
+# Interface
+
+`interface` marks a contract as a canonical interface: the common core every
+implementation of one kind of infrastructure honours. An adapter implements
+the interface for one technology, and an organization's offering binds an
+adapter per environment. Consumers keep naming the offering. The other
+sections are in [Contract sections](sections.md) and
+[Configuration and policy](configuration-and-policy.md).
+
+## `interface`
+
+Optional. Needs `pactoVersion: "2.6"`: an older contract with it, or with
+[`service.implements`](#implements), fails validation with `NEEDS_PACTO_2_6`.
+
+```yaml
+pactoVersion: "2.6"
+service: {name: postgresql, version: 1.0.0, owner: {team: platform}}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PostgreSQL
+  xrd: crossplane/xrd.yaml
+  outputs:
+    keys: [host, port, dbname, user, password, uri]
+    status:
+      - {path: secretName, required: true}
+      - {path: restored, required: true, echoes: restore}
+  conditions: [Ready]
+  creates: [{group: postgresql.cnpg.io}, {group: "", kind: Secret}]
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
+```
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `apiVersion` | string | Yes | The group and version of the embedded XRD. A new major publishes a new XRD under group `v<N>.catalog.pacto.trianalab.io` |
+| `kind` | string | Yes | The composite kind the XRD defines |
+| `xrd` | string | Yes | The path of the embedded XRD in the bundle |
+| `outputs.keys` | string list | No | The keys of the connection Secret every adapter writes |
+| `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
+| `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
+| `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+
+### The core
+
+The configuration named `provisioning` is the core: the inputs a consumer
+sets on every adapter. `pacto check` refuses a core with `InterfaceInvalid`
+when it breaks one of these rules:
+
+- It is closed (`additionalProperties: false` everywhere).
+- It reserves one property, `extensions: {"type": "object"}`, whose keys are
+  adapter keys. The core never describes their content.
+- Every property carries `x-pacto-tier` and is listed in `required` or
+  carries a `default`.
+- No property carries `x-pacto-owner`.
+- Every property but `class` and `extensions` is declared with the same type
+  in the `v<major>` spec of the embedded XRD.
+- Every `outputs.status` path is in the XRD's status, and each `echoes` names
+  a core property.
+
+The interface also carries the guarantees every adapter owes: `state`,
+`readiness` claims, `x-pacto-restore` in the core and `interfaces[].guarantees`.
+
+### Implements
+
+`service.implements` names the interface a contract implements.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `ref` | string | Yes | The `oci://` reference of the interface; [`pacto lock`](../lockfile.md) pins it |
+| `adapter` | string | No | The adapter key, lowerCamelCase such as `awsRds`. Only an adapter carries it |
+
+An adapter declares its extensions in the configuration named `extensions`;
+see [Extensions](../offering-schema.md#extensions). An offering that
+implements the interface names no `adapter` and keeps a byte-identical copy
+of the core at the pinned digest as its parameter schema; a copy that
+differs is `AdapterInterfaceMismatch`.
+
+The schema refuses a contract that carries both `interface` and
+`service.implements`, and `service.offering` beside `interface` or beside
+`service.implements.adapter`.
+
+### Changes
+
+[`pacto diff`](diff.md) classifies these changes as breaking: an output key,
+a required status path, a condition or a `creates` entry removed, a required
+status path added, the kind or group changed and the adapter key renamed. An
+optional status path added is a minor change. Between two revisions of an
+interface, a readiness claim removed and a lower `dataCriticality` are
+breaking too, and so is a restore the core no longer offers in any schema.

@@ -15,7 +15,7 @@ const (
 	CodeNeedsPacto23                   Code = "NEEDS_PACTO_2_3"               // an older contract declares environments
 	CodeNeedsPacto24                   Code = "NEEDS_PACTO_2_4"               // an older contract declares service.domain, service.offering, service.summary, service.lifecycle, service.template or service.origin, values or a configuration selector beside a configuration ref, or an environment's lifetime, expires or owner
 	CodeNeedsPacto25                   Code = "NEEDS_PACTO_2_5"               // an older contract declares compatibility: unknown, an interface port or breaks, or an artifact without build
-	CodeNeedsPacto26                   Code = Code(refusal.NeedsPacto26)      // an older contract declares an environment offering
+	CodeNeedsPacto26                   Code = Code(refusal.NeedsPacto26)      // an older contract declares an environment offering, an interface, service.implements or x-pacto-owner
 	CodeContractBehind                 Code = "CONTRACT_BEHIND"               // the contract declares a pactoVersion older than the current one
 	CodePublishNeedsServiceName        Code = "PUBLISH_NEEDS_SERVICE_NAME"    // pack, push or publish of a contract that does not declare service.name
 	CodePublishNeedsServiceVersion     Code = "PUBLISH_NEEDS_SERVICE_VERSION" // pack, push or publish of a contract that does not declare service.version
@@ -102,6 +102,7 @@ const (
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
 	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
+	CodeExtensionNotPortable        Code = Code(refusal.ExtensionNotPortable)        // a consumer sets an adapter extension, so it only works where that adapter is bound
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -234,6 +235,7 @@ var registry = map[Code]codeMeta{
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
+	CodeExtensionNotPortable:           {CategoryConfigurationViolation, SeverityWarning},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},

@@ -70,6 +70,11 @@ LadderCycle
 LadderNotLinear
 EnvironmentSelfUpstream
 GateAlreadyOnStep
+InterfaceInvalid
+ExtensionRequired
+ExtensionShadowsCore
+AdapterInterfaceMismatch
+ExtensionOwnerMismatch
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -259,3 +264,4 @@ DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED
 AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
+EXTENSION_NOT_PORTABLE

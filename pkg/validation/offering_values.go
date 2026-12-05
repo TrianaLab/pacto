@@ -172,6 +172,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 		r.Message += ". Next: " + f.Next // the rule's own step names the list, which the catalog's cannot
 		c.add(refused, f.Path, r)
 	}
+	c.out = append(c.out, extensionNotes(c.doc, prefix, set)...)
 	if perEnv {
 		for _, at := range untunablePaths(c.doc, given, refused) {
 			c.add(refused, at, OfferingValueRefusal{Code: finding.CodeTierNotTunable, Field: fieldAt(prefix, at),

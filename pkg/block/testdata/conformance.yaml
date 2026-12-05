@@ -932,3 +932,69 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: interface core invalid
+    kinds: [offering]
+    fixture: interface-invalid
+    input: "a canonical interface whose provisioning core lacks the reserved extensions property"
+    form: n/a
+    mcp: n/a
+    check: InterfaceInvalid
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension required
+    kinds: [offering]
+    fixture: extension-required
+    input: "an adapter whose extensions schema lists the consumer-owned field instanceClass in required"
+    form: n/a
+    mcp: n/a
+    check: ExtensionRequired
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension shadows core
+    kinds: [offering]
+    fixture: ""
+    input: "an adapter whose extensions schema declares storageGi, a field of the interface core"
+    form: "pending: CI2 conformance kit"
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension owner mismatch
+    kinds: [offering]
+    fixture: ""
+    input: "a consumer sets values.extensions.awsRds.region, a field the adapter marks x-pacto-owner: platform"
+    form: "pending: CI3 bindings"
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter interface mismatch
+    kinds: [offering]
+    fixture: ""
+    input: "an implementing offering whose parameter schema differs by one byte from the interface core at the pinned digest"
+    form: "pending: CI2 conformance kit"
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension not portable
+    kinds: [service]
+    fixture: ""
+    input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning)"
+    form: "pending: CI3 bindings"
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

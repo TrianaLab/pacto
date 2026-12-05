@@ -478,6 +478,9 @@ func classifySchemaChange(dir schemaDirection, path string, elem bool, ct Change
 	if isDocOnly(segs) {
 		return NonBreaking
 	}
+	if restoreRemoved(path, ct) {
+		return Breaking // a restore the producer no longer offers
+	}
 	if _, ok := tierField(path); ok {
 		return tierEffect(tierDoc(old), tierDoc(new), nil)
 	}

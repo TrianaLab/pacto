@@ -60,6 +60,29 @@ var rules = map[classificationKey]Classification{
 	{"service.origin", Modified}:           NonBreaking,
 	{"service.origin", Removed}:            NonBreaking,
 
+	// Canonical interfaces (2.6). service.implements names the interface an
+	// offering or adapter implements; the vendored core's own diff grades a
+	// move to another digest. The interface block's outputs, conditions and
+	// creates ceiling are what every consumer and adapter relies on; status
+	// outputs are graded in diffStatus.
+	{"service.implements", Added}:            NonBreaking,
+	{"service.implements", Removed}:          PotentialBreaking,
+	{"service.implements.ref", Modified}:     NonBreaking,
+	{"service.implements.adapter", Added}:    Breaking,
+	{"service.implements.adapter", Removed}:  Breaking,
+	{"service.implements.adapter", Modified}: Breaking,
+	{"interface", Added}:                     NonBreaking,
+	{"interface", Removed}:                   Breaking,
+	{"interface.apiVersion", Modified}:       Breaking,
+	{"interface.kind", Modified}:             Breaking,
+	{"interface.xrd", Modified}:              NonBreaking,
+	{"interface.outputs.keys", Added}:        NonBreaking,
+	{"interface.outputs.keys", Removed}:      Breaking,
+	{"interface.conditions", Added}:          PotentialBreaking,
+	{"interface.conditions", Removed}:        Breaking,
+	{"interface.creates", Added}:             NonBreaking,
+	{"interface.creates", Removed}:           Breaking,
+
 	// Workload (top-level in v2)
 	{"workload", Modified}: Breaking,
 	{"workload", Added}:    NonBreaking,

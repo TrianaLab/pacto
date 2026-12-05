@@ -80,6 +80,11 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `LadderNotLinear` | Pacto checked that each step of a ladder's path takes its versions from the step before, and one names an environment the map does not hold or one whose upstreams leave the step before out | add the environment, or the step before to its upstreams: pacto block plan ladder/&lt;name&gt; | `pacto_block_plan` |
 | `EnvironmentSelfUpstream` | Pacto checked the upstreams of each environment and one names the environment itself | remove the environment from its own upstreams: pacto block plan ladder/&lt;name&gt; | `pacto_block_plan` |
 | `GateAlreadyOnStep` | Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type | edit the gate already on the step: pacto block plan policy/&lt;gate&gt; | `pacto_block_plan` |
+| `InterfaceInvalid` | Pacto checked the interface against the rules of a canonical core and it breaks one: the core is open, lacks the reserved extensions property, marks a field x-pacto-owner, leaves a field with neither a tier nor a default or required entry, or is not what its embedded XRD declares | fix the field the message names in the interface's core or XRD, then check it again: pacto validate | `pacto_check` |
+| `ExtensionRequired` | Pacto checked the adapter's extensions schema and it requires a consumer-owned field, so a portable consumer could not use the adapter | drop the field from required: the adapter's Composition applies its own default when it is absent | `pacto_check` |
+| `ExtensionShadowsCore` | Pacto checked the adapter's extensions schema against the interface core and an extension carries the name of a core field | rename the extension field, or map the core field with fields in producers.yaml | `pacto_check` |
+| `AdapterInterfaceMismatch` | Pacto checked the interface an offering or adapter names and it differs from the one it carries: the offering's vendored core is not a byte-identical copy of the interface core at the pinned digest, or the adapter implements another interface | copy the interface core at the pinned digest into the offering unchanged, or bind an adapter of the same interface | `pacto_check` |
+| `ExtensionOwnerMismatch` | Pacto checked who sets the adapter extension field and the field belongs to the other owner: a consumer set a field x-pacto-owner marks platform, or a binding set a consumer-owned one | move the value: a platform-owned field is set in the offering's producers.yaml (adapterValues), a consumer-owned one in the consumer's values.extensions | `pacto_check` |
 
 ## Publish
 
@@ -92,7 +97,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SBOMNotProduced` | Pacto checked for the SBOM the contract asks for and none was produced | produce the SBOM in the build, then publish again | `pacto_publish_plan` |
 | `RevisionMissing` | Pacto checked for the source revision of the build and found none | publish from a Git checkout or pass --revision | `pacto_publish_plan` |
 | `ContractInvalid` | Pacto checked the contract and it does not validate | `pacto validate` | `pacto_check` |
-| `NEEDS_PACTO_2_6` | Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs | set pactoVersion: "2.6", which keeps every older field | `pacto_check` |
+| `NEEDS_PACTO_2_6` | Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering, an interface, service.implements and x-pacto-owner need | set pactoVersion: "2.6", which keeps every older field | `pacto_check` |
 | `LocalReference` | Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves | point the reference at an OCI artifact (oci://...) | `pacto_edit` |
 | `LockMismatch` | Pacto checked pacto.lock against the closure it resolves now and they differ | `pacto lock` | `pacto_publish_plan` |
 | `BuildOutputNotIgnored` | Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not | add the SBOM path to .pactoignore | `pacto_publish_plan` |
@@ -140,7 +145,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
-| `ParameterNotDeclared` | Pacto checked the value against the offering's parameter schema and the field is not declared | remove the field or pick one the offering declares | `pacto_check` |
+| `ParameterNotDeclared` | Pacto checked the value against the offering's parameter schema and the field is not declared | remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it | `pacto_check` |
 | `ParameterOutOfRange` | Pacto checked the value against the offering's bounds, enum, type or pattern and it is outside them | set a value inside the offering's parameter space | `pacto_check` |
 | `ParameterSensitive` | Pacto checked the value and it is a literal for a sensitive field, which a Secret reference sets | set the field from a Secret reference | `pacto_check` |
 | `ClassNotOffered` | Pacto checked the class against the offering's classes and it is not offered | pick a class the offering offers | `pacto_check` |
@@ -316,3 +321,4 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `SECRET_VALUE_UNCHECKED` | Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value | a person checks the Secret's value against the field's constraints | `pacto_check` |
 | `AVAILABILITY_UNCHECKED` | Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown | publish the platform map's ladders and their offerings, then plan again | `pacto_block_get` |
 | `LIMITS_UNCHECKED` | Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown | plan the placement again from a context that reaches the target cluster | `pacto_block_plan` |
+| `EXTENSION_NOT_PORTABLE` | Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters | keep the extension when the adapter is required, or drop values.extensions to stay portable | `pacto_check` |

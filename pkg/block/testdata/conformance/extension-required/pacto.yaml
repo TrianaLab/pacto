@@ -1,0 +1,12 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql-aws-rds
+  version: 1.0.0
+  owner: {team: platform}
+  implements:
+    ref: oci://reg.example/catalog/interfaces/postgresql:1.0.0@sha256:pg
+    adapter: awsRds
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false

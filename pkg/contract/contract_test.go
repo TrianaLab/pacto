@@ -344,6 +344,17 @@ func TestContract_ReferenceRefs(t *testing.T) {
 	}
 }
 
+// TestContract_ReferenceRefs_Implements: the interface a contract implements
+// is a reference pacto lock pins, last.
+func TestContract_ReferenceRefs_Implements(t *testing.T) {
+	c := &Contract{Configurations: []Configuration{{Name: "db", Ref: "oci://r/cfg"}},
+		Service: Service{Implements: &Implements{Ref: "oci://r/interfaces/postgresql", Adapter: "awsRds"}}}
+	got := c.ReferenceRefs()
+	if len(got) != 2 || got[1] != (ReferenceRef{Kind: ReferenceKindImplements, Name: "implements", Ref: "oci://r/interfaces/postgresql"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // TestContract_ReferenceRefs_Empty covers a contract with no ref-bearing
 // configs/policies (nil result).
 func TestContract_ReferenceRefs_Empty(t *testing.T) {

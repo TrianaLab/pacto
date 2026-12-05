@@ -237,12 +237,19 @@ func needs24(result *ValidationResult, data any) any {
 	})
 }
 
-// needs26 records a NEEDS_PACTO_2_6 error for each environment of an older
-// contract that names an offering, in place of the older schema's generic
-// "not allowed", and returns data without the key for that schema to check
-// the rest.
+// needs26 records a NEEDS_PACTO_2_6 error for each part only pactoVersion
+// 2.6 has in an older contract (an environment that names an offering, the
+// interface block and service.implements), in place of the older schema's
+// generic "not allowed", and returns data without them for that schema to
+// check the rest.
 func needs26(result *ValidationResult, data any) any {
+	data = needsServiceFields(result, data, "2.6", finding.CodeNeedsPacto26, "implements")
 	m, _ := data.(map[string]any) // an older pactoVersion was read from it
+	if _, ok := m["interface"]; ok {
+		result.AddError("interface", string(finding.CodeNeedsPacto26), `interface needs pactoVersion "2.6"; set pactoVersion: "2.6", which keeps every older field`)
+		m = maps.Clone(m)
+		delete(m, "interface")
+	}
 	return needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "environments", func(map[string]any) []needsKey {
 		return []needsKey{{"offering", "offering on an environment needs ", true, nil}}
 	})
