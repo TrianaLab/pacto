@@ -29,6 +29,8 @@ type crudControl struct {
 // section.
 type crudCell struct {
 	NA        string       `yaml:"na"`
+	Decision  string       `yaml:"decision"`
+	As        string       `yaml:"as"`
 	API       string       `yaml:"api"`
 	MCP       string       `yaml:"mcp"`
 	CLI       string       `yaml:"cli"`
@@ -39,6 +41,7 @@ type crudCell struct {
 
 type crudRow struct {
 	Block  string   `yaml:"block"`
+	Signed string   `yaml:"signed"`
 	Create crudCell `yaml:"create"`
 	Read   crudCell `yaml:"read"`
 	Update crudCell `yaml:"update"`
@@ -54,6 +57,60 @@ var crudOps = []string{"create", "read", "update", "delete"}
 // crudPendingOwner is who owes a pending cell: a later #600 phase, a story or
 // the merge of a branch.
 var crudPendingOwner = regexp.MustCompile(`^(M13c[23]|\d{3}-S\d+[a-z]?|merge feat/[\w./-]+): \S`)
+
+// crudAmendmentKinds is every kind the binding 2026-12-05 22:00 amendment
+// names ("M13c applies to ABSOLUTELY everything ... no other cell may be left
+// out"), by its row: a row dropped from the matrix fails.
+var crudAmendmentKinds = []string{"source", "offering", "interface", "adapter", "golden-path", "catalog", "ladder", "environment",
+	"gate", "placement", "cluster-member", "settings", "agent-access", "owner", "declaration-draft", "agent-draft",
+	"vulnerability-exception", "vex-statement", "stage", "notification-route", "badge", "saved-view",
+	"published-version", "audit-entry", "evidence"}
+
+// crudSignedKinds are the immutable signed records the amendment names: the
+// only rows whose create or update may be na, and whose delete is the
+// product's retire, deprecate, withdraw or supersede.
+var crudSignedKinds = []string{"published-version", "audit-entry", "evidence"}
+
+// crudDecision is an na outside a signed record: a product decision quoting
+// the amendment's own scope or a dated maintainer decision.
+var crudDecision = regexp.MustCompile(`^(amendment 2026-12-05 22:00|maintainer \d{4}-\d{2}-\d{2}): \S`)
+
+var crudSignedDelete = regexp.MustCompile(`^(retire|deprecate|withdraw|supersede): \S`)
+
+// crudRowProblems is what is wrong with a row as a whole: an na cell only a
+// signed record or a recorded decision may carry, and a signed record whose
+// delete does not name its retire, deprecate, withdraw or supersede.
+func crudRowProblems(kind string, r crudRow) []string {
+	var out []string
+	signed := slices.Contains(crudSignedKinds, kind)
+	switch {
+	case signed && r.Signed == "":
+		out = append(out, "a signed record states why it is immutable (signed)")
+	case !signed && r.Signed != "":
+		out = append(out, "only published versions, audit entries and evidence are signed records")
+	}
+	cells := r.cells()
+	for _, op := range crudOps {
+		out = append(out, crudNAProblems(op, cells[op], signed)...)
+	}
+	if signed && (cells["delete"].NA != "" || !crudSignedDelete.MatchString(cells["delete"].As)) {
+		out = append(out, "delete: a signed record's delete names its retire, deprecate, withdraw or supersede and the reason (as)")
+	}
+	return out
+}
+
+// crudNAProblems is what is wrong with an na cell of op.
+func crudNAProblems(op string, c crudCell, signed bool) []string {
+	switch {
+	case c.NA == "":
+		return nil
+	case c.Decision != "" && !crudDecision.MatchString(c.Decision):
+		return []string{fmt.Sprintf("%s: decision %q cites neither the amendment nor a dated maintainer decision", op, c.Decision)}
+	case c.Decision == "" && (!signed || op == "delete" || op == "read"):
+		return []string{op + ": na outside a signed record's create or update: build it (pending M13c2) or record the product decision"}
+	}
+	return nil
+}
 
 func crudMatrix(t *testing.T) map[string]crudRow {
 	t.Helper()
@@ -108,7 +165,7 @@ func newCRUDRefs(t *testing.T) *crudRefs {
 func crudCellProblems(t *testing.T, refs *crudRefs, c crudCell) (problems []string, owed bool) {
 	t.Helper()
 	if c.NA != "" {
-		if c.API != "" || c.Dashboard != nil || c.Journey != "" || c.Pending != "" {
+		if c.API != "" || c.Dashboard != nil || c.Journey != "" || c.Pending != "" || c.As != "" {
 			problems = append(problems, "an na cell names nothing else")
 		}
 		return problems, false
@@ -186,12 +243,20 @@ func TestCRUDMatrix(t *testing.T) {
 			t.Errorf("block kind %s has no crud row", k.Kind)
 		}
 	}
+	for _, kind := range crudAmendmentKinds {
+		if _, ok := rows[kind]; !ok {
+			t.Errorf("crud: the amendment's kind %s has no row", kind)
+		}
+	}
 	refs := newCRUDRefs(t)
 	var owed []string
 	for _, kind := range slices.Sorted(maps.Keys(rows)) {
 		r := rows[kind]
 		if !strings.HasPrefix(r.Block, "n/a: ") && !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == r.Block }) {
 			t.Errorf("crud %s: block %q is no block kind and no n/a reason", kind, r.Block)
+		}
+		for _, p := range crudRowProblems(kind, r) {
+			t.Errorf("crud %s %s", kind, p)
 		}
 		cells := r.cells()
 		for _, op := range crudOps {
@@ -258,4 +323,29 @@ func TestNoCRUDCellIsPending(t *testing.T) {
 		t.Skip("pending until the release's final gate: " + strings.Join(owed, ", "))
 	}
 	t.Errorf("CRUD cells still owed: %s", strings.Join(owed, ", "))
+}
+
+// TestCRUDRowProblems shows an na outside a signed record needs a recorded
+// decision, and a signed record's delete names how it is retired.
+func TestCRUDRowProblems(t *testing.T) {
+	del := crudCell{As: "retire: kept for pins", Pending: "M13c2: x"}
+	for _, c := range []struct {
+		name, kind string
+		row        crudRow
+		want       string
+	}{
+		{"plain na", "gate", crudRow{Update: crudCell{NA: "never"}}, "na outside a signed record"},
+		{"decided na", "owner", crudRow{Create: crudCell{NA: "none", Decision: "amendment 2026-12-05 22:00: not held"}}, ""},
+		{"bad decision", "owner", crudRow{Create: crudCell{NA: "none", Decision: "me: because"}}, "cites neither"},
+		{"signed update na", "evidence", crudRow{Signed: "signed", Update: crudCell{NA: "immutable"}, Delete: del}, ""},
+		{"signed delete na", "evidence", crudRow{Signed: "signed", Delete: crudCell{NA: "never", As: "retire: x"}}, "na outside"},
+		{"signed delete without as", "evidence", crudRow{Signed: "signed", Delete: crudCell{Pending: "M13c2: x"}}, "names its retire"},
+		{"signed unstated", "evidence", crudRow{Delete: del}, "why it is immutable"},
+		{"not a signed kind", "gate", crudRow{Signed: "signed"}, "only published versions"},
+	} {
+		joined := strings.Join(crudRowProblems(c.kind, c.row), "; ")
+		if c.want == "" && joined != "" || c.want != "" && !strings.Contains(joined, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, joined, c.want)
+		}
+	}
 }

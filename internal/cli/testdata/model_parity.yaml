@@ -24,6 +24,13 @@
 #              or backend), M13c3 (journey), a story id, or "merge <branch>"
 #              for a backend on a branch not merged yet
 #
+# An na cell is allowed only on the create or update of an immutable signed
+# record (published-version, audit-entry, evidence; the row's signed says why
+# it is immutable), or with decision: "amendment 2026-12-05 22:00: <scope>"
+# or "maintainer <date>: <why>". A signed record's delete carries
+#   as: "<retire|deprecate|withdraw|supersede>: <reason>"
+# Every kind the 2026-12-05 22:00 amendment names has a row.
+#
 # TestCRUDMatrix fails on a kind of block.Kinds() with no row, an unknown
 # operationId, tool or command, a control or journey literal its file lacks,
 # and a cell with no dashboard control or no journey and no pending owner.
@@ -127,7 +134,10 @@ crud:
       cli: block plan
       pending: "M13c2: no control edits an environment offering"
     delete:
-      na: "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own (pkg/block kinds.go)"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: an environment offering goes once no accepted revision or rung declares it (pkg/block kinds.go); Remove environment names no environment offering it releases"
 
   environment:
     block: ladder
@@ -237,7 +247,12 @@ crud:
   settings:
     block: settings
     create:
-      na: "one settings document per installation: its first publish is an update over the chart defaults"
+      # one settings document per installation: its first publish creates it over the chart defaults
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     read:
       api: block-get
       mcp: pacto_block_get
@@ -271,9 +286,15 @@ crud:
       dashboard: {route: "#/sources?lens=touched", file: views/ops/TouchedLens.svelte, marker: "'adopted'"}
       pending: "M13c3: no journey reads the Touched lens"
     update:
-      na: "an adoption is two annotation keys a person commits in Git; a new plan replaces it (pkg/block kinds.go)"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: an adoption is two annotation keys a person commits in Git and a new plan replaces it (pkg/block kinds.go); no Edit re-plans its step (gate, oci, revert)"
     delete:
-      na: "a person removes the annotation in Git and the release operation hands the workload back; nothing is published (pkg/block kinds.go)"
+      api: delivery-propose
+      mcp: pacto_delivery_operation_propose
+      cli: delivery propose
+      pending: "M13c2: a person removes the annotation in Git and the release operation hands the workload back (pkg/block kinds.go); no Release control hands off that removal and follows the release"
 
   source:
     block: source
@@ -339,7 +360,10 @@ crud:
       dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "<h1>{m.name}"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees"
     update:
-      na: "a member's state is its own signed snapshot; a person approves or removes it, never edits it"
+      api: "n/a: a person signs the new approval at a shell prompt"
+      mcp: "n/a: a person's signed decision; agents never approve (#452)"
+      cli: cluster approve
+      pending: "M13c2: a member's state is its own signed snapshot; no Edit hands off a person's signed re-approval (its key after a rotation, its group mapping through cluster map-groups)"
     delete:
       api: "n/a: a person signs the removal at a shell prompt"
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
@@ -402,7 +426,10 @@ crud:
       dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: "<PageHeader title={D.title}"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-APPROVE] happy: a decision waiting for me shows where it is"
     update:
-      na: "an operation is immutable once proposed; a person decides it (delivery-decide, person-only) or withdraws it"
+      api: delivery-propose
+      mcp: pacto_delivery_operation_propose
+      cli: delivery propose
+      pending: "M13c2: an operation is immutable once proposed; no Edit withdraws the request and reopens its propose dialog prefilled, so the new request supersedes it"
     delete:
       api: delivery-cancel
       mcp: pacto_delivery_cancel
@@ -425,7 +452,10 @@ crud:
       dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     update:
-      na: "a saved draft is immutable: a person saves a new one or accepts it field by field (fleet-declare-accept)"
+      api: fleet-declare
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: a saved draft is immutable; no Edit opens it prefilled and saves the change as a new draft that supersedes it"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
@@ -436,7 +466,8 @@ crud:
   owner:
     block: "n/a: an owner is the ownership field of each service's contract"
     create:
-      na: "a team exists once a contract names it as owner; it is set with the service (service update)"
+      na: "a team exists once a contract names it as owner; it is set with the service"
+      decision: "amendment 2026-12-05 22:00: teams/owners only where Pacto holds them; Pacto holds no team record, only each contract's owner field"
     read:
       api: fleet-team
       mcp: pacto_fleet_get
@@ -444,9 +475,13 @@ crud:
       dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<h1>{m.name}"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-OWNERS] happy: a team, a person and a domain each show what they own"
     update:
-      na: "a team's services change owner with each service's contract (service update)"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: backend first (pkg/block ServiceEditPaths has no owner path), then a Reassign on the owner and service pages plans each service's next version with the new owner"
     delete:
       na: "a team disappears when no contract names it"
+      decision: "amendment 2026-12-05 22:00: teams/owners only where Pacto holds them; Pacto holds no team record, only each contract's owner field"
 
   interface:
     block: "n/a: a canonical interface is a contract classification of the catalog"
@@ -492,3 +527,172 @@ crud:
     read: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
     update: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
     delete: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
+
+  # Stages and autonomy: the promoter creates a Stage for each environment of
+  # the confirmed installation ladder a service follows.
+  stage:
+    block: "n/a: a Stage is created by the promoter from the confirmed ladder, never planned as a block"
+    create:
+      api: delivery-decide
+      mcp: "n/a: a person confirms the installation ladder; agents never approve (#452)"
+      cli: delivery ladder confirm
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "ladder.proposal"}
+      pending: "M13c3: no journey confirms a proposed installation ladder"
+    read:
+      api: delivery-autonomy
+      mcp: pacto_delivery_autonomy
+      cli: delivery autonomy
+      dashboard: {route: "#/delivery/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "['Stages', '#/delivery/stages']"}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] edge: the stage page of a real stage draws its flow"
+    update:
+      api: delivery-propose
+      mcp: pacto_delivery_operation_propose
+      cli: delivery propose
+      pending: "M13c2: the Stages and autonomy tab and the Stage page offer no Raise or Lower autonomy (--type autonomy); only Pause and Resume delivery exist, in the service's day-2 group"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delEnv"}
+      pending: "M13c2: removing an environment from the ladder retires its Stages, but Remove environment names none of the Stages it retires"
+
+  notification-route:
+    block: "n/a: a notification route is the owner.contacts (on-call, escalation, chat) of a service's contract"
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: backend first (pkg/block ServiceEditPaths has no owner.contacts path), then the service's Edit adds a contact route"
+    read:
+      api: fleet-team
+      mcp: pacto_fleet_get
+      cli: fleet get
+      dashboard: {route: "#/owners/<team>", file: views/entity/TeamCard.svelte, marker: "<h3>Contact</h3>"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-ASK-OWNER] edge: message owner gives a real contact route"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: backend first (owner.contacts edit path), then the service's Edit changes a contact route"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: backend first (owner.contacts edit path), then the service's Edit removes a contact route"
+
+  # badges: the installation's dashboard.badges list, the services whose
+  # repositories may show a status badge without sign-in; one settings row
+  # adds, changes and removes them.
+  badge:
+    block: settings
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
+      pending: "M13c3: no journey adds a service to Public badges and publishes"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet repositories
+      dashboard: {route: "#/repositories/<repo>", file: views/arrives/ViewRepo.svelte, marker: "<Sec id=\"r-badges\""}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-REPO-BADGE] happy: a repository shows what it publishes and its badges"
+    update:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
+      pending: "M13c3: no journey changes Public badges and publishes"
+    delete:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
+      pending: "M13c3: no journey removes a service from Public badges and publishes"
+
+  saved-view:
+    block: "n/a: a saved view is the Audit log's filters kept in this browser"
+    create:
+      api: "n/a: a saved view lives in this browser's storage"
+      mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
+      cli: "n/a: the same filters are fleet audit's flags"
+      dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "Saved the view"}
+      pending: "M13c3: no journey saves an Audit log view"
+    read:
+      api: "n/a: a saved view lives in this browser's storage"
+      mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
+      cli: "n/a: the same filters are fleet audit's flags"
+      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-label=\"Saved views\""}
+      pending: "M13c3: no journey opens a saved view"
+    update:
+      pending: "M13c2: a saved view has no Rename or Edit; saving under the same name replaces it silently"
+    delete:
+      pending: "M13c2: a saved view has no Remove"
+
+  # The immutable signed records (#600 M13c amendment 2026-12-05 22:00): no
+  # Update, and their delete is the product's retire, deprecate, withdraw or
+  # supersede, named by each delete's as with its reason.
+  published-version:
+    block: service
+    signed: "a published version is a signed OCI artifact addressed by its digest; a change is the next version"
+    create:
+      api: fleet-create-service
+      mcp: pacto_block_publish
+      cli: publish
+      dashboard: {route: "#/golden-paths/<name>/create", file: views/offerings/ViewCreateService.svelte, marker: api.fleetCreateServiceAccept}
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
+    read:
+      api: delivery-published
+      mcp: pacto_delivery_published
+      cli: delivery published
+      dashboard: {route: "#/delivery/published", file: views/delivery/DlvPublished.svelte, marker: "pullRef("}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PUBLISH] happy: published versions trace to their build"
+    update:
+      na: "immutable: a signed version is never rewritten; the service's next version replaces it"
+    delete:
+      as: "deprecate: a published version stays in the registry for those that pin it; retire deprecates it and names its successor"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/services/<name>", file: views/entity/DelMenu.svelte, marker: "action: 'retire', version"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE-LIFECYCLE] happy: deprecating a service asks first"
+
+  audit-entry:
+    block: "n/a: an audit entry is the registry's record of a signed write (get-audit, export-audit, verify-audit-event)"
+    signed: "an audit entry is the signed record of a write; it is verified (verify-audit-event), never edited"
+    create:
+      na: "Pacto appends an entry with every signed write; no one writes one by hand"
+    read:
+      api: get-audit
+      mcp: pacto_fleet_audit
+      cli: fleet audit
+      dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "<PageHeader title=\"Audit log\""}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-AUDIT] happy: the audit log reads newest first and exports NDJSON"
+    update:
+      na: "immutable: an entry is verified against its signature, never rewritten"
+    delete:
+      as: "supersede: an entry is never removed; the record it reports is retired, withdrawn or superseded by a newer signed write, which appends its own entry"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      pending: "M13c2: an audit entry links to no retire, withdraw or supersede of the record it reports"
+
+  evidence:
+    block: "n/a: evidence is a signed EvidenceSet a producer or reporter sends to the ingestion host"
+    signed: "evidence is signed by its reporter's key and verified against the trust store; it is never edited"
+    create:
+      na: "a producer or the workload's reporter signs and sends it (pacto evidence sign, send); no person authors evidence"
+    read:
+      api: get-audit
+      mcp: pacto_fleet_audit
+      cli: fleet audit
+      dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "promotions and evidence"}
+      pending: "M13c3: no journey reads an evidence referrer in the Audit log"
+    update:
+      na: "immutable: newer evidence for the same subject is sent, never an edit"
+    delete:
+      as: "supersede: newer evidence for the same subject supersedes it; both stay in the registry"
+      api: "n/a: evidence is sent to the ingestion host, not through the dashboard"
+      mcp: "n/a: evidence is sent to the ingestion host, not through an agent"
+      cli: evidence send
+      pending: "M13c2: the Audit log marks no evidence superseded by newer evidence for the same subject"
