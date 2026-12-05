@@ -7,8 +7,9 @@ A golden path for a worker that consumes a durable message queue.
 - A skeleton in the language picked with `--language`: `go`, `python`,
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
   service root and `service.origin.skeleton` records it.
-- The `jobs` configuration on the `queue` offering (a week of retention,
-  on the adapter the platform binds).
+- The `jobs` configuration on the `queue` interface (a week of retention),
+  provisioned in each environment through the offering your platform map
+  names for the interface there.
 - Environments `staging` and `production` with their largest message.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a tested idempotent handler, a dashboard and a runbook. The
@@ -18,8 +19,8 @@ A golden path for a worker that consumes a durable message queue.
 
 Services created from the path follow the ladder named `default`. Rename it
 to a ladder of your platform map in your copy: every environment of that
-ladder must offer `queue`, or a create from the path is refused with
-`OfferingNotAccepted` at the environment that lacks one.
+ladder must serve the `queue` interface under the platform map's
+`interfaces`, or a provision there is refused with `InterfaceNotServed`.
 
 ## Exposing the service
 

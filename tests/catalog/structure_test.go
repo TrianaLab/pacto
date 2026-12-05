@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -32,13 +33,14 @@ var shapeRoots = map[string]bool{tree: true, "../../cmd/gencatalogpack/catalogsr
 // An implementing offering: one required provisioning core, a byte copy
 // of its interface's, and a producers file that only binds adapters. In
 // the starter catalog every interface has docs/overview.md, every adapter
-// docs/setup/generic.md and agent-prompt.md, and every offering implements
-// an interface: none keeps a package of its own.
+// docs/setup/generic.md and agent-prompt.md, every offering implements
+// an interface (none keeps a package of its own) and every golden path
+// claims each configuration on a canonical interface's core (MQ1).
 func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 	for root, strict := range shapeRoots {
 		bundles := map[string]*contract.Contract{}
 		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && d.Name() == "pacto.yaml" && !strings.Contains(p, "/templates/") {
+			if err == nil && !d.IsDir() && d.Name() == "pacto.yaml" {
 				bundles[filepath.Dir(p)] = bundleDir(t, filepath.Dir(p))
 			}
 			return err
@@ -49,6 +51,10 @@ func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 		for dir, c := range bundles {
 			rel, _ := filepath.Rel(root, dir)
 			switch {
+			case strings.Contains(dir, "/templates/"):
+				if strict {
+					claimShape(t, rel, c)
+				}
 			case c.Interface != nil:
 				interfaceShape(t, rel, dir, c, strict)
 			case c.Service.Implements != nil && c.Service.Implements.Adapter != "":
@@ -58,6 +64,17 @@ func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 			case strict && c.Service.Offering != "":
 				t.Errorf("%s: an offering that implements no interface", rel)
 			}
+		}
+	}
+}
+
+// claimShape: every configuration the golden path c claims references a
+// canonical interface and its provisioning core, never an offering.
+func claimShape(t *testing.T, rel string, c *contract.Contract) {
+	t.Helper()
+	for _, cfg := range c.Configurations {
+		if _, ok := block.InterfaceOf(cfg.Ref); !ok || cfg.ProviderConfiguration != "provisioning" {
+			t.Errorf("%s: configuration %s claims %s %s, not a canonical interface's provisioning core", rel, cfg.Name, cfg.Ref, cfg.ProviderConfiguration)
 		}
 	}
 }

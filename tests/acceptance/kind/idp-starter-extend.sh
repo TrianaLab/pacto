@@ -280,9 +280,9 @@ pass "redis-cache: planned with intent $INTENT and declared 1.0.0 by carol after
 # own REPO VERSION — an offering under acme/offerings, pinned by digest.
 own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$1" "$2")"; }
 contract "$WORK/orders-0.1.0" orders "  - {name: cache, ref: \"$(own redis-cache 1.0.0)\", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}"
-contract "$WORK/invoices-0.1.0" invoices "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
-  - {name: tls, ref: \"$(ref certificate)\", configuration: provisioning, required: true, values: {class: issued, host: $HOST, issuer: e2e-ca}}
-  - {name: login, ref: \"$(ref oidc-auth)\", configuration: provisioning, required: true, values: {class: oidc, identityProvider: dex, route: route}}
+contract "$WORK/invoices-0.1.0" invoices "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
+  - {name: tls, ref: \"$(ref certificate)\", configuration: provisioning, required: true, values: {host: $HOST, issuer: e2e-ca}}
+  - {name: login, ref: \"$(ref oidc-auth)\", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}
   - {name: cache, ref: \"$(own redis-cache 1.0.0)\", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}"
 for svc in orders invoices; do
   printf -v "C_${svc}_0_1_0" '%s' "oci://$REG_HOST/acme/$svc@$(bundle "$WORK/$svc-0.1.0/$svc" "$svc:0.1.0")"

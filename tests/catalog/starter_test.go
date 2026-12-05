@@ -423,17 +423,17 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 		kinds[catalogpack.KindInterface] != 15 || kinds[catalogpack.KindAdapter] != 21 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
-	// A golden path names each offering it consumes at the digest the pack
-	// lists, and says so in its references.
+	// A golden path names each canonical interface it consumes (MQ1) at
+	// the digest the pack lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
-	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "2.0.0"} {
-		want := "oci://" + base + "/catalog/" + ref + ":" + version + "@" + digests["offering/"+ref]
+	for _, ref := range []string{"postgresql", "bucket"} {
+		want := "oci://" + base + "/catalog/interfaces/" + ref + ":1.0.0@" + digests["interface/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)
 		}
 	}
 	for _, e := range p.Entries {
-		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
+		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"interfaces/postgresql", "interfaces/bucket"}) {
 			t.Errorf("http-postgres references %v", e.References)
 		}
 	}

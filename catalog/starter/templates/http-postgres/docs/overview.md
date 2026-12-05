@@ -10,8 +10,10 @@ can be recovered to any point within the retention.
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
   service root and `service.origin.skeleton` records it.
 - An OpenAPI interface with a health endpoint, to replace with its own.
-- The `database` configuration on the `postgresql` offering (class `small`,
-  version 17) and the `backups` configuration on the `bucket` offering.
+- The `database` configuration on the `postgresql` interface (class `small`,
+  version 17) and the `backups` configuration on the `bucket` interface.
+  Each environment provisions them through the offering your platform map
+  names for the interface there.
 - Environments `staging` and `production` with their storage and retention.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a rehearsed recovery, a dashboard and a runbook. The service
@@ -21,8 +23,9 @@ can be recovered to any point within the retention.
 
 Services created from the path follow the ladder named `default`. Rename it
 to a ladder of your platform map in your copy: every environment of that
-ladder must offer `postgresql` and `bucket`, or a create from the path is
-refused with `OfferingNotAccepted` at the environment that lacks one.
+ladder must serve the `postgresql` and `bucket` interfaces under the
+platform map's `interfaces`, or a provision there is refused with
+`InterfaceNotServed`.
 
 ## Exposing the service
 

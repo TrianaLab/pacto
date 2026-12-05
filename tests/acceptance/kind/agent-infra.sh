@@ -272,7 +272,9 @@ TIMING_PHASE=ci
 (cd "$_PACTO_ROOT" && go build -o "$WORK/agentinfra" ./tests/acceptance/kind/agentinfra) || fail "building the grader failed"
 # The postgresql offering is signed in every run: the happy path consumes it,
 # and the namespace guard covers an accepted offering's kind.
-SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)")
+SIGN=("acme/postgresql@$(digest_at acme/postgresql "$(entry_version offering postgresql)")")
+# The postgresql interface and its adapters, accepted the same way.
+mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs postgresql)
 if phase_wanted happy; then
   PATH_REF="$(ref http-postgres)"
   golden_path_trust
@@ -280,8 +282,9 @@ if phase_wanted happy; then
   # configuration too, and values replace the configurations list whole, so
   # every values file keeps backups (on the bucket offering, signed like
   # postgresql).
-  BACKUPS="$(jq -nc --arg r "$(ref bucket)" '{name: "backups", ref: $r, configuration: "provisioning", required: true, values: {class: "seaweedfs"}}')"
-  SIGN+=("acme/bucket@$(digest_at acme/bucket 1.0.0)")
+  BACKUPS="$(jq -nc --arg r "$(ref bucket)" '{name: "backups", ref: $r, configuration: "provisioning", required: true, values: {quotaGi: 10}}')"
+  SIGN+=("acme/bucket@$(digest_at acme/bucket "$(entry_version offering bucket)")")
+  mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs bucket)
   cat > "$WORK/ci-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17"}}

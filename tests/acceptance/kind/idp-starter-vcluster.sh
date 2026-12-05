@@ -9,14 +9,17 @@
 # pacto-operator-system (the coordinates the composition reads its member
 # chart from), with its Flux, Crossplane, Envoy Gateway and cert-manager, the
 # in-cluster zot registry holding this build's operator chart, and
-# platform.member naming that chart with the locally built images. The package's
-# XRD and Compositions are applied from catalog/starter as `pacto block
-# publish` would copy them, with the Function its crossplane.yaml pins.
+# platform.member naming that chart with the locally built images. The vcluster
+# interface's XRD and the vcluster adapter's Compositions are applied from
+# catalog/starter as `pacto block publish` would copy them, with the
+# Function the adapter package's crossplane.yaml pins.
 #
 # It proves against the cluster, in this order:
-#   1. vcluster_ready: one VCluster XR (class vcluster-small, Kubernetes 1.36,
-#      ttlHours 48) reads Ready, and its status names the kubeconfig Secret,
-#      the OIDC issuer and the expiry;
+#   1. vcluster_ready: one VCluster XR (class vcluster-small through the
+#      adapter's Composition vcluster-vcluster-vcluster-small, Kubernetes 1.36,
+#      ttlHours 48) reads Ready, and its status carries every output the
+#      interface requires (the kubeconfig Secret and the OIDC issuer) and the
+#      expiry;
 #   2. member_baseline: through that kubeconfig, the operator Deployment
 #      inside the virtual cluster is Available at the host's chart version,
 #      its Envoy Gateway and cert-manager HelmReleases read Ready and the
@@ -36,7 +39,11 @@ XRD=vclusters.catalog.pacto.trianalab.io
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$HERE/lib.sh"
-PKG="$_PACTO_ROOT/catalog/starter/crossplane/vcluster"
+# The interface's XRD and the adapter package, whose Compositions are named
+# <interface>-<adapter>-<class>.
+IFACE="$_PACTO_ROOT/catalog/starter/interfaces/vcluster"
+PKG="$_PACTO_ROOT/catalog/starter/adapters/vcluster/vcluster/crossplane"
+COMP=vcluster-vcluster
 
 dump_vcluster() {
   echo "--- vclusters, Flux objects and usages ($APP_NS) ---"
@@ -148,18 +155,18 @@ metadata: {name: crossplane-contrib-function-go-templating}
 spec: {package: "$fn@$fv"}
 YAML
 # The core serves its webhook a little after the Deployment reads Ready.
-eventually 60 kubectl apply -f "$PKG/xrd.yaml" >/dev/null || fail "the XRD $XRD was never accepted"
+eventually 60 kubectl apply -f "$IFACE/crossplane/xrd.yaml" >/dev/null || fail "the XRD $XRD was never accepted"
 kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$XRD" --timeout=120s >/dev/null \
   || fail "the XRD $XRD never read Established"
 # The Compositions as published, their chart mirror read from the in-cluster
 # registry at the same digest.
 for c in small standard; do
   echo "---" # the files start with comments, not a separator: one document each
-  sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-vcluster-$c.yaml"
+  sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-$COMP-vcluster-$c.yaml"
 done | kubectl apply -f - >/dev/null
 kubectl wait --for=condition=Healthy functions.pkg.crossplane.io --all --timeout=300s >/dev/null \
   || fail "the Function never read Healthy: $(kubectl get functions.pkg.crossplane.io -o wide)"
-pass "Crossplane serves $XRD with the Compositions vcluster-small and vcluster-standard"
+pass "Crossplane serves $XRD with the adapter's Compositions $COMP-vcluster-small and $COMP-vcluster-standard"
 
 section "vcluster_ready: one VCluster XR reads Ready with its identity in status"
 TIMING_PHASE=vcluster_ready
@@ -170,7 +177,7 @@ metadata: {name: $XR_NAME, namespace: $APP_NS}
 spec:
   kubernetesVersion: "1.36"
   ttlHours: 48
-  crossplane: {compositionRef: {name: vcluster-small}}
+  crossplane: {compositionRef: {name: $COMP-vcluster-small}}
 YAML
 xr_ready() { [ "$(kubectl -n "$APP_NS" get "$XRD" "$XR_NAME" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]; }
 eventually 300 xr_ready || fail "the VCluster $XR_NAME never read Ready"
@@ -181,6 +188,11 @@ if [ "$KUBECONFIG_SECRET" != "$XR_NAME-kubeconfig" ] || [ "$ISSUER" != "https://
   || ! jq -e '.expiresAt | test("^[0-9-]+T[0-9:]+Z$")' <<<"$STATUS" >/dev/null; then
   fail "the VCluster status names no kubeconfig Secret, issuer or expiry: $STATUS"
 fi
+# Every status path the interface declares required is reported.
+while read -r p; do
+  jq -e --arg p "$p" 'getpath($p | split(".")) | . != null and . != ""' <<<"$STATUS" >/dev/null \
+    || fail "the VCluster status lacks $p, an output the vcluster interface requires: $STATUS"
+done < <(sed -n 's/.*{path: \([a-zA-Z.]*\), required: true}.*/\1/p' "$IFACE/pacto.yaml")
 pass "VCluster $XR_NAME is Ready: kubeconfig $KUBECONFIG_SECRET, issuer $ISSUER, expires $(jq -r .expiresAt <<<"$STATUS")"
 
 section "member_baseline: the operator, Envoy Gateway and cert-manager inside the virtual cluster"
