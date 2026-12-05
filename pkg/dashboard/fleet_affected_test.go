@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ func TestAffectedRoute(t *testing.T) {
 	}
 	expectStatus(t, path+"&maxScanAge=soon", http.StatusUnprocessableEntity)
 	expectStatus(t, path+"&cursor=garbage", http.StatusUnprocessableEntity)
+	expectStatus(t, path+"&pageSize="+strconv.Itoa(fleet.Budgets().Defaults.MaxPageSize+1), http.StatusUnprocessableEntity)
 	expectStatus(t, path+"&pageSize=1&running=true&cursor="+first.NextCursor, http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/fleet/affected?query="+url.QueryEscape("openssl@not a range"), http.StatusBadRequest)
 	expectStatus(t, path+"&maxScanAge=-1h", http.StatusBadRequest)

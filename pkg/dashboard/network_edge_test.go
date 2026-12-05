@@ -84,6 +84,8 @@ var listCaps = map[string]int{
 	"/api/fleet/services":  fleet.MaxSearchLimit,
 	"/api/fleet/map/nodes": fleet.MaxMapNodes,
 	"/api/fleet/related":   fleet.Budgets().Defaults.MaxPageSize,
+	// Affected pages through fleet.PageSize, as related does.
+	"/api/fleet/affected": fleet.Budgets().Defaults.MaxPageSize,
 	// Installations pages one child's services and cost its rows, each
 	// at most MaxSearchLimit.
 	"/api/fleet/installations": fleet.MaxSearchLimit,
