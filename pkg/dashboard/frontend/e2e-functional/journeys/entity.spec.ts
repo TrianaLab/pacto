@@ -230,7 +230,8 @@ test.describe('UC-REPO-BADGE', () => {
   test('[UC-REPO-BADGE] happy: a repository shows what it publishes and its badges', async ({ page }) => {
     await open(page, '#/repositories/github.com/trianalab/payments-service');
     await expect(view(page)).toContainText('What does', { timeout: 3000 });
-    await known('D-14.4', async () => expect(btn(page, /Turn badges (off|on)/)).toBeVisible({ timeout: 3000 }));
+    await view(page).locator('#r-badges summary').click();
+    await expect(btn(page, 'Turn badges off')).toBeVisible({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
     await unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e');

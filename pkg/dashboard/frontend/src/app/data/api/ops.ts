@@ -89,7 +89,11 @@ export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];
 export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
-export const readCost = (by: (typeof COST_BY)[number][1]) => cached(`cost:${by}`, () => api.fleetCost({ by, limit: 100 }));
+// the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
+export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+// the grouping the address asks; with none, by service when the scope covers one team and by team otherwise (the mockup's)
+export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
+export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d') => cached(`cost:${by}:${window}`, () => api.fleetCost({ by, window, limit: 100 }));
 
 // Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
 // status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;
