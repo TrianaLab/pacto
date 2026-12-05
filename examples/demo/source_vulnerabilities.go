@@ -20,7 +20,11 @@ import (
 //     statement says the vulnerable code never runs: not affected;
 //   - payments-batch carries httpkit 2.3.0: affected, high;
 //   - payments-worker's image ships no SBOM and no scan: unknown
-//     (noSbom), never safe.
+//     (noSbom), never safe;
+//   - payments-webhooks carries jsonkit 1.9.1 up to production, and
+//     refunds-service only in the revision test runs next: with
+//     payments-reconciler, the critical advisory reaches three services, two
+//     in production, as the mockup's does.
 var (
 	vulnJSONKit      = vuln.Package{Name: "jsonkit", Version: "1.9.1", PURL: "pkg:golang/github.com/jsonkit/jsonkit@1.9.1", Ecosystem: "golang"}
 	vulnJSONKitFixed = vuln.Package{Name: "jsonkit", Version: "1.9.4", PURL: "pkg:golang/github.com/jsonkit/jsonkit@1.9.4", Ecosystem: "golang"}
@@ -66,6 +70,13 @@ func orgEvidence(s orgfleet.Service, version string, m int) *vuln.Evidence {
 			[]vuln.Statement{{Vulnerability: vulnCVE48213.ID, Status: vuln.VEXNotAffected, Justification: "vulnerable_code_not_in_execute_path"}})
 	case "payments-batch":
 		return demoImageEvidence(s.Name, version, scanned, []vuln.Package{vulnHTTPKit}, []vuln.Finding{vulnCVE39120}, nil)
+	case "payments-webhooks":
+		return demoImageEvidence(s.Name, version, scanned, []vuln.Package{vulnJSONKit}, []vuln.Finding{vulnCVE48213}, nil)
+	case "refunds-service":
+		if m > 0 {
+			return demoImageEvidence(s.Name, version, scanned, []vuln.Package{vulnJSONKit}, []vuln.Finding{vulnCVE48213}, nil)
+		}
+		return demoImageEvidence(s.Name, version, scanned, []vuln.Package{vulnJSONKitFixed}, nil, nil)
 	case "payments-worker":
 		// an image with nothing attached: no SBOM, so no scan can be read either
 		return &vuln.Evidence{Images: []vuln.Image{{Repository: "ghcr.io/acme/" + s.Name, Digest: orgDigest("image", s.Name, version)}}}
