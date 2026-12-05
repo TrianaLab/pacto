@@ -12,6 +12,7 @@
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import DelActions from './DelActions.svelte';
+  import ContractEdit from './ContractEdit.svelte';
   import { gpDel } from './del.ts';
   import { plural, withQ, detailHref, q } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -54,7 +55,7 @@
   <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
-  <div class="ph"><h1>{name}</h1><span class="asof">{ver}{owner ? ` · owner ${owner}` : ''} · {sig}</span><span class="ph-actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Use in a service</a><DelActions items={gpDel(name, kids.map((v) => v.label), nKids)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
+  <div class="ph"><h1>{name}</h1><span class="asof">{ver}{owner ? ` · owner ${owner}` : ''} · {sig}</span><span class="ph-actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Use in a service</a><ContractEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} /><DelActions items={gpDel(name, kids.map((v) => v.label), nKids)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
   <BuiltBy />
   <p class="purpose">A golden path and what came from it.</p>
   <Fig question="What does {name} start from, and what did it create?" {answer}>

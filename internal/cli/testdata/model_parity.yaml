@@ -82,7 +82,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no Edit opens the create form prefilled from the published offering"
+      # Edit plans the offering's next version with service.summary and service.owner.team; a person publishes it from the folder
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
+      pending: "M13c3: no journey edits an offering and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -108,7 +110,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no Edit opens the create form prefilled from the published golden path"
+      # Edit plans the golden path's next version with service.summary and service.owner.team; a person publishes it from the folder
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceplan}
+      pending: "M13c3: no journey edits a golden path and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan

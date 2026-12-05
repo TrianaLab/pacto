@@ -20,6 +20,7 @@
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import DelActions, { type DelItem } from './DelActions.svelte';
+  import ContractEdit from './ContractEdit.svelte';
   import { plural, withQ, pathOf, detailHref, asOfText } from '../../kit/kit.ts';
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
@@ -109,7 +110,7 @@
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}<DelActions items={del} copyRef={ref} auditHref={withQ('#/audit', { obj: name })} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
+  <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}{#if !inferred}<ContractEdit kind="offering" name={o.n} summary={o.summary} team={o.owner} />{/if}<DelActions items={del} copyRef={ref} auditHref={withQ('#/audit', { obj: name })} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
   <BuiltBy />
   <p class="purpose">What platform teams offer.</p>
   <!-- the mockup's wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
