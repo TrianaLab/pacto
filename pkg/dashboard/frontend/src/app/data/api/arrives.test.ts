@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -351,6 +351,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfFound('offer', CAT as never)).toMatchObject([{ id: 'xbucket', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }, params: ['class'] }]);
     expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
     expect(cfFound('offer', null)).toEqual([]);
+    // a found offering says what it gives and where its producer found it (D-91)
+    const x = { offerings: [{ ...(CAT as { offerings: object[] }).offerings.find((o) => (o as { n: string }).n === 'xbucket'), producer: 'crossplane-1', pub: 'crossplane', summary: 'S3 bucket' }], golden: [] };
+    expect(cfFound('offer', x as never, { 'crossplane-1': 'production' })).toMatchObject([{ says: 'S3 bucket', tag: 'Crossplane · production' }]);
     expect(releaseOf('hub / shop / redis')).toEqual({ cluster: 'hub', ns: 'shop', name: 'redis' });
     expect(releaseOf('shop/Deployment/redis')).toEqual({ cluster: 'unknown', ns: 'shop', name: 'redis' });
     expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid', 'NameInvalid']);
@@ -359,8 +362,10 @@ describe('the arrives-with routes (M10)', () => {
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
     api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'target' ? [{ label: 'hub / shop / redis', key: 't' }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o', services: 1 }, { label: 'team/payments', key: 'old' }] : [], count: 0, total: 0, meta }));
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/acme', state: 'read', events: 1 }], facets: { kinds: [] }, total: 1, hidden: 0, ...meta });
+    api.fleetProviders.mockResolvedValue({ providers: [{ name: 'crossplane-1', cluster: 'production' }], ...meta });
     const p = await load(at('#/build/new?goal=offer&step=1'));
     expect(p.registry).toBe('ghcr.io/acme');
+    expect(p.where).toEqual({ 'crossplane-1': 'production' });
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
     expect(p.teams).toEqual(['payments']);
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -521,6 +526,12 @@ describe('the arrives-with routes (M10)', () => {
     const a = { ...d, avail: { prod: ['postgres', 'redis'] } };
     expect(mapDoc(edGraph(m, a), a).environments).toContainEqual({ name: 'prod', offerings: ['postgres', 'redis'] });
     expect(edDiff(m, a)).toEqual(['Offerings in prod: postgres, redis']);
+    // Runs on (D-16.6): a label=value selector, matched against the clusters' labels, said in the diff
+    const sel = { ...d, envs: d.envs.map((e) => (e.id === 'prod' ? { ...e, sel: 'region=eu' } : e)) };
+    expect(edErrors(sel, m)).toEqual([]);
+    expect(edDiff(m, sel)).toEqual(['prod runs on region=eu']);
+    expect(edErrors({ ...d, envs: [{ id: 'prod', name: 'prod', sel: 'eu' }] }, m).map((e) => e[0])).toContain('ParameterOutOfRange');
+    expect(selMatch('region=eu', ['a', 'b'], new Map([['a', { region: 'eu' }], ['b', { region: 'us' }]]))).toEqual(['a']);
     // a gate dragged onto a step (build: D-43): drawn on the step, written under the ladder, refused twice
     const g = edFrom(m); const onStep = (x: typeof g) => edGraph(m, x).ladders[0].gates['staging>prod'] ?? [];
     expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')).toBeNull();

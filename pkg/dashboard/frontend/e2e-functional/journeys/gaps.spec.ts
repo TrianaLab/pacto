@@ -385,7 +385,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
     { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
     { await btn(v, '+ Add environment').click({ timeout: 3000 }); await edits(fld(v, /^Name$/), 'perf-e2e'); }
-    await known('D-16.6', async () => edits(vis(/^Runs on$/), 'region=eu'));
+    await edits(vis(/^Runs on$/), 'region=eu');
     await selects(vis('Services that follow it'));
     // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }

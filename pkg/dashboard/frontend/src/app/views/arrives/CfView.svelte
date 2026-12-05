@@ -16,8 +16,8 @@
   import type { Catalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string };
-  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '' }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
+  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
 
@@ -34,7 +34,7 @@
   const at = $derived(gated ? 1 : step);
   $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
 
-  const found = $derived(cfFound(k, cat));
+  const found = $derived(cfFound(k, cat, where));
   const starters = $derived(cfStarters(k));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
   $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });

@@ -15,7 +15,6 @@
 crawler:
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ select:Add an environment to ' }
-  - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ text:Value$' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
@@ -87,7 +86,6 @@ asymmetry:
   - { defect: D-88.6, match: '^build(-code)? extra button:(check|person|readiness|impact|messaging|redis|provided by .*|\* → prod: .*|test → .*|\*# target.*|<env># target.*)$' }
   - { defect: D-88.7, match: '^build effect button:<data rows>' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs effect select:Add an environment to' }
-  - { defect: D-16.6, match: '^build-envs missing text:Runs on' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs missing text:Value' }
   - { defect: D-91, match: '^build-goal-offer missing button:(\* (PostgreSQL with backups|bucket and service account|queue and its policy|replication group)|\* · (Helm release|Kubernetes objects)|Publish with defaults: |redisrunning · Helm release|s#-bucketS# bucket)' }
   - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }

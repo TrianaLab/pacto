@@ -14,7 +14,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
 | D-15.12 | security | At 390 px the advisory page draws no problem marks where the mockup's ring drawing marks each revision (the port draws the focus diagram, not the mockup's vRing). | asym vulnerability |
 | D-15.11 | services | The service page's Security summary now counts the open vulnerabilities by severity from the demo's signed evidence (payments-reconciler: 1 critical), but names the SBOM format without its specification version ("SBOM SPDX", the mockup's "SBOM SPDX 2.3"): neither the fleet's SBOM summary nor the vulnerability summary carries the version the document declares. | asym service |
-| D-16.6 | build | Build > Environments: the new environment has no "Runs on" selector field. | crawl build-envs; gaps |
 | D-17.1 | build | Build > Registry: "Remove imported catalog" cannot be clicked or opens nothing. | UC-SHARE-CATALOG edge; gaps |
 | D-17.2 | build | Remove imported catalog does not list the blocks from it in use. | gaps UC-SHARE-CATALOG edge |
 | D-17.3 | build | Remove imported catalog is not refused with CatalogInUse while its blocks are in use. | gaps UC-SHARE-CATALOG edge |
@@ -42,7 +41,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-88.5 | build | The Build map has no placement rows ("<ladder>: <x> · would hold N"). | asym build |
 | D-88.6 | build | The Build map and code view have chips the mockup does not (gate chips check, person, readiness, impact; offering chips redis, messaging, "provided by …"; per-ladder gate lists). | asym build, build-code (extra) |
 | D-88.7 | build | The Build map's ladder rows act in place where the mockup opens the ladder. | asym build |
-| D-91 | build | Create an offering > Found in your clusters lists none of the mockup's candidates (Crossplane PostgreSQL with backups, bucket, queue, replication group, Helm releases, Kubernetes objects; "Publish with defaults" per candidate). | asym build-goal-offer |
+| D-91 | build | Create an offering > Found in your clusters lists the XRDs Pacto found (PostgreSQL with backups, bucket, queue, replication group) but not the mockup's running candidates (a Helm release, Kubernetes objects): no read lists the releases nobody declared yet, so they are under "Not listed? Pick a running release" among every target. | asym build-goal-offer |
 | D-93 | golden paths | The golden-path create page has Namespace and Owner fields the mockup does not. | asym golden-path-create (extra) |
 | D-94 | offerings | The request form has no "Environments: <env> ▾" picker. | asym offering-create |
 | D-96 | audit | The audit log has an extra "Copy digest" button per row. | asym audit (extra) |
