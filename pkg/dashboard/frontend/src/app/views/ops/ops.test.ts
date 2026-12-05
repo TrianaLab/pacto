@@ -191,17 +191,23 @@ describe('Source page', async () => {
     expect(connectCheck('https://argocd.example')).toBeNull();
     expect(connectCheck('oci://ghcr.io/acme', 'ref')).toBeNull();
     expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('aws:123456789012', 'account')).toBeNull();
+    expect(connectCheck('123456789012', 'account')?.code).toBe('ParameterOutOfRange');
   });
   it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
     const { sourceDoc, sourceName } = await import('./ops.ts');
     const q = (s: string) => new URLSearchParams(s);
-    expect(sourceDoc('argocd', q('ep=https://argocd.example&project=default&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', project: 'default', cluster: 'eu-prod', namespace: 'billing' });
+    expect(sourceDoc('argocd', q('ep=https://argocd.example&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', cluster: 'eu-prod', namespace: 'billing' });
+    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&as=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
     expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
     expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
     expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
     expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
     expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
     expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
+    expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
+    expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
+    expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
   });
 });
 
