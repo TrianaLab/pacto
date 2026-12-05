@@ -148,6 +148,10 @@ const ShowcaseDocs = "https://wiki.acme.example/payments"
 // openAPI is every generated service's interface.
 var openAPI = []byte("openapi: 3.0.3\ninfo:\n  title: api\n  version: 1.0.0\npaths:\n  /status:\n    get:\n      responses:\n        \"200\":\n          description: ok\n")
 
+// asyncAPI is Showcase's events interface: what it publishes when a payment
+// reconciles and when one fails to.
+var asyncAPI = []byte("asyncapi: 2.6.0\ninfo:\n  title: events\n  version: 1.0.0\nchannels:\n  payments.reconciled:\n    publish:\n      message:\n        name: reconciled\n  payments.failed:\n    publish:\n      message:\n        name: failed\n")
+
 // openAPIHeld is HeldMajor's interface: /status moved under /v2.
 var openAPIHeld = bytes.Replace(openAPI, []byte("  /status:"), []byte("  /v2/status:"), 1)
 
@@ -164,12 +168,17 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	if s.I%2 == 0 && golden != "" {
 		fmt.Fprintf(&b, "  origin:\n    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0\n    digest: %s\n", golden)
 	}
-	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n    visibility: internal\ndependencies:\n")
+	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n    visibility: internal\n")
+	// Showcase, like the mockup's invoices, also publishes its events
+	if s.Name == Showcase {
+		b.WriteString("  - name: events\n    type: asyncapi\n    ref: interfaces/asyncapi.yaml\n    visibility: internal\n")
+	}
+	b.WriteString("dependencies:\n")
 	s.writeDependencies(&b, version)
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
 	s.writeReadiness(&b, now)
 	if s.Name == Showcase {
-		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n")
+		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n  acme.io/tier: tier-1\n")
 	}
 	return s.parse(version, []byte(b.String()))
 }
@@ -246,6 +255,7 @@ func (s Service) parse(version string, yml []byte) (*contract.Bundle, *contract.
 	files := fstest.MapFS{"pacto.yaml": {Data: yml}, "interfaces/openapi.yaml": {Data: api}}
 	if s.Name == Showcase {
 		files["sbom/sbom.spdx.json"] = &fstest.MapFile{Data: showcaseSBOM}
+		files["interfaces/asyncapi.yaml"] = &fstest.MapFile{Data: asyncAPI}
 	}
 	return &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, doc, nil
 }

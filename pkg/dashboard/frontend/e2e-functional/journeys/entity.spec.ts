@@ -69,6 +69,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page), 'the retire names its consumers or that nothing uses it').toContainText(/Consumers|Nothing uses it/);
     await expect(dialog(page).getByRole('button', { name: /^Agent prompt/ }), 'the retire hands over to an agent with the same plan').toBeVisible();
+    await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(acts.locator('button[aria-label^="Agent prompt: Retire version"][aria-label*="Deprecate service"]'), 'the row of lifecycle actions carries one Agent prompt').toBeVisible();
   });
@@ -78,6 +79,15 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     await expect(more).toBeVisible();
     await more.click();
     await expect(menuItem(page, 'Deprecate service')).toBeVisible();
+    // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
+    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^(Request: remove|Delete claim)/], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
+      if (!(await menuItem(page, act).isVisible())) await more.click();
+      await menuItem(page, act).click();
+      await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
+      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${act} hands over to an agent`).toBeVisible();
+      await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
+    }
   });
 });
 

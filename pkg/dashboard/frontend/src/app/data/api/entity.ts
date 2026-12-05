@@ -93,11 +93,14 @@ export async function problemsOf(q: { service?: string; ownerKey?: string; busin
 // ── the Code view: the server's own pacto.yaml ───────────────────────────────
 // codeFor reads the pacto.yaml of one revision; the Code view shows it byte for byte. An entity with no declaration of its
 // own (an owner, a domain, a cluster) says so: nothing is published for it yet.
-export async function codeFor(title: string, revKey: string | undefined, cmd: string): Promise<CodeSpec> {
+// The bundle's other documents (its interface files) follow as more files, so the bundle downloads whole; one the server
+// cannot read is left out rather than shown empty.
+export async function codeFor(title: string, revKey: string | undefined, cmd: string, more: string[] = []): Promise<CodeSpec> {
   if (!revKey) return arrivesCode(title, cmd);
   const doc = await cached(`doc:${revKey}`, () => api.fleetRevisionDocument(revKey, 'pacto.yaml'));
+  const docs = await Promise.all([...new Set(more)].map((path) => cached(`doc:${revKey}:${path}`, () => api.fleetRevisionDocument(revKey, path)).catch(() => null)));
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
-  return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }] };
+  return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }, ...docs.flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []))] };
 }
 export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto read ${title} from what runs; no declaration of it is published yet.` }] });
 
@@ -423,7 +426,9 @@ export async function loadContract(name: string, version?: string) {
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
-  const code = await codeFor(`${name} ${d.revision.version ?? ''}`.trim(), revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`);
+  // the mockup's Code view of a contract is titled by the service and carries the whole bundle
+  const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
+  const code = await codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
@@ -515,11 +520,19 @@ export async function loadOwner(name: string) {
   const stages = dlv ? (dlv.environments ?? []).filter((e) => N.has(e.service) && !seen.has(e.service + '/' + e.environment) && seen.add(e.service + '/' + e.environment)).map((e) => ({ svc: e.service, env: e.environment })) : null;
   return { model: ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null) };
 }
-export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
+// probs: each team's worst open problem (the mockup's problemFor on a team), by owner key; a team whose read fails has none
+export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
 export async function loadPerson(id: string) {
   try {
     const ans = await cached(`person:${id}`, () => api.fleetPerson(id));
-    return { model: { kind: 'person', id, ans, code: arrivesCode(id, `pacto fleet get person:${id}`) } as PersonModel };
+    const SEVR: Record<string, number> = { err: 2, warn: 1 };
+    const probs: Record<string, Problem> = {};
+    await Promise.all((ans.teams ?? []).slice(0, 7).map(async (t) => {
+      const r = await problemsOf({ ownerKey: t.ownerKey }, t.label).catch(() => null);
+      const w = (r?.list ?? []).filter((x) => SEVR[x.sev]).sort((a, b) => SEVR[b.sev] - SEVR[a.sev])[0];
+      if (w) probs[t.ownerKey] = w;
+    }));
+    return { model: { kind: 'person', id, ans, code: arrivesCode(id, `pacto fleet get person:${id}`), probs } as PersonModel };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { name: id, candidates: [] };
     throw e;
@@ -530,12 +543,13 @@ export async function loadPerson(id: string) {
 type DomainDetail = DomainEntityDetail;
 // one domain a domain calls or is called by; key is empty for services with no domain or one Pacto cannot tell (the label
 // names which), so there is no domain page to link
-export type DomSide = { name: string; key: string; n: number };
+export type DomSide = { name: string; key: string; n: number; bad: number };
 export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; owners: { name: string; key: string }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
   const dm = d.domain;
-  const rel = dm.relations as { callers?: { domain?: string; label?: string; dependencies?: number }[]; callees?: { domain?: string; label?: string; dependencies?: number }[] } | undefined;
-  const side = (a?: { domain?: string; label?: string; dependencies?: number }[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0 }));
+  type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
+  const rel = dm.relations as { callers?: Link[]; callees?: Link[] } | undefined;
+  const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
