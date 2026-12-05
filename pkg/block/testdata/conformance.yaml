@@ -535,7 +535,7 @@ rows:
   - name: member in use
     kinds: [cluster-member]
     fixture: ""
-    input: "deleting member eu-prod of the hub while environment prod is placed on it, or while the hub's members were not read whole"
+    input: "deleting member eu-prod of the hub while environment prod is placed on it or a placement targets it, or while the hub's members or the placements were not read"
     form: n/a
     mcp: EnvironmentInUse
     check: n/a

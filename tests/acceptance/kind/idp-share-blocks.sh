@@ -110,13 +110,6 @@ merge_roots() {
   local out="$1"; shift
   jq -s '.[0] + {certificateAuthorities: (map(.certificateAuthorities // []) | add), timestampAuthorities: (map(.timestampAuthorities // []) | add)}' "$@" > "$out"
 }
-# pack_push REPO NAME ENTRY_NAME ENTRY_REF — push a catalog pack named NAME
-# listing one offering to REPO:1.0.0; prints its digest.
-pack_push() {
-  jq -n --arg n "$2" --arg e "$3" --arg r "$4" '{name: $n, version: "1.0.0", entries: [{name: $e, kind: "offering", ref: $r, version: "1.0.0"}]}' > "$WORK/$2-pack.json"
-  oras push --plain-http --disable-path-validation --artifact-type application/vnd.pacto.catalog.v1+json --format go-template='{{.digest}}' \
-    "$LREG/$1:1.0.0" "$WORK/$2-pack.json:application/vnd.pacto.catalog.v1+json"
-}
 # version_of DIR VERSION — a copy of team-cache at VERSION in DIR, with
 # sizeGi moved from tunable to contract.
 version_of() {
