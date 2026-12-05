@@ -1,12 +1,16 @@
 package declscope
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 func TestParse(t *testing.T) {
@@ -39,5 +43,13 @@ func TestNamespaces(t *testing.T) {
 	}
 	if got, err := (Scope{}).Namespaces(t.Context(), nil); err != nil || got != nil {
 		t.Fatal("no selector reads nothing")
+	}
+	failing := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return errors.New("boom")
+		},
+	}).Build()
+	if _, err := s.Namespaces(t.Context(), failing); err == nil {
+		t.Fatal("a failed read was not an error")
 	}
 }
