@@ -277,6 +277,11 @@ func TestCIWiresTheSelection(t *testing.T) {
 			t.Errorf("ci-e2e-kind has no step %q: a group of %d scenarios would drop one", step, maxGroup)
 		}
 	}
+	// Every scenario step names its group, so the group's scenarios share
+	// one cluster (scripts/ci/kind-scenario.sh).
+	if n := strings.Count(wf, "KIND_GROUP: ${{ matrix.name }}"); n != maxGroup {
+		t.Errorf("%d ci-e2e-kind steps set KIND_GROUP, want all %d", n, maxGroup)
+	}
 	for _, want := range []string{
 		"git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect",
 		"include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}",

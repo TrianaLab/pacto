@@ -440,8 +440,9 @@ jobs:
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
   # test-browser in the Makefile). The `required` aggregate sees one
   # dashboard-e2e result that is failure if any shard fails.
-  # The shards come from .github/ci-selection.json: all nine, or only the
-  # specs a spec-only change touched (matrix.specs, PW_SPECS).
+  # The shards come from .github/ci-selection.json: all nine, or the layout
+  # matrix and the specs of the routes the change touches (matrix.specs,
+  # PW_SPECS); shared UI code runs all nine.
   dashboard-e2e:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
@@ -598,7 +599,10 @@ jobs:
   # Version PR. Scenarios that install the same profile share one runner as a
   # group: each is its own step with its own log and diagnostics, a failed one
   # does not skip the next (!cancelled()), and the job fails at the end.
-  # Every scenario still creates and deletes its own cluster.
+  # One cluster serves the group (KIND_GROUP): scripts/ci/kind-scenario.sh
+  # resets it to fresh after each scenario that passed and deletes it after
+  # one that failed, and lib.sh creates it again for a scenario that needs
+  # another kind config or its own audit log.
   # The operator and dashboard images come from delivery-images' archive. A
   # group still runs when that job failed: the download is allowed to fail,
   # and lib.sh build_operator_images builds the images when the archive is
@@ -648,28 +652,33 @@ jobs:
         timeout-minutes: 50
         env:
           SCENARIO: ${{ matrix.scenarios[0] }}
+          KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[1] }}
         if: ${{ !cancelled() && matrix.scenarios[1] }}
         timeout-minutes: 50
         env:
           SCENARIO: ${{ matrix.scenarios[1] }}
+          KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[2] }}
         if: ${{ !cancelled() && matrix.scenarios[2] }}
         timeout-minutes: 50
         env:
           SCENARIO: ${{ matrix.scenarios[2] }}
+          KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[3] }}
         if: ${{ !cancelled() && matrix.scenarios[3] }}
         timeout-minutes: 50
         env:
           SCENARIO: ${{ matrix.scenarios[3] }}
+          KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       # Every MCP call of the agent and the size of its answer against its
-      # budget, one file per agent-infra scenario: the files the agent
-      # evaluation (#625) reads.
+      # budget, one file per agent-infra scenario: kind-agent-infra-metrics
+      # holds agent-infra.json and kind-agent-infra-refusals-metrics
+      # agent-infra-refusals.json, the files the agent evaluation (#625) reads.
       - name: Upload the agent's call metrics
         if: always() && contains(join(matrix.scenarios, ' '), 'agent-infra')
         timeout-minutes: 5
@@ -989,7 +998,7 @@ jobs:
       # deadline; dozens of parallel renders racing for the first pull time
       # out, so it is pulled once before them.
       - name: Pull the image crossplane render runs
-        run: for i in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
+        run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
 
   artifact-drift:
