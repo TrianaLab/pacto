@@ -34,8 +34,8 @@ var toolFamilies = []toolFamily{
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_publish_plan", "pacto_publish"}},
 	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch) and publish its draft " +
-		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract",
-		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test"}},
+		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio; over HTTP plan takes every kind against what the registry publishes, in your view of the fleet, and answers a draft that names you as its author, actor class agent, and waits for a person: nothing there publishes or approves it, and a person accepts it in the dashboard or with pacto block publish --plan; a server that stores drafts keeps each one pending in the registry, unsigned, until a person publishes it with their own signature, it is withdrawn or it expires: pacto_block_drafts lists them and pacto_block_withdraw withdraws one you wrote",
+		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test", "pacto_block_drafts", "pacto_block_withdraw"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
 			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",

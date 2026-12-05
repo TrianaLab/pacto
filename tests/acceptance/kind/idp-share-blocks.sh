@@ -255,7 +255,7 @@ DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
 MCP="http://127.0.0.1:${LOCAL_DASH_PORT}/mcp"
 MCP_ARGS="$(jq -nc --arg r "$REG_HOST/acme/offerings" --slurpfile o "$WORK/narrow.json" \
   '{kind: "offering", name: "team-cache", registry: $r, start: {import: "a/team-cache"}, overlay: $o[0]}')"
-# Over HTTP pacto_block_plan drafts only a new contract: an import reads the
+# Over HTTP pacto_block_plan answers drafts, but an import reads another
 # registry with the dashboard's credentials, so the agent plans it over stdio.
 needs_stdio() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | grep -q 'ExecuteNeedsStdio'; }
 eventually 40 needs_stdio || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want ExecuteNeedsStdio"

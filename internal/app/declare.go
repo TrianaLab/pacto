@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"oras.land/oras-go/v2/registry/remote"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -74,6 +75,11 @@ type DeclareRequest struct {
 	// Store is the registry the run reads and writes through; nil is the
 	// one the service's own credentials reach.
 	Store publish.Registry
+	// Open opens the repository an installation document (a ladder, a
+	// gate, a placement, agent access, settings) is written to; nil opens
+	// it with the service's own credentials. A server writes through a push
+	// scope that holds that one repository.
+	Open func(path string) (*remote.Repository, error)
 	// Observed is what an HTTP surface's caller sees of the workload in
 	// their restricted fleet view. When set, the plan never reads the
 	// cluster or the running image with the service's own identity for the

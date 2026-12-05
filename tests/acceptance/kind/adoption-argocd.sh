@@ -213,7 +213,7 @@ infra "roll out Argo CD's redis" kubectl -n "$ARGO_NS" rollout status deploy/arg
 infra "roll out Argo CD's repo server" kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s
 infra "roll out Argo CD's controller" kubectl -n "$ARGO_NS" rollout status statefulset/argocd-application-controller --timeout=300s
 
-section "Pacto with delivery on (profile default), the installation ladder off until payments runs"
+section "Pacto with delivery on (profile govern, the default), the installation ladder off until payments runs"
 helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set dashboard.enabled=false --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \

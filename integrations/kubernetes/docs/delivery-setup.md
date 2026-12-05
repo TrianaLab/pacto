@@ -63,7 +63,8 @@ role, so it cannot act as the promoter. It reads its Secrets only when
 [watched or granted](least-privilege.md): prefer KMS or keyless recorder
 signing. Set `delivery.createNamespace=false` to
 create the namespace, with the recorder key, yourself. Bind
-`pacto-operator-delivery-agent` to agents. People with `edit` or `admin` in a
+`pacto-operator-delivery-agent` and the read-only
+`pacto-operator-delivery-planner` to agents. People with `edit` or `admin` in a
 namespace may already decide there. The image is
 [signed](artifact-hub.md).
 

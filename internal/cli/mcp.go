@@ -22,6 +22,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -33,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"k8s.io/client-go/dynamic"
 )
 
 func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
@@ -76,8 +79,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"Every block an agent writes goes through the building-block tools (pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, " +
 			"pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload " +
 			"with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools " +
-			"are pacto_schema and the block reads, and pacto_block_plan drafts only a new contract from a name and an owner: pacto_edit, pacto_check and every " +
-			"other plan read and write the server's folders, cluster and registries with its credentials, so they run beside the agent over stdio.\n\n" +
+			"are pacto_schema and the block reads, and pacto_block_plan plans every kind against what the registry publishes, in the caller's view, as a draft " +
+			"that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. pacto_edit, pacto_check and a start that " +
+			"reads the server's folders or another registry run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
 			"Call pacto_capabilities to learn what a server serves.",
 		Example: `  # Start MCP server over stdio (default)
@@ -165,6 +169,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
 		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
 	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
+	cmd.Flags().String("drafts-registry", "", "over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
+		"written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending")
+	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires, at most 744h")
 	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
 	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; "+
@@ -239,7 +246,8 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	case transport == "stdio":
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
-		m.Blocks = remoteBlocks(d.blockKernel(svc), m.Fleet)
+		drafts, derr := mcpDrafts(cmd)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -277,24 +285,76 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 }
 
 // remoteBlocks serves the block tools over HTTP: the reads, narrowed by
-// each caller's fleet view, and pacto_block_plan for a new contract only
-// (remoteBlockPlan).
-func remoteBlocks(k *block.Kernel, f *pactomcp.FleetMode) *pactomcp.BlockMode {
+// each caller's fleet view, and pacto_block_plan for every kind, answered
+// as the caller's draft that waits for a person (remoteBlockCaller). No
+// publish, no approve.
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Caller = true, remoteBlockPlan
+	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected), drafts
 	return b
 }
 
-// remoteBlockPlan refuses over HTTP every block plan but a new contract
-// drafted from a name and an owner: every other start reads a cluster, a
-// folder or a registry with what this server holds, which a caller would
-// borrow.
-func remoteBlockPlan(ctx context.Context, c block.Change, _ block.Approval) (context.Context, error) {
-	if c.Kind == block.KindService && c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && c.Edit == nil {
-		return ctx, nil
+// mcpDrafts is the store --drafts-registry names, written with this
+// machine's registry credentials; nil without it.
+func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
+	registry, _ := cmd.Flags().GetString("drafts-registry")
+	if registry == "" {
+		return nil, nil
 	}
-	return ctx, refusal.New(refusal.ExecuteNeedsStdio, "start", "over HTTP pacto_block_plan drafts only a new contract (kind service, start scratch "+
-		"with no dir): plan any other change with pacto mcp --transport stdio beside you, or with pacto block plan on your machine")
+	ttl, _ := cmd.Flags().GetDuration("drafts-ttl")
+	if err := draftstore.CheckTTL(ttl); err != nil {
+		return nil, fmt.Errorf("--drafts-ttl: %w", err)
+	}
+	s, err := openDrafts(registry)
+	if s != nil {
+		s.TTL = ttl
+	}
+	return s, err
+}
+
+// remoteBlockCaller is what an HTTP caller's plan reads: the registry the
+// change names, the caller's view of the fleet, the cluster through the
+// caller's own credential (nil for a token that reads the fleet only) and
+// the installation detected names; never this server's working tree,
+// kubeconfig or cluster credentials. So a start that reads a folder or
+// another registry is ExecuteNeedsStdio (remoteStart), and what only this
+// server's credentials read (a placement's target cluster, the objects
+// Pacto manages) stays unread.
+func remoteBlockCaller(svc *app.Service, detected string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+		if rf := remoteStart(c.Start); rf != nil {
+			return ctx, rf
+		}
+		who := reviewedFrom(ctx)
+		var dyn dynamic.Interface
+		if who.own != nil {
+			dyn = who.own.Dynamic
+		}
+		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, Fleet: pactomcp.ViewSnapshot(ctx)}
+		bc, err := blockCallerOn(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
+		bc.OpenAPI, bc.Objects, bc.Managed = nil, nil, nil
+		if who.delivery != nil && (c.Kind == block.KindEnvironmentOffering || c.Kind == block.KindAdoption) {
+			bc.Delivery = who.delivery
+		}
+		bc.Accept = app.AcceptOptions{Getenv: os.Getenv, Agent: true}
+		return app.WithBlockCaller(ctx, bc), err
+	}
+}
+
+// remoteStart refuses over HTTP a start that reads what only this server
+// holds: its folders, or another organization's registry (an import or a
+// catalog entry) with its registry credentials.
+func remoteStart(s *block.Start) *refusal.Refusal {
+	next := ": plan it with pacto mcp --transport stdio beside you, or with pacto block plan on your machine"
+	switch {
+	case s == nil:
+		return nil
+	case s.Scratch != nil && s.Scratch.Dir != "":
+		return refusal.New(refusal.ExecuteNeedsStdio, "start.scratch.dir", "over HTTP a plan never reads this server's folders"+next)
+	case s.Import != nil || s.Catalog != nil:
+		return refusal.New(refusal.ExecuteNeedsStdio, "start", "over HTTP an import or a catalog entry would be read with this server's registry credentials, which you would borrow"+next)
+	}
+	return nil
 }
 
 // stdioReached reads delivery for reached as this process's own user, over

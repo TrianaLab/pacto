@@ -665,21 +665,30 @@ func (d *dashboardDeclarer) installNamespace() string {
 // cluster object of its own); a 403 when not, or when nobody can tell. A
 // local host acts with the person's own kubeconfig.
 func (d *dashboardDeclarer) mayDeclareTemplate(ctx context.Context) error {
+	return d.mayChangeInstallation(ctx, "accepting a golden path", "pacto block publish golden-path/<name> --start inferred:<template>")
+}
+
+// mayChangeInstallation asks, on a shared host, whether the person may
+// update pactos in the installation namespace before what (a golden path,
+// an installation document) is published from the dashboard; a 403 naming
+// cmd when not, or when nobody can tell. A local host acts with the
+// person's own kubeconfig.
+func (d *dashboardDeclarer) mayChangeInstallation(ctx context.Context, what, cmd string) error {
 	if d.id.auth.Local() {
 		return nil
 	}
 	ns := d.installNamespace()
 	if d.id.viewer == nil {
-		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it accepts no golden path: run pacto block publish golden-path/<name> --start inferred:<template>")
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it allows no "+what+" here: run "+cmd)
 	}
 	ok, err := d.id.viewer.MayUpdatePactos(ctx, d.id.state(ctx).Person, ns)
 	switch {
 	case errors.Is(err, authn.ErrClusterNotReviewable):
-		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster it is installed in, so it accepts no golden path")
+		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster it is installed in, so it allows no "+what+" here")
 	case err != nil:
 		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may update pactos in "+ns+" failed: "+err.Error())
 	case !ok:
-		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "accepting a golden path needs update pactos in "+ns)
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, what+" needs update pactos in "+ns)
 	}
 	return nil
 }

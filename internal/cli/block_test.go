@@ -128,7 +128,7 @@ func TestBlockHelpListsTheFamily(t *testing.T) {
 	for _, c := range newBlockCommand(nil, viper.New(), defaultDeps()).Commands() {
 		names = append(names, c.Name())
 	}
-	if strings.Join(names, " ") != "check get list plan publish test" {
+	if strings.Join(names, " ") != "check drafts get list plan publish test" {
 		t.Fatal(names)
 	}
 }

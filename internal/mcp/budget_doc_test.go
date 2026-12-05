@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -52,11 +53,15 @@ func TestBudgetTableInDocs(t *testing.T) {
 }
 
 // TestEveryReadHasABudgetRow: every fleet read the widest server registers
-// has an mcp row, every mcp row names a registered tool, and every row stays
-// within the ceilings (300 ms at 3000 services, 1000 ms at 10000) and the
-// answer cap unless its note says why.
+// has an mcp row, every mcp row names a tool the widest server or an HTTP
+// server that stores drafts registers, and every row stays within the
+// ceilings (300 ms at 3000 services, 1000 ms at 10000) and the answer cap
+// unless its note says why.
 func TestEveryReadHasABudgetRow(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
+	drafts := listTools(t, mustNew("test", Authoring{Remote: true}, Modes{Transport: "http",
+		Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}}))
+	tools["pacto_block_drafts"] = drafts["pacto_block_drafts"]
 	rows := map[string]fleet.Budget{}
 	d := fleet.Budgets().Defaults
 	for _, r := range fleet.Budgets().Reads {

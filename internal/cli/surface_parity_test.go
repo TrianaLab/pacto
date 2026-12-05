@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"io"
 	"net/url"
 	"os"
@@ -622,6 +623,30 @@ func offeringRows() []surfaceRow {
 	}
 }
 
+// draftRows map the pending agent drafts: pacto block drafts and publish
+// --pending, pacto_block_drafts and pacto_block_withdraw, and the
+// /api/block/drafts routes.
+func draftRows(whyOutput, whyKey string) []surfaceRow {
+	const list, withdraw, pub = "GET /api/block/drafts", "POST /api/block/drafts/withdraw", "POST /api/block/drafts/publish"
+	const whyWhere = "the CLI names the registry the drafts are stored under; an HTTP server and the dashboard store them under their own"
+	const whyAll = "the CLI lists every pending draft at once, each whole with -o json; MCP and the dashboard page the summaries"
+	const whyPerson = "person only: a person publishes a draft with their own signature; MCP callers are agents, so nothing over MCP publishes one"
+	const whyWithdraw = "over MCP only the draft's author withdraws it; on the CLI and the dashboard a person withdraws any draft in their view"
+	return []surfaceRow{
+		{"block drafts", "pacto_block_drafts", list, ""},
+		{"block drafts --registry", "", "", whyWhere},
+		{"block drafts --output", "", "", whyOutput},
+		{"block drafts --withdraw", "pacto_block_withdraw.id", withdraw + " body.id", whyWithdraw},
+		{"", "pacto_block_drafts.id", "", whyAll},
+		{"", "pacto_block_drafts.cursor", list + "?cursor", whyAll},
+		{"", "pacto_block_drafts.page_size", list + "?pageSize", whyAll},
+		{"block publish --pending", "", pub + " body.id", whyPerson},
+		{"", "", pub + " body.serviceKey", whyKey},
+		{"", "", "POST /api/block/drafts/plan body.id", "person only: the dashboard plans a pending draft again for the person, with the ticket of their signing login, " +
+			"before the publish; pacto block publish --pending plans it again inside the publish, and nothing over MCP publishes one"},
+	}
+}
+
 // whyProfile is why --profile has no MCP or HTTP twin.
 const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
 
@@ -725,6 +750,7 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyTrustFile, "trust-file"),
 		alike("block test", "", "", whyLocal+": --attach signs the report with the person's key", "attach"),
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
+		draftRows(whyOutput, whyKey),
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
 			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
 			{"block publish --variables", "", pub + " body.variables", whyPub}},
@@ -1003,13 +1029,17 @@ func mcpNames(t *testing.T) map[string]bool {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
+	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps())
+	// The drafts tools an HTTP server that stores drafts serves; opening the
+	// store dials nothing.
+	blocks.Pending, _ = draftstore.Open("reg.invalid/acme", nil, nil)
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
 		Fleet: &pactomcp.FleetMode{Live: true, Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil },
 			Export:   mcpExport(svc, defaultDeps(), "stdio", nil)}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
-		Blocks:   mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()),
+		Blocks:   blocks,
 	})
 	expect(t, err == nil, "server: %v", err)
 	res, err := sessionOn(t, server).ListTools(context.Background(), nil)
@@ -1457,6 +1487,7 @@ var jsonRuns = map[string][]string{
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block list":              {},
+	"block drafts":            {"--registry", "127.0.0.1:1/acme"},
 	"fleet cost":              {},
 	"block plan":              {"service", "--start", "external:stripe"},
 	"block publish":           {"service", "--start", "external:stripe"},

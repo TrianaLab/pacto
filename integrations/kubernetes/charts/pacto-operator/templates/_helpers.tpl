@@ -555,6 +555,9 @@ Controller arguments derived from values
 {{- end }}
 - --dashboard-declare-registry-secret={{ . }}
 {{- end }}
+{{- with (($.Values.dashboard.declare | default dict).draftsTTL) }}
+- --dashboard-drafts-ttl={{ . }}
+{{- end }}
 {{- with (($.Values.declare | default dict).signing | default dict) }}
 {{- with .fulcioURL }}
 - --dashboard-fulcio-url={{ . }}

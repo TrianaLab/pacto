@@ -49,20 +49,34 @@ func blockFacts(ctx context.Context) block.Facts {
 	return f
 }
 
-// errNoPlatformMap is why availability is unknown: the platform map, which
-// says what each environment of a ladder offers, is not a document this
-// Pacto reads yet.
-var errNoPlatformMap = errors.New("this Pacto reads no platform map of the offerings each environment of a ladder offers")
+// errNoPlatformMap is why availability is unknown when the caller names no
+// registry: the platform map, which says what each environment of a ladder
+// offers, is published under one.
+var errNoPlatformMap = errors.New("no registry was named, so no platform map of the offerings each environment of a ladder offers was read")
 
 // availability is the platform map's offerings per environment of each
-// ladder, unknown when the service reads none. ponytail: no host sets
-// Availability yet; the platform map's ladder documents fill it once they
-// are published.
+// ladder: the one the caller read, else the one published under the
+// caller's registry; unknown when none is.
 func (s *Service) availability(ctx context.Context) (block.Availability, error) {
-	if s.Availability == nil {
-		return nil, errNoPlatformMap
+	if s.Availability != nil {
+		return s.Availability(ctx)
 	}
-	return s.Availability(ctx)
+	bc := BlockCallerOf(ctx)
+	m := bc.Map
+	if m == nil {
+		reg := bc.Declare.Registry
+		if reg == "" {
+			return nil, errNoPlatformMap
+		}
+		var err error
+		if m, _, err = s.InstalledMap(ctx, reg); err != nil {
+			return nil, err
+		}
+		if m == nil {
+			return nil, errors.New("no platform map is published under " + reg)
+		}
+	}
+	return m.Availability(), nil
 }
 
 // InstallationFacts are the block facts an installation's advertisement

@@ -16,7 +16,7 @@
 #                       push, puller may only read
 #   hub ($CLUSTER)      the operator chart with registry=<zot>/acme and
 #                       delivery, its approver signers one per joinsign run
-#   member ($MEMBER)    profile default with delivery, registry=<zot>/acme, the
+#   member ($MEMBER)    profile govern (the default) with delivery, registry=<zot>/acme, the
 #                       recorder with its public key, no hub.url, egress to the
 #                       hub denied by NetworkPolicy, Flux installed first from
 #                       the chart's vendored manifests (the adopted applier),

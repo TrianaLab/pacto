@@ -212,6 +212,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_block_drafts",
+      "bytes": 16384,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the default page of 20 drafts, some 700 bytes each, at the bound of 500 pending ones; each draft is fetched once per server, whatever the fleet holds"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_stats",
       "bytes": 8192,
       "ms3000": 100,

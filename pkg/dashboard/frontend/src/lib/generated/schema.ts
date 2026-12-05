@@ -44,6 +44,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending agent drafts
+         * @description Lists the drafts agents planned over /mcp that wait for a person, newest first: each unsigned, named by its author, never applied. A shared dashboard lists only the drafts whose blocks your view of the fleet holds and counts the rest as hidden.
+         */
+        get: operations["block-drafts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/drafts/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan a pending agent draft for you
+         * @description Plans the change of a pending draft in your view again, as pacto block plan plans it for you, whatever its kind, and writes nothing: the plan you review and, on a shared dashboard, the ticket that starts your signing login (/auth/sign?ticket=<signTicket>&return=<page>) before POST /api/block/drafts/publish.
+         */
+        post: operations["block-draft-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/drafts/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a pending agent draft
+         * @description Publishes a pending draft in your view through the path pacto block publish --pending takes, whatever its kind, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan. Once written, the draft leaves the pending list.
+         */
+        post: operations["block-draft-publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/drafts/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a pending agent draft
+         * @description Withdraws a pending draft in your view, so nobody publishes it.
+         */
+        post: operations["block-draft-withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/get": {
         parameters: {
             query?: never;
@@ -1987,6 +2067,67 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+        };
+        BlockDraftClosed: {
+            /** @description For a publish: true when the dashboard wrote a draft on your behalf that you accept with your own signature */
+            draft?: boolean;
+            id: string;
+            /** @description For a publish: what was written */
+            ref?: string;
+            /** @enum {string} */
+            state: "published" | "withdrawn";
+        };
+        BlockDraftInput: {
+            /** @description The draft's id */
+            id: string;
+            /** @description Optional: the subject in your view the change starts from, as POST /api/block/publish takes it; without it the draft is published as pacto block publish --pending publishes it, whatever its kind */
+            serviceKey?: string;
+        };
+        BlockDraftList: {
+            /**
+             * Format: date-time
+             * @description When the drafts repository was read
+             */
+            asOf: string;
+            /** @description The drafts of this page, newest first */
+            drafts: components["schemas"]["BlockDraftView"][] | null;
+            /**
+             * Format: int64
+             * @description Drafts whose blocks your view of the fleet hides: counted, never named
+             */
+            hidden: number;
+            /** @description The cursor of the next page; absent on the last */
+            nextCursor?: string;
+        };
+        BlockDraftView: {
+            /** @description Always agent: a draft is an agent's, unsigned and never applied */
+            actorClass: string;
+            /** @description Who planned the draft, as the server knew them */
+            author: string;
+            /**
+             * @description How the server knew the author: reviewed by the apiserver, a verified token subject or the local user
+             * @enum {string}
+             */
+            authorSource: "reviewed" | "token" | "local";
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description After it the draft is no longer pending
+             */
+            expiresAt: string;
+            /** @description The draft's id */
+            id: string;
+            /** @description The plan's intent digest: publishing plans the change again and refuses one that moved */
+            intentDigest: string;
+            /** @description The block's kind */
+            kind: string;
+            /** @description The block's name */
+            name?: string;
+        };
+        BlockDraftWithdrawInput: {
+            /** @description The draft's id */
+            id: string;
         };
         BlockLevelChange: {
             adds?: string[] | null;
@@ -12542,6 +12683,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-drafts": {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                /** @description Drafts per page (0 = 50) */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDraftList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockDraftWithdrawInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockDraftInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDraftClosed"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockDraftWithdrawInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDraftClosed"];
                 };
             };
             /** @description Error */

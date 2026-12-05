@@ -540,6 +540,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 	// The block write routes call the writer only inside their handlers, so a
 	// nil BlockWriter embedded in a struct registers them with no method to keep.
 	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
+	s.opts.Drafts = struct{ BlockDrafts }{}
 	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
 }
 
