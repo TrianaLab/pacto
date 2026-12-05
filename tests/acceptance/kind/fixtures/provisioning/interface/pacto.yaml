@@ -1,0 +1,18 @@
+# The canonical interface the adapter leg provisions through: its core is
+# storageGi (and the class that picks a Composition) plus the reserved
+# extensions, and its XRD is xrd.yaml, which the scenario copies into the
+# bundle before it pushes it.
+pactoVersion: "2.6"
+service:
+  name: postgres
+  version: 1.0.0
+  owner: {team: team-data, dri: d, contacts: [{type: email, value: data@e.com, purpose: escalation}]}
+interface:
+  apiVersion: e2e.pacto.run/v1
+  kind: XPostgreSQL
+  xrd: xrd.yaml
+  outputs: {status: [{path: storageGi, required: false, echoes: storageGi}]}
+  conditions: [Ready]
+  creates: [{group: "", kind: ConfigMap}]
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}

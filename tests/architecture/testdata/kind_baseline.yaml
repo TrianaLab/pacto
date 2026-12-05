@@ -133,7 +133,7 @@ kinds:
       admission: "n/a: an interface writes nothing a cluster admits; its XRD ships in its Crossplane package"
       after_apply: "n/a: an interface writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: CI6 first kind leg"
+    e2e: crossplane-provisioning.sh
   adapter:
     conformance:
       check: "n/a: an adapter has no consumer values to check; pacto block test runs the conformance kit"
@@ -142,4 +142,4 @@ kinds:
       admission: "n/a: the provider adapter writes the target through the bound offering (CI5)"
       after_apply: "n/a: the provider adapter checks the composed resources against creates (CI5)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: CI6 first kind leg"
+    e2e: crossplane-provisioning.sh

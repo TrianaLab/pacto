@@ -1,0 +1,3 @@
+target: {apiVersion: e2e.pacto.run/v1, kind: XPostgreSQL}
+classes: {small: small, large: large}
+creates: [{group: "", kind: ConfigMap}]
