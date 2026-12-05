@@ -59,6 +59,23 @@
   const values = (): Values => mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
   const reset = () => { plan = null; planErr = ''; confirming = false; };
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
+  // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
+  // the rule for a person who signs in through the installation's OIDC issuer (the subject anchored to that one person)
+  const APPROVERS = 'declare.defaultApprovers.bootstrap';
+  type Rule = { name: string; issuer: string; subject: string };
+  const who = (r: Rule) => r.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1');
+  let apErr = $state('');
+  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); published = null; };
+  const addApprover = (f: Field, L: Rule[], el: HTMLInputElement) => {
+    const IK = 'dashboard.auth.oidc.issuerURL', p = el.value.trim(), issuer = String(IK in edits ? edits[IK] : (valueAt(IK, fields.get(IK), cur, host)?.v ?? ''));
+    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = 'ParameterInvalid: name a person by email'; return; }
+    if (!issuer) { apErr = 'ParameterRequired: set the OIDC issuer first; a rule names the issuer the person signs in through'; return; }
+    apErr = '';
+    if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
+    el.value = '';
+  };
+  // the mockup's chips: Add appends the typed value (commas split it), × removes one
+  const addChip = (f: Field, L: string[], el: HTMLInputElement) => { const add = el.value.split(',').map((x) => x.trim()).filter((x) => x && !L.includes(x)); if (!add.length) return; set(f, [...L, ...add].join(', ')); el.value = ''; };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
   async function preview() {
@@ -138,12 +155,14 @@
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
   {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
-  {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
+  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span><button type="button" aria-label="Remove {who(r)}" onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>×</button></li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
+  {:else if f.control === 'list'}{@const L = Array.isArray(v) ? v.map(String) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as c, j (j)}<li class="pe-chip"><span>{c}</span><button type="button" aria-label="Remove {c}" onclick={() => set(f, L.filter((_, k) => k !== j).join(', '))}>×</button></li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addChip(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addChip(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">one value per chip</small></span>
+  {:else if f.control === 'text'}<input type="text" id={id} value={v ?? ''} aria-label={it.label} aria-describedby="{id}-h" spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>change it in the code: <span class="mono">pacto block plan settings --values settings.yaml</span></small>{/if}
 {/snippet}
-{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}
+{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
   <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}{#if it.key === 'delivery.breakGlass.enabled'}{' '}<a href="#/settings#breakglass">The operation and its open grants</a>{/if}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
-    <div class="set-c">{@render ctl(it, f, x, id)}</div></div>
+    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer && !gitops}<span class="set-fix"><button type="button" class="btn sm" data-act="settings-rollback:{ver}" title="Publish settings version {ver} again; the operator re-applies it">Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
 <PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
