@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/wrapgen"
 )
 
 // BlockPlanDoc is a plan as pacto block plan prints it under -o json and
@@ -41,7 +42,7 @@ type BlockPlanDoc struct {
 // seen recorded (none when seen is nil) and a wrap source's secret values
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
-	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change.Redacted(), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
+	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
 		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
@@ -56,4 +57,25 @@ func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 		v.Files[name] = string(data)
 	}
 	return v
+}
+
+// redactedChange is c with a wrap source's secret values redacted: a plan is
+// a file a person keeps and passes on, and a publish from it drafts the same
+// files.
+func redactedChange(c block.Change) block.Change {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return c
+	}
+	w := *c.Start.Wrap
+	choices := make([]wrapgen.Choice, len(w.Choices))
+	for i, x := range w.Choices {
+		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
+	}
+	r := wrapgen.Redacted(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+	w.Values, w.Objects = r.Values, r.Objects
+	start := *c.Start
+	start.Wrap = &w
+	c.Start = &start
+	return c
 }
