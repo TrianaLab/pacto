@@ -269,7 +269,7 @@ type CanonicalInterface struct {
 	Kind       string `yaml:"kind" json:"kind"`
 	// Category and Family classify the interface (MQ7): facets for
 	// catalog navigation, fleet filters and policy selectors, from the
-	// closed table the schema holds. They promise no portability.
+	// closed table the schema holds. Portability comes from the interface.
 	Category   string              `yaml:"category" json:"category"`
 	Family     string              `yaml:"family" json:"family"`
 	XRD        string              `yaml:"xrd" json:"xrd"`

@@ -765,7 +765,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Evidence | none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --category and pacto_fleet_search filter by it |
 | Rule | schema: one of the closed categories (InterfaceTaxonomyUnknown); diff: modified is non-breaking |
 | Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
-| Limitations | a classification only, it promises no portability |
+| Limitations | a classification only; portability comes from the interface |
 | Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid` |
 
 | Value | Runtime | Meaning | Rule | Outcomes | Limitations | Tests |
@@ -791,7 +791,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Evidence | none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --family and pacto_fleet_search filter by it |
 | Rule | schema: one of the families its category allows (InterfaceTaxonomyUnknown); diff: modified is non-breaking |
 | Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
-| Limitations | a classification only, it promises no portability |
+| Limitations | a classification only; portability comes from the interface |
 | Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid` |
 
 ### `interface.xrd`

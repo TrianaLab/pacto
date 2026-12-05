@@ -778,7 +778,7 @@ fields:
     evidence: 'none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --category and pacto_fleet_search filter by it'
     rule: 'schema: one of the closed categories (InterfaceTaxonomyUnknown); diff: modified is non-breaking'
     outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
-    limitations: a classification only, it promises no portability
+    limitations: a classification only; portability comes from the interface
     tests:
       unit:
       - pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy
@@ -881,7 +881,7 @@ fields:
     evidence: 'none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --family and pacto_fleet_search filter by it'
     rule: 'schema: one of the families its category allows (InterfaceTaxonomyUnknown); diff: modified is non-breaking'
     outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
-    limitations: a classification only, it promises no portability
+    limitations: a classification only; portability comes from the interface
     tests:
       unit:
       - pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy

@@ -47,8 +47,8 @@ configurations:
 ### Category and family
 
 `category` and `family` classify the interface for catalog navigation,
-fleet filters and policy selectors. They promise no portability: the
-interface itself does. Each category allows a closed list of families:
+fleet filters and policy selectors. Portability comes from the interface
+itself. Each category allows a closed list of families:
 
 | Category | Families |
 |---|---|
