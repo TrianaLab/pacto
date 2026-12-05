@@ -57,7 +57,6 @@ rules:
     word: platform
     forbid: '\bIDPs?\b'
     why: "amendment 2026-11-28: say platform; IdP (an identity provider) stays"
-    pending: "511-S9 (chart profile and values key rename, docs/any-platform.md; TestPlatformNeverIDP)"
     catches: ["IDP mode", "any IDP", "IDPs"]
     spares: ["map IdP groups", "cognito-idp", "IDPVendor"]
 

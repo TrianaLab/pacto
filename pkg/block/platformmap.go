@@ -199,7 +199,7 @@ func (m PlatformMap) Focus(path string) (MapFocus, *refusal.Refusal) {
 func FocusOf(b Block, focus string) (MapFocus, *refusal.Refusal) {
 	var values map[string]any
 	if b.Kind != KindLadder || yaml.Unmarshal(b.Files["ladder.yaml"], &values) != nil || values == nil {
-		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" is not a platform map: only a ladder block takes a focus")
+		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" is not a platform map, and only a platform map takes a focus")
 	}
 	m, err := ParsePlatformMap(values)
 	if err != nil {

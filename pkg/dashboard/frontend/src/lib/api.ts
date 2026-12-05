@@ -142,7 +142,7 @@ export type DeliveryQuery<P extends keyof paths> =
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
 export type AdoptionPage = components['schemas']['AdoptionPage'];
-/** The building-block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
+/** The block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
 export type BlockList = components['schemas']['BlockList'];
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type BlockChange = components['schemas']['BlockChangeInput'];
@@ -688,7 +688,7 @@ export const api = {
   /** The declared adoptions the caller may list; a Fleet host serves it whatever the delivery capability. */
   deliveryAdoptions: (query: DeliveryQuery<'/api/delivery/adoptions'> = {}): Promise<AdoptionPage> =>
     unwrap(client.GET('/api/delivery/adoptions', { params: { query } })),
-  // ── Building blocks. A kind's own document (ref settings) is read with no registry; a pinned block answers its summary, an offering's producer per environment included. ──
+  // ── Blocks. A kind's own document (ref settings) is read with no registry; a pinned block answers its summary, an offering's producer per environment included. ──
   blockGet: (query: DeliveryQuery<'/api/block/get'>): Promise<BlockDetail> =>
     unwrap(client.GET('/api/block/get', { params: { query } })),
   blockList: (query: DeliveryQuery<'/api/block/list'> = {}): Promise<BlockList> =>

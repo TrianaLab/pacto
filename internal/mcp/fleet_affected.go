@@ -16,7 +16,7 @@ func fleetAffectedTool() *mcpsdk.Tool {
 		Name: "pacto_fleet_affected",
 		Description: "List every revision a vulnerability (a CVE or GHSA id, matched against signed scans) or a package range " +
 			"(name@range or a pkg: purl, matched against signed SBOMs) affects: where each runs, its owner and the services that " +
-			"depend on it, the blast radius. status is affected, underInvestigation (still affected for a gate), notAffected " +
+			"depend on it. status is affected, underInvestigation (still affected for a gate), notAffected " +
 			"(a trusted VEX clears it), notFound (trusted evidence holds no match) or unknown with a reason (noSbom, notScanned, " +
 			"scanTooOld, evidenceUnsigned, evidenceUnreadable, sbomTooLarge, versionUnreadable). Unknown is never clear: never say " +
 			"the fleet is safe while summary.unknown is above zero. summary counts every status before the status filter. " +
