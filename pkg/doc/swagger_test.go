@@ -477,7 +477,9 @@ func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
@@ -513,7 +515,9 @@ func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_TargetProxy(t *testing.T) {
@@ -624,7 +628,9 @@ paths: {}
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestServeSwaggerOnListener_PerInterfaceTargets(t *testing.T) {
@@ -748,7 +754,9 @@ paths: {}
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestProxyHandler_MissingScalarURL(t *testing.T) {
@@ -976,7 +984,9 @@ paths: {}
 	}
 
 	cancel()
-	<-errCh
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
+	}
 }
 
 func TestProxyHandler_InvalidTargetURL(t *testing.T) {

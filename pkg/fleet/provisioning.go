@@ -689,13 +689,7 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 // current reports (fresh, about the current consumer revision) can disagree or
 // speak for the slot; with none, the newest report explains the Unknown.
 func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs map[string]*ContractRevision, current *ContractRevision) ProvisioningStatus {
-	if current != nil && len(recs) > 0 {
-		// The revision running in env speaks for its slot: a newer one
-		// published but running nowhere there has nothing to report yet.
-		if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
-			current = r
-		}
-	}
+	current = q.slotRevision(env, recs, current)
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
 	currentReports := slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
@@ -743,6 +737,18 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		}
 	}
 	return st
+}
+
+// slotRevision is the revision a slot's reports are judged against: the one
+// running in env speaks for its slot, since a newer one published but running
+// nowhere there has nothing to report yet; else current.
+func (q *Query) slotRevision(env string, recs []*ProvisioningRecord, current *ContractRevision) *ContractRevision {
+	if current != nil && len(recs) > 0 {
+		if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
+			return r
+		}
+	}
+	return current
 }
 
 // runningRevision is the one revision every target of svc labelled env runs,
