@@ -198,8 +198,9 @@ func orgAudit(q *fleet.Query) []auditDemoObject {
 // orgProvisioning is what the platform adapters report about orgShowcase's
 // claims, as the mockup's invoices shows each claim's phase: postgresql, redis
 // and the object store are Ready in production for the revision production
-// runs, and in staging for the next one, which test runs. Dated off the demo
-// clock, so they stay current.
+// runs and in staging for the next one, which test runs, and Requested for the
+// held major, the newest revision, whose phase a claim shows. Dated off the
+// demo clock, so they stay current.
 func orgProvisioning() []fleet.RawProvisioning {
 	at := demoNow().Add(-30 * time.Minute)
 	s, _ := orgByName(orgShowcase)
@@ -210,6 +211,13 @@ func orgProvisioning() []fleet.RawProvisioning {
 		for _, name := range []string{"postgresql", "redis", "objectstore"} {
 			out = append(out, fleet.RawProvisioning{Service: s.Name, Digest: orgDigest("contract", s.Name, v), Kind: "dependency", Name: name,
 				Environment: env, Provider: prov[name], ExternalRef: name + "/" + s.Name + "-" + env, Phase: string(evidence.PhaseReady),
+				Outcome: string(evidence.Observed), Producer: "platform-adapter", ObservedAt: at})
+		}
+	}
+	for _, env := range []string{"production", "staging"} {
+		for _, name := range []string{"postgresql", "redis", "objectstore"} {
+			out = append(out, fleet.RawProvisioning{Service: s.Name, Digest: orgDigest("contract", s.Name, orgHeldMajor), Kind: "dependency", Name: name,
+				Environment: env, Provider: prov[name], Phase: string(evidence.PhaseRequested),
 				Outcome: string(evidence.Observed), Producer: "platform-adapter", ObservedAt: at})
 		}
 	}
