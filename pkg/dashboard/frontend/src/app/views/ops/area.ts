@@ -50,7 +50,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) return { src: await readSources() };
   if (seg0 === 'sources' && seg1 === 'add-cluster') {
-    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
+    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('gitops') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
     return { src, install: install.t, installErr: install.err };
   }
   if (seg0 === 'sources' && seg1 === 'connect') return { src: await readSources() };

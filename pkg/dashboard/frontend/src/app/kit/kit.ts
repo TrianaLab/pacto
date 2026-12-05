@@ -116,7 +116,7 @@ export function contactLink(c: { type?: string; value?: string; purpose?: string
   const v = c.value ?? '', t = (c.type ?? '').toLowerCase();
   const href = /^(https:|slack:|mailto:)/i.test(v) ? v : t === 'email' || /^[^@\s/]+@[^@\s/]+$/.test(v) ? 'mailto:' + v : undefined;
   if (href?.startsWith('mailto:')) return { href, label: v.replace(/^mailto:/i, '') };
-  // a page (docs, wiki, a URL) is named by its kind, as the mockup's Docs chip; what it is for stays in its title
-  if (href && PAGE.has(t)) return { href, label: CONTACT[t], title: c.purpose || undefined };
+  // a page (docs, wiki, a URL) is named by its kind, as the mockup's Docs chip
+  if (href && PAGE.has(t)) return { href, label: CONTACT[t] };
   return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
 }

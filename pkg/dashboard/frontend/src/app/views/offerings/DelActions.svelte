@@ -1,7 +1,7 @@
 <script module lang="ts">
   // One thing a person can remove or retire from this page, and what uses it (the impact the dialog shows).
   // what: the deletion in words when the label does not name the item ("remove eu-prod from the fleet")
-  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean; what?: string };
+  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean; what?: string; heading?: string };
 </script>
 
 <script lang="ts">
@@ -39,13 +39,13 @@
     try { done = await api.blockPublish({ ...change(x), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); } catch (e) { refusal = why(e); plan = null; } finally { busy = false; }
   }
   const stepAt = $derived(done ? 3 : plan ? 2 : refusal ? 1 : 0);
-  const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };
+  const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.heading ?? x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };
   // the dialog's agent path (the mockup's delSpecAP): an agent prepares the same plan and stops before publishing
   const spec = (x: DelItem) => promptOf({ kind: 'deletion', name: `${x.kind} ${x.name}`, goal: `Prepare this deletion: ${x.what ?? x.label.toLowerCase()} (${x.kind} ${x.name})`, person: true, personAct: `${x.label.toLowerCase()} ${x.name}`, ev: x.uses.length ? x.uses : ['nothing uses it'], codes: refusal ? [refusal.code] : [], cmd: cmd(x), mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refusal ? `Resolve ${refusal.code} first: ${refusal.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   const copy = (e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); copyText(copyRef, 'Reference copied'); };
 </script>
 
-{#snippet dlg()}{#if cur}{@const x = cur}<h2 tabindex="-1">{x.label} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', 'Confirm', 'Publish'] as s, i (s)}<li aria-current={i === stepAt ? 'step' : undefined}>{s}</li>{/each}</ol>
+{#snippet dlg()}{#if cur}{@const x = cur}<h2 tabindex="-1">{x.heading ?? x.label} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', 'Confirm', 'Publish'] as s, i (s)}<li aria-current={i === stepAt ? 'step' : undefined}>{s}</li>{/each}</ol>
   <h3 class="h4">{x.usesLabel} <span class="more">{x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else}<p class="more">Nothing uses it that you can see.</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if story}<p class="more" data-arrives={story}><span class="g g-wait" aria-hidden="true">⧗</span> {x.verb} from this page arrives with {by}. {hint}</p>

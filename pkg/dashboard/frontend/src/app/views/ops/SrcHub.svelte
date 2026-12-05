@@ -14,7 +14,8 @@
   import AudMini from '../entity/AudMini.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import { withQ, detailHref, plural, asOfText } from '../../kit/kit.ts';
+  import { withQ, detailHref, plural, asOfText, fmt } from '../../kit/kit.ts';
+  import { api } from '../../../lib/api.ts';
   import { approveCommand } from '../../../lib/clusters.ts';
   import { forget } from '../../data/core.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
@@ -39,6 +40,9 @@
   const close = $derived(wq('#/sources', { approve: '' }));
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
+  // the touched lens counts what Pacto manages and observes in the hub, the cluster it reads live (the mockup's node sub)
+  let touchedN = $state<{ m: number; o: number } | null>(null);
+  $effect(() => { if (lens !== 'touched') return; void api.blockList({ touched: true }).then((p) => { const O = p.objects ?? []; touchedN = { m: O.filter((x) => x.relation !== 'observed').length, o: O.filter((x) => x.relation === 'observed').length }; }, () => (touchedN = null)); });
   // a zoomed cluster's Audit log: the events about the services it runs, as its page reads them
   let clAud = $state<Aud | null>(null);
   $effect(() => {
@@ -72,14 +76,14 @@
 
 {#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/snippet}
 {#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
-{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>{CL.hub.name || 'hub'}</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
+{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>{CL.hub.name || 'hub'}</b><span class="more">control plane</span>{#if lens === 'touched' && touchedN}<span class="more">{fmt(touchedN.m)} managed · {fmt(touchedN.o)} observed</span>{/if}</button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
 {#snippet map(under: boolean)}<div class="srcmap" id={under ? undefined : 'src-cards'} role="group" aria-label="What Pacto reads and applies, by role" aria-hidden={under ? 'true' : undefined} data-vqa-overlay={under ? '1' : undefined}><div class="sm-col">{#each ['clu', 'dlv', 'prv'] as g (g)}{@render grp(g)}{/each}</div><div class="sm-col sm-mid">{@render grp('reg')}<button type="button" tabindex={zoomed ? -1 : undefined} class="sm-core{f === 'core' ? ' on' : ''}" data-srcz="core" onclick={() => !zoomed && go('core')}><b>Pacto</b><span class="more">hub {CL?.hub.name || ''} · reads {conn} of {plural(K.length, 'kind')}</span></button>{@render grp('ci')}</div><div class="sm-col">{#each ['por', 'inv', 'obs', 'ins'] as g (g)}{@render grp(g)}{/each}</div><svg class="sm-lines" aria-hidden="true"></svg></div>{/snippet}
 {#snippet card()}
   <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={wq('#/sources', { focus: '' })} data-mup="1" aria-label="Back to Pacto">← Pacto</a>
     {#if f.startsWith('cl:')}{@const c = members.find((x) => clName(x) === f.slice(3))}{@const hub = !c}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(3)} <span class="more">{c ? clSub(c) : 'control plane'}</span></h2>
       <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{(c.environments ?? []).map((e) => e.name).join(', ') || 'none advertised'}</dd>{#if c.approver}<dt>approved by</dt><dd>{c.approver}</dd>{/if}{:else}<dt>members</dt><dd>{plural(members.length, 'cluster')}</dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
-      {#if c?.state === 'pending' && CL?.canApprove}<div class="actions"><a class="btn primary" href={wq('#/sources', { approve: f.slice(3), focus: '' })}>Approve</a></div>{:else}<div class="actions"><a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{#if c}<DelActions items={[memberDel(f.slice(3))]} />{/if}</div>{/if}
+      {#if c?.state === 'pending' && CL?.canApprove}<div class="actions"><a class="btn primary" href={wq('#/sources', { approve: f.slice(3), focus: '' })}>Approve</a></div>{:else}<div class="actions"><a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{#if c}<DelActions items={[memberDel(f.slice(3), (c.environments ?? []).map((e) => e.name ?? ''))]} />{/if}</div>{/if}
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
       {#if clAud}<AudMini aud={clAud} ref="cluster/{f.slice(3)}" fold />{/if}
     {:else if f === 'core'}
