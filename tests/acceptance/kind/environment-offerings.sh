@@ -463,6 +463,9 @@ member_placed() {
   eventually 120 row_is "$M_UID" '(.streams // []) | any(.service.name == "payments" and .environment == "'"$1"'")' \
     || fail "the hub never read $M_UID advertising the stream of payments in $1: $(member_row "$M_UID" | jq -c '.streams')"
 }
+# member_trust_row — what the hub reads of the member's recorder key and
+# streams, which verify the intent records a person approves.
+member_trust_row() { echo "  hub reads $M_UID: $(member_row "$M_UID" | jq -c '{state, recorderKey: (.recorderKey // null | if . then {name, keyId: (.keyId // .keyID), streams} else null end), streamsRepository, streams}')"; }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 
 # joined ENV OP — the member joined with no person: pacto cluster list reads
@@ -610,6 +613,7 @@ route_up() {
     id="$(intent)"
     if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
       APPROVED+="$id "
+      member_trust_row
       joinsign_person "approve-$i" member approve-intent -email bob@acme.test -intent "$id"
     fi
     [ "$i" != 200 ] || fail "payments' route and certificate never read Ready in the member: $(vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>&1 | jq -c '[.items[]? | {k: .kind, n: .metadata.name, c: .status.conditions}]')"
@@ -671,6 +675,7 @@ phase_retire() {
   APPROVED=" "
   if eventually 60 has_intent; then
     APPROVED+="$(intent) "
+    member_trust_row
     joinsign_person approve-090 member approve-intent -email bob@acme.test -intent "$(intent)"
   fi
   applied() { member_plan | jq -e --arg u "$M_UID" 'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null; }
