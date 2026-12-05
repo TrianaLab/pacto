@@ -146,7 +146,7 @@ func Kinds() []KindSpec {
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
 		{Kind: KindInterface, Document: doc, Adapter: "none", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
-			Bindings: unbound, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
+			Bindings: interfaceBindings, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
 			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter, Document: doc, Adapter: "crossplane", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,

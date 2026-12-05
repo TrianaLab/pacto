@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -67,6 +68,17 @@ func kitCheck(ctx context.Context, k *Kernel, b Block) (string, string, []refusa
 		why = append(why, string(n.Code)+": "+n.Message)
 	}
 	return "", strings.Join(why, "; "), append(out, rep.Refusals...)
+}
+
+// interfaceBindings is where the core field p of an interface lands: the
+// class picks the Composition, any other field sits at the same path under
+// spec of the interface's XRD (the core is a subset of its spec, else
+// InterfaceInvalid).
+func interfaceBindings(_ Block, p string) (string, bool) {
+	if p == schemax.ClassProperty {
+		return classField, true
+	}
+	return compositeField(p), true
 }
 
 // adapterBindings is where the extension field p of the adapter b lands:

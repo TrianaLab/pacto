@@ -119,6 +119,21 @@ func TestAdapterBindings(t *testing.T) {
 	}
 }
 
+// TestInterfaceBindings: an interface's core binds to its XRD's spec, so
+// the block suite never reads a core field as one that sets nothing.
+func TestInterfaceBindings(t *testing.T) {
+	iface := ifaceBlock(t, "")
+	for p, want := range map[string]string{"class": classField, "storageGi": "spec.storageGi", "extensions": "spec.extensions"} {
+		if to, ok := interfaceBindings(iface, p); !ok || to != want {
+			t.Errorf("%s: %q %v, want %s", p, to, ok, want)
+		}
+	}
+	refs, _ := checkBindings(t.Context(), NewKernel(Options{Registry: &fakeRegistry{}}), specOf(KindInterface), iface)
+	if len(refs) != 0 {
+		t.Fatalf("the core of a canonical interface: %v", refs)
+	}
+}
+
 func TestCatalogRegistry(t *testing.T) {
 	for repo, want := range map[string]string{
 		"reg.io/acme/interfaces/postgresql":       "reg.io/acme",
