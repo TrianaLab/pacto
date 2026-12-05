@@ -25,7 +25,10 @@ const modulePrefix = "github.com/trianalab/pacto/v4/"
 // pkg/contract and pkg/adapterkit. pkg/adapterkit is allowed because offering_interface.go
 // reads an interface's embedded XRD and judges an adapter's extensions with
 // the kit's own rules; it imports only the standard library, yaml, semver,
-// pkg/contract, pkg/refusal and pkg/schemax.
+// pkg/contract, pkg/producer, pkg/refusal and pkg/schemax. pkg/producer is
+// allowed because offering_adapters.go reads an implementing offering's
+// adapter bindings; it imports only the standard library, yaml, semver,
+// jsonschema and pkg/refusal.
 var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/contract":    true,
 	modulePrefix + "pkg/evidence":    true,
@@ -36,6 +39,7 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/refusal":     true,
 	modulePrefix + "pkg/envoffering": true,
 	modulePrefix + "pkg/adapterkit":  true,
+	modulePrefix + "pkg/producer":    true,
 }
 
 // Impure imports the pure engine must never pull in, even from stdlib or outside
@@ -47,7 +51,7 @@ var forbiddenPrefix = []string{"k8s.io/", "sigs.k8s.io/"}
 func disallowedImport(path string) string {
 	if strings.HasPrefix(path, modulePrefix) {
 		if !allowedInternal[path] {
-			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, adapterkit)"
+			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, adapterkit, producer)"
 		}
 		return ""
 	}
@@ -99,7 +103,7 @@ func TestDisallowedImport(t *testing.T) {
 		{"fmt", ""},
 		{"strings", ""},
 		// disallowed: module-internal not on allowlist
-		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, adapterkit)"},
+		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, adapterkit, producer)"},
 		// disallowed: forbidden exact
 		{"os", "forbidden exact import (engine must stay pure)"},
 		{"net", "forbidden exact import (engine must stay pure)"},

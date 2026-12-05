@@ -972,7 +972,7 @@ rows:
     form: "pending: CI3 bindings"
     mcp: n/a
     check: n/a
-    plan: n/a
+    plan: ExtensionOwnerMismatch
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -983,7 +983,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI3 bindings"
+    plan: AdapterInterfaceMismatch
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1050,6 +1050,50 @@ rows:
     mcp: n/a
     check: n/a
     plan: "pending: CI4 offering plan re-runs the static leg"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter key conflict
+    kinds: [offering]
+    fixture: ""
+    input: "an implementing offering that binds reg.io/acme/adapters/postgresql/aws-rds by default and reg.io/fork/aws-rds in production, both with adapter key awsRds (pacto block plan offering)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterKeyConflict
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: interface not served
+    kinds: [service, ladder]
+    fixture: ""
+    input: "a configuration that references the postgresql interface in environment dev, where the platform map names no offering under interfaces.postgresql (block.ResolveInterface)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: InterfaceNotServed
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension not applied
+    kinds: [service, offering]
+    fixture: ""
+    input: "values.extensions.awsRds set by a consumer validated for staging, where the offering binds cloudnativepg and binds aws-rds only in production (a note of pacto check)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 the provision plan reads the bound adapters"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: offering not portable
+    kinds: [service, offering]
+    fixture: ""
+    input: "a configuration whose ref names the postgresql offering, which implements the postgresql interface, instead of the interface (a warning of pacto check)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: CI4 the provision plan resolves interface references"
     admission: n/a
     after_apply: n/a
     kind: n/a

@@ -40,6 +40,10 @@ var planElsewhere = map[string]string{
 	"version in use":                                           "pkg/block TestRetireVersionInUse",
 	"golden path in use":                                       "pkg/block TestGoldenPathDeleteInUseRetireAllowed",
 	"ladder in use":                                            "pending 511-S9",
+	"adapter interface mismatch":                               "pkg/block TestAdaptersOf",
+	"adapter key conflict":                                     "pkg/block TestAdaptersOf",
+	"extension owner mismatch":                                 "pkg/validation TestBindingValueFindings",
+	"interface not served":                                     "pkg/block TestResolveInterface",
 	"placement in use":                                         "pending 511-S9",
 	"catalog in use":                                           "pending 515-S14",
 	"block in use":                                             "pkg/block TestProducerDeleteInUseIsBlockInUse",
@@ -200,7 +204,7 @@ func TestConformancePlan(t *testing.T) {
 		"offering acceptance unknown": {Consumable: []string{"redis"}},
 	}
 	for _, row := range doc.Rows {
-		if row.Plan == "n/a" || planElsewhere[row.Name] != "" {
+		if row.Plan == "n/a" || strings.HasPrefix(row.Plan, "pending: ") || planElsewhere[row.Name] != "" {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {

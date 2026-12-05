@@ -240,8 +240,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // four refusal codes in the refusal schema every tool repeats (about 100 bytes
 // on each of 55 tools). Canonical interfaces (CI1) raised it by 5 KB: six
 // refusal codes the refusal schema of every tool repeats. The conformance
-// kit (CI2) raised it by 5 KB: five more.
-const toolsListCeiling = 460_000
+// kit (CI2) raised it by 5 KB: five more. Adapter bindings (CI3) raised it
+// by 2 KB: two more.
+const toolsListCeiling = 462_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

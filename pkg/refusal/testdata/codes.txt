@@ -79,6 +79,8 @@ AdapterCoreUnmapped
 AdapterFieldTargetInvalid
 AdapterOutputMissing
 AdapterOutputUndeclared
+AdapterKeyConflict
+InterfaceNotServed
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -270,3 +272,5 @@ AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
 EXTENSION_NOT_PORTABLE
 ADAPTER_PARTIAL_COVERAGE
+EXTENSION_NOT_APPLIED
+OFFERING_NOT_PORTABLE

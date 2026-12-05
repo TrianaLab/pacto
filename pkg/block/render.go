@@ -313,7 +313,7 @@ func (k *Kernel) sandbox(ctx context.Context, b Block, a Approval) *SandboxResul
 func costsNothing(b Block) bool {
 	n := 0
 	for _, q := range b.Requires {
-		if q.Kind != RequirementProducer {
+		if q.Kind != RequirementProducer && q.Kind != string(KindAdapter) {
 			continue
 		}
 		if q.Cost != CostNone {

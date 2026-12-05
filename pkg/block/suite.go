@@ -8,7 +8,6 @@ import (
 
 	mmsemver "github.com/Masterminds/semver/v3"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -360,11 +359,7 @@ func sortedFiles(files map[string][]byte) []string {
 // readiness claim that checks it once set up, and a producers file reads.
 func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
-	read := func(data []byte) error { _, err := ReadProducers(data); return err }
-	if b.Kind == KindAdapter { // an adapter's producers file is its own (adapterkit.Adapter)
-		read = func(data []byte) error { _, err := adapterkit.ParseAdapter(data); return err }
-	}
-	if err := read(b.Files[ProducersFile]); err != nil {
+	if _, err := ReadProducers(b.Files[ProducersFile]); err != nil {
 		out = append(out, *refusal.New(refusal.ContractInvalid, ProducersFile, err.Error()))
 	}
 	for _, o := range b.Produces {

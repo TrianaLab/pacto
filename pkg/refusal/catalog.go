@@ -99,6 +99,11 @@ const (
 	AdapterFieldTargetInvalid Code = "AdapterFieldTargetInvalid"
 	AdapterOutputMissing      Code = "AdapterOutputMissing"
 	AdapterOutputUndeclared   Code = "AdapterOutputUndeclared"
+	// An implementing offering that binds two adapter repositories under
+	// one adapter key, and an interface reference no offering of the
+	// platform map serves in an environment.
+	AdapterKeyConflict Code = "AdapterKeyConflict"
+	InterfaceNotServed Code = "InterfaceNotServed"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -355,6 +360,8 @@ const (
 	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
 	ExtensionNotPortable        Code = "EXTENSION_NOT_PORTABLE"
 	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
+	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
+	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
 )
 
 // Shared next steps and MCP tools.
@@ -462,6 +469,8 @@ var catalog = []Entry{
 	{Code: AdapterFieldTargetInvalid, Family: FamilyWrite, Meaning: "Pacto checked each target of the adapter's fields against the target XRD and one is not a declared, typed spec field: it is absent, sits under preserve-unknown fields or a Crossplane-owned field, receives two sources, has another type or takes a format into a non-string field", Next: "point the field at a declared, typed spec field of the target XRD that no other field maps to", MCP: "pacto_block_test"},
 	{Code: AdapterOutputMissing, Family: FamilyWrite, Meaning: "Pacto checked that the adapter writes every output the interface declares and one is missing: a connection key absent from outputs.keys, or a required status path the target XRD's status does not declare", Next: "add the key to outputs.keys, or map the status path in outputs.status to one the target XRD reports", MCP: "pacto_block_test"},
 	{Code: AdapterOutputUndeclared, Family: FamilyWrite, Meaning: "Pacto checked the adapter's own outputs and one is not the interface's: an extra connection key without the <adapterKey>. prefix, or a keyMap entry for a key the interface does not declare", Next: "prefix the extra key with the adapter key and a dot, or drop the keyMap entry", MCP: "pacto_block_test"},
+	{Code: AdapterKeyConflict, Family: FamilyWrite, Meaning: "Pacto checked the adapters the offering binds and one adapter key names two adapter repositories, so the key would mean two extensions schemas", Next: "bind one adapter repository under the key in every environment, or bind the other adapter under its own key", MCP: "pacto_block_plan"},
+	{Code: InterfaceNotServed, Family: FamilyWrite, Meaning: "Pacto checked which offering serves the interface the configuration references in the environment and the platform map names none", Next: "name the offering that serves the interface in that environment under the platform map's interfaces, or reference an offering directly", MCP: "pacto_block_plan"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -670,4 +679,6 @@ var catalog = []Entry{
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 	{Code: ExtensionNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters", Next: "keep the extension when the adapter is required, or drop values.extensions to stay portable", MCP: "pacto_check"},
 	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
+	{Code: ExtensionNotApplied, Family: FamilyInfo, Meaning: "Pacto checked the consumer's extension values against the adapter bound in the environment and they name an adapter bound only elsewhere, so they are dropped there", Next: "keep them for the environments that bind that adapter, or drop values.extensions.<adapterKey> to stay portable", MCP: "pacto_check"},
+	{Code: OfferingNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the configuration's reference and it names an offering that implements a canonical interface instead of the interface, so it only works where that offering is available and is no longer portable", Next: "reference the interface and a version range to stay portable, or keep the offering when the service needs it", MCP: "pacto_check"},
 }

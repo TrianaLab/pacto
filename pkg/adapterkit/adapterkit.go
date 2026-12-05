@@ -9,31 +9,26 @@
 package adapterkit
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
-	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // AdapterFile is the bundle file of an adapter that names its target,
-// classes, field map and outputs.
-const AdapterFile = "producers.yaml"
-
-// maxAdapterFileBytes is the largest adapter file ParseAdapter reads.
-const maxAdapterFileBytes = 64 << 10
+// classes, field map and outputs: a producers file of the adapter shape
+// (see [producer.ParseBinding]).
+const AdapterFile = producer.OfferingFile
 
 // Bundle is one bundle as the kit reads it: the reference it was read at
 // (repository@digest, "" for a draft), its contract, its files by path
@@ -43,69 +38,6 @@ type Bundle struct {
 	Contract *contract.Contract
 	Files    map[string][]byte
 	Signer   string
-}
-
-// Target is the composite kind an adapter writes.
-type Target struct {
-	APIVersion string `yaml:"apiVersion" json:"apiVersion"`
-	Kind       string `yaml:"kind" json:"kind"`
-}
-
-// Field is where one core or extension field lands on the target: its
-// path, and a string template with a single {} when the value is
-// formatted. It reads from a bare path too.
-type Field struct {
-	To     string `yaml:"to" json:"to"`
-	Format string `yaml:"format,omitempty" json:"format,omitempty"`
-}
-
-// UnmarshalYAML reads a bare path or {to, format}.
-func (f *Field) UnmarshalYAML(n *yaml.Node) error {
-	if n.Kind == yaml.ScalarNode {
-		f.To = n.Value
-		return nil
-	}
-	type plain Field
-	return n.Decode((*plain)(f))
-}
-
-// Outputs is what an adapter writes: its connection keys, the platform
-// Secret key each canonical key is copied from, and the XR status path
-// each core status path is read from.
-type Outputs struct {
-	Keys   []string          `yaml:"keys,omitempty" json:"keys,omitempty"`
-	KeyMap map[string]string `yaml:"keyMap,omitempty" json:"keyMap,omitempty"`
-	Status map[string]string `yaml:"status,omitempty" json:"status,omitempty"`
-}
-
-// Adapter is an adapter's producers file: its Crossplane package, the
-// composite kind it writes, the Composition each class it serves picks,
-// where fields land (empty is identity), the kinds it composes, its
-// outputs and where its claims render.
-type Adapter struct {
-	Producer  string                       `yaml:"producer"`
-	Target    Target                       `yaml:"target"`
-	Classes   map[string]string            `yaml:"classes"`
-	Fields    map[string]Field             `yaml:"fields,omitempty"`
-	Creates   []contract.InterfaceResource `yaml:"creates,omitempty"`
-	Outputs   Outputs                      `yaml:"outputs,omitempty"`
-	RendersOn string                       `yaml:"rendersOn,omitempty"`
-}
-
-// ParseAdapter reads an adapter's producers file strictly: bounded, and an
-// unknown key refused.
-// ponytail: its own type until the bindings phase folds the adapter fields into producer.Binding.
-func ParseAdapter(data []byte) (Adapter, error) {
-	var a Adapter
-	if len(data) > maxAdapterFileBytes {
-		return a, fmt.Errorf("%s is %d bytes, at most %d", AdapterFile, len(data), maxAdapterFileBytes)
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&a); err != nil && !errors.Is(err, io.EOF) {
-		return Adapter{}, fmt.Errorf("%s: %w", AdapterFile, err)
-	}
-	return a, nil
 }
 
 // Identity is what makes two interfaces the same one: the slug, the major
@@ -161,7 +93,7 @@ type kit struct {
 	iface, adapter Bundle
 	ci             *contract.CanonicalInterface
 	key            string // the adapter key
-	doc            Adapter
+	doc            producer.Binding
 	core, ext      map[string]any
 	target         map[string]any // the target XRD's schema at the target version
 	comps          map[string]composition
@@ -212,15 +144,15 @@ func (k *kit) read() bool {
 		k.r.Interface.Major = v.Major()
 	}
 	k.identity(ac.Service.Implements.Ref)
-	k.core = schemaFile(k.iface, contract.CoreConfiguration)
-	k.ext = schemaFile(k.adapter, contract.ExtensionsConfiguration)
+	k.core = SchemaFile(k.iface, contract.CoreConfiguration)
+	k.ext = SchemaFile(k.adapter, contract.ExtensionsConfiguration)
 	k.r.Core, k.r.Adapter = CoreDigest(k.iface), CanonicalDigest(k.adapter.Files)
 	raw, ok := k.adapter.Files[AdapterFile]
 	if !ok {
 		k.refuse(refusal.AdapterCoreUnmapped, AdapterFile, "the adapter holds no "+AdapterFile+", so it maps nothing of the core")
 		return false
 	}
-	doc, err := ParseAdapter(raw)
+	doc, err := producer.ParseBinding(raw)
 	if err != nil {
 		k.refuse(refusal.ContractInvalid, AdapterFile, err.Error())
 		return false
@@ -246,7 +178,11 @@ func (k *kit) identity(ref string) {
 // embedded XRD, or one the adapter bundle carries annotated to implement
 // the interface.
 func (k *kit) targetXRD() bool {
-	t := k.doc.Target
+	if k.doc.Target == nil {
+		k.refuse(refusal.AdapterInterfaceMismatch, "target", "the adapter names no target composite kind in "+AdapterFile)
+		return false
+	}
+	t := *k.doc.Target
 	_, version, _ := strings.Cut(t.APIVersion, "/")
 	var xrds []XRD
 	if t.APIVersion == k.ci.APIVersion && t.Kind == k.ci.Kind {
@@ -277,19 +213,10 @@ func (k *kit) coreFields() []string {
 	})
 }
 
-// to is where the field src lands on the target: its fields entry, or
-// spec.<field> (spec.extensions.<key>.<field> for an extension).
-func (k *kit) to(src string) Field {
-	if f, ok := k.doc.Fields[src]; ok {
-		return f
-	}
-	return Field{To: "spec." + src}
-}
-
 // mapped refuses each core input that lands on no declared spec field.
 func (k *kit) mapped() {
 	for _, name := range k.coreFields() {
-		f := k.to(name)
+		f := k.doc.FieldTarget(name)
 		if n, _ := node(k.target, strings.Split(f.To, ".")); n == nil {
 			k.refuse(refusal.AdapterCoreUnmapped, name, "the core field "+name+" lands on "+f.To+", which the target XRD does not declare")
 		}
@@ -331,7 +258,7 @@ func (k *kit) source(src string) (n map[string]any, isExt bool) {
 
 // fieldProblem is why the fields entry src, landing as f, is invalid; ""
 // when it is not. seen are the targets mapped so far, by target.
-func (k *kit) fieldProblem(src string, f Field, seen map[string]string) string {
+func (k *kit) fieldProblem(src string, f producer.AdapterField, seen map[string]string) string {
 	srcNode, isExt := k.source(src)
 	if srcNode == nil {
 		return "maps " + src + ", which is neither a core field nor a field of the adapter's own extensions"
@@ -352,7 +279,7 @@ func (k *kit) fieldProblem(src string, f Field, seen map[string]string) string {
 // targetProblem is why the target node n of f is invalid for a source
 // typed like src: undeclared, under preserve-unknown fields (an extension
 // may sit there), untyped, or what typeProblem refuses.
-func targetProblem(f Field, n, src map[string]any, preserved, isExt bool) string {
+func targetProblem(f producer.AdapterField, n, src map[string]any, preserved, isExt bool) string {
 	switch {
 	case n == nil && (!isExt || !preserved):
 		return "lands on " + f.To + ", which the target XRD does not declare"
@@ -367,7 +294,7 @@ func targetProblem(f Field, n, src map[string]any, preserved, isExt bool) string
 // typeProblem is why the target node n of f does not take its source's
 // value: a format that is not one string with a single {} into a string
 // field, or, unformatted, another type than src's.
-func typeProblem(f Field, n, src map[string]any) string {
+func typeProblem(f producer.AdapterField, n, src map[string]any) string {
 	switch {
 	case f.Format != "" && (strings.Count(f.Format, "{}") != 1 || n == nil || n["type"] != "string"):
 		return "formats into " + f.To + ": a format is one string with a single {} into a string field"
@@ -489,7 +416,7 @@ func (k *kit) partial(enum []any) {
 func (k *kit) narrows() {
 	props, _ := k.core["properties"].(map[string]any)
 	for _, name := range k.coreFields() {
-		f := k.to(name)
+		f := k.doc.FieldTarget(name)
 		want, _ := props[name].(map[string]any)
 		got, _ := node(k.target, strings.Split(f.To, "."))
 		if got == nil || f.Format != "" {
@@ -578,9 +505,9 @@ func stateProblem(is, as *contract.State) string {
 // criticality orders state.dataCriticality.
 var criticality = []string{"", contract.DataCriticalityLow, contract.DataCriticalityMedium, contract.DataCriticalityHigh}
 
-// schemaFile is the JSON schema of b's configuration named name, nil when
+// SchemaFile is the JSON schema of b's configuration named name, nil when
 // it is absent or does not read.
-func schemaFile(b Bundle, name string) map[string]any {
+func SchemaFile(b Bundle, name string) map[string]any {
 	for _, cfg := range b.Contract.Configurations {
 		if cfg.Name == name && cfg.Schema != "" {
 			var doc map[string]any

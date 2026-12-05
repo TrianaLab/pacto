@@ -104,6 +104,8 @@ const (
 	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
 	CodeExtensionNotPortable        Code = Code(refusal.ExtensionNotPortable)        // a consumer sets an adapter extension, so it only works where that adapter is bound
 	CodeAdapterPartialCoverage      Code = Code(refusal.AdapterPartialCoverage)      // an adapter serves only some of the interface's classes
+	CodeExtensionNotApplied         Code = Code(refusal.ExtensionNotApplied)         // extension values for an adapter bound only in other environments are dropped
+	CodeOfferingNotPortable         Code = Code(refusal.OfferingNotPortable)         // a configuration references an implementing offering instead of its interface
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -238,6 +240,8 @@ var registry = map[Code]codeMeta{
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeExtensionNotPortable:           {CategoryConfigurationViolation, SeverityWarning},
 	CodeAdapterPartialCoverage:         {CategoryConfigurationViolation, SeverityWarning},
+	CodeExtensionNotApplied:            {CategoryConfigurationViolation, SeverityWarning},
+	CodeOfferingNotPortable:            {CategoryConfigurationViolation, SeverityWarning},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},

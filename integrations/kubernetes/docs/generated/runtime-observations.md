@@ -202,7 +202,9 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DEPENDENCY_UNREACHABLE` | `RuntimeDrift` |
 | `DEPENDENCY_VERSION_MISMATCH` | `RuntimeDrift` |
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
+| `EXTENSION_NOT_APPLIED` | `ConfigurationViolation` |
 | `EXTENSION_NOT_PORTABLE` | `ConfigurationViolation` |
+| `OFFERING_NOT_PORTABLE` | `ConfigurationViolation` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
 | `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |
 | `TAG_NOT_DIGEST` | `InvalidReference` |

@@ -25,7 +25,7 @@ func producerNotes(in PlanInput, c ProvisionChange, offeringFS fs.FS) []note {
 	}
 	subject := "offering " + c.Offering + " of configuration " + c.Configuration
 	var out []note
-	for _, f := range producer.CheckBinding(*b, nil) {
+	for _, f := range producer.CheckBinding(*b, nil, nil) {
 		out = append(out, note{Fail, f.Code, "", subject + ": " + producer.OfferingFile + " " + f.Path + ": " + f.Message})
 	}
 	env := in.Stage.Environment

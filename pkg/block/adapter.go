@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -75,13 +76,8 @@ func adapterBindings(b Block, p string) (string, bool) {
 	if re != nil || c.Service.Implements == nil {
 		return "", false
 	}
-	src := "extensions." + c.Service.Implements.Adapter + "." + p
-	if doc, err := adapterkit.ParseAdapter(b.Files[adapterkit.AdapterFile]); err == nil {
-		if f, ok := doc.Fields[src]; ok {
-			return f.To, true
-		}
-	}
-	return "spec." + src, true
+	doc, _ := producer.ParseBinding(b.Files[ProducersFile]) // an unreadable file maps nothing: identity
+	return doc.FieldTarget("extensions." + c.Service.Implements.Adapter + "." + p).To, true
 }
 
 // catalogRegistry is the registry a block published at repo sits under:

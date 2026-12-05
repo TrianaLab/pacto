@@ -39,6 +39,9 @@ type MapEnvironment struct {
 	Name      string   `json:"name"`
 	Upstreams []string `json:"upstreams,omitempty"`
 	Offerings []string `json:"offerings"`
+	// Interfaces is the offering that serves each canonical interface
+	// here, keyed by interface name (see [ResolveInterface]).
+	Interfaces map[string]string `json:"interfaces,omitempty"`
 	// Limits is what the environment's namespace carries on each cluster
 	// target, or the values of its environment offering target.
 	Limits *EnvLimits `json:"limits,omitempty"`

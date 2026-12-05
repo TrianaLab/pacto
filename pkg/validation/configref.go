@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -31,6 +32,12 @@ type ResolvedConfigRef struct {
 	// whose parameter rules the values follow, wherever its schema sits.
 	Offering   *contract.Contract
 	OfferingFS fs.FS
+	// Interface is the canonical interface an implementing offering
+	// implements and Adapters the adapters its producers file binds, each
+	// read by its ref; both nil for an offering that implements none, and
+	// Interface nil when it did not read.
+	Interface  *contract.Contract
+	Adapters   *OfferingAdapters
 	Schema     *jsonschema.Schema
 	SchemaPath string
 	ProviderFS fs.FS
@@ -197,6 +204,7 @@ func resolveConfigRef(ctx context.Context, version string, cfg contract.Configur
 			return fail("", "ref", false, "%s@%s configuration %s: %v", p.Service.Name, p.Service.Version, sel.Name, err)
 		}
 		r.Schema, r.SchemaPath, r.ProviderFS = schema, sel.Schema, bundle.FS
+		r.implementing(ctx, resolve, base)
 		return r, nil
 	}
 	return fail("", "ref", false, "ref %q chains through more than %d configuration refs", cfg.Ref, MaxConfigRefHops)
@@ -211,6 +219,45 @@ func (r *ResolvedConfigRef) note(hop int, bundle *contract.Bundle) {
 	}
 	if r.Offering == nil && p.Service.Offering != "" {
 		r.Offering, r.OfferingFS = p, bundle.FS
+	}
+}
+
+// implementing reads, for an offering that implements an interface, that
+// interface and every adapter its producers file binds, each by its ref.
+// An adapter that does not read leaves Adapters partial: its keys are
+// unknown, never refused.
+func (r *ResolvedConfigRef) implementing(ctx context.Context, resolve resolveFrom, base string) {
+	o := r.Offering
+	if o == nil || o.Service.Implements == nil || o.Service.Implements.Adapter != "" || r.OfferingFS == nil {
+		return
+	}
+	read := func(ref string) *contract.Bundle {
+		bundle, _, err := resolve(ctx, base, "oci://"+contract.TrimOCIScheme(ref))
+		if err != nil || bundle == nil || bundle.Contract == nil {
+			return nil
+		}
+		return bundle
+	}
+	if bundle := read(o.Service.Implements.Ref); bundle != nil {
+		r.Interface = bundle.Contract
+	}
+	data, _ := fs.ReadFile(r.OfferingFS, producer.OfferingFile) // no file binds nothing
+	b, err := producer.ParseBinding(data)
+	if err != nil || !b.Implementing() {
+		return
+	}
+	r.Adapters = &OfferingAdapters{Binding: b, ByRef: map[string]OfferingAdapter{}}
+	for _, ref := range b.AdapterRefs() {
+		bundle := read(ref)
+		if bundle == nil {
+			r.Adapters.Partial = true
+			continue
+		}
+		if ad, _, err := ReadOfferingAdapter(bundle.Contract, bundle.FS); err == nil {
+			r.Adapters.ByRef[ref] = ad
+		} else {
+			r.Adapters.Partial = true
+		}
 	}
 }
 
@@ -325,6 +372,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, "configuration "+cfg.Name, cfg, r, refs)
 		}
+		checkAdapterValues(&res, c, at, cfg, r)
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
 			res.Warnings = append(res.Warnings, DependencyServiceWarnings(at, r.Provider, opts.Now)...)

@@ -177,21 +177,6 @@ func TestStaticRecordsHonouredGuarantees(t *testing.T) {
 	}
 }
 
-func TestParseAdapterBounds(t *testing.T) {
-	if _, err := ParseAdapter(make([]byte, maxAdapterFileBytes+1)); err == nil {
-		t.Fatal("an oversized file was read")
-	}
-	if _, err := ParseAdapter([]byte("target: [")); err == nil {
-		t.Fatal("an unreadable file was read")
-	}
-	if a, err := ParseAdapter(nil); err != nil || a.Target.Kind != "" {
-		t.Fatal("an empty file names something")
-	}
-	if CoreDigest(Bundle{}) != "" {
-		t.Fatal("no contract has a core digest")
-	}
-}
-
 func TestExtensionSchemaFindings(t *testing.T) {
 	ext := map[string]any{"type": "object", "required": []any{"a"}, "properties": map[string]any{
 		"a": map[string]any{"type": "string"}, "b": map[string]any{"type": "string", "x-pacto-owner": "nobody"}}}
