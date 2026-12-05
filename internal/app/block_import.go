@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -325,6 +326,51 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 		}
 	}
 	return "", "", importUnverified(at, at+" is held: no signature attached to it verifies under a publisher this installation trusts")
+}
+
+// adapterProofs is the kernel's AdapterProofs: the conformance proofs
+// attached to the adapter ref names, each signed by the first publisher the
+// caller's trust lists with attests: [adapter] whose signature verifies,
+// and the adapter's own publisher: the attester that signed it, else the
+// signer an import names. A trust list not
+// read, or proofs not read whole, leave the adapter's conformance unknown.
+func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proofs {
+	caller := BlockCallerOf(ctx)
+	out := adapterkit.Proofs{Ref: ref}
+	if !caller.Facts.Read || caller.Facts.Trust == nil {
+		out.Err = "the trust list could not be read, so who may attest adapters is unknown"
+		return out
+	}
+	var attesters []publish.Attester
+	for _, p := range caller.Facts.Trust.Publishers {
+		if !p.AttestsFor(block.KindAdapter) {
+			continue
+		}
+		name, v, re := publisherVerifier(caller, p)
+		if re != nil {
+			out.Err = re.Message
+			return out
+		}
+		attesters = append(attesters, publish.Attester{Name: name, Verify: v})
+	}
+	r := block.ParseRef(contract.TrimOCIScheme(ref))
+	reg := s.store(caller.Declare)
+	proofs, err := publish.ConformanceProofs(ctx, reg, r.Repo, r.Digest, attesters)
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Proofs = proofs
+	// An attester that signed the adapter itself publishes it, whatever
+	// kinds the trust list judges it for: its proof is self-attested.
+	for _, a := range attesters {
+		if publish.VerifyDigest(ctx, reg, a.Verify, r.Repo, r.Digest) == nil {
+			out.Publisher = a.Name
+			return out
+		}
+	}
+	out.Publisher, _, _ = s.importSigner(ctx, r, block.KindAdapter)
+	return out
 }
 
 func importNotTrusted(at, msg string) *refusal.Refusal {

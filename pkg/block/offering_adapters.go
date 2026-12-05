@@ -24,7 +24,8 @@ import (
 // leg again (its refusals at the binding path, a partial class coverage a
 // note), and the offering's platform values are judged against the
 // adapters bound in each environment of available
-// (validation.BindingValueFindings).
+// (validation.BindingValueFindings). Each adapter needs a current
+// conformance proof against the core the offering pins (proofsAt).
 func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b producer.Binding, available []string) ([]refusal.Refusal, []Note) {
 	oc, re := contractOf(Block{Files: files})
 	if re != nil {
@@ -47,31 +48,67 @@ func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b prod
 		}
 		read.ByRef[refs[at]], bound[refs[at]] = ad, producer.BoundAdapter{Key: ad.Key, Binding: ab}
 		if iface != nil {
-			kitOut, kitNotes := staticAt(*iface, ad.Bundle, at)
+			rep := adapterkit.Static(*iface, ad.Bundle)
+			kitOut, kitNotes := staticAt(rep, ad.Bundle.Ref, at)
 			out, notes = append(out, kitOut...), append(notes, kitNotes...)
+			refused, note := k.proofsAt(ctx, rep, refs[at], at)
+			if refused != nil {
+				out = append(out, *refused)
+			}
+			if note != nil {
+				notes = append(notes, *note)
+			}
 		}
 	}
 	out = append(out, producer.CheckAdapters(b, bound)...)
 	return append(out, validation.BindingValueFindings(read, available)...), notes
 }
 
-// staticAt runs the conformance kit's static leg over the adapter bundle
-// ad, bound at the binding path at, against the interface iface: each
-// refusal at the binding path, naming the adapter's own path, and each
-// note of the leg (a partial class coverage) a plan note.
-func staticAt(iface, ad adapterkit.Bundle, at string) ([]refusal.Refusal, []Note) {
-	rep := adapterkit.Static(iface, ad)
+// staticAt is rep, what the conformance kit's static leg found of the
+// adapter ref, bound at the binding path at: each refusal at the binding
+// path, naming the adapter's own path, and each note of the leg (a
+// partial class coverage) a plan note.
+func staticAt(rep adapterkit.Report, ref, at string) ([]refusal.Refusal, []Note) {
 	var out []refusal.Refusal
 	for _, f := range rep.Refusals {
-		f.Message = ad.Ref + " " + f.Path + ": " + f.Message
+		f.Message = ref + " " + f.Path + ": " + f.Message
 		f.Path = at
 		out = append(out, f)
 	}
 	var notes []Note
 	for _, n := range rep.Notes {
-		notes = append(notes, Note{Code: n.Code, Path: at, Message: ad.Ref + ": " + n.Message})
+		notes = append(notes, Note{Code: n.Code, Path: at, Message: ref + ": " + n.Message})
 	}
 	return out, notes
+}
+
+// noProofReader is why an offering plan judges no conformance proof.
+const noProofReader = "this Pacto reads no conformance proofs"
+
+// proofsAt is D13: the offering plan refuses to bind the adapter ref, at
+// the binding path at, while no proof a trusted attester signed proves it
+// against the interface core the offering pins, as the static leg rep
+// found it now (AdapterNotConformant). Proofs not read, or one that holds
+// only because its publisher attests it and a person is to sign the
+// binding, are a note that leaves the plan to a person.
+func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at string) (*refusal.Refusal, *Note) {
+	p := adapterkit.Proofs{Ref: ref, Err: noProofReader}
+	if k.o.AdapterProofs != nil {
+		p = k.o.AdapterProofs(ctx, ref)
+	}
+	next := "pacto block test adapter/" + path.Base(ParseRef(ref).Repo)
+	held, unknown, refused := p.Judge(rep, true)
+	switch {
+	case refused != "":
+		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next), nil
+	case unknown != "":
+		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next, Message: ref + ": " + unknown}
+	}
+	if self, _, _ := p.Judge(rep, false); held && !self {
+		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next,
+			Message: ref + ": its only current proof is attested by its own publisher, so a person signs this binding"}
+	}
+	return nil, nil
 }
 
 // vendoredCore refuses an implementing offering oc whose core (its

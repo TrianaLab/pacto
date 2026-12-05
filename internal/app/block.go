@@ -37,7 +37,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs})
 }
 
 // blockFacts are the installation facts of the caller: what its surface

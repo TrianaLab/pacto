@@ -20,6 +20,11 @@ a proof signed by an identity the trust policy lists with
 `attests: [adapter]`. A missing, untrusted, stale or self-attested proof is
 `AdapterNotConformant`. A proof Pacto could not read asks a person.
 
+The offering plan applies the same rule before a binding is published: it
+refuses to bind an adapter, or to move to an interface digest, while the
+adapter has no current proof against that core. A proof attested only by
+the adapter's own publisher needs a person to sign the binding.
+
 ## Rebinding and migration
 
 A rebinding applies to new resources. An existing resource keeps the

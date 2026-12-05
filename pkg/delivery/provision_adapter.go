@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -18,27 +19,11 @@ import (
 
 // AdapterProofs is what the installation's trust made of the conformance
 // proofs attached to one adapter a provision binds
-// (PlanSources.AdapterProofs): Ref as the offering binds it, Publisher the
-// verified signer of the adapter bundle ("" when unknown), each proof with
-// its verified signer, Cluster the brownfield target as the cluster holds
-// it now (nil when it was not read) and Err why the proofs could not be
-// read, which leaves the adapter's conformance unknown, never proven.
-type AdapterProofs struct {
-	Ref       string
-	Publisher string
-	Proofs    []SignedProof
-	Cluster   *adapterkit.Brownfield
-	Err       string
-}
+// (PlanSources.AdapterProofs).
+type AdapterProofs = adapterkit.Proofs
 
-// SignedProof is one conformance proof whose signature verified: the
-// proof, its signer and whether the installation's trust lists that
-// signer with attests: [adapter] (block.Publisher.AttestsFor).
-type SignedProof struct {
-	Proof   adapterkit.Proof
-	Signer  string
-	Attests bool
-}
+// SignedProof is one conformance proof with its signer.
+type SignedProof = adapterkit.SignedProof
 
 // UnreadProofs is AdapterProofs for a reader that reads no conformance
 // proofs: each of refs with why, so every adapter's conformance is unknown
@@ -176,48 +161,23 @@ func adapterNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRe
 }
 
 // proofNotes judges the conformance proofs of the adapter change c renders
-// through against rep, what the static leg found now: one proof signed by
-// an identity the trust lists with attests: [adapter], not self-attested
-// by the adapter's publisher unless a person signed the offering's
-// binding, naming this adapter, interface and core and, for a brownfield
-// adapter, matching the cluster's target as it is now, passes. None is
-// AdapterNotConformant; proofs that were not read, or a brownfield target
-// the cluster was not read for, are Unknown.
+// through against rep, what the static leg found now
+// (adapterkit.Proofs.Judge): none that holds is AdapterNotConformant;
+// proofs that were not read, or a brownfield target the cluster was not
+// read for, are Unknown.
 func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef, rep adapterkit.Report, subject, next string) []note {
 	i := slices.IndexFunc(in.Adapters, func(a AdapterProofs) bool { return sameAdapter(a.Ref, c) })
-	switch {
-	case i < 0:
+	if i < 0 {
 		return []note{{result: Unknown, next: next, msg: subject + ": its conformance proofs were not read"}}
-	case in.Adapters[i].Err != "":
-		return []note{{result: Unknown, next: next, msg: subject + ": its conformance proofs could not be read: " + in.Adapters[i].Err}}
 	}
-	a := in.Adapters[i]
-	byPerson := bindingByPerson(in, r)
-	var why []string
-	unread := false
-	for _, p := range a.Proofs {
-		switch {
-		case !p.Attests:
-			why = append(why, p.Signer+" is not trusted to attest adapters")
-		case a.Publisher != "" && p.Signer == a.Publisher && !byPerson:
-			why = append(why, "its publisher "+p.Signer+" attests it and no person signed the offering's binding")
-		case p.Proof.Stale(rep) != "":
-			why = append(why, p.Proof.Stale(rep))
-		case p.Proof.Brownfield != nil && a.Cluster == nil:
-			unread = true
-		case p.Proof.Brownfield != nil && p.Proof.Drift(*a.Cluster) != "":
-			why = append(why, "the platform drifted since its proof: "+p.Proof.Drift(*a.Cluster))
-		default:
-			return nil
-		}
+	held, unknown, refused := in.Adapters[i].Judge(rep, bindingByPerson(in, r))
+	switch {
+	case held:
+		return nil
+	case unknown != "":
+		return []note{{result: Unknown, next: next, msg: subject + ": " + unknown}}
 	}
-	if unread {
-		return []note{{result: Unknown, next: next, msg: subject + ": its brownfield proof names a target XRD and Compositions the cluster was not read for"}}
-	}
-	if len(why) == 0 {
-		why = []string{"no proof is attached"}
-	}
-	return []note{{Fail, refusal.AdapterNotConformant, next, subject + ": no conformance proof holds: " + strings.Join(why, "; ")}}
+	return []note{{Fail, refusal.AdapterNotConformant, next, subject + ": " + refused}}
 }
 
 // bindingByPerson reports whether a person signed the offering r names,
@@ -275,4 +235,23 @@ func withoutExtensions(values map[string]any) map[string]any {
 	out := maps.Clone(values)
 	delete(out, schemax.ExtensionsProperty)
 	return out
+}
+
+// OpenConformance verifies a conformance proof bundle with verify and
+// returns its proof (predicate pacto.trianalab.io/adapter-conformance/v1).
+// A field a newer kit adds is ignored; one this reader knows must decode.
+func OpenConformance(bundle []byte, verify func(bundle []byte) error) (adapterkit.Proof, error) {
+	var st struct {
+		Type          string           `json:"_type"`
+		Subject       []Subject        `json:"subject"`
+		PredicateType string           `json:"predicateType"`
+		Predicate     adapterkit.Proof `json:"predicate"`
+	}
+	if _, err := openTolerantStatement(bundle, adapterkit.PredicateConformance, &st); err != nil {
+		return adapterkit.Proof{}, err
+	}
+	if err := verify(bundle); err != nil {
+		return adapterkit.Proof{}, fmt.Errorf("signature: %w", err)
+	}
+	return st.Predicate, nil
 }

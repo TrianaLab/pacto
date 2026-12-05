@@ -113,3 +113,78 @@ func FilesOf(fsys fs.FS) map[string][]byte {
 	})
 	return out
 }
+
+// Proofs is what an installation's trust made of the conformance proofs
+// attached to one adapter: Ref as the offering binds it, Publisher the
+// verified signer of the adapter bundle ("" when unknown), each proof with
+// its signer, Cluster the brownfield target as the cluster holds it now
+// (nil when it was not read) and Err why the proofs could not be read,
+// which leaves the adapter's conformance unknown, never proven.
+type Proofs struct {
+	Ref       string
+	Publisher string
+	Proofs    []SignedProof
+	Cluster   *Brownfield
+	Err       string
+}
+
+// SignedProof is one conformance proof: the proof, the trusted attester
+// whose signature over it verified and whether that attester is listed
+// with attests: [adapter] (block.Publisher.AttestsFor). A proof whose
+// signature no attester verifies has no Signer and does not attest.
+type SignedProof struct {
+	Proof   Proof
+	Signer  string
+	Attests bool
+}
+
+// Judge is what a's proofs say of the adapter rep checked now (D14): held
+// when one proof is signed by an attester, not self-attested by the
+// adapter's publisher unless byPerson (a person signed the binding),
+// names this adapter, interface and core and, for a brownfield adapter,
+// matches the cluster's target as it is now. Otherwise unknown says why
+// Pacto cannot tell (proofs or a brownfield target not read) or refused
+// why no proof holds.
+func (a Proofs) Judge(rep Report, byPerson bool) (held bool, unknown, refused string) {
+	if a.Err != "" {
+		return false, "its conformance proofs could not be read: " + a.Err, ""
+	}
+	var why []string
+	unread := false
+	for _, p := range a.Proofs {
+		w, u := a.whyNot(p, rep, byPerson)
+		if w == "" && !u {
+			return true, "", ""
+		}
+		why, unread = append(why, w), unread || u
+	}
+	why = slices.DeleteFunc(why, func(w string) bool { return w == "" })
+	if unread {
+		return false, "its brownfield proof names a target XRD and Compositions the cluster was not read for", ""
+	}
+	if len(why) == 0 {
+		why = []string{"no proof is attached"}
+	}
+	return false, "", "no conformance proof holds: " + strings.Join(why, "; ")
+}
+
+// whyNot is why p does not prove the adapter rep checked, "" when it
+// does; unread when it names a brownfield target the cluster was not read
+// for.
+func (a Proofs) whyNot(p SignedProof, rep Report, byPerson bool) (why string, unread bool) {
+	switch {
+	case !p.Attests && p.Signer == "":
+		return "a proof is signed by no identity the trust lists with attests: [adapter]", false
+	case !p.Attests:
+		return p.Signer + " is not trusted to attest adapters", false
+	case a.Publisher != "" && p.Signer == a.Publisher && !byPerson:
+		return "its publisher " + p.Signer + " attests it and no person signed the offering's binding", false
+	case p.Proof.Stale(rep) != "":
+		return p.Proof.Stale(rep), false
+	case p.Proof.Brownfield != nil && a.Cluster == nil:
+		return "", true
+	case p.Proof.Brownfield != nil && p.Proof.Drift(*a.Cluster) != "":
+		return "the platform drifted since its proof: " + p.Proof.Drift(*a.Cluster), false
+	}
+	return "", false
+}

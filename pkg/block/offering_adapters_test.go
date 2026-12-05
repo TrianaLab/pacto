@@ -1,11 +1,13 @@
 package block
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"slices"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -167,7 +169,58 @@ func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
 	if got := refusalsAt(refused); !slices.Equal(got, []string{"AdapterOutputMissing@adapter"}) {
 		t.Fatal(got)
 	}
-	if len(notes) != 1 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" {
-		t.Fatalf("%+v", notes)
+	if len(notes) != 2 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" || notes[1].Code != refusal.AdapterNotConformant {
+		t.Fatalf("the partial coverage, then the proofs this kernel reads none of: %+v", notes)
+	}
+}
+
+// TestOfferingPlanNeedsAdapterProof: D13, the offering plan refuses to
+// bind an adapter no current proof by a trusted attester proves against
+// the core the offering pins; proofs not read, or one only its own
+// publisher attests, leave the binding to a person.
+func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
+	rds := kitBlock(t, "aws-rds", Ref{Repo: rdsRepo, Digest: rdsDigest})
+	iface := ifaceBlock(t, "")
+	ic, _ := contractOf(iface)
+	ac, _ := contractOf(rds)
+	rep := adapterkit.Static(adapterkit.Bundle{Ref: iface.Ref.String(), Contract: ic, Files: iface.Files}, adapterkit.Bundle{Ref: rds.Ref.String(), Contract: ac, Files: rds.Files})
+	good := adapterkit.Proof{Interface: rep.Interface, Core: rep.Core, Adapter: rep.Adapter, Kit: "v1"}
+	stale := good
+	stale.Core = "sha256:old"
+	producers := "adapter: " + rdsRepo + "@" + rdsDigest + "\nadapterValues: {region: eu-west-1}\n"
+	b, err := producer.ParseBinding([]byte(producers))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		proofs  *adapterkit.Proofs // nil: no reader
+		refused bool
+		person  bool
+	}{
+		{"no reader", nil, false, true},
+		{"read failed", &adapterkit.Proofs{Err: "registry down"}, false, true},
+		{"missing", &adapterkit.Proofs{}, true, false},
+		{"stale core digest", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: stale, Signer: "release", Attests: true}}}, true, false},
+		{"untrusted signer", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: good}}}, true, false},
+		{"self-attested", &adapterkit.Proofs{Publisher: "release", Proofs: []adapterkit.SignedProof{{Proof: good, Signer: "release", Attests: true}}}, false, true},
+		{"current and trusted", &adapterkit.Proofs{Publisher: "acme", Proofs: []adapterkit.SignedProof{{Proof: good, Signer: "release", Attests: true}}}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := Options{Registry: (&fakeRegistry{}).add(rds).add(iface)}
+			if tc.proofs != nil {
+				o.AdapterProofs = func(_ context.Context, ref string) adapterkit.Proofs {
+					p := *tc.proofs
+					p.Ref = ref
+					return p
+				}
+			}
+			refused, notes := NewKernel(o).adaptersOf(t.Context(), implementingFiles(t, producers), b, []string{"staging"})
+			gotRefused := slices.Equal(refusalsAt(refused), []string{"AdapterNotConformant@adapter"})
+			gotPerson := slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.AdapterNotConformant })
+			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
+				t.Fatalf("refused %v, notes %+v", refused, notes)
+			}
+		})
 	}
 }

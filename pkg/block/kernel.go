@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -274,6 +275,11 @@ type Options struct {
 	// Catalogs reads the catalogs the installation lists (blocks.catalogs);
 	// nil reads none, so a catalog listing is partial.
 	Catalogs Catalogs
+	// AdapterProofs reads the conformance proofs attached to the adapter
+	// ref names under the installation's trust (D14); nil reads none, so
+	// an implementing offering's plan leaves each adapter's conformance to
+	// a person.
+	AdapterProofs func(ctx context.Context, ref string) adapterkit.Proofs
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -546,6 +552,11 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	if b.Implementing() {
 		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
 		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
+		for _, n := range notes {
+			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
+				p.NeedsPerson = append(p.NeedsPerson, n.Code)
+			}
+		}
 	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
