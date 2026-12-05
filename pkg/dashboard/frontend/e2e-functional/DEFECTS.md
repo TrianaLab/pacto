@@ -10,7 +10,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-08.5 | services | Scale's Replicas reads no scaling range from the contract and no namespace quota (the mockup's "From # to #: the contract allows # to #; ResourceQuota ... leaves room for # more pods"): pactoVersion declares no scaling range, so the field is bounded by the promoter's 0 to 1000 only. Needs a contract field or a quota read. | crawl service* |
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
 | D-14.3 | repositories | The repository page's "Publish and CI runs" list has no pager on the demo: payments-service's repository has fewer than 20 runs and publishes (the server returns at most 10 CI runs), and the fold's summary is no role=button the journey finds. | gaps UC-REPO-BADGE happy |
-| D-14.4 | repositories | The repository page's Badges fold opens closed and reads "Turn badges on": the demo installation opts no service into badges (dashboard.badges), so there is no "Turn badges off" to press. | UC-REPO-BADGE happy; gaps |
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
 | D-15.12 | security | At 390 px the advisory page draws no problem marks where the mockup's ring drawing marks each revision (the port draws the focus diagram, not the mockup's vRing). | asym vulnerability |
 | D-15.11 | services | The service page's Security summary now counts the open vulnerabilities by severity from the demo's signed evidence (payments-reconciler: 1 critical), but names the SBOM format without its specification version ("SBOM SPDX", the mockup's "SBOM SPDX 2.3"): neither the fleet's SBOM summary nor the vulnerability summary carries the version the document declares. | asym service |
@@ -27,7 +26,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.11 | detail pages | The problem marks (▲ ? ✕ "explain cause") on person are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.15 | delivery | The Delivery map draws its held and frozen marks and each opens its change (Why first, its autonomy track and next step up), but draws no mark for a promoter that stopped reporting (the mockup's "paused: promoter not seen", Unknown, never counted as passed): the map reads no promoter heartbeat, which the server reads only for the promotion counts (DeliveryPromotion.Paused). Nor does the demo hold a change for its readiness (the mockup's Fix and Impact). | asym delivery* |
-| D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |
 | D-43.3 | build | Create an offering (`#/build/new?goal=offer`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.4 | build | Create a golden path (`goal=gp`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.5 | build | Create an environment (`goal=env`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
@@ -48,7 +46,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-88.6 | build | The Build map and code view have chips the mockup does not (gate chips check, person, readiness, impact; offering chips redis, messaging, "provided by …"; per-ladder gate lists). | asym build, build-code (extra) |
 | D-88.7 | build | The Build map's ladder rows act in place where the mockup opens the ladder. | asym build |
 | D-91 | build | Create an offering > Found in your clusters lists none of the mockup's candidates (Crossplane PostgreSQL with backups, bucket, queue, replication group, Helm releases, Kubernetes objects; "Publish with defaults" per candidate). | asym build-goal-offer |
-| D-93 | golden paths | The golden-path create page has Namespace and Owner fields the mockup does not. | asym golden-path-create (extra) |
 | D-94 | offerings | The request form has no "Environments: <env> ▾" picker. | asym offering-create |
 | D-95 | welcome | First run has no "Why?" explainer. | asym welcome |
 | D-96 | audit | The audit log has an extra "Copy digest" button per row. | asym audit (extra) |

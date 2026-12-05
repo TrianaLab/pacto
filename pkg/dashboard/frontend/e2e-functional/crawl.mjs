@@ -255,8 +255,9 @@ async function crawlRoute(ctx, r, vp) {
       }
     } catch (e) {
       rec.err = e.message.split('\n')[0].slice(0, 120); dirty = true;
-      // say why a click could not land: what covers the control's centre, or that it is off screen
-      const why = await el.evaluate((x) => { const b = x.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) return 'off screen'; const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || x.contains(t) || t.contains(x)) return ''; const d = t.closest('[id]'); return 'covered by ' + t.tagName.toLowerCase() + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (d ? ' in #' + d.id : ''); }).catch(() => '');
+      // say why a click could not land: what covers the control's centre (any part of a drawer is the drawer), or that it
+      // is off screen
+      const why = await el.evaluate((x) => { const b = x.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) return 'off screen'; const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || x.contains(t) || t.contains(x)) return ''; if (t.closest('.drawer, .drawer-bg')) return 'covered by div.drawer'; const d = t.closest('[id]'); return 'covered by ' + t.tagName.toLowerCase() + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (d ? ' in #' + d.id : ''); }).catch(() => '');
       if (why) rec.err = 'cannot click: ' + why;
     }
     p.off('download', ondl); ctx.off('page', onpop); results.push(rec);
