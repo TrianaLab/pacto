@@ -150,9 +150,12 @@ const (
 	NamespaceNotOwned          Code = "NamespaceNotOwned"
 	ProducerResourceNotAllowed Code = "ProducerResourceNotAllowed"
 	ProducerNeedsPerson        Code = "ProducerNeedsPerson"
-	ProducerNotInstalled       Code = "ProducerNotInstalled"
-	SandboxInProduction        Code = "SandboxInProduction"
-	RestoreNotAllowed          Code = "RestoreNotAllowed"
+	// BindingNeedsPerson: an offering binding introduces an adapter
+	// target or rebinds an environment that hosts production (D16).
+	BindingNeedsPerson   Code = "BindingNeedsPerson"
+	ProducerNotInstalled Code = "ProducerNotInstalled"
+	SandboxInProduction  Code = "SandboxInProduction"
+	RestoreNotAllowed    Code = "RestoreNotAllowed"
 	// ProviderConfigMissing and StaticCredentialsRefused: an environment
 	// target maps to a ProviderConfig that does not exist, or that holds
 	// static keys an installation under profile platform does not allow
@@ -518,6 +521,7 @@ var catalog = []Entry{
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
 	{Code: ProducerResourceNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried", Next: "add the kind to the creates list of the offering, or remove it from the producer", MCP: "pacto_block_get"},
 	{Code: ProducerNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides", Next: "a person publishes the plan: pacto block publish producer/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
+	{Code: BindingNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the offering binding against the version it edits and it introduces a composite kind no adapter of the offering wrote, or changes the adapter or platform values of an environment that hosts production (or environments Pacto could not read), which only a person decides", Next: "a person publishes the plan: pacto block publish offering/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
 	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},

@@ -637,6 +637,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ProducerNeedsPerson
+  - name: offering binding needs a person
+    kinds: [offering]
+    fixture: ""
+    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
+    form: "pending: #600"
+    mcp: BindingNeedsPerson
+    check: n/a
+    plan: BindingNeedsPerson
+    publish: BindingNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: producer not installed on a member
     kinds: [producer]
     fixture: ""

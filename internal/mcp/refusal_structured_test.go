@@ -244,8 +244,8 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // by 2 KB: two more. The interface taxonomy (CI7a) raised it by 2 KB: one
 // more. The canonical fleet reads (CI10) raised it by 2.5 KB: the category
 // and family filters of pacto_fleet_entities and the offering argument of
-// pacto_fleet_get.
-const toolsListCeiling = 466_500
+// pacto_fleet_get. BindingNeedsPerson (CI8) joined the code enums.
+const toolsListCeiling = 467_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

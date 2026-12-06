@@ -109,6 +109,12 @@ plan lists one row per entry:
   to your own offering, it would name a revision that is not there. Copy it
   by hand, pinned to your own version.
 
+The plan also lists `publishers`: the `blocks.publishers` entry your
+installation adds to accept the copies. It trusts the catalog's signer for
+the interfaces, copied byte for byte, and as the attester of each adapter's
+conformance proof. Your copies of adapters and offerings are signed as you,
+so the identity that attests them differs from their publisher.
+
 A copy writes its version tag last, so a publish that fails half way leaves
 the entry untagged and the next plan copies it again. The publish prints
 each entry's action, where it landed and its organization index entry.

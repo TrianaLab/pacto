@@ -66,6 +66,7 @@ var planElsewhere = map[string]string{
 	"producer resource not allowed":                            "pkg/block TestOfferingInventoryAtPlanAndPublish",
 	"offering without producer for an environment":             "pkg/block TestOfferingProducersFallbackWithoutAvailability",
 	"producer change on a production member":                   "internal/app TestProducerPlanProductionNeedsPerson",
+	"offering binding needs a person":                          "tests/catalog TestStarterBindingGate",
 	"producer publisher not trusted":                           "internal/app TestProducerUntrustedPublisherHeld",
 	"producer not installed on a member":                       "TestProvisionProducerNotInstalledFails",
 	"environment offering produces no cluster":                 "TestEnvironmentOfferingGate",

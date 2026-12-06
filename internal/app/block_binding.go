@@ -44,6 +44,7 @@ type bindingPlanner struct{ s *Service }
 type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
+	old                 []byte // the producers file of from, nil for new
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -53,6 +54,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{}, err
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
+	p.NeedsPerson = pl.person(ctx, c, d)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
 }
@@ -127,6 +129,7 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	switch {
 	case err == nil:
 		d.from, d.files = from, adapterkit.FilesOf(b.FS)
+		d.old = d.files[producer.OfferingFile]
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
 	case c.Edit.Set[implementsPath] == nil:

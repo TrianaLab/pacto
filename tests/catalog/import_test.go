@@ -243,6 +243,11 @@ func TestStarterCatalogPlan(t *testing.T) {
 	if len(rows) != 90 {
 		t.Errorf("the plan lists %d entries, want 90", len(rows))
 	}
+	pem, _ := os.ReadFile(si.trust)
+	pubs, _ := docs[0]["publishers"].([]any)
+	if pub, _ := firstMap(pubs); len(pubs) != 1 || pub["key"] != string(pem) || fmt.Sprint(pub["kinds"]) != "[interface]" || fmt.Sprint(pub["attests"]) != "[adapter]" {
+		t.Errorf("the plan records no publisher trusted for interfaces that attests adapters: %v", pubs)
+	}
 	for _, d := range docs[1:] {
 		meta, _ := d["metadata"].(map[string]any)
 		spec, _ := d["spec"].(map[string]any)
@@ -258,6 +263,15 @@ func TestStarterCatalogPlan(t *testing.T) {
 		lines = append(lines, line)
 	}
 	golden(t, "testdata/catalog-plan.golden", strings.Join(lines, "\n")+"\n")
+}
+
+// firstMap is the first element of l as a mapping.
+func firstMap(l []any) (map[string]any, bool) {
+	if len(l) == 0 {
+		return nil, false
+	}
+	m, ok := l[0].(map[string]any)
+	return m, ok
 }
 
 // golden compares got with the file at path, written instead when
@@ -412,6 +426,9 @@ func TestStarterBindingGate(t *testing.T) {
 		if !strings.Contains(string(p.Files[producer.OfferingFile]), si.registry+"/adapters/") {
 			t.Errorf("%s binds no adapter of %s:\n%s", e.Name, si.registry, p.Files[producer.OfferingFile])
 		}
+		if slices.Contains(p.NeedsPerson, refusal.BindingNeedsPerson) {
+			t.Errorf("%s: rebinding the adapters it binds needs a person", e.Name)
+		}
 	}
 	rds := "oci://" + si.registry + "/adapters/postgresql/aws-rds:1.0.0@" + headDigest(t, si.reg, si.registry+"/adapters/postgresql/aws-rds:1.0.0")
 	change := block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: si.registry, Edit: &block.Edit{Set: map[string]any{"adapters.production.ref": rds}}}
@@ -424,6 +441,16 @@ func TestStarterBindingGate(t *testing.T) {
 	p, err := k.PlanChange(ctx, change)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, p.Files[producer.OfferingFile])
+	}
+	if !slices.Contains(p.NeedsPerson, refusal.BindingNeedsPerson) {
+		t.Errorf("rebinding production needs no person: %v", p.NeedsPerson)
+	}
+	staging := block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: si.registry, Edit: &block.Edit{Set: map[string]any{}}}
+	for at, v := range change.Edit.Set {
+		staging.Edit.Set[strings.Replace(at, "production", "staging", 1)] = v
+	}
+	if sp, err := k.PlanChange(ctx, staging); err != nil || slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
+		t.Errorf("rebinding staging to an adapter of the same target: %v %v", err, sp.NeedsPerson)
 	}
 	ref, err := k.Publish(ctx, p, block.Approval{})
 	if err != nil {
@@ -445,6 +472,9 @@ func TestStarterBindingGate(t *testing.T) {
 		t.Fatalf("%v\n%s", err, p.Declarations)
 	}
 	core, _ := os.ReadFile(filepath.Join(tree, "interfaces/postgresql/configuration/provisioning.schema.json"))
+	if !slices.Contains(p.NeedsPerson, refusal.BindingNeedsPerson) {
+		t.Errorf("a new offering introduces its adapter target and needs no person: %v", p.NeedsPerson)
+	}
 	if !bytes.Equal(p.Files["configuration/provisioning.schema.json"], core) || !strings.Contains(string(p.Declarations), iface) {
 		t.Errorf("the new offering does not copy the interface core or name it:\n%s", p.Declarations)
 	}

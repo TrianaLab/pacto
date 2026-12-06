@@ -54,11 +54,16 @@ type catalogPlanner struct{ s *Service }
 // catalogPlanDoc is what a catalog plan declares: the pack, who signed it
 // and one row per entry.
 type catalogPlanDoc struct {
-	Catalog  string       `yaml:"catalog"`
-	Version  string       `yaml:"version"`
-	Digest   string       `yaml:"digest"`
-	SignedBy string       `yaml:"signedBy"`
-	Entries  []catalogRow `yaml:"entries"`
+	Catalog  string `yaml:"catalog"`
+	Version  string `yaml:"version"`
+	Digest   string `yaml:"digest"`
+	SignedBy string `yaml:"signedBy"`
+	// Publishers is the blocks.publishers entry an installation adds to
+	// accept the copies: the catalog's signer for the interfaces copied
+	// byte for byte, and as the attester of the adapters' conformance
+	// proofs copied onto them. Pacto writes no installation trust itself.
+	Publishers []block.Publisher `yaml:"publishers"`
+	Entries    []catalogRow      `yaml:"entries"`
 }
 
 // catalogRow is one entry of a catalog plan: where it comes from, where it
@@ -121,7 +126,8 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
 	d := catalogDraft{pack: pack, registry: registry}
-	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: digest, SignedBy: signedBy}
+	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: digest, SignedBy: signedBy,
+		Publishers: catalogPublishers(BlockCallerOf(ctx).RunTrust)}
 	var copied []catalogpack.Entry
 	for _, e := range pack.Entries {
 		row, err := pl.planEntry(ctx, e, registry, pinsCopies(pack, e))
@@ -264,6 +270,29 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 	}
 	id, iss := cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
 	return publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""}), id + " from " + iss, nil
+}
+
+// catalogPublishers is the blocks.publishers entry of whoever signs the
+// catalog (src, else the Pacto release signer): trusted for interfaces and
+// to attest adapters. Its publisher is never the adapters' own: the copies
+// of adapters are signed by the organization (MQ6).
+func catalogPublishers(src RunTrust) []block.Publisher {
+	role := block.Publisher{Kinds: []block.Kind{block.KindInterface}, Attests: []block.Kind{block.KindAdapter}}
+	if src.Key == "" {
+		role.Identity, role.Issuer = cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
+		return []block.Publisher{role}
+	}
+	t, err := DeliveryTrust(src.Key)
+	if err != nil || t == nil {
+		return nil // verifier refuses an unreadable trust
+	}
+	var out []block.Publisher
+	for _, k := range t.Keys {
+		p := role
+		p.Key, p.Identity, p.Issuer = k.PublicKey, k.Identity, k.Issuer
+		out = append(out, p)
+	}
+	return out
 }
 
 // planEntry decides one entry: kept when its target repository lists a

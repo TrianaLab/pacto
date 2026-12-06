@@ -115,6 +115,7 @@ WrapWouldChangeWorkload
 NamespaceNotOwned
 ProducerResourceNotAllowed
 ProducerNeedsPerson
+BindingNeedsPerson
 ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
