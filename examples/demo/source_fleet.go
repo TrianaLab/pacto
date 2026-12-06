@@ -392,7 +392,8 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		// edge is certain rather than deduced from a mutable tag) AND it resolved a
 		// canonical digest reference (so the content is retrievable). Every other
 		// target below separates the two -- a tag ref is a confident-enough match with
-		// mutable content, and no ref at all is a match with nothing to fetch.
+		// mutable content, and no ref at all is a match with nothing to fetch (orders-service
+		// in production, pinned by digest, is the one other exact match).
 		{Scope: "prod", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
 			Digest:      demoDigest(src, "payments-service", "2.1.0"),
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
@@ -408,11 +409,13 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
 			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
 			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.0"}},
+		// production pins the image by digest, so its revision links by exact digest
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
+			Digest:      demoDigest(src, "orders-service", "1.2.0"),
+			ResolvedRef: demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"), Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
-			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service:1.2.0"},
+			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")},
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
 			Findings: []finding.Finding{
@@ -539,9 +542,15 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "production"})},
-		{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
+		// Its staging copy was also seen calling a backup bucket no contract
+		// names: drift that is no violation (a contract does not claim its
+		// dependency list is exhaustive), so it warns and its interface stays up.
+		{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusWarning,
 			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(stale), ReconciledAt: at(stale),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"}},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"},
+			Findings: []finding.Finding{
+				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
+			}},
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql-ha", fleet.TargetEnvironmentLabel: "production"})},

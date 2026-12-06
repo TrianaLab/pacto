@@ -27,7 +27,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	records = append(append(records, org...), retiredActionRuns(now)...)
+	records = append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
@@ -73,6 +73,33 @@ func withCIRuns(records []runrecord.Record) []runrecord.Record {
 		}
 	}
 	return records
+}
+
+// ordersServiceRuns are the CI gate records orders-service's own workflow
+// wrote this month: the impact checks of 1.1.0 → 1.2.0 and 1.2.0 → 1.2.1,
+// both clear, each with its CI run, so its page lists recent runs with their
+// records.
+func ordersServiceRuns(now time.Time) []runrecord.Record {
+	out := make([]runrecord.Record, 0, 2)
+	for i, r := range []struct {
+		from, to, class, reason string
+		verdict, outcome        string
+		consumers               runrecord.Consumers
+		daysAgo                 int
+	}{
+		{"1.2.0", "1.2.1", "NON_BREAKING", "NOT_BREAKING", runrecord.VerdictClear, runrecord.OutcomePassed, runrecord.Consumers{Compatible: 2}, 9},
+		{"1.1.0", "1.2.0", "NON_BREAKING", "NOT_BREAKING", runrecord.VerdictClear, runrecord.OutcomePassed, runrecord.Consumers{Compatible: 2}, 16},
+	} {
+		at := now.Add(-time.Duration(r.daysAgo) * 24 * time.Hour).UTC().Truncate(time.Second)
+		old, next := orgDigest("orders-run", "orders-service", r.from), orgDigest("orders-run", "orders-service", r.to)
+		asOf, consumers := at.Add(-time.Minute), r.consumers
+		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "orders-service", old, next), Kind: runrecord.KindImpact,
+			Service: "orders-service", OldRevision: old, NewRevision: next, Classification: r.class, Outcome: r.outcome,
+			Gate: &runrecord.Gate{Verdict: r.verdict, Reason: r.reason}, Consumers: &consumers,
+			Completeness: "complete", AsOf: &asOf, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
+			CIRunURL: fmt.Sprintf("https://github.com/trianalab/orders-service/actions/runs/%d", 8800000+i)})
+	}
+	return out
 }
 
 // retiredActionRuns are the plans payments-service's repository ran on the
