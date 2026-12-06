@@ -26,9 +26,6 @@ NS=pacto-system
 APP_NS=demo
 REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 LOCAL_REG_PORT=5601
-# Pinned: healthCheckExprs needs kustomize-controller v1.5.0 or newer (flux2
-# v2.5.0), and the gate under test is that field.
-FLUX_VERSION=v2.9.5
 # Flux's own artifact layer type. source-controller takes layers[0] whatever its
 # media type, so this is documentation rather than a selector — but an artifact
 # labelled as something else is one a real Flux user would never publish.
@@ -36,6 +33,9 @@ FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 MANIFEST_REPO="demo/orders-manifests"
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
+# The Flux release the chart vendors (files/flux/VERSION). healthCheckExprs, the
+# gate under test, needs kustomize-controller v1.5.0 or newer (flux2 v2.5.0).
+FLUX_VERSION="v$(vendored_flux version)"
 
 # Flux lives outside $NS, so dump_diag alone cannot explain a stuck gate: the
 # reason a Kustomization is not Ready is in its conditions and in the two
@@ -94,7 +94,7 @@ REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 echo "== Flux $FLUX_VERSION (source + kustomize controllers) =="
 # --server-side: Flux's CRDs are far past the size a last-applied-configuration
 # annotation can hold, and a client-side apply of them fails on exactly that.
-kubectl apply --server-side -f "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml" >/dev/null
+kubectl apply --server-side -f "$(vendored_flux source)" >/dev/null
 # Nothing here reconciles a HelmRelease, so helm-controller is scaled away to save
 # its image pull. notification-controller STAYS: the other two post every event to
 # it, and with it gone each post retries five times and logs a connection-refused

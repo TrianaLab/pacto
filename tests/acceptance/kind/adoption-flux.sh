@@ -33,8 +33,6 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 LOCAL_REG_PORT=5693
 LOCAL_GIT_PORT=5694
 GITOPS_USERS='["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
-# The same Flux release as gitops-flux.sh.
-FLUX_VERSION=v2.9.5
 PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tests/acceptance/kind/lib.sh
@@ -103,10 +101,12 @@ REPO="$WORK/payments-git"
 render_service payments 1.4.0 "$REPO/deploy"
 git_push_fixture "$REPO" payments "payments 1.4.0 from Git"
 
+# The Flux release the chart vendors (files/flux/VERSION).
+FLUX_VERSION="v$(vendored_flux version)"
 section "Flux $FLUX_VERSION (source and kustomize controllers), before Pacto so the chart grants it"
 FLUX_MANIFEST="$(mktemp)"
 infra "download Flux $FLUX_VERSION" curl -fsSL --max-time 60 -o "$FLUX_MANIFEST" \
-  "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+  "$(vendored_flux source)"
 kubectl apply --server-side -f "$FLUX_MANIFEST" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
 # A served ImageUpdateAutomation means Flux owns promotion and Pacto only

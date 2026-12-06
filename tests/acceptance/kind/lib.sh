@@ -54,11 +54,20 @@
 #   audit_kind_config              a kind config whose API server logs every write
 #   assert_no_foreign_writes NS    no ServiceAccount of NS wrote outside NS
 #   helm_teardown NS               uninstall the release, drop the namespace
+#   vendored_flux FIELD            a field of the chart's files/flux/VERSION
+#   vendored_flux_image CONTROLLER the image its vendored Deployment runs
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # The chart under test, always from the working tree.
 # shellcheck disable=SC2034  # read by the scenarios that source this file
 PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
+# vendored_flux FIELD — a field of files/flux/VERSION (version, source, sha256,
+# upgradeFrom): the one Flux release the chart vendors and every scenario that
+# installs Flux tests, so no scenario pins a release of its own.
+vendored_flux() { awk -v k="$1:" '$1 == k { print $2 }' "$PACTO_CHART/files/flux/VERSION"; }
+# vendored_flux_image CONTROLLER — the image the vendored Flux Deployment of
+# CONTROLLER (source-controller, kustomize-controller, helm-controller) runs.
+vendored_flux_image() { awk '$1 == "image:" { print $2 }' "$PACTO_CHART/files/flux/deployment-$1.yaml"; }
 
 # --- reporting --------------------------------------------------------------
 
