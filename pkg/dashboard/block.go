@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -359,6 +360,8 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		OperationID: "block-plan", Method: http.MethodPost, Path: "/api/block/plan", Tags: []string{"Blocks"},
 		Summary:     "Plan a block change",
 		Description: "Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.",
+		Responses: map[string]*huma.Response{"422": {Description: "The plan is refused: every refusal it holds, beside the draft and its intent digest",
+			Content: map[string]*huma.MediaType{"application/json": {Schema: deliveryErrorSchema(api.OpenAPI().Components.Schemas)}}}},
 	}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
 		subject, c, err := s.blockChange(ctx, in.Body)
 		if err != nil {
@@ -667,6 +670,16 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 	}
 	out.Consumers = &c
 	return err
+}
+
+// deliveryErrorSchema is DeliveryError's schema in reg. A refusal of the
+// request before any plan carries no plan, so the embedded plan's kind is
+// not required there.
+func deliveryErrorSchema(reg huma.Registry) *huma.Schema {
+	ref := reg.Schema(reflect.TypeFor[DeliveryError](), true, "DeliveryError")
+	s := reg.SchemaFromRef(ref.Ref)
+	s.Required = slices.DeleteFunc(s.Required, func(f string) bool { return f == "kind" })
+	return ref
 }
 
 // planError is a refused plan's error carrying every refusal the plan

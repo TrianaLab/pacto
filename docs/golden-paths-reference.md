@@ -198,8 +198,11 @@ Each refusal of an input carries `code`, `message` and `field`, plus
 `pacto init` command and the `pacto_block_plan` fragment that set the fix. `field` is
 `configurations[<name>].values.<key>` for a value set once,
 `environments[<env>].<configuration>.<key>` for a value set per environment,
-`environments[<env>]` or `offerings[<offering>]`. A refused plan has no
-`intentDigest` and publishes nothing.
+`environments[<env>]` or `offerings[<offering>]`. A refused plan answers
+its refusals beside the draft and the `intentDigest` it reached, the same
+from `pacto block plan`, `pacto_block_plan` and `POST /api/block/plan`.
+Publishing that change plans it again and writes nothing while a refusal
+stands.
 
 | Code | Meaning |
 |---|---|

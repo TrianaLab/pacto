@@ -628,3 +628,41 @@ func TestBlockPlanAnswersEveryRefusal(t *testing.T) {
 		t.Fatalf("%+v", body)
 	}
 }
+
+// TestOpenAPIBlockPlanRefusal: a refused plan's 422 body is DeliveryError
+// in the contract, with the refusals and the plan beside them (draft and
+// intent digest), so the generated SDK types it.
+func TestOpenAPIBlockPlanRefusal(t *testing.T) {
+	raw, err := ExportOpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if ref := doc.Paths["/api/block/plan"]["post"].Responses["422"].Content["application/json"].Schema.Ref; ref != "#/components/schemas/DeliveryError" {
+		t.Fatalf("block-plan 422 = %q", ref)
+	}
+	props := doc.Components.Schemas["DeliveryError"].Properties
+	for _, f := range []string{"code", "message", "refusals", "declarations", "files", "intentDigest", "grade"} {
+		if props[f] == nil {
+			t.Errorf("DeliveryError has no %s", f)
+		}
+	}
+}

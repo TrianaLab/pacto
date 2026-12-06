@@ -4463,6 +4463,57 @@ export interface components {
             kind: string;
             name: string;
         };
+        DeliveryError: {
+            /** @description For a document kind such as settings: the dotted keys the change changes */
+            changed?: string[] | null;
+            cli: string;
+            closest?: string;
+            code: string;
+            /** @description The exact declarations the change would publish */
+            declarations?: string;
+            /** @description Kept for compatibility; read message */
+            detail: string;
+            /** @description On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both, or cause); empty when something else moved */
+            differs?: string;
+            /** @description The draft's other files, by path */
+            files?: {
+                [key: string]: string;
+            };
+            /**
+             * @description How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded
+             * @enum {string}
+             */
+            grade?: "BREAKING" | "POTENTIAL_BREAKING" | "NON_BREAKING";
+            /** @description The consumers the change reaches, each with why: those a rebinding moves, or those of an offering a brownfield adapter retires with the canonical offering they move to */
+            impact?: components["schemas"]["Block.Affected"][] | null;
+            /** @description What POST /api/block/publish takes, with the same change */
+            intentDigest?: string;
+            kind?: string;
+            /** @description For settings that change the profile: the write scale it moves along, what the new level adds and what stops */
+            level?: components["schemas"]["BlockLevelChange"];
+            mcp?: string;
+            message: string;
+            name?: string;
+            /** @description The codes only a person clears */
+            needsPerson?: string[] | null;
+            /** @description For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing */
+            ownedBy?: string;
+            path: string;
+            /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
+            personKeys?: string[] | null;
+            plan?: components["schemas"]["Delivery.PlanAnswer"];
+            /** @description On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them */
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+            /** @description The objects the draft writes at its defaults, every secret value scrubbed */
+            render?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
+            signTicket?: string;
+            /** Format: int64 */
+            status: number;
+            subject?: string;
+        };
         DependencyInfo: {
             compatibility?: string;
             compatibilityUnknown?: boolean;
@@ -13079,13 +13130,13 @@ export interface operations {
                     "application/json": components["schemas"]["BlockPlan"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description The plan is refused: every refusal it holds, beside the draft and its intent digest */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                    "application/json": components["schemas"]["DeliveryError"];
                 };
             };
         };
