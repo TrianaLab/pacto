@@ -26,7 +26,7 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = withCIRuns(want)
+	want = append(withCIRuns(want), retiredActionRuns(story.Now)...)
 	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish }); i < 0 || want[i].CIRunURL == "" {
 		t.Fatal("no publish record names the CI run that wrote it")
 	}

@@ -27,7 +27,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	records = append(records, org...)
+	records = append(append(records, org...), retiredActionRuns(now)...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
@@ -73,4 +73,24 @@ func withCIRuns(records []runrecord.Record) []runrecord.Record {
 		}
 	}
 	return records
+}
+
+// retiredActionRuns are the plans payments-service's repository ran on the
+// retired pacto-actions, every few days until four months ago: fourteen
+// impact runs on main, each with its CI run, so its repository page lists
+// more runs than one page holds. They are older than the longest Metrics
+// window (90 days), so no Metrics figure counts them.
+func retiredActionRuns(now time.Time) []runrecord.Record {
+	out := make([]runrecord.Record, 0, 14)
+	for i := range 14 {
+		at := now.Add(-time.Duration(100+3*i) * 24 * time.Hour).UTC().Truncate(time.Second)
+		old, next := orgDigest("retired-run", "payments-service", fmt.Sprint(i)), orgDigest("retired-run", "payments-service", fmt.Sprint(i+1))
+		asOf := at.Add(-time.Minute)
+		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "payments-service", old, next), Kind: runrecord.KindImpact,
+			Service: "payments-service", OldRevision: old, NewRevision: next, Classification: "NON_BREAKING", Outcome: runrecord.OutcomePassed,
+			Gate: &runrecord.Gate{Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING"}, Consumers: &runrecord.Consumers{Compatible: 2},
+			Completeness: "complete", AsOf: &asOf, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
+			CIRunURL: fmt.Sprintf("https://github.com/trianalab/payments-service/actions/runs/%d", 6100000+i)})
+	}
+	return out
 }

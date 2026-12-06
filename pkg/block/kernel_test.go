@@ -133,13 +133,19 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 
 // TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
 // person, and is refused with the kind's in-use code while nothing reads
-// what uses the block; an overlay is refused too. The planner never runs.
+// what uses the block (a service version's retire; an offering's retire keeps
+// its users); an overlay is refused too. The planner never runs.
 func TestKernelPlanRefusesDestructiveAndOverlay(t *testing.T) {
 	off := &fakePlanner{}
-	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}})
-	for _, a := range []Action{ActionDelete, ActionRetire} {
-		p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: a})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off, KindService: off}})
+	for _, c := range []Change{{Kind: KindOffering, Name: "pg", Action: ActionDelete}, {Kind: KindService, Name: "pay", Version: "1.0.0", Action: ActionRetire}} {
+		a := string(c.Kind) + "/" + string(c.Action)
+		p, err := k.PlanChange(t.Context(), c)
+		code := refusal.OfferingInUse
+		if c.Kind == KindService {
+			code = refusal.VersionInUse
+		}
+		if r, ok := refusal.As(err); !ok || r.Code != code || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
 			t.Fatalf("%s: %+v %v", a, p, err)
 		}
 	}

@@ -1,0 +1,543 @@
+// The CRUD journeys (#600 M13c3): one functional journey per create, read, update and delete cell of the crud section of
+// internal/cli/testdata/model_parity.yaml that a dashboard control serves. Each opens the control, changes something,
+// plans it through the kernel, reads the plan (the diff) and publishes or cancels. TestCRUDMatrix holds each cell's
+// journey literal, so a renamed test here fails the matrix.
+import { type Page, type Locator } from '@playwright/test';
+import { test, expect, open, view, api, settled } from './lib';
+
+const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
+// a plan the dialog shows: the declarations it publishes, never a refusal
+const planShows = async (scope: Locator, text: string | RegExp) => {
+  await expect(scope.locator('pre.code').or(scope.locator('[role=alert]')).first(), 'the kernel answers the plan').toBeVisible({ timeout: 15_000 });
+  await expect(scope.locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0);
+  await expect(scope.locator('pre.code').first(), 'the plan shows the declarations it publishes').toContainText(text);
+};
+// pick(scope, label, option): choose an option of a select, drawn as the kit's combobox (the native select under it is hidden)
+const pick = async (page: Page, scope: Locator, label: string | RegExp, option: RegExp) => {
+  const c = scope.getByLabel(label).filter({ visible: true }).first();
+  const lb = await c.getAttribute('aria-controls');
+  await c.click();
+  await page.locator(lb ? `[id="${lb}"] [role=option]` : '[role=option]:visible').filter({ hasText: option }).first().click();
+};
+// a delete-lifecycle dialog planned: its steps, its impact and the publish button the plan enables
+const delPlanned = async (page: Page, button: RegExp) => {
+  const d = dlg(page);
+  await expect(d.locator('.del-steps'), 'the dialog walks Plan, Impact, Confirm and Publish').toContainText('Plan');
+  await expect(d.getByRole('button', { name: button }).or(d.locator('[role=alert]')).first(), 'the kernel answers the plan').toBeVisible({ timeout: 15_000 });
+  await expect(d.locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0);
+  await expect(d.getByRole('button', { name: button }), 'the reviewed plan can be published').toBeEnabled({ timeout: 15_000 });
+};
+const SVC = 'payments-service';
+const OFFER = 'postgresql';
+const GP = 'http-service';
+
+test.describe('CRUD: offerings and golden paths', () => {
+  test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
+    await open(page, `#/offerings/${OFFER}`);
+    await view(page).locator(`[data-ceedit="offering:${OFFER}"]`).click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Edit offering ${OFFER}`);
+    await expect(d.locator('[data-ceplan]'), 'nothing changed yet').toBeDisabled();
+    await d.locator('[data-cef="summary"]').fill('Managed PostgreSQL, edited by e2e');
+    await d.locator('[data-ceplan]').click();
+    await planShows(d, 'Managed PostgreSQL, edited by e2e');
+    await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
+    await closes(page);
+  });
+  test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}`);
+    await view(page).locator(`[data-ceedit="golden-path:${GP}"]`).click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Edit golden path ${GP}`);
+    await d.locator('[data-cef="team"]').fill('platform-e2e');
+    await d.locator('[data-ceplan]').click();
+    await planShows(d, 'platform-e2e');
+    await closes(page);
+  });
+  test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}`);
+    await view(page).locator(`[data-del="mgp:${GP}"]`).click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Delete golden path ${GP}`);
+    await expect(d, 'the impact names the services created from it').toContainText('Services created from it');
+    // the kernel deletes it only when it reads everything that uses it: the demo's fleet is read in part (a pending
+    // cluster), so it refuses with its code and publishes nothing; with every use read, the delete publishes
+    const pub = d.locator(`[data-act-del="mgp:${GP}"]`);
+    await expect(pub.or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    if (await pub.count()) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
+    else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
+  });
+});
+
+test.describe('CRUD: a service owner and its contact routes', () => {
+  const openOwner = async (page: Page) => {
+    await open(page, `#/services/${SVC}`);
+    await view(page).locator(`[data-owedit="${SVC}"]`).click();
+    await expect(dlg(page)).toContainText(`Edit owner ${SVC}`);
+    return dlg(page);
+  };
+  test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
+    const d = await openOwner(page);
+    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    await d.locator('[data-owplan]').click();
+    await planShows(d, 'platform-e2e');
+    await closes(page);
+  });
+  test('[UC-OWNERS] happy: + Add a contact route plans the service\'s next version with the new route', async ({ page }) => {
+    const d = await openOwner(page);
+    const n = await d.locator('[data-owrm]').count();
+    await d.locator('[data-owadd]').click();
+    await d.locator(`[data-owc="value:${n}"]`).fill('https://chat.example.com/e2e-route');
+    await d.locator('[data-owplan]').click();
+    await planShows(d, 'https://chat.example.com/e2e-route');
+    await closes(page);
+  });
+  test('[UC-OWNERS] edge: changing a contact route plans the service\'s next version with the changed value', async ({ page }) => {
+    const d = await openOwner(page);
+    await d.locator('[data-owc="value:0"]').fill('changed-e2e@example.com');
+    await d.locator('[data-owplan]').click();
+    await planShows(d, 'changed-e2e@example.com');
+    await closes(page);
+  });
+  test('[UC-OWNERS] edge: removing a contact route plans the service\'s next version without it', async ({ page }) => {
+    const d = await openOwner(page);
+    const gone = await d.locator('[data-owc="value:0"]').inputValue();
+    await d.locator('[data-owrm="0"]').click();
+    await d.locator('[data-owplan]').click();
+    await expect(d.locator('pre.code').first()).toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[role=alert]')).toHaveCount(0);
+    await expect(d.locator('pre.code').first(), 'the next version drops the route').not.toContainText(gone);
+    await closes(page);
+  });
+});
+
+// The gate on a step (Delivery's map; Build environments and the ladder drill open the same panel, GateDialog)
+const READINESS = /^Gate into prod: readiness /;
+const openGate = async (page: Page) => {
+  await open(page, '#/delivery');
+  await view(page).getByRole('button', { name: READINESS }).first().click();
+  await expect(dlg(page), 'the gate opens its panel').toContainText('Set in');
+  return dlg(page);
+};
+// each Continue of a Build flow waits for the next step to draw
+const cont = async (page: Page, n: number) => {
+  for (let i = 0; i < n; i++) {
+    const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1);
+    await view(page).locator(`[data-cfnext="${at}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`step=${at + 1}`));
+  }
+};
+
+test.describe('CRUD: gates', () => {
+  test('[UC-PROMOTE] happy: Edit gate opens the gate form prefilled, a new threshold plans and names the keys it changes', async ({ page }) => {
+    const d = await openGate(page);
+    await d.locator('[data-gedit]').click();
+    await expect(page, 'Edit gate opens the create-a-gate form').toHaveURL(/goal=gate.*step=2|step=2.*goal=gate/);
+    await expect(view(page), 'the form says it edits the published gate').toContainText('Editing gate');
+    const min = view(page).getByLabel('Minimum readiness');
+    await expect(min, 'the rule the step states is prefilled').not.toHaveValue('');
+    await min.fill('95');
+    await cont(page, 2);
+    await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
+    await expect(view(page).getByRole('button', { name: /^Request approval$/ }), 'the reviewed plan asks for approval').toBeEnabled();
+    await view(page).locator('[data-cfstopedit]').click();
+    await expect(view(page), 'Stop editing leaves the published gate as it is').not.toContainText('Editing gate');
+  });
+  test('[UC-PROMOTE] edge: Remove gate plans the platform map without the gate on the step and asks a second person', async ({ page }) => {
+    const d = await openGate(page);
+    await d.getByRole('button', { name: 'Remove gate' }).click();
+    const r = dlg(page);
+    await expect(r).toContainText('Remove gate');
+    await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
+    await expect(r.locator('.del-steps'), 'a removal walks to a second person').toContainText('Second person');
+    await delPlanned(page, /^Request: remove$/);
+    await closes(page);
+  });
+});
+
+test.describe('CRUD: settings rows', () => {
+  test('[UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version', async ({ page }) => {
+    await open(page, '#/settings');
+    await view(page).locator('[data-agedit="read-only"]').click();
+    await expect(page).toHaveURL(/goal=agent/);
+    await expect(view(page), 'the form edits the published agent access').toContainText('Editing');
+    await cont(page, 1);
+    const env = view(page).locator('[data-cfagenv]').first();
+    await env.click();
+    await cont(page, 2);
+    await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
+    await view(page).locator('[data-cfstopedit]').click();
+  });
+  const badges = async (page: Page, v: string) => {
+    await open(page, '#/settings?open=owners');
+    const f = view(page).locator('#set-dashboard-badges');
+    await f.fill(v); await f.blur();
+    await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
+  };
+  const previews = async (page: Page, has: string, hasNot?: string) => {
+    await view(page).locator('#set-pend').getByRole('button', { name: 'Preview the impact' }).click();
+    const p = view(page).locator('.set-plan');
+    await expect(p.locator('.ferr'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
+    await expect(p, 'the plan names the key it changes').toContainText('dashboard.badges', { timeout: 15_000 });
+    await p.locator('summary').filter({ hasText: 'Code' }).click();
+    await expect(p.locator('pre.code')).toContainText(has);
+    if (hasNot) await expect(p.locator('pre.code')).not.toContainText(hasNot);
+    return p;
+  };
+  test('[UC-REPO-BADGE] happy: adding a service to Public badges plans the settings version and confirms before it publishes', async ({ page }) => {
+    await badges(page, `service:${SVC}`);
+    const p = await previews(page, `service:${SVC}`);
+    await p.getByRole('button', { name: /^(Apply the change|Send for approval)$/ }).click();
+    await expect(p.getByRole('button', { name: 'Confirm and publish' }), 'publishing asks once more').toBeVisible();
+    await p.getByRole('button', { name: 'Cancel' }).click();
+  });
+  test('[UC-REPO-BADGE] edge: changing Public badges plans the new list', async ({ page }) => {
+    await badges(page, `service:${SVC}`);
+    await badges(page, `service:${SVC}, team:payments`);
+    await previews(page, 'team:payments');
+  });
+  test('[UC-REPO-BADGE] edge: removing a service from Public badges plans the list without it', async ({ page }) => {
+    await badges(page, `service:${SVC}, team:payments`);
+    const f = view(page).locator('#set-dashboard-badges');
+    await f.fill('team:payments'); await f.blur();
+    await previews(page, 'team:payments', `service:${SVC}`);
+    await view(page).locator('[data-setdiscard]').click();
+    await expect(view(page).locator('#set-pend'), 'Discard leaves the settings as published').toHaveCount(0);
+  });
+});
+
+test.describe('CRUD: data sources and producers', () => {
+  const SRC = 'k8s-production-mesh';
+  test('[UC-CONNECT-SOURCE] happy: Edit on a source opens its connect form prefilled and plans its next version', async ({ page }) => {
+    await open(page, `#/sources/${SRC}`);
+    await view(page).locator('[data-srcedit]').click();
+    await expect(view(page).locator('h1')).toHaveText(`Edit ${SRC}`);
+    await view(page).locator('[data-next]').click();
+    await expect(view(page).locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
+    await expect(view(page).locator('[data-srcpub]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
+    await view(page).getByRole('link', { name: 'Back' }).click();
+    await expect(view(page).locator('[data-next]')).toBeVisible();
+  });
+  test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
+    await open(page, `#/sources/${SRC}`);
+    await view(page).locator(`[data-del="source:${SRC}"]`).click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Disconnect ${SRC}`);
+    await expect(d, 'the impact says what becomes unknown').toContainText('becomes unknown');
+    // the kernel deletes a source only when it reads everything that uses it: a partial fleet refuses with the code
+    await expect(d.locator('[role=alert] b.mono').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+  const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane'); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
+  test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
+    await producers(page);
+    await expect(view(page), 'each producer names its pinned reference').toContainText(/cloudnative-pg[\s\S]*@sha256:/);
+  });
+  test('[UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes', async ({ page }) => {
+    await producers(page);
+    await view(page).locator('[data-prinstall]').click();
+    const d = dlg(page);
+    await expect(d.locator('[data-prplan]'), 'a name comes first').toBeDisabled();
+    await d.locator('[data-prf="name"]').fill('crossplane-gcp-e2e');
+    await d.locator('[data-prf="values"]').fill('{"type": "provider", "package": "xpkg.upbound.io/upbound/provider-gcp:v1.0.0"}');
+    await d.locator('[data-prplan]').click();
+    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+  test('[UC-CONNECT-SOURCE] edge: Edit on a producer shows it as published and plans only the fields you set', async ({ page }) => {
+    await producers(page);
+    await view(page).locator('[data-predit="cloudnative-pg"]').click();
+    const d = dlg(page);
+    await d.locator('summary').filter({ hasText: 'As published' }).click();
+    await expect(d.locator('pre.code').first(), 'the producer declaration as published').toContainText('kind: Producer', { timeout: 15_000 });
+    await d.locator('[data-prf="values"]').fill('{"package": "ghcr.io/cloudnative-pg/charts/cloudnative-pg:0.24.0"}');
+    await d.locator('[data-prplan]').click();
+    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+  test('[UC-CONNECT-SOURCE] edge: Remove producer plans the delete and names the offerings that render through it', async ({ page }) => {
+    await producers(page);
+    await view(page).locator('[data-del="producer:cloudnative-pg"]').click();
+    const d = dlg(page);
+    await expect(d).toContainText('Remove producer cloudnative-pg');
+    await expect(d, 'the impact names what renders through it').toContainText('Offerings that render through it');
+    await expect(d.locator('[data-act-del]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+});
+
+test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
+  const touched = async (page: Page) => { await open(page, '#/sources?lens=touched'); await expect(view(page).locator('#tb-res')).toBeVisible({ timeout: 15_000 }); return view(page).locator('#tb-res'); };
+  test('[UC-GITOPS-GATE] happy: Touched by Pacto reads how Pacto relates to each object, by relation', async ({ page }) => {
+    const res = await touched(page);
+    for (const rel of ['Managed', 'Adopted', 'Observed']) await expect(res.locator('h3').filter({ hasText: rel }), `${rel} objects are listed`).toBeVisible();
+    await view(page).locator('[data-tbrel="adopted"]').click();
+    await expect(view(page).locator('#tb-n'), 'the relation filter narrows the list').toContainText('adopted only');
+  });
+  test('[UC-GITOPS-GATE] happy: Adopt on an observed object plans the annotations to commit in Git', async ({ page }) => {
+    const res = await touched(page);
+    await res.locator('[data-adopt]').first().click();
+    const d = dlg(page);
+    await expect(d).toContainText('Adopt');
+    await d.locator('[data-adplan]').click();
+    await planShows(d, 'pacto.trianalab.io/gate: impact');
+    await expect(d, 'Pacto publishes no adoption').toContainText('Pacto publishes no adoption');
+    await closes(page);
+  });
+  test('[UC-GITOPS-GATE] edge: Change step on an adopted object plans the step asked', async ({ page }) => {
+    const res = await touched(page);
+    await res.locator('[data-adedit]').first().click();
+    const d = dlg(page);
+    await expect(d).toContainText('Change the adoption step');
+    await pick(page, d, 'Step', /^revert/);
+    await d.locator('[data-adplan]').click();
+    await expect(d.locator('[role=alert]')).toHaveCount(0, { timeout: 15_000 });
+    await expect(d.locator('pre.code').first(), 'the step back removes the annotations').toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+  test('[UC-GITOPS-GATE] edge: Release on an adopted object hands off removing the annotations and follows it in Delivery', async ({ page }) => {
+    const res = await touched(page);
+    await res.locator('[data-adrelease]').first().click();
+    const d = dlg(page);
+    await expect(d, 'you release it in Git').toContainText('remove the annotations');
+    await d.locator('[data-adfollow]').click();
+    await expect(page).toHaveURL(/#\/delivery$/);
+    await settled(page);
+  });
+});
+
+test.describe('CRUD: clusters and members', () => {
+  const hands = async (page: Page, act: 'approve' | 'remove', word: string, cmd: string) => {
+    await open(page, '#/clusters/eu-prod');
+    await view(page).locator(`[data-clact="${act}"]`).click();
+    const d = dlg(page);
+    await expect(d).toContainText(`${word} eu-prod`);
+    await expect(d, 'the exact command, a person signs it').toContainText(cmd);
+    await expect(d).toContainText('agents never approve');
+    await closes(page);
+  };
+  test('[UC-ADD-CLUSTER] edge: Re-approve on a member hands off the signed command a person runs', async ({ page }) => hands(page, 'approve', 'Re-approve', 'pacto cluster approve'));
+  test('[UC-ADD-CLUSTER] edge: Remove on a member hands off the signed command a person runs', async ({ page }) => hands(page, 'remove', 'Remove', 'pacto cluster remove'));
+});
+
+test.describe('CRUD: environments, placements and environment offerings (Build environments)', () => {
+  const env = (page: Page, name: string) => view(page).locator(`section[aria-label="Environment ${name}"]`);
+  const STAGING = 'edge-cluster/staging';
+  test('[UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest', async ({ page }) => {
+    await open(page, '#/build/environments');
+    await expect(env(page, STAGING).locator('[data-led-off]'), 'the offering its placement pins').toHaveValue(/offerings\/vcluster@sha256:[a-f0-9]{64}$/);
+  });
+  test('[UC-ENVIRONMENTS] edge: changing an environment\'s offering plans its placement with the new target', async ({ page }) => {
+    await open(page, '#/build/environments');
+    const f = env(page, STAGING).locator('[data-led-off]');
+    await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
+    await open(page, '#/build/environments?step=3');
+    await expect(view(page), 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
+    await expect(view(page).locator('[role=alert]'), 'the ladders and the placement plan with no refusal').toHaveCount(0, { timeout: 15_000 });
+    await expect(view(page).locator('pre.code').first(), 'the plan shows its declarations').toBeVisible({ timeout: 15_000 });
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches', async ({ page }) => {
+    await open(page, '#/build/environments');
+    const f = env(page, 'test').locator('[data-led-sel]');
+    await f.fill('env=prod'); await f.blur();
+    await open(page, '#/build/environments?step=3');
+    await expect(view(page), 'the change names where it runs').toContainText('test runs on env=prod');
+    await expect(view(page).locator('[role=alert]'), 'the ladders and the placements plan with no refusal').toHaveCount(0, { timeout: 15_000 });
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  // deleting staging on the edge cluster: its ladder moves to a new environment (a ladder keeps two), then it is deleted
+  const deleteStaging = async (page: Page) => {
+    await open(page, '#/build/environments');
+    await view(page).locator('[data-led-add]').click();
+    const lad = view(page).locator(`section[aria-label="Ladder ${STAGING} → prod"]`);
+    await pick(page, lad, /^Add an environment to /, /^env-1$/);
+    await expect(lad.locator('.ed-path'), 'the ladder takes the new environment').toContainText('env-1');
+    await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
+    await env(page, STAGING).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(env(page, STAGING)).toHaveCount(0);
+    await open(page, '#/build/environments?step=3');
+    return view(page).locator('[data-edgone]');
+  };
+  test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {
+    const gone = await deleteStaging(page);
+    await expect(gone, 'the Stages into it retire with it').toContainText(/Retires (\d+ Stages?|the Stages) into edge-cluster\/staging/);
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish', async ({ page }) => {
+    const gone = await deleteStaging(page);
+    await expect(gone, 'its placements go once the ladders publish').toContainText('where it runs goes once the ladders publish: placement edge-cluster-staging');
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering', async ({ page }) => {
+    const gone = await deleteStaging(page);
+    await expect(gone, 'it releases the environment offering').toContainText(/releasing the environment offering demo\.pacto\.local\/offerings\/vcluster@sha256:/);
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering', async ({ page }) => {
+    await open(page, '#/build/new?goal=environment&step=1');
+    await view(page).getByLabel(/^Name$/).fill('preview-e2e');
+    await view(page).locator('[data-cff="where"][value="vcluster"]').check();
+    await view(page).locator('[data-cff="envOff"]').fill(`demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
+    await cont(page, 3);
+    await view(page).locator('summary').filter({ hasText: 'Show the declarations the plan publishes' }).click();
+    await expect(view(page).locator('pre.code').first(), 'the placement pins the offering by digest').toContainText(`offering: demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`, { timeout: 15_000 });
+    await expect(view(page).getByRole('button', { name: /^Publish preview-e2e$/ }), 'the reviewed plan can be published').toBeEnabled({ timeout: 15_000 });
+  });
+  test('[UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement', async ({ page }) => {
+    await open(page, '#/build/environments');
+    const l = await api(page, 'GET', '/api/block/list?kind=placement');
+    const p = (l.body?.blocks ?? []).find((b: { values?: { environment?: string } }) => b.values?.environment === STAGING);
+    expect(p, 'the installation publishes a placement for staging on the edge cluster').toBeTruthy();
+    await expect(env(page, STAGING).locator('[data-led-off]'), 'its card shows the placement\'s target').toHaveValue(p.values.target.offering);
+  });
+});
+
+test.describe('CRUD: Stages and autonomy', () => {
+  test('[UC-AUTONOMY] happy: the proposed installation ladder opens its decision, which confirms it', async ({ page }) => {
+    await open(page, '#/build/environments');
+    await view(page).locator('a').filter({ hasText: /: proposed$/ }).first().click();
+    await expect(page).toHaveURL(/#\/delivery\/decisions\//);
+    await settled(page);
+    const act = view(page).locator('[data-act]').first();
+    await act.click();
+    const d = dlg(page);
+    await expect(d, 'confirming shows what will happen first').toContainText('What will happen');
+    await expect(d.locator('[data-confirm]')).toBeVisible();
+    await closes(page);
+  });
+  test('[UC-AUTONOMY] edge: a Stage page raises or lowers its autonomy through a planned decision', async ({ page }) => {
+    await open(page, '#/delivery');
+    const e = await api(page, 'GET', '/api/delivery/environments');
+    const s = (e.body?.environments ?? []).find((x: { service?: string; environment?: string }) => x.service && x.environment);
+    expect(s, 'the demo has a Stage').toBeTruthy();
+    await open(page, `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`);
+    const b = view(page).locator('#st-auto button').first();
+    await expect(b, 'a Stage offers to raise or lower its autonomy').toHaveText(/^(Raise|Lower) to /);
+    await b.click();
+    await expect(dlg(page), 'the change is planned first').toContainText('What will happen');
+    await closes(page);
+  });
+});
+
+test.describe('CRUD: operations (Delivery decisions)', () => {
+  const MINE = 'payments-worker-rollback-9d1413505c'; // a day-2 request the demo user may withdraw (its actions include cancel)
+  const withdraw = async (page: Page) => {
+    await open(page, `#/delivery/decisions/${MINE}`);
+    await view(page).locator('[data-del^="withdraw:"]').click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Withdraw request ${MINE}`);
+    await expect(d.locator('details').filter({ hasText: 'Code' }), 'the change as Code').toContainText('pacto delivery cancel');
+    await d.locator('[data-act^="del:withdraw:"]').click();
+    await expect(dlg(page), 'withdrawing confirms first').toContainText('What will happen');
+    await dlg(page).locator('[data-confirm]').click();
+  };
+  test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {
+    await withdraw(page);
+    await expect(view(page).locator('.del-st'), 'the request reads withdrawn').toContainText('Withdraw request: done');
+  });
+  test('[UC-DAY2-OP] edge: a withdrawn request asks again with changes', async ({ page }) => {
+    await withdraw(page);
+    const again = view(page).locator('[data-askagain]');
+    await expect(again, 'Ask again with changes opens a new request').toBeVisible();
+    await again.click();
+    await expect(page, 'the service\'s dialog of the same type opens for the new request').toHaveURL(/#\/services\/payments-worker\?op=rollback/);
+    await expect(dlg(page)).toContainText('Roll back');
+  });
+});
+
+test.describe('CRUD: declaration drafts', () => {
+  test('[UC-DECLARE] edge: Edit on a draft loads it into Declare and Save draft supersedes it', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    const e = view(page).locator('[data-draftedit="draft-3"]');
+    await e.click();
+    await expect(e, 'the draft is loaded for editing').toHaveAttribute('aria-pressed', 'true');
+    await expect(view(page), 'Declare accepts the loaded draft').toContainText('Declare accepts draft-3');
+    await view(page).getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.locator('.toast, [role=status]').filter({ hasText: /Saved|supersedes|stays open/ }).first(), 'the new draft supersedes the one edited').toBeVisible({ timeout: 15_000 });
+  });
+});
+
+test.describe('CRUD: saved Audit log views', () => {
+  const saveView = async (page: Page) => {
+    await open(page, '#/audit?act=promoted');
+    await page.evaluate(() => localStorage.removeItem('pacto-audit-views'));
+    await view(page).locator('[data-aud-save]').click();
+    const nav = page.locator('nav[aria-label="Saved views"]');
+    await expect(nav.locator('a.chip').first(), 'the saved view is listed').toBeVisible();
+    return nav;
+  };
+  test('[UC-AUDIT] happy: Save this view keeps the filters as a saved view', async ({ page }) => {
+    const nav = await saveView(page);
+    await expect(page.locator('.toast, [role=status]').filter({ hasText: 'Saved the view' }).first()).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]').length)).toBe(1);
+    await expect(nav.locator('a.chip').first()).toHaveAttribute('href', /act=promoted/);
+  });
+  test('[UC-AUDIT] happy: a saved view opens the log with its filters', async ({ page }) => {
+    const nav = await saveView(page);
+    await open(page, '#/audit');
+    await nav.locator('a.chip').first().click();
+    await expect(page).toHaveURL(/act=promoted/);
+  });
+  test('[UC-AUDIT] edge: a saved view renames in place', async ({ page }) => {
+    const nav = await saveView(page);
+    await nav.locator('[data-savedren]').first().click();
+    const f = nav.locator('input.chip');
+    await f.fill('Promotions e2e'); await f.press('Enter');
+    await expect(nav.locator('a.chip').first()).toHaveText('Promotions e2e');
+  });
+  test('[UC-AUDIT] edge: a saved view removes', async ({ page }) => {
+    const nav = await saveView(page);
+    await nav.locator('[data-savedrm]').first().click();
+    await expect(nav).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]').length)).toBe(0);
+  });
+});
+
+test.describe('CRUD: signed records (audit entries and evidence)', () => {
+  const firstEvent = async (page: Page, kind: RegExp, subject: boolean) => {
+    await open(page, '#/audit');
+    const a = await api(page, 'GET', '/api/audit?limit=500');
+    const e = (a.body?.events ?? []).find((x: { kind: string; subject?: string }) => kind.test(x.kind) && !!x.subject === subject);
+    expect(e, `the log holds a ${kind} event`).toBeTruthy();
+    return e as { digest: string; object: string; subject?: string };
+  };
+  test('[UC-AUDIT] edge: an audit entry links to the retire of its record, which plans first', async ({ page }) => {
+    const e = await firstEvent(page, /vnd\.pacto\.bundle/, false);
+    await open(page, `#/audit?focus=${e.digest}`);
+    const r = view(page).locator(`[data-audretire="${e.digest}"]`);
+    await expect(r).toHaveText(`Retire or deprecate ${e.object}`);
+    await r.click();
+    await expect(page).toHaveURL(new RegExp(`#/services/${e.object}`));
+    await settled(page);
+    await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('summary[aria-label="More actions"]')).first().click();
+    if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
+    await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');
+    await closes(page);
+  });
+  test('[UC-EVIDENCE] happy: an evidence referrer reads in the Audit log with what it refers to and its signer', async ({ page }) => {
+    const e = await firstEvent(page, /conformance|scan|spdx/, true);
+    await open(page, `#/audit?focus=${e.digest}`);
+    const card = view(page).locator('.mt-card');
+    await expect(card, 'it names the record it refers to').toContainText(e.subject!);
+    await expect(card, 'and who signed it').toContainText('signer');
+  });
+  test('[UC-EVIDENCE] edge: evidence sent again supersedes the older one, and both stay in the registry', async ({ page }) => {
+    await open(page, '#/audit');
+    const a = await api(page, 'GET', '/api/audit?limit=500');
+    const ev = (a.body?.events ?? []) as { digest: string; subject?: string; kind: string; time: string }[];
+    const old = ev.find((e) => e.subject && ev.some((x) => x.subject === e.subject && x.kind === e.kind && x.digest !== e.digest && x.time > e.time));
+    expect(old, 'the log holds a superseded referrer').toBeTruthy();
+    await open(page, `#/audit?focus=${old!.digest}`);
+    const newer = view(page).locator('[data-audnewer]');
+    await expect(view(page).locator('.mt-card'), 'both stay in the registry').toContainText('both stay in the registry');
+    await newer.click();
+    await expect(page).toHaveURL(/view=chain/);
+  });
+});

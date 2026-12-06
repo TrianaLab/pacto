@@ -99,12 +99,14 @@ type blockView struct {
 	Produces  []block.Output      `json:"produces,omitempty"`
 	Requires  []block.Requirement `json:"requires,omitempty"`
 	Setup     []string            `json:"setup,omitempty"`
+	// Values is a settings, agent access or placement declaration's values.
+	Values map[string]any `json:"values,omitempty"`
 }
 
 func viewOfBlock(b block.Block) blockView {
 	p := b.Provenance
 	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires}
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 
 type blockListArgs struct {
@@ -345,6 +347,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
 				strings.Join(block.LadderEditPaths, ", ") + "; a published service takes " + strings.Join(block.ServiceEditPaths, ", ") +
+				"; a published offering takes " + strings.Join(block.ContractEditPaths, ", ") + "; a published golden path takes " + strings.Join(block.GoldenPathEditPaths, ", ") +
 				" (null drops a path or the dependency), drafting its next version from the newest. Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +

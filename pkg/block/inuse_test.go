@@ -40,6 +40,17 @@ func TestDeleteInUseRefusedWithCode(t *testing.T) {
 	}
 }
 
+// TestRetireOfferingInUseKeepsUsers: retiring an offering stops new
+// requests and keeps the existing ones running, so what uses it never
+// refuses the retire; deleting it still does.
+func TestRetireOfferingInUseKeepsUsers(t *testing.T) {
+	pl, port := &fakePlanner{}, &usesPort{uses: []Use{{Service: "orders", Environment: "production"}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
+	if _, err := k.PlanChange(t.Context(), deletePg(ActionRetire)); err != nil || len(pl.changes) != 1 || len(port.kinds) != 0 {
+		t.Fatalf("%v %+v", err, port)
+	}
+}
+
 func TestRetireVersionInUse(t *testing.T) {
 	port := &usesPort{uses: []Use{{Service: "orders"}, {Service: "checkout", Environment: "production"}}}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
@@ -61,7 +72,7 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 	} {
 		pl := &fakePlanner{}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: uses})
-		_, err := k.PlanChange(t.Context(), deletePg(ActionRetire))
+		_, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
 		if codeOf(err) != refusal.OfferingInUse || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), want) || len(pl.changes) != 0 {
 			t.Errorf("%s: %v", want, err)
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -23,12 +24,21 @@ import (
 // demoServer is the dashboard the wasm binary serves, over the story.
 func demoServer(t *testing.T) (*demoDelivery, http.Handler) {
 	t.Helper()
+	return demoServerWith(t, nil)
+}
+
+// demoServerWith is demoServer with more options set by with.
+func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery, http.Handler) {
+	t.Helper()
 	d, err := newDemoDelivery(time.Now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var opts dashboard.Options
 	d.wire(&opts)
+	if with != nil {
+		with(&opts)
+	}
 	return d, demoHandler(opts)
 }
 
@@ -1347,5 +1357,45 @@ func TestDemoOrgReadinessHold(t *testing.T) {
 	}
 	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != delivery.LevelAutoNonBreaking {
 		t.Fatalf("proposal %+v", st.Status.Proposal)
+	}
+}
+
+// TestDemoApproveCluster: an agent may not approve the pending ap-dev; a
+// person approves it under the key its snapshot names, a stale key is
+// refused, and the member reads approved, signed by them.
+func TestDemoApproveCluster(t *testing.T) {
+	d, h := demoServerWith(t, func(o *dashboard.Options) {
+		o.ClusterJoins = func(context.Context) (delivery.ClusterJoinList, error) { return demoClusterJoins(), nil }
+	})
+	t.Cleanup(func() { demoJoinMu.Lock(); clear(demoJoinApprovals); demoJoinMu.Unlock() })
+	var ap delivery.ClusterJoinState
+	for _, c := range demoClusterJoins().Clusters {
+		if c.Name == "ap-dev" {
+			ap = c
+		}
+	}
+	path, body := "/api/fleet/clusters/"+ap.UID+"/approval", `{"keyID":"sha256:`+ap.KeyID+`"}`
+	if code := call(t, h, "POST", path, body, nil); code != 403 {
+		t.Fatalf("an agent approved ap-dev: %d", code)
+	}
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	if code := call(t, h, "POST", path, `{"keyID":"sha256:`+strings.Repeat("0", 64)+`"}`, nil); code != 409 {
+		t.Fatalf("a stale key: %d", code)
+	}
+	var out struct {
+		Record string `json:"record"`
+	}
+	if code := call(t, h, "POST", path, body, &out); code != 201 || out.Record == "" {
+		t.Fatalf("alice: %d %+v", code, out)
+	}
+	for _, c := range demoClusterJoins().Clusters {
+		if c.UID == ap.UID && (c.State != delivery.JoinApproved || c.Approver != story.Alice.User) {
+			t.Fatalf("after the approval: %+v", c)
+		}
+	}
+	if code := call(t, h, "POST", path, body, nil); code != 409 {
+		t.Fatalf("approving an approved member again: %d", code)
 	}
 }

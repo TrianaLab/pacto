@@ -187,3 +187,19 @@ func TestInstallRouteAbsentWithoutJoins(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterApproveRefusals: a dashboard with no sign-in never approves and
+// names the command that does; an unread list is a 502.
+func TestClusterApproveRefusals(t *testing.T) {
+	key := map[string]string{"keyID": "sha256:" + strings.Repeat("a", 64), "name": "us-west"}
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	srv := statsServer(t, Options{ClusterJoins: joinsOf(memberList(), nil)})
+	postJSON(t, srv.URL+"/api/fleet/clusters/77ad31b0/approval", key, http.StatusForbidden, &p)
+	if want := "pacto cluster approve 77ad31b0 --key " + key["keyID"] + " --name us-west --registry ghcr.io/acme"; !strings.Contains(p.Detail, want) {
+		t.Errorf("detail %q, want the command %q", p.Detail, want)
+	}
+	bad := statsServer(t, Options{ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401 from ghcr.io"))})
+	postJSON(t, bad.URL+"/api/fleet/clusters/77ad31b0/approval", key, http.StatusBadGateway, nil)
+}

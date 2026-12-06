@@ -173,3 +173,16 @@ func TestDemoAuditRevisionsInDateOrder(t *testing.T) {
 		t.Fatal("no revision pair checked")
 	}
 }
+
+// TestDemoAuditNamesTheEnvironmentOfEachStageDecision: an environment's Audit
+// log counts the Stage decisions about it, approvals into test and promotions
+// into production and today's decisions (D-195).
+func TestDemoAuditNamesTheEnvironmentOfEachStageDecision(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
+	for env, action := range map[string]string{story.Test: "approved", story.Prod: "promoted"} {
+		p, err := rd.Read(auditlog.Filter{Environments: []string{env}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || !slices.ContainsFunc(p.Facets.Actions, func(c auditlog.Count) bool { return c.Value == action }) {
+			t.Errorf("events about %s = %d (%v), actions %+v, want %s", env, p.Total, err, p.Facets.Actions, action)
+		}
+	}
+}
