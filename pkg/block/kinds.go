@@ -115,7 +115,7 @@ func Kinds() []KindSpec {
 		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSettings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use",
+			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicateSettings, NA: installationNA("",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},

@@ -32,8 +32,8 @@ func TestDemoSettingsHistory(t *testing.T) {
 }
 
 // TestDemoDocumentPlanner: the tab plans its settings against the newest
-// declaration (a sensitive key needs a person); an agent access removal is
-// refused as on a real installation, since Pacto cannot check what uses one.
+// declaration (a sensitive key needs a person); revoking an agent access
+// plans, as on a real installation: nothing uses a grant.
 func TestDemoDocumentPlanner(t *testing.T) {
 	k := demoBlockKernel(nil, nil)
 	p, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"profile": "observe", "scope": "cluster"}}})
@@ -50,7 +50,7 @@ func TestDemoDocumentPlanner(t *testing.T) {
 		t.Fatalf("changed keys = %+v", d)
 	}
 	p, _ = k.PlanChange(context.Background(), block.Change{Kind: block.KindAgentAccess, Name: "read-only", Action: block.ActionDelete})
-	if len(p.Refusals) != 1 || p.Refusals[0].Code != "ArgumentInvalid" {
+	if len(p.Refusals) > 0 || p.IntentDigest == "" {
 		t.Fatalf("revoke plan = %+v", p)
 	}
 }

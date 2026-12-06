@@ -69,6 +69,15 @@ func TestAgentAccessPlanBindsToolsAndNamespaces(t *testing.T) {
 	}
 }
 
+// TestAgentAccessRevokePlansForAPerson: nothing uses a grant, so revoking
+// one plans (the empty grant, which grants nothing) and a person decides it.
+func TestAgentAccessRevokePlansForAPerson(t *testing.T) {
+	p, err := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), block.Change{Kind: block.KindAgentAccess, Name: "authoring", Action: block.ActionDelete})
+	if err != nil || len(p.Refusals) > 0 || p.IntentDigest == "" || !slices.Contains(p.NeedsPerson, refusal.DestructiveNeedsPerson) {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
 // TestAgentNarrowsAloneAndWaitsForAPersonToWiden: a person publishes the
 // first grant; an agent then publishes a narrowing alone, and a rollback
 // to the wider grant (its values planned again) needs a person; a grant

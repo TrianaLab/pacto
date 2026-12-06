@@ -131,6 +131,10 @@ func gateUses(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
 	return m.GateUses(path.Base(r.Repo)), nil
 }
 
+// neverInUse is the in-use rule of a grant: it is revoked or replaced, and
+// nothing depends on it, so revoking one is never refused for its uses.
+func neverInUse(context.Context, *Kernel, Ref) ([]Use, error) { return nil, nil }
+
 // usesOf is the in-use rule of a kind whose uses the kernel's Uses port
 // reads; with no port nothing can tell, which is never "not in use".
 func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
