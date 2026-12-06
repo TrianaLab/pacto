@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/sbom"
 	"github.com/trianalab/pacto/v4/pkg/skills"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Bounds keep the projected snapshot from growing unboundedly on pathological
@@ -163,6 +164,10 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			ext.add(src.ID(), r.col)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
+			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
+			for _, t := range r.col.StageTies {
+				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
+			}
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}
@@ -189,6 +194,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	snap.Limitations = append(snap.Limitations, opts.ExternalCatalogLimitations...)
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
+	indexSecretReaders(snap, ext.refs)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
 	foldServiceFacts(snap, facts)
@@ -199,6 +205,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
 	matchUsage(snap)
+	attributeSpend(snap)
 	checkDetectedClusters(snap)
 	finalizeProviders(snap)
 	snap.Completeness = classifyCompleteness(snap)
@@ -242,6 +249,26 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 	}
 	sum := sha256.Sum256(data)
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// ContentID is the snapshot's clock-free content identity: SnapshotID's hash
+// over the snapshot with every stamp of the build clock zeroed (GeneratedAt and
+// each source's ObservedAt and LastSuccessfulSync that read the build time),
+// so a rebuild that reads the same content keeps it. Cursors pin it.
+func (s *FleetSnapshot) ContentID() string {
+	clone := *s
+	clone.GeneratedAt = time.Time{}
+	clone.Sources = make([]SourceState, len(s.Sources))
+	for i, st := range s.Sources {
+		if st.ObservedAt != nil && st.ObservedAt.Equal(s.GeneratedAt) {
+			st.ObservedAt = nil
+		}
+		if st.LastSuccessfulSync != nil && st.LastSuccessfulSync.Equal(s.GeneratedAt) {
+			st.LastSuccessfulSync = nil
+		}
+		clone.Sources[i] = st
+	}
+	return computeSnapshotID(&clone)
 }
 
 // dropNameCollisions removes, across every source, each revision whose
@@ -511,7 +538,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 			// Same immutable revision from another source: merge complementary
 			// projections and provenance rather than dropping either.
 			snap.Limitations = append(snap.Limitations, mergeRevision(existing, rev)...)
+			attachEvidence(snap, existing, raw, now)
 		} else {
+			attachEvidence(snap, rev, raw, now)
 			snap.Revisions[rev.Key] = rev
 			// The identity-unresolved limitation is a property of the revision, so
 			// record it only when the revision first enters the snapshot. It is not a
@@ -537,6 +566,8 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	}
 	recordProblems = append(recordProblems, ingestProvisioning(snap, src, col.Provisioning, now)...)
 	recordProblems = append(recordProblems, ingestUsage(snap, src, col.Usage, now)...)
+	recordProblems = append(recordProblems, ingestSpend(snap, src, col.Spend)...)
+	ingestInstallation(snap, src, col.Installation)
 	recordProblems = append(recordProblems, ingestExtensions(snap, src, col, now)...)
 	kept, capped := boundInferred(col, src.ID())
 	recordProblems = append(recordProblems, capped...)
@@ -701,9 +732,15 @@ func clusterSet(results []sourceResult, sources []Source) clusterIndex {
 	idx := clusterIndex{resolved: map[string]Cluster{}, problems: make([][]Limitation, len(sources)), clusterless: make([][]TargetKey, len(sources)), conflicts: make([][]TargetKey, len(sources))}
 	claims := map[string]*clusterNameClaim{}
 	reporters := map[string][]string{}
+	produced := map[string]*EnvironmentRef{}
 	for i, r := range results {
 		if r.err != nil || r.col == nil {
 			continue
+		}
+		// Only a source's own cluster says what produced it, never a target.
+		if c := r.col.Cluster; c != nil && c.ProducedBy != nil && produced[c.ID] == nil {
+			ref := *c.ProducedBy
+			produced[c.ID] = &ref
 		}
 		invalid := 0
 		for _, c := range sourceClusters(r.col) {
@@ -719,7 +756,7 @@ func clusterSet(results []sourceResult, sources []Source) clusterIndex {
 		}
 	}
 	for id, srcs := range reporters {
-		cl := Cluster{ID: id, Name: id[:min(8, len(id))], NameSource: ClusterNameFromUID}
+		cl := Cluster{ID: id, Name: id[:min(8, len(id))], NameSource: ClusterNameFromUID, ProducedBy: produced[id]}
 		if c := claims[id]; c != nil {
 			cl.Name, cl.NameSource, cl.ReportedBy = c.name, c.nameSource, c.reportedBy
 		}
@@ -1519,15 +1556,17 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		}
 	}
 	rev.Docs = docsFrom(b.FS)
-	if s, err := sbomSummary(b.FS); err != nil {
+	s, doc, err := sbomSummary(b.FS)
+	if err != nil {
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".
 		lims = append(lims, Limitation{
 			Code: LimitationSBOMUnreadable, Source: source,
 			Message: "revision " + c.Service.Name + " ships an SBOM that could not be parsed (" + err.Error() + "); its software inventory is unknown, not empty",
 		})
-	} else {
+	} else if s != nil {
 		rev.SBOM = s
+		rev.evidence = &vuln.Evidence{Bundle: []vuln.Item[vuln.Inventory]{bundleInventory(doc, raw.Provenance)}}
 	}
 	rev.Lock = cloneLock(lockFrom(raw))
 	return rev, lims
@@ -1555,16 +1594,17 @@ func inferredRecord(fsys fs.FS, c *contract.Contract, source string) (*contract.
 }
 
 // sbomSummary projects a bundle's SBOM into the bounded [SBOMSummary]. It returns
-// (nil, nil) when the bundle simply ships no SBOM, and an error when it ships one
+// the parsed document too, for the bundle's fallback inventory. It returns
+// nils when the bundle simply ships no SBOM, and an error when it ships one
 // that cannot be parsed — the caller turns that into a limitation rather than into
 // silence.
-func sbomSummary(fsys fs.FS) (*SBOMSummary, error) {
+func sbomSummary(fsys fs.FS) (*SBOMSummary, *sbom.Document, error) {
 	doc, err := sbom.ParseFromFS(fsys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if doc == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	counts := map[string]int{}
 	for _, p := range doc.Packages {
@@ -1593,7 +1633,7 @@ func sbomSummary(fsys fs.FS) (*SBOMSummary, error) {
 		}
 		s.Licenses = s.Licenses[:maxSBOMLicenses]
 	}
-	return s, nil
+	return s, doc, nil
 }
 
 // contentDigest derives a deterministic, collision-safe content identity for the
@@ -3448,11 +3488,15 @@ func externalCatalogRefs(refs []externalcatalog.Ref) []ExternalCatalogRef {
 }
 
 // revisionReferenceEdges builds config- and policy-reference edges (kept
-// distinct) for a revision.
+// distinct) for a revision. An environment's offering is no configuration
+// of the revision, so it makes no edge here.
 func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRevision) []Relationship {
 	var out []Relationship
 	index := !snap.Services[rev.ServiceKey].Template
 	for _, ref := range rev.Contract.ReferenceRefs() {
+		if ref.Kind == contract.ReferenceKindEnvironmentOffering {
+			continue
+		}
 		typ := RelationshipConfigRef
 		if ref.Kind == contract.ReferenceKindPolicy {
 			typ = RelationshipPolicyRef
@@ -3625,15 +3669,7 @@ func ociRepository(ref string) string {
 
 // publishedAt reports whether some revision of svc was read from repo.
 func publishedAt(snap *FleetSnapshot, svc ServiceKey, repo string) bool {
-	for _, rk := range snap.Services[svc].Revisions {
-		rev := snap.Revisions[rk]
-		for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
-			if r, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); r == repo {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(snap.Services[svc].Revisions, func(rk RevisionKey) bool { return revisionReadFrom(snap.Revisions[rk], repo) })
 }
 
 // lockReference returns the lock entry that records what THIS revision's own
@@ -3724,11 +3760,16 @@ func lockBelongsElsewhere(l *lock.Lock) string {
 //     called "payments" pointing at a retired bundle must not become a link to the
 //     payments service.
 //
-// The domain boundary is unchanged: the destination revision must live in the
-// referring revision's own domain, so two same-named services in two domains can
-// never resolve to each other, and an identifier matching several services in one
-// domain is ambiguous rather than arbitrarily won. Dependency resolution is
-// untouched.
+// The referring revision's own domain answers first, so two same-named services
+// in two domains can never resolve to each other, and an identifier matching
+// several services in one domain is ambiguous rather than arbitrarily won. Only
+// when the own domain holds no match does a revision of another domain answer,
+// and only one read from the exact repository the oci:// ref names: an
+// organization's offerings under acme/offerings consumed by acme/invoices. A
+// revision with no domain (a working tree) never crosses: its registry twin
+// already answers for the service. The
+// repository and the digest together are the identity, so this invents no link.
+// Dependency resolution is untouched.
 // lockNote, when non-empty, explains why the revision's lock could not answer for
 // this reference occurrence; it is preferred over the generic reason when no
 // authoritative identity is available at all.
@@ -3740,24 +3781,42 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 		}
 		return nil, "this reference carries no resolved identity: it is not digest-pinned and pacto.lock records no unambiguous resolution for it, so the destination contract is unknown"
 	}
-	var match *ContractRevision
-	for _, id := range ids {
-		for _, rev := range snap.Revisions {
-			if rev.Domain != from.Domain || rev.Digest != id {
-				continue
+	repo := ociRepository(ref.Ref)
+	for _, inScope := range []func(*ContractRevision) bool{
+		func(rev *ContractRevision) bool { return rev.Domain == from.Domain },
+		func(rev *ContractRevision) bool {
+			return repo != "" && from.Domain != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
+		},
+	} {
+		var match *ContractRevision
+		for _, id := range ids {
+			for _, rev := range snap.Revisions {
+				if rev.Digest != id || !inScope(rev) {
+					continue
+				}
+				if match != nil && match.Key != rev.Key {
+					// Two different revisions in one scope claiming one content identity
+					// cannot both be the destination, and neither is more right than the other.
+					return nil, "the resolved identity of this reference matches more than one revision in this domain, so its destination is ambiguous"
+				}
+				match = rev
 			}
-			if match != nil && match.Key != rev.Key {
-				// Two different revisions in one domain claiming one content identity
-				// cannot both be the destination, and neither is more right than the other.
-				return nil, "the resolved identity of this reference matches more than one revision in this domain, so its destination is ambiguous"
-			}
-			match = rev
+		}
+		if match != nil {
+			return match, ""
 		}
 	}
-	if match == nil {
-		return nil, "the bundle this reference resolves to is not present in this snapshot, so its destination contract is unknown"
+	return nil, "the bundle this reference resolves to is not present in this snapshot, so its destination contract is unknown"
+}
+
+// revisionReadFrom reports whether rev was read from repo.
+func revisionReadFrom(rev *ContractRevision, repo string) bool {
+	for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
+		if r, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); r == repo {
+			return true
+		}
 	}
-	return match, ""
+	return false
 }
 
 // authoritativeRefIdentities lists the immutable content identifiers that

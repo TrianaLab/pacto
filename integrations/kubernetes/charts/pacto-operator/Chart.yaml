@@ -1,6 +1,6 @@
 apiVersion: v2
 name: pacto-operator
-description: Pacto tells you which services a change breaks before it ships, and checks what is actually running. This chart installs the operator that checks running workloads, with an opt-in delivery component (alpha).
+description: Pacto tells you which services a change breaks before it ships, and checks what is actually running. This chart installs the operator that checks running workloads, with an opt-in delivery component.
 type: application
 version: 6.6.0
 appVersion: "6.6.0"
@@ -15,7 +15,7 @@ keywords:
 # Optional, off by default: a registry and an identity provider for an
 # evaluation install (values-quickstart.yaml). The archives are vendored in
 # charts/ and pinned by Chart.lock, so the chart packages offline. Upstream
-# Crossplane (idp.crossplane.install) is no dependency: see
+# Crossplane (platform.crossplane.install) is no dependency: see
 # templates/idp/crossplane.yaml.
 dependencies:
   - name: zot

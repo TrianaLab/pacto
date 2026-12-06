@@ -14,6 +14,18 @@
 // as Fulcio issues a CI workload. The Sigstore lives only while the command
 // runs, so every digest it should vouch for is signed in one call; the
 // trusted root it wrote keeps verifying them afterwards.
+//
+//	keylesssign -serve FILE -root FILE [-person EMAIL:PASSWORD]
+//
+// keeps a private Sigstore running until it is stopped. With -person it runs
+// beside the run's identity provider for one test person (person.go), whose
+// verified login alone gets a person's certificate from its Fulcio; without
+// it the Fulcio issues for the token's "sub" claim and checks no signature,
+// so a person's pacto command signs with SIGSTORE_ID_TOKEN. It writes the
+// trusted root, then FULCIO_URL, TSA_URL and (with -person) OIDC_ISSUER as
+// shell assignments to the -serve FILE. -fulcio URL -tsa URL then sign the
+// digests as the CI identity through that running Sigstore, whose root -root
+// already holds.
 package main
 
 import (
@@ -27,6 +39,7 @@ import (
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
+	sgroot "github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -49,10 +62,67 @@ func main() {
 	issuer := flag.String("issuer", "https://token.actions.githubusercontent.com", "the OIDC issuer the certificate attests")
 	repository := flag.String("repository", "", "the source repository the certificate attests")
 	ref := flag.String("ref", "refs/heads/main", "the source ref the certificate attests")
+	serveTo := flag.String("serve", "", "keep the Sigstore (and with -person the person's identity provider) running; write their URLs to this file")
+	person := flag.String("person", "", "with -serve, the test person as EMAIL:PASSWORD; without it the Fulcio checks no token signature")
+	fulcio := flag.String("fulcio", "", "sign through the served Fulcio at this URL, with the root -root holds")
+	tsa := flag.String("tsa", "", "with -fulcio, the served timestamp authority")
 	flag.Parse()
-	if err := run(context.Background(), testutil.New(tb{}), *root, *host, *subject, *issuer, *repository, *ref, flag.Args()); err != nil {
+	if *serveTo != "" {
+		if err := serve(*serveTo, *root, *person); err != nil {
+			log.Fatal(err)
+		}
+		select {} // until the scenario stops it
+	}
+	ss, err := sigstore(*root, *fulcio, *tsa)
+	if err == nil {
+		err = run(context.Background(), ss, *root, *host, *subject, *issuer, *repository, *ref, flag.Args())
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// sigstore is a throwaway private Sigstore, or with fulcio set the served one
+// whose trusted root is the file root.
+func sigstore(root, fulcio, tsa string) (*testutil.Sigstore, error) {
+	if fulcio == "" {
+		return testutil.New(tb{}), nil
+	}
+	raw, err := os.ReadFile(root)
+	if err != nil {
+		return nil, err
+	}
+	tr, err := sgroot.NewTrustedRootFromJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &testutil.Sigstore{Fulcio: fulcio, TSA: tsa, Root: tr, RootJSON: raw}, nil
+}
+
+// serve starts a private Sigstore whose Fulcio, with person set, issues a
+// person's certificate only for a login the person's identity provider
+// verifies (without it, for any token's sub), writes its root
+// to root, then the URLs to env (renamed into place, so a reader never sees
+// half of it).
+func serve(env, root, person string) error {
+	email, password, ok := strings.Cut(person, ":")
+	if root == "" || person != "" && (!ok || email == "" || password == "") {
+		return errors.New("usage: keylesssign -serve FILE -root FILE [-person EMAIL:PASSWORD]")
+	}
+	ss := testutil.New(tb{})
+	vars := fmt.Sprintf("FULCIO_URL=%s\nTSA_URL=%s\n", ss.Fulcio, ss.TSA)
+	if person != "" {
+		idp := newIdentityProvider(email, password)
+		ss.Person = idp.verify
+		vars += "OIDC_ISSUER=" + idp.URL + "\n"
+	}
+	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(env+".tmp", []byte(vars), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(env+".tmp", env)
 }
 
 // run writes ss's trusted root to root and signs each repo@digest of refs in

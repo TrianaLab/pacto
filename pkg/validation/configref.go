@@ -12,6 +12,9 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -38,8 +41,16 @@ type ResolvedConfigRef struct {
 }
 
 // ConfigRefs holds each resolved configuration ref, keyed by the consumer's
-// configuration name.
+// configuration name, and each environment's offering (pactoVersion 2.6),
+// keyed by [EnvironmentOfferingKey], which no configuration name can be.
 type ConfigRefs map[string]ResolvedConfigRef
+
+// EnvironmentOfferingKey is the ConfigRefs key of the offering environment
+// env names: a configuration name never holds a bracket.
+func EnvironmentOfferingKey(env string) string { return "environments[" + env + "]" }
+
+// environmentKey reports whether k is an [EnvironmentOfferingKey].
+func environmentKey(k string) bool { return strings.HasPrefix(k, "environments[") }
 
 // ConfigRefOptions says how configuration refs resolve. Strict callers
 // (validate, pacto_check, push) fail closed with CONFIG_REF_UNRESOLVED on a ref
@@ -49,6 +60,10 @@ type ConfigRefOptions struct {
 	Resolver BundleResolver
 	Strict   bool
 	Now      time.Time
+	// OfferingValuesApart leaves the values of an offering-backed
+	// configuration out of the stages: the caller judges them with
+	// block.Check (see [ValidateStagesOfferingValuesApartAt]).
+	OfferingValuesApart bool
 }
 
 // configRefProblem is why a configuration ref yields no schema. An empty code
@@ -88,7 +103,47 @@ func ResolveConfigRefs(ctx context.Context, c *contract.Contract, bundleFS fs.FS
 			res.AddWarning(path, "CONFIG_REF_UNVERIFIED", p.msg)
 		}
 	}
+	resolveEnvironmentOfferings(ctx, c, resolve, base, opts.Strict, refs, &res)
 	return refs, res
+}
+
+// resolveEnvironmentOfferings resolves the offering each environment of c
+// names into refs, under its [EnvironmentOfferingKey], with the findings at
+// environments[i].offering.ref: an offering is always needed, so a strict
+// caller fails one that does not resolve (CONFIG_REF_UNRESOLVED), and a
+// version outside the environment's compatibility fails too.
+func resolveEnvironmentOfferings(ctx context.Context, c *contract.Contract, resolve resolveFrom, base string, strict bool, refs ConfigRefs, res *ValidationResult) {
+	for i, env := range c.Environments {
+		if env.Offering == nil {
+			continue
+		}
+		r, p := resolveConfigRef(ctx, c.PactoVersion, contract.Configuration{Name: env.Name, Ref: env.Offering.Ref}, resolve, base)
+		path := fmt.Sprintf("environments[%d].offering.ref", i)
+		if p != nil {
+			msg := strings.Replace(p.msg, "configuration "+env.Name+": ", "environment "+env.Name+" offering: ", 1)
+			r.Err = errors.New(msg)
+			switch {
+			case p.code != "" && p.err:
+				res.AddError(path, p.code, msg)
+			case p.code != "":
+				res.AddWarning(path, p.code, msg)
+			case strict:
+				res.AddError(path, "CONFIG_REF_UNRESOLVED", msg)
+			default:
+				res.AddWarning(path, "CONFIG_REF_UNVERIFIED", msg)
+			}
+		}
+		refs[EnvironmentOfferingKey(env.Name)] = r
+		if r.Provider == nil {
+			continue
+		}
+		if rng, err := contract.ParseRange(env.Offering.Compatibility); err == nil {
+			if ok, err := rng.Check(r.Provider.Service.Version); err == nil && !ok {
+				res.AddError(path, "CONFIG_REF_VERSION_OUTSIDE_RANGE", fmt.Sprintf("environment %s offering: ref %q resolves %s@%s, outside the compatibility %s",
+					env.Name, env.Offering.Ref, r.Provider.Service.Name, r.Provider.Service.Version, env.Offering.Compatibility))
+			}
+		}
+	}
 }
 
 // MaxConfigRefHops bounds how many refs a configuration ref chain follows, so a
@@ -270,12 +325,24 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		r := refs[cfg.Name]
 		if r.Schema == nil {
 			unverified = append(unverified, cfg.Name)
-		} else {
-			checkRefValues(&res, at+".values", i, cfg, r)
+		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
+			checkRefValues(&res, at+".values", i, "configuration "+cfg.Name, cfg, r, refs)
+		}
+		if r.Offering != nil {
+			connectionNote(&res, at+".ref", cfg.Name, r)
 		}
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
 			res.Warnings = append(res.Warnings, DependencyServiceWarnings(at, r.Provider, opts.Now)...)
+		}
+	}
+	for _, env := range c.Environments {
+		if env.Offering == nil {
+			continue
+		}
+		declared = append(declared, env.Name)
+		if refs[EnvironmentOfferingKey(env.Name)].Provider == nil {
+			unverified = append(unverified, EnvironmentOfferingKey(env.Name))
 		}
 	}
 	if len(declared) == 0 {
@@ -288,31 +355,58 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 	return st
 }
 
+// connectionNote warns ConnectionOutputsUndeclared when the offering r
+// resolved configuration name to declares nothing a claim gives the
+// workload, so no connection is wired for it. A producers file that does not
+// read is left to the provision plan, which says why.
+func connectionNote(res *ValidationResult, path, name string, r ResolvedConfigRef) {
+	b, err := producer.ReadBinding(r.OfferingFS)
+	if err != nil {
+		return
+	}
+	if msg := b.UndeclaredOutputsNote(name, r.Offering.Service.Name); msg != "" {
+		e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+		res.AddWarning(path, string(finding.CodeConnectionOutputsUndeclared), msg+". Next: "+e.Next)
+	}
+}
+
 // checkRefValues reports each violation of r's schema by the inline values
-// of cfg, configuration i. On a tiered offering a violation its parameters
-// cover carries a parameter code; the inline values apply in every
-// environment, so they are never tier-checked.
-func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Configuration, r ResolvedConfigRef) {
+// of cfg, configuration i. On an offering, tiered or not, a violation its
+// parameters cover carries a parameter code, a missing required parameter
+// ParameterRequired and a literal at a writeOnly path ParameterSensitive;
+// the inline values apply in every environment, so they are never
+// tier-checked. The offering's keyword rules judge them against refs, the
+// consumer's configurations (see [checkOfferingRules]); a rule they cannot
+// check here is a warning. A service's own schema keeps
+// CONFIG_VALUES_VALIDATION_FAILED.
+func checkRefValues(res *ValidationResult, path string, i int, who string, cfg contract.Configuration, r ResolvedConfigRef, refs ConfigRefs) {
 	if len(cfg.Values) == 0 {
 		return
 	}
 	legacy := func(v *jsonschema.ValidationError) {
 		_, msg, _ := strings.Cut(v.Error()+enumSuggestion(v.ErrorKind), "': ")
-		res.AddError(path, "CONFIG_VALUES_VALIDATION_FAILED", fmt.Sprintf("configuration %s at %s: %s", cfg.Name, "/"+strings.TrimPrefix(jsonPointer(v.InstanceLocation), "/"), msg))
+		res.AddError(path, "CONFIG_VALUES_VALIDATION_FAILED", fmt.Sprintf("%s at %s: %s", who, "/"+strings.TrimPrefix(jsonPointer(v.InstanceLocation), "/"), msg))
 	}
 	values := EffectiveValues(cfg.Values, nil)
-	doc, tiered, _ := tieredOffering(r) // an inferred or unreadable offering keeps the generic code
-	if !tiered {
+	doc, offering, _ := offeringDoc(r) // an inferred or unreadable offering keeps the generic code
+	if !offering {
 		for _, v := range schemaViolations(r.Schema.Validate(values)) {
 			legacy(v)
 		}
 		return
 	}
-	o := offeringParams{r: r, doc: doc, cfgIdx: i, subject: func(p []string) string {
-		return "configuration " + cfg.Name + ": " + strings.Join(p, ".")
+	o := offeringParams{r: r, doc: doc, cfgIdx: i, refs: refs, subject: func(p []string) string {
+		return who + ": " + strings.Join(p, ".")
 	}}
-	for _, f := range o.violations(r.Schema, values, legacy) {
-		res.AddError(path, f.code, f.msg)
+	reported := map[string]bool{}
+	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, values, legacy)...), o.rules(values)...) {
+		switch {
+		case f.note:
+			res.AddWarning(path, f.code, f.msg)
+		case !reported[paramKey(f.path)]:
+			reported[paramKey(f.path)] = true
+			res.AddError(path, f.code, f.msg)
+		}
 	}
 }
 

@@ -38,7 +38,7 @@ func TestCheckToolReturnsParameterCodes(t *testing.T) {
 	}
 	got := map[string]bool{}
 	for _, e := range res.Errors {
-		if e.Path != "environments[0].file" || !strings.Contains(e.Message, ". Next: ") {
+		if !strings.HasPrefix(e.Path, "environments[production].database.") || !strings.Contains(e.Message, ". Next: ") {
 			t.Errorf("finding %+v", e)
 		}
 		got[e.Code] = true

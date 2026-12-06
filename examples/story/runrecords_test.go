@@ -85,6 +85,9 @@ func shift(r runrecord.Record, d time.Duration) runrecord.Record {
 			*s = t.Add(d).Format(time.RFC3339)
 		}
 	}
+	if r.Kind == runrecord.KindFeedback { // a report's id is over its time
+		r.ID = runrecord.ExpectedID(r)
+	}
 	return r
 }
 
@@ -122,7 +125,7 @@ func TestRunRecordsHaveHonestUnknowns(t *testing.T) {
 		if r.Kind == runrecord.KindPublish && r.DeployDigest != "" {
 			deploys[r.Service+" "+r.DeployDigest] = true
 		}
-		if !slices.Contains([]string{runrecord.KindDiff, runrecord.KindImpact, runrecord.KindPublish, runrecord.KindOperation}, r.Kind) {
+		if !slices.Contains([]string{runrecord.KindDiff, runrecord.KindImpact, runrecord.KindPublish, runrecord.KindOperation, runrecord.KindFeedback}, r.Kind) {
 			t.Errorf("kind %q is outside the closed list", r.Kind)
 		}
 	}
@@ -591,5 +594,26 @@ func TestRunRecordsUnverifiedImpactWaitsForAPerson(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no promote follows an unverified impact, so the check checks nothing")
+	}
+}
+
+// TestStatsKeepPromoteRefusedVersionsOut: payments 2.4.4 is published but
+// every promote of it is refused, so the stats services list every payments
+// version but it, and 3.0.0 stays payments' newest revision.
+func TestStatsKeepPromoteRefusedVersionsOut(t *testing.T) {
+	var got []string
+	for _, s := range StatsServices() {
+		if s.Name != "payments" {
+			continue
+		}
+		for _, r := range s.Revisions {
+			got = append(got, r.Version)
+		}
+	}
+	if want := []string{"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "3.0.0"}; !slices.Equal(got, want) {
+		t.Fatalf("payments revisions %v, want %v", got, want)
+	}
+	if _, err := Bundle("payments", "2.4.4"); err != nil {
+		t.Fatal(err)
 	}
 }

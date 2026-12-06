@@ -1,0 +1,59 @@
+{{- if and (include "pacto-operator.deliveryEnabled" .) .Values.delivery.breakGlass.enabled }}
+{{- /* Break-glass, the only way to elevate: in each listed namespace one
+ServiceAccount per fixed role, bound here, by the installer, to the
+ClusterRole of that role. The promoter may only ask for their tokens, with
+the window as expirationSeconds, and hand one over in a Secret the
+Operation owns; it holds no bind or escalate, and a token expires on its own.
+The role list is pkg/delivery BreakGlassRoles. */}}
+{{- $labels := include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-break-glass") }}
+{{- $roles := list "view" "edit" }}
+{{- range $ns := .Values.delivery.breakGlass.namespaces }}
+{{- range $role := $roles }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pacto-break-glass-{{ $role }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pacto-break-glass-{{ $role }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $role }}
+subjects:
+  - kind: ServiceAccount
+    name: pacto-break-glass-{{ $role }}
+    namespace: {{ $ns }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" $ }}-break-glass
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    verbs: [create]
+    resourceNames: [{{ range $i, $role := $roles }}{{ if $i }}, {{ end }}pacto-break-glass-{{ $role }}{{ end }}]
+  # The hand-over Secret, owned by the Operation. Create only: the promoter
+  # reads no Secret here.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-break-glass" (include "pacto-operator.delivery.fullname" $)) "namespace" $ns "labels" $labels "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" $) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" $)) }}
+{{- end }}
+{{- end }}

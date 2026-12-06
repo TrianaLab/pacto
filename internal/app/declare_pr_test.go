@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
@@ -242,10 +244,12 @@ func TestMapStrictDecode(t *testing.T) {
 }
 
 // cli is a confirmation command a test reads.
-func cli(url string) string { return "pacto declare invoices --pr --repository " + url }
+func cli(url string) string {
+	return "pacto block plan service --start workload:invoices --repository " + url + " --pr"
+}
 
 // code is a DeclareError's code, empty for nil.
-func code(err error) string {
+func code(err error) refusal.Code {
 	var de *DeclareError
 	if errors.As(err, &de) {
 		return de.Code
@@ -258,7 +262,7 @@ func TestLabelAnswerNeedsConfirmation(t *testing.T) {
 	in := repoInputs{Label: invoicesRepo}
 	err := prCheck(in, resolveRepository(in), cli)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeRepositoryUnconfirmed || de.Message != "the image label is unsigned: confirm with --repository "+invoicesRepo ||
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || de.Message != "the image label is unsigned: confirm with --repository "+invoicesRepo ||
 		de.CLI != cli(invoicesRepo) {
 		t.Fatalf("%+v", err)
 	}
@@ -271,7 +275,7 @@ func TestMapConfirmsLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.Map.Repository = "https://github.com/acme/other"
-	if err := prCheck(in, resolveRepository(in), cli); code(err) != codeRepositoryUnconfirmed {
+	if err := prCheck(in, resolveRepository(in), cli); code(err) != refusal.RepositoryUnconfirmed {
 		t.Fatalf("a map naming another repository confirmed the label: %v", err)
 	}
 }
@@ -279,7 +283,7 @@ func TestMapConfirmsLabel(t *testing.T) {
 func TestAgentNeverConfirmsLabel(t *testing.T) {
 	t.Parallel()
 	in := repoInputs{Agent: true, Label: invoicesRepo, Map: &repoMapEntry{Repository: invoicesRepo}}
-	if err := prCheck(in, resolveRepository(in), cli); code(err) != codeRepositoryUnconfirmed {
+	if err := prCheck(in, resolveRepository(in), cli); code(err) != refusal.RepositoryUnconfirmed {
 		t.Fatalf("an agent confirmed its own label answer: %v", err)
 	}
 }
@@ -287,7 +291,7 @@ func TestAgentNeverConfirmsLabel(t *testing.T) {
 func TestAgentRepoMapNeverConfirms(t *testing.T) {
 	t.Parallel()
 	in := repoInputs{Agent: true, Map: &repoMapEntry{Repository: invoicesRepo}}
-	if err := prCheck(in, resolveRepository(in), cli); code(err) != codeRepositoryUnconfirmed {
+	if err := prCheck(in, resolveRepository(in), cli); code(err) != refusal.RepositoryUnconfirmed {
 		t.Fatalf("an agent's map confirmed itself: %v", err)
 	}
 	// A person's map answer needs nothing more.
@@ -304,7 +308,7 @@ func TestAgentGivenRepositoryNeedsPerson(t *testing.T) {
 	req.Agent, req.PR, req.Repository = true, true, "https://github.com/acme/invoices"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeRepositoryUnconfirmed || !strings.Contains(de.CLI, "--pr --repository "+invoicesRepo) {
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || !strings.Contains(de.CLI, "--repository "+invoicesRepo+" --pr") {
 		t.Fatalf("%+v", err)
 	}
 	// A GitOps source naming the same repository corroborates it.
@@ -326,8 +330,8 @@ func TestPRWithoutAnswerRefused(t *testing.T) {
 	req.PR = true
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeRepositoryUnknown || !strings.Contains(de.Message, "pass --repository <url> or add the service to --repo-map") ||
-		de.CLI != "pacto declare invoices --namespace billing --registry "+e.host+"/acme --pr --repository <url>" {
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "pass --repository <url> or add the service to --repo-map") ||
+		de.CLI != "pacto block plan service --start workload:invoices --namespace billing --registry "+e.host+"/acme --repository <url> --pr" {
 		t.Fatalf("%+v", err)
 	}
 }
@@ -349,7 +353,7 @@ func TestIntentDigestBindsPRTarget(t *testing.T) {
 	}
 	// A run reviewed against one repository is refused against another.
 	req.IntentDigest = folder.IntentDigest
-	if _, err := e.svc.Declare(t.Context(), req); code(err) != codePlanStale {
+	if _, err := e.svc.Declare(t.Context(), req); code(err) != refusal.PlanStale {
 		t.Fatalf("%v", err)
 	}
 }

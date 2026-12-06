@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -30,8 +31,15 @@ const (
 	ConfigMapKey   = "detected.json"
 	FieldManager   = "pacto-detection"
 	ManagedByLabel = "app.kubernetes.io/managed-by"
-	ManagedBy      = "pacto-operator"
+	ManagedBy      = "pacto"
+	// LegacyManagedBy is the managed-by value releases before core 5 wrote;
+	// a reader still trusts it. ponytail: drop it at core 6.
+	LegacyManagedBy = "pacto-operator"
 )
+
+// IsManagedBy reports whether v is a managed-by value the operator writes,
+// the current one or the legacy one.
+func IsManagedBy(v string) bool { return v == ManagedBy || v == LegacyManagedBy }
 
 // StaleAfter is how old a Result may be before its rows read stale: three
 // detection intervals.
@@ -50,7 +58,7 @@ const (
 
 // Bounds a hand-edited ConfigMap cannot exceed once decoded.
 const (
-	MaxEntries = 24
+	MaxEntries = 26
 	MaxDetails = 5
 	MaxRunes   = 256
 	// MaxNamed caps the namespaces and the objects of one entry.
@@ -185,22 +193,14 @@ func Encode(res Result) ([]byte, error) {
 		if n := len(res.Installation.Profile); n > MaxProfiles {
 			return nil, fmt.Errorf("detection installation names %d profiles, more than %d", n, MaxProfiles)
 		}
+		if inst := res.Installation; len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs || len(inst.ProviderConfigKinds) > envoffering.MaxProviderConfigs {
+			return nil, fmt.Errorf("detection installation names %d ProviderConfigs and %d kinds, more than %d",
+				len(inst.ProviderConfigs), len(inst.ProviderConfigKinds), envoffering.MaxProviderConfigs)
+		}
 		if o := res.Installation.Offerings; o != nil && len(o.Observed) > MaxObservedOfferings {
 			return nil, fmt.Errorf("detection installation advertises %d offerings, more than %d", len(o.Observed), MaxObservedOfferings)
 		}
-		inst := *res.Installation
-		inst.Pushes = slices.Clone(inst.Pushes)
-		inst.Profile = slices.Clone(inst.Profile)
-		if inst.LastPush != nil {
-			lp := *inst.LastPush
-			inst.LastPush = &lp
-		}
-		if inst.Offerings != nil {
-			o := *inst.Offerings
-			o.Observed = slices.Clone(o.Observed)
-			inst.Offerings = &o
-		}
-		res.Installation = &inst
+		res.Installation = cloneInstallation(*res.Installation)
 	}
 	res.SchemaVersion = SchemaVersion
 	res.ManagedResources = slices.Clone(res.ManagedResources)
@@ -209,6 +209,33 @@ func Encode(res Result) ([]byte, error) {
 	slices.SortStableFunc(res.Entries, func(a, b Entry) int { return strings.Compare(a.Kind, b.Kind) })
 	sanitize(&res)
 	return json.Marshal(res)
+}
+
+// cloneInstallation copies inst deep enough that sanitize, which writes
+// through these fields, never edits the caller's Result.
+func cloneInstallation(inst Installation) *Installation {
+	inst.Pushes = slices.Clone(inst.Pushes)
+	inst.Profile = slices.Clone(inst.Profile)
+	inst.ProviderConfigs = slices.Clone(inst.ProviderConfigs)
+	inst.ProviderConfigKinds = slices.Clone(inst.ProviderConfigKinds)
+	if inst.LastPush != nil {
+		lp := *inst.LastPush
+		inst.LastPush = &lp
+	}
+	if inst.Offerings != nil {
+		o := *inst.Offerings
+		o.Observed = slices.Clone(o.Observed)
+		inst.Offerings = &o
+	}
+	if inst.Allowed != nil {
+		a := *inst.Allowed // sanitize replaces the lists, never edits them
+		inst.Allowed = &a
+	}
+	if inst.Blocks != nil {
+		b := *inst.Blocks // sanitize replaces the list, never edits it
+		inst.Blocks = &b
+	}
+	return &inst
 }
 
 // UnknownEntry is an entry of kind that could not be read, and why.

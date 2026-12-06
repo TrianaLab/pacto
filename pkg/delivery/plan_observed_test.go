@@ -51,7 +51,7 @@ func planIn(t *testing.T, from, to Revision, pactos ...PactoView) PlanInput {
 		t.Fatal(err)
 	}
 	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), Status: StageStatus{Level: LevelAutonomous, Pointer: dA, Verified: []string{dA}, Published: []string{dB}},
-		From: from, To: to, Snapshot: snap, Class: ClassAgent}
+		From: from, To: to, Snapshot: snap, Class: ClassAgent, Now: now}
 }
 
 func TestPlanUncontractedCallerHoldsABreakingChange(t *testing.T) {

@@ -10,8 +10,9 @@ import (
 
 // TestDemoConsumableOfferings: the demo lists postgresql 17.0.0, signed under
 // its publisher rule, and objectstore 1.0.0, accepted by dana's declaration, as
-// the offerings a caller may consume; every other provider is unchecked, so the
-// answer is partial.
+// the offerings a caller may consume; postgresql-ha's signer is not accepted
+// (source_starter.go) and every other provider is unchecked, so the answer is
+// partial.
 func TestDemoConsumableOfferings(t *testing.T) {
 	res, err := fleet.NewQuery(demoFleet(t)).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true})
 	if err != nil {
@@ -40,8 +41,9 @@ func TestDemoConsumableOfferings(t *testing.T) {
 			unknown = l.Message
 		}
 	}
-	if !strings.Contains(unknown, "7 providers") {
-		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 7 providers", unknown)
+	// The six of the story plus the two environment offerings (source_environments.go).
+	if !strings.Contains(unknown, "8 providers") {
+		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 8 providers", unknown)
 	}
 }
 

@@ -7,19 +7,24 @@ import (
 
 // OpenPaths names every path of doc whose values are not a closed parameter
 // space, sorted: an object node whose additionalProperties is not false or
-// that declares patternProperties, a node that keeps unknown fields
+// that declares patternProperties (a bounded map aside, see [boundedMap]), a node that keeps unknown fields
 // (x-kubernetes-preserve-unknown-fields: true), a node with no type, enum,
 // const, allOf, anyOf or oneOf (a true schema included), and a class
 // property with no enum. Paths start at "schema" and follow the keywords,
 // such as schema.properties.backups. It walks
 // properties, items, prefixItems and the members of allOf, anyOf and oneOf
 // of a node that has no type, enum or const of its own. An array with no
-// items, or items: true, is open at its items.
+// items, or items: true, is open at its items. A keyword value no rule
+// reads is open too, at the keyword: an AllowedKeyword naming no
+// installation list, a DependencyKeyword that is no DNS label and a
+// RefusalKeyword naming no code of the parameters family, wherever they
+// sit (a then subschema included).
 // ponytail: $ref is not resolved, so a node that only refers reads open; a
 // resolver if refs ever appear in offering schemas.
 func OpenPaths(doc any) []string {
 	var out []string
 	openWalk(doc, "schema", &out)
+	keywordWalk(doc, "schema", &out)
 	slices.Sort(out)
 	return out
 }
@@ -47,6 +52,9 @@ func openWalk(node any, path string, out *[]string) {
 			openWalk(v, p, out)
 		}
 	}
+	if boundedMap(m) {
+		openWalk(m["additionalProperties"], path+".additionalProperties", out)
+	}
 	switch items, set := m["items"]; {
 	case set:
 		openWalk(items, path+".items", out) // items: true is open, false closed
@@ -72,10 +80,10 @@ func openWalk(node any, path string, out *[]string) {
 // open reports whether the node m itself leaves its values open.
 func open(m map[string]any) bool {
 	switch {
-	case m["x-kubernetes-preserve-unknown-fields"] == true, m["patternProperties"] != nil:
+	case m[preserveUnknown] == true, m["patternProperties"] != nil:
 		return true
 	case isObject(m["type"]):
-		return m["additionalProperties"] != false
+		return m["additionalProperties"] != false && !boundedMap(m)
 	}
 	if constrained(m) {
 		return false
@@ -88,6 +96,17 @@ func open(m map[string]any) bool {
 	return true
 }
 
+// boundedMap reports whether the object node m is a map whose keys and
+// count are bounded (propertyNames and maxProperties) and whose values one
+// schema judges (additionalProperties), such as labels: its values are
+// as closed as that schema, which OpenPaths walks.
+func boundedMap(m map[string]any) bool {
+	_, names := m["propertyNames"].(map[string]any)
+	_, values := m["additionalProperties"].(map[string]any)
+	_, count := m["maxProperties"]
+	return names && values && count && m["properties"] == nil
+}
+
 // constrained reports whether m bounds its values itself, with a type, an
 // enum or a const.
 func constrained(m map[string]any) bool {
@@ -97,4 +116,53 @@ func constrained(m map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// keywordWalk appends the path of each Pacto keyword under node, at path,
+// whose value no rule reads (see [Allowed], [Dependency], [Refusal]),
+// wherever it sits (see [eachPath]).
+func keywordWalk(node any, path string, out *[]string) {
+	eachPath(node, path, 1, func(path string, _ int, n map[string]any) bool {
+		for kw, ok := range map[string]func(map[string]any) bool{
+			AllowedKeyword:    func(m map[string]any) bool { _, ok := Allowed(m); return ok },
+			DependencyKeyword: func(m map[string]any) bool { _, ok := Dependency(m); return ok },
+			RefusalKeyword:    func(m map[string]any) bool { _, _, ok := Refusal(m); return ok },
+			BelowKeyword:      func(m map[string]any) bool { _, ok := Below(m); return ok },
+		} {
+			if _, set := n[kw]; set && !ok(n) {
+				*out = append(*out, path+"."+kw)
+			}
+		}
+		return true
+	})
+}
+
+// eachPath calls fn on every object under node with its path and depth
+// (node itself at depth), and descends into an object only when fn returns
+// true. It follows every key: the names under properties,
+// patternProperties, $defs, definitions and dependentSchemas are names,
+// and enum, const, default and examples hold values, never subschemas.
+func eachPath(node any, path string, depth int, fn func(path string, depth int, m map[string]any) bool) {
+	switch n := node.(type) {
+	case []any:
+		for i, v := range n {
+			eachPath(v, path+"["+strconv.Itoa(i)+"]", depth, fn)
+		}
+	case map[string]any:
+		if !fn(path, depth, n) {
+			return
+		}
+		for k, v := range n {
+			switch k {
+			case "enum", "const", "default", "examples":
+			case "properties", "patternProperties", "$defs", "definitions", "dependentSchemas":
+				subs, _ := v.(map[string]any)
+				for name, sub := range subs {
+					eachPath(sub, path+"."+k+"."+name, depth+1, fn)
+				}
+			default:
+				eachPath(v, path+"."+k, depth+1, fn)
+			}
+		}
+	}
 }

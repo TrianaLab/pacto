@@ -82,6 +82,7 @@ type RecordIntent struct {
 	Name          string      `json:"name,omitempty"`
 	Digest        string      `json:"digest,omitempty"`
 	Stage         RecordStage `json:"stage"`
+	Environment   string      `json:"environment,omitempty"`
 	Params        *Params     `json:"params,omitempty"`
 	Reason        string      `json:"reason,omitempty"`
 	CorrelationID string      `json:"correlationID,omitempty"`
@@ -95,6 +96,9 @@ type RecordActor struct {
 	ClassifiedBy ClassSource `json:"classifiedBy,omitempty"`
 	User         string      `json:"user"`
 	OnBehalfOf   *OnBehalfOf `json:"onBehalfOf,omitempty"`
+	// RequestedBy is the verified publisher whose declaration made the
+	// promoter raise an environment operation.
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 }
 
 // OnBehalfOf is the person an agent said it acted for. It is asserted, never
@@ -221,6 +225,7 @@ func NewOperationRecord(in RecordInput) Statement {
 	if spec.OnBehalfOf != nil {
 		p.Actor.OnBehalfOf = &OnBehalfOf{User: spec.OnBehalfOf.User, Asserted: true}
 	}
+	p.Actor.RequestedBy = spec.RequestedBy
 	for _, a := range st.Approvals {
 		r := approvalOf(a, op.Metadata.UID)
 		r.IntentDigest = in.Approvals[a.Name].IntentDigest
@@ -260,8 +265,8 @@ func NewGap(clusterID string, stage ObjectMeta, localSeq int64, chain Chain, anc
 func intent(in RecordInput) RecordIntent {
 	m := in.Stage.Metadata
 	return RecordIntent{UID: in.Operation.Metadata.UID, Name: in.Operation.Metadata.Name,
-		Digest: in.Operation.Spec.IntentDigest,
-		Stage:  RecordStage{Cluster: in.ClusterID, Namespace: m.Namespace, Name: m.Name, UID: m.UID}}
+		Digest: in.Operation.Spec.IntentDigest, Environment: in.Operation.Spec.Environment,
+		Stage: RecordStage{Cluster: in.ClusterID, Namespace: m.Namespace, Name: m.Name, UID: m.UID}}
 }
 
 func statement(s RecordSubjects, p RecordPredicate) Statement {
@@ -310,7 +315,7 @@ func CheckRecord(in RecordInput, st Statement) (check, message string) {
 		}
 	}
 	b, _ := json.Marshal(st)
-	if loc := secretPattern.FindIndex(b); loc != nil {
+	if loc := looksSecret(b); loc != nil {
 		return CheckSensitive, fmt.Sprintf("the record holds a value that looks like a secret at byte %d", loc[0])
 	}
 	return "", ""
@@ -325,6 +330,24 @@ var secretPattern = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----` +
 	`|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}` +
 	`|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20}|xox[abprs]-[A-Za-z0-9-]{10,}` +
 	`|(?i:password|passwd|secret|token|api[_-]?key)"?\s*[:=]\s*"?[^\s",}]{4,}`)
+
+// referencePair is a password-style pair secretPattern matched that is a
+// reference to a repository whose name ends in a keyword, such as
+// producers/kube-secret:1.0.0@sha256:...: the keyword ends a path segment and
+// a version tag, a digest or both follow the colon.
+var referencePair = regexp.MustCompile(`(?i:secret|token|key|password|passwd)[:=](?:v?[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*(?:@sha256:[0-9a-f]{64})?|[0-9A-Za-z_][0-9A-Za-z_.-]*@sha256:[0-9a-f]{64})$`)
+
+// looksSecret is the location of the first value in b that looks like a
+// credential, nil when there is none.
+func looksSecret(b []byte) []int {
+	for _, loc := range secretPattern.FindAllIndex(b, -1) {
+		inName := loc[0] > 0 && (b[loc[0]-1] == '/' || b[loc[0]-1] == '-')
+		if !inName || !referencePair.Match(b[loc[0]:loc[1]]) {
+			return loc
+		}
+	}
+	return nil
+}
 
 // approvalOf is a consumed approval of operation uid as a record approval.
 func approvalOf(a ApprovalRecord, uid string) RecordApproval {

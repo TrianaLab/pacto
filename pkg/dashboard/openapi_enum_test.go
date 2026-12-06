@@ -126,7 +126,7 @@ func TestOpenAPI_FiniteEnums(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"entity kind", sortedSet("service", "revision", "target", "owner", "source", "domain", "offering", "external")},
+		{"entity kind", sortedSet("service", "revision", "target", "owner", "source", "domain", "offering", "external", "repository", "environment")},
 		{"source health", sortedSet("available", "partial", "stale", "unavailable")},
 		{"identity class", sortedSet("exact", "missing-digest", "mutable", "no-ref", "local", "malformed", "digest-mismatch")},
 		{"link state", sortedSet("exact", "inferred", "ambiguous", "unresolved")},
@@ -134,7 +134,6 @@ func TestOpenAPI_FiniteEnums(t *testing.T) {
 		{"direction", sortedSet("dependencies", "dependents", "both")},
 		{"impact outcome", sortedSet("incompatible", "unknown", "compatible", "unclassified", "breaks", "may-degrade", "attention")},
 		{"lifecycle filter", sortedSet("deprecated", "sunset")},
-		{"accept refusal", sortedSet("AcceptNothingProposed", "NotPublished", "DraftNotFound", "PlanStale", "SignerUnverified")},
 	}
 	for _, c := range cases {
 		if !hasEnumEqual(enums, c.want) {
@@ -180,7 +179,7 @@ func TestOpenAPI_EnumsOnSpecificFields(t *testing.T) {
 		{"ProductTargetDetail", "linkState", sortedSet("exact", "inferred", "ambiguous", "unresolved")},
 		{"Fleet.SourceState", "status", sortedSet("available", "partial", "stale", "unavailable")},
 		{"ProductSourceDetail", "health", sortedSet("available", "partial", "stale", "unavailable")},
-		{"ProductRef", "kind", sortedSet("service", "revision", "target", "owner", "source", "domain", "offering", "external")},
+		{"ProductRef", "kind", sortedSet("service", "revision", "target", "owner", "source", "domain", "offering", "external", "repository", "environment")},
 		{"ProductOfferingUse", "via", sortedSet("dependency", "configuration_reference", "policy_reference")},
 		{"ProductEdge", "difference", sortedSet("matched", "expected-not-observed", "observed-not-expected", "insufficient")},
 		// provenance is a merged-edge value: edgeProvenance can emit the combined

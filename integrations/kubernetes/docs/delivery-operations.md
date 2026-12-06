@@ -1,11 +1,8 @@
 # Delivery reference: plan, propose and approve
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 How a change is planned, proposed and approved, for
-[Pacto delivery](delivery.md). Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md). To see first where
+[Pacto delivery](delivery.md); Stage setup is in
+[Delivery reference: setup and gates](delivery-setup.md). To see where
 each Stage stands and why a version cannot move yet, run
 `pacto delivery status --service <service> --why`; see
 [status, progress and lifecycle](delivery-status.md).
@@ -55,6 +52,34 @@ operation. It changes no pointer: a confirmed signer becomes a pin, and its
 versions still pass every gate. See
 [confirm a new signer](delivery-security.md#confirm-a-new-signer).
 
+## Provision an offering
+
+Under profile platform, the promoter raises an Operation of type
+`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
+when the revision running in the Stage's environment asks an accepted offering
+for a change. Its plan lists every create, update, replace and delete, and its
+`spec.params.planDigest` binds the approval to those changes. A destructive
+change or a production environment always waits for a person. It moves no
+pointer: `Succeeded` means the signed intent was handed to the provider's
+adapter, and Resources shows what the adapter reports. Plan one with
+`pacto delivery plan --type provision`. See
+[Provision with the first-party adapter](../../first-party-adapter.md).
+
+## Restore a backup
+
+A `delivery.pacto.trianalab.io/restore`
+(`pacto delivery propose --type restore --configuration <name>`) restores
+one configuration's backup through an offering that lists the restore under
+`x-pacto-restore`. `pacto.restore` admits the namespace the backup came from
+or a new namespace a person names, and refuses any other
+(`RestoreNotAllowed`). `pacto.destructive` lists every object the restore
+would replace and waits for a person. The promoter reads the target with
+its own permissions; the chart grants it no list there, so its plan asks a
+person for every restore into an existing namespace. Like a provision, the
+restore moves no pointer, and `Succeeded` means the signed intent was handed
+to the adapter. See
+[Restore a backup](../../restore-a-backup.md).
+
 ## Cancel and roll back
 
 `cancel` works until the pointer moves; after that,
@@ -74,12 +99,23 @@ re-checks, rollbacks and history cite it. Only the promoter (after
 namespace controller remove it. With the recorder off, history names any seq
 whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
 and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
-admission refuses them to everyone else, so nobody can take the name of a
-rollback before the promoter raises it.
+admission refuses them to everyone else, so nobody can take a rollback's name
+first.
 
 `pacto mcp --delivery` gives agents the tools
 [Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
 propose and cancel only when the apiserver says the caller is an agent.
+
+## Adopt and release
+
+Two operation types move a declared application between Git and its signed
+bundle. Only the promoter raises them, from the declaration: `adopt`
+(`delivery.pacto.trianalab.io/adopt`) when `pacto.trianalab.io/delivery: oci`
+appears, and `release` when it is removed. Each needs one person's approval
+whatever the Stage's autonomy, and an agent's approval never counts. The
+intent digest binds the exact source switch, and the plan shows the objects
+diff. Preview one with `pacto block plan adoption/<name>`; see
+[From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## When another service must move first
 
@@ -104,22 +140,33 @@ placed counts everywhere and, as a consumer, asks a person.
 | Agent (its service account or `pacto:agents`) | propose, read and cancel its own operations | approve, freeze, unfreeze, write status, edit the pointer |
 | Person | propose, read and cancel any operation, approve a question when they may update the workload (and, with team narrowing, are in a team asked), freeze, unfreeze | write status (beyond clearing a Stage's `upstreamSeen`) |
 | Break-glass (`pacto:break-glass`) | override and edit `spec.ref.digest` | |
-| Promoter | write status and raise its own operations | sign or push |
+| Promoter | write status, raise its own operations and open an `autonomy-ramp` | sign or push |
 | Recorder | write the record fields and finalizer, an Approval's `status.record`, `spec.record` and `spec.signedAt`; sign and push records | anything else |
 
 Admission requires an Approval's `spec.by` and `spec.groups` to match the
 requesting user, and a `spec.authTime` to match its login time. The promoter
-does not count a login older than `delivery.promoter.authFreshness` when you
-[set one](delivery-identity.md#a-recent-sign-in-to-decide), an approval from
-the operation's own actor or
-whoever it acts for, one from someone who may not update the Stage's
-workload, one from outside the teams asked when team narrowing is on, one given before the
-question was last asked, an accepted unknown where an approval is needed or an
-approval once the version shipped. The operation's `status.message` says why
-an Approval does not count. Once given, an Approval's spec cannot
-change; the promoter makes its operation its owner, so deleting the operation
-deletes its Approvals. A break-glass edit of the pointer is never undone: it
+does not count:
+
+- a login older than `delivery.promoter.authFreshness` when you
+  [set one](delivery-identity.md#a-recent-sign-in-to-decide);
+- an approval from the operation's own actor or whoever it acts for;
+- one from someone who may not update the Stage's workload;
+- one from outside the teams asked when team narrowing is on;
+- one given before the question was last asked;
+- an accepted unknown where an approval is needed;
+- an approval once the version shipped.
+
+The operation's `status.message` says why an Approval does not count. Once
+given, an Approval's spec cannot change; the promoter makes its operation its
+owner, so deleting the operation deletes its Approvals. A break-glass edit of the pointer is never undone: it
 is recorded as a witnessed override and the Stage freezes.
+
+Only the promoter may create an `autonomy-ramp` operation, the
+[service-wide raise](delivery-environments.md#the-service-wide-raise), and
+names ending in `-ramp-<10 hex>` are reserved to it. Its `params.stages` is
+part of the intent digest, so the approval binds exactly the Stages it lists.
+An approval of it counts only when the approver may update the workload of
+the first Stage and of every listed Stage.
 
 With the [recorder](delivery-signed-approvals.md) on, an
 Approval counts only once its signed record exists and verifies. The recorder

@@ -3,11 +3,12 @@
   import { acceptSignUrl } from '../lib/declare.ts';
   import { session } from '../lib/session.svelte.ts';
   import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import { isCommand } from '../lib/delivery.ts';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
 
   // One action row inside the Inferred block: "Accept all proposed ranges for <service>".
-  // It asks the server for the plan pacto accept would sign and shows it with the exact
+  // It asks the server for the plan pacto block publish would sign and shows it with the exact
   // command a person runs to sign it. Acceptances already attached that do not count
   // (waiting for the owner, or signed by CI or an agent) are one muted line each, with a
   // mark. Where the dashboard can write (`execute`), the plan gains Sign (a fresh login
@@ -21,7 +22,7 @@
   // An acceptance draft being accepted rides across the signing login here.
   const draftKey = (intent) => `pacto-accept-draft:${intent}`;
   const planId = $props.id();
-  const DRY_RUN = 'pacto accept <bundle repository> --proposed --dry-run';
+  const DRY_RUN = 'pacto block plan service/<bundle repository> --proposed';
 
   let answer = $state(null);
   let error = $state('');
@@ -50,7 +51,7 @@
       answer = null;
       refused = e?.status === 403;
       error = e?.status === 404
-        ? 'This dashboard does not plan acceptances: run pacto accept <bundle repository> --proposed --dry-run.'
+        ? 'This dashboard does not plan acceptances: run pacto block plan service/<bundle repository> --proposed.'
         : (e?.message || 'Pacto could not plan the acceptance.');
     } finally {
       loading = false;
@@ -128,7 +129,8 @@
         <p class="apr-error" role="alert">{error}</p>
       {:else if answer?.refusal}
         <p class="apr-text" data-testid="accept-refusal">{answer.refusal.message}</p>
-        {#if answer.refusal.command}<CopyableIdentifier value={answer.refusal.command} label="command" />{/if}
+        {@const next = answer.refusal.cli || answer.refusal.command}
+        {#if isCommand(next)}<CopyableIdentifier value={next} label="command" />{:else if next}<p class="apr-text" data-testid="accept-refusal-next">Next: {next}</p>{/if}
       {:else if answer?.plan}
         <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{answer.plan.subject}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">

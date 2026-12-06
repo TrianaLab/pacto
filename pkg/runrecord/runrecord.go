@@ -67,7 +67,7 @@ const (
 // The legal values validate accepts, each listed once so a later kind is
 // added in one place.
 var (
-	kinds         = []string{KindDiff, KindImpact, KindPublish, KindOperation, KindCoverage}
+	kinds         = []string{KindDiff, KindImpact, KindPublish, KindOperation, KindCoverage, KindFeedback}
 	outcomes      = []string{OutcomePassed, OutcomeFailed, OutcomeUnverified, OutcomePublished, OutcomeUnchanged, OutcomeRefused}
 	verdicts      = []string{VerdictClear, VerdictBlocked, VerdictUnverified, VerdictRefused}
 	completeness  = []string{"complete", "partial", "empty"}
@@ -147,13 +147,16 @@ type Record struct {
 	RecordedAt time.Time `json:"recordedAt"`
 	// Repository is the CI repository, only when asked for.
 	Repository string `json:"repository,omitempty"`
+	// Ref is the CI ref the run checked, only when asked for.
+	Ref string `json:"ref,omitempty"`
 	// CIRunURL is the CI run's URL, only when asked for.
 	CIRunURL string `json:"ciRunUrl,omitempty"`
 	// Environment is the CI environment name, only when asked for, or the
 	// environment an operation's Stage delivers to.
 	Environment string `json:"environment,omitempty"`
 
-	// The fields below are present only on operation records.
+	// The fields below are present only on operation records, but
+	// actorClass, which every kind may carry.
 
 	// Type is the last path segment of the operation type, such as promote.
 	Type string `json:"type,omitempty"`
@@ -161,7 +164,9 @@ type Record struct {
 	Verification string `json:"verification,omitempty"`
 	// Reason is the outcome's machine code, when it is a plain code.
 	Reason string `json:"reason,omitempty"`
-	// ActorClass is the class of who raised the operation, never a name.
+	// ActorClass is the class of who acted, never a name: on an operation
+	// record who raised it, on any other the run's marker (agent when
+	// PACTO_AGENT was set). Empty is unknown, never a person.
 	ActorClass string `json:"actorClass,omitempty"`
 	// Delegated is true when the operation named a person it acted for
 	// (onBehalfOf with a user). The person is never recorded.
@@ -189,6 +194,17 @@ type Record struct {
 
 	// Coverage is the body of a coverage record, and only of one.
 	Coverage *Coverage `json:"coverage,omitempty"`
+
+	// The fields below are present only on feedback records.
+
+	// MessageBytes is the length of the message an agent reported.
+	MessageBytes int `json:"messageBytes,omitempty"`
+	// MessageDigest is a keyed digest of that message: it tells two reports
+	// apart and never lets a reader confirm a guessed message.
+	MessageDigest string `json:"messageDigest,omitempty"`
+	// Message is the message with secrets scrubbed, only when the recorder
+	// was asked to keep it. It is untrusted input for any reader.
+	Message string `json:"message,omitempty"`
 }
 
 // StageRef names the Stage an operation ran on.
@@ -255,12 +271,14 @@ func Parse(data []byte) (Record, error) {
 }
 
 func validate(r Record) error {
-	checks := []func(Record) error{validateIdentity, validateEnums, validateCounts, validateNoOperationFields}
+	checks := []func(Record) error{validateIdentity, validateEnums, validateCounts, validateNoOperationFields, validateNoFeedbackFields}
 	switch r.Kind {
 	case KindOperation:
-		checks = []func(Record) error{validateIdentity, validateOperationEnums, validateStage, validateOperationValues, validateNoCIFields}
+		checks = []func(Record) error{validateIdentity, validateOperationEnums, validateStage, validateOperationValues, validateNoCIFields, validateNoFeedbackFields}
 	case KindCoverage:
-		checks = []func(Record) error{validateIdentity, validateCoverage, validateNoCIFields, validateNoOperationFields}
+		checks = []func(Record) error{validateIdentity, validateCoverage, validateNoCIFields, validateNoOperationFields, validateNoFeedbackFields}
+	case KindFeedback:
+		checks = []func(Record) error{validateIdentity, validateFeedback, validateNoCIFields}
 	}
 	for _, check := range checks {
 		if err := check(r); err != nil {
@@ -284,6 +302,8 @@ func validateIdentity(r Record) error {
 		return fmt.Errorf("service %s is reserved for coverage records", CoverageService)
 	case r.Kind != KindCoverage && r.Coverage != nil:
 		return fmt.Errorf("a %s record carries no coverage", r.Kind)
+	case r.ActorClass != "" && !slices.Contains(actorClasses, r.ActorClass):
+		return fmt.Errorf("unknown actorClass %q", r.ActorClass)
 	}
 	return nil
 }

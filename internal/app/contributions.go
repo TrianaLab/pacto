@@ -14,12 +14,14 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -140,8 +142,24 @@ func (r *contributionReader) Read(ctx context.Context, source string, c evidence
 		firstUnreadCause string
 	)
 	keys := decodeKeys(c.Keys)
-	for _, s := range services {
-		rev, out := r.readService(ctx, c, keys, s)
+	// Read orgindex.Workers services at a time: one after another, a few
+	// dozen records over a slow registry outlast contributionDeadline.
+	type read struct {
+		rev *fleet.RawRevision
+		out readOutcome
+	}
+	reads := make([]read, len(services))
+	var g errgroup.Group
+	g.SetLimit(orgindex.Workers)
+	for i, s := range services {
+		g.Go(func() error {
+			reads[i].rev, reads[i].out = r.readService(ctx, c, keys, s)
+			return nil
+		})
+	}
+	_ = g.Wait() // every goroutine returns nil
+	for _, rd := range reads {
+		rev, out := rd.rev, rd.out
 		refused, mistagged = refused+out.refused, mistagged+out.mistagged
 		if out.err != nil {
 			unread++

@@ -188,6 +188,10 @@ type provisioningFixture struct {
 	Outcome     string    `yaml:"outcome,omitempty" json:"outcome,omitempty"`
 	ObservedAt  time.Time `yaml:"observedAt" json:"observedAt"`
 	Producer    string    `yaml:"producer,omitempty" json:"producer,omitempty"`
+	// ExpiresAt and Reason are the provider's own statements: when the
+	// resource stops being usable unless renewed, and why it is not Ready.
+	ExpiresAt *time.Time `yaml:"expiresAt,omitempty" json:"expiresAt,omitempty"`
+	Reason    string     `yaml:"reason,omitempty" json:"reason,omitempty"`
 }
 
 func (p provisioningFixture) toRaw() fleet.RawProvisioning {
@@ -198,6 +202,7 @@ func (p provisioningFixture) toRaw() fleet.RawProvisioning {
 	return fleet.RawProvisioning{
 		Service: p.Service, Domain: p.Domain, Digest: p.Digest, Kind: p.Kind, Name: p.Name, Environment: p.Environment,
 		Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: p.Phase, Outcome: outcome, Producer: p.Producer, ObservedAt: p.ObservedAt,
+		ExpiresAt: p.ExpiresAt, Reason: p.Reason,
 	}
 }
 
@@ -250,6 +255,7 @@ type targetFixture struct {
 	Kind            string            `yaml:"kind" json:"kind"`
 	Name            string            `yaml:"name" json:"name"`
 	Service         string            `yaml:"service" json:"service"`
+	Domain          string            `yaml:"domain,omitempty" json:"domain,omitempty"`
 	Labels          map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 	RequestedRef    string            `yaml:"requestedRef,omitempty" json:"requestedRef,omitempty"`
 	ResolvedRef     string            `yaml:"resolvedRef,omitempty" json:"resolvedRef,omitempty"`
@@ -351,6 +357,7 @@ func (t targetFixture) toRaw() fleet.RawTarget {
 		Name:            t.Name,
 		Labels:          t.Labels,
 		Service:         t.Service,
+		Domain:          t.Domain,
 		RequestedRef:    t.RequestedRef,
 		ResolvedRef:     t.ResolvedRef,
 		Digest:          t.Digest,

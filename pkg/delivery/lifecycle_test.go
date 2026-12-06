@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // allowed is a review that lets its subject update the workload.
@@ -234,7 +236,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"controller none", as(nil), ClassController, ""},
 		{"break-glass none", as(nil), ClassBreakGlass, ""},
 	} {
-		if got := AdmitPrincipal(c.spec, c.class, policy); !strings.HasPrefix(got, c.want) || (c.want == "") != (got == "") {
+		if code, why := AdmitPrincipal(c.spec, c.class, policy); string(code) != strings.TrimSuffix(c.want, ":") || (code == "") != (why == "") {
+			got := string(code) + ": " + why
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -392,7 +395,7 @@ func TestApprovalRefusalAsksOnlyWhatCouldCount(t *testing.T) {
 	for _, c := range []struct {
 		a    ApprovalSpec
 		p    ClassPolicy
-		code string
+		code refusal.Code
 	}{{own, ClassPolicy{}, "OwnChange"}, {other, ClassPolicy{TeamNarrowing: true}, "NotYourTeam"}} {
 		if code, _, access := ApprovalRefusalAsking(spec, held, "u1", c.a, at, c.p, 0, ask); code != c.code || access != (WorkloadAccess{}) {
 			t.Fatalf("%q %+v", code, access)
@@ -408,5 +411,87 @@ func TestApprovalRefusalAsksOnlyWhatCouldCount(t *testing.T) {
 	denied.Allowed = false
 	if code, _, _ := ApprovalRefusalAsking(spec, held, "u1", a, at, ClassPolicy{}, 0, func() WorkloadAccess { return denied }); code != "CannotUpdateWorkload" {
 		t.Fatalf("%q", code)
+	}
+}
+
+// TestDecisionRefusalCodesAreCatalog: every reason the promoter passes a
+// decision over answers its catalog code.
+func TestDecisionRefusalCodesAreCatalog(t *testing.T) {
+	spec, held, a, at := accessCase()
+	with := func(f func(*OperationSpec, *OperationStatus, *ApprovalSpec, *ClassPolicy, *time.Duration, *WorkloadAccess)) (OperationSpec, OperationStatus, ApprovalSpec, ClassPolicy, time.Duration, WorkloadAccess) {
+		s, st, ap, p, fresh, acc := spec, held, a, ClassPolicy{}, time.Duration(0), allowed
+		plan := *held.Plan
+		st.Plan = &plan
+		f(&s, &st, &ap, &p, &fresh, &acc)
+		return s, st, ap, p, fresh, acc
+	}
+	type edit = func(*OperationSpec, *OperationStatus, *ApprovalSpec, *ClassPolicy, *time.Duration, *WorkloadAccess)
+	for want, f := range map[refusal.Code]edit{
+		refusal.NotHeld: func(_ *OperationSpec, st *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			st.Phase = ""
+		},
+		refusal.OtherIntent: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.OperationUID = "u2"
+		},
+		refusal.NotADecision: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.Decision = "maybe"
+		},
+		refusal.AlreadyShipped: func(_ *OperationSpec, st *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			st.Applied = true
+		},
+		refusal.NeedsApproval: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.Decision = AcceptUnknown
+		},
+		refusal.NoPrincipal: func(_ *OperationSpec, st *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			st.ActorClass = ClassAgent
+		},
+		refusal.OwnChange: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.By = "bob"
+		},
+		refusal.AgentsMayNotApprove: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.By = "system:serviceaccount:a:b"
+		},
+		refusal.ApproverUnverified: func(_ *OperationSpec, _ *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, acc *WorkloadAccess) {
+			acc.Unverified = "no answer"
+		},
+		refusal.CannotUpdateWorkload: func(_ *OperationSpec, _ *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, acc *WorkloadAccess) {
+			acc.Allowed = false
+		},
+		refusal.NoOwnerTeam: func(_ *OperationSpec, st *OperationStatus, _ *ApprovalSpec, p *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			st.Plan.Floor.Owners, p.RequireOwnerTeam = nil, true
+		},
+		refusal.NotYourTeam: func(_ *OperationSpec, _ *OperationStatus, ap *ApprovalSpec, p *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			ap.Groups, p.TeamNarrowing = []string{"ledger"}, true
+		},
+		refusal.AskedAgain: func(_ *OperationSpec, st *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, _ *time.Duration, _ *WorkloadAccess) {
+			st.Times.Held = at.Add(time.Hour).UTC().Format(time.RFC3339)
+		},
+		refusal.FreshLoginRequired: func(_ *OperationSpec, _ *OperationStatus, _ *ApprovalSpec, _ *ClassPolicy, fresh *time.Duration, _ *WorkloadAccess) {
+			*fresh = time.Minute
+		},
+	} {
+		s, st, ap, p, fresh, acc := with(f)
+		code, why := ApprovalRefusal(s, st, "u1", ap, at, p, fresh, acc)
+		if _, ok := refusal.Lookup(code); code != want || !ok || why == "" {
+			t.Errorf("%s: got %q %q", want, code, why)
+		}
+	}
+	if code, _ := KeylessRefusal(Identity{User: "https://ci.example/build"}, ClassBySignerURI); code != refusal.AgentsMayNotApprove {
+		t.Errorf("a keyless signer URI: %q", code)
+	}
+}
+
+// TestAdmitPrincipalCodesUnchanged: the three principal codes keep the
+// strings released clients branch on.
+func TestAdmitPrincipalCodesUnchanged(t *testing.T) {
+	as := func(on *Principal) OperationSpec { return OperationSpec{Actor: Actor{User: "bot"}, OnBehalfOf: on} }
+	for want, spec := range map[string]OperationSpec{
+		"NoPrincipal":   as(nil),
+		"SelfPrincipal": as(&Principal{User: "bot"}),
+		"NotAPerson":    as(&Principal{User: "system:serviceaccount:a:b"}),
+	} {
+		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why == "" {
+			t.Errorf("%s: got %q %q", want, code, why)
+		}
 	}
 }

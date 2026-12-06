@@ -7,6 +7,10 @@ pacto fleet explain identity/auth-service --local examples/demo/bundles --target
 ```console
 target production-eu/kubernetes-workload/identity%2Fauth-service: Unknown
   [EVIDENCE_MISSING] no evidence has been observed for this target
+  completeness complete
+  services        1 (auth-service)
+  environments    1 (auth-service 1.0.0 no environment label)
+  detail          --detail full prints a page of every list; --list <name> --page-size <n> pages one, --output-format json with --cursor
 ```
 
 ```bash

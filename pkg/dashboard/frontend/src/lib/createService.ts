@@ -8,8 +8,9 @@
 import { fleetEntityUrl } from './router.ts';
 import { pagedHash } from './paging.ts';
 
-/** A refused input of a create, at its field (the server's CreateServiceRefusal). */
-export type CreateRefusal = { code: string; message: string; field: string; closest?: unknown; allowed?: unknown[] | null; cli?: string; mcp?: string };
+/** A refused input of a create, at its path (the server's CreateServiceRefusal;
+ *  field is the released key for the path). */
+export type CreateRefusal = { code: string; message: string; path?: string; field?: string; closest?: unknown; allowed?: unknown[] | null; cli?: string; mcp?: string };
 /** A field of an offering's closed configuration schema, as the consumable read gives it. */
 export type Parameter = {
   configuration?: string; path: string; type?: string; tier: string; required?: boolean; enum?: unknown[] | null; enumTotal?: number;
@@ -101,10 +102,13 @@ export function fieldKey(offering: string, path: string, env = ''): string {
 /** The environment input of the per-environment fold. */
 export const ENV_FIELD = fieldKey('', '', '*');
 
-// mcpOffering is the offering a refusal's pacto_create_service fragment sets, or ''.
+// mcpOffering is the offering a refusal's pacto_block_plan fragment sets, or '':
+// the key under values, or under the one environment of environments.
 function mcpOffering(mcp: string | undefined): string {
   try {
-    const o = JSON.parse(mcp || '{}')?.offerings?.[0]?.offering;
+    const a = JSON.parse(mcp || '{}');
+    const values = a?.values ?? Object.values(a?.environments ?? {})[0];
+    const o = values && typeof values === 'object' ? Object.keys(values)[0] : undefined;
     return typeof o === 'string' ? o : '';
   } catch {
     return '';
@@ -137,7 +141,7 @@ export function placeRefusals(refusals: readonly CreateRefusal[] | null | undefi
   }
   const put = (k: string, r: CreateRefusal) => { if (shown.has(k)) (at[k] ??= []).push(r); else rest.push(r); };
   for (const r of refusals ?? []) {
-    const f = r.field ?? '';
+    const f = r.path || r.field || '';
     let m: RegExpExecArray | null;
     if ((m = /^offerings\[(.+)\]$/.exec(f)) && offerings.some((o) => o.offering === m![1])) put(fieldKey(m[1], ''), r);
     else if ((m = /^configurations\[[^\]]+\]\.values\.(.+)$/.exec(f)) && ownerOf(r, m[1], offerings)) put(fieldKey(ownerOf(r, m[1], offerings), m[1]), r);

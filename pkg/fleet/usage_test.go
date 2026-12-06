@@ -401,3 +401,60 @@ func TestUnrestrictedViewKeepsEveryReport(t *testing.T) {
 		t.Errorf("unrestricted = %+v %+v", full.Usage, full.Provisioning)
 	}
 }
+
+func TestConsumptionNotReportedNamesProducer(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Producer, r.UsageNotReported = "crossplane-adapter", true
+	})}))
+	c := one(t, must(consumption(t, q)))
+	if c.State != consumptionNotReported || c.Reason != "not reported by crossplane-adapter" {
+		t.Errorf("consumption = %+v", c)
+	}
+	if got := c.Text(); got != "usage: not reported by crossplane-adapter" {
+		t.Errorf("text = %q", got)
+	}
+	// With usage in another environment, the not-reported slot still names its producer.
+	base := ordersFleet()
+	cur := consumer("orders", "1.3.0", "postgresql")
+	cur.Bundle.Contract.Environments = []contract.Environment{{Name: "production", File: "p.yaml"}, {Name: "staging", File: "s.yaml"}}
+	base.Revisions[2] = cur
+	q = NewQuery(buildSnap(t, base,
+		&Collection{Provisioning: []RawProvisioning{report(func(r *RawProvisioning) { r.Producer, r.UsageNotReported = "crossplane-adapter", true })}},
+		&Collection{Usage: []RawUsage{usageReport(func(r *RawUsage) { r.Environment = "staging" })}}))
+	cs := must(consumption(t, q))
+	if len(cs) != 2 || cs[0].Environment != "production" || cs[0].Reason != "not reported by crossplane-adapter" || cs[1].State != consumptionReported {
+		t.Errorf("consumption = %+v", cs)
+	}
+}
+
+func TestConsumptionGapStaysGenericWithoutStatement(t *testing.T) {
+	for name, mod := range map[string]func(*RawProvisioning){
+		"no statement": func(*RawProvisioning) {},
+		"unsigned statement": func(r *RawProvisioning) {
+			r.UsageNotReported, r.Verified, r.AcceptedAt = true, false, nil
+		},
+		"statement about an older revision": func(r *RawProvisioning) {
+			r.UsageNotReported, r.Digest = true, testDigest(acme, "orders", "1.2.0")
+		},
+	} {
+		q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(mod)}))
+		c := one(t, must(consumption(t, q)))
+		if c.Reason != consumptionNotReportedReason || !strings.HasPrefix(c.Text(), "usage: not reported by any provider") {
+			t.Errorf("%s: consumption = %+v", name, c)
+		}
+	}
+}
+
+// buildSnap builds a snapshot of base and one evidence source per collection.
+func buildSnap(t *testing.T, base *Collection, evidence ...*Collection) *FleetSnapshot {
+	t.Helper()
+	sources := []Source{NewMemorySource("oci", "oci", base)}
+	for i, c := range evidence {
+		sources = append(sources, NewMemorySource(fmt.Sprintf("evidence-%d", i), "evidence-http", c))
+	}
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, sources...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}

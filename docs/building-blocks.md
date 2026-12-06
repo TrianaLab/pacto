@@ -1,0 +1,176 @@
+# Building blocks
+
+A building block is one versioned, signed thing Pacto plans and publishes: a
+service, an [offering](platform-offerings.md), a
+[golden path](golden-paths.md) and the other kinds below. Every block goes
+through one kernel, so every kind gets the same checks. `pacto block list`,
+`get`, `check`, `plan`, `publish` and `test` are the commands over it; the
+[CLI reference](cli-reference.md#pacto-block) lists their flags.
+
+## What every kind declares
+
+Each block kind is one row of data in the kernel. A row names:
+
+- where the kind's schema of truth lives, read at the exact version a block
+  names
+- the field each parameter of a block sets
+- who uses a block of the kind, and the one code a delete or retire of a used
+  block is refused with
+- the object kinds its adapter writes and the access it grants
+- the changes that always need a person, such as a delete or a retire
+- the record its publish writes
+
+A field that does not apply records why. A test fails the build when a kind
+lacks one. The kernel knows fourteen kinds: `service`, `offering`,
+`golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
+`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog` and
+`placement`. A kind whose row is still being filled has no planner, so
+`pacto block plan` refuses it with `ArgumentInvalid`.
+
+A gate (`policy`) that names a provider or a `team:<name>` approver Settings
+does not list is refused with `NotFound`, and its plan says how many changes
+it would hold now and over the last 30 days. An `agent-access` grant names
+only tools `tools/list` holds at the running version, renders a read-only
+Role for each namespace, and needs a person for any change that widens it.
+An agent may publish a change that narrows it.
+
+`pacto block get <ref> --detail schema --path <field>` explains a field from
+the kind's schema: its type, enum, bounds, default, description, deprecation,
+the field a parameter binds to and the reference page its schema source
+declares. `pacto block plan --explain <field>` answers the same for the block
+a start pins, and plans nothing. `--detail consumers` pages who uses any
+revision of a block, each with the revision it was made from, and
+`--detail history` pages its published versions with their digests.
+Agents read both with `pacto_block_get`.
+
+## Data sources are source blocks
+
+A data source is a `source` block: one instance of one type (`kubernetes`,
+`flux`, `argocd`, `crossplane`, `registry`, `ci`, `terraform-state`,
+`cloud-inventory`, `grafana`, `pacto-installation`, `backstage` or `cost`),
+each with its own closed schema. A cluster is named by its member, never by an
+endpoint. A static token is a `secretKeyRef`, never a value.
+
+```sh
+pacto block plan source/argo-prod --registry ghcr.io/acme \
+  --values-json '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}'
+```
+
+A source URL must name a host the chart value `sources.allowedHosts` lists;
+when the installation's settings were not read, the plan refuses it with
+`HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
+and namespace (`*` claims them all): the second is refused with
+`ApplierOverlap`, which names both. A published source is signed and pinned by
+digest under `<registry>/pacto-sources`. Deleting the registry the
+installation publishes to, the only CI identity a Stage trusts, a source a
+progressive gate reads or the applier Pacto delivers through is refused with
+`BlockInUse`, and so is a delete Pacto cannot yet judge. Deleting a
+`pacto-installation` source, or the last Flux or Argo CD source, needs a
+person; deleting any other source does not.
+
+`pacto block list --kind source --registry ghcr.io/acme` lists the instances,
+each at its newest version with its document, a page at a time: two Argo CD
+sources are two rows. A cost source's spend is read with
+[`pacto fleet cost`](fleet-tools.md#actual-spend).
+
+## Parameters bind to real fields
+
+A block's parameters are the values a consumer may set. Each one must set a
+real field:
+
+- An offering's class selects the Composition the claim uses.
+- Any other parameter binds through the Composition patch that reads it, else
+  to the composite field of the producer the offering's `producers.yaml`
+  names, pinned to a digest.
+
+A producer in `producers.yaml` may name the environments it makes the
+offering in, so one claim shape has a producer per environment:
+
+```yaml
+producers:
+  - {name: cloudnative-pg, ref: <ref>@sha256:<digest>, environments: [dev, staging]}
+  - {name: rds, ref: <ref>@sha256:<digest>, environments: [production]}
+```
+
+An environment two producers name does not read. When every producer names
+its environments, an environment the platform map makes the offering
+available in and no producer names is `OfferingWithoutProducer` at
+`producers.<env>`; with no platform map read the plan notes
+`AVAILABILITY_UNCHECKED` and needs a person. A producer that names no
+environment makes the offering everywhere.
+
+Pacto checks each parameter against its bound field:
+
+| Finding | Code |
+|---|---|
+| The parameter sets no field | `ParameterNotDeclared` |
+| Its type, enum or bounds are wider than the field's | `ParameterOutOfRange` |
+| A default lies outside its own parameter's schema | `DefaultOutOfRange` |
+| It exposes a field that grants access, such as a service account, a role, a security context or a load balancer, other than as a fixed value or a tunable enum | `TierNotTunable` |
+| It exposes such a field at all | `ParameterPrivileged`: a person publishes |
+
+When the schema a parameter binds to cannot be read, every parameter is
+unknown and the block is refused with `RegistryUnreadable` or
+`ClusterUnreachable`. An offering whose bundle names no producer is refused
+with `OfferingWithoutProducer`; [Producers](producers.md) describes the file.
+
+## Deleting a block in use
+
+A change that deletes or retires a block always needs a person
+(`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
+refuses the change with the kind's in-use code, such as `VersionInUse` for a
+service version or `OfferingInUse` for an offering. The refusal names up to
+ten places and counts the places you may not see, without naming them. When
+the uses cannot be read, or a kind cannot tell yet, the change is refused
+too: an unknown answer never counts as "not in use".
+
+`pacto block publish` checks the uses again, so a consumer that appears after
+the plan still blocks the delete. Publish also compares the block's head in
+the registry with the head the plan read. When another publish moved it in
+between, the publish is refused with `PlanStale`; plan again and review the
+new plan.
+
+`pacto block plan cluster-member/<name> --action delete` refuses with
+`EnvironmentInUse` while an environment is placed on the member, and names
+each one. A person then removes the member with `pacto cluster remove <uid>`.
+
+## What Pacto labels
+
+Every object Pacto writes for a block carries the same labels, so any object
+leads back to its block, service and environment:
+
+| Key | Value |
+|---|---|
+| `app.kubernetes.io/managed-by` | `pacto` |
+| `pacto.trianalab.io/block` | the block's name |
+| `pacto.trianalab.io/block-version` | the block's version |
+| `pacto.trianalab.io/service` | the consuming service |
+| `pacto.trianalab.io/environment` | the environment |
+| `pacto.trianalab.io/source` (annotation) | the block as `<repository>@<digest>` |
+
+`pacto block test` renders the block and refuses an object that lacks one of
+these labels with `ObjectNotLabeled`.
+
+`pacto block test <ref> --sandbox --stage <namespace>/<name>` starts a sandbox
+instance of a published offering on that Stage. It is a provision operation
+proposed with your identity, so the provision gates and the approval rules
+apply. A sandbox never runs in production (`SandboxInProduction`). Its
+resource carries `pacto.trianalab.io/expires`, and the Crossplane adapter
+deletes it once that time has passed.
+
+Objects Pacto adopts or wraps are labelled only when their ownership moves to
+Pacto. Objects Pacto only observes are never labelled.
+`pacto block list --touched --relation <relation>` lists what Pacto touches
+by relation: `managed`, `adopted`, `wrapped` or `observed`. With no inventory
+source configured, the list is partial.
+
+### The managed-by migration
+
+Releases before this one wrote `app.kubernetes.io/managed-by: pacto-operator`.
+The operator now writes `pacto`, reads both values and relabels the objects
+it owns on its next reconcile, with one `PactoRelabeled` Event and one log
+line per batch. `pacto block list --touched --relation managed` marks an object
+that still carries the old value as `legacy`. Both values are read until
+core 6. Once the operator has relabelled its objects, downgrading to an earlier
+operator is unsupported: an earlier operator does not recognize the objects
+labelled `pacto`.

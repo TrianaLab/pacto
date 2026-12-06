@@ -75,7 +75,7 @@ Each card is one resource the service consumes.
 | Requested (declared) | On the configuration row only: the provider revision, the configuration entry and the values the contract asks for |
 | Provisioning (observed) | The phase per environment with the adapter, **signed** or **unsigned** and the external reference. Select a phase to see the request as a drawing. A phase is never the service's health; see [Resources a service consumes](provision-infrastructure.md#resources-a-service-consumes) |
 | Usage | **Not reported** with the reason, and a link to the service in Mira when Mira is configured |
-| Below the cards | **At least N resources from providers you may not see**, counted from this service's own contract and reports, then the sentence: Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it |
+| Below the cards | **At least N resources from providers you may not see**, counted from this service's own contract and reports, then the sentence: Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it |
 
 ## Targets and delivery
 
@@ -225,6 +225,20 @@ checks of one refresh share a 20 second budget. `pacto fleet` runs the same chec
 each registry reference given with `--oci`. The result is the `provenance` field of each revision in
 `pacto_fleet_get` and in `/api/fleet/entities/revision?key=<key>`.
 
+## Vulnerability state
+
+The service detail behind the page carries `security`
+([statuses and reasons](vulnerabilities.md#statuses-and-reasons)):
+
+- Read from `GET /api/fleet/entities/service?key=<key>` once a registry
+  source read vulnerability evidence for one of the service's revisions.
+- Each running revision, the worst first, at most 5 of `runningTotal`, and
+  the newest revision.
+- Per revision: packages, open vulnerabilities by severity, trusted VEX
+  statements, accepted exceptions and the last scan with its scanner. Its
+  status is `scanned`, or `unknown` with the reason.
+- `untrusted` counts evidence no trusted publisher signed; it is never used.
+
 ## Declare an inferred service
 
 An [inferred service](operational-graph-inferred.md) offers **Declare this
@@ -234,7 +248,7 @@ service**, a fold closed by default.
 ![The Declare this service panel of legacy-billing](assets/screenshots/dashboard-declare-panel-dark.png#only-dark)
 
 - **What it shows.** Opening it plans what
-  [`pacto declare`](publishing.md#declare-a-running-service) would publish,
+  [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service) would publish,
   reading the cluster with your own credentials: the version, the signer, one
   row per proposed range with an accept box and a mark for where it comes
   from, then `pacto.yaml`, `pacto.inferred.yaml` and the drafts, collapsed.
@@ -244,7 +258,7 @@ service**, a fold closed by default.
   cluster, the rule delivery applies to approvals. A sign-in link or a
   dashboard without sign-in plans nothing. The panel shows only on a
   dashboard with a registry to publish to (`--registry`, the chart's
-  `registry` value). Elsewhere the page names the `pacto declare` command
+  `registry` value). Elsewhere the page names the `pacto block publish service --start workload:<name>` command
   to run instead.
 - **Sign.** With a signing client Fulcio trusts
   ([signing in the dashboard](integrations/kubernetes/dashboard-authentication.md#sign-declarations)),
@@ -255,13 +269,13 @@ service**, a fold closed by default.
   dashboard, **Save draft** writes an unsigned, write-once `draft-<n>` tag on
   your behalf. A shared dashboard saves drafts only with its own push
   credential; without one the panel shows the reason and the command.
-- **Accept a draft.** **Accept** on a draft written by `pacto declare --draft`,
-  an agent through `pacto_declare` or this panel first shows that draft's own
+- **Accept a draft.** **Accept** on a draft written by `pacto block publish service --start workload:<workload> --draft`,
+  an agent through `pacto_block_publish` or this panel first shows that draft's own
   plan, with every change nothing backs, and then signs it. A draft that
   changed since you read it is refused as stale. Drafts never become versions.
 - **The command.** The panel always shows the CLI command that does the same
   in a terminal, such as
-  `pacto declare <workload> --registry <registry> --from-draft draft-<n>`.
+  `pacto block publish service --start workload:<workload> --registry <registry> --from-draft draft-<n>`.
   A second line gives the same command with `--pr`, which opens the pull
   request into the service's repository with your own Git token from your
   machine ([Open a pull request](publishing.md#open-a-pull-request)); the

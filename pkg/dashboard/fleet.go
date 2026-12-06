@@ -44,6 +44,12 @@ type capabilitiesOutput struct {
 		// PortalCreateURL is where a configured developer portal creates a
 		// service; the Create service panel offers it first.
 		PortalCreateURL string `json:"portalCreateURL,omitempty" doc:"Where the configured developer portal creates a service; empty without one"`
+		// Blocks: the block routes are served; SettingsWrite: this caller
+		// may also plan and publish the installation's settings here (a
+		// local dashboard with block writes; a shared one plans a block
+		// only from a subject, so its Settings page is read-only).
+		Blocks        bool `json:"blocks" doc:"The building-block routes (/api/block/*) are served"`
+		SettingsWrite bool `json:"settingsWrite" doc:"This caller may plan and publish the installation's settings from this dashboard"`
 		// Installation is the one answer pacto_capabilities gives too.
 		Installation fleet.Installation `json:"installation" doc:"How this installation runs: its profile, registry, delivery, provisioning engine, clusters and MCP endpoint, each with where Pacto learned it and when"`
 	}
@@ -106,8 +112,18 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)
 	out.Body.CreateService = s.opts.CreateService != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.PortalCreateURL = s.opts.PortalCreateURL
+	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(a.Mode)
 	out.Body.Installation = q.Installation(in)
 	return out, nil
+}
+
+// blockCapabilities is whether the block routes are served and whether the
+// caller may plan and publish the installation's settings here: a local
+// dashboard with block writes (a shared one plans a block only from a
+// subject in the viewer's view).
+func (s *Server) blockCapabilities(mode string) (blocks, settingsWrite bool) {
+	blocks = s.opts.Blocks != nil
+	return blocks, blocks && s.opts.BlockWrites != nil && mode == "local"
 }
 
 // installationInput is what this dashboard knows for capabilities.installation:
@@ -214,6 +230,37 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Description: "Reports services and targets needing attention across every category.",
 		Tags:        []string{"Fleet"},
 	}, s.fleetStatus)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-cost",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/cost",
+		Summary:     "Actual spend",
+		Description: "Actual spend by service, owner, offering or environment as the cost sources read it, as pacto fleet cost and " +
+			"pacto_fleet_cost answer. Each amount carries its currency and is never added to another currency's. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetCost)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-federation",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/federation",
+		Summary:     "This installation's answer to a parent",
+		Description: "What a parent installation reads with this installation's fleet-read credential: its identity, version, asOf, " +
+			"completeness and services by domain, bounded. The " + fleet.FederationPathHeader + " header names the installations the read " +
+			"went through: one that already holds this installation is FederationCycle, one at the depth bound FederationDepthExceeded. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetFederation)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-installations",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/installations",
+		Summary:     "Child installations",
+		Description: "The child installations this one reads, installation > domain > service, as pacto_fleet_status answers them: " +
+			"each with its asOf and completeness, an unread child listed with its error; one child's services paged. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetInstallations)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-providers",
@@ -396,6 +443,76 @@ func (s *Server) fleetStatus(ctx context.Context, _ *struct{}) (*fleetStatusOutp
 
 type fleetProvidersOutput struct {
 	Body *fleet.ProvidersResult
+}
+
+type fleetCostInput struct {
+	By     string `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
+	Limit  int    `query:"limit"`
+	Offset int    `query:"offset"`
+}
+
+type fleetCostOutput struct {
+	Body *fleet.CostResult
+}
+
+func (s *Server) fleetCost(ctx context.Context, in *fleetCostInput) (*fleetCostOutput, error) {
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, _ := q.Cost(fleet.CostQuery{By: in.By, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
+	return &fleetCostOutput{Body: res}, nil
+}
+
+type fleetFederationInput struct {
+	Path string `header:"X-Pacto-Federation-Path" doc:"The installation identities the read went through, root first, comma-separated"`
+}
+
+type fleetFederationOutput struct {
+	Body *fleet.FederationAnswer
+}
+
+// fleetFederation answers a parent within the caller's view, refusing a read
+// that comes back to this installation or past the depth bound.
+func (s *Server) fleetFederation(ctx context.Context, in *fleetFederationInput) (*fleetFederationOutput, error) {
+	var self string
+	if cfg := s.opts.InstallationConfig; cfg != nil {
+		if d, _ := cfg(ctx); d != nil {
+			self = d.Identity
+		}
+	}
+	if r := fleet.CheckFederation(fleet.FederationPath(in.Path), self); r != nil {
+		return nil, FromRefusal(http.StatusConflict, r)
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &fleetFederationOutput{Body: q.Federation(self, s.opts.Version, fleet.FederationPath(in.Path))}, nil
+}
+
+type fleetInstallationsInput struct {
+	Installation string `query:"installation" doc:"One child installation: its services by domain, paged"`
+	Text         string `query:"text" doc:"With installation, the child's services whose name or domain holds this text"`
+	Service      string `query:"service" doc:"With installation, the one child service of this name or domain/name; absent from the child answers 404"`
+	Limit        int    `query:"limit"`
+	Offset       int    `query:"offset"`
+}
+
+type fleetInstallationsOutput struct {
+	Body *fleet.InstallationsResult
+}
+
+func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsInput) (*fleetInstallationsOutput, error) {
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
+	if err != nil {
+		return nil, huma.Error404NotFound(err.Error())
+	}
+	return &fleetInstallationsOutput{Body: res}, nil
 }
 
 func (s *Server) fleetProviders(ctx context.Context, _ *struct{}) (*fleetProvidersOutput, error) {

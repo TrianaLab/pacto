@@ -66,6 +66,7 @@ func TestLocate(t *testing.T) {
 		{path: "dependencies[0]", line: 4, col: 5},
 		{path: "dependencies[3].ref", line: 3, col: 1},
 		{path: "dependencies[x]", line: 3, col: 1},
+		{path: "dependencies[a].ref", line: 5, col: 5},
 		{path: "service.name.deeper", line: 2, col: 3},
 		{path: "missing", line: 0, col: 0},
 		{path: "", line: 0, col: 0},
@@ -79,5 +80,18 @@ func TestLocate(t *testing.T) {
 		if line, col := Locate(in, tc.path); line != tc.line || col != tc.col {
 			t.Errorf("Locate(%q) = %d:%d, want %d:%d", tc.path, line, col, tc.line, tc.col)
 		}
+	}
+}
+
+func TestLocateDepth(t *testing.T) {
+	raw := []byte("dependencies:\n  - name: a\n    ref: oci://x\n")
+	if line, col, depth := LocateDepth(raw, []string{"dependencies", "a", "ref"}); line != 3 || col != 5 || depth != 3 {
+		t.Errorf("whole path = %d:%d depth %d", line, col, depth)
+	}
+	if line, col, depth := LocateDepth(raw, []string{"dependencies", "a", "compatibility"}); line != 2 || col != 5 || depth != 2 {
+		t.Errorf("missing key = %d:%d depth %d", line, col, depth)
+	}
+	if _, _, depth := LocateDepth([]byte("a: [\n"), []string{"a"}); depth != 0 {
+		t.Errorf("unparsable depth %d", depth)
 	}
 }

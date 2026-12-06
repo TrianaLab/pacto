@@ -1,0 +1,87 @@
+suite: idp provider-config reader
+templates:
+  - templates/idp/provider-config-reader.yaml
+  - templates/deployment.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: provider-config reader only under idp with a non-empty list
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/idp/provider-config-reader.yaml
+      - notContains: {path: 'spec.template.spec.containers[0].args', content: '--provider-config-resources=', any: true}
+        template: templates/deployment.yaml
+  - it: renders nothing under idp with an empty list
+    set:
+      profile: platform
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/idp/provider-config-reader.yaml
+      - notContains: {path: 'spec.template.spec.containers[0].args', content: '--provider-config-resources=', any: true}
+        template: templates/deployment.yaml
+  - it: refuses platform.environments outside profile platform
+    template: templates/deployment.yaml
+    set:
+      platform.environments.allowStaticCredentials: [legacy]
+    asserts:
+      - failedTemplate: {errorMessage: platform.environments needs profile platform}
+  - it: provider-config reader has explicit rules only
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: platform
+      platform.environments.providerConfigResources:
+        - {group: aws.upbound.io, resource: providerconfigs}
+        - {group: gcp.upbound.io, resource: providerconfigs}
+    asserts:
+      - hasDocuments: {count: 2}
+      - isKind: {of: ClusterRole}
+        documentIndex: 0
+      - notExists: {path: aggregationRule}
+        documentIndex: 0
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [aws.upbound.io], resources: [providerconfigs], verbs: [get, list, watch]}
+            - {apiGroups: [gcp.upbound.io], resources: [providerconfigs], verbs: [get, list, watch]}
+        documentIndex: 0
+      - isKind: {of: ClusterRoleBinding}
+        documentIndex: 1
+      - equal: {path: roleRef.name, value: pacto-operator-provider-config-reader}
+        documentIndex: 1
+      - equal: {path: 'subjects[0]', value: {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}}
+        documentIndex: 1
+  - it: passes the resources and the static allow list to the operator
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.environments.providerConfigResources:
+        - {group: aws.upbound.io, resource: providerconfigs}
+      platform.environments.allowStaticCredentials: [legacy-eu, lab]
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--provider-config-resources=aws.upbound.io/providerconfigs'}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--allow-static-credentials=legacy-eu,lab'}
+  - it: refuses a group that carries Secrets
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: platform
+      platform.environments.providerConfigResources:
+        - {group: secrets.crossplane.io, resource: storeconfigs}
+    asserts:
+      - failedTemplate: {}
+  - it: refuses the kubernetes provider group
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: platform
+      platform.environments.providerConfigResources:
+        - {group: kubernetes.crossplane.io, resource: providerconfigs}
+    asserts:
+      - failedTemplate: {}
+  - it: refuses the core group
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: platform
+      platform.environments.providerConfigResources:
+        - {group: "", resource: secrets}
+    asserts:
+      - failedTemplate: {}

@@ -287,3 +287,20 @@ func TestMemberNeverLogsToken(t *testing.T) {
 		t.Fatalf("the token was logged: %s", buf.String())
 	}
 }
+
+// TestMemberFrameReasonsUnchanged: the member-link refusal reasons are a
+// wire protocol between versions and keep their lowercase strings.
+func TestMemberFrameReasonsUnchanged(t *testing.T) {
+	for got, want := range map[string]string{
+		memberlink.RefusedIssuerNotAccepted: "issuer-not-accepted",
+		memberlink.RefusedTokenExpired:      "token-expired",
+		memberlink.RefusedClusterLocal:      "cluster-local-identity",
+		memberlink.RefusedMappingInvalid:    "mapping-invalid",
+		memberlink.RefusedReviewFailed:      "review-failed",
+		memberlink.RefusedNoIdentity:        "no-identity",
+	} {
+		if got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

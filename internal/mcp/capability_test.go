@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -122,6 +123,9 @@ func TestRegisterCapabilities_ReadOnlyListAndInvoke(t *testing.T) {
 	if resultText(t, contentRes) != "# Refund flow" {
 		t.Errorf("skill content = %q", resultText(t, contentRes))
 	}
+	if sc, _ := json.Marshal(contentRes.StructuredContent); string(sc) != `{"content":"# Refund flow"}` {
+		t.Errorf("skill structured content = %s", sc)
+	}
 	missRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
 		Name: "pacto_skill", Arguments: map[string]any{"name": "nope.md"}})
 	if !missRes.IsError {
@@ -221,7 +225,7 @@ func TestBundleMode_InstructionsReachClient(t *testing.T) {
 	defer func() { _ = session.Close() }()
 
 	instr := session.InitializeResult().Instructions
-	for _, want := range []string{"pacto_create", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
+	for _, want := range []string{"pacto_edit", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("instructions missing %q; got: %s", want, instr)
 		}

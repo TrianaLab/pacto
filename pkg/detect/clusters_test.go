@@ -254,7 +254,7 @@ func TestInventoryForbiddenIsUnknown(t *testing.T) {
 		t.Errorf("entry = %+v", e)
 	}
 	c, _ = Inventory(InventoryInput{Sources: []string{SourceCAPI}, Errs: map[string]error{SourceCAPI: forbidden}, Hardened: true})
-	if c.Sources[0].Reason != "the operator may not list clusters.cluster.x-k8s.io; profile hardened renders no ClusterRole" {
+	if c.Sources[0].Reason != "the operator may not list clusters.cluster.x-k8s.io; scope namespace renders no ClusterRole" {
 		t.Errorf("hardened = %+v", c.Sources[0])
 	}
 	c, _ = Inventory(InventoryInput{Sources: []string{SourceCAPI}, Errs: map[string]error{SourceCAPI: errors.New("Timeout")}, Hardened: true})

@@ -159,6 +159,12 @@ func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placement
 // namespace or a workload. Flux's deletionPolicy Orphan keeps what they
 // applied. A delete that fails keeps s for the next pass.
 func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, s managedObject) {
+	if held, err := r.provisionOpen(ctx, s); err != nil || held {
+		if err != nil {
+			st.missed = append(st.missed, "the Stage "+s.Namespace+"/"+s.Name+" could not be retired: "+err.Error())
+		}
+		return
+	}
 	for _, o := range append(st.state.dependents(s), s) {
 		if err := r.deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+o.Kind+" "+o.Namespace+"/"+o.Name+" could not be retired: "+err.Error())
@@ -171,17 +177,37 @@ func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, 
 	}
 }
 
+// provisionOpen reports whether a provision operation on the managed Stage s
+// is still open. The delete of what the environment provisioned waits for a
+// person there, and retiring the Stage first would conclude it NoStage and
+// leave the resources behind, so the Stage retires on a pass after it
+// concludes.
+//
+// ponytail: a provision the promoter has not raised yet is not waited for;
+// the grace (DefaultRetireAfter) leaves it days to raise one.
+func (r *EnvironmentReconciler) provisionOpen(ctx context.Context, s managedObject) (bool, error) {
+	ops, err := stageOps(ctx, r.Client, s.Namespace, s.Name)
+	return slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase != delivery.PhaseConcluded
+	}), err
+}
+
 // dependents are the objects Pacto created for the managed Stage s: its Flux
-// objects and, when s is its service's last Stage in its namespace, the
-// deployer identity there.
+// objects, when s is its service's last Stage in its namespace the deployer
+// identity there, and when its pointer is the last one Pacto created in that
+// namespace, of any service, the shared trusted root Secret.
 func (s managedState) dependents(stage managedObject) []managedObject {
 	same := func(o managedObject) bool {
 		return o.Namespace == stage.Namespace && o.Service == stage.Service && o.Domain == stage.Domain
 	}
 	last := !slices.ContainsFunc(s.Objects, func(o managedObject) bool { return o.Kind == kindStage && o.UID != stage.UID && same(o) })
+	lastPointer := !slices.ContainsFunc(s.Objects, func(o managedObject) bool {
+		return o.Kind == delivery.ApplierFlux && o.Namespace == stage.Namespace && o.Name != stage.Name
+	})
 	out := s.fluxObjects(stage.Namespace, stage.Name)
 	for _, o := range s.Objects {
-		if last && same(o) && (o.Kind == kindServiceAccount || o.Kind == kindRoleBinding) {
+		if last && same(o) && (o.Kind == kindServiceAccount || o.Kind == kindRoleBinding) ||
+			lastPointer && o.Kind == kindSecret && o.Namespace == stage.Namespace {
 			out = append(out, o)
 		}
 	}
@@ -215,7 +241,7 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 	switch kind {
 	case kindStage:
 		return dv1.GroupVersion.WithKind(kindStage)
-	case kindServiceAccount:
+	case kindServiceAccount, kindSecret:
 		return corev1.SchemeGroupVersion.WithKind(kind)
 	case kindRoleBinding:
 		return rbacv1.SchemeGroupVersion.WithKind(kind)
@@ -227,6 +253,7 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 // Stages retiring longest are forgotten first (Pacto then never deletes
 // them) and the pass is partial.
 func (st *placementState) bound() {
+	st.state.Sources = slices.DeleteFunc(st.state.Sources, func(s recordedSource) bool { return !st.state.owns(s.Stage) })
 	n := len(st.state.Objects)
 	if n <= maxManagedObjects {
 		return

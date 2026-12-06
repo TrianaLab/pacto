@@ -191,10 +191,9 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   const a1 = smooth(g, L1 * 0.88, L1 * 1.12), a2 = smooth(g, L2 * 0.85, L2 * 1.15), a3 = smooth(g, L3 * 0.85, L3 * 1.1);
   const [wx0, wy0] = toWorld(s.view, -40, -40), [wx1, wy1] = toWorld(s.view, s.w + 40, s.h + 40);
   const inView = (x: number, y: number, m = 0) => x > wx0 - m && x < wx1 + m && y > wy0 - m && y < wy1 + m;
-  const byKey = new Map(s.groups.map((gr) => [gr.key, gr]));
   const hg = s.hoverGroup && a1 < 0.5 ? s.hoverGroup : null;
 
-  const ribbons = drawRibbons(ctx, s, byKey, a1, hg);
+  const ribbons = drawRibbons(ctx, s, a1, hg);
   for (const gr of s.groups) if (inView(gr.x, gr.y, gr.r)) drawBubble(ctx, s, gr, a1, hg);
   const edges = a1 > 0 ? drawEdges(ctx, s, a1, a2, inView) : 0;
   const nodes = a1 > 0 ? drawDots(ctx, s, a1, inView) : 0;
@@ -271,7 +270,7 @@ const STRANDS = [
   ['insufficient', 'insufficient', 'neutral', EDGE_DASH.insufficient],
 ] as const satisfies readonly (readonly [keyof MapRibbon, GapKind | null, keyof Palette, number[]])[];
 
-function drawRibbons(ctx: CanvasRenderingContext2D, s: Scene, byKey: Map<string, MapGroup>, a1: number, hg: string | null): number {
+function drawRibbons(ctx: CanvasRenderingContext2D, s: Scene, a1: number, hg: string | null): number {
   const P = s.palette, k = s.view.k, m = s.mode ?? null;
   // Ribbons are the Groups level's edges; at the Services level they stay as faint bundles.
   const al = a1 < 1 ? 1 - a1 * 0.4 : 0.6;
@@ -293,15 +292,17 @@ function drawRibbons(ctx: CanvasRenderingContext2D, s: Scene, byKey: Map<string,
   const baseA = P.dark ? 0.22 : 0.3;
   const gaps = m?.kind === 'gaps' ? m.gaps : null;
   for (const r of s.ribbons) {
-    const A = byKey.get(r.from), B = byKey.get(r.to);
+    // A ribbon names its groups by their position in the answer's groups.
+    const A = s.groups[r.from], B = s.groups[r.to];
+    const fk = A?.key, tk = B?.key;
     const n = ribbonCount(r, s.lens);
     if (!A || !B || !n) continue;
     // Every environment calls the same external systems: those ribbons wait for a hover.
     if (s.groupBy === 'environment' && B.kind === 'external' && hg !== A.key) continue;
     drawn++;
-    const hot = hg !== null && (r.from === hg || r.to === hg);
+    const hot = hg !== null && (fk === hg || tk === hg);
     const dim = hg !== null && !hot;
-    if (hot) { curve(A, B, 0, wOf(n), r.from === hg ? P.accent : P.warn, 0.9, []); continue; }
+    if (hot) { curve(A, B, 0, wOf(n), fk === hg ? P.accent : P.warn, 0.9, []); continue; }
     if (r.crossEnvironment) { curve(A, B, 0, Math.max(1.5, wOf(r.crossEnvironment)), P.err, 0.9, EDGE_DASH.crossEnvironment); continue; }
     if (m && !gaps) {
       // Problems or missing: grey context, with the problem share drawn strong.

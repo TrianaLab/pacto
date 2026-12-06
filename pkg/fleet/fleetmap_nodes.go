@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -29,15 +30,18 @@ type MapNodesQuery struct {
 // coordinates relative to the group's centre, and the edges between the
 // nodes of this page and of the earlier pages of the same group.
 type MapNodes struct {
-	Meta      ProductMeta `json:"meta"`
-	GroupBy   string      `json:"groupBy" enum:"domain,team,environment"`
-	Group     string      `json:"group"`
-	Nodes     []MapNode   `json:"nodes"`
-	Edges     []MapEdge   `json:"edges"`
-	Offset    int         `json:"offset"`
-	Limit     int         `json:"limit"`
-	Total     int         `json:"total" doc:"Nodes in the group"`
-	Truncated bool        `json:"truncated,omitempty" doc:"More nodes follow this page"`
+	Meta    ProductMeta `json:"meta"`
+	GroupBy string      `json:"groupBy" enum:"domain,team,environment"`
+	Group   string      `json:"group"`
+	Nodes   []MapNode   `json:"nodes"`
+	Edges   []MapEdge   `json:"edges"`
+	// Reasons is the reason of every problem code whose edges on this page
+	// all give the same one; those edges' problems leave it out.
+	Reasons   map[string]string `json:"reasons,omitempty" doc:"The reason of each problem code whose edges on this page all give the same one; those edges' problems leave it out"`
+	Offset    int               `json:"offset"`
+	Limit     int               `json:"limit"`
+	Total     int               `json:"total" doc:"Nodes in the group"`
+	Truncated bool              `json:"truncated,omitempty" doc:"More nodes follow this page"`
 }
 
 // MapNode is one node of the map: a service, a target in the environment
@@ -76,7 +80,7 @@ type MapEdge struct {
 	From       int         `json:"from" doc:"The calling node's position in the group, over every page"`
 	To         int         `json:"to" doc:"The called node's position in the group, over every page"`
 	Difference string      `json:"difference,omitempty" enum:"matched,expected-not-observed,observed-not-expected,insufficient"`
-	Match      string      `json:"match,omitempty" enum:"matched,expected-only,observed-only,insufficient" doc:"The match state the ribbons and tallies count it in; absent for a configuration reference"`
+	Match      string      `json:"match,omitempty" enum:"matched,expected-only,observed-only,insufficient" doc:"The match state the ribbons and tallies count it in, given only when difference is absent: otherwise it is the difference's (matched, expected-only, observed-only, insufficient). Absent with no difference for a configuration reference"`
 	Inferred   bool        `json:"inferred,omitempty"`
 	Problem    *MapProblem `json:"problem,omitempty"`
 }
@@ -141,6 +145,7 @@ func (q *Query) MapNodes(nq MapNodesQuery) (*MapNodes, error) {
 		out.Nodes = append(out.Nodes, n)
 	}
 	out.Edges = b.pageEdges(gl.nodes[:end], nq.Offset)
+	out.Reasons = shareReasons(out.Edges)
 	if f.placementUnknown {
 		out.Meta = q.productMetaWith([]Limitation{{Code: LimitationEnvironmentPlacementUnknown,
 			Message: "Pacto cannot tell whether some services run in " + nq.Environment + ": their targets are hidden or not every target source is complete"}})
@@ -300,9 +305,38 @@ func (b *mapBuild) pageEdges(nodes []nodePos, offset int) []MapEdge {
 				if pf == nil {
 					pf = new(b.q.problemFactsOf())
 				}
-				out = append(out, MapEdge{From: from.i, To: to.i, Difference: edgeDifference(*me.e), Match: me.state, Inferred: me.e.Inferred, Problem: b.q.edgeProblem(me, *pf)})
+				e := MapEdge{From: from.i, To: to.i, Difference: edgeDifference(*me.e), Inferred: me.e.Inferred, Problem: b.q.edgeProblem(me, *pf)}
+				if e.Difference == "" {
+					e.Match = me.state
+				}
+				out = append(out, e)
 			}
 		}
 	}
 	return out
+}
+
+// shareReasons moves the reason of every problem code whose edges all give
+// the same one into the returned table, leaving it out of each problem, so a
+// page never repeats one sentence on hundreds of edges.
+func shareReasons(edges []MapEdge) map[string]string {
+	reasons, mixed := map[string]string{}, map[string]bool{}
+	for _, e := range edges {
+		if p := e.Problem; p != nil {
+			if r, ok := reasons[p.Code]; ok && r != p.Reason {
+				mixed[p.Code] = true
+			}
+			reasons[p.Code] = p.Reason
+		}
+	}
+	for i := range edges {
+		if p := edges[i].Problem; p != nil && !mixed[p.Code] {
+			edges[i].Problem = &MapProblem{Code: p.Code, Severity: p.Severity}
+		}
+	}
+	maps.DeleteFunc(reasons, func(code, r string) bool { return mixed[code] || r == "" })
+	if len(reasons) == 0 {
+		return nil
+	}
+	return reasons
 }

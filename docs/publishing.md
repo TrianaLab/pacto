@@ -25,7 +25,9 @@ on yours run a Pacto and operator that read 2.1: see
 
 ## What it checks
 
-Pacto runs no tests. It refuses to publish when one of its own checks fails:
+Pacto runs no tests. It refuses to publish, with a
+[code](refusal-reference.md#publish) and a next command, when one of its own
+checks fails:
 
 - the contract is invalid, or uses a local reference or breaks its `pacto.lock`;
 - the contract does not declare `service.name` (`PUBLISH_NEEDS_SERVICE_NAME`).
@@ -68,10 +70,10 @@ still to write: a builder for each artifact not yet published, the signer and
 `git status` when anything is. Running publish again for a version already
 published (to `--propose` it, say) needs none of them.
 
-A version too small for the change is also kept as a signed refusal in the
+A version too small for the change is kept as a signed refusal in the
 contract bundle repository, signed with the publish key, so the dashboard's
-**Published** view shows it with the bump it needed. The refusal record leaves
-the outcome unchanged: if the registry rejects the record, publish reports that beside the refusal.
+**Published** view shows it with the bump it needed. Publish still refuses; a
+registry that rejects the record is reported beside the refusal.
 
 A release candidate's fixes ship as the version it was a candidate for: after
 `2.0.0-rc.1`, `2.0.0-rc.2` and `2.0.0` are accepted whatever changed. The change
@@ -274,16 +276,17 @@ through MCP: `pacto mcp --publish` adds `pacto_publish_plan` and
 
 ## Declare a running service
 
-`pacto declare <workload> --registry <registry>` publishes a contract for a
+`pacto block publish service --start workload:<workload> --registry <registry>` publishes a contract for a
 running workload, without a repository or a build.
 
 - **Source.** It drafts the contract from the cluster with your kubeconfig
   credentials, as
   [`pacto init --cluster`](bootstrap-contracts.md#draft-from-a-running-cluster)
   does, or reads `--dir`, a folder that command wrote.
-- **Plan.** Without `--yes` it prints the plan and writes nothing; the plan
-  ends with its intent digest, and `--intent <digest>` refuses a run whose
-  plan changed since you reviewed it.
+- **Plan.** `pacto block plan` with the same arguments prints the plan and
+  writes nothing; the plan ends with its intent digest, and
+  `pacto block publish --intent <digest>` refuses a run whose plan changed since you
+  reviewed it.
 - **Contract only.** The bundle holds `pacto.yaml`, the files it references
   and `pacto.inferred.yaml`. Nothing is built and no deploy tag is written:
   the plan reads `deploy: none`, or the deploy artifact of the published
@@ -303,10 +306,10 @@ running workload, without a repository or a build.
   belongs to the current owner, declared or attested, or a default approver;
   anyone else is refused before anything is pushed. An owner read from the
   workload's team label stays inferred. An unsigned version pushed without
-  `pacto declare` keeps its owner: registry write access is the trust
+  `pacto block publish service --start workload:<name>` keeps its owner: registry write access is the trust
   boundary for unsigned pushes. See
   [Who may set a service owner](owner-setting.md).
-- **Drafts.** `pacto declare <workload> --from-draft draft-<n> --yes` accepts a
+- **Drafts.** `pacto block publish service --start workload:<workload> --from-draft draft-<n>` accepts a
   draft an agent or CI wrote: the workload is read again under your
   credentials, every declared change the read and the baseline do not back is
   flagged and you sign. `--draft` writes your own draft, unsigned and with no
@@ -325,13 +328,13 @@ running workload, without a repository or a build.
 
 ### Open a pull request
 
-- **What it does.** `pacto declare invoices --pr --yes` opens a pull request
+- **What it does.** `pacto block publish service --start workload:invoices --pr` opens a pull request
   with the declaration in the service's own repository. After the bundle is
   written, declared or draft, its exact `pacto.yaml` and
   `pacto.inferred.yaml` go into the service's folder in one commit on a new
   branch `pacto/declare-<service>-<version>`. An unchanged declaration
   exports the baseline bundle's own files.
-- **Plan first.** Without `--yes` the plan adds the repository and pull
+- **Plan first.** `pacto block plan ... --pr` adds the repository and pull
   request lines, checks the confirmation and the token, and sends nothing to
   the Git host.
 - **Where it runs.** `--pr` runs where your Git token is: the CLI and a stdio
@@ -376,8 +379,8 @@ pull request: github https://github.com/acme/invoices, branch pacto/declare-invo
   when signed provenance or a GitOps source names it too. A public repository
   needs your own `--repository`, since the record names the workload, its
   namespace, external hosts and config key names.
-- **A failed pull request** keeps what was published: rerun with
-  `--pr --yes`, which reuses the branch the failed run pushed.
+- **A failed pull request** keeps what was published: rerun
+  `pacto block publish` with `--pr`, which reuses the branch the failed run pushed.
 - **Review evidence.** CI recomputes `pacto.inferred.yaml` on its next
   publish, and the declared values travel through the registry
   ([Fields declared in the registry](#fields-declared-in-the-registry)).

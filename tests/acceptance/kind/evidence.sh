@@ -180,9 +180,9 @@ oras_evidence_digests() { oras_referrers | jq -r --arg t "$EV_TYPE" '((.manifest
   || fail "ORAS did not discover the published record: $(oras_referrers)"
 
 echo "== the Evidence source API exposes the accepted target =="
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"subject":"checkout"' \
+grep -q '"subject":"checkout"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "Evidence source API reports the checkout target" || fail "Evidence source API missing the target"
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"status":"ready"' \
+grep -q '"status":"ready"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "the read is authoritative (health ready)" || fail "health is not ready with a fully-readable registry"
 
 echo "== the dashboard Fleet API reports the same target from the same registry =="
@@ -190,7 +190,7 @@ DASH_PF_PID="$(pf 8080 svc/pacto-dashboard 3000)"
 # The dashboard serves a periodically-refreshed snapshot (fleetRefreshInterval,
 # 30s), so an envelope ingested after its first build appears on the next refresh.
 # Poll rather than race the first build.
-dash_has_checkout() { curl -fsS "http://127.0.0.1:8080/api/fleet/snapshot" 2>/dev/null | grep -q 'checkout'; }
+dash_has_checkout() { grep -q 'checkout' <<<"$(curl -fsS "http://127.0.0.1:8080/api/fleet/snapshot" 2>/dev/null)"; }
 eventually 24 dash_has_checkout \
   && pass "dashboard Fleet API reports the checkout target" || fail "dashboard Fleet API missing the target"
 
@@ -223,7 +223,7 @@ kill "$EV_PF_PID" 2>/dev/null || true
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 send_rejected "$WORK/env1.json" "replay still rejected after restart (history rebuilt from the registry)"
 send_rejected "$WORK/env2.json" "seq-2 replay still rejected after restart"
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"subject":"checkout"' \
+grep -q '"subject":"checkout"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "the target survived a restart that kept nothing locally" || fail "the target did not survive the restart"
 
 echo "== an unrelated artifact attached to the same revision is ignored =="
@@ -233,7 +233,7 @@ printf 'not evidence' > "$WORK/other.txt"
 oras_attach --artifact-type application/vnd.example.sbom.v1+json \
   "$LOCAL_SUBJECT" "$WORK/other.txt:application/octet-stream" >/dev/null \
   || fail "could not attach an unrelated artifact"
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"status":"ready"' \
+grep -q '"status":"ready"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "an unrelated artifact type leaves the read authoritative" || fail "an unrelated artifact degraded the read"
 
 echo "== interop: Pacto ingests an equivalent record published by the ORAS CLI =="
@@ -283,7 +283,7 @@ read_partial() { curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/ta
 eventually 15 read_partial \
   && pass "the read reports partial with the unreadable artifact counted" \
   || fail "an unreadable artifact did not degrade the read"
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"subject":"checkout"' \
+grep -q '"subject":"checkout"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "usable records are still served while the read is partial" || fail "a partial read dropped the usable records"
 # And the write path refuses: a replay check run against a history it could not
 # fully reconstruct is not a replay check.
@@ -320,7 +320,7 @@ echo "== re-enabling rediscovers everything from the registry (nothing was store
 helm upgrade pacto-operator "$CHART" -n "$NS" "${common_sets[@]}" --wait --timeout 180s
 wait_managed_ready pacto-evidence && pass "evidence Deployment recovered with no local state" || fail "did not recover after re-enable"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
-curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"subject":"checkout"' \
+grep -q '"subject":"checkout"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
   && pass "previously-ingested evidence survived the disable/re-enable cycle" || fail "evidence did not survive disable/re-enable"
 send_rejected "$WORK/env1.json" "replay protection was rebuilt from the registry after re-enable"
 kill "$EV_PF_PID" 2>/dev/null || true
@@ -418,7 +418,7 @@ prefix_leg() {
   EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
   sign_envelope 200 e2e-prefix-1 "$WORK/env-prefix.json" "$ref" invoices
   send_ok "$WORK/env-prefix.json" "evidence on a revision under the prefix accepted (202) with no restart"
-  curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets" | grep -q '"subject":"invoices"' \
+  grep -q '"subject":"invoices"' <<<"$(curl -fsS "http://127.0.0.1:${LOCAL_EV_PORT}/api/evidence/v1/targets")" \
     && pass "/targets lists the invoices target" || fail "/targets is missing the invoices target"
   local out
   if out="$(send "$WORK/env1.json")"; then
@@ -431,7 +431,9 @@ prefix_leg() {
   local sum
   if command -v sha256sum >/dev/null 2>&1; then sum="$(printf '%s' "$ref" | sha256sum)"; else sum="$(printf '%s' "$ref" | shasum -a 256)"; fi
   local anchor="evidence-${sum%% *}"
-  oras repo tags --plain-http "127.0.0.1:${LOCAL_REG_PORT}/pacto-evidence" | grep -qx "$anchor" \
+  # Captured before grep: under pipefail, grep -q quitting at the match can
+  # SIGPIPE oras mid-list and turn a match into a miss.
+  grep -qx "$anchor" <<<"$(oras repo tags --plain-http "127.0.0.1:${LOCAL_REG_PORT}/pacto-evidence")" \
     || fail "the ledger ${REG_HOST}/pacto-evidence holds no anchor $anchor"
   pass "the ledger ${REG_HOST}/pacto-evidence holds the anchor of the invoices revision"
   kill "$EV_PF_PID" 2>/dev/null || true

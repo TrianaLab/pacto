@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The one-step CI acceptance (#525), no cluster and no Docker. It proves #452
 # decision 1's pactification budget (every pacto.yaml of the demo monorepo at
-# most 2 lines, every caller pacto ci init writes at most 5) and that pacto ci
+# most 2 lines, every caller pacto ci init writes at most 15) and that pacto ci
 # and examples/ci/any-ci.sh exit with the same plan code: 0 clear, 1 blocked,
-# 2 unverified. 510-S8's kind journey may call the budget section instead of
-# repeating it.
+# 2 unverified. The budget rule itself lives in tests/acceptance/budgetcheck,
+# which the kind day-one journey calls too.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -33,20 +33,22 @@ echo "== build pacto =="
 mkdir -p "$BIN_DIR"
 go build -o "$BIN_DIR/pacto" "$ROOT/cmd/pacto"
 go build -o "$WORK/localregistry" "$ROOT/tests/acceptance/local/localregistry"
+go build -o "$WORK/budgetcheck" "$ROOT/tests/acceptance/budgetcheck"
 # any-ci.sh runs the pacto on PATH, as a CI job that installed it would.
 export PATH="$BIN_DIR:$PATH"
 
 echo "== budget =="
+budget() { # what FILE label
+  local out
+  if out="$("$WORK/budgetcheck" "$1" "$2")"; then pass "$3: $out"; else fail "$3: $out"; fi
+}
 while IFS= read -r f; do
-  n="$(grep -c '[^[:space:]]' "$f" || true)"
-  rel="${f#"$ROOT"/}"
-  if [ "$n" -le 2 ]; then pass "$rel has $n lines (at most 2)"; else fail "$rel has $n lines, the budget is 2"; fi
+  budget contract "$f" "${f#"$ROOT"/}"
 done < <(find "$ROOT/examples/demo/monorepo" -name pacto.yaml | sort)
 mkdir -p "$WORK/empty"
 for platform in github gitlab; do
-  out="$(pacto ci init --platform "$platform" --dry-run --output-format json "$WORK/empty")"
-  n="$(grep -oE '"lines": *[0-9]+' <<<"$out" | grep -oE '[0-9]+$')"
-  if [ "$n" -le 5 ]; then pass "$platform caller has $n lines (at most 5)"; else fail "$platform caller has $n lines, the budget is 5"; fi
+  pacto ci init --platform "$platform" --dry-run --output-format json "$WORK/empty" | jq -er .content >"$WORK/caller-$platform"
+  budget caller "$WORK/caller-$platform" "$platform caller"
 done
 if [ -n "$(ls -A "$WORK/empty")" ]; then fail "--dry-run wrote into the repository"; fi
 
@@ -89,8 +91,10 @@ echo "== pacto ci init writes once =="
 cp -R "$ROOT/examples/demo/monorepo" "$WORK/repo"
 mkdir -p "$WORK/repo/.github"
 out="$(pacto ci init "$WORK/repo")"
-assert_contains "$out" "wrote .github/workflows/pacto.yml (5 lines):" "the GitHub caller is written"
-if cmp -s "$WORK/repo/.github/workflows/pacto.yml" "$ROOT/examples/ci/github/pacto.yml"; then pass "the written caller is examples/ci/github/pacto.yml"; else fail "the written caller differs from examples/ci/github/pacto.yml"; fi
+assert_contains "$out" "wrote .github/workflows/pacto.yml (15 lines):" "the GitHub caller is written"
+# The example shows a release build's pin as a placeholder; this pacto pins the major.
+unpin() { sed -E 's#(uses: trianalab/pacto@).*#\1REF#' "$1"; }
+if cmp -s <(unpin "$WORK/repo/.github/workflows/pacto.yml") <(unpin "$ROOT/examples/ci/github/pacto.yml"); then pass "the written caller is examples/ci/github/pacto.yml"; else fail "the written caller differs from examples/ci/github/pacto.yml"; fi
 out="$(pacto ci init "$WORK/repo")"
 assert_contains "$out" ".github/workflows/pacto.yml is up to date" "a second run leaves it as it is"
 

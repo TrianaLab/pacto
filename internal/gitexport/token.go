@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // tokenVar is an environment variable that holds a token for one host only.
@@ -56,7 +58,7 @@ func Token(ctx context.Context, kind Kind, repoURL string, env func(string) stri
 		}
 		return t, "your git credential helper", nil
 	}
-	return "", "", &Error{Code: CodeGitTokenMissing, Message: "no Git token for " + u.Host + ": set " + strings.Join(names, " or ") +
+	return "", "", &Error{Code: refusal.GitTokenMissing, Message: "no Git token for " + u.Host + ": set " + strings.Join(names, " or ") +
 		" for that host, or store a token in a git credential helper"}
 }
 

@@ -73,6 +73,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$(dirname "$0")/delivery-lib.sh"
+# shellcheck source=tests/acceptance/kind/member-request-lib.sh
+source "$(dirname "$0")/member-request-lib.sh"
 
 CLUSTER="${KIND_CLUSTER:-pacto-member-hub}"
 MEMBER=pacto-member-us
@@ -203,6 +205,11 @@ service:
   owner: {team: team-$APP, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
 workload: service
 state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+# A passing readiness: the Stage is production (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/$APP", weight: 1}]
 YAML
   out="$(DOCKER_CONFIG="$PUSH_CFG" "$BIN" push "oci://$REG/acme/$APP:$v" -p "$d" 2>&1)" || { echo "$out" >&2; fail "pacto push $APP $v failed"; }
   ref="oci://$REG/acme/$APP@$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$out" | head -1)"
@@ -442,25 +449,9 @@ add_signer() { # hub|member ISSUER ROOT_FILE
       --set-json "delivery.identities.signers=$SIGNERS_M" --wait --timeout 300s >/dev/null || fail "the member did not take the signer of $2"
   fi
 }
-# person RUN WHERE SUBCOMMAND ARGS... — joinsign SUBCOMMAND as one person with
-# a Sigstore of its own: once it wrote its root, the run's signer is listed on
-# WHERE (member, both or none) and only then does it sign. Its output is in
-# $WORK/joinsign-RUN.log.
-person() {
-  local run="$1" where="$2" cmd="$3"; shift 3
-  local root="$WORK/root-$run.json" ready="$WORK/ready-$run" log="$WORK/joinsign-$run.log" iss="https://idp-$run.acme.test" pid
-  DOCKER_CONFIG="$PUSH_CFG" "$JOINSIGN" "$cmd" -root "$root" -ready "$ready" -issuer "$iss" -registry "$REG/acme" -context "$CTX_H" "$@" \
-    > "$log" 2>&1 &
-  pid=$!
-  eventually 20 test -s "$root" || { cat "$log" >&2; fail "joinsign $cmd ($run) wrote no trusted root"; }
-  case "$where" in
-    both) add_signer member "$iss" "$root"; add_signer hub "$iss" "$root" ;;
-    member) add_signer member "$iss" "$root" ;;
-  esac
-  touch "$ready"
-  wait "$pid" || { cat "$log" >&2; fail "joinsign $cmd ($run) failed"; }
-  sed 's/^/  /' "$log"
-}
+# joinsign_run SUBCOMMAND ARGS... — joinsign against zot as the pusher, on the
+# hub's context; member-request-lib.sh's joinsign_person runs it.
+joinsign_run() { local cmd="$1"; shift; DOCKER_CONFIG="$PUSH_CFG" "$JOINSIGN" "$cmd" -registry "$REG/acme" -context "$CTX_H" "$@"; }
 
 # alice approves the member as `pacto cluster approve` does; her signer is
 # listed on the hub (which counts the record) and on the member (which
@@ -516,7 +507,7 @@ pass "the plan places billing on $MEMBER_NAME (unconfirmed) and reads no request
 section "CLAIM 5: alice's request raises a held promote on the member, as its operator on her behalf"
 alice() { echo -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test -service "$APP" -environment production; }
 # shellcheck disable=SC2046  # alice is several flag pairs
-person req-150 both request $(alice) -digest "$D150" -reason "ship 1.5.0 to us-prod"
+joinsign_person req-150 both request $(alice) -digest "$D150" -reason "ship 1.5.0 to us-prod"
 member_ops() { mk -n "$APP" get operations -l delivery.pacto.trianalab.io/member-request -o json; }
 op_for() { member_ops | jq -r --arg d "$1" 'first(.items[] | select(.spec.params.to == $d) | .metadata.name) // empty'; } # DIGEST
 raised() { [ -n "$(op_for "$1")" ]; }
@@ -547,7 +538,7 @@ hub_scale() { # REPLICAS
   fi
 }
 hub_scale 0
-person approve-150 member approve-intent -email bob@acme.test -intent "$INTENT"
+joinsign_person approve-150 member approve-intent -email bob@acme.test -intent "$INTENT"
 concluded_as() { [ "$(mk -n "$APP" get operation "$1" -o jsonpath='{.status.outcome}')" = "$2" ]; } # OP OUTCOME
 eventually 100 concluded_as "$OP" Succeeded || fail "$OP did not succeed after bob's approval: $(mop | jq -c .status)"
 runs_at() { # VERSION — billing is rolled out at VERSION
@@ -561,7 +552,7 @@ pass "bob's decision shipped 1.5.0 through Flux with the hub down; the hub, back
 
 section "CLAIM 7: a request for the forged 1.6.0 is rejected by pacto.published and listed as a member refusal"
 # shellcheck disable=SC2046
-person req-160 both request $(alice) -digest "$D160" -reason "ship the forged 1.6.0"
+joinsign_person req-160 both request $(alice) -digest "$D160" -reason "ship the forged 1.6.0"
 eventually 40 raised "$D160" || fail "the member raised no promote for the forged request"
 OP="$(op_for "$D160")"
 eventually 60 concluded_as "$OP" Rejected || fail "$OP was not rejected: $(mop | jq -c .status)"
@@ -574,16 +565,16 @@ refusals() { (cd "$WORK" && DOCKER_CONFIG="$PULL_CFG" "$BIN" delivery refusals -
 member_refusal() { # JQ_FILTER — a refusals row of the member matches it
   refusals | jq -e --arg n "$MEMBER_NAME" "any(.refusals[]; .check == \"member\" and .cluster == \$n and ($1))" >/dev/null 2>&1
 }
-eventually 40 member_refusal '.digest == "'"$D160"'" and .code == "Rejected"' \
+eventually 40 member_refusal '.digest == "'"$D160"'" and .code == "Refused" and (.cli | contains("pacto delivery explain"))' \
   || fail "pacto delivery refusals lists no member row for the forged request: $(refusals | jq -c '.refusals')"
 pass "the forged 1.6.0 shipped nothing: $OP Rejected by pacto.published, and the hub lists the member refusal"
 
 section "CLAIM 8: outside the allowlist, without a grant and unsigned by a listed issuer: refused or never answered"
-person req-staging both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test -service "$APP" \
+joinsign_person req-staging both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test -service "$APP" \
   -environment staging -digest "$D170"
 eventually 40 member_refusal '.code == "OutsideAllowlist" and (.reason | contains("staging"))' \
   || fail "the staging request was not refused OutsideAllowlist: $(refusals | jq -c '.refusals')"
-person req-carol both request -cluster "$M_UID" -requester oidc:carol@acme.test -email carol@acme.test -service "$APP" \
+joinsign_person req-carol both request -cluster "$M_UID" -requester oidc:carol@acme.test -email carol@acme.test -service "$APP" \
   -environment production -digest "$D170"
 eventually 40 member_refusal '.code == "NotAllowedHere" and .actor == "oidc:carol@acme.test"' \
   || fail "carol's request was not refused NotAllowedHere: $(refusals | jq -c '.refusals')"
@@ -596,7 +587,7 @@ unverified() { # the member operator's count of requests that did not verify
 }
 BEFORE="$(unverified)" || fail "could not scrape the member operator's metrics"
 # shellcheck disable=SC2046
-person req-unlisted none request $(alice) -digest "$D170"
+joinsign_person req-unlisted none request $(alice) -digest "$D170"
 counted() { [ "$(unverified)" = "$((BEFORE + 1))" ]; }
 eventually 30 counted || fail "pacto_member_requests_unverified_total is $(unverified), want $((BEFORE + 1))"
 always 5 counted || fail "pacto_member_requests_unverified_total moved past $((BEFORE + 1)): $(unverified)"

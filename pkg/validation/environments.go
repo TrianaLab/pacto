@@ -18,6 +18,8 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
 // EnvironmentStage checks the values each environment declares against the
@@ -48,13 +50,20 @@ func EnvironmentStage(c *contract.Contract, bundleFS fs.FS) Stage {
 // EnvironmentStageWith is [EnvironmentStage] with the configuration refs that
 // were resolved.
 func EnvironmentStageWith(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs) Stage {
+	return environmentStage(c, bundleFS, refs, false)
+}
+
+// environmentStage is [EnvironmentStageWith]; offeringsApart leaves the
+// values of an offering-backed configuration to the caller.
+func environmentStage(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs, offeringsApart bool) Stage {
 	if len(c.Environments) == 0 {
 		return SkippedStages(skipNoEnvironments, "environments")[0]
 	}
 	var r ValidationResult
 	var unverified []string
 	for i, env := range c.Environments {
-		unverified = append(unverified, checkEnvironment(c, i, env, bundleFS, refs, &r)...)
+		checkEnvironmentOffering(i, env, refs, offeringsApart, &r)
+		unverified = append(unverified, checkEnvironment(c, i, env, bundleFS, refs, offeringsApart, &r)...)
 	}
 	st := RanStage("environments", r)
 	if st.Status == StagePass && len(unverified) > 0 {
@@ -68,27 +77,55 @@ func EnvironmentStageWith(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs)
 // not RFC 3339 is left to the cross-field check. It is time-dependent, so it
 // is not part of the validation layers: those also run inside the fleet build
 // and the delivery gate, which must stay deterministic. Only `pacto validate`
-// and pacto_check add it, with the clock of the run. Nothing is deleted for an
-// expired environment.
+// and pacto_check add it, with the clock of the run. Validation deletes
+// nothing: an environment built from an offering has its retirement planned
+// instead, one with none is only reported.
 func ExpiredEnvironmentWarnings(c *contract.Contract, now time.Time) []contract.ValidationWarning {
 	var out []contract.ValidationWarning
 	for i, env := range c.Environments {
-		if env.ExpiredAt(now) {
-			out = append(out, contract.ValidationWarning{
-				Path:    fmt.Sprintf("environments[%d].expires", i),
-				Code:    "ENVIRONMENT_EXPIRED",
-				Message: "environment " + env.Name + " expired at " + env.Expires + "; nothing was deleted: remove it with pacto_edit remove_environments or move expires",
-			})
+		if !env.ExpiredAt(now) {
+			continue
 		}
+		msg := "environment " + env.Name + " expired at " + env.Expires + "; nothing was deleted: remove it with pacto_edit remove_environments or move expires"
+		if env.Offering != nil {
+			msg = "environment " + env.Name + " expired at " + env.Expires + "; its retirement through offering " + env.Offering.Ref + " is planned: move expires to keep it"
+		}
+		out = append(out, contract.ValidationWarning{Path: fmt.Sprintf("environments[%d].expires", i), Code: "ENVIRONMENT_EXPIRED", Message: msg})
 	}
 	return out
+}
+
+// checkEnvironmentOffering checks the offering environment i names, as
+// refs resolved it (the configuration-refs stage reports one that did not):
+// it must produce a cluster (ENVIRONMENT_OFFERING_NOT_CLUSTER), and the
+// values the environment sets must fit its parameters, unless
+// offeringsApart leaves them to the caller's block.Check.
+func checkEnvironmentOffering(i int, env contract.Environment, refs ConfigRefs, offeringsApart bool, r *ValidationResult) {
+	if env.Offering == nil {
+		return
+	}
+	resolved := refs[EnvironmentOfferingKey(env.Name)]
+	if resolved.Provider == nil {
+		return
+	}
+	if !envoffering.Produces(resolved.Provider) {
+		r.AddError(fmt.Sprintf("environments[%d].offering.ref", i), string(finding.CodeEnvironmentOfferingNotCluster),
+			fmt.Sprintf("environment %s: offering %s@%s does not declare capability %s, so it produces no cluster", env.Name,
+				resolved.Provider.Service.Name, resolved.Provider.Service.Version, envoffering.Capability))
+		return
+	}
+	if resolved.Schema == nil || offeringsApart {
+		return
+	}
+	checkRefValues(r, fmt.Sprintf("environments[%d].offering.values", i), i, "environment "+env.Name+" offering",
+		contract.Configuration{Name: env.Name, Values: env.Offering.Values}, resolved, refs)
 }
 
 // checkEnvironment checks one environment's values file into r and returns
 // each environment/configuration pair it could not verify. An environment
 // with no file (pactoVersion 2.6) reads nothing: each configuration is
 // checked on its defaults, and its findings are at environments[i].
-func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bundleFS fs.FS, refs ConfigRefs, r *ValidationResult) []string {
+func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bundleFS fs.FS, refs ConfigRefs, offeringsApart bool, r *ValidationResult) []string {
 	path := fmt.Sprintf("environments[%d].file", i)
 	if env.File == "" {
 		path = fmt.Sprintf("environments[%d]", i)
@@ -112,16 +149,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		return nil
 	}
 
-	declared := make([]string, len(c.Configurations))
-	for j, cfg := range c.Configurations {
-		declared[j] = cfg.Name
-	}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if !slices.Contains(declared, name) {
-			fail("ENVIRONMENT_UNKNOWN_CONFIGURATION", []string{name}, raw,
-				fmt.Sprintf("environment %s: values for configuration %q, which the contract does not declare%s", env.Name, name, contract.DidYouMean(name, declared)))
-		}
-	}
+	unknownConfigurations(c, env, values, func(name, msg string) { fail("ENVIRONMENT_UNKNOWN_CONFIGURATION", []string{name}, raw, msg) })
 
 	var unverified []string
 	for j, cfg := range c.Configurations {
@@ -129,10 +157,13 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		if !valuesChecked(c, cfg, ok) {
 			continue
 		}
-		schema, doc, tiered, err := environmentSchema(cfg, bundleFS, refs)
+		schema, doc, offering, err := environmentSchema(cfg, bundleFS, refs)
 		if err != nil {
 			r.AddWarning(path, "ENVIRONMENT_VALUES_UNVERIFIED", fmt.Sprintf("environment %s: cannot check the values for configuration %s: %v", env.Name, cfg.Name, err))
 			unverified = append(unverified, env.Name+"/"+cfg.Name)
+			continue
+		}
+		if offering && offeringsApart {
 			continue
 		}
 		code := "ENVIRONMENT_VALUES_INVALID"
@@ -143,20 +174,32 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 			at := append([]string{cfg.Name}, v.InstanceLocation...)
 			fail(code, at, raw, environmentViolation(env, cfg, ok, at, v))
 		}
-		if !tiered {
-			for _, v := range schemaViolations(schema.Validate(EffectiveValues(cfg.Values, given))) {
-				legacy(v)
-			}
-			continue
-		}
-		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, subject: func(p []string) string {
+		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, refs: refs, subject: func(p []string) string {
 			return "environment " + env.Name + ": " + strings.Join(append([]string{cfg.Name}, p...), ".")
 		}}
-		for _, f := range offeringFindings(o, schema, cfg.Values, given, legacy) {
+		for _, f := range valuesFindings(o, schema, offering, cfg.Values, given, legacy) {
+			if f.note { // a rule Pacto could not check here never fails the environment
+				r.AddWarning(path, f.code, f.msg)
+				continue
+			}
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
 	}
 	return unverified
+}
+
+// unknownConfigurations calls fail with each configuration env's values
+// name that c does not declare, and its message, in name order.
+func unknownConfigurations(c *contract.Contract, env contract.Environment, values map[string]any, fail func(name, msg string)) {
+	declared := make([]string, len(c.Configurations))
+	for j, cfg := range c.Configurations {
+		declared[j] = cfg.Name
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if !slices.Contains(declared, name) {
+			fail(name, fmt.Sprintf("environment %s: values for configuration %q, which the contract does not declare%s", env.Name, name, contract.DidYouMean(name, declared)))
+		}
+	}
 }
 
 // environmentViolation is the message for one schema violation of the values
@@ -186,18 +229,18 @@ func valuesChecked(c *contract.Contract, cfg contract.Configuration, given bool)
 }
 
 // environmentSchema is the schema environment values for cfg are checked
-// against and, when it comes from a tiered offering, that offering's schema
-// decoded (see [tieredOffering]).
+// against and, when it comes from an offering, that offering's schema
+// decoded (see [offeringDoc]).
 func environmentSchema(cfg contract.Configuration, bundleFS fs.FS, refs ConfigRefs) (*jsonschema.Schema, any, bool, error) {
 	schema, err := loadConfigSchema(cfg, bundleFS, refs)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	doc, tiered, why := tieredOffering(refs[cfg.Name])
+	doc, offering, why := offeringDoc(refs[cfg.Name])
 	if why != "" {
 		return nil, nil, false, errors.New(why)
 	}
-	return schema, doc, tiered, nil
+	return schema, doc, offering, nil
 }
 
 // loadConfigSchema compiles a configuration's schema from the bundle, or

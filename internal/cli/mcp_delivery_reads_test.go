@@ -35,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 var readRoutes = []string{"caller", "inbox", "environments", "autonomy", "published", "refusals", "trust"}
@@ -70,7 +71,8 @@ func actFor(t *testing.T, d deps) *app.Delivery {
 	t.Helper()
 	dyn, err := d.newDynamic()
 	expect(t, err == nil, "client: %v", err)
-	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now,
+		Vulnerabilities: d.revisionEvidence}
 }
 
 // mcpReadServer is `pacto mcp --delivery` over stdio with flags, built as
@@ -217,12 +219,28 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	d.served = func(*rest.Config, string) (bool, error) { return false, nil }
 	text, isErr := callText(t, mcpReadServer(t, d, nil), "pacto_delivery_inbox", map[string]any{})
 	expect(t, isErr && strings.Contains(text, "DeliveryNotInstalled") && strings.Contains(text, "delivery.enabled=true"), "not installed: %s", text)
-	// A refusal huma raises itself (a bad query) keeps its title.
+	// A refusal huma raises itself (a bad query) is an invalid argument
+	// saying what huma said; one the route raised keeps its code.
 	err := routeError(&bodyRecorder{code: http.StatusUnprocessableEntity})
-	expect(t, err.Error() == "Unprocessable Entity: ", "status text: %v", err)
-	// A parameter the route refuses is named, as the dashboard's client sees it.
-	text, isErr = callText(t, mcpReadServer(t, readDeps(nil), nil), "pacto_delivery_inbox", map[string]any{"limit": 500})
-	expect(t, isErr && strings.Contains(text, "query.limit") && strings.Contains(text, "200"), "out-of-bounds limit: %s", text)
+	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity", "status text: %v", err)
+	rec := &bodyRecorder{code: http.StatusNotFound}
+	rec.WriteString(`{"code":"NotFound","path":"stage","detail":"no Stage"}`)
+	var de *dashboard.DeliveryError
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "no Stage", "route refusal: %+v", de)
+	rec = &bodyRecorder{code: http.StatusBadGateway}
+	rec.WriteString(`{"code":"FutureCode","detail":"upstream"}`)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == "FutureCode" && de.Path == dashboard.RequestPath, "uncatalogued: %+v", de)
+	// A route that fails with no code is CallFailed, never a code made of
+	// the HTTP title.
+	rec = &bodyRecorder{code: http.StatusInternalServerError}
+	rec.WriteString(`{"title":"Internal Server Error","detail":"boom"}`)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom", "no code: %+v", de)
+	// A parameter the route refuses is named, as the dashboard's client sees
+	// it, and its path is the tool's argument.
+	res, err := mcpReadServer(t, readDeps(nil), nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_inbox", Arguments: map[string]any{"limit": 500}})
+	expect(t, err == nil, "%v", err)
+	r := toolRefusal(t, res)
+	expect(t, r.Path == "limit" && r.Code == refusal.ArgumentInvalid && strings.Contains(r.Message, "query.limit") && strings.Contains(r.Message, "200"), "out-of-bounds limit: %+v", r)
 }
 
 // stageLists records with which bearer token every Stage list was asked.
@@ -291,10 +309,24 @@ func TestDeliveryReadToolsMirrorRouteParams(t *testing.T) {
 		tool := tools["pacto_delivery_"+route]
 		expect(t, tool != nil && strings.Contains(tool.Description, op.Description), "%s: description %q lacks %q", route, tool.Description, op.Description)
 		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
-		expect(t, len(props) == len(op.Parameters), "%s: %d arguments, the route takes %d", route, len(props), len(op.Parameters))
+		// The wrapper's own arguments never reach the route: every tool takes
+		// detail (its answer cap), a paged route's tool also cursor and
+		// page_size beside the route's, and describes offset and limit as
+		// deprecated.
+		wrapper := 1
+		expect(t, props["detail"] != nil, "%s: no detail", route)
+		if pactomcp.DeliveryReadPaged(route) {
+			wrapper = 3
+			expect(t, props["cursor"] != nil && props["page_size"] != nil, "%s: no cursor and page_size", route)
+		}
+		expect(t, len(props) == len(op.Parameters)+wrapper, "%s: %d arguments, the route takes %d", route, len(props), len(op.Parameters))
 		for _, p := range op.Parameters {
 			got, _ := props[p.Name].(map[string]any)
-			expect(t, p.In == "query" && got != nil && got["description"] == p.Description, "%s %s: %v, want %q", route, p.Name, got, p.Description)
+			desc, _ := got["description"].(string)
+			if wrapper > 1 && (p.Name == "offset" || p.Name == "limit") {
+				desc = strings.TrimPrefix(desc, "Deprecated: use cursor and page_size; removed in the next minor release. ")
+			}
+			expect(t, p.In == "query" && got != nil && desc == p.Description, "%s %s: %v, want %q", route, p.Name, got, p.Description)
 			typ := slices.DeleteFunc(jsonStrings(p.Schema["type"]), func(s string) bool { return s == "null" })[0]
 			expect(t, slices.Contains(jsonStrings(got["type"]), typ), "%s %s: type %v, want %s", route, p.Name, got["type"], typ)
 			expect(t, slices.Equal(slices.DeleteFunc(jsonStrings(got["enum"]), func(s string) bool { return s == "" }), jsonStrings(p.Schema["enum"])),

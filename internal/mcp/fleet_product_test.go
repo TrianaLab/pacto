@@ -49,7 +49,7 @@ func TestFleetEntitiesTool(t *testing.T) {
 	q := buildProductQuery(t)
 	list := func(args map[string]any) fleet.EntityList {
 		var out fleet.EntityList
-		decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), args), &out)
+		decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), args), &out)
 		return out
 	}
 	if got := entityKeys(list(map[string]any{"kind": "owner"})); !slices.Equal(got, []string{"owner/team:billing", "owner/team:commerce"}) {
@@ -77,24 +77,24 @@ func TestFleetEntitiesTool(t *testing.T) {
 func TestFleetEntitiesToolPagingAndErrors(t *testing.T) {
 	q := buildProductQuery(t)
 	var page fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "service", "limit": 1, "offset": 1, "sort": "name"}), &page)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "service", "limit": 1, "offset": 1, "sort": "name"}), &page)
 	if page.Total != 3 || !page.Truncated || entityKeys(page)[0] != "service/orders" {
 		t.Errorf("paged = %+v", page)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "planet"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "planet"}); !res.IsError {
 		t.Error("kind=planet is outside the enum")
 	}
 	// Every kind the dashboard lists, and a filter of one kind with no kind.
 	var revs, sources fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "revision", "service": "orders"}), &revs)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "revision", "service": "orders"}), &revs)
 	if revs.Total == 0 || slices.ContainsFunc(revs.Entities, func(e fleet.EntityRef) bool { return e.Kind != fleet.KindRevision }) {
 		t.Errorf("kind=revision service=orders = %+v", revs.Entities)
 	}
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"source_health": "available"}), &sources)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"source_health": "available"}), &sources)
 	if slices.ContainsFunc(sources.Entities, func(e fleet.EntityRef) bool { return e.Kind != fleet.KindSource }) {
 		t.Errorf("source_health = %+v, want sources only", sources.Entities)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"offset": -1}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"offset": -1}); !res.IsError {
 		t.Error("a negative offset is an invalid query")
 	}
 	sort := fleetEntitiesTool().InputSchema.(map[string]any)["properties"].(map[string]any)["sort"].(map[string]any)
@@ -102,7 +102,7 @@ func TestFleetEntitiesToolPagingAndErrors(t *testing.T) {
 		t.Errorf("sort enum = %v", got)
 	}
 	for _, order := range []string{fleet.SortFailed, fleet.SortConsumers} {
-		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "offering", "sort": order}); res.IsError {
+		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "offering", "sort": order}); res.IsError {
 			t.Errorf("sort=%s is refused", order)
 		}
 	}
@@ -123,7 +123,7 @@ func TestFleetEntityTool(t *testing.T) {
 	}
 	// The fixture declares pactoVersion 2.4, older than this Pacto's latest.
 	var revs fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "revision", "service": "orders"}), &revs)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "revision", "service": "orders"}), &revs)
 	if d := detail("revision", revs.Entities[0].Key); d.Revision == nil || d.Revision.PactoVersionCurrent != contract.Current() || d.Revision.PactoVersionUnknown {
 		t.Errorf("revision detail does not say pactoVersion 2.4 is behind %s: %+v", contract.Current(), d.Revision)
 	}
@@ -257,7 +257,7 @@ func TestFleetGetRevisionMigratedFrom(t *testing.T) {
 	}
 	q := fleet.NewQuery(snap)
 	var revs fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "revision", "service": "orders"}), &revs)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"kind": "revision", "service": "orders"}), &revs)
 	var raw struct {
 		Revision map[string]json.RawMessage `json:"revision"`
 	}

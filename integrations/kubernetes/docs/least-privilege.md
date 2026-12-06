@@ -11,6 +11,15 @@ those grants a pull secret sets `ContractValid=Unknown` with reason
 `OBSERVATION_UNSUPPORTED` with the missing grant
 ([Limitations](limitations.md#secret-backed-configuration-evidence)).
 
+The delivery promoter writes one Secret, `pacto-trusted-root`, the
+[trusted root](delivery-idp.md#trusted-root-on-created-pointers) its
+pointers verify against, and only in the namespaces
+`delivery.publishers.trustedRootNamespaces` lists. Each gets a Role with `get`
+and `delete` on that name, plus `patch` by name and `create` while
+`delivery.publishers.trustedRoot` is set; `get` and `delete` stay after you
+remove the root, so the promoter can delete its copies. The `promoter-managed`
+ValidatingAdmissionPolicy holds the promoter to that name, type `Opaque` and the one key `trusted_root.json`.
+
 ## Watch a list of namespaces
 
 To watch a list of namespaces instead of the whole cluster:
@@ -31,7 +40,7 @@ whose delivery views read across the cluster. The dashboard Overview starts with
 namespaces (ledger and payments)." Every fleet answer is `partial`, and a
 service in any other namespace is unknown.
 
-The [hardened profile](profiles.md#hardened) makes this the whole install.
+[Scope namespace](profiles.md#scope-namespace) makes this the whole install.
 
 In both install modes the dashboard lists Deployments, StatefulSets,
 DaemonSets and CronJobs, with `list` only, to show them as inferred services.
@@ -53,13 +62,14 @@ with several clusters marks it `CLUSTER_UNKNOWN`.
 ## What detection reads and writes
 
 [Detection](detection.md) adds three rules to the
-operator and none to the dashboard:
+operator, a fourth with the namespace guard, and none to the dashboard:
 
 | Rule | Where | Why |
 |---|---|---|
 | `nodes` `list` | Cluster-wide ClusterRole only | Cloud from `providerID` and node kernels |
 | `configmaps` `create`, plus `get` and `patch` on `<fullname>-detected` only | Release namespace Role | The one ConfigMap detection writes |
 | `deployments` `get` on `<fullname>` only | Release namespace Role | The operator Deployment that owns that ConfigMap |
+| `validatingadmissionpolicies` and `validatingadmissionpolicybindings` `get` on `<fullname>-offering-only` only | Operator ClusterRole, only while the [namespace guard](profiles.md#namespace-guard) renders | The `Namespace guard` row reads the guard's policy and binding |
 
 Kubernetes cannot scope `create` by name, so it stays unnamed. The
 leader-election Role grants Leases only, so this is the operator's one
@@ -68,7 +78,7 @@ HTTPRoutes, Ingresses and Services come from reads the operator already has.
 A namespace-list install renders no `nodes` rule, so cloud and nodes read
 unknown. With `registry` set, it renders one Role in `kube-system` that may
 `get` only the `kube-system` Namespace, because the target snapshot needs the
-cluster id ([Choose an installation profile](profiles.md#controls-under-hardened)).
+cluster id ([Choose an installation profile](profiles.md#controls-under-scope-namespace)).
 
 ## Registry pushes
 
@@ -94,7 +104,7 @@ ClusterRole, `<release>-member-intake`, so the operator ClusterRole stays the
 same with delivery on and a member that watches a namespace list still takes
 requests. It always lets the operator `get`, `list` and `watch` Stages, to
 name the Stages that record a stream in its join block. While
-`delivery.remote.enabled` is not `false` and the profile is not hardened, it
+`delivery.remote.enabled` is not `false` and the scope is not namespace, it
 also grants:
 
 - `create`, `get`, `list` and `watch` on Operations, to raise the promote a
@@ -110,3 +120,32 @@ ConfigMap in the release namespace that the operator mounts, so the operator
 needs no read in the delivery namespace to advertise it. Set
 `delivery.remote.enabled=false` to drop the Operation, review and ConfigMap
 grants.
+
+## Producer installer
+
+Under profile platform, with `registry` set and Crossplane's package API served,
+the chart runs the [producer installer](../../producers.md#install-a-producer)
+as its own Deployment under the ServiceAccount
+`<fullname>-producer-installer`. It is the only Pacto identity that writes
+Crossplane packages, and it grants:
+
+- `create`, `update`, `patch`, `delete` and read on six resources: the
+  `providers`, `functions`, `configurations` and `deploymentruntimeconfigs`
+  of `pkg.crossplane.io` and the `compositeresourcedefinitions` and
+  `compositions` of `apiextensions.crossplane.io`;
+- `get` by name on the accepted ConfigMap the operator writes.
+
+Two admission policies bound it. `<fullname>-producer-installer-accepted`
+admits only labelled objects, packages with dependency resolution off and
+the packages the operator saw verified for this cluster.
+`<fullname>-producer-installer-composed-access` refuses any RBAC, admission,
+CRD, certificate signing, Namespace or ServiceAccount object that Crossplane
+composes or that a provider Pacto installed writes.
+
+```yaml
+producers:
+  installer:
+    enabled: true          # false removes the Deployment and keeps every package
+    publishers:            # the signers trusted for the kind producer; empty installs nothing
+      - {name: platform, issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
+```

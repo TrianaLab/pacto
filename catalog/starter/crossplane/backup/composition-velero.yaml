@@ -1,0 +1,118 @@
+# Class velero of Backup: a Velero Schedule in the velero namespace that
+# backs up the XR's namespace into the claim's storage location, by CSI
+# snapshot (with the claim's VolumeSnapshotClass when it names one), file
+# copy or (databaseNative) the namespace's objects only,
+# keeping each backup for retentionDays. A governed restore (spec.restore)
+# composes a Velero Restore of the named backup, or the newest one of the
+# schedule, into the namespace it came from or the new one a person named.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: velero
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $phase := "" }}
+            {{- with index $observed "schedule" }}{{ $phase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Schedule
+            metadata:
+              name: {{ printf "%s-%s" $ns $name }}
+              namespace: velero
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: schedule
+                gotemplating.fn.crossplane.io/ready: {{ if eq $phase "Enabled" }}"True"{{ else }}"False"{{ end }}
+                {{- with $spec.volumeSnapshotClass }}
+                {{- /* Velero copies the Schedule's annotations onto each Backup and reads
+                     this one to pick the snapshot class of the driver's volumes. */}}
+                {{ printf "velero.io/csi-volumesnapshot-class_%s" .driver }}: {{ .name | quote }}
+                {{- end }}
+            spec:
+              schedule: {{ $spec.schedule | quote }}
+              useOwnerReferencesInBackup: false
+              template:
+                includedNamespaces: [{{ $ns }}]
+                storageLocation: {{ $spec.storageLocation }}
+                ttl: {{ printf "%dh0m0s" (mul (int $spec.retentionDays) 24) }}
+                {{- if eq $spec.method "csiSnapshot" }}
+                snapshotVolumes: true
+                snapshotMoveData: false
+                csiSnapshotTimeout: 10m0s
+                {{- else if eq $spec.method "fileCopy" }}
+                snapshotVolumes: false
+                defaultVolumesToFsBackup: true
+                {{- else }}
+                snapshotVolumes: false
+                # databaseNative: the claimed database offering backs itself up; this
+                # schedule keeps its objects so a restore can recreate them.
+                excludedResources: [persistentvolumeclaims, persistentvolumes]
+                {{- end }}
+            {{- /* A governed restore (spec.restore, written by the Pacto provider adapter
+                 from a signed restore intent): a Velero Restore of the named backup, or of
+                 the newest backup of this schedule, mapped into targetNamespace. Existing
+                 objects are updated: the plan listed them and a person approved it. */}}
+            {{- $restore := "" }}
+            {{- with $spec.restore }}
+            {{- $rid := sha256sum (toJson .) | trunc 8 }}
+            {{- $restore = printf "%s-%s-restore-%s" $ns $name $rid }}
+            {{- $rphase := "" }}
+            {{- with index $observed "restore" }}{{ $rphase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Restore
+            metadata:
+              name: {{ $restore }}
+              namespace: velero
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restore
+                gotemplating.fn.crossplane.io/ready: {{ if eq $rphase "Completed" }}"True"{{ else }}"False"{{ end }}
+            spec:
+              {{- if .snapshot }}
+              backupName: {{ .snapshot }}
+              {{- else }}
+              scheduleName: {{ printf "%s-%s" $ns $name }}
+              {{- end }}
+              includedNamespaces: [{{ $ns }}]
+              {{- if and .targetNamespace (ne .targetNamespace $ns) }}
+              namespaceMapping:
+                {{ $ns }}: {{ .targetNamespace }}
+              {{- end }}
+              existingResourcePolicy: update
+              restorePVs: true
+            {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Backup
+            status:
+              schedule: {{ printf "velero/%s-%s" $ns $name }}
+              phase: {{ $phase | quote }}
+              {{- if $restore }}
+              restore: {{ printf "velero/%s" $restore }}
+              {{- end }}

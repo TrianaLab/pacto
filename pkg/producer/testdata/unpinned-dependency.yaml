@@ -1,0 +1,10 @@
+kind: Producer
+name: provider-aws
+version: 1.14.0
+spec:
+  type: provider
+  package: xpkg.upbound.io/upbound/provider-aws@sha256:4b2a000000000000000000000000000000000000000000000000000000000000
+  dependencies:
+    - type: provider
+      package: xpkg.upbound.io/upbound/provider-family-aws:v1
+  install: [{member: hub}]

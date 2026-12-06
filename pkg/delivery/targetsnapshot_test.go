@@ -156,3 +156,46 @@ func TestTargetSnapshotWithoutOwnerPolicyUnchanged(t *testing.T) {
 		t.Fatalf("re-encoded %s, want %s", again, body)
 	}
 }
+
+// TestOpenTargetSnapshotTolerant: a reader ignores a field a newer writer
+// added, anywhere in the snapshot, and still refuses a known field of the
+// wrong type and a snapshot Check refuses. The adoptions statement reads the
+// same way.
+func TestOpenTargetSnapshotTolerant(t *testing.T) {
+	sign := func(mutate func(map[string]any)) []byte {
+		raw, _ := json.Marshal(NewTargetSnapshotStatement(targetSnapshot()))
+		var m map[string]any
+		_ = json.Unmarshal(raw, &m)
+		mutate(m)
+		b, _, err := signStatement(t.Context(), plainSigner{}, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	pred := func(m map[string]any) map[string]any { return m["predicate"].(map[string]any) }
+	newer := sign(func(m map[string]any) {
+		pred(m)["futureField"] = true
+		pred(m)["pactos"].([]any)[0].(map[string]any)["futureView"] = map[string]any{"x": 1}
+	})
+	if st, _, err := OpenTargetSnapshot(newer, nil, nil); err != nil || st.Predicate.Cluster != "6f1e-uid" || len(st.Predicate.Pactos) != 1 {
+		t.Fatalf("a snapshot with unknown fields: %+v, %v", st, err)
+	}
+	for name, mutate := range map[string]func(map[string]any){
+		"known field of the wrong type": func(m map[string]any) { pred(m)["cluster"] = 7 },
+		"refused by Check":              func(m map[string]any) { pred(m)["cluster"] = "" },
+	} {
+		if _, _, err := OpenTargetSnapshot(sign(mutate), nil, nil); err == nil {
+			t.Errorf("%s: opened", name)
+		}
+	}
+	raw, _ := json.Marshal(NewTargetAdoptionsStatement(TargetAdoptions{Cluster: "6f1e-uid", AsOf: "2026-11-17T10:00:00Z",
+		Sources: []SnapshotSource{{Kind: SourceKindKubernetesAdoptions, AsOf: "2026-11-17T10:00:00Z", Completeness: fleet.CompletenessComplete}}}))
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	pred(m)["futureField"] = "x"
+	b, _, _ := signStatement(t.Context(), plainSigner{}, m)
+	if _, _, err := OpenTargetAdoptions(b, nil, nil); err != nil {
+		t.Fatalf("an adoptions statement with an unknown field: %v", err)
+	}
+}

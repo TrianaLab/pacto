@@ -72,11 +72,12 @@ export function phaseLabel(st: ProvisioningStatus, now: number = Date.now()): st
     return `Unknown: ${st.reason || 'no provider has reported'}`;
   }
   const when = formatRelative(st.asOf, now);
+  const tail = (st.reason ? `: ${st.reason}` : '') + (st.expiresAt ? `; ${Date.parse(st.expiresAt) > now ? 'expires' : 'expired'} ${formatDateTime(st.expiresAt)}` : '');
   if (!st.verified) {
     const via = st.sourceKind?.startsWith('target-state') ? 'target-state file' : `report through ${st.source || 'an unnamed source'}`;
-    return `${st.phase} (unsigned ${via}, ${when})`;
+    return `${st.phase} (unsigned ${via}, ${when})${tail}`;
   }
-  return `${st.phase} (reported by ${st.producer || 'an unnamed producer'} through ${st.source}, ${when})`;
+  return `${st.phase} (reported by ${st.producer || 'an unnamed producer'} through ${st.source}, ${when})${tail}`;
 }
 
 /** The full detail a badge title carries, the step a person may take last; the row shows only the phase. */
@@ -96,3 +97,22 @@ export function provisioningTitle(st: ProvisioningStatus, now: number = Date.now
 export const PHASE_WORDS: Record<string, string> = {
   requested: 'Requested', provisioning: 'Provisioning', ready: 'Ready', failed: 'Failed', deleting: 'Deleting', unknown: 'Not reported',
 };
+
+/**
+ * conformanceText is how a status compares with what runs or what was requested: a wrapped
+ * workload adopted read-only says it stays observe-only and what managing it would change, or
+ * that it is ready to manage; a wrapped Helm release says its values cannot be read, with where
+ * its render differs from the values captured at draft as evidence only; a managed resource
+ * says where it differs from the request; '' else.
+ */
+export function conformanceText(st: Pick<ProvisioningStatus, 'conformance' | 'mismatches' | 'wrap'>): string {
+  const paths = (st.mismatches ?? []).join(', ');
+  switch (st.wrap) {
+    case 'observe': return paths ? `Observe only: managing it would change ${paths}` : 'Observe only';
+    case 'ready-to-manage': return 'Ready to manage: its render matches what runs';
+    case 'values-unobservable': return paths
+      ? `Observe only: its values cannot be read, and its render differs from the values captured at draft at ${paths} (evidence, not a verdict)`
+      : 'Observe only: its values cannot be read, so a person confirms them before it is managed';
+  }
+  return st.conformance === 'mismatch' ? `Differs from the request: ${paths}` : '';
+}

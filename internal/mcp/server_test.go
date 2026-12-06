@@ -2,12 +2,12 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // mustNew is New for a test whose modes cannot fail to register.
@@ -74,14 +74,16 @@ func TestTextResult(t *testing.T) {
 	}
 }
 
-func TestErrorResult(t *testing.T) {
-	result := errorResult(errors.New("something failed"))
-	if !result.IsError {
-		t.Error("expected IsError=true")
+func TestRefusalResult(t *testing.T) {
+	r := refusal.New(refusal.ArgumentInvalid, "a", "something failed")
+	result := refusalResult(r, map[string]any{"plan": 1}, "before")
+	sc := result.StructuredContent.(map[string]any)
+	if !result.IsError || sc["refusal"] != r || sc["plan"] != 1 || len(result.Content) != 2 ||
+		result.Content[0].(*mcpsdk.TextContent).Text != r.Text() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
+		t.Errorf("%+v", result)
 	}
-	tc := result.Content[0].(*mcpsdk.TextContent)
-	if tc.Text != "something failed" {
-		t.Errorf("expected error message, got %q", tc.Text)
+	if !hasRefusal(refusalResult(r, nil)) || hasRefusal(textResult("x")) {
+		t.Error("hasRefusal")
 	}
 }
 
@@ -98,7 +100,7 @@ func authoringVariants(t *testing.T, a Authoring) map[string]*mcpsdk.Server {
 	}
 }
 
-var fileTools = []string{"pacto_create", "pacto_edit", "pacto_check"}
+var fileTools = []string{"pacto_edit", "pacto_check"}
 
 func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
@@ -135,7 +137,7 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 			t.Errorf("remote instructions name %s outside the stdio sentence", ft)
 		}
 	}
-	if !strings.Contains(remoteInstructions, "pacto_create, pacto_edit and pacto_check run beside the agent") {
+	if !strings.Contains(remoteInstructions, "pacto_edit and pacto_check run beside the agent") {
 		t.Error("remote instructions do not say where the file tools run")
 	}
 	if !strings.HasPrefix(baseFor(Authoring{}), stdioInstructions) {
@@ -152,10 +154,24 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 		}
 		return got.Description
 	}
-	if got := text(Authoring{Remote: true}); strings.Contains(got, "Use pacto_create") || !strings.Contains(got, remoteAuthoringSentence) {
+	if got := text(Authoring{Remote: true}); strings.Contains(got, "Use pacto_block_plan") || !strings.Contains(got, remoteAuthoringSentence) {
 		t.Errorf("remote pacto_schema description: %q", got)
 	}
-	if got := text(Authoring{}); !strings.Contains(got, "Use pacto_create") {
+	if got := text(Authoring{}); !strings.Contains(got, "Use pacto_block_plan") {
 		t.Errorf("stdio pacto_schema description: %q", got)
+	}
+}
+
+// TestInstructionsDescribeDeliveryAsOptIn: decision 19 keeps the who-breaks
+// line first and describes delivery as opt-in, promoting and gating within
+// approvals; delivery is out of Alpha, so no instruction says alpha.
+func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
+	for _, want := range []string{"Pacto tells you which services a change breaks before it ships", "is opt-in", "delivery promotes", "within the approvals"} {
+		if !strings.Contains(contractIntro, want) {
+			t.Errorf("contractIntro lacks %q", want)
+		}
+	}
+	if strings.Contains(strings.ToLower(contractIntro), "alpha") {
+		t.Error("contractIntro still says alpha")
 	}
 }

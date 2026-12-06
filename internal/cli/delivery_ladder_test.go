@@ -334,3 +334,20 @@ func TestConfirmCreateNamespacesRefusals(t *testing.T) {
 	ladderRefused(t, func(e *ladderEnv) { e.withCandidates(t, `["staging"]`, true) },
 		"you may not read the namespaces waiting to be created in pacto-delivery/"+delivery.PlacementsConfigMap+", so you cannot allow them", 0, "--create-namespaces")
 }
+
+// TestLadderPrintsPromotionOwnedBy: when another tool owns promotion, the
+// command says so on stderr, so its output stays the result.
+func TestLadderPrintsPromotionOwnedBy(t *testing.T) {
+	e := newLadderEnv(t, capabilities.ReferrersNative)
+	e.view.Proposal, e.view.ProposalDigest = delivery.LadderProposal{}, ""
+	for owners, want := range map[string]string{
+		"Kargo,Flux ImageUpdateAutomation": "Promotion is owned by Kargo, Flux ImageUpdateAutomation: Pacto gates their promotions and creates no Stage\n",
+		"unknown":                          "Pacto could not check whether another tool owns promotion here, so it gates promotions and creates no Stage\n",
+	} {
+		e.view.PromotionOwnedBy = strings.Split(owners, ",")
+		out, errOut, err := e.confirm(t)
+		if err != nil || errOut != want || !strings.HasPrefix(out, "nothing to confirm") {
+			t.Fatalf("%q %q %v", out, errOut, err)
+		}
+	}
+}

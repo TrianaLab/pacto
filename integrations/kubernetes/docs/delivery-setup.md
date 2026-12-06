@@ -1,11 +1,8 @@
 # Delivery reference: setup and gates
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Reference for [Pacto delivery](delivery.md). To pactify a service end to end,
 follow [Pactify a service](../../pactify.md) instead. The API group is
-`delivery.pacto.trianalab.io/v1` (alpha).
+`delivery.pacto.trianalab.io/v1`.
 Plans, approvals and who may do what are in
 [Delivery reference: plan, propose and approve](delivery-operations.md).
 
@@ -126,16 +123,15 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
   delivery CRDs; `helm.sh/resource-policy: keep` keeps them, their history
   and `delivery.namespace` on [uninstall](installation.md#uninstall).
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
-  types it embeds) follows semantic versioning, while the promoter itself
-  stays Alpha.
+  types it embeds) and the signed record format follow semantic versioning.
 
-## IDP mode
+## Platform mode
 
-Under `profile: idp` delivery is on. Where no GitOps engine runs, the Applier
+Under `profile: platform` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
@@ -215,14 +211,41 @@ flowchart LR
   joins any later gate's, so a breaking change still asks its consumers'
   owners. It judges every chart template as if it renders, so a ClusterRole
   behind an `if` is refused too. Rollbacks skip it.
-  Under `profile: idp` infrastructure reaches a cluster only as a dependency
+  Under `profile: platform` infrastructure reaches a cluster only as a dependency
   on an offering, so it also refuses raw infrastructure with the code
   `RawInfraInArtifact`: Crossplane claims, composite resources, definitions,
   compositions and every managed resource (the `claim`, `composite` and
   `managed` discovery categories, and the `*.crossplane.io` and
   `*.upbound.io` groups). The next step it names is to declare a dependency on
-  an offering. Under `default` and `hardened` it asks a person about those
+  an offering. Under `observe` and `govern` it asks a person about those
   objects instead.
+  `pacto.readiness` runs after `pacto.manifests` on a promote into a
+  production Stage. It reads the new version's
+  [readiness](../../contract-reference/readiness.md): a score at or above
+  `minScore` that has not expired passes. A lower score or an expired
+  assessment fails with `READINESS_BELOW_MINIMUM` and names the missing or
+  expired claims; the promote is rejected. No readiness, an unreadable
+  contract or only deferred claims read Unknown with `READINESS_UNKNOWN` and
+  the status `GATE_UNVERIFIED`, which holds the promote for a person. Claims
+  are declared attestations Pacto does not check, so every verdict cites
+  `provenance: declared`. A Stage is production when its environment is
+  `production` or `prod` (alone or as a dash-separated part, as in `prod-eu`), the last rung of
+  the installation ladder (the chart publishes both in the delivery policy as
+  `productionEnvironments`) or the end of its service's upstream chain. A
+  `development` or `staging` Stage never counts as a chain end, since its
+  production may run in another cluster. When Pacto cannot tell, the verdict
+  is Unknown. A hand-written automatic
+  production Stage whose service declares no readiness now asks a person.
+  `pacto.vulnerabilities` runs after `pacto.readiness` on a Stage that sets
+  `gates.vulnerabilities` (`minSeverity`: `critical`, `high`, `medium` or
+  `low`; `maxScanAge`, default `168h`). It reads the signed SBOMs, scans and
+  VEX statements attached to each image the version deploys. A finding at or
+  above `minSeverity` that no trusted VEX statement or unexpired exception
+  covers fails with `VulnerabilityBlocksPromotion`; the promote is rejected.
+  No SBOM or scan, a stale scan or only unsigned evidence reads Unknown with
+  `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the
+  promote for a person. A version that deploys no image passes. See
+  [Know who a vulnerability affects](../../vulnerabilities.md#the-stage-gate).
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`
@@ -234,9 +257,11 @@ flowchart LR
   rollback puts an [auto-hold](../../glossary.md#auto-hold) on a Stage on an
   automatic level.
 
-Only six built-in operation types exist: promote, rollback, override, freeze,
-unfreeze and autonomy, which moves the Stage up or down
-[the autonomy ladder](../../autonomy.md). Stage approval policy is
+The built-in operation types are promote, rollback, override, freeze,
+unfreeze, acknowledge, trust, autonomy, which moves the Stage up or down
+[the autonomy ladder](../../autonomy.md), and autonomy-ramp, the
+[service-wide raise](delivery-environments.md#the-service-wide-raise) only
+the promoter may open. Stage approval policy is
 `approval.always`, not an expression.
 
 ## What the pointer guarantees
@@ -251,7 +276,7 @@ Flux Kustomization applies the apply `OCIRepository`, both carry the
 `suspend` or `decryption`, and the `OCIRepository` sets no `spec.ignore`. Without a
 `serviceAccountName` Flux applies each version as kustomize-controller,
 cluster-admin in a default install, and the levels judge only the contract;
-in IDP mode Pacto creates a namespaced deployer account for each service. On
+in platform mode Pacto creates a namespaced deployer account for each service. On
 Argo CD it is `True` when the Application carries the label, has one source and sets no
 Kustomize images, patches or components, Helm parameters or values, plugin or
 value file other than the Stage's [own](delivery-environments.md#values-per-environment).
@@ -263,13 +288,16 @@ names what else decides what runs.
 ### What only break-glass may change
 
 On labelled objects, only break-glass may change: removing
-the label, the `OCIRepository`'s `spec.url`, `spec.layerSelector` and
-`spec.ignore`, the rest of an Application's `spec.source`, its `spec.sources`,
+the label, the `OCIRepository`'s `spec.url`, `spec.layerSelector`,
+`spec.ignore` and `spec.verify`, the rest of an Application's `spec.source`, its `spec.sources`,
 `spec.destination` and `spec.project`, and a Kustomization's
 `sourceRef`, `path`, `images`, `patches`, `components`, `postBuild`,
 `namePrefix`, `nameSuffix`, `targetNamespace`, `serviceAccountName`,
 `kubeConfig`, `suspend` and `decryption`. A GitOps tool that applies
 those objects must leave these fields alone or run as break-glass.
+A `spec.verify` change kept in Git now needs break-glass too; the promoter
+only sets or clears `trustedRootSecretRef` on pointers it created
+([trusted root](delivery-idp.md#trusted-root-on-created-pointers)).
 Deleting a labelled object, or creating one with the label, is an edit too:
 only break-glass, `system:masters`, the namespace controller, the garbage
 collector and the users in `delivery.admissionPolicies.gitopsUsers` (Flux's

@@ -35,6 +35,7 @@ func bundle(name, version string, deps ...contract.Dependency) *contract.Bundle 
 		PactoVersion: "2.0",
 		Service:      contract.Service{Name: name, Version: version, Owner: contract.Owner{Team: "team-" + name}},
 		Dependencies: deps,
+		Readiness:    passingReadiness(),
 	}}
 }
 
@@ -666,6 +667,9 @@ func TestStillPasses(t *testing.T) {
 func autonomousPlan(in PlanInput) Plan {
 	if in.Status.Level == "" {
 		in.Status.Level = LevelAutonomous
+	}
+	if in.Now.IsZero() {
+		in.Now = now
 	}
 	return PlanFor(context.Background(), in)
 }
@@ -1428,5 +1432,51 @@ func TestEnvironmentGateWithoutInspectionSaysNothing(t *testing.T) {
 	v := verdict(t, p, GateEnvironment)
 	if _, ok := v.Citation["appliedValues"]; ok || v.Result != Pass || v.Message != "the values of environment prod satisfy the configuration schemas" {
 		t.Fatalf("no inspection, no applied clause: %+v", v)
+	}
+}
+
+// TestIntentDigestUnchangedWithoutStages pins a promote digest computed before
+// Params gained stages: an operation that does not set them hashes as before.
+func TestIntentDigestUnchangedWithoutStages(t *testing.T) {
+	spec := stageSpec()
+	spec.Approval.Always = true
+	const want = "sha256:285ec5d861ffe1f3f6fe73d9f58d129d88ed00e1c2cb0c1b8284e923cf701a84"
+	if got := IntentDigest(promote(dA, dB), spec); got != want {
+		t.Fatalf("digest %s, want %s", got, want)
+	}
+}
+
+func TestIntentDigestBindsSourceSwitch(t *testing.T) {
+	stage := StageSpec{Service: ServiceRef{Name: "payments"}}
+	sw := SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main", Path: "deploy"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: "sha256:1"}}
+	spec := OperationSpec{Type: TypeAdopt, Stage: "payments-staging", Facet: FacetSource, Source: &sw}
+	base := IntentDigest(spec, stage)
+	other := sw
+	other.To.Revision = "sha256:2"
+	changed := spec
+	changed.Source = &other
+	if IntentDigest(changed, stage) == base {
+		t.Fatal("another source switch hashes the same intent")
+	}
+	none := spec
+	none.Source = nil
+	if IntentDigest(none, stage) == base {
+		t.Fatal("dropping the source switch hashes the same intent")
+	}
+	if got := IntentDiffers(spec, stage, IntentDigest(none, stage)); got != "source switch" {
+		t.Fatalf("IntentDiffers = %q, want source switch", got)
+	}
+}
+
+// TestIntentDigestUnchangedWithoutSource pins a source-less digest computed
+// before the source switch joined the digest: operations already open never
+// turn PlanStale.
+func TestIntentDigestUnchangedWithoutSource(t *testing.T) {
+	s := OperationSpec{Type: TypePromote, Stage: "prod", Facet: FacetPointer, Params: Params{From: "sha256:0", To: "sha256:1"}, Reason: "ship",
+		Cause: &Cause{Operation: "u1"}, CorrelationID: "CHG-7"}
+	const want = "sha256:76b6021a81793178f9f92e1b2b67d05aa0c5eee38d5aa2cdcde87f06fcdfd153"
+	if got := IntentDigest(s, StageSpec{Service: ServiceRef{Name: "payments"}, Environment: "production"}); got != want {
+		t.Fatalf("source-less digest %s, want %s", got, want)
 	}
 }

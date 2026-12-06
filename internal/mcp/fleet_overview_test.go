@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -35,13 +36,34 @@ func TestMCPFleetOverviewTool(t *testing.T) {
 	}
 }
 
+// TestFleetOverviewCarriesFirstRisks: the tool answers the query's first
+// risks, each line a count with its items or unknown with the reason.
+func TestFleetOverviewCarriesFirstRisks(t *testing.T) {
+	q := buildProductQuery(t)
+	tool := fleetOverviewTool()
+	res := callHandler(t, tool, fleetOverviewHandler(q, false, fleet.NoTools), map[string]any{})
+	var ov fleet.Overview
+	decode(t, res, &ov)
+	if want := q.Overview().FirstRisks; !reflect.DeepEqual(ov.FirstRisks, want) {
+		t.Errorf("first risks %+v, want %+v", ov.FirstRisks, want)
+	}
+	for _, key := range []string{`"firstRisks"`, `"undeclaredCalls"`, `"outOfRange"`, `"unowned"`} {
+		if !strings.Contains(resultText(t, res), key) {
+			t.Errorf("answer lacks %s", key)
+		}
+	}
+	if !strings.Contains(tool.Description, "firstRisks") {
+		t.Errorf("description does not name firstRisks: %s", tool.Description)
+	}
+}
+
 // TestMCPFleetOverviewHrefsOnlyWithDashboard: the entry points link to the
 // dashboard exactly when its URL is configured.
 func TestMCPFleetOverviewHrefsOnlyWithDashboard(t *testing.T) {
 	q := buildProductQuery(t)
 	linked := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q), Opts: FleetOptions{DashboardURL: "https://dash.example/"}}})
 	plain := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q)}})
-	if text := resultText(t, callToolOn(t, linked, "pacto_fleet_overview", map[string]any{})); !strings.Contains(text, `"href": "https://dash.example/#/fleet/attention`) {
+	if text := resultText(t, callToolOn(t, linked, "pacto_fleet_overview", map[string]any{"detail": "full"})); !strings.Contains(text, `"href":"https://dash.example/#/fleet/attention`) {
 		t.Errorf("linked overview lacks a dashboard href:\n%s", text)
 	}
 	if text := resultText(t, callToolOn(t, plain, "pacto_fleet_overview", map[string]any{})); strings.Contains(text, "href") {

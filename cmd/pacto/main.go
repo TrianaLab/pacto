@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/cli"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/plugin"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Build-time variables set via ldflags.
@@ -28,9 +29,23 @@ func main() {
 		if errors.As(err, &exit) {
 			os.Exit(exit.Code)
 		}
-		_, _ = fmt.Fprintln(os.Stderr, err)
+		_, _ = fmt.Fprintln(os.Stderr, errorText(err))
 		os.Exit(1)
 	}
+}
+
+// errorText is how main prints a failure: a refusal as its text with the
+// next step (the wrapping context, when there is one, in place of path:
+// message), any other error as it is.
+func errorText(err error) string {
+	r, ok := refusal.As(err)
+	switch {
+	case !ok:
+		return err.Error()
+	case err.Error() == r.Error():
+		return r.Text()
+	}
+	return err.Error() + "\n  Next: " + r.CLI
 }
 
 // signalContext returns a context cancelled on SIGINT/SIGTERM so a Ctrl+C aborts
@@ -52,6 +67,7 @@ func run() error {
 
 	svc := app.NewService(store, &plugin.SubprocessRunner{})
 	svc.Version = version
+	svc.GitCommit = gitCommit
 	root := cli.NewRootCommand(svc, cli.VersionInfo{
 		Version:   version,
 		GitCommit: gitCommit,

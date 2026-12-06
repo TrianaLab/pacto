@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func progressCodes(b map[string]any) []string {
@@ -53,7 +54,7 @@ func TestDeliveryProgress(t *testing.T) {
 
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/progress?namespace=prod&stage=gone", nil)
 	expect(t, code == http.StatusNotFound, "no Stage: %d", code)
-	f.callerErr = Refuse(http.StatusUnauthorized, "Unauthorized", "who?")
+	f.callerErr = Refuse(http.StatusUnauthorized, refusal.LoginRequired, "who?")
 	code, _ = call(t, http.MethodGet, base+url, nil)
 	expect(t, code == http.StatusUnauthorized, "no caller: %d", code)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/progress?namespace=prod", nil)

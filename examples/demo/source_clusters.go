@@ -285,6 +285,6 @@ func demoMemberRefusal() dashboard.PublishRefusal {
 	r := demoMemberRequests()[1]
 	o := r.outcome
 	return dashboard.PublishRefusal{Service: r.request.Request.Service.Name, Version: r.request.Request.Version, Check: "member", Cluster: r.member,
-		Namespace: o.Operation.Namespace, Stage: o.Operation.Stage, Digest: o.Digest, Code: string(o.Outcome), Reason: o.Published,
-		Actor: r.request.Request.Requester, At: o.At}
+		Namespace: o.Operation.Namespace, Stage: o.Operation.Stage, Digest: o.Digest, Reason: o.Published,
+		Actor: r.request.Request.Requester, At: o.At}.Next(dashboard.MemberRefused(o, r.member, o.Published))
 }

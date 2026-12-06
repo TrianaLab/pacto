@@ -14,6 +14,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // auditLines returns every "mcp tool call" line logged to buf, decoded.
@@ -129,7 +130,7 @@ func okHandler(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsd
 func TestAuditOutcomeError(t *testing.T) {
 	buf := &strings.Builder{}
 	l := call(t, jsonLogger(buf), buf, rawReq(`{}`), func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
-		return errorResult(errors.New("no")), nil, nil
+		return refusalResult(refusal.New(refusal.ArgumentInvalid, "a", "no"), nil), nil, nil
 	})
 	if l["outcome"] != "error" || l["readOnly"] != false {
 		t.Errorf("tool error: %v", l)

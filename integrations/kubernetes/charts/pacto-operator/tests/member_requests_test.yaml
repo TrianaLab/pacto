@@ -57,9 +57,9 @@ tests:
       - hasDocuments: {count: 2}
         template: templates/delivery/member-intake-rbac.yaml
 
-  - it: intake under profile idp with registry
+  - it: intake under profile platform with registry
     set:
-      profile: idp
+      profile: platform
       registry: ghcr.io/acme
       delivery.recorder.signing.kms: awskms:///alias/pacto-recorder
     asserts:
@@ -70,7 +70,8 @@ tests:
 
   - it: no intake under hardened
     set:
-      profile: [idp, hardened]
+      profile: platform
+      scope: namespace
       controller.watchNamespaces: [billing]
       registry: ghcr.io/acme
     asserts:
@@ -157,7 +158,7 @@ tests:
             - {apiGroups: [delivery.pacto.trianalab.io], resources: [stages], verbs: [get, list, watch]}
             - {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [create, get, list, watch]}
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
-            - {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-delivery-identities], verbs: [get]}
+            - {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-delivery-identities, pacto-delivery-placements], verbs: [get]}
         template: templates/delivery/member-intake-rbac.yaml
         documentIndex: 0
       - notExists:

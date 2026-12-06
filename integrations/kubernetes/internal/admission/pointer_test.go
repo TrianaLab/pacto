@@ -90,3 +90,97 @@ func TestPointerGuardsWhatRuns(t *testing.T) {
 		})
 	}
 }
+
+// spec.verify decides whose signature a pointer accepts: only break-glass
+// changes it, the GitOps controller included. The promoter sets or clears
+// exactly spec.verify.trustedRootSecretRef, and only on a pointer it created.
+func TestPointerGuardsVerify(t *testing.T) {
+	ctx := context.Background()
+	const msg = "decide what the Pacto delivery pointer runs and whose signature it accepts"
+	mk := func(managed bool) *unstructured.Unstructured {
+		u := ociRepo(uniq("v"))
+		u.Object["spec"].(map[string]any)["verify"] = map[string]any{"provider": "cosign"}
+		if managed {
+			u.SetLabels(map[string]string{applyRef: "payments", "delivery.pacto.trianalab.io/managed-by": "pacto"})
+		}
+		return mustCreate(t, as(fluxUser), u)
+	}
+	edit := func(u *unstructured.Unstructured, f func(v map[string]any)) *unstructured.Unstructured {
+		c := u.DeepCopy()
+		f(c.Object["spec"].(map[string]any)["verify"].(map[string]any))
+		return c
+	}
+	provider := func(v map[string]any) { v["provider"] = "notation" }
+	root := func(v map[string]any) { v["trustedRootSecretRef"] = map[string]any{"name": "pacto-trusted-root"} }
+
+	theirs := mk(false)
+	denied(t, as("alice").Update(ctx, edit(theirs, provider)), msg)
+	denied(t, as(fluxUser).Update(ctx, edit(theirs, provider)), msg)
+	// promoter-writes refuses it too: either policy may answer first.
+	denied(t, as(controller).Update(ctx, edit(theirs, root)), "is forbidden")
+
+	mine := mk(true)
+	denied(t, as(controller).Update(ctx, edit(mine, provider)), msg)
+	denied(t, as("alice").Update(ctx, edit(mine, root)), msg)
+	withRoot := edit(mine, root)
+	allowed(t, as(controller).Update(ctx, withRoot))
+	cleared := edit(withRoot, func(v map[string]any) { delete(v, "trustedRootSecretRef") })
+	allowed(t, as(controller).Update(ctx, cleared))
+	allowed(t, as("root", breakGlass).Update(ctx, edit(cleared, provider)))
+}
+
+// The promoter's one exception on a pointer it created: set
+// spec.verify.trustedRootSecretRef to pacto-trusted-root, or remove it when it
+// named that Secret, on a pointer that keeps spec.verify. Any other name, any
+// other verify field, and adding or dropping spec.verify are refused: a
+// break-glass drop of spec.verify is final for that pointer.
+func TestPointerPromoterTrustedRootOnly(t *testing.T) {
+	ctx := context.Background()
+	const msg = "decide what the Pacto delivery pointer runs and whose signature it accepts"
+	managed := map[string]string{applyRef: "payments", "delivery.pacto.trianalab.io/managed-by": "pacto"}
+	mk := func(verify map[string]any) *unstructured.Unstructured {
+		u := ociRepo(uniq("r"))
+		if verify != nil {
+			u.Object["spec"].(map[string]any)["verify"] = verify
+		}
+		u.SetLabels(managed)
+		return mustCreate(t, as(fluxUser), u)
+	}
+	edit := func(u *unstructured.Unstructured, f func(spec map[string]any)) *unstructured.Unstructured {
+		c := u.DeepCopy()
+		f(c.Object["spec"].(map[string]any))
+		return c
+	}
+	verifying := func() map[string]any {
+		return map[string]any{"provider": "cosign",
+			"matchOIDCIdentity": []any{map[string]any{"issuer": "^https://ci$", "subject": "^ci$"}}}
+	}
+	setRoot := func(name string) func(map[string]any) {
+		return func(s map[string]any) {
+			s["verify"].(map[string]any)["trustedRootSecretRef"] = map[string]any{"name": name}
+		}
+	}
+
+	p := mk(verifying())
+	withRoot := edit(p, setRoot("pacto-trusted-root"))
+	allowed(t, as(controller).Update(ctx, withRoot))
+	cleared := edit(withRoot, func(s map[string]any) { delete(s["verify"].(map[string]any), "trustedRootSecretRef") })
+	allowed(t, as(controller).Update(ctx, cleared))
+
+	denied(t, as(controller).Update(ctx, edit(cleared, setRoot("attacker-root"))), msg)
+	denied(t, as(controller).Update(ctx, edit(cleared, func(s map[string]any) {
+		s["verify"].(map[string]any)["matchOIDCIdentity"] = []any{map[string]any{"issuer": ".*", "subject": ".*"}}
+	})), msg)
+	denied(t, as(controller).Update(ctx, edit(cleared, func(s map[string]any) { delete(s, "verify") })), msg)
+
+	// Nor straight from the fixed Secret to another one in a single step.
+	rooted := edit(mk(verifying()), setRoot("pacto-trusted-root"))
+	allowed(t, as(controller).Update(ctx, rooted))
+	denied(t, as(controller).Update(ctx, edit(rooted, setRoot("attacker-root"))), msg)
+
+	// A pointer whose spec.verify is gone stays without one.
+	bare := mk(nil)
+	denied(t, as(controller).Update(ctx, edit(bare, func(s map[string]any) {
+		s["verify"] = map[string]any{"provider": "cosign", "trustedRootSecretRef": map[string]any{"name": "pacto-trusted-root"}}
+	})), msg)
+}

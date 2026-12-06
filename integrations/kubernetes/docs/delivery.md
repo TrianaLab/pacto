@@ -11,9 +11,6 @@ Delivery is opt-in. It is a separate install, and only with it does Pacto
 change what runs. To set it up for a service, [pactify it](../../pactify.md):
 give it a contract and connect it to delivery.
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 ## What happens to a change
 
 A change is a request such as "run payments 2.4.0 in prod". A
@@ -154,6 +151,8 @@ None of these is required reading:
 - [Record keys](delivery-record-keys.md): trust, key rotation and revocation
 - [Appliers](delivery-reach.md): Argo CD and Flux HelmRelease
 - [Several clusters](delivery-members.md): deliver through a member and follow Stages in other clusters
+- [Leave Pacto delivery](delivery-exit.md): turn delivery off or uninstall it
+  and keep your services running
 - [Ladder reference](../../autonomy-reference.md): levels, proposals and blockers
 - [Publishing details](../../publishing.md) and the contract's
   [`publish` section](../../contract-reference/publish.md)

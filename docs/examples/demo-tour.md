@@ -218,14 +218,15 @@ into MCP tools. Point a human and an agent at one process:
 
 ```bash
 pacto dashboard examples/demo/bundles --port 8899
-pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899
+pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899 --allow-self-api
 ```
 
 Then open <http://127.0.0.1:8899/#/fleet>, and connect your MCP client to the
 second command. The dashboard is itself a Pacto bundle with a real OpenAPI
-contract, so the agent's tools come from the contract of the server the
-human sees. The server also registers Pacto's own authoring
-tools: `pacto_create` and `pacto_edit` write contract files to disk.
+contract, so the agent's tools come from the server the human sees.
+`--allow-self-api` opts in: Pacto otherwise serves its own API as curated
+tools. The server also registers Pacto's own authoring
+tools: `pacto_edit` writes contract files to disk.
 
 Serve the demo's payments service, and Pacto drops its five mutating
 operations, every `POST`, `PUT`, `PATCH` and `DELETE`, with a warning on stderr:
@@ -248,10 +249,10 @@ tools, register this server only where you want contracts written. See
 
 --8<-- "examples/demo/generated/_beat-13.md"
 
-Each stage has its own line, and `Next` names the first fix: the new chart
-schema requires an ingress host that production leaves out. `preview`'s
-`platform` values pass the schema Pacto fetched from `platform-app-config`.
-When Pacto cannot fetch it, validation fails.
+Each stage has its own line, and `Next` names the first fix:
+`platform-app-config` 1.0.1 publishes an open parameter schema, which refuses
+every value. The new chart schema also requires an ingress host production
+leaves out.
 
 --8<-- "examples/demo/generated/_beat-14.md"
 

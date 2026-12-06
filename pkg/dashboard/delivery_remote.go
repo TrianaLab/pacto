@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // RemoteDelivery is the delivery of a cluster other than the dashboard's own,
@@ -87,12 +88,12 @@ func (s *Server) deliveryAt(ctx context.Context, cluster string) (DeliveryAPI, e
 		switch {
 		case r.Cluster.ID != cluster || r.Hidden:
 		case r.Err != nil:
-			return nil, Refuse(http.StatusServiceUnavailable, "ClusterUnreachable", "cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+" could not be read: "+r.Err.Error())
+			return nil, Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, "cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+" could not be read: "+r.Err.Error())
 		default:
 			return readOnly{r.API}, nil
 		}
 	}
-	return nil, Refuse(http.StatusNotFound, "ClusterUnknown", "no cluster "+cluster+" is read here")
+	return nil, Refuse(http.StatusNotFound, refusal.ClusterUnknown, "no cluster "+cluster+" is read here")
 }
 
 // refuseRemote refuses a write in a cluster other than the dashboard's own,
@@ -112,7 +113,7 @@ func (s *Server) refuseRemote(ctx context.Context, cluster, command string) erro
 			r = rd
 		}
 	}
-	return Refuse(http.StatusConflict, "RemoteClusterReadOnly", "this dashboard only reads cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+
+	return Refuse(http.StatusConflict, refusal.RemoteClusterReadOnly, "this dashboard only reads cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+
 		": act there with "+r.next(command))
 }
 
@@ -216,7 +217,7 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 		return stages, ops, l, f, err
 	}
 	l.Clusters = []delivery.ClusterListing{{ID: home.ID, Name: home.Name, Completeness: l.Completeness, AsOf: l.AsOf, Unreadable: l.Unreadable}}
-	l.whole = map[string]bool{}
+	l.whole, l.seen = map[string]bool{}, map[string]remoteSeen{}
 	read := make([]remoteRead, len(remotes))
 	var g errgroup.Group
 	g.SetLimit(delivery.DescribeParallel)
@@ -244,6 +245,7 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 				cl.Completeness = "partial"
 			}
 			l.whole[r.Cluster.ID] = cl.Hidden == 0
+			l.seen[r.Cluster.ID] = remoteSeen{renew: got.renew, duration: got.duration, asOf: r.AsOf, denied: got.heartbeatDenied}
 		}
 		l.Clusters = append(l.Clusters, cl)
 	}
@@ -261,7 +263,13 @@ type remoteRead struct {
 	ops        []delivery.OperationObject
 	hidden     int
 	unreadable []string
-	err        error
+	// renew and duration are the remote's promoter heartbeat; nil when it
+	// reads none.
+	renew    *time.Time
+	duration *int32
+	// heartbeatDenied: the person may not read the remote's heartbeat.
+	heartbeatDenied bool
+	err             error
 }
 
 // readRemote lists r's Stages and, with ops, Operations in namespace ns (""
@@ -290,6 +298,15 @@ func readRemote(ctx context.Context, r RemoteDelivery, ns string, withOps bool) 
 	}
 	if u, ok := r.API.(partlyUnreadable); ok {
 		out.unreadable = u.Unreadable()
+	}
+	// A heartbeat the remote does not read leaves its promoter unheard of;
+	// one the person may not read is a status they cannot see.
+	renew, duration, err := r.API.Heartbeat(ctx)
+	switch {
+	case err == nil:
+		out.renew, out.duration = renew, duration
+	case forbidden(err):
+		out.heartbeatDenied = true
 	}
 	return out
 }

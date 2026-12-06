@@ -345,12 +345,12 @@ func TestLocalDashboardNamesTheKubeconfigUser(t *testing.T) {
 // The dashboard and the MCP server read one claim mapping from the same flags.
 func TestClaimsFlags(t *testing.T) {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", defaultDeps())
-	for f, v := range map[string]string{"oidc-username-claim": "email", "oidc-groups-claim": "roles", "oidc-groups-prefix": "idp:", "oidc-username-prefix": "-"} {
+	for f, v := range map[string]string{"oidc-username-claim": "email", "oidc-groups-claim": "roles", "oidc-groups-prefix": "platform:", "oidc-username-prefix": "-"} {
 		_ = cmd.Flags().Set(f, v)
 	}
 	tok := "h." + base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"https://idp","sub":"u","email":"carol@example.com","roles":["orders"]}`)) + ".s"
 	p := claimsFlags(flagString(cmd)).Person(tok)
-	expect(t, p.User == "carol@example.com" && len(p.Groups) == 1 && p.Groups[0] == "idp:orders", "the MCP server maps claims as its flags say: %+v", p)
+	expect(t, p.User == "carol@example.com" && len(p.Groups) == 1 && p.Groups[0] == "platform:orders", "the MCP server maps claims as its flags say: %+v", p)
 	v := viper.New()
 	v.Set("dashboard.oidc-username-claim", "email")
 	expect(t, claimsFlags(func(n string) string { return v.GetString("dashboard." + n) }).Person(tok).User == "carol@example.com", "the dashboard reads the same names")
@@ -526,4 +526,28 @@ func TestBearerTokenSessionSubjectAsksSelfSubjectReview(t *testing.T) {
 	var o dashboard.Options
 	id.options(&o)
 	expect(t, !o.Auth.State(httptest.NewRequest(http.MethodGet, "/", nil)).FleetOnly, "a bearer session is not fleet-only")
+}
+
+// TestDashboardIdentityReadsProvisioningReports: with the operator-wired
+// Evidence Server the dashboard's plans read the provisioning reports the
+// promoter reads, so a wrap switching to managed plans alike; without one
+// they read none.
+func TestDashboardIdentityReadsProvisioningReports(t *testing.T) {
+	if id := identityFor(t, viper.New(), "127.0.0.1", nil); id.provisioned != nil {
+		t.Fatal("no Evidence Server, yet the dashboard reads provisioning reports")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"schemaVersion":"pacto.dev/evidence-source/v6","health":{"status":"ready"},` +
+			`"targets":[],"truncated":false}`))
+	}))
+	defer srv.Close()
+	v := viper.New()
+	v.Set("evidence-source-url", srv.URL)
+	id := identityFor(t, v, "127.0.0.1", nil)
+	if id.provisioned == nil {
+		t.Fatal("the Evidence Server is wired, yet the dashboard reads no provisioning reports")
+	}
+	if raws, why := id.provisioned(t.Context()); raws != nil || why != "" {
+		t.Fatalf("read %+v %q", raws, why)
+	}
 }

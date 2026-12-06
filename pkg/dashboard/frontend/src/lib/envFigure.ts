@@ -25,21 +25,23 @@ type Row = NonNullable<DeliveryEnvironments['environments']>[number];
 type Graph = NonNullable<DeliveryEnvironments['promotion']>;
 type GNode = NonNullable<Graph['nodes']>[number];
 
-export type EnvState = 'failed' | 'waiting' | 'autohold' | 'frozen' | 'unverified' | 'empty' | 'verified';
+export type EnvState = 'failed' | 'waiting' | 'autohold' | 'frozen' | 'paused' | 'unverified' | 'empty' | 'verified';
 /** Canonical order (SPEC 2.2): err, warn, frozen (information), unknown, then the rest. */
 export const ENV_STATES: { key: EnvState; field: keyof Counts; tone: FigTone; hatch?: boolean; glyph: GlyphName; word: string; stamp?: string }[] = [
   { key: 'failed', field: 'failed', tone: 'err', glyph: 'err', word: 'failed', stamp: 'Failed' },
   { key: 'waiting', field: 'waiting', tone: 'warn', glyph: 'held', word: 'waiting for a person', stamp: 'Held' },
   { key: 'autohold', field: 'autoHold', tone: 'warn', glyph: 'held', word: 'on auto-hold', stamp: 'Auto-hold' },
   { key: 'frozen', field: 'frozen', tone: 'frost', glyph: 'frozen', word: 'frozen', stamp: 'Frozen' },
+  // Paused is a can't-observe state (the promoter is down or degraded), so it is grey hatch in the unknown position.
+  { key: 'paused', field: 'paused', tone: 'neutral', hatch: true, glyph: 'unknown', word: 'paused: the promoter is down or degraded, so this may be stale' },
   { key: 'unverified', field: 'unverified', tone: 'neutral', hatch: true, glyph: 'unknown', word: 'not verified' },
   { key: 'empty', field: 'empty', tone: 'neutral', glyph: 'none', word: 'running nothing yet' },
   { key: 'verified', field: 'verified', tone: 'ok', glyph: 'ok', word: 'verified' },
 ];
 
-/** The one state a board row is counted in, as the server's stageState decides it. */
+/** The one state a board row is counted in, as the server's stageState decides it: paused first, since every other field may be stale. */
 export function rowState(r: Row): (typeof ENV_STATES)[number] {
-  const key: EnvState = r.failed ? 'failed' : r.frozen ? 'frozen' : r.autoHold ? 'autohold' : r.held > 0 ? 'waiting'
+  const key: EnvState = r.paused ? 'paused' : r.failed ? 'failed' : r.frozen ? 'frozen' : r.autoHold ? 'autohold' : r.held > 0 ? 'waiting'
     : !r.pointer ? 'empty' : !r.verified ? 'unverified' : 'verified';
   return ENV_STATES.find((s) => s.key === key)!;
 }
@@ -72,9 +74,10 @@ interface EnvStation {
 export function fleetEnvModel(byEnv: Counts[]) {
   let envs = byEnv;
   let rest: Counts[] = [];
-  const worst = (e: Counts) => [e.failed, e.waiting + e.autoHold, e.frozen];
+  // Paused first: a station whose promoter is down or degraded is never folded away before one that failed.
+  const worst = (e: Counts) => [Number(e.paused ?? 0), e.failed, e.waiting + e.autoHold, e.frozen];
   if (envs.length > MAX_ENV_STATIONS) {
-    const keep = new Set([...envs].sort((a, b) => { const x = worst(a), y = worst(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || b.stages - a.stages; })
+    const keep = new Set([...envs].sort((a, b) => { const x = worst(a), y = worst(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || y[3] - x[3] || b.stages - a.stages; })
       .slice(0, MAX_ENV_STATIONS - 1));
     rest = envs.filter((e) => !keep.has(e));
     envs = envs.filter((e) => keep.has(e));
@@ -95,7 +98,7 @@ export function fleetEnvModel(byEnv: Counts[]) {
   const total = (k: EnvState) => byEnv.reduce((n, e) => n + Number(e[ENV_STATES.find((s) => s.key === k)!.field] ?? 0), 0);
   const stages = byEnv.reduce((n, e) => n + e.stages, 0);
   const caption = [
-    `${countOf(stages, 'Stage')} in ${countOf(byEnv.length, 'environment')}: ${formatCount(total('failed'))} failed, ${formatCount(total('waiting'))} waiting for a person and ${formatCount(total('frozen'))} frozen.`,
+    `${countOf(stages, 'Stage')} in ${countOf(byEnv.length, 'environment')}: ${total('paused') ? `${formatCount(total('paused'))} paused, ` : ''}${formatCount(total('failed'))} failed, ${formatCount(total('waiting'))} waiting for a person and ${formatCount(total('frozen'))} frozen.`,
     placedByName(byEnv),
   ].filter(Boolean).join(' ');
   return {

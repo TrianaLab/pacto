@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // atHistory is a complete, verified records history that moved its Stage to
@@ -64,7 +65,7 @@ func TestHistoryAtForbiddenNamespace(t *testing.T) {
 		strings.Contains(at["note"].(string), "others were not read"), "a refused namespace makes it partial: %v", at)
 	// The Stage list itself refused: the whole answer is refused.
 	f.stageNS, f.forbid = nil, nil
-	f.nsErr = Refuse(http.StatusForbidden, "Forbidden", "namespaces is forbidden")
+	f.nsErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "namespaces is forbidden")
 	code, _ := call(t, http.MethodGet, base+"/api/delivery/history?at=2026-11-05T00:00:00Z", nil)
 	expect(t, code == http.StatusForbidden, "a refused listing is a refusal, never an empty answer: %d", code)
 }

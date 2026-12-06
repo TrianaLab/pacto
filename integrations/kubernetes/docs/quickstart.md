@@ -50,7 +50,7 @@ on the same port-forward. See [connect to an installed Pacto](../../mcp-integrat
 
 ## Health and metrics checks
 
-The profile sets `profile: idp`, which turns probing and metrics observation on
+The profile sets `profile: platform`, which turns probing and metrics observation on
 in every namespace and turns Pacto delivery on. Pacto checks health and the
 metrics dimension of each contract actively.
 

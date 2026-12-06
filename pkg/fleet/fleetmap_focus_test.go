@@ -322,8 +322,9 @@ func TestMapRestrictedDropsHiddenTargetPairs(t *testing.T) {
 	if e == nil || (e.Problem != nil && e.Problem.Code == codeCrossEnvironmentCall) {
 		t.Errorf("restricted edge %+v", e)
 	}
-	for _, rb := range mustMap(t, r, MapQuery{GroupBy: MapGroupByEnvironment}).Ribbons {
-		if rb.CrossEnvironment != 0 || rb.To == "staging" {
+	rm := mustMap(t, r, MapQuery{GroupBy: MapGroupByEnvironment})
+	for _, rb := range rm.Ribbons {
+		if rb.CrossEnvironment != 0 || rm.Groups[rb.To].Key == "staging" {
 			t.Errorf("restricted ribbon %+v", rb)
 		}
 	}

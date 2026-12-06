@@ -72,6 +72,12 @@
       "coordinate": "ghcr.io/trianalab/pacto/operator",
       "tag": "6.6.0",
       "version": "6.6.0"
+    },
+    "starter-catalog": {
+      "artifactKind": "oci-image",
+      "coordinate": "ghcr.io/trianalab/pacto/starter-catalog",
+      "tag": "4.6.1",
+      "version": "4.6.1"
     }
   }
 }

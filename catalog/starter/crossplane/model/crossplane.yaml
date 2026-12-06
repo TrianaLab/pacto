@@ -1,0 +1,20 @@
+# The Configuration package behind the model offering: the XRD and one
+# Composition per allowed model. Self-hosted models compose KServe objects;
+# every model composes Envoy AI Gateway and Envoy Gateway objects, so those
+# must run. Functions are pinned by digest; the comment names the release
+# the digest was read from.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: model
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: OpenAI-compatible model endpoints, self-hosted on KServe or from a provider, with a quota per calling workload
+spec:
+  crossplane:
+    version: ">=v2.0.0"
+  dependsOn:
+    # v0.13.3
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b

@@ -109,3 +109,27 @@ func TestNamespacesDigest(t *testing.T) {
 		t.Fatalf("%s %s", a, b)
 	}
 }
+
+func TestFluxApplierObjectsTrustedRoot(t *testing.T) {
+	in := FluxApplierInput{Service: "payments", Environment: "staging", Namespace: "payments-staging",
+		URL: "oci://ghcr.io/acme/deploy/payments", Publisher: idpPublisher}
+	if ref := dig(FluxApplierObjects(in)[0], "spec", "verify", "trustedRootSecretRef"); ref != nil {
+		t.Fatalf("no root configured, ref %v", ref)
+	}
+	in.TrustedRootSecret = TrustedRootSecretName
+	p := FluxApplierObjects(in)[0]
+	if ref := dig(p, "spec", "verify", "trustedRootSecretRef"); !reflect.DeepEqual(ref, map[string]any{"name": "pacto-trusted-root"}) {
+		t.Fatalf("ref %v", ref)
+	}
+	checkPinned(t, p)
+}
+
+func TestTrustedRootObject(t *testing.T) {
+	o := TrustedRootObject("payments-staging", []byte(`{"root":1}`))
+	if o["apiVersion"] != "v1" || o["kind"] != "Secret" || dig(o, "metadata", "name") != TrustedRootSecretName ||
+		dig(o, "metadata", "namespace") != "payments-staging" ||
+		!reflect.DeepEqual(dig(o, "metadata", "labels"), map[string]any{ManagedLabel: ManagedBy}) ||
+		dig(o, "data", "trusted_root.json") != "eyJyb290IjoxfQ==" {
+		t.Fatalf("secret %v", o)
+	}
+}

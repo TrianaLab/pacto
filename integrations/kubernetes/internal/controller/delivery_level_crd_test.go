@@ -8,6 +8,8 @@ See LICENSE file in the project root for full license text.
 package controller
 
 import (
+	"strings"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -63,12 +65,13 @@ var _ = Describe("Stage environment", func() {
 	}
 
 	It("refuses an environment that is no DNS label", func() {
-		for _, env := range []string{"../prod", "Prod", "prod/x", "-prod", ""} {
+		for _, env := range []string{"../prod", "Prod", "prod/x", "-prod", "", strings.Repeat("a", 64)} {
 			err := k8sClient.Create(ctx, stage("env-bad", env))
 			Expect(err).To(HaveOccurred(), env)
 			Expect(err.Error()).To(ContainSubstring("spec.environment"), env)
 		}
 		Expect(k8sClient.Create(ctx, stage("env-good", "pre-production"))).To(Succeed())
+		Expect(k8sClient.Create(ctx, stage("env-longest", strings.Repeat("a", 63)))).To(Succeed())
 	})
 
 	It("keeps environment fixed", func() {
@@ -99,6 +102,35 @@ var _ = Describe("Stage environment", func() {
 			Expect(unstructured.SetNestedField(op.Object, map[string]any{"service": map[string]any{"name": "payments"}, "environment": env,
 				"applyRef": map[string]any{"name": "payments"}}, "status", "policy")).To(Succeed())
 			Expect(k8sClient.Status().Update(ctx, op)).To(Succeed(), env)
+		}
+	})
+})
+
+// TestOperationEnvironmentXValidation, as envtest specs: an Operation names
+// exactly one of stage and environment, and one with environment and no
+// Stage provisions.
+var _ = Describe("Operation environment", func() {
+	op := func(name string, spec map[string]any) *unstructured.Unstructured {
+		spec["actor"] = map[string]any{"user": "bot"}
+		u := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"namespace": "default", "name": name}, "spec": spec}}
+		u.SetGroupVersionKind(schema.GroupVersionKind{Group: "delivery.pacto.trianalab.io", Version: "v1", Kind: "Operation"})
+		return u
+	}
+	const provision = "delivery.pacto.trianalab.io/provision"
+
+	It("takes a Stage-less provision of an environment", func() {
+		Expect(k8sClient.Create(ctx, op("env-op-ok", map[string]any{"type": provision, "facet": "provision", "environment": "pr-482"}))).To(Succeed())
+	})
+
+	It("refuses both, neither, and an environment on another type", func() {
+		for name, spec := range map[string]map[string]any{
+			"env-op-both":    {"type": provision, "facet": "provision", "stage": "payments-prod", "environment": "pr-482"},
+			"env-op-neither": {"type": provision, "facet": "provision"},
+			"env-op-promote": {"type": "delivery.pacto.trianalab.io/promote", "facet": "pointer", "environment": "pr-482"},
+		} {
+			err := k8sClient.Create(ctx, op(name, spec))
+			Expect(err).To(HaveOccurred(), name)
+			Expect(err.Error()).To(ContainSubstring("set exactly one of stage and environment"), name)
 		}
 	})
 })

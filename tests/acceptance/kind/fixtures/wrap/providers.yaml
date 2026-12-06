@@ -1,0 +1,49 @@
+# The two providers a wrapped workload's offering composes, pinned by digest:
+# the tag only names the release the digest was read from (crane digest,
+# 2026-11-26). A wrap renders the namespaced kinds (helm.m.crossplane.io
+# Release, kubernetes.m.crossplane.io Object), which a namespaced XR may
+# compose, and the Function their Composition runs. 515-S11 P6a installs them;
+# each provider runs as a ServiceAccount of a fixed name (its
+# DeploymentRuntimeConfig), which the scenario grants admin in the wrapped
+# namespace: the releases, Deployments, Services and Secrets there.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-helm
+spec:
+  runtimeConfigRef: {name: provider-helm}
+  # v1.5.0
+  package: xpkg.crossplane.io/crossplane-contrib/provider-helm@sha256:8d728a9e5243ab0033a0edca3f897e015d8d118aae65388d691c40f867ca68fe
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-kubernetes
+spec:
+  runtimeConfigRef: {name: provider-kubernetes}
+  # v1.4.1
+  package: xpkg.crossplane.io/crossplane-contrib/provider-kubernetes@sha256:19bac959b88d49fee4f1b2cc76a085210a4663aff04a9d1a307ac7339e2ae82a
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: provider-helm
+spec:
+  serviceAccountTemplate:
+    metadata: {name: provider-helm}
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: provider-kubernetes
+spec:
+  serviceAccountTemplate:
+    metadata: {name: provider-kubernetes}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: function-patch-and-transform
+spec:
+  # v0.11.3, the digest fixtures/provisioning/functions.yaml pins
+  package: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform@sha256:66a95d9bda6639278b8cb65eeb6ae56a4514655cd28908b14ff24dddbaf821aa

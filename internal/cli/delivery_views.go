@@ -23,7 +23,7 @@ var deliveryViews = []struct{ route, short string }{
 	{"environments", "Show every Stage by service and environment: what it runs, whether it is verified, failed, frozen or held, where it runs and why and, with --registry on a hub, its members"},
 	{"autonomy", "Show the path to autonomy: each Stage's level, the next level Pacto proposes and what blocks it"},
 	{"published", "Show the versions the Stages know per service and whether Flux or the registry watch verified their signature"},
-	{"refusals", "Show the publishes and promotes Pacto refused: the version bump a refused publish needs, the Stage of a refused promote and, with --registry on a hub, the requests its members refused"},
+	{"refusals", "Show the publishes, promotes and provisions Pacto refused: the version bump a refused publish needs, the Stage of a refused promote and, with --registry on a hub, the requests its members refused"},
 	{"trust", "Show which publishers each service accepts: the rule, the signed policy, the pinned identities and the signers waiting for a person"},
 }
 
@@ -80,7 +80,7 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 				}})
 			}
 			reads := mcpDeliveryReads(id, nil, ns)(c, "")
-			body, err := reads(cmd.Context(), route, viewQuery(cmd, params))
+			body, err := readDeliveryView(cmd, reads, route, viewQuery(cmd, params))
 			if err != nil {
 				return err
 			}
@@ -90,6 +90,9 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 	}
 	if help, ok := memberViews[route]; ok {
 		cmd.Flags().String("registry", "", help)
+	}
+	if pactomcp.DeliveryReadPaged(route) {
+		addPageFlags(cmd)
 	}
 	if positionalService[route] {
 		cmd.Use, cmd.Args = route+" [service]", cobra.MaximumNArgs(1)
@@ -109,6 +112,21 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 		}
 	}
 	return cmd
+}
+
+// readDeliveryView runs route with q; a paged view reads the page --cursor
+// and --page-size name, as pacto_delivery_<route> does.
+func readDeliveryView(cmd *cobra.Command, reads pactomcp.DeliveryReads, route string, q url.Values) (json.RawMessage, error) {
+	if !pactomcp.DeliveryReadPaged(route) {
+		return reads(cmd.Context(), route, q)
+	}
+	if cur, _ := cmd.Flags().GetString("cursor"); cur != "" {
+		q.Set("cursor", cur)
+	}
+	if size, _ := cmd.Flags().GetInt("page-size"); cmd.Flags().Changed("page-size") {
+		q.Set("page_size", strconv.Itoa(size))
+	}
+	return pactomcp.ReadDeliveryPage(cmd.Context(), reads, route, q)
 }
 
 // viewQuery is the route query of the flags set on cmd.

@@ -4,7 +4,7 @@
  * targets, its filters and order, and the sentence that says how to declare one.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
 
 const { entitiesFn } = vi.hoisted(() => ({ entitiesFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -262,7 +262,7 @@ describe('FleetOfferingsView', () => {
     ...offeringRef(name, total, 0), consumable: { providers, providersTotal: total, providersTruncated: total > providers.length },
   });
   const provider = (version: string, classes: string[], params: [string, string][], publisher = 'https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main') => ({
-    service: { kind: 'service', key: 'ghcr.io%2Facme/pg', label: 'pg' }, version, classes, publisher, acceptance: 'publisher', digest: 'sha256:4c1e5a', lifecycle: 'supported',
+    snippet: { ref: 'ghcr.io/acme/pg', yaml: '' }, version, classes, publisher, acceptance: 'publisher', digest: 'sha256:4c1e5a', lifecycle: 'supported',
     parameters: params.map(([path, tier]) => ({ configuration: 'provisioning', path, tier, required: true, sensitive: false })),
     parametersTotal: params.length, parametersTruncated: false, guarantees: [], schemaPaths: [],
   });
@@ -373,7 +373,7 @@ describe('FleetOfferingsView', () => {
 
   it('a complete consumable answer names the providers it left out', async () => {
     const msg = 'Not consumable, not accepted: 1 provider of an offering you may see (redis); fix';
-    entitiesFn.mockResolvedValue(listResp([], { ...meta, limitations: [{ code: 'OFFERING_NOT_CONSUMABLE', message: msg }] }));
+    entitiesFn.mockResolvedValue(listResp([], { ...meta, limitations: [{ code: 'OfferingNotAccepted', message: msg }] }));
     const { target, done } = mountView({ consumable: '1' });
     await vi.waitFor(() => expect(target.textContent).toContain('No matching offerings you may consume'));
     const left = target.querySelector('[data-testid="offering-consumable-left-out"]') as HTMLElement;
@@ -399,5 +399,50 @@ describe('FleetOfferingsView', () => {
     chip.click();
     expect(location.hash).toBe('#/fleet/offerings?text=pg');
     done();
+  });
+
+  it('publisher mark tip is reachable by focus', async () => {
+    const long = 'a-very-long-publisher-identity@platform-team.example.com';
+    entitiesFn.mockResolvedValue(listResp([
+      { ...offeringRef('postgresql', 4, 1), publishers: ['acme', 'key:ab12ab12ab12', long], publishersMore: 2, signature: 'unverified' },
+      { ...offeringRef('queue', 1, 1), publishers: ['acme'], signature: 'verified' },
+      offeringRef('cache', 1, 1),
+    ]));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="offering-list"] tbody tr').length).toBe(3));
+    const [pg, q, cache] = Array.from(target.querySelectorAll('[data-testid="offering-list"] tbody tr'));
+    // One muted line inside the row header, under the name; long labels clip with a title.
+    const line = pg.querySelector('th [data-testid="offering-publisher"]') as HTMLElement;
+    expect(line.textContent).toContain(`acme, key:ab12ab12ab12, ${long} +2 more`);
+    expect(line.querySelector('[title]')?.getAttribute('title')).toBe(`acme, key:ab12ab12ab12, ${long} +2 more`);
+    expect(line.querySelector('bdi')).not.toBeNull();
+    expect(line.classList.contains('ot-pub-verified')).toBe(false);
+    expect(q.querySelector('[data-testid="offering-publisher"]')!.classList.contains('ot-pub-verified')).toBe(true);
+    expect(cache.querySelector('[data-testid="offering-publisher"]')).toBeNull();
+    const btn = line.querySelector('.help-btn') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-label')).toContain('Publisher');
+    btn.focus(); flushSync();
+    const tip = line.querySelector('.prov-tip') as HTMLElement;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('Signed by acme');
+    expect(tip.textContent).toContain('Signature unverified');
+    expect(tip.textContent).toContain('The consumable list says whether you may use it.');
+    done();
+  });
+
+  it('offerings table keeps seven columns and colspan 6', async () => {
+    entitiesFn.mockResolvedValue(listResp([{ ...offeringRef('postgresql', 1, 1), publishers: ['acme'], signature: 'verified' }]));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="offering-list"]')).not.toBeNull());
+    expect(target.querySelectorAll('[data-testid="offering-list"] colgroup col').length).toBe(7);
+    expect(target.querySelectorAll('[data-testid="offering-list"] thead th').length).toBe(7);
+    expect(target.querySelectorAll('[data-testid="offering-list"] tbody tr > *').length).toBe(7);
+    done();
+    entitiesFn.mockResolvedValue(listResp([inferredRef('xbucket')]));
+    const inf = mountView({ inferred: '1' });
+    await vi.waitFor(() => expect(inf.target.querySelectorAll('[data-testid="offering-list"] tbody td').length).toBe(1));
+    expect(inf.target.querySelector('[data-testid="offering-list"] tbody td')?.getAttribute('colspan')).toBe('6');
+    expect(inf.target.querySelectorAll('[data-testid="offering-list"] colgroup col').length).toBe(7);
+    inf.done();
   });
 });

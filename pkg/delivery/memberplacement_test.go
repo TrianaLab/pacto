@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -115,6 +116,10 @@ func TestMemberPlacementPolicyOverrides(t *testing.T) {
 		[]delivery.VerifiedRequest{{Request: delivery.OperationRequest{Service: billing, Environment: "production", Requester: "alice"}}})
 	if placedUIDs(p) != "eu-prod" || p.Source != delivery.PlacementFromPolicy || p.ConfirmedBy != "" || p.Placed[0].Evidence != "placement rule eu-only" {
 		t.Fatalf("%+v", p)
+	}
+	// A policy with no rule for the environment leaves advertised placement in charge.
+	if p := delivery.MemberPlacement(pol, members(), billing, "staging", nil); p.Source != delivery.PlacementUnconfirmed || len(p.Placed) != 0 {
+		t.Fatalf("no matching rule: %+v", p)
 	}
 }
 
@@ -259,14 +264,14 @@ func TestHubRefusal(t *testing.T) {
 		`--reason 'INC-42 it'\''s a hotfix' --correlation-id INC-42 --registry zot/acme --confirm` {
 		t.Fatal(got)
 	}
-	if err := delivery.HubRefusal(delivery.RefusalIssuerNotAccepted, "why", req, ""); strings.Contains(err.Error(), "oidc-issuer-url") || !strings.Contains(err.Error(), "--issuer") {
+	if err := delivery.HubRefusal(refusal.IssuerNotAccepted, "why", req, ""); strings.Contains(err.Error(), "oidc-issuer-url") || !strings.Contains(err.Error(), "--issuer") {
 		t.Fatal(err)
 	}
-	for _, code := range []string{delivery.RefusalMemberRequestNeedsPerson, delivery.RefusalNotAMember, delivery.RefusalStageOrMembers,
-		delivery.RefusalMemberRecorderUnknown, delivery.RefusalDigestRequired, delivery.RefusalMemberTakesNoRequests, delivery.RefusalIssuerNotAccepted,
-		delivery.RefusalPlacementUnknown, delivery.RefusalMemberNotPlaced} {
+	for _, code := range []refusal.Code{refusal.MemberRequestNeedsPerson, refusal.NotAMember, refusal.StageOrMembers,
+		refusal.MemberRecorderUnknown, refusal.DigestRequired, refusal.MemberTakesNoRequests, refusal.IssuerNotAccepted,
+		refusal.PlacementUnknown, refusal.MemberNotPlaced} {
 		err := delivery.HubRefusal(code, "why", req, "zot/acme")
-		if !strings.HasPrefix(err.Error(), code+": why; next: ") || strings.HasSuffix(err.Error(), "next: ") {
+		if !strings.HasPrefix(err.Error(), string(code)+": why; next: ") || strings.HasSuffix(err.Error(), "next: ") {
 			t.Fatalf("%s: %v", code, err)
 		}
 	}
@@ -298,22 +303,27 @@ var okDigest = "sha256:" + strings.Repeat("ab", 32)
 func TestCheckRequestMode(t *testing.T) {
 	for _, c := range []struct {
 		req  delivery.Request
-		code string
+		code refusal.Code
 	}{
-		{delivery.Request{Stage: "s", Service: "billing"}, delivery.RefusalStageOrMembers},
-		{delivery.Request{Service: "billing"}, delivery.RefusalStageOrMembers},
-		{delivery.Request{Service: "billing", Environment: "prod", Type: delivery.TypeRollback}, delivery.RefusalStageOrMembers},
-		{delivery.Request{Service: "billing", Environment: "prod", To: "1.5.0"}, delivery.RefusalDigestRequired},
-		{delivery.Request{Service: "billing", Environment: "prod", To: "sha256:ab"}, delivery.RefusalDigestRequired},
+		{delivery.Request{Stage: "s", Service: "billing"}, refusal.StageOrMembers},
+		{delivery.Request{Service: "billing"}, refusal.StageOrMembers},
+		{delivery.Request{Service: "billing", Environment: "prod", Type: delivery.TypeRollback}, refusal.StageOrMembers},
+		{delivery.Request{Service: "billing", Environment: "prod", To: "1.5.0"}, refusal.DigestRequired},
+		{delivery.Request{Service: "billing", Environment: "prod", To: "sha256:ab"}, refusal.DigestRequired},
 		{delivery.Request{Service: "billing", Environment: "prod", To: okDigest}, ""},
-		{delivery.Request{Service: "billing", Environment: "Prod_EU", To: okDigest}, delivery.RefusalStageOrMembers},
-		{delivery.Request{Service: "billing", Environment: "prod", To: okDigest, CorrelationID: "bad\x01id"}, delivery.RefusalStageOrMembers},
+		{delivery.Request{Service: "billing", Environment: "Prod_EU", To: okDigest}, refusal.StageOrMembers},
+		{delivery.Request{Service: "billing", Environment: "prod", To: okDigest, CorrelationID: "bad\x01id"}, refusal.StageOrMembers},
 		{delivery.Request{Stage: "s", To: "1.5.0"}, ""},
 	} {
 		err := delivery.CheckRequestMode(c.req, "r")
 		var hr *delivery.HubRefusalError
-		if c.code == "" && err != nil || c.code != "" && (!errors.As(err, &hr) || hr.Code != c.code || !strings.HasPrefix(err.Error(), c.code+": ")) {
+		if c.code == "" && err != nil || c.code != "" && (!errors.As(err, &hr) || hr.Code != c.code || !strings.HasPrefix(err.Error(), string(c.code)+": ")) {
 			t.Errorf("%+v: %v", c.req, err)
+		}
+		// The refusal is found as one, with its code and next step, so the
+		// JSON exit and MCP carry it whole.
+		if r, ok := refusal.As(err); c.code != "" && (!ok || r.Code != c.code || r.CLI != hr.Next || r.Message != hr.Why) {
+			t.Errorf("%+v: refusal %+v", c.req, r)
 		}
 	}
 }

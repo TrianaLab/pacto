@@ -2,8 +2,8 @@
 // behind a Fulcio API, a timestamp authority and the trusted root that names
 // both, so keyless signing runs end to end without the network.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Experimental: not covered by semantic versioning. This API may change in a
+// minor release.
 package testutil
 
 import (
@@ -41,6 +41,12 @@ type Sigstore struct {
 	// Root is the trusted root naming both; RootJSON is its trusted_root.json.
 	Root     *root.TrustedRoot
 	RootJSON []byte
+	// Person, when set before the first request, verifies the token of a
+	// person (a subject that is no URL, no source repository) as Fulcio
+	// verifies an interactive login, and names the email and issuer the
+	// certificate carries: a token it refuses gets no certificate. Unset, the
+	// fake Fulcio issues for any token's "sub", verified or not.
+	Person func(token string) (email, issuer string, err error)
 	// skew is added to the time the timestamp authority signs.
 	skew atomic.Int64
 }
@@ -153,12 +159,13 @@ func New(t testing.TB) *Sigstore {
 	tsaInter, tsaInterKey, err := ca.GenerateTSAIntermediate(rootCert, rootKey)
 	must(t, err)
 	tsaKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tsaLeaf, err := ca.GenerateTSALeafCert(time.Now().Add(-5*time.Minute), tsaKey, tsaInter, tsaInterKey)
+	tsaLeaf, err := tsaLeafCert(tsaKey, tsaInter, tsaInterKey)
 	must(t, err)
 
 	fulcio := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var claims struct{ Sub, Iss, Repository, Ref, Commit string }
-		parts := strings.Split(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		parts := strings.Split(token, ".")
 		raw, _ := base64.RawURLEncoding.DecodeString(parts[min(1, len(parts)-1)])
 		var req struct {
 			PublicKeyRequest struct {
@@ -169,6 +176,14 @@ func New(t testing.TB) *Sigstore {
 		if json.Unmarshal(raw, &claims) != nil || json.Unmarshal(body, &req) != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
+		}
+		if s.Person != nil && claims.Repository == "" && !strings.Contains(claims.Sub, "://") {
+			email, iss, err := s.Person(token)
+			if err != nil {
+				http.Error(w, "the token is no verified login: "+err.Error(), http.StatusUnauthorized)
+				return
+			}
+			claims.Sub, claims.Iss = email, iss
 		}
 		pub, err := cryptoutils.UnmarshalPEMToPublicKey([]byte(req.PublicKeyRequest.PublicKey.Content))
 		if err != nil {
@@ -227,6 +242,28 @@ func leafCert(sub, iss, repository, ref, commit string, pub crypto.PublicKey, pa
 		return ca.GenerateLeafCert(sub, iss, time.Now().Add(-time.Minute), signerOf{pub}, parent, parentKey)
 	}
 	return ciLeaf(sub, iss, repository, ref, commit, pub, parent, parentKey)
+}
+
+// tsaLeafCert is the timestamp authority's certificate, valid until its
+// intermediate expires (two hours): sigstore-go's test CA issues one for ten
+// minutes, so a Sigstore a kind scenario keeps running would stop dating
+// signatures halfway through it.
+func tsaLeafCert(key *ecdsa.PrivateKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
+	eku, err := asn1.Marshal([]asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 8}}) // id-kp-timeStamping
+	if err != nil {
+		return nil, err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-5 * time.Minute), NotAfter: parent.NotAfter,
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping},
+		// RFC 3161 wants the extended key usage critical.
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Critical: true, Value: eku}},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParseCertificate(der)
 }
 
 // signerOf hands ca.GenerateLeafCert a public key: it only calls Public.

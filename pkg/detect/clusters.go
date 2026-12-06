@@ -326,14 +326,14 @@ func clusterCandidate(src string, m Meta) Candidate {
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // unreadReason says why src was not read: a Forbidden list names what the
-// operator may not list, and the hardened profile only when it holds.
+// operator may not list, and scope namespace only when it holds.
 func unreadReason(src string, err error, hardened bool) string {
 	if !errors.Is(err, ErrForbidden) {
 		return "reading " + inventoryResources[src] + " failed: " + err.Error()
 	}
 	why := "the operator may not list " + inventoryResources[src]
 	if hardened {
-		why += "; profile hardened renders no ClusterRole"
+		why += "; scope namespace renders no ClusterRole"
 	}
 	return why
 }

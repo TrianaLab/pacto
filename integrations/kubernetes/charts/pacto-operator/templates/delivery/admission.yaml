@@ -15,15 +15,58 @@ replaces. Each is false, never an error, on the operation without it. */}}
 {{- $managedKey := "'delivery.pacto.trianalab.io/managed-by'" }}
 {{- $managed := printf "request.operation != 'DELETE' && has(object.metadata.labels) && %s in object.metadata.labels && object.metadata.labels[%s] == 'pacto'" $managedKey $managedKey }}
 {{- $wasManaged := printf "request.operation != 'CREATE' && has(oldObject.metadata.labels) && %s in oldObject.metadata.labels && oldObject.metadata.labels[%s] == 'pacto'" $managedKey $managedKey }}
-{{- /* Under profile idp the promoter creates and retires the Flux objects of
+{{- /* Under profile platform the promoter creates and retires the Flux objects of
 a service no applier runs, labelled managed-by=pacto, and unsuspends them on
 their first approved promote. */}}
 {{- $createAppliers := include "pacto-operator.delivery.createAppliers" . }}
 {{- $promoterManaged := printf "request.userInfo.username == '%s' && (%s || %s)" $controller $managed $wasManaged }}
 {{- $applierLifecycle := $lifecycleRule }}
 {{- if $createAppliers }}{{ $applierLifecycle = printf "%s ||\n        (%s)" $lifecycleRule $promoterManaged }}{{ end }}
+{{- /* With Flux delivery on, the adopt of a declared Kustomization or
+HelmRelease creates its pointer, and the release deletes it: the promoter
+creates and deletes an OCIRepository labelled managed-by=pacto and named after
+its apply-ref label (<service>-<environment>), the managed Stage's name. */}}
+{{- $pointerLifecycle := $applierLifecycle }}
+{{- if and (include "pacto-operator.delivery.flux" .) (not $createAppliers) }}
+{{- $pointerLifecycle = printf "%s ||\n        (%s &&\n        (request.operation == 'DELETE' ? oldObject : object).metadata.name == (request.operation == 'DELETE' ? oldObject : object).metadata.labels['delivery.pacto.trianalab.io/apply-ref'])" $lifecycleRule $promoterManaged }}
+{{- end }}
 {{- $unsuspend := "" }}
-{{- if $createAppliers }}{{ $unsuspend = printf "(f == 'suspend' && request.userInfo.username == '%s' && %s) || " $controller $wasManaged }}{{ end }}
+{{- /* ...and keeps the one connection patch of the Kustomization it created
+in step with the revision its pointer names: one entry or none, which
+mediation then compares with the exact patch. */}}
+{{- if $createAppliers }}{{ $unsuspend = printf "(f == 'suspend' && request.userInfo.username == '%s' && %s) || (f == 'patches' && request.userInfo.username == '%s' && %s && (!('patches' in object.spec) || size(object.spec.patches) <= 1)) || " $controller $wasManaged $controller $wasManaged }}{{ end }}
+{{- /* The source switch of a declared application (adopt, release): the
+promoter's one UPDATE that labels an object it did not create or drops that
+label. An adopt starts from an unlabelled object that declares
+pacto.trianalab.io/delivery: oci and labels it; a release starts from a
+labelled one that no longer declares it and drops the label. Each policy adds
+which fields the switch may change. */}}
+{{- $applyRefKey := "'delivery.pacto.trianalab.io/apply-ref'" }}
+{{- $labelled := printf "has(object.metadata.labels) && %s in object.metadata.labels && object.metadata.labels[%s] != ''" $applyRefKey $applyRefKey }}
+{{- $wasLabelled := printf "has(oldObject.metadata.labels) && %s in oldObject.metadata.labels" $applyRefKey }}
+{{- $declaresOCI := "has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci'" }}
+{{- $adopts := printf "request.operation == 'UPDATE' && request.userInfo.username == '%s' && !(%s) && %s && %s" $controller $wasLabelled $labelled $declaresOCI }}
+{{- $releases := printf "request.operation == 'UPDATE' && request.userInfo.username == '%s' && %s && !(has(object.metadata.labels) && %s in object.metadata.labels) && !(%s)" $controller $wasLabelled $applyRefKey $declaresOCI }}
+{{- /* On an Argo CD Application the switch changes only spec.source.repoURL,
+path, targetRevision and helm.valueFiles, never spec.destination, project or
+sources; an adopt lands on an oci:// repository at a digest. Both Argo CD
+policies define variables.source and variables.oldSource. */}}
+{{- $argoSwitchVars := `
+    - name: switchHelm
+      expression: "has(object.spec.source) && has(object.spec.source.helm) ? object.spec.source.helm : {}"
+    - name: switchOldHelm
+      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.helm) ? oldObject.spec.source.helm : {}"
+    - name: switchFields
+      expression: >-
+        object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k == 'source' || k in object.spec) &&
+        variables.source.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || k in variables.source) &&
+        variables.switchHelm.all(k, k == 'valueFiles' || (k in variables.switchOldHelm && variables.switchHelm[k] == variables.switchOldHelm[k])) &&
+        variables.switchOldHelm.all(k, k == 'valueFiles' || k in variables.switchHelm)` }}
+{{- $argoAdopt := printf "%s && variables.switchFields &&\n        has(object.spec.source) && has(object.spec.source.repoURL) && object.spec.source.repoURL.startsWith('oci://') &&\n        has(object.spec.source.targetRevision) && object.spec.source.targetRevision.matches('^sha256:[a-f0-9]{64}$')" $adopts }}
+{{- $argoRelease := printf "%s && variables.switchFields" $releases }}
+{{- $argoSwitchRules := printf "\n    - name: adopts\n      expression: >-\n        %s\n    - name: releases\n      expression: >-\n        %s" $argoAdopt $argoRelease }}
 {{- /* Agents are told apart by how they sign in: a service account, any other
 system: user (control-plane components, nodes, anonymous), an unauthenticated
 request or a member of agentGroups. With the deprecated identities.humanGroups
@@ -81,18 +124,18 @@ spec:
         variables.levels[variables.levelFrom] - variables.levels[variables.levelTo] == 1
   validations:
     - expression: "object.spec.actor.user == request.userInfo.username"
-      message: "spec.actor.user must be the user creating the operation"
+      message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.actor.user must be the user creating the operation" | quote }}
       reason: Forbidden
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
         (variables.groups.all(g, g in request.userInfo.groups) &&
         request.userInfo.groups.all(g, g in variables.groups))
-      message: "spec.actor.groups must be the groups of the user creating the operation"
+      message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.actor.groups must be the groups of the user creating the operation" | quote }}
       reason: Forbidden
     - expression: >-
         !has(object.spec.correlationID) ||
         (size(object.spec.correlationID) <= 128 && object.spec.correlationID.matches('^[ -~]*$'))
-      message: "spec.correlationID is at most 128 printable ASCII characters"
+      message: {{ include "pacto-operator.refusal.OperationInvalid" "spec.correlationID is at most 128 printable ASCII characters" | quote }}
       reason: Invalid
     - expression: >-
         !variables.agent || variables.breakGlass || request.userInfo.username == '{{ $controller }}' ||
@@ -100,50 +143,69 @@ spec:
         object.spec.onBehalfOf.user.trim().lowerAscii() != request.userInfo.username.trim().lowerAscii() &&
         !object.spec.onBehalfOf.user.trim().startsWith('system:') &&
         object.spec.onBehalfOf.user.trim().lowerAscii() != '{{ $controller }}'.lowerAscii())
-      message: "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change"
+      message: {{ include "pacto-operator.refusal.NoPrincipal" "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change" | quote }}
       reason: Forbidden
     - expression: >-
         has(object.metadata.finalizers) &&
         'delivery.pacto.trianalab.io/record' in object.metadata.finalizers
-      message: "an operation must carry the delivery.pacto.trianalab.io/record finalizer"
+      message: {{ include "pacto-operator.refusal.OperationInvalid" "an operation must carry the delivery.pacto.trianalab.io/record finalizer" | quote }}
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
         !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') ||
-        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust)-[0-9a-f]{10}$'))
-      message: "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed- or -trust- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name"
+        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision|adopt|release|unplanned)-[0-9a-f]{10}$'))
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name" | quote }}
       reason: Forbidden
     - expression: "!variables.witnessed || request.userInfo.username == '{{ $controller }}'"
-      message: "only the Pacto delivery promoter may raise a witnessed operation"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter may raise a witnessed operation" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/trust' || request.userInfo.username == '{{ $controller }}'
-      message: "only the Pacto delivery promoter raises a trust operation"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter raises a trust operation" | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' || object.spec.type != 'delivery.pacto.trianalab.io/autonomy-ramp'
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter raises a service-wide autonomy raise" | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' ||
+        !(object.spec.type in ['delivery.pacto.trianalab.io/adopt', 'delivery.pacto.trianalab.io/release'])
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter raises adopt and release operations" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/override' || variables.breakGlass ||
         (variables.witnessed && request.userInfo.username == '{{ $controller }}')
-      message: "only break-glass may raise an override"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only break-glass may raise an override" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/unfreeze' || variables.breakGlass ||
         (!variables.agent && request.userInfo.username != '{{ $controller }}')
-      message: "only a person or break-glass may unfreeze a Stage; agents and the promoter may not"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person or break-glass may unfreeze a Stage; agents and the promoter may not" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/acknowledge' ||
         ((variables.breakGlass || (!variables.agent && request.userInfo.username != '{{ $controller }}')) &&
         has(object.spec.reason) && size(object.spec.reason) > 0)
-      message: "only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/freeze' || variables.breakGlass ||
         !variables.agent || request.userInfo.username == '{{ $controller }}'
-      message: "only a person, break-glass or the promoter may freeze a Stage; agents may not"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person, break-glass or the promoter may freeze a Stage; agents may not" | quote }}
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/break-glass' ||
+        (!variables.agent && request.userInfo.username != '{{ $controller }}' && has(object.spec.reason) && size(object.spec.reason) > 0)
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person asks for break-glass, with a reason; agents and the promoter may not" | quote }}
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/resume' || variables.breakGlass ||
+        (!variables.agent && request.userInfo.username != '{{ $controller }}')
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person or break-glass may resume delivery on a Stage; agents and the promoter may not" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/autonomy' || variables.breakGlass ||
         (request.userInfo.username == '{{ $controller }}' ? variables.stepsDown : !(variables.agent && variables.levelTo == 'observe'))
-      message: "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -186,13 +248,13 @@ spec:
         request.userInfo.username == 'system:serviceaccount:kube-system:namespace-controller' ||
         request.userInfo.groups.exists(g, g in {{ $breakGlass }}) ||
         !({{ $agent }})
-      message: "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest"
+      message: {{ include "pacto-operator.refusal.NotPermitted" "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest" | quote }}
       reason: Forbidden
     - expression: >-
         !has(oldObject.status) || !has(oldObject.status.applied) || !oldObject.status.applied ||
         (has(oldObject.status.phase) && oldObject.status.phase == 'Concluded' &&
         request.userInfo.username in ['{{ $controller }}', 'system:serviceaccount:kube-system:namespace-controller'])
-      message: "the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage's history cite it"
+      message: {{ include "pacto-operator.refusal.TooLate" "the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage's history cite it" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -248,33 +310,33 @@ spec:
     - expression: >-
         (!has(object.spec.record) && !has(object.spec.signedAt)){{ if $recorderUser }} ||
         request.userInfo.username == '{{ $recorderUser }}'{{ end }}
-      message: "spec.record and spec.signedAt are set only by the Pacto delivery recorder"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "spec.record and spec.signedAt are set only by the Pacto delivery recorder" | quote }}
       reason: Forbidden
     - expression: "variables.recorderView || object.spec.by == request.userInfo.username"
-      message: "spec.by must be the user creating the approval"
+      message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.by must be the user creating the approval" | quote }}
       reason: Forbidden
     - expression: >-
         variables.recorderView || !({{ $agent }})
-      message: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+      message: {{ include "pacto-operator.refusal.AgentsMayNotApprove" "agents cannot approve: service accounts, system users and members of agentGroups are agents" | quote }}
       reason: Forbidden
     {{- /* Any zero duration ("0", "0s", "0m") turns freshness off, as the promoter reads it. */}}
     {{- if not (regexMatch "^(0+(\\.0+)?(ns|us|µs|ms|s|m|h)?)+$" (.Values.delivery.promoter.authFreshness | default "0" | toString)) }}
     - expression: >-
         variables.recorderView || 'delivery.pacto.trianalab.io/auth-time' in request.userInfo.extra &&
         has(object.spec.authTime) && object.spec.authTime == request.userInfo.extra['delivery.pacto.trianalab.io/auth-time'][0]
-      message: "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]"
+      message: {{ include "pacto-operator.refusal.FreshLoginRequired" "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]" | quote }}
       reason: Forbidden
     {{- else }}
     - expression: >-
         variables.recorderView || !has(object.spec.authTime) || ('delivery.pacto.trianalab.io/auth-time' in request.userInfo.extra &&
         object.spec.authTime == request.userInfo.extra['delivery.pacto.trianalab.io/auth-time'][0])
-      message: "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]"
+      message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]" | quote }}
       reason: Forbidden
     {{- end }}
     - expression: >-
         variables.recorderView || (variables.groups.all(g, g in request.userInfo.groups) &&
         request.userInfo.groups.all(g, g in variables.groups))
-      message: "spec.groups must be the groups of the user creating the approval"
+      message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.groups must be the groups of the user creating the approval" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -290,8 +352,15 @@ spec:
 # The pointer: on an OCIRepository a Stage applies through (label it
 # delivery.pacto.trianalab.io/apply-ref), spec.ref.digest changes only by the
 # promoter or break-glass. spec.url, spec.layerSelector and spec.ignore, which
-# also decide what runs, and the label itself change only by break-glass, so
-# nobody can unlabel the object and then move the pointer unguarded. Deleting
+# also decide what runs, spec.verify, which decides whose signature it
+# accepts, and the label itself change only by break-glass, so nobody can
+# unlabel the object and then move the pointer unguarded. The one exemption:
+# on a pointer it created (managed-by=pacto) that still has spec.verify, the
+# promoter sets spec.verify.trustedRootSecretRef to the fixed Secret
+# pacto-trusted-root, or removes it when it named that Secret, so a trusted
+# root configured, rotated or removed later reaches every pointer Pacto
+# created. It never adds or drops spec.verify: a break-glass drop is final for
+# that pointer. Deleting
 # a labelled one, or creating one with the label, is an edit too: only
 # break-glass or the GitOps controller (admissionPolicies.gitopsUsers) does
 # it. Every other field, and Flux's own writes, pass.
@@ -320,29 +389,52 @@ spec:
       expression: "has(oldObject.spec.ref) && has(oldObject.spec.ref.digest) ? oldObject.spec.ref.digest : ''"
     - name: breakGlass
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
+    - name: verify
+      expression: "has(object.spec.verify) ? object.spec.verify : {}"
+    - name: oldVerify
+      expression: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
+    # spec.verify and the old one are equal but for trustedRootSecretRef.
+    - name: verifyNoRoot
+      expression: >-
+        variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) &&
+        variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)
+    - name: rootName
+      expression: "has(object.spec.verify) && has(object.spec.verify.trustedRootSecretRef) ? object.spec.verify.trustedRootSecretRef.name : ''"
+    - name: oldRootName
+      expression: "has(oldObject.spec.verify) && has(oldObject.spec.verify.trustedRootSecretRef) ? oldObject.spec.verify.trustedRootSecretRef.name : ''"
+    # The promoter's one exception on a pointer it created that keeps
+    # spec.verify: trustedRootSecretRef unchanged, set to pacto-trusted-root,
+    # or removed when it was pacto-trusted-root; every other verify field equal.
+    - name: promoterRoot
+      expression: >-
+        request.userInfo.username == '{{ $controller }}' && {{ $wasManaged }} &&
+        has(oldObject.spec.verify) && has(object.spec.verify) && variables.verifyNoRoot &&
+        (variables.rootName == variables.oldRootName || variables.rootName == 'pacto-trusted-root' ||
+        (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))
   validations:
     - expression: >-
-        {{ $applierLifecycle }}
-      message: "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+        {{ $pointerLifecycle }}
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
         request.operation != 'UPDATE' ||
         variables.digest == variables.oldDigest ||
         request.userInfo.username == '{{ $controller }}' ||
         variables.breakGlass
-      message: "spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass" | quote }}
       reason: Forbidden
     - expression: >-
         request.operation != 'UPDATE' || variables.breakGlass ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
         request.operation != 'UPDATE' || variables.breakGlass || (
         (has(object.spec.url) ? object.spec.url : '') == (has(oldObject.spec.url) ? oldObject.spec.url : '') &&
         (has(object.spec.layerSelector) ? object.spec.layerSelector : {}) == (has(oldObject.spec.layerSelector) ? oldObject.spec.layerSelector : {}) &&
-        (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : ''))
-      message: "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them"
+        (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : '') &&
+        (variables.verify == variables.oldVerify || variables.promoterRoot))
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -354,6 +446,58 @@ metadata:
 spec:
   policyName: {{ $fullname }}-pointer
   validationActions: [Deny]
+{{- if $createAppliers }}
+---
+# The Sigstore root the pointers Pacto created verify against
+# (spec.verify.trustedRootSecretRef): the promoter copies
+# delivery.publishers.trustedRoot into a Secret pacto-trusted-root in each
+# namespace it creates a pointer in, and deletes it once the root is unset,
+# so the policy renders whenever the promoter creates pointers. Namespace
+# edit and admin grant secrets: *, so without it a namespace user could put
+# their own root there and sign as any identity a pointer matches. Only the
+# promoter or break-glass writes a pacto-trusted-root Secret that carries the
+# managed label, or any of that name in a namespace Pacto manages; the
+# namespace controller and the garbage collector may delete it, so deleting
+# the namespace does not hang on it. An unlabelled one of that name in a
+# namespace Pacto did not create is left alone: the promoter refuses to use a
+# Secret it did not create, and creates no pointer beside it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-trusted-root
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
+  matchConditions:
+    - name: trustedRoot
+      expression: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+  validations:
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' ||
+        request.userInfo.groups.exists(g, g in {{ $breakGlass }}) ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
+        (!({{ $managed }}) && !({{ $wasManaged }}) &&
+        !(has(namespaceObject.metadata.labels) && {{ $managedKey }} in namespaceObject.metadata.labels && namespaceObject.metadata.labels[{{ $managedKey }}] == 'pacto'))
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-trusted-root
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-trusted-root
+  validationActions: [Deny]
+{{- end }}
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
 # The pointer on Argo CD: on an Application a Stage applies through (label it
@@ -392,31 +536,33 @@ spec:
       expression: "has(object.spec.source) ? object.spec.source : {}"
     - name: oldSource
       expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    {{- $argoSwitchVars }}
+    {{- $argoSwitchRules }}
   validations:
     - expression: >-
         {{ $lifecycleRule }}
-      message: "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
         request.operation != 'UPDATE' ||
         variables.revision == variables.oldRevision ||
         request.userInfo.username == '{{ $controller }}' ||
         variables.breakGlass
-      message: "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass || (
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases || (
         variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
         variables.oldSource.all(k, k == 'targetRevision' || k in variables.source) &&
         (has(object.spec.sources) ? object.spec.sources : []) == (has(oldObject.spec.sources) ? oldObject.spec.sources : []) &&
         (has(object.spec.destination) ? object.spec.destination : {}) == (has(oldObject.spec.destination) ? oldObject.spec.destination : {}) &&
         (has(object.spec.project) ? object.spec.project : '') == (has(oldObject.spec.project) ? oldObject.spec.project : ''))
-      message: "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -461,20 +607,33 @@ spec:
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
     - name: guarded
       expression: "['sourceRef', 'path', 'images', 'patches', 'components', 'postBuild', 'namePrefix', 'nameSuffix', 'targetNamespace', 'serviceAccountName', 'kubeConfig', 'suspend', 'decryption']"
+    # The source switch moves only sourceRef and path; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['sourceRef', 'path'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        {{ $adopts }} && variables.switchFields &&
+        has(object.spec.sourceRef) && object.spec.sourceRef.kind == 'OCIRepository' && !has(object.spec.sourceRef.namespace) &&
+        object.spec.sourceRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        {{ $releases }} && variables.switchFields
   validations:
     - expression: >-
         {{ $applierLifecycle }}
-      message: "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
         variables.guarded.all(f, {{ $unsuspend }}(f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
-      message: "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -520,26 +679,39 @@ spec:
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
     - name: guarded
       expression: "['chartRef', 'chart', 'values', 'valuesFrom', 'postRenderers', 'targetNamespace', 'storageNamespace', 'serviceAccountName', 'kubeConfig', 'suspend']"
+    # The source switch moves only chart and chartRef; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['chartRef', 'chart'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        {{ $adopts }} && variables.switchFields && !has(object.spec.chart) &&
+        has(object.spec.chartRef) && object.spec.chartRef.kind == 'OCIRepository' && !has(object.spec.chartRef.namespace) &&
+        object.spec.chartRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        {{ $releases }} && variables.switchFields
   validations:
     - expression: >-
         {{ $applierLifecycle }}
-      message: "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
         variables.guarded.all(f, {{ $unsuspend }}(f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
-      message: "chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
     - expression: >-
         request.operation != 'UPDATE' || variables.breakGlass ||
         (has(object.spec.chartRef) && has(object.spec.chartRef.namespace) ? object.spec.chartRef.namespace : '') ==
         (has(oldObject.spec.chartRef) && has(oldObject.spec.chartRef.namespace) ? oldObject.spec.chartRef.namespace : '')
-      message: "spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it"
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -596,7 +768,7 @@ spec:
         request.userInfo.username in {{ include "pacto-operator.delivery.celList" $writers }} ||
         request.userInfo.groups.exists(g, g == 'system:masters') ||
         variables.clearsUpstreamSeen
-      message: "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -655,12 +827,12 @@ spec:
     - expression: >-
         !('registryMode' in variables.oldStream && variables.oldStream['registryMode'] == 'native') ||
         ('registryMode' in variables.stream && variables.stream['registryMode'] == 'native')
-      message: "status.stream.registryMode is native and may not narrow to write-once-tags"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "status.stream.registryMode is native and may not narrow to write-once-tags" | quote }}
       reason: Forbidden
     - expression: >-
         !('approvals' in variables.oldStream && variables.oldStream['approvals'] != '') ||
         ('approvals' in variables.stream && variables.stream['approvals'] == variables.oldStream['approvals'])
-      message: "status.stream.approvals never changes once set"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "status.stream.approvals never changes once set" | quote }}
       reason: Forbidden
     - expression: >-
         variables.recorder || (
@@ -674,7 +846,7 @@ spec:
         {{ include "pacto-operator.delivery.celSame" (list "status.stream.recordedSeq" "0") }} &&
         {{ include "pacto-operator.delivery.celSame" (list "status.stream.anchor" "''") }} &&
         {{ include "pacto-operator.delivery.celSame" (list "status.stream.registryMode" "''") }})
-      message: "status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder"
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder" | quote }}
       reason: Forbidden
     - expression: >-
         !variables.recorder || (
@@ -683,7 +855,7 @@ spec:
         variables.stream.all(k, k in ['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'] || (k in variables.oldStream && variables.stream[k] == variables.oldStream[k])) &&
         variables.oldStream.all(k, k in ['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'] || k in variables.stream) &&
         variables.conditions == variables.oldConditions)
-      message: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Pacto delivery recorder writes records, never what runs or how an operation ended" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -730,14 +902,14 @@ spec:
     - expression: >-
         has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels &&
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the promoter writes only to an OCIRepository labelled delivery.pacto.trianalab.io/apply-ref"
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only to an OCIRepository labelled delivery.pacto.trianalab.io/apply-ref" | quote }}
       reason: Forbidden
     - expression: >-
         object.spec.all(k, k == 'ref' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
         oldObject.spec.all(k, k in object.spec) &&
         variables.ref.all(k, k == 'digest' || (k in variables.oldRef && variables.ref[k] == variables.oldRef[k])) &&
         variables.oldRef.all(k, k == 'digest' || k in variables.ref)
-      message: "the promoter may change only spec.ref.digest"
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter may change only spec.ref.digest" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -795,6 +967,10 @@ spec:
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: [rolebindings]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
       {{- end }}
   matchConditions:
     - name: promoter
@@ -808,15 +984,33 @@ spec:
     # promoter-writes holds that one to spec.ref.digest.
     - name: pointerWrite
       expression: "request.operation == 'UPDATE' && request.resource.resource == 'ocirepositories' && !variables.managed && !variables.wasManaged"
+    # The source switch of a declared Kustomization or HelmRelease it did not
+    # create: the applier policies hold it to its fields.
+    - name: sourceSwitch
+      expression: >-
+        request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
+        (({{ $adopts }}) || ({{ $releases }}))
   validations:
     - expression: >-
-        request.operation == 'DELETE' || variables.managed || variables.pointerWrite
-      message: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+        request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite
-      message: "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
+    {{- if $createAppliers }}
+    # The one Secret the promoter writes: pacto-trusted-root, of type Opaque,
+    # holding only trusted_root.json. Never a service account token, which
+    # would mint credentials, and never another key.
+    - expression: >-
+        request.resource.resource != 'secrets' ||
+        (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' :
+        object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') &&
+        has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json" | quote }}
+      reason: Forbidden
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -831,7 +1025,11 @@ spec:
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
 # The promoter on Argo CD: only an Application a Stage applies through, and
-# only spec.source.targetRevision in its spec.
+# only spec.source.targetRevision in its spec. The source switch of a declared
+# Application is the one exception: an adopt labels it and moves
+# spec.source to the signed bundle's oci:// repository at a digest, a release
+# returns it and drops the label, each changing only repoURL, path,
+# targetRevision and helm.valueFiles.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -854,18 +1052,22 @@ spec:
       expression: "has(object.spec.source) ? object.spec.source : {}"
     - name: oldSource
       expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    {{- $argoSwitchVars }}
+    {{- $argoSwitchRules }}
   validations:
     - expression: >-
+        variables.adopts || variables.releases ||
         has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels &&
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: "the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref"
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref, or switches the source of one that declares pacto.trianalab.io/delivery: oci, or no longer does" | quote }}
       reason: Forbidden
     - expression: >-
+        variables.adopts || variables.releases ||
         object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
         oldObject.spec.all(k, k in object.spec) &&
         variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
         variables.oldSource.all(k, k == 'targetRevision' || k in variables.source)
-      message: "the promoter may change only spec.source.targetRevision"
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter may change only spec.source.targetRevision" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

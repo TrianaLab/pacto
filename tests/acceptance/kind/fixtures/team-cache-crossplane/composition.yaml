@@ -1,0 +1,66 @@
+# Class team-cache-standard of TeamCache: the endpoint ConfigMap a consumer
+# reads and a Deployment that mounts the Secret team-cache-access, which each
+# installation creates with its own credentials (docs/setup/generic.md). The
+# instance reads Ready only once that Deployment has an available replica,
+# so it reads Ready only after the setup step ran.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: team-cache-standard
+spec:
+  compositeTypeRef: {apiVersion: cache.a.example/v1, kind: TeamCache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $available := 0 }}
+            {{- with index $observed "server" }}
+            {{- $available = default 0 .resource.status.availableReplicas }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $xr.metadata.name }}-endpoint
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: endpoint
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              host: {{ $xr.metadata.name }}.{{ $xr.metadata.namespace }}.svc
+              port: "6379"
+              sizeGi: {{ default 10 $xr.spec.sizeGi | toString | quote }}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: {{ $xr.metadata.name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server
+                gotemplating.fn.crossplane.io/ready: {{ if gt (int $available) 0 }}"True"{{ else }}"False"{{ end }}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: {{ $xr.metadata.name }}}}
+              template:
+                metadata: {labels: {app: {{ $xr.metadata.name }}}}
+                spec:
+                  containers:
+                    - name: cache
+                      image: registry.k8s.io/pause:3.9
+                      volumeMounts: [{name: access, mountPath: /etc/team-cache, readOnly: true}]
+                  volumes:
+                    - name: access
+                      secret: {secretName: team-cache-access}
+            ---
+            apiVersion: cache.a.example/v1
+            kind: TeamCache
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: {{ if gt (int $available) 0 }}"True"{{ else }}"False"{{ end }}

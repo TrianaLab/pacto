@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Publish refusals live in the service's contract bundle repository, attached
@@ -76,6 +77,9 @@ type Refusal struct {
 	Manifest  string                    `json:"manifest"`
 	Statement delivery.RefusalStatement `json:"statement"`
 }
+
+// Refusal is the refusal r records, as every surface shows it.
+func (r Refusal) Refusal() *refusal.Refusal { return r.Statement.Predicate.Refusal() }
 
 // RefusalListing is what a service's refusals read back as, newest first.
 // Unreadable names every refusal referrer that could not be verified, with why.

@@ -6,12 +6,12 @@
   import { deliveryInboxUrl, deliveryHistoryUrl, deliveryChangeUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { typeLabel, shortDigest, shortDigests, predictionLabel, decisionLabel, authTimeText, actorBadge,
-    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, TRUST_TYPE, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
+    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
   import { changeSummary } from '../lib/changeFigure.ts';
   import ApprovalAccess from '../components/ApprovalAccess.svelte';
   import DeliveryLead from '../components/DeliveryLead.svelte';
   import CappedList from '../components/CappedList.svelte';
-  import { formatCount } from '../lib/format.ts';
+  import { countOf, formatCount } from '../lib/format.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import DeliveryNav from '../components/DeliveryNav.svelte';
@@ -20,6 +20,8 @@
   import VerdictList from '../components/VerdictList.svelte';
   import DecisionPanel from '../components/DecisionPanel.svelte';
   import ProposePanel from '../components/ProposePanel.svelte';
+  import ProvisionChanges from '../components/ProvisionChanges.svelte';
+  import ObjectsFigure from '../components/ObjectsFigure.svelte';
   import RefusalNotice from '../components/RefusalNotice.svelte';
   import Fold from '../components/Fold.svelte';
   import HelpTip from '../components/HelpTip.svelte';
@@ -72,6 +74,7 @@
       case 'delivery.pacto.trianalab.io/rollback': return `Roll ${env} back to ${toV || 'the version before'}?`;
       case AUTONOMY_TYPE: return `Move ${env} to ${toV || 'a new level'}?`;
       case TRUST_TYPE: return `May ${e.spec.params?.publisher?.subject || 'this signer'} publish what ${env} delivers?`;
+      case RAMP_TYPE: return `Raise ${e.stage.service?.name || env} service-wide (${countOf(e.spec.params?.stages?.length ?? 0, 'Stage')})?`;
       default: return `${typeLabel(e.spec.type)} on ${env}?`;
     }
   });
@@ -218,6 +221,9 @@
       <DecisionPanel {op} {actions} decisionRefusal={data?.decisionRefusal ?? ''} stage={e.stage} freshness={data?.decisionFreshness ?? 0} versions={data?.versions} people={data?.people} onDecided={(msg) => { decided = msg; loader.refresh(); settleFocus(); }} />
     {/if}
 
+    <ProvisionChanges plan={st?.plan} />
+    <ObjectsFigure objects={e?.objects ?? st?.plan?.objects ?? null} source={e?.spec?.source ?? st?.plan?.source ?? null} />
+
     <div class="cd-folds">
       {#if consumers.length}
         <Fold title={`Affected services (${formatCount(consumers.length)})`} id="cd-affected" labelledby="cd-affected" meta="why a person is needed">
@@ -233,7 +239,7 @@
             <h3 id="cd-predicted" class="t-subsection-title">What Pacto predicted</h3>
             {#if st?.plan}
               <p class="t-body-2">{predictionLabel(st.plan.predicted)}</p>
-              <VerdictList verdicts={st.plan.verdicts ?? []} {miraURL} testid="predicted-verdicts" />
+              <VerdictList verdicts={st.plan.verdicts ?? []} {miraURL} provision={isProvision(e.spec?.type)} testid="predicted-verdicts" />
             {:else}
               <p class="t-body-2">No plan was recorded for this change.</p>
             {/if}
@@ -241,7 +247,7 @@
           {#if happened}
             <section aria-labelledby="cd-actual">
               <h3 id="cd-actual" class="t-subsection-title">What happened</h3>
-              <VerdictList verdicts={e.verdicts ?? []} {miraURL} testid="actual-verdicts" />
+              <VerdictList verdicts={e.verdicts ?? []} {miraURL} provision={isProvision(e.spec?.type)} testid="actual-verdicts" />
             </section>
           {/if}
         </div>
@@ -257,6 +263,7 @@
             {#if d && e.spec.type === AUTONOMY_TYPE}<dt>{label}</dt><dd>{levelLabel(d)}</dd>
             {:else if d}<dt>{label}</dt><dd>{#if data.versions?.[d]}{data.versions[d]}{' '}{/if}<code class="cd-digest" title={d}>{shortDigest(d)}</code>{#if !data.versions?.[d]}{' '}<span class="cd-digest">(version unknown)</span>{/if}{#if data.revisions?.[d]}{' '}<a href={fleetEntityUrl('revision', data.revisions[d])} aria-label={`revision of ${data.versions?.[d] || shortDigest(d)}`} data-testid="change-revision">revision</a>{/if}</dd>{/if}
           {/each}
+          {#if e.spec.type === RAMP_TYPE}<dt>Stages</dt><dd data-testid="change-ramp-stages"><details class="disclosure cd-ramp"><summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>{countOf(e.spec.params?.stages?.length ?? 0, 'Stage')} stop asking a person; production keeps asking</summary><ul>{#each e.spec.params?.stages ?? [] as k (k)}<li><bdi>{k}</bdi></li>{/each}</ul></details></dd>{/if}
           <dt>Asked by</dt><dd><Person user={e.spec.actor.user} people={data?.people} />{#if asker}{' '}<span class="badge {asker.tone}" data-testid="actor-badge">{asker.label}</span>{' '}<span class="t-meta" data-testid="actor-source">({classSourceLabel(e.status?.actorClassifiedBy)})</span>{/if}{#if e.spec.onBehalfOf?.user}, for <Person user={e.spec.onBehalfOf.user} people={data?.people} />{/if}</dd>
           {#if e.spec.reason}<dt>Why</dt><dd>{e.spec.reason}</dd>{/if}
         </dl>
@@ -300,6 +307,8 @@
   .cd-facts dt { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .cd-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .cd-digest { color: var(--c-text-2); }
+  .cd-ramp ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
+  .cd-ramp bdi { overflow-wrap: anywhere; }
   .cd-facts a, .cd-consumers a { color: var(--c-accent); text-decoration: underline; }
   .cd-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
   .cd-consumers { margin: var(--sp-2) 0 0; display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; }

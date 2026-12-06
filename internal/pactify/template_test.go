@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -161,11 +162,11 @@ func TestTemplateResetsIdentity(t *testing.T) {
 
 func TestTemplateSaysWhatDidNotCarryOver(t *testing.T) {
 	r, c := mustFromPath(t, goldenPath(""), Options{Domain: "commerce"}, override.Overrides{})
-	if s := c.Service; s.Template != nil || s.Summary != "" || s.Lifecycle != nil || c.Readiness != nil || s.Offering != "" || c.Metadata != nil {
+	if s := c.Service; s.Template != nil || s.Summary != "" || s.Lifecycle != nil || s.Offering != "" || c.Metadata != nil {
 		t.Fatalf("carried over: %+v", c)
 	}
 	wantLines(t, "Unknown", r.Unknown, "service.summary: the golden path's summary", "service.lifecycle: the golden path's lifecycle (deprecated 2026-01-01",
-		"service.offering: the golden path's offering http-api", "metadata.repo", "metadata.summary", "readiness: the golden path's readiness evidence")
+		"service.offering: the golden path's offering http-api", "metadata.repo", "metadata.summary")
 	wantLines(t, "Found", r.Found, "golden path http-service 1.0.0 from oci://ghcr.io/platform/http-service:1.0.0")
 	wantLines(t, "Next", r.Next, "deprecated since 2026-01-01; successor oci://ghcr.io/platform/http-service-v2")
 	if hasLine(r.Unknown, "service.domain") {
@@ -178,6 +179,41 @@ func TestTemplateSaysWhatDidNotCarryOver(t *testing.T) {
 	}
 	wantLines(t, "Next", r.Next, "owner.team is the team's bare name")
 	wantLines(t, "Unknown", r.Unknown, "service.domain: the golden path's domain platform was not carried over; pass --domain")
+}
+
+func TestInitFromCopiesRequiredReadiness(t *testing.T) {
+	text := strings.Replace(pathContract, "  minScore: 80\n", "  minScore: 80\n  partialCredit: 0.25\n  history:\n    - {date: \"2026-01-01\", version: 1.0.0, author: platform, description: first}\n", 1)
+	r, c := mustFromPath(t, goldenPath(text), Options{}, override.Overrides{})
+	rd := c.Readiness
+	if rd == nil || rd.MinScore == nil || *rd.MinScore != 80 || rd.PartialCredit == nil || *rd.PartialCredit != 0.25 || rd.History != nil {
+		t.Fatalf("readiness: %+v", rd)
+	}
+	if want := time.Now().Add(90 * 24 * time.Hour).Format(time.DateOnly); rd.Expires != want {
+		t.Errorf("expires %s, want %s", rd.Expires, want)
+	}
+	want := contract.ReadinessClaim{ID: "runbook", Type: "document", Category: "documentation", Status: contract.StatusNotDone,
+		Evidence: "required by golden path http-service 1.0.0; add evidence", Weight: 100}
+	if len(rd.Claims) != 1 || rd.Claims[0] != want {
+		t.Errorf("claims: %+v", rd.Claims)
+	}
+	wantLines(t, "Next", r.Next, "readiness: 1 checks required by http-service 1.0.0, not done")
+	if hasLine(r.Unknown, "readiness") {
+		t.Errorf("unknown: %v", r.Unknown)
+	}
+
+	text = strings.Replace(pathContract, "      category: documentation\n", "      description: An on-call runbook\n", 1)
+	_, c = mustFromPath(t, goldenPath(text), Options{Template: &Template{Now: time.Date(2026, 11, 23, 23, 0, 0, 0, time.UTC)}}, override.Overrides{})
+	if cl := c.Readiness.Claims[0]; cl.Category != "" || cl.Description != "An on-call runbook" || c.Readiness.PartialCredit != nil || c.Readiness.Expires != "2027-02-21" {
+		t.Errorf("claim: %+v %s", cl, c.Readiness.Expires)
+	}
+}
+
+func TestInitFromNoReadinessUnchanged(t *testing.T) {
+	text := pathContract[:strings.Index(pathContract, "readiness:")] + pathContract[strings.Index(pathContract, "publish:"):]
+	r, c := mustFromPath(t, goldenPath(text), Options{}, override.Overrides{})
+	if c.Readiness != nil || hasLine(r.Next, "readiness") || hasLine(r.Unknown, "readiness") {
+		t.Fatalf("readiness: %+v %v %v", c.Readiness, r.Next, r.Unknown)
+	}
 }
 
 func TestTemplateOverridesOrder(t *testing.T) {

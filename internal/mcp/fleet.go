@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fleetInstructions describe the read-only fleet query tools and how they differ
@@ -22,7 +26,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"change really affects. It reports the semantic classification, breaking changes, affected " +
 	"consumers with confidence and compatibility, active targets and owners to review. " +
 	"Distinguish the three tool families: authoring tools " +
-	"(pacto_create/edit/check/schema; over HTTP only pacto_schema, the rest from pacto mcp --transport stdio) create and check contracts; generated service " +
+	"(the contract-file and building-block tools pacto_capabilities lists) create and check contracts; generated service " +
 	"tools (derived from a bundle's OpenAPI interfaces) invoke LIVE service operations; " +
 	"fleet tools read the operational system and its state. Fleet tools only " +
 	"OBSERVE: they never modify contracts, deploy, invoke services or grant " +
@@ -40,6 +44,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"every provider of one. Offerings are read from contracts and are unrelated to a " +
 	"contract's capabilities, which are assertions a service makes about itself. " +
 	"pacto_fleet_versions lists an offering's provider versions and which satisfy a range. " +
+	"pacto_fleet_affected lists the revisions a vulnerability or a package range affects, where each runs, its owner and its consumers; an unknown revision is never safe. " +
 	"pacto_fleet_revision_document reads one document a revision lists in docs; its contract, configuration and " +
 	"policy content are on pacto_fleet_entity kind=revision. " +
 	"An offering use's provisioning status is observed evidence from a provider adapter; Unknown " +
@@ -57,7 +62,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"version match, an external use read from configuration or a revision's inferred record (relationship and external source provenance), " +
 	"a service dependency only a revision's inferred record names (a direct consumer in pacto_impact, compatibility unknown) " +
 	"and a detected provider row in pacto_fleet_status providers. pacto_fleet_entities " +
-	"with template=only lists golden paths, the starting points pacto_create takes as 'from' (over stdio, from pacto mcp --transport stdio); a " +
+	"with template=only lists golden paths, the starting points of a block plan with start golden_path (pacto_block_plan, from pacto mcp --transport stdio); a " +
 	"golden path is never a consumer, so it is absent from impact and offering consumers. " +
 	"A service marked declaration: inferred is a workload no contract Pacto read describes (with workload.declarationUnverified, a contract Pacto could not read may describe it): " +
 	"it never satisfies a dependency or clears a gate, and pacto_fleet_graph and pacto_impact answer about it partial with SERVICE_INFERRED; " +
@@ -108,13 +113,23 @@ type FleetOptions struct {
 	Reached ReachedReader
 	// Stats registers pacto_stats; nil omits it.
 	Stats StatsProvider
-	// Clusters registers pacto_cluster_list and counts the pending member
+	// Clusters registers pacto_fleet_clusters and counts the pending member
 	// clusters in pacto_capabilities; nil omits both.
 	Clusters ClustersProvider
+	// Export registers pacto_export; nil omits it.
+	Export ExportProvider
 	// InstallationConfig reads what the operator was configured with, for
 	// pacto_capabilities' installation; nil reads none.
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
+	// Runs reads the CI run records a repository listing joins, for the
+	// caller's view; nil reads none, so every last plan is unknown.
+	Runs RunsReader
 }
+
+// RunsReader reads the CI run records the caller may see: full is the
+// unrestricted query, view the caller's view of it (nil for an
+// unrestricted caller).
+type RunsReader func(ctx context.Context, full, view *fleet.Query) (*fleet.CIRuns, error)
 
 // ReachedReader attaches to h when each change of service svc reached its
 // Stages, read as the caller.
@@ -128,38 +143,81 @@ const httpNotRead = "this server answers over HTTP and reads no delivery for its
 type FleetView func(ctx context.Context, caller *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error)
 
 // viewed is handler h over the current query from src, narrowed by view when
-// one is set.
+// one is set. An argument with a cursor reads the snapshot the cursor pins.
 func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
-		q, err := viewQuery(ctx, req, src, view)
+		if p, ok := any(a).(interface{ cursorPin() (string, error) }); ok {
+			pin, err := p.cursorPin()
+			if err != nil {
+				return nil, nil, err
+			}
+			ctx = withPin(ctx, pin)
+		}
+		full, q, err := viewPair(ctx, req, src, view)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		if n := noteFrom(ctx); n != nil {
 			n.snapshotID = q.SnapshotID()
+		}
+		if q != full {
+			ctx = context.WithValue(ctx, fullKey{}, full)
 		}
 		return h(q)(ctx, req, a)
 	}
 }
 
+// fullKey carries, in a viewed call's context, the unrestricted query the
+// caller's view narrows.
+type fullKey struct{}
+
+// fullAndView are the unrestricted query and the caller's view of it (nil
+// when the caller sees everything) of a call that answers from q.
+func fullAndView(ctx context.Context, q *fleet.Query) (full, view *fleet.Query) {
+	if full, ok := ctx.Value(fullKey{}).(*fleet.Query); ok {
+		return full, q
+	}
+	return q, nil
+}
+
 // viewQuery is the current query from src, narrowed by view when one is set.
 func viewQuery(ctx context.Context, req *mcpsdk.CallToolRequest, src FleetQuerySource, view FleetView) (*fleet.Query, error) {
-	q, err := src(ctx)
+	_, q, err := viewPair(ctx, req, src, view)
+	return q, err
+}
+
+// viewPair is the current query from src and its narrowing by view when one
+// is set, else that query twice.
+func viewPair(ctx context.Context, req *mcpsdk.CallToolRequest, src FleetQuerySource, view FleetView) (full, q *fleet.Query, err error) {
+	full, err = src(ctx)
 	if err != nil || view == nil {
-		return q, err
+		return full, full, err
 	}
 	var caller *auth.TokenInfo
 	if req != nil && req.Extra != nil {
 		caller = req.Extra.TokenInfo
 	}
-	return view(ctx, caller, q)
+	q, err = view(ctx, caller, full)
+	return full, q, err
 }
 
 // addFleetTool registers one fleet tool: answered from the current (viewed)
-// query and, with a dashboard URL, linked to the dashboard.
-func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuerySource, opts FleetOptions, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any]) {
+// query, with a dashboard URL linked to the dashboard, and within the
+// budget table's cap (budgeted), shrunk as spec says when one is passed.
+func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuerySource, opts FleetOptions, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any], spec ...budgetSpec[A]) {
 	tool.Annotations = readOnly(true)
-	addTool(server, tool, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)))
+	withDetail(tool)
+	addTool(server, tool, budgeted(tool.Name, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)), append(spec, budgetSpec[A]{})[0]))
+}
+
+// entitiesSpec pages pacto_fleet_entities; pacto_fleet_entity answers one
+// of its rows whole.
+func entitiesSpec() budgetSpec[fleetEntitiesArgs] {
+	spec := pagedSpec[fleetEntitiesArgs]()
+	spec.detail = func(item map[string]any) *restCall {
+		return &restCall{Tool: "pacto_fleet_entity", Arguments: map[string]any{"kind": item["kind"], "key": item["key"], "detail": detailFull}}
+	}
+	return spec
 }
 
 // hrefPrefix is the dashboard base every href is prefixed with, empty without
@@ -177,27 +235,31 @@ func hrefPrefix(opts FleetOptions) string {
 // only a tool it does.
 func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetOptions, served func(string) bool) {
 	link := opts.DashboardURL != ""
-	addFleetTool(server, fleetSearchTool(), src, opts, fleetSearchHandler)
+	addFleetTool(server, fleetSearchTool(), src, opts, fleetSearchHandler, pagedSpec[fleetSearchArgs]())
 	addFleetTool(server, fleetGetTool(), src, opts, fleetGetHandler)
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
-	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler)
-	addFleetTool(server, fleetExplainTool(), src, opts, fleetExplainHandler)
-	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-		return fleetEntitiesHandler(q, link)
+	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
+	addFleetTool(server, fleetExplainTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
+		return fleetExplainHandler(q, served)
 	})
+	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
+		return fleetEntitiesHandler(q, link, opts.InstallationConfig, opts.Runs)
+	}, entitiesSpec())
 	addFleetTool(server, fleetEntityTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntityArgs, any] {
 		return fleetEntityHandler(q, link, opts.Reached, served)
 	})
 	addFleetTool(server, fleetAttentionTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
 		return fleetAttentionHandler(q, link, served)
-	})
+	}, pagedSpec[fleetAttentionArgs]())
 	addFleetTool(server, fleetNeighborhoodTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetNeighborhoodArgs, any] {
 		return fleetNeighborhoodHandler(q, link)
 	})
 	addFleetTool(server, fleetMapTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
 		return fleetMapHandler(q, link)
-	})
+	}, pagedSpec[fleetMapArgs]())
 	addFleetTool(server, fleetVersionsTool(), src, opts, fleetVersionsHandler)
+	addFleetTool(server, fleetAffectedTool(), src, opts, fleetAffectedHandler, pagedSpec[fleetAffectedArgs]())
+	addFleetTool(server, fleetCostTool(), src, opts, fleetCostHandler, pagedSpec[fleetCostArgs]())
 	addFleetTool(server, fleetOverviewTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[struct{}, any] {
 		return fleetOverviewHandler(q, link, served)
 	})
@@ -215,7 +277,12 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		addTool(server, statsTool(), statsHandler(src, opts.View, opts.Stats))
 	}
 	if opts.Clusters != nil {
-		addTool(server, clusterListTool(), clusterListHandler(opts.Clusters))
+		tool, h := clusterListTool(), clusterListHandler(opts.Clusters)
+		addTool(server, tool, h)
+		addAlias(server, "pacto_cluster_list", tool, h)
+	}
+	if opts.Export != nil {
+		addTool(server, exportTool(), exportHandler(opts.Export))
 	}
 }
 
@@ -226,8 +293,9 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"Returns a bounded, deterministically ordered list with an asOf time and completeness. " +
 			"Each service's 'owner' is the structured owner (team, dri, contacts), as in pacto_fleet_get. " +
 			"A search on text alone (no other filter, offset 0) also lists, in 'externals', up to 20 external systems whose identity, label or alias holds the text, " +
-			"with 'externalsTotal'; any other filter or a later page lists none.",
-		InputSchema: inputSchema(map[string]property{
+			"with 'externalsTotal'; any other filter or a later page lists none. " +
+			"Services are ordered by key; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"text":            {Type: "string", Description: "Substring over service name, summary and owner"},
 			"owner":           {Type: "string", Description: "Filter by owner team, DRI or contact"},
 			"business_domain": {Type: "string", Description: "Filter by business domain (service.domain), " + fleet.NoBusinessDomain + " for services that declare none, or " + fleet.UnknownBusinessDomain + " for services whose domain Pacto cannot tell"},
@@ -248,9 +316,10 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"template":       {Type: "string", Description: "only: keep only golden paths (services whose contract declares service.template and that run nowhere); exclude: leave them out. Empty lists every service, golden paths marked 'template'", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
 			"declaration":    {Type: "string", Description: "inferred: only services Pacto infers from workloads no contract describes; declared: leave them out. Empty lists every service, inferred ones marked 'declaration: inferred'", Enum: []string{fleet.DeclarationDeclared, fleet.DeclarationInferred}},
 			"label":          {Type: "array", Items: "string", Description: "Target labels as key=value; every pair must match one target of the service"},
-			"limit":          {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":         {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"limit":          {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":         {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+			"installation":   {Type: "string", Description: installationArgNote + " text matches a child service's name or domain; the other filters do not apply"},
+		}), nil),
 	}
 }
 
@@ -277,13 +346,28 @@ type fleetSearchArgs struct {
 	Label          []string `json:"label"`
 	Limit          int      `json:"limit"`
 	Offset         int      `json:"offset"`
+	Installation   string   `json:"installation"`
+	pageArgs
 }
 
 func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
 		labels, err := fleet.ParseLabels(a.Label)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("label", err)
+		}
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		a.Offset, a.Limit = pg.offset, pg.limit
+		if a.Installation != "" {
+			child, err := installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Text: a.Text, Offset: a.Offset, Limit: a.Limit})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(withNextCursor(child, pg, a.Offset+cmp.Or(a.Limit, fleet.DefaultSearchLimit), child.More))
+			return r, nil, err
 		}
 		res, err := q.Search(fleet.SearchFilter{
 			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
@@ -293,9 +377,10 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 			Labels: labels,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
-		r, err := jsonResult(res)
+		next := a.Offset + res.Count
+		r, err := jsonResult(withNextCursor(res, pg, next, next < res.Total))
 		return r, nil, err
 	}
 }
@@ -324,7 +409,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"repository at the commit a verified CI identity signed; 'ownerSource' names the file and line, commit and signer; " +
 			"routes reviews, never clears a gate) or inferred; " +
 			"an inferred owner never fills 'owner'. 'inferredOwner' and 'inferredBusinessDomain' are hints a source outside " +
-			"every contract reports (such as an IDP catalog), each with 'source', 'where' and 'asOf'; they are never an owner or a domain. " +
+			"every contract reports (such as a platform catalog), each with 'source', 'where' and 'asOf'; they are never an owner or a domain. " +
 			"Each revision's 'provenance' says whether its " +
 			"bundle signature was checked against a publisher rule, pin or policy (verified, unverified, " +
 			"unsigned, unknown) and lists its OCI referrers, when a registry source checked them; absent means " +
@@ -338,15 +423,17 @@ func fleetGetTool() *mcpsdk.Tool {
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"service": {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
-			"target":  {Type: "string", Description: "Operational target key or name (use instead of service)"},
+			"service":      {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
+			"target":       {Type: "string", Description: "Operational target key or name (use instead of service)"},
+			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name"},
 		}, nil),
 	}
 }
 
 type fleetGetArgs struct {
-	Service string `json:"service"`
-	Target  string `json:"target"`
+	Service      string `json:"service"`
+	Target       string `json:"target"`
+	Installation string `json:"installation"`
 }
 
 func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
@@ -356,6 +443,10 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 			err error
 		)
 		switch {
+		case a.Installation != "" && a.Service == "":
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the child service to get with installation")
+		case a.Installation != "":
+			res, err = installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
 		case a.Target != "":
 			res, err = q.GetTarget(a.Target)
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
@@ -365,14 +456,31 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
-			return errorResult(fmt.Errorf("provide either 'service' or 'target'")), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide either 'service' or 'target'")
 		}
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// installationArgNote says what the installation argument of the fleet
+// tools reads (A5): one child installation, answered installation > domain >
+// service with its asOf and completeness; an unread child answers its error
+// and partial, never an empty list.
+const installationArgNote = "One child installation this one reads (pacto_fleet_status lists them): the answer is that child's services by domain, with its asOf and completeness; an unread child answers its error and partial, never an empty list;"
+
+// installationAnswer reads one child installation through read
+// (Installations or InstallationDetail); a lookup that names no child is
+// ArgumentInvalid.
+func installationAnswer(read func(fleet.InstallationQuery) (*fleet.InstallationsResult, error), iq fleet.InstallationQuery) (*fleet.InstallationsResult, error) {
+	res, err := read(iq)
+	if invalid := new(fleet.InvalidQueryError); errors.As(err, &invalid) {
+		return nil, refusal.New(refusal.ArgumentInvalid, "installation", err.Error())
+	}
+	return res, err
 }
 
 func fleetGraphTool() *mcpsdk.Tool {
@@ -396,21 +504,32 @@ func fleetGraphTool() *mcpsdk.Tool {
 			"direction":  {Type: "string", Description: "Traversal direction (default dependencies, dependents for an external: root)", Enum: []string{"dependencies", "dependents"}},
 			"transitive": {Type: "boolean", Description: "Traverse transitively"},
 			"max_depth":  {Type: "integer", Description: "Maximum transitive depth (0 = unlimited)"},
+			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name; the answer is partial (" +
+				fleet.LimitationInstallationSummary + "): the child answers its own edges"},
 		}, nil),
 	}
 }
 
 type fleetGraphArgs struct {
-	Service    string `json:"service"`
-	Revision   string `json:"revision"`
-	Target     string `json:"target"`
-	Direction  string `json:"direction"`
-	Transitive bool   `json:"transitive"`
-	MaxDepth   int    `json:"max_depth"`
+	Service      string `json:"service"`
+	Revision     string `json:"revision"`
+	Target       string `json:"target"`
+	Direction    string `json:"direction"`
+	Transitive   bool   `json:"transitive"`
+	MaxDepth     int    `json:"max_depth"`
+	Installation string `json:"installation"`
 }
 
 func fleetGraphHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGraphArgs, any] {
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetGraphArgs) (*mcpsdk.CallToolResult, any, error) {
+		if a.Installation != "" {
+			res, err := installationAnswer(q.InstallationDetail, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(res)
+			return r, nil, err
+		}
 		// Unset stays unset: dependencies for a service, dependents for an
 		// external: root, as on the CLI and the dashboard.
 		var dir fleet.Direction
@@ -430,7 +549,7 @@ func fleetGraphHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGraphArgs, any
 			IncludeObserved: true,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -445,22 +564,24 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"version is outside the declared range (DEPENDENCY_RANGE_UNSATISFIED), services that use a deprecated or past-sunset provider " +
 			"(DEPENDENCY_SERVICE_DEPRECATED, DEPENDENCY_SERVICE_SUNSET, SUCCESSOR_OUT_OF_RANGE), services and external systems with no owner (UNOWNED_EXTERNAL; pacto_fleet_attention ranks it by how many services use it), " +
 			"undeclared runtime dependencies, running services that declare service.template (GOLDEN_PATH_DEPLOYED) and " +
-			"resources that failed to provision or report stale (category provisioning: PROVISIONING_FAILED, PROVISIONING_STALE; " +
+			"resources that failed to provision, report stale, expire or are not ready with a reason (category provisioning: PROVISIONING_FAILED, PROVISIONING_STALE, PROVISIONING_EXPIRING, PROVISIONING_NOT_READY; " +
 			"needs_attention includes them). 'total' and 'truncated' say whether the limit cut the list. With no category " +
 			"selected, including empty input, it reports every category. The answer's 'providers' lists what Pacto detected in each " +
 			"source (evidence, usedFor, status, limitations). providers includes what the operator detected (registry, cloud, " +
 			"sign-in, exposure, metrics, nodes, a Pull Secret proposal, a Crossplane row naming the running version or none found and, " +
-			"under profile idp, Evidence and Recorder rows saying whether the Evidence Server and the delivery recorder are on and why; " +
+			"under profile platform, Evidence, Recorder, Provisioner and Namespace guard rows saying whether the Evidence Server, the delivery recorder, " +
+			"the provider adapter and the namespace guard are on and why; " +
 			"providers is the one MCP surface for these rows) with provenance inferred and asOf, and an Installation " +
 			"row with provenance declared naming the profile, the registry, the target snapshot, index and inferred repositories and the push " +
-			"prefixes; a detected proposal is never turned on, except that under profile idp the operator itself starts the Evidence Server " +
+			"prefixes; a detected proposal is never turned on, except that under profile platform the operator itself starts the Evidence Server " +
 			"while its Evidence row reads on, a Pull Secret is never used until a person sets registryPullSecret, and no " +
 			"provider row clears a gate. The OCI source adds one observed 'registry:<host>' row per registry it read " +
 			"contracts from, with no provenance: Pacto probed it itself, usedFor and details give the mode it uses there and asOf " +
 			"when it probed; it is separate from the operator's inferred registry row. 'contractCompleteness' is how completely " +
 			"the contracts describe their services: the mean percentComplete over the judged services, how many were judged, how " +
-			"many could not be judged (unknown, never complete), how many declare every section and the most missing sections. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"many could not be judged (unknown, never complete), how many declare every section and the most missing sections. " +
+			"Items are ordered most severe first, then by code, name, kind and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Providers page with the items, page_size rows at the same cursor, so a fleet with many data source instances lists every one. 'installations' lists each child installation this one reads (installation > domain > service), with its asOf and completeness and its own children; an unread child is listed with its error and makes the answer partial, never an empty list; pass installation to page one child's services by domain with the same cursor. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"needs_attention":      {Type: "boolean", Description: "Report every attention category"},
 			"non_compliant":        {Type: "boolean", Description: "Non-compliant targets"},
 			"unknown":              {Type: "boolean", Description: "Targets with unknown compliance"},
@@ -473,8 +594,9 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"unowned":              {Type: "boolean", Description: "Services and external systems with no owner"},
 			"undeclared":           {Type: "boolean", Description: "Runtime calls no contract declares and callers with no contract"},
 			"golden_path_deployed": {Type: "boolean", Description: "Running services that declare service.template (GOLDEN_PATH_DEPLOYED)"},
-			"limit":                {Type: "integer", Description: "Maximum results (bounded)"},
-		}, nil),
+			"installation":         {Type: "string", Description: "One child installation: its services by domain, paged with the cursor"},
+			"limit":                {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+		}), nil),
 	}
 }
 
@@ -494,24 +616,48 @@ type fleetStatusArgs struct {
 	Undeclared bool `json:"undeclared"`
 	// GoldenPathDeployed selects GOLDEN_PATH_DEPLOYED items.
 	GoldenPathDeployed bool `json:"golden_path_deployed"`
-	Limit              int  `json:"limit"`
+	// Installation is one child installation whose services by domain the
+	// answer pages.
+	Installation string `json:"installation"`
+	Limit        int    `json:"limit"`
+	pageArgs
 }
 
 func fleetStatusHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetStatusArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetStatusArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetStatusArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, 0, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		limit := cmp.Or(pg.limit, fleet.DefaultStatusLimit)
+		if a.Installation != "" {
+			// A child's services page at the budget's page size.
+			limit = cmp.Or(pg.limit, fleet.Budgets().Defaults.PageSize)
+		}
 		res := q.Status(fleet.StatusQuery{
+			Offset: pg.offset, ProvidersLimit: limit,
 			NeedsAttention: a.NeedsAttention, NonCompliant: a.NonCompliant,
 			Unknown: a.Unknown, Invalid: a.Invalid,
 			StaleEvidence: a.Stale, MissingReadiness: a.MissingReadiness,
 			UnresolvedDeps: a.UnresolvedDeps, UnsatisfiedRanges: a.UnsatisfiedRanges, Lifecycle: a.Lifecycle,
-			Unowned: a.Unowned, Undeclared: a.Undeclared, GoldenPathDeployed: a.GoldenPathDeployed, Limit: a.Limit,
+			Unowned: a.Unowned, Undeclared: a.Undeclared, GoldenPathDeployed: a.GoldenPathDeployed, Limit: pg.limit,
 		})
 		// An agent gets no ready-to-paste hint: a person reviews it on the CLI
 		// or the dashboard. Providers is a copy, so the snapshot keeps it.
 		for i := range res.Providers {
 			res.Providers[i].Hint = ""
 		}
-		r, err := jsonResult(res)
+		more := res.Truncated || res.ProvidersTruncated
+		if a.Installation != "" {
+			child, err := q.Installations(fleet.InstallationQuery{Installation: a.Installation, Offset: pg.offset, Limit: limit})
+			if err != nil {
+				return nil, nil, refusal.New(refusal.ArgumentInvalid, "installation", err.Error())
+			}
+			res.Installations, more = child.Items, more || child.More
+		}
+		// The items, the provider rows and one child's services page at one
+		// offset: the cursor continues while any has more.
+		r, err := jsonResult(withNextCursor(res, pg, pg.offset+limit, more))
 		return r, nil, err
 	}
 }
@@ -522,25 +668,177 @@ func fleetExplainTool() *mcpsdk.Tool {
 		Description: "Explain the deterministic reasons for a service or target state (findings, missing " +
 			"evidence, staleness, unresolved dependencies). Returns structured reasons, not prose. For external:<identity> " +
 			"it lists one reason per declaring source, the catalog match or the name-only fallback and the cap; its status is " +
-			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " Read-only.",
-		InputSchema: inputSchema(map[string]property{
-			"subject": {Type: "string", Description: "Service name, operational target key/name or external:<identity>"},
-		}, []string{"subject"}),
+			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " " +
+			"'related' is the subject with everything related to it: owner, domain and the lists " + strings.Join(fleet.RelatedLists(fleet.KindService), ", ") +
+			" of a service (an owner, a domain or an offering lists its services, an offering and an external system their users, a target its service and environment, " +
+			"a repository its services, owners and adoption gaps, its reasons saying what calls Pacto in its CI and why, an environment its services and attention), " +
+			"each item with its provenance, each list with total, hidden (counted, never named), completeness and, when it continues, nextOffset; " +
+			"a list over a partial snapshot says a missing relation is unknown. Each attention item and pending change carries drill.in (the revision, change or evidence source that raised it) " +
+			"and drill.out (the direct consumers it reaches, counted, and, when this server serves it, the pacto_impact call that expands it). " +
+			"A summary leaves out related.meta (meta carries the same asOf and completeness), each drill.out's consumers (related.lists.consumers lists them; detail full lists up to 5 with their range verdicts in each drill), " +
+			"a drill.in revision that is the item's own entity, a drill.in change's revision when it is the drill's own, and each reference's secondary, parentService and businessDomain. " +
+			"A summary carries 5 items per list (3 or 1 when 5 do not fit its cap); detail full carries a page of page_size items per list; list pages that one list alone, in kind then key order (attention: severity first): pass nextCursor, with the same arguments, for the next page. " +
+			"Use it first for one entity: it returns the entity with its owner, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
+			"each problem with drill in (origin) and drill out (the pacto_impact call). " +
+			"For a service, 'readiness' says why a production promotion would be refused: its code (READINESS_BELOW_MINIMUM refuses the promote, READINESS_UNKNOWN holds it for a person; absent when readiness passes), " +
+			"the production environments it blocks, the missing or expired claims with their evidence and the fix that clears it (detail full adds every claim). " +
+			"For kind environment, 'environment' carries its declarations (declared, each with the publisher who asks for it), the offering and its targets, provisioning and the produced cluster (observed), " +
+			"join, and 'ready' for deliveries into it: a reason READINESS_UNKNOWN or READINESS_BELOW_MINIMUM says why they are held; unknown never passes. " +
+			"An environment is planned and published with pacto_block_plan and pacto_block_publish (kind environment-offering). Use pacto_fleet_entities to list many entities instead. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
+			"subject": {Type: "string", Description: "Service name, operational target key/name, external:<identity> or environment/<name>; with kind, the entity's key"},
+			"kind":    {Type: "string", Description: "Resolve subject as this kind; absent resolves a service, then a target, or external:<identity>", Enum: explainKinds()},
+			"list":    {Type: "string", Description: "Page this one related list alone, with cursor and page_size", Enum: relatedListNames()},
+			"installation": {Type: "string", Description: installationArgNote + " subject is the child service's name or domain/name; the answer is partial (" +
+				fleet.LimitationInstallationSummary + "): the child answers its own reasons"},
+		}), []string{"subject"}),
 	}
 }
 
-type fleetExplainArgs struct {
-	Subject string `json:"subject"`
+// explainKinds are the kinds pacto_fleet_explain resolves.
+func explainKinds() []string {
+	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal), string(fleet.KindRepository), string(fleet.KindEnvironment)}
 }
 
-func fleetExplainHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
-		res, err := q.Explain(a.Subject)
+// relatedListNames are every related list name, sorted.
+func relatedListNames() []string {
+	var out []string
+	for _, k := range explainKinds() {
+		out = append(out, fleet.RelatedLists(fleet.EntityKind(k))...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+type fleetExplainArgs struct {
+	Subject      string `json:"subject"`
+	Kind         string `json:"kind"`
+	List         string `json:"list"`
+	Detail       string `json:"detail"`
+	Installation string `json:"installation"`
+	pageArgs
+}
+
+// explainSummaryItems are the items per related list a summary tries, most
+// first, until its answer fits the answer cap; each list still says its
+// total and where it continues.
+var explainSummaryItems = []int{fleet.RelatedSummaryItems, 3, 1}
+
+// fleetExplainHandler answers the subject with its related entities. A
+// cursor pages the one list named by list; each drill out names the
+// pacto_impact call only when served registers it.
+func fleetExplainHandler(q *fleet.Query, served func(string) bool) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, 0, 0)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
-		r, err := jsonResult(res)
-		return r, nil, err
+		if a.Installation != "" {
+			res, err := installationAnswer(q.InstallationDetail, fleet.InstallationQuery{Installation: a.Installation, Service: a.Subject})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(res)
+			return r, nil, err
+		}
+		full := a.Detail == detailFull
+		tries := explainSummaryItems
+		if full || a.List != "" {
+			tries = tries[:1]
+		}
+		var r *mcpsdk.CallToolResult
+		for _, n := range tries {
+			rq := &fleet.RelatedQuery{List: a.List, Offset: pg.offset, Limit: pg.limit, Full: full}
+			if n < fleet.RelatedSummaryItems {
+				rq.Full, rq.Limit = true, n
+			}
+			res, err := q.ExplainWith(a.Subject, fleet.EntityKind(a.Kind), rq)
+			if err != nil {
+				return nil, nil, err
+			}
+			ExplainReadinessCode(res)
+			next := res.Related.Lists[a.List].NextOffset
+			if r, err = jsonResult(withNextCursor(explainAnswer(res, served, full), pg, next, a.List != "" && next > 0)); err != nil || answerBytes(r) <= fleet.Budgets().Defaults.AnswerBytes {
+				return r, nil, err
+			}
+		}
+		return r, nil, nil
+	}
+}
+
+// impactNotServed is what a drill out says on a server with no pacto_impact.
+const impactNotServed = "this server serves no pacto_impact; run pacto impact with these revisions, or connect pacto mcp with an impact source"
+
+// explainAnswer is res as a JSON object whose every drill out with a from
+// and a to names the pacto_impact call that expands it when served
+// registers it, else says how to get the impact. A summary (full false)
+// leaves out what the answer already carries: related.meta (meta holds the
+// same asOf and completeness), each drill out's consumers (the head of
+// related.lists.consumers), what renderDrill and leanRef leave out.
+func explainAnswer(res *fleet.ExplainResult, served func(string) bool, full bool) map[string]any {
+	var m map[string]any
+	raw, _ := json.Marshal(res) //nolint:errchkjson // an explain answer always encodes
+	_ = json.Unmarshal(raw, &m)
+	related, _ := m["related"].(map[string]any)
+	if !full {
+		delete(related, "meta")
+		if r, ok := m["readiness"].(map[string]any); ok {
+			delete(r, "checks")
+		}
+	}
+	lists, _ := related["lists"].(map[string]any)
+	for _, l := range lists {
+		items, _ := l.(map[string]any)["items"].([]any)
+		for _, it := range items {
+			item := it.(map[string]any)
+			entity, _ := item["entity"].(map[string]any)
+			if drill, ok := item["drill"].(map[string]any); ok {
+				renderDrill(drill, entity, served, full)
+			}
+			if !full {
+				leanRef(entity)
+			}
+		}
+	}
+	return m
+}
+
+// leanRef leaves out of a summary's entity reference what its item and the
+// subject already say: the secondary label, the parent service and the
+// business domain.
+func leanRef(ref map[string]any) {
+	for _, k := range []string{"secondary", "parentService", "businessDomain"} {
+		delete(ref, k)
+	}
+}
+
+// renderDrill names drill's impact call (explainAnswer) and, in a summary,
+// leaves out what the rest of the answer carries: the consumers, the origin
+// revision when it is the item's own entity and a change's revision when it
+// is the origin's.
+func renderDrill(drill, entity map[string]any, served func(string) bool, full bool) {
+	out, _ := drill["out"].(map[string]any)
+	if !full {
+		delete(out, "consumers")
+		in, _ := drill["in"].(map[string]any)
+		rev, _ := in["revision"].(map[string]any)
+		if change, ok := in["change"].(map[string]any); ok && rev != nil {
+			if cr, _ := change["revision"].(map[string]any); cr["key"] == rev["key"] {
+				delete(change, "revision")
+			}
+		}
+		if rev != nil && rev["key"] == entity["key"] {
+			delete(in, "revision")
+		}
+		leanRef(rev)
+	}
+	from, to := out["from"], out["to"]
+	switch {
+	case from == nil || to == nil:
+	case served != nil && served("pacto_impact"):
+		out["call"] = map[string]any{"tool": "pacto_impact", "arguments": map[string]any{"old_ref": from, "new_ref": to}}
+	default:
+		out["impact"] = impactNotServed
 	}
 }
 
@@ -552,7 +850,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"exact owner keys (team:NAME, dri:NAME) that 'owner_key' takes, ownership=unowned for services with " +
 			"no declared owner (ownership=unknown: no contract Pacto could read, so it cannot tell), gap for services whose contracts " +
 			"leave something out (gap=unknown: Pacto cannot judge; aggregate.knowledge partitions the matched services) and sort=health for the least healthy first. template=only lists golden paths: " +
-			"starting points for pacto_create from; sort=created orders them by the services created from them. created_from lists the services created from one " +
+			"starting points pacto_block_plan takes as start golden_path; sort=created orders them by the services created from them. created_from lists the services created from one " +
 			"((none): no declared origin; (unresolved): an origin that resolves to no golden path), and over services aggregate.origins " +
 			"ranks golden paths by the services created from them and counts the rest, hidden services in a count of their own. Over services, the aggregate ranks owners " +
 			"and business domains by non-compliant services (nonCompliantByOwner, nonCompliantByDomain) and counts " +
@@ -566,8 +864,12 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"offerings with a failed provisioning request. kind=external lists the external systems contracts name (vendors, " +
 			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. consumable=true lists the " +
 			"offerings you may consume, each row's consumable naming per provider the version, digest, publisher, parameters, " +
-			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. " +
+			"kind=repository lists the source repositories that publish contracts or that a pacto.inferred.yaml names, each with repositoryFacts: its CI caller, its last CI plan " +
+			"(from unsigned run records; unknown without them, never clear), its services, owners and provenance (attested by a verified CI certificate, else inferred); " +
+			"caller, plan and no_ci filter them, no_ci keeping the adoption gaps, and summary leads with their count. " +
+			"Rows are ordered by sort (default: kind, then key); page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"text":              {Type: "string", Description: "Substring over name, key and owner"},
 			"kind":              {Type: "string", Description: "Entity kind (empty lists services, owners, domains and offerings)", Enum: fleet.EntityKinds()},
 			"owner":             {Type: "string", Description: "Free-text owner search over team, DRI and contacts"},
@@ -581,8 +883,8 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"ownership":         {Type: "string", Description: "How ownership is declared on a service; conflicting means owners disagree: targets run different owners, or one version declares two (an older version's owner is a handover, not a conflict); unknown is a service with no owner claim whose contract Pacto cannot read, unidentified every service with no single canonical owner", Enum: []string{fleet.OwnershipConsistent, fleet.OwnershipConflicting, fleet.OwnershipUnowned, fleet.OwnershipUnknown, fleet.OwnershipUnidentified}},
 			"gap":               {Type: "string", Description: "Services whose contracts leave this out (not-deployed: run nowhere while every source reporting targets is complete; unverified-capability: an extension capability no evaluator or trusted producer checks), or unknown for those whose knowledge Pacto cannot judge", Enum: fleet.GapFilterValues()},
 			"status":            {Type: "string", Description: "Canonical compliance status", Enum: fleet.CanonicalStatuses()},
-			"template":          {Type: "string", Description: "only: keep only golden paths and, with no kind, list services only; the answer's inferredTemplates lists golden paths a catalog holds, inferred, never offered for creation until a person accepts one (pacto_declare service template:<namespace>/<name>); exclude: leave golden paths and their revisions out", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
-			"declaration":       {Type: "string", Description: "inferred: keep only the services Pacto infers from workloads no contract describes and, with no kind, list services only; with kind offering, list only the inferred offerings producers contribute, as service rows with their producer, source object, classes and asOf, never consumable; declared: leave them out. Empty lists every service, inferred ones marked; with template only, inferred lists the golden paths a catalog holds (inferredTemplates) and declared leaves them out", Enum: []string{fleet.DeclarationDeclared, fleet.DeclarationInferred}},
+			"template":          {Type: "string", Description: "only: keep only golden paths and, with no kind, list services only; the answer's inferredTemplates lists golden paths a catalog holds, inferred, never offered for creation until a person accepts one (pacto_block_plan with kind golden-path and start inferred <namespace>/<name>); exclude: leave golden paths and their revisions out", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
+			"declaration":       {Type: "string", Description: "inferred: keep only the services Pacto infers from workloads no contract describes and, with no kind, list services only; with kind offering, list only the inferred offerings producers contribute, as service rows with their producer, source object, classes and asOf, never consumable; declared: leave them out. Empty lists every service, inferred ones marked; with template only, inferred lists the golden paths a catalog holds (inferredTemplates) and declared leaves them out, and with kind repository declared keeps the repositories a verified CI certificate attests and inferred the ones only a pacto.inferred.yaml names", Enum: []string{fleet.DeclarationDeclared, fleet.DeclarationInferred}},
 			"group":             {Type: "string", Description: "Keep the inferred services the cluster groups under this key (workload.group.key on an inferred service)"},
 			"created_from":      {Type: "string", Description: "Services created from this golden path, by service key; " + fleet.NoOrigin + " for no declared origin or " + fleet.UnresolvedOrigin + " for an origin that resolves to no golden path"},
 			"sort":              {Type: "string", Description: "Order: by name, least healthy first, owners with the most services first, owners and domains with the most non-compliant services first or with the highest share of them first, golden paths that created the most services first, offerings with the most consumers with a failed provisioning request or the most declared consumers first, or owners and domains with the most services that leave knowledge out first", Enum: []string{fleet.SortName, fleet.SortHealth, fleet.SortServices, fleet.SortNonCompliant, fleet.SortRate, fleet.SortCreated, fleet.SortFailed, fleet.SortConsumers, fleet.SortGaps}},
@@ -597,12 +899,16 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"source_health":     {Type: "string", Description: "Sources by health (incomplete: partial, stale or unavailable)", Enum: []string{"available", "partial", "stale", "unavailable", "incomplete"}},
 			"lifecycle":         {Type: "string", Description: "Offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is this", Enum: []string{fleet.LifecycleDeprecated, fleet.LifecycleSunset}},
 			"failed":            {Type: "boolean", Description: "With kind offering: offerings with at least one failed provisioning request"},
-			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
+			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds; a field closed against an installation list carries allowedList, allowed with the values each installation allows and allowedUnknown when a list is not read), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
-			"limit":             {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":            {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"repository":        {Type: "string", Description: "A repository URL or key: that repository and the services and revisions it publishes or that name it"},
+			"caller":            {Type: "string", Description: "Repositories whose CI caller is this; none is a checked absence, unknown when Pacto cannot tell (lists kind repository when kind is empty)", Enum: fleet.RepositoryCallers()},
+			"plan":              {Type: "string", Description: "Repositories whose last CI plan is in this state; unknown when no run records were read for it, never clear (lists kind repository when kind is empty)", Enum: fleet.RepositoryPlans()},
+			"no_ci":             {Type: "boolean", Description: "Repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository when kind is empty)"},
+			"limit":             {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":            {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+		}), nil),
 	}
 }
 
@@ -639,17 +945,30 @@ type fleetEntitiesArgs struct {
 	Consumable      bool   `json:"consumable"`
 	Class           string `json:"class"`
 	OutsideContract bool   `json:"outside_contract"`
+	Repository      string `json:"repository"`
+	Caller          string `json:"caller"`
+	Plan            string `json:"plan"`
+	NoCI            bool   `json:"no_ci"`
 	Limit           int    `json:"limit"`
 	Offset          int    `json:"offset"`
+	pageArgs
 }
 
-func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
+// fleetEntitiesHandler lists entities on q; a consumable list reads the
+// allowed values of the installation installation reads, and a repository
+// list the CI run records runs reads for the caller.
+func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState), runs RunsReader) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
-			return errorResult(&fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
-				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}), nil, nil
+			return nil, nil, &fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
+				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}
 		}
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		a.Offset, a.Limit = pg.offset, pg.limit
 		f := fleet.EntityFilter{
 			Text: a.Text, Owner: a.Owner, OwnerKey: a.OwnerKey, BusinessDomain: a.BusinessDomain,
 			Offering: a.Offering, Consumes: a.Consumes, Phase: a.Phase, Environment: a.Environment, Cluster: a.Cluster, Ownership: a.Ownership, Gap: a.Gap, Status: a.Status, Sort: a.Sort, Limit: a.Limit, Offset: a.Offset,
@@ -657,20 +976,56 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
 			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, Consumable: a.Consumable,
+			Repository: a.Repository, Caller: a.Caller, Plan: a.Plan, NoCI: a.NoCI,
+		}
+		if a.Consumable {
+			f.Installations = fleet.DeclaredInstallations(ctx, installation)
 		}
 		if a.Consumable && a.Kind == "" {
 			a.Kind = string(fleet.KindOffering) // ListKinds stays as is; validateConsumable refuses any other kind
 		}
 		f.Kinds = fleet.ListKinds(a.Kind, f)
-		return productResult(link, productview.ToEntityList)(q.Entities(f))
+		lq := q
+		if slices.Contains(f.Kinds, fleet.KindRepository) && runs != nil {
+			full, view := fullAndView(ctx, q)
+			r, err := runs(ctx, full, view)
+			if err != nil {
+				return nil, nil, err
+			}
+			lq = q.WithCIRuns(r)
+		}
+		res, err := lq.Entities(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		var v any = res
+		if link {
+			v = productview.ToEntityList(res)
+		}
+		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
+		if err == nil && slices.Contains(f.Kinds, fleet.KindRepository) {
+			r = withKey(r, "summary", repositorySummary(res))
+		}
+		return r, nil, err
 	}
+}
+
+// repositorySummary is a repository list's summary line, the adoption
+// gaps first.
+func repositorySummary(res *fleet.EntityList) string {
+	t := res.Aggregate.Repositories
+	out := fmt.Sprintf("%d of %d matched repositories have no CI connected: a declared service names them as its source and no CI publish from them was verified", t.Gaps, res.Total)
+	if t.ServicesWithoutRepository > 0 {
+		out += fmt.Sprintf("; %d declared services have no known repository, so whether they have CI is unknown", t.ServicesWithoutRepository)
+	}
+	return out
 }
 
 func fleetEntityTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_entity",
 		Description: "Inspect one entity's full detail: a service, revision, target, owner, source, business domain, " +
-			"platform offering or external system (its sources, consumers and catalog match). A domain or owner answer summarizes its services; an offering answer lists " +
+			"platform offering, external system (its sources, consumers and catalog match) or environment (its declarations, offering, provisioning, produced cluster, join and readiness for deliveries). A domain or owner answer summarizes its services; an offering answer lists " +
 			"providers and consumers. Each offering use carries 'provisioning': observed evidence a provider " +
 			"adapter reports per environment, Unknown until a provider reports. A status with 'verified' false " +
 			"comes from an unsigned target-state file. An offering answer carries 'adapters': the adapter slug, producer " +
@@ -684,7 +1039,7 @@ func fleetEntityTool() *mcpsdk.Tool {
 			"'phaseConsumers.readyUnsigned' counts consumers whose every Ready status is unsigned; only a signed Ready is " +
 			"positive. A golden path's service answer carries 'template': the " +
 			"plugins its service.template names, its requirements, the services created from it and the " +
-			"pacto_create call. A service created from one carries 'origin', its service.origin as declared, " +
+			"pacto_block_plan call that creates a service from it. A service created from one carries 'origin', its service.origin as declared, " +
 			"and 'creation', a checklist derived from what sources show: each step is unknown until a source " +
 			"shows otherwise. Tallies cover every visible item, never the preview: an " +
 			"offering's consumers carry 'range', 'phases' (requests) and 'phaseConsumers' (distinct consumers, as the phase filter lists them) and name up to 3 'failed' consumers; a service carries " +
@@ -800,7 +1155,7 @@ func fleetVersionsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetVersionsArg
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetVersionsArgs) (*mcpsdk.CallToolResult, any, error) {
 		res, err := q.OfferingVersions(a.Offering, a.Provider, a.Range)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -814,8 +1169,10 @@ func fleetAttentionTool() *mcpsdk.Tool {
 			"'reason' and 'nextStep', paged ('total', 'truncated', 'nextOffset'), with 'severities' and " +
 			"'categories' tallied over every match. category=undeclared lists runtime calls no contract " +
 			"declares and callers with no contract. category=provisioning lists resources a provider reports " +
-			"Failed (PROVISIONING_FAILED) or whose last report about the current revision is stale (PROVISIONING_STALE). Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"Failed (PROVISIONING_FAILED), whose last report about the current revision is stale (PROVISIONING_STALE) or that the provider says " +
+			"expires within 14 days, a warning, or expired, an error (PROVISIONING_EXPIRING), and resources a current report says are Requested or Provisioning with the provider's reason, such as a composition's Composed False reason (PROVISIONING_NOT_READY, naming it). " +
+			"Items are ordered by severity, category, rank, label, kind, key, code and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"category":        {Type: "string", Description: "Attention category", Enum: fleet.AttentionCategoriesList()},
 			"severity":        {Type: "string", Description: "Attention severity", Enum: []string{"error", "warning", "info"}},
 			"owner":           {Type: "string", Description: "Free-text owner search over team, DRI and contacts"},
@@ -827,9 +1184,9 @@ func fleetAttentionTool() *mcpsdk.Tool {
 			"source":          {Type: "string", Description: "Items a fleet source reported, by source key"},
 			"status":          {Type: "string", Description: "Items about entities with this canonical compliance status", Enum: fleet.CanonicalStatuses()},
 			"stale_only":      {Type: "boolean", Description: "Only the items about stale evidence"},
-			"limit":           {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":          {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"limit":           {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":          {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+		}), nil),
 	}
 }
 
@@ -847,19 +1204,30 @@ type fleetAttentionArgs struct {
 	StaleOnly      bool   `json:"stale_only"`
 	Limit          int    `json:"limit"`
 	Offset         int    `json:"offset"`
+	pageArgs
 }
 
 func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetAttentionArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetAttentionArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
 		res, err := q.Attention(fleet.AttentionFilter{
 			Category: a.Category, Severity: a.Severity, Owner: a.Owner, OwnerKey: a.OwnerKey,
-			BusinessDomain: a.BusinessDomain, Service: a.Service, Limit: a.Limit, Offset: a.Offset,
+			BusinessDomain: a.BusinessDomain, Service: a.Service, Limit: pg.limit, Offset: pg.offset,
 			Kind: a.Kind, Key: a.Key, Source: a.Source, Status: a.Status, StaleOnly: a.StaleOnly,
 		})
-		if err == nil {
-			fleet.KeepServedTools(res.Items, served)
+		if err != nil {
+			return nil, nil, err
 		}
-		return productResult(link, productview.ToAttentionList)(res, err)
+		fleet.KeepServedTools(res.Items, served)
+		var v any = res
+		if link {
+			v = productview.ToAttentionList(res)
+		}
+		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
+		return r, nil, err
 	}
 }
 
@@ -913,16 +1281,17 @@ func fleetMapTool() *mcpsdk.Tool {
 			"knowledge.contractCompleteness. With group, one page of that group's services; with focus, one service's callers " +
 			"and callees, one or two hops out, at most 9 a column, worst first, each call with its interface, range, " +
 			"provenance and problem. Environments read by name here (limitation ENVIRONMENT_ORDER_UNKNOWN); the dashboard " +
-			"orders them by Stages. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"orders them by Stages. With group, the services are in the group's layout order; page with cursor and page_size " +
+			"(default 50): pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment}},
 			"environment": {Type: "string", Description: "Environment the services are read in: with group, each says whether it runs there and its version"},
 			"group":       {Type: "string", Description: "List this group's services, by the key the map names"},
-			"offset":      {Type: "integer", Description: "With group, the first service of the page"},
-			"limit":       {Type: "integer", Description: fmt.Sprintf("With group, services a page (0 = %d, at most %d)", fleet.DefaultMapNodes, fleet.MaxMapNodes)},
+			"offset":      {Type: "integer", Description: deprecatedPaging + "With group, the first service of the page"},
+			"limit":       {Type: "integer", Description: fmt.Sprintf(deprecatedPaging+"With group, services a page (0 = %d, at most %d)", fleet.Budgets().Defaults.PageSize, fleet.MaxMapNodes)},
 			"focus":       {Type: "string", Description: "List this service's callers and callees: a name, or its key when the name is used in more than one domain"},
 			"hops":        {Type: "integer", Description: "With focus, hops out on each side (0 = 1, at most 2)"},
-		}, nil),
+		}), nil),
 	}
 }
 
@@ -934,6 +1303,12 @@ type fleetMapArgs struct {
 	Limit       int    `json:"limit"`
 	Focus       string `json:"focus"`
 	Hops        int    `json:"hops"`
+	pageArgs
+}
+
+// pages reports whether a asks for a page of a group.
+func (a fleetMapArgs) pages() bool {
+	return a.Offset != 0 || a.Limit != 0 || a.Cursor != "" || a.PageSize != 0
 }
 
 // check refuses an argument the question it asks does not read.
@@ -943,8 +1318,8 @@ func (a fleetMapArgs) check() error {
 		return errors.New("focus reads every environment and no grouping: drop group, group_by and environment")
 	case a.Focus == "" && a.Hops != 0:
 		return errors.New("hops needs focus")
-	case a.Group == "" && (a.Offset != 0 || a.Limit != 0):
-		return errors.New("offset and limit need group")
+	case a.Group == "" && a.pages():
+		return errors.New("offset, limit, cursor and page_size need group")
 	case a.Group == "" && a.Environment != "":
 		return errors.New("environment needs group: the groups read every environment")
 	case a.Environment != "" && a.GroupBy == fleet.MapGroupByEnvironment:
@@ -954,18 +1329,41 @@ func (a fleetMapArgs) check() error {
 }
 
 func fleetMapHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
 		if err := a.check(); err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("pacto_fleet_map", err)
 		}
 		switch {
 		case a.Focus != "":
 			return productResult(link, productview.ToMapFocus)(q.MapFocus(fleet.MapFocusQuery{Service: a.Focus, Hops: a.Hops}))
 		case a.Group != "":
-			return productResult(link, same[fleet.MapNodes])(q.MapNodes(fleet.MapNodesQuery{GroupBy: a.GroupBy, Group: a.Group, Environment: a.Environment, Offset: a.Offset, Limit: a.Limit}))
+			return mapNodesPage(ctx, q, a)
 		}
 		return productResult(link, same[fleet.FleetMap])(q.Map(fleet.MapQuery{GroupBy: a.GroupBy}))
 	}
+}
+
+// mapNodesPage is one page of a group's services: 50 a page unless limit or
+// page_size asks for another size.
+func mapNodesPage(ctx context.Context, q *fleet.Query, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
+	pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := q.MapNodes(fleet.MapNodesQuery{GroupBy: a.GroupBy, Group: a.Group, Environment: a.Environment, Offset: pg.offset, Limit: cmp.Or(pg.limit, fleet.Budgets().Defaults.PageSize)})
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := jsonResult(withNextCursor(res, pg, res.Offset+len(res.Nodes), res.Truncated))
+	return r, nil, err
+}
+
+// nextOf is the offset a list continues at, 0 on its last page.
+func nextOf(next *int) int {
+	if next == nil {
+		return 0
+	}
+	return *next
 }
 
 // same is the transport of an answer that carries no entity reference.
@@ -978,7 +1376,8 @@ func fleetOverviewTool() *mcpsdk.Tool {
 			"stale evidence), summary.operationalHealth (available = healthy, unavailable = failing, unknown, notObserved = " +
 			"the revision declares no health capability, degraded = always 0 today), summary.knowledge (described, withGaps, " +
 			"unknown and knowledge.gaps per kind), summary.ownership (consistent, conflicting, unowned, unknown), evaluation " +
-			"coverage, evidence freshness, per-domain and per-scope breakdowns and entry points. unavailable means the " +
+			"coverage, evidence freshness, per-domain and per-scope breakdowns, entry points and firstRisks (undeclaredCalls, " +
+			"outOfRange and unowned: a count with up to three items, each a kind, key and code that pacto_fleet_entity reads, or unknown with the reason, never 0). unavailable means the " +
 			"target's own health check reports it is not healthy (HEALTH_FAILING); unknown means Pacto cannot tell. Read-only.",
 		InputSchema: inputSchema(map[string]property{}, nil),
 	}
@@ -998,7 +1397,7 @@ func fleetOverviewHandler(q *fleet.Query, link bool, served func(string) bool) m
 func productResult[T, P any](link bool, to func(*T) P) func(*T, error) (*mcpsdk.CallToolResult, any, error) {
 	return func(res *T, err error) (*mcpsdk.CallToolResult, any, error) {
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		var v any = res
 		if link {

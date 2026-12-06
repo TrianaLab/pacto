@@ -40,6 +40,7 @@ func printFleetOverview(cmd *cobra.Command, ov *fleet.Overview, format string) e
 		w := cmd.OutOrStdout()
 		s := &ov.Summary
 		printOverviewHeader(w, ov)
+		printOverviewFirstRisks(w, ov)
 		printOverviewTargets(w, s)
 		_, _ = fmt.Fprintf(w, "Evidence: %d targets with evidence (%d stale) · %d never observed\n", s.Evidence.WithEvidence, s.Evidence.Stale, s.Evidence.WithoutEvidence)
 		h := s.OperationalHealth
@@ -69,6 +70,25 @@ func printOverviewHeader(w io.Writer, ov *fleet.Overview) {
 		incomplete = fmt.Sprintf(" (%d sources incomplete)", n)
 	}
 	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s%s\n", ov.Meta.AsOf.Format(time.RFC3339), ov.Meta.Completeness, incomplete)
+}
+
+// printOverviewFirstRisks prints the first-value lines: the fleet, its three
+// first risks (a risk Pacto cannot observe reads unknown with the reason,
+// never 0) and where to go next.
+func printOverviewFirstRisks(w io.Writer, ov *fleet.Overview) {
+	s, fr := &ov.Summary, &ov.FirstRisks
+	_, _ = fmt.Fprintf(w, "fleet     %s, %d inferred, %d with an owner\n", plural(s.Services, "service"), s.InferredServices, s.Ownership.Consistent)
+	_, _ = fmt.Fprintf(w, "risks     %s, %s, %s\n", riskText(fr.UndeclaredCalls, "undeclared call", ""),
+		riskText(fr.OutOfRange, "incompatible version", " running"), riskText(fr.Unowned, "service", " with no owner"))
+	_, _ = fmt.Fprintln(w, "next      open My work, or run pacto fleet attention")
+}
+
+// riskText is "<n> <noun>s<tail>", or "<noun>s<tail> unknown (<reason>)".
+func riskText(l fleet.RiskLine, noun, tail string) string {
+	if l.Unknown != "" {
+		return noun + "s" + tail + " unknown (" + l.Unknown + ")"
+	}
+	return plural(l.Count, noun) + tail
 }
 
 // printOverviewTargets prints the target compliance partition: the three

@@ -7,12 +7,15 @@
   import { acceptsLabel } from '../../lib/entityLabels.ts';
   import { inService } from '../../lib/identityContext.ts';
   import { declareTarget } from '../../lib/declare.ts';
+  import { publisherTip } from '../../lib/publisher.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import NextActionLink from '../../components/NextActionLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import HelpTip from '../../components/HelpTip.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import GuaranteeTerms from '../../components/GuaranteeTerms.svelte';
   import ConfigurationList from '../../components/ConfigurationList.svelte';
@@ -22,6 +25,8 @@
   import ProvisioningBadges from '../../components/ProvisioningBadges.svelte';
   import OfferingFigure from '../../components/figure/OfferingFigure.svelte';
   import OfferingUseFigure from '../../components/figure/OfferingUseFigure.svelte';
+  import { GLYPH_PATH } from '../../lib/figure.ts';
+  import { targetState, targetTip, providerConfigName } from '../../lib/environments.ts';
 
   // The platform-offering page: every service whose contract declares this
   // service.offering, with what a consumer needs to choose one (owner, versions,
@@ -52,11 +57,34 @@
   let picked = $state(/** @type {{ row: number, i: number } | null} */ (null));
   const pickedUse = $derived(picked ? consumers.items?.[picked.row] : null);
   const pickedRequest = $derived(pickedUse?.provisioning?.[picked?.i ?? -1] ?? null);
+  // "Expose the UI" per provider card, off by default.
+  let expose = $state(/** @type {Record<string, boolean>} */ ({}));
 </script>
 
 <div class="offering-entity">
   <OfferingFigure offering={key} {providers} {consumers} hidden={hiddenConsumers} providersHref={fleetServicesUrl({ offering: key })} />
   {#if d.availability}<OfferingAvailability availability={d.availability} hiddenProviders={d.hiddenProviders ?? 0} />{/if}
+  <!-- An environment offering's targets (515-S13): one card per target, collapsed; its ProviderConfig, code and next step in the tip. -->
+  {#if d.targets}
+    <div data-testid="offering-targets">
+      <PreviewSection title="Targets" collapsible open={false} total={d.targets.items.length} count={d.targets.items.length}
+        empty="This offering lists no target." help="Each value of the parameter that picks where the environment's cluster runs, with the state of the ProviderConfig it maps to. Unknown never counts as available.">
+        <ul class="oe-targets">
+          {#each d.targets.items as t (`${t.parameter}:${t.name}`)}
+            {@const st = targetState(t.state)}
+            <li class="inset-card oe-target" data-testid="offering-target" data-state={t.state}>
+              <svg class="qglyph t-{st.tone}" class:unk={t.state === 'unknown'} width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true" focusable="false"><circle r="7" /><path d={GLYPH_PATH[st.glyph]} /></svg>
+              <bdi class="oe-name" title={t.name}>{t.name}</bdi>
+              <span class="oe-note">{st.word}</span>
+              <span class="oe-note" title={t.providerConfig}>ProviderConfig <bdi>{providerConfigName(t.providerConfig)}</bdi></span>
+              <HelpTip label={`target ${t.name}`} text={targetTip(t)} />
+            </li>
+          {/each}
+        </ul>
+        <p class="oe-note">{d.targets.asOf ? `ProviderConfigs read ${formatRelative(d.targets.asOf)}` : 'No ProviderConfig read'}; {d.targets.completeness === 'partial' ? 'some targets are unknown' : 'every target judged'}.</p>
+      </PreviewSection>
+    </div>
+  {/if}
   <PreviewSection title="Providers" total={providers.total ?? 0} count={providers.count ?? 0} truncated={providers.truncated}
     viewAllHref={fleetServicesUrl({ offering: key })} viewAllLabel="View all providers" empty="No service provides this offering."
     help="Services whose contract declares this platform offering.">
@@ -72,6 +100,7 @@
             <LifecycleBadge lifecycle={p.lifecycle} detail={false} />
           </div>
           {#if p.summary}<p class="oe-summary t-body-2">{p.summary}</p>{/if}
+          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature, p.import)} /></p>{/if}
           <OfferingAvailability availability={p.availability} compact />
           <!-- A provider accepted from an inferred offering: one line on whether its source object changed since. -->
           <!-- A confirmed drift is a warning; an unknown one keeps the neutral hatch of unknown. -->
@@ -115,12 +144,34 @@
           {/if}
           <div class="oe-col" data-testid="consume">
             {#if p.consume?.yaml}
+              {@const x = p.consume.exposeUI}
+              {@const exposed = !!x && !!expose[p.service?.key]}
+              {@const yaml = exposed ? x.yaml : p.consume.yaml}
               <div class="oe-row">
                 <span class="oe-caption">Add this to your contract to consume {key} from {self}.</span>
-                <CopyableIdentifier value={p.consume.yaml} label="consume snippet" iconOnly />
+                <CopyableIdentifier value={yaml} label="consume snippet" iconOnly />
               </div>
+              <!-- A provider with a web UI: off keeps it inside the cluster; on fills the ui slots
+                   from the catalog and shows the composite as one declaration (26e). -->
+              {#if x}
+                <label class="oe-note oe-expose"><input type="checkbox" data-testid="expose-ui" bind:checked={expose[p.service?.key]} /> Expose the UI</label>
+                {#if exposed}
+                  <div class="oe-col" data-testid="expose-ui-preview">
+                    <span class="oe-caption">The team gets <bdi class="oe-name">{x.url}</bdi>. The slots add:</span>
+                    <ul class="oe-slots">
+                      {#each x.slots ?? [] as s (s.slot)}
+                        <li data-testid="expose-ui-slot">
+                          <span class="oe-name">{s.slot}</span> <span class="oe-note">{s.offering} as {s.configuration}:</span> {s.adds}
+                          {#if !s.ref}<span class="oe-note">(no published provider of {s.offering}: name one)</span>{/if}
+                          <HelpTip label={`Labels of ${s.slot}`} text={Object.entries(s.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} ariaLabel={`Labels of the ${s.slot} slot`} />
+                        </li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+              {/if}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long snippet scrolls sideways; focus lets a keyboard reader scroll it) -->
-              <pre class="consume-snippet" tabindex="0"><code>{p.consume.yaml}</code></pre>
+              <pre class="consume-snippet" tabindex="0"><code>{yaml}</code></pre>
             {:else}
               <span class="oe-note">Publish this provider to a registry to get a snippet.</span>
             {/if}
@@ -242,9 +293,14 @@
   .oe-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .oe-note, .oe-caption { color: var(--c-text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
   .oe-note { margin: 0; }
+  .oe-pub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+  .oe-pub-verified { color: var(--c-text-2); }
+  .oe-pub .cell-clip { min-width: 0; }
   .oe-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: 2px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--c-neutral); }
   .oe-arrow { color: var(--c-text-3); }
   /* The snippet scrolls by itself and never widens the page. */
+  .oe-expose { display: inline-flex; gap: var(--sp-1); align-items: center; }
+  .oe-slots { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-1); }
   .consume-snippet { margin: 0; padding: var(--sp-2) var(--sp-3); max-width: 100%; overflow-x: auto; background: var(--c-surface-inset); border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .oe-foot { margin: 0; color: var(--c-text-3); }
   /* Adapter cards flow into as many columns as fit and stack in a narrow container. */
@@ -255,4 +311,6 @@
   .oe-env { overflow-wrap: anywhere; min-width: 0; font-size: var(--text-sm); }
   .oe-by { color: var(--c-text-2); overflow-wrap: anywhere; min-width: 0; }
   .oe-unnamed { color: var(--c-text-3); font-style: italic; }
+  .oe-targets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(28ch, 100%), 1fr)); }
+  .oe-target { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; min-width: 0; }
 </style>

@@ -1,0 +1,24 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {"timestamp": "2026-11-21T09:00:00Z"},
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-0001",
+      "source": {"name": "NVD"},
+      "references": [{"id": "DSA-0000-1", "source": {"name": "Debian"}}],
+      "analysis": {"state": "not_affected", "justification": "code_not_reachable"},
+      "affects": [{"ref": "urn:cdx:payments/1#pkg:deb/debian/openssl@3.0.7"}]
+    },
+    {
+      "id": "CVE-2026-0002",
+      "analysis": {"state": "resolved", "lastUpdated": "2026-11-22T09:00:00Z"},
+      "affects": [{"ref": "pkg:npm/lodash@4.17.20"}]
+    },
+    {"id": "CVE-2026-0003", "analysis": {"state": "in_triage"}},
+    {"id": "CVE-2026-0004", "analysis": {"state": "exploitable"}},
+    {"id": "CVE-2026-0005"},
+    {"id": "CVE-2026-0006", "analysis": {"state": "who_knows"}}
+  ]
+}

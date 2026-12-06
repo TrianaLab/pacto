@@ -116,7 +116,7 @@ tests:
       - notMatchRegexRaw:
           pattern: "kubectl get configmap"
 
-  - it: NOTES prints the pacto-actions snippet for the top registry
+  - it: NOTES prints the trianalab/pacto snippet for the top registry
     template: templates/NOTES.txt
     release:
       upgrade: true
@@ -138,7 +138,7 @@ tests:
             detected.json: '{"schemaVersion":"1","asOf":"2026-11-16T10:02:00Z","cluster":"5b0c6c3e","entries":[{"kind":"cloud","value":"GKE","evidence":"on 6 of 6 nodes","source":"node providerID","completeness":"complete","scope":"cluster"},{"kind":"exposure","value":"Gateway API","evidence":"HTTPRoutes in 4 of 5 namespaces attach to the same Gateway","source":"HTTPRoutes","completeness":"complete","hint":"--set dashboard.httpRoute.enabled=true --set dashboard.httpRoute.parentRefs[0].name=public --set dashboard.httpRoute.parentRefs[0].namespace=infra","namespaces":["infra"]},{"kind":"metrics","value":"Prometheus Operator","evidence":"serves monitoring.coreos.com/v1; read passively","source":"API discovery","completeness":"complete"},{"kind":"nodes","value":"kernel 6.1 on 6 of 6 nodes","evidence":"BTF likely (unconfirmed)","source":"nodes","completeness":"partial","reason":"not confirmed on the node","scope":"cluster"},{"kind":"registry","value":"ghcr.io/acme","evidence":"in 9 of 11 namespaces, 87% of workloads","source":"running pods","completeness":"complete","hint":"oci://ghcr.io/acme/<service>:<version>","scope":"cluster"},{"kind":"sign-in","value":"Dex","evidence":"serves dex.coreos.com/v1","source":"API discovery and Services","completeness":"complete"}]}'
     asserts:
       - matchRegexRaw:
-          pattern: "- uses: trianalab/pacto-actions@v1\\n    with:\\n      command: push\\n      ref: oci://ghcr.io/acme/<service>:<version>"
+          pattern: "run\\npacto ci init in the repository and give its trianalab/pacto steps:\\n\\n    with:\\n      registry: ghcr.io/acme\\n"
 
   - it: NOTES prints the exposure hint
     template: templates/NOTES.txt
@@ -307,7 +307,7 @@ tests:
   - it: NOTES points at a local dashboard when no managed dashboard runs
     template: templates/NOTES.txt
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
     asserts:
       - notMatchRegexRaw:

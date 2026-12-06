@@ -133,6 +133,11 @@ describe('EnvironmentList', () => {
     expect(target.textContent).toContain('ENVIRONMENT_VALUES_INVALID');
     expect(target.textContent).toContain('Not checked: policy failed.');
   });
+  it('marks an environment an offering produces, linking to its page', () => {
+    comp = mount(EnvironmentList, { target, props: { items: [env('pr-482', 'pass', { file: '', offering: 'oci://r/environment-vcluster@sha256:ab' }), env('staging', 'pass')] } });
+    const marks = [...target.querySelectorAll('[data-testid="environment-from-offering"]')];
+    expect(marks.map((a) => a.getAttribute('href'))).toEqual(['#/fleet/environments/pr-482']);
+  });
   it('shows a file-less environment as having no values file', () => {
     comp = mount(EnvironmentList, { target, props: { items: [env('pr-412', 'pass', { file: '' }), env('staging', 'pass')] } });
     const heads = [...target.querySelectorAll('.env-head')];

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
@@ -37,7 +38,7 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout)
 	defer cancel()
 	asOf := d.Now().UTC().Format(time.RFC3339)
-	w, err := d.auditStages(ctx, q.Namespace, delivery.ServiceRef{Name: q.Service, Domain: q.Domain})
+	w, err := d.auditStages(ctx, q.Namespace, delivery.ServiceRef{Name: q.Service, Domain: q.Domain}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -56,9 +57,15 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	}
 	read := d.describedAll(ctx, stages)
 	byStage := delivery.StagesByName(w.All)
+	renew, duration, hbErr := d.Heartbeat(ctx)
+	if hbErr != nil {
+		out.Unreadable = append(out.Unreadable, d.heartbeatUnread(hbErr))
+	}
+	now := d.Now()
 	for i, st := range stages {
 		row := delivery.RowOf(st, delivery.RowInput{Held: heldOn(ops[st.Metadata.Namespace], st.Metadata.Name),
-			HeldUnknown: opsErr[st.Metadata.Namespace] != nil, Caller: caller, Read: read, WithService: true})
+			HeldUnknown: opsErr[st.Metadata.Namespace] != nil, Caller: caller, Read: read, WithService: true,
+			Paused: delivery.RowPaused(renew, duration, now, st.Status, hbErr)})
 		if o := delivery.UndoOfferFor(st, blames[i].b, blames[i].err, caller); o != nil {
 			row.Offers = append(row.Offers, *o)
 		}
@@ -80,6 +87,42 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	}
 	out.Note = "the Stages of " + q.Service + " you can see, " + note
 	return out, nil
+}
+
+// Heartbeat reads the promoter's heartbeat Lease (delivery.HeartbeatLease)
+// in the delivery namespace (PolicyNamespace, else the chart's default):
+// when it last renewed and for how long. A Lease that does not exist is no
+// heartbeat (nil, nil) and no error; any other failure is the error, which a
+// reader shows as PromoterUnknown, never running.
+// ponytail: aged against d.Now, not the apiserver's Date header the dynamic
+// client hides; PromoterSeen's skew rule catches a clock that runs behind.
+func (d *Delivery) Heartbeat(ctx context.Context) (renew *time.Time, duration *int32, err error) {
+	var l struct {
+		Spec struct {
+			RenewTime            *time.Time `json:"renewTime"`
+			LeaseDurationSeconds *int32     `json:"leaseDurationSeconds"`
+		} `json:"spec"`
+	}
+	err = getInto(ctx, d.Dynamic.Resource(gvrLeases).Namespace(d.HeartbeatNamespace()), delivery.HeartbeatLease, &l)
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, nil, nil
+	case err != nil:
+		return nil, nil, err
+	}
+	return l.Spec.RenewTime, l.Spec.LeaseDurationSeconds, nil
+}
+
+// HeartbeatNamespace is the delivery namespace the promoter heartbeat Lease
+// is read in: PolicyNamespace, else the chart's default.
+func (d *Delivery) HeartbeatNamespace() string {
+	return cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
+}
+
+// heartbeatUnread is the Listing.Unreadable entry of a heartbeat that could
+// not be read.
+func (d *Delivery) heartbeatUnread(err error) string {
+	return "the promoter heartbeat (lease " + d.HeartbeatNamespace() + "/" + delivery.HeartbeatLease + "): " + err.Error()
 }
 
 // blameRead is one Stage's blame, or why its history could not be read.

@@ -91,7 +91,7 @@ func TestConsumableOpenSchemaExcluded(t *testing.T) {
 "backups":{"type":"object","properties":{"days":{"type":"integer"}}},
 "anything":{}}}`
 	l := consumableList(t, csmFleet(t, nil, csmSpaceRev(open)))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql: db: schema.properties.anything, schema.properties.backups", "an open parameter schema", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql: db: schema.properties.anything, schema.properties.backups", "an open parameter schema", CompletenessComplete)
 	if got := someNamesOf([]string{"a", "b", "c", "d"}, ", "); got != "a, b, c, 1 more" {
 		t.Errorf("paths = %q", got)
 	}
@@ -188,7 +188,7 @@ func TestConsumableNoConfigurationEmptySpace(t *testing.T) {
 // parameter space.
 func TestConsumableComposedSchemaExcluded(t *testing.T) {
 	r := csmSpaceRev(`{"allOf":[{"type":"object","additionalProperties":false,"required":["size"],"properties":{"size":{"type":"integer","minimum":1,"maximum":5,"x-pacto-tier":"tunable"}}}]}`)
-	wantExcluded(t, consumableList(t, csmFleet(t, nil, r)), LimitationOfferingNotConsumable, "postgresql: db: (root)", "composed with allOf", CompletenessComplete)
+	wantExcluded(t, consumableList(t, csmFleet(t, nil, r)), LimitationOfferingNotAccepted, "postgresql: db: (root)", "composed with allOf", CompletenessComplete)
 	// Const choices are an enum, so the provider stays consumable.
 	p := spaceOf(t, csmSpaceRev(`{"type":"object","additionalProperties":false,"properties":{"size":{"oneOf":[{"const":"s"},{"const":"m"}]}}}`))
 	if x := paramAt(t, p, "size"); len(x.Enum) != 2 {
@@ -246,5 +246,17 @@ func TestOfferingSchemaOnlyForConsumableProvider(t *testing.T) {
 	q3 := csmFleet(t, nil, r, cfgRev)
 	if doc, err := q3.OfferingSchema(string(q3.snap.Services[NewServiceKeyDomain(csmDomain, "pg")].Revisions[0]), "db"); err != nil || doc["type"] != "object" {
 		t.Errorf("ref: %v %v", err, doc)
+	}
+}
+
+// TestConsumableAllOfOfRulesListed: an allOf holding only if/then rules
+// (the form a node carries more than one coded rule in) is no composed
+// schema, so the offering stays consumable with its fields.
+func TestConsumableAllOfOfRulesListed(t *testing.T) {
+	rules := `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string"},"tls":{"type":"boolean"}},
+"allOf":[{"if":{"properties":{"tls":{"const":false}}},"then":{"x-pacto-refusal":"PublicRouteWithoutTLS"}},
+{"if":{"properties":{"host":{"const":"x"}}},"then":{"x-pacto-refusal":"IssuerNotAllowed"}}]}`
+	if p := spaceOf(t, csmSpaceRev(rules)); p.ParametersTotal != 2 {
+		t.Errorf("provider = %+v", p)
 	}
 }

@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryReads runs one dashboard delivery read route (caller, inbox, ...)
@@ -85,7 +89,7 @@ var deliveryReadTools = []deliveryRead{
 			"environment": {Type: "string", Description: "Keep only the services with a Stage in this environment, and only those Stages"},
 			"tier": {Type: "string", Enum: []string{"dev", "test", "prod"}, Description: "Keep only the services with a Stage in an environment whose name says this tier " +
 				"(inferred from the name, never an order), and only those Stages"},
-			"state": {Type: "string", Enum: []string{"failed", "frozen", "autohold", "waiting", "unverified", "empty", "verified"},
+			"state": {Type: "string", Enum: []string{"paused", "failed", "frozen", "autohold", "waiting", "unverified", "empty", "verified"},
 				Description: "Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"},
 			"service": {Type: "string", Description: "Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"},
 			"domain":  {Type: "string", Description: readDomainDoc},
@@ -111,7 +115,7 @@ var deliveryReadTools = []deliveryRead{
 				"and a version whose signature Pacto cannot tell, and only those versions"},
 		})},
 	{route: "refusals", description: "Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs " +
-		"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing."},
+		"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown."},
 	{route: "trust", description: "Per service with a Stage that watches the registry and the caller can see: the installation's publisher rule or signed policy, " +
 		"the identities a person pinned, the CI signers waiting for a person to confirm them and the newest verdicts, each saying which source decided. " +
 		"Pins or a policy that could not be read mark the answer partial.",
@@ -121,22 +125,133 @@ var deliveryReadTools = []deliveryRead{
 		})},
 }
 
-// registerDeliveryReads adds one read-only tool per delivery read route.
+// paged reports whether the route pages one list by offset. The inbox pages
+// three sections, one offset each, which one cursor cannot carry, so it keeps
+// its section offsets and takes no cursor.
+func (r deliveryRead) paged() bool {
+	_, ok := r.params["offset"]
+	return ok
+}
+
+// livePagingDoc ends the description of a paged delivery read tool.
+const livePagingDoc = " Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. " +
+	"Delivery reads Stages live, so the answer says pinned false and a page can shift when Stages change."
+
+// tool is the read tool of route r: a paged route also takes cursor and
+// page_size, with offset and limit deprecated.
+func (r deliveryRead) tool() *mcpsdk.Tool {
+	t := &mcpsdk.Tool{
+		Name:        "pacto_delivery_" + r.route,
+		Annotations: readOnly(true),
+		Description: r.description + " Read-only; runs with your own identity." + noApprove,
+		InputSchema: inputSchema(r.params, nil),
+	}
+	if r.paged() {
+		props := withPageProps(maps.Clone(r.params))
+		for _, k := range []string{"offset", "limit"} {
+			p := props[k]
+			p.Description = deprecatedPaging + p.Description
+			props[k] = p
+		}
+		t.Description += livePagingDoc
+		t.InputSchema = inputSchema(props, nil)
+	}
+	return t
+}
+
+// registerDeliveryReads adds one read-only tool per delivery read route,
+// each within the budget table's cap (budgeted): a paged route is read again
+// at a smaller page_size, which becomes the route's limit.
 func registerDeliveryReads(server *mcpsdk.Server, reads DeliveryReads) {
 	for _, r := range deliveryReadTools {
-		addTool(server, &mcpsdk.Tool{
-			Name:        "pacto_delivery_" + r.route,
-			Annotations: readOnly(true),
-			Description: r.description + " Read-only; runs with your own identity." + noApprove,
-			InputSchema: inputSchema(r.params, nil),
-		}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
-			body, err := reads(ctx, r.route, queryOf(a))
+		var spec budgetSpec[map[string]any]
+		if r.paged() {
+			spec.page = func(a map[string]any, n int) map[string]any {
+				c := maps.Clone(a)
+				c["page_size"] = float64(n)
+				return c
+			}
+		}
+		t := r.tool()
+		withDetail(t)
+		addTool(server, t, budgeted(t.Name, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
+			read := reads
+			if r.paged() {
+				read = func(ctx context.Context, route string, q url.Values) (json.RawMessage, error) {
+					return ReadDeliveryPage(ctx, reads, route, q)
+				}
+			}
+			q := queryOf(a)
+			q.Del("detail") // the wrapper's, never the route's
+			body, err := read(ctx, r.route, q)
 			if err != nil {
-				return errorResult(err), nil, nil
+				return nil, nil, err
 			}
 			return textResult(string(body)), nil, nil
-		})
+		}, spec))
 	}
+}
+
+// liveContent is what a delivery cursor names in place of a snapshot:
+// delivery reads Stages live, so its cursor pins none.
+const liveContent = "live"
+
+// ReadDeliveryPage runs a paged delivery read route with q as reads does.
+// cursor and page_size in q page it and never reach the route: page_size
+// becomes the route's limit and the cursor its offset, and the answer gains
+// pinned false and, when the list continues, the nextCursor of the next
+// page. Without either the answer is the route's as it is.
+func ReadDeliveryPage(ctx context.Context, reads DeliveryReads, route string, q url.Values) (json.RawMessage, error) {
+	cur, size := q.Get("cursor"), q.Get("page_size")
+	for _, k := range []string{"cursor", "page_size", "detail"} {
+		q.Del(k)
+	}
+	digest := fleet.QueryDigest(q)
+	if cur != "" && q.Get("offset") != "" {
+		return nil, refusal.New(refusal.ArgumentInvalid, "offset", "pass either cursor or offset; the cursor carries its own offset")
+	}
+	if cur == "" && size == "" {
+		return reads(ctx, route, q) // offset and limit alone: the route's answer as it is
+	}
+	n, _ := strconv.Atoi(size) // ponytail: the schema holds page_size to an integer
+	limit, err := fleet.PageSize(n)
+	if err != nil {
+		return nil, err
+	}
+	q.Set("limit", strconv.Itoa(limit))
+	if cur != "" {
+		off, err := fleet.DecodeCursor(cur, liveContent, digest)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("offset", strconv.Itoa(off))
+	}
+	body, err := reads(ctx, route, q)
+	if err != nil {
+		return nil, err
+	}
+	return withLiveCursor(body, digest), nil
+}
+
+// withLiveCursor is a delivery list answer with pinned false and, when its
+// page has a next offset, the nextCursor that reads it. A body that is no
+// JSON object stays as it is.
+func withLiveCursor(body json.RawMessage, digest string) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(body, &m) != nil || m == nil {
+		return body
+	}
+	var p struct {
+		NextOffset *int `json:"nextOffset"`
+	}
+	_ = json.Unmarshal(m["page"], &p)
+	m["pinned"] = json.RawMessage("false")
+	if p.NextOffset != nil {
+		c, _ := json.Marshal(fleet.EncodeCursor(liveContent, *p.NextOffset, digest))
+		m["nextCursor"] = c
+	}
+	out, _ := json.Marshal(m)
+	return out
 }
 
 // queryOf is the route query the validated arguments a stand for: a number
@@ -164,6 +279,14 @@ func queryOf(a map[string]any) url.Values {
 type DeliveryReadParam struct {
 	Name, Type, Description string
 	Enum                    []string
+}
+
+// DeliveryReadPaged reports whether a delivery read route pages one list,
+// so `pacto delivery <route>` takes --cursor and --page-size and reads it
+// with ReadDeliveryPage.
+func DeliveryReadPaged(route string) bool {
+	i := slices.IndexFunc(deliveryReadTools, func(r deliveryRead) bool { return r.route == route })
+	return i >= 0 && deliveryReadTools[i].paged()
 }
 
 // DeliveryReadParams are the query parameters of a delivery read route,

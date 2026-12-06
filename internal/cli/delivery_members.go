@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // memberPlanHub is how the hub, the current kubeconfig context, plans over the
@@ -32,7 +33,7 @@ func memberPlanHub(cmd *cobra.Command, d deps) (app.MemberPlanOptions, error) {
 	if err != nil {
 		return app.MemberPlanOptions{}, err
 	}
-	return app.MemberPlanOptions{Repository: opts.Repository, Hub: opts.Hub, Delivery: opts.Delivery, Authorize: opts.Authorize}, nil
+	return app.MemberPlanOptions{Repository: opts.Repository, Hub: opts.Hub, Delivery: opts.Delivery, Authorize: opts.Authorize, Provisioned: opts.Provisioned}, nil
 }
 
 // planMembers plans req, a member request, over the hub's members.
@@ -134,7 +135,7 @@ func proposeMembers(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service
 		if err := formatResult(cmd, format, plan, func() error { printMemberPlan(w, *plan.Members); return nil }, nil); err != nil {
 			return err
 		}
-		return delivery.HubRefusal(delivery.RefusalMemberRequestNeedsPerson, "nothing was signed: a person confirms a member request by signing it", req, opts.Repository)
+		return delivery.HubRefusal(refusal.MemberRequestNeedsPerson, "nothing was signed: a person confirms a member request by signing it", req, opts.Repository)
 	}
 	mr := &memberRequests{cmd: cmd, v: v, d: d, svc: svc, req: req, opts: opts, plan: *plan.Members}
 	reqs, err := mr.build()
@@ -197,7 +198,7 @@ func (mr *memberRequests) build() ([]delivery.OperationRequest, error) {
 	}
 	for _, m := range members {
 		if !slices.Contains(m.Requests.Issuers, signer.Issuer) {
-			return nil, delivery.HubRefusal(delivery.RefusalIssuerNotAccepted, m.Name+" takes requests signed through "+strings.Join(m.Requests.Issuers, ", ")+", not "+signer.Issuer, mr.req, mr.opts.Repository)
+			return nil, delivery.HubRefusal(refusal.IssuerNotAccepted, m.Name+" takes requests signed through "+strings.Join(m.Requests.Issuers, ", ")+", not "+signer.Issuer, mr.req, mr.opts.Repository)
 		}
 	}
 	dyn, err := mr.d.newDynamic()
@@ -221,7 +222,7 @@ func (mr *memberRequests) build() ([]delivery.OperationRequest, error) {
 // and so is a plan that offers nothing to confirm (its placement is
 // unknown).
 func (mr *memberRequests) targets() ([]delivery.ClusterJoinState, error) {
-	list := mr.svc.ClusterJoins(mr.cmd.Context(), app.JoinOptions{Repository: mr.opts.Repository, Hub: mr.opts.Hub, Authorize: mr.opts.Authorize, Delivery: mr.opts.Delivery})
+	list := mr.svc.ClusterJoins(mr.cmd.Context(), app.JoinOptions{Repository: mr.opts.Repository, Hub: mr.opts.Hub, Authorize: mr.opts.Authorize, Delivery: mr.opts.Delivery, Provisioned: mr.opts.Provisioned})
 	placed := func(uid string) bool {
 		return slices.ContainsFunc(mr.plan.Placement.Placed, func(c delivery.PlacedMember) bool { return c.UID == uid })
 	}
@@ -232,7 +233,7 @@ func (mr *memberRequests) targets() ([]delivery.ClusterJoinState, error) {
 		}
 	}
 	if len(uids) == 0 {
-		return nil, delivery.HubRefusal(delivery.RefusalNotAMember, "no member is placed for "+mr.req.Service+" in "+mr.req.Environment, mr.req, mr.opts.Repository)
+		return nil, delivery.HubRefusal(refusal.NotAMember, "no member is placed for "+mr.req.Service+" in "+mr.req.Environment, mr.req, mr.opts.Repository)
 	}
 	var out []delivery.ClusterJoinState
 	for _, uid := range uids {
@@ -242,9 +243,9 @@ func (mr *memberRequests) targets() ([]delivery.ClusterJoinState, error) {
 		m, err := findCluster(list, uid)
 		switch {
 		case err == nil && m.Requests == nil:
-			return nil, delivery.HubRefusal(delivery.RefusalMemberTakesNoRequests, clusterName(m)+" does not take requests", mr.req, mr.opts.Repository)
+			return nil, delivery.HubRefusal(refusal.MemberTakesNoRequests, clusterName(m)+" does not take requests", mr.req, mr.opts.Repository)
 		case err != nil || !placed(uid):
-			return nil, delivery.HubRefusal(delivery.RefusalMemberNotPlaced, clusterName(m)+" ("+shortUID(uid)+") is not placed for "+mr.req.Service+" in "+mr.req.Environment, mr.req, mr.opts.Repository)
+			return nil, delivery.HubRefusal(refusal.MemberNotPlaced, clusterName(m)+" ("+shortUID(uid)+") is not placed for "+mr.req.Service+" in "+mr.req.Environment, mr.req, mr.opts.Repository)
 		}
 		out = append(out, m)
 		mr.names = append(mr.names, clusterName(m)+" ("+shortUID(m.UID)+")")
@@ -258,7 +259,7 @@ func confirmable(p delivery.MemberPlan, req delivery.Request, registry string) e
 	if p.Next != "" {
 		return nil
 	}
-	return delivery.HubRefusal(delivery.RefusalPlacementUnknown, "nothing was signed: the placement is known only in part ("+strings.Join(p.Notes, "; ")+")", req, registry)
+	return delivery.HubRefusal(refusal.PlacementUnknown, "nothing was signed: the placement is known only in part ("+strings.Join(p.Notes, "; ")+")", req, registry)
 }
 
 // requests are the signed-to-be requests, one per member, carrying the
@@ -304,7 +305,7 @@ func memberIntentTrust(cmd *cobra.Command, d deps, svc *app.Service, c *app.Deli
 	uid, _, _ := strings.Cut(at.Intent.Predicate.Intent.Stage.Stream(), "/")
 	i := slices.IndexFunc(states, func(s delivery.ClusterJoinState) bool { return s.UID == uid && s.State == delivery.JoinApproved })
 	if i >= 0 && states[i].RecorderKey == nil {
-		return delivery.HubRefusal(delivery.RefusalMemberRecorderUnknown, states[i].Name+" advertises no recorder key, so its intent records verify under no key; nothing was signed",
+		return delivery.HubRefusal(refusal.MemberRecorderUnknown, states[i].Name+" advertises no recorder key, so its intent records verify under no key; nothing was signed",
 			delivery.Request{}, opts.Repository)
 	}
 	return nil

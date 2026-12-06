@@ -1,8 +1,5 @@
 # Delivery reference: agents
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 An agent is a service account, any other `system:` user or an identity in an
 agent group
 ([who counts as a person, an agent or a team](delivery-identity.md#who-counts-as-a-person-an-agent-or-a-team)).

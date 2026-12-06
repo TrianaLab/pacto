@@ -151,7 +151,7 @@ func (s *Service) targetSnapshotSources(ctx context.Context, opts FleetOptions) 
 	if opts.Now != nil {
 		now = opts.Now
 	}
-	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: now(), used: map[string]bool{}, read: map[string]bool{}, names: map[string]*fleet.Cluster{}}
+	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: now(), used: map[string]bool{}, read: map[string]bool{}, names: map[string]*fleet.Cluster{}, ladders: opts.ladders}
 	var out []fleet.Source
 	for _, ref := range refs {
 		out = append(out, r.resolveTargetSnapshot(ctx, ref)...)
@@ -176,6 +176,9 @@ type snapshotReader struct {
 	read map[string]bool
 	// names are the clusters approved members are named by, by UID.
 	names map[string]*fleet.Cluster
+	// ladders, when set, gets the installation ladder of each cluster whose
+	// snapshot a key scoped to it verified and that is fresh.
+	ladders map[string]delivery.EnvironmentsView
 }
 
 // cluster is the cluster of uid: an approved member's, else named by its
@@ -288,6 +291,9 @@ func (r *snapshotReader) classify(id, tagCluster, ref string, bundle []byte) []f
 	case asOf.After(r.now.Add(targetSnapshotSkew)):
 		return []fleet.Source{unusedSnapshot(r.claim(id), r.cluster(snap.Cluster), fleet.SourceUnavailable, fleet.LimitationTargetSnapshotInvalid,
 			"the target snapshot "+ref+" claims asOf "+snap.AsOf+", in the future; it was not used")}
+	}
+	if snap.Ladder != nil && r.ladders != nil && verdict.Verified && verdict.Scoped && r.now.Sub(asOf) <= delivery.TargetSnapshotFreshness {
+		r.ladders[snap.Cluster] = *snap.Ladder
 	}
 	id = r.claim(targetSnapshotsID+"-"+snap.Cluster, workloadsSuffix, evidenceSuffix)
 	r.read[snap.Cluster] = true
@@ -609,4 +615,89 @@ func targetSnapshotStates(snap *fleet.FleetSnapshot) []fleet.SourceState {
 		}
 	}
 	return out
+}
+
+// GateOf is the answer to `pacto impact --gate-of`: whether the render gate
+// of one object may be skipped, and why it may not.
+type GateOf struct {
+	// Skip is true only when every pinned cluster's adoptions statement was
+	// read, verified by a key scoped to its cluster, complete and fresh, and
+	// none declares a step for the object.
+	Skip bool
+	// AsOf is the oldest asOf of the statements read when Skip is true.
+	AsOf string
+	// Reason says why the gate judges, when Skip is false.
+	Reason string
+}
+
+// GateOf reads the adoptions statement beside each pinned cluster-<uid> tag
+// of refs (adoptions-<uid> in the same repository) and answers whether obj
+// declares no step on any of them. Anything it cannot tell judges: no trust
+// config, a ref that pins no cluster tag, a statement missing, unreadable,
+// unverified, scoped to another cluster, partial, stale or from the future.
+// A ref or trust config that does not parse is an error.
+func (s *Service) GateOf(ctx context.Context, refs []string, trustFile string, obj delivery.DeclaredObject, now time.Time) (GateOf, error) {
+	pins, err := parseSnapshotRefs(refs)
+	trust, terr := DeliveryTrust(trustFile)
+	if err := errors.Join(err, terr); err != nil {
+		return GateOf{}, err
+	}
+	if trust == nil {
+		return GateOf{Reason: "no delivery trust config verifies the adoptions statements"}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.sys.snapshotTimeout, delivery.TargetSnapshotReadTimeout))
+	defer cancel()
+	var oldest time.Time
+	for _, pin := range pins {
+		asOf, reason := readAdoptions(ctx, pin, trust, obj, now)
+		if reason != "" {
+			return GateOf{Reason: reason}, nil
+		}
+		if oldest.IsZero() || asOf.Before(oldest) {
+			oldest = asOf
+		}
+	}
+	return GateOf{Skip: true, AsOf: oldest.UTC().Format(time.RFC3339)}, nil
+}
+
+// readAdoptions reads the adoptions statement of pin's cluster and returns
+// its asOf, or why the gate judges.
+func readAdoptions(ctx context.Context, pin snapshotRef, trust *delivery.TrustConfig, obj delivery.DeclaredObject, now time.Time) (time.Time, string) {
+	cluster, ok := strings.CutPrefix(pin.reference, delivery.TargetSnapshotTagPrefix)
+	if !ok {
+		return time.Time{}, "--target-snapshot " + pin.repo + " pins no " + delivery.TargetSnapshotTagPrefix + "<uid> tag, so no adoptions statement is known"
+	}
+	tag, err := delivery.TargetAdoptionsTag(cluster)
+	where := pin.repo + ":" + tag
+	var bundle []byte
+	if err == nil {
+		var repo *remote.Repository
+		if repo, err = ocireferrer.Open(pin.repo, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()}); err == nil {
+			bundle, _, err = deliveryrecord.FetchTargetAdoptions(ctx, repo, tag)
+		}
+	}
+	var st delivery.TargetAdoptionsStatement
+	var v delivery.TargetSnapshotVerdict
+	if err == nil {
+		st, v, err = delivery.OpenTargetAdoptions(bundle, trust, signing.OpenKey)
+	}
+	if err != nil {
+		return time.Time{}, "the adoptions statement " + where + " was not read: " + err.Error()
+	}
+	a := st.Predicate
+	asOf, _ := time.Parse(time.RFC3339, a.AsOf) // Check parsed it
+	status, _ := sectionStatus(where, cluster, a.Sources[0], asOf, now)
+	switch {
+	case a.Cluster != cluster:
+		return time.Time{}, "the adoptions statement " + where + " names cluster " + a.Cluster
+	case !v.Scoped:
+		return time.Time{}, "the adoptions statement " + where + " is signed by " + snapshotSigner(v) + ", a key not scoped to cluster " + cluster
+	case asOf.After(now.Add(targetSnapshotSkew)):
+		return time.Time{}, "the adoptions statement " + where + " claims asOf " + a.AsOf + ", in the future"
+	case status != fleet.SourceAvailable:
+		return time.Time{}, "the adoptions statement " + where + " is " + string(status)
+	case slices.ContainsFunc(a.Adoptions, func(ad delivery.Adoption) bool { return ad.Object == obj }):
+		return time.Time{}, obj.Kind + " " + obj.Namespace + "/" + obj.Name + " declares a step in " + where
+	}
+	return asOf, ""
 }

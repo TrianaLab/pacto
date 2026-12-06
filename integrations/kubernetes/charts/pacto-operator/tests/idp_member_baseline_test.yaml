@@ -1,0 +1,138 @@
+# The member baseline (profile platform with the adapter on): the operator writes
+# the one EnvironmentConfig pacto-member-baseline with the hub's public URL,
+# may write no other EnvironmentConfig, and the promoter creates the
+# pacto-environments namespace.
+suite: idp member baseline
+templates:
+  - templates/deployment.yaml
+  - templates/clusterrole.yaml
+  - templates/delivery/rbac.yaml
+  - templates/role.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    - apiextensions.crossplane.io/v1
+set:
+  profile: platform
+  registry: ghcr.io/acme
+  delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+tests:
+  - it: hub.publicURL and its CA ConfigMap reach the operator
+    template: templates/deployment.yaml
+    set:
+      hub.publicURL: https://pacto.acme.example
+      hub.publicCAConfigMap: hub-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-public-url=https://pacto.acme.example
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-public-ca-configmap=hub-ca
+
+  - it: the Secrets a produced cluster provisions with reach the operator by name
+    template: templates/deployment.yaml
+    set:
+      hub.memberRecorderKeySecret: member-recorder-key
+      hub.memberEvidenceTrustSecret: member-evidence-trust
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-member-recorder-key-secret=member-recorder-key
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-member-evidence-trust-secret=member-evidence-trust
+
+  - it: the operator may read the member recorder's key Secret by name in pacto-environments, and no other
+    template: templates/role.yaml
+    set:
+      hub.memberRecorderKeySecret: member-recorder-key
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pacto-operator-member-recorder-key-reader
+      - equal:
+          path: metadata.namespace
+          value: pacto-environments
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get]
+              resourceNames: [member-recorder-key]
+
+  - it: with neither Secret the operator names none
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--hub-member-(recorder-key|evidence-trust)-secret=
+
+  - it: with no publicURL the first dashboard Ingress host is the hub's URL
+    template: templates/deployment.yaml
+    set:
+      dashboard.ingress.enabled: true
+      dashboard.ingress.hosts: [{host: pacto.acme.example, paths: [{path: /, pathType: Prefix}]}]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-public-url=https://pacto.acme.example
+
+  - it: with neither the operator names no hub URL
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--hub-public-url=
+
+  - it: the operator may write only the EnvironmentConfig pacto-member-baseline
+    template: templates/clusterrole.yaml
+    documentSelector: {path: kind, value: ClusterRole}
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apiextensions.crossplane.io]
+            resources: [environmentconfigs]
+            resourceNames: [pacto-member-baseline]
+            verbs: [get, patch, delete]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apiextensions.crossplane.io]
+            resources: [environmentconfigs]
+            verbs: [create]
+
+  - it: outside profile platform the operator writes no EnvironmentConfig
+    template: templates/clusterrole.yaml
+    documentSelector: {path: kind, value: ClusterRole}
+    set:
+      profile: govern
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [apiextensions.crossplane.io]
+            resources: [environmentconfigs]
+            verbs: [create]
+
+  - it: under profile platform the promoter may create the pacto-environments namespace
+    template: templates/delivery/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pacto-operator-delivery-promoter
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [create]

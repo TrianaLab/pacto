@@ -103,6 +103,23 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	}
 }
 
+// TestDemoCreatorEnumRefusalMatchesServer: a size outside postgresql's enum
+// answers as the real dashboard does: the closest value and no allowed list,
+// which the server never fills.
+func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
+	var ans dashboard.CreateServiceAnswer
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"size": "smal"}), &ans)
+	if len(ans.Refusals) != 1 || ans.Refusals[0].Closest == "" || ans.Refusals[0].Allowed != nil {
+		t.Fatalf("refusals = %+v", ans.Refusals)
+	}
+	// A value with no closest keeps no MCP fix, never block.Check's tool.
+	var none dashboard.CreateServiceAnswer
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"colour": "red"}), &none)
+	if len(none.Refusals) != 1 || none.Refusals[0].Closest != "" || none.Refusals[0].MCP != "" {
+		t.Fatalf("no closest = %+v", none.Refusals)
+	}
+}
+
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql
 // 17.0.0's closed schema, refused at its field with the closest value 1000
 // and both fixes, and nothing can be saved from it.
@@ -114,10 +131,10 @@ func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 		t.Fatalf("answer = %+v", ans)
 	}
 	r := ans.Refusals[0]
-	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != float64(1000) {
+	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "1000" {
 		t.Fatalf("refusal = %+v", r)
 	}
-	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=1000'") || r.MCP != `{"offerings":[{"offering":"postgresql","values":{"storageGi":1000}}]}` {
+	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=1000'") || r.MCP != `{"values":{"postgresql":{"storageGi":1000}}}` {
 		t.Fatalf("fixes = %q %q", r.CLI, r.MCP)
 	}
 	var out dashboard.CreateServiceAcceptAnswer
@@ -148,7 +165,7 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"a": 1}},
 		{Offering: "postgresql", Environments: map[string]map[string]any{"prod": {"storageGi": 20}}}}
 	post(t, h, "/api/fleet/services", in, &ans)
-	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingUnknown" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
+	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingAcceptanceUnknown" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
 	var out dashboard.CreateServiceAcceptAnswer
@@ -160,16 +177,16 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	}
 }
 
-// TestDemoCreatorOfferingNotConsumable: on a complete consumable read an
+// TestDemoCreatorOfferingNotAccepted: on a complete consumable read an
 // unlisted offering is a definite refusal.
-func TestDemoCreatorOfferingNotConsumable(t *testing.T) {
+func TestDemoCreatorOfferingNotAccepted(t *testing.T) {
 	got := demoCreateRefusals(dashboard.CreateServicePath{}, createInput(nil), nil, false, "")
 	if got != nil {
 		t.Fatalf("no picks = %+v", got)
 	}
 	in := createInput(nil)
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis"}}
-	if got = demoCreateRefusals(dashboard.CreateServicePath{}, in, nil, false, ""); len(got) != 1 || got[0].Code != "OfferingNotConsumable" {
+	if got = demoCreateRefusals(dashboard.CreateServicePath{}, in, nil, false, ""); len(got) != 1 || got[0].Code != "OfferingNotAccepted" {
 		t.Fatalf("refusals = %+v", got)
 	}
 	if demoProviderConfiguration(fleet.ConsumableProvider{}) != "" {

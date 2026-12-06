@@ -26,6 +26,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 )
 
 // KeyName is the Secret key that holds the PKCS#8 PEM private key.
@@ -58,9 +60,9 @@ func Ensure(ctx context.Context, r client.Reader, w client.Client, namespace, na
 	der, _ := x509.MarshalPKCS8PrivateKey(fresh)    // an Ed25519 key always marshals
 	s := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name, Labels: map[string]string{
-			"app.kubernetes.io/part-of":    "pacto",
-			"app.kubernetes.io/component":  "installation-key",
-			"app.kubernetes.io/managed-by": "pacto-operator",
+			"app.kubernetes.io/part-of":   "pacto",
+			"app.kubernetes.io/component": "installation-key",
+			block.LabelManagedBy:          block.ManagedBy,
 		}},
 		Type: corev1.SecretTypeOpaque,
 		Data: map[string][]byte{KeyName: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), PublicKeyName: []byte(PublicKeyBase64(fresh))},
@@ -75,6 +77,17 @@ func Ensure(ctx context.Context, r client.Reader, w client.Client, namespace, na
 	}
 }
 
+// Read returns the key in Secret namespace/name, which Ensure created: a
+// reader that may not create Secrets waits for the operator to.
+func Read(ctx context.Context, r client.Reader, namespace, name string) (ed25519.PrivateKey, error) {
+	key := client.ObjectKey{Namespace: namespace, Name: name}
+	k, err := read(ctx, r, key)
+	if apierrors.IsNotFound(err) {
+		return nil, fmt.Errorf("the key Secret %s does not exist yet: the operator creates it", key)
+	}
+	return k, err
+}
+
 // read loads and parses the key in Secret key. A missing Secret returns the
 // API's NotFound unwrapped, so Ensure can create it.
 func read(ctx context.Context, r client.Reader, key client.ObjectKey) (ed25519.PrivateKey, error) {
@@ -85,11 +98,11 @@ func read(ctx context.Context, r client.Reader, key client.ObjectKey) (ed25519.P
 		}
 		return nil, fmt.Errorf("read the installation key Secret %s: %w", key, err)
 	}
-	block, _ := pem.Decode(s.Data[KeyName])
-	if block == nil {
+	pemBlock, _ := pem.Decode(s.Data[KeyName])
+	if pemBlock == nil {
 		return nil, fmt.Errorf("the installation key Secret %s has no PEM %s: delete it and restart the operator to create a new key", key, KeyName)
 	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	parsed, err := x509.ParsePKCS8PrivateKey(pemBlock.Bytes)
 	k, ok := parsed.(ed25519.PrivateKey)
 	if err != nil || !ok {
 		return nil, fmt.Errorf("the installation key Secret %s holds no PKCS#8 Ed25519 key: delete it and restart the operator to create a new key", key)

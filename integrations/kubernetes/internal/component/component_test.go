@@ -19,6 +19,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -35,12 +36,11 @@ func newScheme(t *testing.T) *runtime.Scheme {
 	return s
 }
 
-func owned() map[string]string {
-	return map[string]string{"app.kubernetes.io/managed-by": "pacto-operator"}
-}
+func owned() labels.Selector { return Owned("dash") }
 
 func managedService(ns string) *corev1.Service {
-	return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "svc", Namespace: ns, Labels: owned()}}
+	return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "svc", Namespace: ns,
+		Labels: map[string]string{LabelManagedBy: ManagedByValue, LabelComponent: "dash"}}}
 }
 
 func serviceResource(ns string) []Resource {
@@ -130,6 +130,19 @@ func TestPrune_DeletesOwnedResource(t *testing.T) {
 	}
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "ns", Name: "svc"}, &corev1.Service{}); !apierrors.IsNotFound(err) {
 		t.Errorf("expected the owned Service deleted, got %v", err)
+	}
+}
+
+// What an earlier release wrote as pacto-operator is still ours to delete.
+func TestPrune_DeletesLegacyOwnedResource(t *testing.T) {
+	svc := managedService("ns")
+	svc.Labels[LabelManagedBy] = LegacyManagedByValue
+	c := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(svc).Build()
+	if err := Prune(context.Background(), "dash", c, c, owned(), serviceResource("ns")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "ns", Name: "svc"}, &corev1.Service{}); !apierrors.IsNotFound(err) {
+		t.Errorf("expected the legacy-labelled Service deleted, got %v", err)
 	}
 }
 

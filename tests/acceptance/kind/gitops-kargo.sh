@@ -352,6 +352,10 @@ helm install kargo "$KARGO_CHART" -n "$KARGO_NS" \
   --wait --timeout 300s >/dev/null
 kargo_kinds() { kubectl get stages.kargo.akuity.io -A >/dev/null 2>&1 && kubectl get clusteranalysistemplates.argoproj.io >/dev/null 2>&1; }
 eventually 40 kargo_kinds || fail "Kargo's and Rollouts' kinds never reached discovery"
+# helm --wait reads the webhook server's pod Ready before its Service routes
+# to it: a server-side dry run of a Project goes through the webhook itself.
+webhook_serves() { printf 'apiVersion: kargo.akuity.io/v1alpha1\nkind: Project\nmetadata: {name: webhook-probe}\n' | kubectl apply --dry-run=server -f - >/dev/null 2>&1; }
+eventually 40 webhook_serves || fail "Kargo's webhook server never admitted a Project: $(kubectl -n "$KARGO_NS" get pods,endpoints 2>&1)"
 
 section "apply the documented template, with two printed seds"
 PATCHED="$(mktemp)"

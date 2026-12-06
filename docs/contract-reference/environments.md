@@ -3,7 +3,7 @@
 `environments` lists the environments a service runs in and the configuration
 values each one uses. `pacto validate` checks those values against the schema of
 every [configuration](configuration-and-policy.md#configurations) they name, on
-every change. Pacto applies nothing and deploys nothing. The other sections are
+every change. The other sections are
 in [Contract sections](sections.md) and
 [Configuration and policy](configuration-and-policy.md).
 
@@ -41,6 +41,7 @@ environments:
 | `lifetime` | string | No | `temporary` or `persistent`. Needs `pactoVersion: "2.4"`. Absent reads "not declared", never persistent |
 | `expires` | string | No | An RFC 3339 time, such as `2026-11-20T00:00:00Z`, and only with `lifetime: temporary` (`INVALID_ENVIRONMENT_EXPIRES`, `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` otherwise). Needs `pactoVersion: "2.4"` |
 | `owner` | object | No | Who owns this environment when it is not the service owner, in the shape of [`service.owner`](sections.md#service) (`team`, `dri`, `contacts`). Needs `pactoVersion: "2.4"` |
+| `offering` | object | No | The offering that produces this environment's cluster. Needs `pactoVersion: "2.6"`; see [Environments built from an offering](#environments-built-from-an-offering) |
 
 A contract older than 2.4 that sets `lifetime`, `expires` or `owner` fails
 with `NEEDS_PACTO_2_4` at that field.
@@ -58,8 +59,7 @@ chart:
     host: shop.example.com
 ```
 
-The `-f`/`--values` and `--set` flags change the contract itself; an
-environment's values live in its file.
+`-f`/`--values` and `--set` change the contract, never an environment's file.
 
 The file is part of the bundle, so `pacto pack` and `pacto push` ship it with
 the contract. A [`.pactoignore`](../pactoignore.md) entry that hides it makes
@@ -134,6 +134,34 @@ created from the installation ladder retires, as
 service page show it as expired (inferred), as of the time of their answer. An
 environment with no `owner` shows the service owner, labelled inferred.
 
+### Environments built from an offering
+
+From `pactoVersion: "2.6"` an environment can name the accepted offering that
+produces its cluster, which Pacto plans like any other infrastructure:
+
+```yaml
+pactoVersion: "2.6"
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/offerings/environment-vcluster:1.0.0@sha256:4b2a...
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+| Field | Type | Required | Constraints |
+|-------|------|----------|-------------|
+| `ref` | string | Yes | The OCI reference of the offering's contract. `pacto lock` pins its digest |
+| `compatibility` | string | Yes | A semver range of the offering versions this environment accepts (`CONFIG_REF_VERSION_OUTSIDE_RANGE` otherwise) |
+| `values` | object | No | The values this environment sets on the offering's parameters, checked against its closed parameters (`ParameterOutOfRange`, `ParameterRequired`) |
+
+- A contract older than 2.6 that sets `offering` fails with `NEEDS_PACTO_2_6`.
+- A ref that does not resolve fails with `CONFIG_REF_UNRESOLVED`.
+- An offering without the extension capability `pacto.trianalab.io/cluster`
+  fails with `ENVIRONMENT_OFFERING_NOT_CLUSTER`.
+
 ### Create, list, compare and retire
 
 | Task | Command |
@@ -144,7 +172,7 @@ environment with no `owner` shows the service owner, labelled inferred.
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
 
-Adding an environment declares it: nothing in a cluster changes until a Stage
+Adding an environment without an `offering` changes nothing in a cluster until a Stage
 exists for it, one you write or one Pacto creates from the installation ladder. `pacto_edit` returns the steps that get there in `chain`:
 publish the contract, then plan a promote on the environment's Stage. Its
 `executor` names who acts on the published revision, an adapter or a GitOps
@@ -166,8 +194,7 @@ Event (`EnvironmentCreated`, `EnvironmentDeleted`) and the recorder posts a
 CDEvent (`environment.created`, `environment.deleted`); see
 [delivery setup](../integrations/kubernetes/delivery-setup.md) and
 [delivery records](../integrations/kubernetes/delivery-records.md). Each names
-one Stage, such as "Stage test/payments-pr-482 for payments in pr-482 was
-deleted"; other Stages for the same environment are unaffected. The Event
+one Stage and leaves the other Stages of the environment alone. The Event
 `EnvironmentCreated` carries the Stage's creation time. A promoter restart
 emits neither Event again, a Stage whose status was reset emits
 `EnvironmentCreated` again with its original creation time, and a Stage deleted
@@ -212,26 +239,29 @@ contract; see [Secret references](configuration-and-policy.md#secret-references)
 
 ### Offering parameters
 
-When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values)
-whose schema declares tiers (`x-pacto-tier`), an environment may change only
-its `tunable` fields, within the offering's bounds, enums and classes. An
-untiered field of such a schema is `contract`: set it once in
-`configurations[].values`, which apply everywhere and are never tier-checked.
-An untiered offering keeps the plain schema check, and an inferred one leaves
-the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values),
+an environment may change only the fields its schema marks `tunable`
+(`x-pacto-tier`), within the offering's bounds. A field
+with no tier is `contract`, tiered offering or not: set it once in
+`configurations[].values`, which apply everywhere, skip the tier check and get
+the same parameter codes. An inferred offering leaves the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+The generic codes (`CONFIG_VALUES_VALIDATION_FAILED`,
+`ENVIRONMENT_VALUES_INVALID` and `ENVIRONMENT_VALUES_MISSING`) stay for a
+service's own configuration schema.
 
-Pacto's principle:
-infrastructure only through offerings; every change planned and checked before it applies.
-`pacto validate`, `pacto ci`, `pacto_check` and the
-delivery plan refuse the rest with a code, the closest valid name and a `Next:`
-step, and no approval clears the plan's refusal.
+`pacto validate`, `pacto ci`, `pacto_check` and the delivery plan refuse the
+rest with a code at its field, the closest valid value and a `Next:` step.
 
-| Code | Example, for an offering `postgresql` that marks `class` and `replicas` tunable |
+| Code | Example (`class` and `replicas` tunable) |
 |---|---|
-| `TierNotTunable` | `database.storageGB is contract-tier in offering postgresql 16.2.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask infra-data to mark it x-pacto-tier: tunable`. Pacto does not follow `$ref`, `oneOf`, `anyOf` or `allOf`, so a field behind one is contract, and the message adds `the tier sits behind a $ref Pacto does not follow` |
-| `ParameterOutOfRange` | `database.replicas is outside the parameters of offering postgresql 16.2.0. Next: use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters` |
-| `ParameterNotDeclared` | `database.replica is not a parameter of offering postgresql 16.2.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters` |
-| `ClassNotOffered` | `database.class names a class offering postgresql 16.2.0 does not offer. Next: use one of small, medium, large (did you mean "large"?)` |
+| `TierNotTunable` | `storageGB is contract-tier in this offering, so it cannot change per environment` |
+| `ParameterOutOfRange` | `replicas is outside this offering's parameters: use a value <= 5; closest accepted value: 5` |
+| `ParameterNotDeclared` | `replica is not a parameter of this offering; closest accepted value: replicas` |
+| `ClassNotOffered` | `class names a class this offering does not offer: use one of small, large` |
+| `ParameterRequired` | `region is required by this offering and has no value` |
+| `ParameterSensitive` | `password is sensitive: set it through a Secret reference, never a literal` |
+
+An open parameter schema refuses every value with `OfferingSchemaOpen`.
 
 ### Catch a chart change that breaks an environment
 

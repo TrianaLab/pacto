@@ -1,0 +1,16 @@
+# The kube-config offering: one ConfigMap per claim, made by the hosted
+# producer kube-config. Its producers.yaml is written by the scenario, which
+# pins the producer by digest.
+pactoVersion: "2.6"
+service:
+  name: kube-config
+  version: 1.0.0
+  offering: kube-config
+  summary: One ConfigMap for one service
+  owner: {team: team-platform, dri: d, contacts: [{type: email, value: platform@e.com, purpose: escalation}]}
+workload: service
+state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

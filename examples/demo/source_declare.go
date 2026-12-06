@@ -15,10 +15,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoDeclareRegistry is the registry the demo's declarations would be
-// published to, as pacto declare --registry names it.
+// published to, as pacto block plan --registry names it.
 const demoDeclareRegistry = "demo.pacto.local"
 
 // demoNoSignIn is why nobody signs a declaration in the demo.
@@ -37,7 +38,7 @@ var demoProposals = map[string][]demoProposal{
 }
 
 // demoDeclarer is the demo's dashboard.Declarer, held in the tab: it plans
-// what pacto declare would publish for an inferred service, nobody signs,
+// what pacto block plan would publish for an inferred service, nobody signs,
 // and Save draft adds a draft-<n> to an in-memory list the next plan lists.
 // Nothing reaches a registry.
 type demoDeclarer struct {
@@ -88,12 +89,12 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	accept, from := in.Accept, (*demoDraft)(nil)
 	if in.FromDraft != nil {
 		if from = d.draft(w.Key, *in.FromDraft); from == nil {
-			ans.Refusal = &dashboard.DeclareRefusal{Code: "DraftNotFound", Message: in.FromDraft.Tag + " is not a draft of " + w.Name + " with the digest shown"}
+			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, in.FromDraft.Tag+" is not a draft of "+w.Name+" with the digest shown"))
 			return ans, nil
 		}
 	}
 	if bad := notProposed(w.Name, accept); bad != "" {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: "RangeNotProposed", Message: "the cluster read proposes no range for " + bad, Command: demoCommand(w, nil, "")}
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.RangeNotProposed, dashboard.RequestPath, "the cluster read proposes no range for "+bad).WithCLI(demoCommand(w, nil, "")))
 		return ans, nil
 	}
 	ans.Plan = demoPlan(w, accept, d.who(r), from)
@@ -126,11 +127,10 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 		if a.Refusal != nil {
 			return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
 		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed", Message: demoOfferingNoDraft, Command: a.Command}}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
 	}
 	if in.Mode != "draft" || in.FromDraft != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed",
-			Message: "you cannot sign here: " + demoNoSignIn, Command: demoCommand(w, in.Accept, in.IntentDigest)}}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn).WithCLI(demoCommand(w, in.Accept, in.IntentDigest)))}, nil
 	}
 	who := d.who(r)
 	p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept})
@@ -138,8 +138,7 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 		return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
 	}
 	if p.Plan.IntentDigest != in.IntentDigest {
-		return &dashboard.DeclareAcceptAnswer{Plan: p, Refusal: &dashboard.DeclareRefusal{Code: "PlanStale",
-			Message: "the plan changed since intent " + in.IntentDigest + " was reviewed; it is now " + p.Plan.IntentDigest + ": review the new plan"}}, nil
+		return &dashboard.DeclareAcceptAnswer{Plan: p, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, p.Plan.IntentDigest))}, nil
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -156,12 +155,11 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 
 func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAcceptAnswer {
 	repo := demoDeclareRegistry + "/" + w.Name
-	subject := w.Name
+	cmd := "pacto block plan service --start workload:" + w.Name + " --registry " + demoDeclareRegistry
 	if w.Template != nil {
-		subject = w.Key + " --backstage-url " + demoBackstageBase
+		cmd = templateCommand(w, "")
 	}
-	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true,
-		Command: "pacto declare " + subject + " --registry " + demoDeclareRegistry + " --from-draft " + dr.tag}
+	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true, Command: cmd + " --from-draft " + dr.tag}
 }
 
 // AcceptOffer implements dashboard.Declarer: the demo plans no
@@ -173,7 +171,7 @@ func (*demoDeclarer) AcceptOffer(*http.Request, string) dashboard.AcceptExecuteO
 // AcceptRanges implements dashboard.Declarer: the demo plans no
 // acceptances, so there is nothing to carry out.
 func (*demoDeclarer) AcceptRanges(*http.Request, dashboard.AcceptTarget, dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
-	return &dashboard.AcceptExecuteAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed", Message: "you cannot sign here: " + demoNoSignIn}}, nil
+	return &dashboard.AcceptExecuteAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn))}, nil
 }
 
 // draft is the draft of key named by ref, nil when its tag or digest moved.
@@ -223,14 +221,17 @@ func requested(accept []string, props []demoProposal) []string {
 	return out
 }
 
-// demoCommand is the pacto declare a person runs for w with accept and
-// intent: a golden path by its template:<namespace>/<name> subject.
+// demoCommand is the pacto block command a person runs for w with accept and
+// intent: a golden path is a pacto block command on its template.
 func demoCommand(w dashboard.DeclareWorkload, accept []string, intent string) string {
-	cmd := "pacto declare " + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
 	if w.Template != nil {
-		// A template is read from the catalog: the real CLI needs its URL.
-		cmd = "pacto declare " + w.Key + " --backstage-url " + demoBackstageBase + " --registry " + demoDeclareRegistry
+		return templateCommand(w, intent)
 	}
+	verb := "plan"
+	if intent != "" {
+		verb = "publish"
+	}
+	cmd := "pacto block " + verb + " service --start workload:" + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
 	for _, a := range accept {
 		cmd += " --accept " + a
 	}
@@ -238,6 +239,18 @@ func demoCommand(w dashboard.DeclareWorkload, accept []string, intent string) st
 		cmd += " --intent " + intent
 	}
 	return cmd
+}
+
+// templateCommand is the pacto block command that plans accepting the
+// template w as a golden path, or with intent publishes it. A template is
+// read from the catalog: the real CLI needs its URL.
+func templateCommand(w dashboard.DeclareWorkload, intent string) string {
+	verb := "plan"
+	if intent != "" {
+		verb, intent = "publish", " --intent "+intent
+	}
+	return "pacto block " + verb + " golden-path/" + w.Name + " --start inferred:" + strings.TrimPrefix(w.Key, "template:") +
+		" --backstage-url " + demoBackstageBase + " --registry " + demoDeclareRegistry + intent
 }
 
 func digestOf(s string) string {

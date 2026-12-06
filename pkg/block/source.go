@@ -1,0 +1,334 @@
+package block
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// sourceFS holds one closed JSON Schema per data source type.
+//
+//go:embed schema/source/*.schema.json
+var sourceFS embed.FS
+
+// The bounds of the source settings and checks, charged before the work.
+const (
+	MaxAllowedHosts = 64
+	// MaxSources is the most source instances one check reads.
+	MaxSources = 256
+	// maxSourceFindings is the most schema refusals one check names.
+	maxSourceFindings = 16
+)
+
+// SourceSettings is the installation's data source settings: the hosts a
+// source URL may name (the chart's sources.allowedHosts), each a host or
+// *.<domain>, with an optional :port. Empty allows no URL source.
+type SourceSettings struct {
+	AllowedHosts []string `json:"allowedHosts,omitempty" yaml:"allowedHosts,omitempty"`
+}
+
+var allowedHost = regexp.MustCompile(`^(\*\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+
+func (s SourceSettings) validate() error {
+	if len(s.AllowedHosts) > MaxAllowedHosts {
+		return fmt.Errorf("sources.allowedHosts: %d hosts, more than %d", len(s.AllowedHosts), MaxAllowedHosts)
+	}
+	for i, h := range s.AllowedHosts {
+		if !allowedHost.MatchString(h) {
+			return fmt.Errorf("sources.allowedHosts[%d]: %q is no host or *.<domain>", i, h)
+		}
+	}
+	return nil
+}
+
+// Allows reports whether host (host[:port], as a URL names it) matches an
+// allowed entry: the same host, or a subdomain of a *.<domain> entry; an
+// entry with a port matches that port only.
+func (s SourceSettings) Allows(host string) bool {
+	host = strings.ToLower(host)
+	bare, _, _ := strings.Cut(host, ":")
+	return slices.ContainsFunc(s.AllowedHosts, func(e string) bool {
+		h := host
+		if !strings.Contains(e, ":") {
+			h = bare
+		}
+		if d, wild := strings.CutPrefix(e, "*."); wild {
+			return strings.HasSuffix(h, "."+d)
+		}
+		return h == e
+	})
+}
+
+// Source is one data source instance: its name, the document its type's
+// schema closes and, once published, its digest.
+type Source struct {
+	Name   string         `json:"name"`
+	Doc    map[string]any `json:"doc"`
+	Digest string         `json:"digest,omitempty"`
+}
+
+// Type is the source's type ("" when its document names none).
+func (s Source) Type() string { t, _ := s.Doc["type"].(string); return t }
+
+func (s Source) str(key string) string { v, _ := s.Doc[key].(string); return v }
+
+// appliers are the source types that apply to a cluster's namespaces.
+var appliers = []string{"flux", "argocd"}
+
+// SourceTypes is every source type, sorted.
+func SourceTypes() []string {
+	names, _ := fs.Glob(sourceFS, "schema/source/*.schema.json") // a fixed pattern
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = strings.TrimSuffix(path.Base(n), ".schema.json")
+	}
+	return out
+}
+
+// SourceSchema is the closed schema of a source type, false for none.
+func SourceSchema(typ string) ([]byte, bool) {
+	raw, err := sourceFS.ReadFile("schema/source/" + typ + ".schema.json")
+	return raw, err == nil
+}
+
+// sourceDocument is the source kind's document: one of the type schemas.
+func sourceDocument() []byte {
+	var one []any
+	for _, t := range SourceTypes() {
+		raw, _ := SourceSchema(t)
+		var doc map[string]any
+		_ = json.Unmarshal(raw, &doc) // embedded and tested
+		delete(doc, "$schema")
+		one = append(one, doc)
+	}
+	out, _ := json.Marshal(map[string]any{"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "source", "oneOf": one})
+	return out
+}
+
+// sourceSchemas are the compiled type schemas, by type.
+var sourceSchemas = sync.OnceValue(func() map[string]*jsonschema.Schema {
+	out := map[string]*jsonschema.Schema{}
+	for _, t := range SourceTypes() {
+		raw, _ := SourceSchema(t)
+		doc, _ := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
+		c := jsonschema.NewCompiler()
+		c.AssertFormat()
+		_ = c.AddResource(t+".json", doc)
+		out[t] = c.MustCompile(t + ".json")
+	}
+	return out
+})
+
+// CheckSource is the one validator of a source instance, before it is
+// published: its type, its document against the type's closed schema (a
+// static token is a secretKeyRef, never a value), the host of its URL
+// against the installation's sources.allowedHosts (HostNotAllowed, also
+// when the settings were not read: unknown never passes) and, for an
+// applier, the cluster and namespace no other applier may claim
+// (ApplierOverlap, naming both). others are the installation's other
+// instances; nil when they were not read, which a person decides.
+func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, person []refusal.Code) {
+	schema, ok := sourceSchemas()[s.Type()]
+	if !ok {
+		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.type",
+			fmt.Sprintf("%q is no source type: use one of %s", s.Type(), strings.Join(SourceTypes(), ", ")))}, nil
+	}
+	if _, inline := s.Doc["token"].(string); inline {
+		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.token",
+			"a static token is read from a Secret: set token.secretKeyRef {name, key}, never the token itself")}, nil
+	}
+	if out = schemaRefusals(schema, s.Doc); out != nil {
+		return out, nil
+	}
+	if r := hostRefusal(s, f); r != nil {
+		out = append(out, *r)
+	}
+	if !slices.Contains(appliers, s.Type()) {
+		return out, nil
+	}
+	if others == nil {
+		return out, []refusal.Code{refusal.ApplierOverlap}
+	}
+	for _, o := range others {
+		if o.Name != s.Name && claimsSame(s, o) {
+			out = append(out, overlap(s, o))
+		}
+	}
+	return out, nil
+}
+
+// Overlaps are the applier overlaps among instances already published, by
+// instance name, each pair's ApplierOverlap under both names: a finding,
+// since [CheckSource] refuses creating one but two writers can still race
+// past it.
+func Overlaps(all []Source) map[string][]refusal.Refusal {
+	out := map[string][]refusal.Refusal{}
+	for i, s := range all {
+		if !slices.Contains(appliers, s.Type()) {
+			continue
+		}
+		for _, o := range all[i+1:] {
+			if claimsSame(s, o) {
+				r := overlap(s, o)
+				out[s.Name], out[o.Name] = append(out[s.Name], r), append(out[o.Name], r)
+			}
+		}
+	}
+	return out
+}
+
+func overlap(s, o Source) refusal.Refusal {
+	return *refusal.New(refusal.ApplierOverlap, "values.namespace",
+		fmt.Sprintf("%s %s and %s %s both claim namespace %s of cluster %s: give each applier its own namespaces",
+			s.Type(), s.Name, o.Type(), o.Name, scope(s, o), s.str("cluster")))
+}
+
+func claimsSame(a, b Source) bool {
+	an, bn := a.str("namespace"), b.str("namespace")
+	return slices.Contains(appliers, b.Type()) && a.str("cluster") == b.str("cluster") && (an == bn || an == "*" || bn == "*")
+}
+
+// scope is the namespace two overlapping appliers share.
+func scope(a, b Source) string {
+	if n := a.str("namespace"); n != "*" {
+		return n
+	}
+	return b.str("namespace")
+}
+
+// hostRefusal refuses a source URL whose host sources.allowedHosts does
+// not list, or any URL when the settings were not read.
+func hostRefusal(s Source, f Facts) *refusal.Refusal {
+	raw := s.str("url")
+	if raw == "" {
+		return nil
+	}
+	u, _ := url.Parse(raw) // the schema checked its format
+	switch {
+	case !f.Read || f.Trust == nil:
+		return refusal.New(refusal.HostNotAllowed, "values.url", "the installation's sources.allowedHosts was not read, so "+u.Host+" is not allowed: read the installation with --detected or --trust-file")
+	case !f.Trust.Sources.Allows(u.Host):
+		return refusal.New(refusal.HostNotAllowed, "values.url", u.Host+" is not in sources.allowedHosts: use an allowed host, or ask a person to add it to the installation's settings")
+	}
+	return nil
+}
+
+// schemaRefusals are the document's schema failures, one ArgumentInvalid
+// per field, at most maxSourceFindings.
+func schemaRefusals(schema *jsonschema.Schema, doc map[string]any) []refusal.Refusal {
+	raw, _ := json.Marshal(doc)
+	v, _ := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
+	var ve *jsonschema.ValidationError
+	if !errors.As(schema.Validate(v), &ve) {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, u := range ve.BasicOutput().Errors {
+		if len(out) == maxSourceFindings {
+			break
+		}
+		at := "values" + strings.ReplaceAll(u.InstanceLocation, "/", ".")
+		out = append(out, *refusal.New(refusal.ArgumentInvalid, at, u.Error.String()))
+	}
+	return out
+}
+
+// SourcePerson is the person rule of the source kind, judged by its planner
+// since a Change names no instance: deleting a federation credential (a
+// pacto-installation source) or the only applier left needs a person, and
+// any other change of a source does not. all are the published instances.
+func SourcePerson(s Source, all []Source) []refusal.Code {
+	other := slices.ContainsFunc(all, func(o Source) bool { return o.Name != s.Name && slices.Contains(appliers, o.Type()) })
+	if s.Type() == "pacto-installation" || slices.Contains(appliers, s.Type()) && !other {
+		return []refusal.Code{refusal.DestructiveNeedsPerson}
+	}
+	return nil
+}
+
+// SourceUseFacts are what tells who uses a source: the registry the
+// installation publishes to, the CI identities its Stages trust, the
+// sources its progressive gates read and the clusters it delivers to.
+// An empty Registry or a nil list was not read: a source it would answer
+// for is then in use for all anyone knows.
+type SourceUseFacts struct {
+	Registry         string
+	Sources          []Source
+	TrustedCI        []string
+	GateSources      []string
+	DeliveryClusters []string
+}
+
+// errUnread is a use fact that was not read.
+func errUnread(what string) error { return errors.New(what + " was not read") }
+
+// sourceRule is the in-use rule of one source type: whether the fact it
+// needs was not read, what that fact is, and the place that uses the
+// source ("" when none does).
+type sourceRule struct {
+	unread func(SourceUseFacts) bool
+	what   string
+	place  func(Source, SourceUseFacts) string
+}
+
+// placeIf is place when used, else "".
+func placeIf(used bool, place string) string {
+	if used {
+		return place
+	}
+	return ""
+}
+
+var observability = sourceRule{func(f SourceUseFacts) bool { return f.GateSources == nil }, "the sources the progressive gates read",
+	func(s Source, f SourceUseFacts) string {
+		return placeIf(slices.Contains(f.GateSources, s.Name), "a progressive gate")
+	}}
+
+var applier = sourceRule{func(f SourceUseFacts) bool { return f.DeliveryClusters == nil }, "the clusters Pacto delivers to",
+	func(s Source, f SourceUseFacts) string {
+		return placeIf(slices.Contains(f.DeliveryClusters, s.str("cluster")), "the applier Pacto delivers through to "+s.str("cluster"))
+	}}
+
+var sourceRules = map[string]sourceRule{
+	"registry": {func(f SourceUseFacts) bool { return f.Registry == "" }, "the registry this installation publishes to",
+		func(s Source, f SourceUseFacts) string {
+			ref := s.str("ref")
+			return placeIf(f.Registry == ref || strings.HasPrefix(f.Registry, ref+"/"), "the registry this installation publishes to")
+		}},
+	"ci": {func(f SourceUseFacts) bool { return f.TrustedCI == nil }, "the CI identities the Stages trust",
+		func(s Source, f SourceUseFacts) string {
+			id := s.str("identity")
+			alone := !slices.ContainsFunc(f.Sources, func(o Source) bool { return o.Name != s.Name && o.Type() == "ci" && o.str("identity") == id })
+			return placeIf(alone && slices.Contains(f.TrustedCI, id), "the only CI identity a Stage trusts")
+		}},
+	"grafana": observability, "cost": observability, "flux": applier, "argocd": applier,
+}
+
+// SourceUses is who uses s (the BlockInUse rule of the source kind): the
+// registry the installation publishes to, the only CI identity a Stage
+// trusts, an observability source a progressive gate reads and the applier
+// Pacto delivers through.
+func SourceUses(s Source, f SourceUseFacts) ([]Use, error) {
+	r, ok := sourceRules[s.Type()]
+	switch {
+	case !ok:
+		return nil, nil
+	case r.unread(f):
+		return nil, errUnread(r.what)
+	}
+	if place := r.place(s, f); place != "" {
+		return []Use{{Place: place}}, nil
+	}
+	return nil, nil
+}

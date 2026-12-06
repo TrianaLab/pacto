@@ -111,8 +111,9 @@ func ClearedBreaking(p *Plan) bool {
 // record. A raise passes only when Pacto proposes exactly the level above the
 // current one, both in the stored proposal and in a proposal recomputed from
 // in.Status, so a stale proposal never lets an unknown pass; anything else is
-// Unknown. The promoter may only make the automatic step-down: one level down
-// from an automatic level.
+// Unknown. Raising a production Stage to an automatic level needs a passing
+// readiness of the running contract (pacto.readiness). The promoter may only
+// make the automatic step-down: one level down from an automatic level.
 func autonomyGate(in PlanInput, p *Plan) {
 	from, to := Level(in.Spec.Params.From), Level(in.Spec.Params.To)
 	v := Verdict{Gate: GateAutonomy, Phase: "pre", Result: Fail, Citation: map[string]string{"from": string(from), "to": string(to)}}
@@ -132,6 +133,9 @@ func autonomyGate(in PlanInput, p *Plan) {
 		return
 	}
 	if v.Message = raiseRefusal(in, from, to); v.Message != "" {
+		return
+	}
+	if v.Message = raiseReadinessRefusal(in, to, p); v.Message != "" {
 		return
 	}
 	p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}

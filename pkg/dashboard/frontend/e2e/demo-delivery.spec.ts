@@ -75,6 +75,9 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('simulated', { timeout: T });
   expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(reload ? undefined : 1);
   await next.click();
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Adopt one application at a time');
+  await expect(page.getByTestId('adoption-figure')).toBeVisible({ timeout: T });
+  await next.click();
   await expect(page.getByTestId('demo-tour-title')).toHaveText('A contract, written for you');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('pacto init --plan --owner risk');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('team: risk');
@@ -133,6 +136,11 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('its runner ran the eval suite and signed the count');
   await expect(page.getByTestId('verdict-runner')).toContainText('Run and signed by story-evals', { timeout: T });
   await next.click();
+  // gift-cards' held provision: the plan's Provisioning fold, a reading step.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('What will provisioning do?');
+  await expect(page).toHaveURL(/#\/delivery\/changes\/test\/gift-cards-provision-[0-9a-f]{10}$/);
+  await expect(page.getByTestId('provision-changes')).toContainText('Provisioning', { timeout: T });
+  await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
   await expect(text).toContainText('caught 2 breaking changes and blocked 2 changes');
@@ -141,6 +149,12 @@ async function playTour(page: Page, reload: boolean) {
   await expect(caught).toContainText('Breaking changes caught', { timeout: T });
   await expect(caught).toContainText('2');
   await expect.poll(() => lit(page, '[data-testid="metrics-tiles"] .mx-tile:first-child'), { timeout: T }).toBe(true);
+  await next.click();
+  // Which repositories run Pacto in CI: the same run records, read per repository.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Which repositories run Pacto in CI?');
+  await expect(page).toHaveURL(/#\/fleet\/services\?tab=repos/);
+  await expect(page.getByTestId('repository-segments')).toContainText('No CI run', { timeout: T });
+  await expect.poll(() => lit(page, '[data-testid="repository-segments"]'), { timeout: T }).toBe(true);
   await next.click();
   await expect(page.getByTestId('demo-tour-explore').getByRole('link')).toHaveCount(4);
   await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/kubernetes-demo/');
@@ -268,6 +282,10 @@ test.describe('Browser demo: the delivery story', () => {
     const refused = page.getByTestId('refused-publishes');
     await expect(refused).toContainText('2.4.3', { timeout: T });
     await expect(refused).toContainText('major');
+    // Its catalog code is a discreet mark, its next command a line of the row.
+    const row = refused.locator('li.pv-row').filter({ hasText: 'payments 2.4.3' });
+    await expect(row.getByRole('button', { name: 'Refusal code VersionBumpRequired' })).toBeVisible();
+    await expect(row.getByTestId('refused-next')).toContainText('Next: pacto publish --set service.version=3.0.0');
   });
 
   test('shows a refused promote with its stage', async ({ page }) => {
@@ -303,6 +321,9 @@ test.describe('Browser demo: the delivery story', () => {
     const row = page.getByTestId('refused-publishes').locator('li.pv-row').filter({ hasText: 'Refused on a member' });
     await expect(row).toContainText('on us-west', { timeout: T });
     await expect(row).toContainText("The member's gates rejected the promote");
+    // Its next step reads why on the member, in words, with no template to copy.
+    await expect(row.getByTestId('refused-next')).toContainText('Next: on us-west, read why: pacto delivery explain payments-req-');
+    await expect(row.getByTestId('refused-next').locator('.copyable')).toHaveCount(0);
   });
 
   test('member placement shows no uid in a visible label', async ({ page }) => {
@@ -346,7 +367,8 @@ test.describe('Browser demo: the delivery story', () => {
     const text = page.getByTestId('demo-tour-text');
     const next = page.getByTestId('demo-tour-next');
     await expect(text).toContainText('simulated', { timeout: T });
-    for (let i = 0; i < 4; i++) await next.click();
+    // The five read-only moments before the first gated step (playTour names them).
+    for (let i = 0; i < 5; i++) await next.click();
 
     const step = async (says: string, sel: string) => {
       await expect(text).toContainText(says, { timeout: T });

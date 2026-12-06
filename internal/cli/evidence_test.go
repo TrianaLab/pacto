@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -442,5 +443,95 @@ func TestEvidenceServeClusterNameNeedsID(t *testing.T) {
 		"--cluster-id", "uid-a", "--cluster-name", "eu-prod", "--cluster-name-source", "guess")
 	if err == nil || !strings.Contains(err.Error(), "invalid cluster name") {
 		t.Errorf("err = %v; want the name source refused at start", err)
+	}
+}
+
+func TestEvidenceProvisionedExpiryFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "cert", "--provider", "acme-tls", "--phase", "Failed",
+		"--environment", "production", "--observed-at", "2026-11-06T10:00:00Z"}
+	out, err := runEvidence(t, append(base, "--expires-at", "2026-12-01T10:00:00Z", "--reason", "issuer refused the order")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	if err != nil || p.ExpiresAt == nil || !p.ExpiresAt.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) || p.Reason != "issuer refused the order" {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	if _, err := runEvidence(t, append(base, "--expires-at", "next week")...); err == nil || !strings.Contains(err.Error(), "--expires-at") {
+		t.Errorf("a malformed expiry: err = %v", err)
+	}
+	if _, err := runEvidence(t, append(base, "--reason", strings.Repeat("a", 257))...); err == nil {
+		t.Error("a 257-byte reason accepted")
+	}
+}
+
+func TestEvidenceProvisionedFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "db", "--provider", "acme-db", "--phase", "Ready",
+		"--environment", "production", "--observed-at", "2026-11-06T10:00:00Z", "--collector", "crossplane-adapter"}
+	out, err := runEvidence(t, append(base, "--usage-not-reported", "--mismatch-path", "spec.storageGi", "--mismatch-path", "spec.tags[0]")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi", "spec.tags[0]"}) {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+
+	// The set signs and verifies with a fixture key.
+	dir, keyPath, _ := setup(t)
+	setPath := filepath.Join(dir, "provisioned.json")
+	if err := os.WriteFile(setPath, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envPath := signTo(t, dir, keyPath, setPath)
+	trust := filepath.Join(dir, "trust.yaml")
+	if err := os.WriteFile(trust, []byte("apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n"+
+		"  - {keyId: k1, producerId: p, publicKeyFile: p__k1.pub, allowedObservationKinds: [ResourceProvisioned], allowedProviderRepos: [ghcr.io/acme]}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := runEvidence(t, "evidence", "verify", "--trust", trust, envPath); err != nil || !strings.HasPrefix(got, "ok:") {
+		t.Errorf("verify: %v %s", err, got)
+	}
+
+	for _, bad := range []string{"spec.storageGi: declared 50, observed 20", "a=b", "spec size"} {
+		if _, err := runEvidence(t, append(base, "--mismatch-path", bad)...); err == nil {
+			t.Errorf("mismatch %q accepted", bad)
+		}
+	}
+}
+
+// The --cluster-* flags put the produced cluster on the report; a partial
+// set is refused.
+func TestEvidenceProvisionedClusterFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/payments@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "environment", "--provider", "environment-vcluster",
+		"--phase", "Ready", "--environment", "pr-482", "--observed-at", "2026-11-06T10:00:00Z", "--cluster-uid", "4b2a-uid",
+		"--cluster-oidc-issuer", "https://oidc.pr-482.example", "--cluster-member-key", "member-1"}
+	out, err := runEvidence(t, append(base, "--cluster-kubeconfig-secret", "pacto-environments/pr-482-kubeconfig")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	want := evidence.ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+	if err != nil || p.Cluster == nil || *p.Cluster != want {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	if _, err := runEvidence(t, base...); err == nil {
+		t.Error("a cluster with no kubeconfig Secret accepted")
 	}
 }

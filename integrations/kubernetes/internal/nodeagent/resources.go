@@ -18,7 +18,11 @@ See LICENSE file in the project root for full license text.
 // not a trace pipeline and opens no port.
 package nodeagent
 
-import "github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+import (
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+)
 
 const (
 	// Name is the resource name for every managed node agent resource.
@@ -56,6 +60,12 @@ const (
 
 // Labels returns the standard labels applied to all node agent resources.
 func Labels() map[string]string { return component.Labels(ComponentValue, Name) }
+
+// Owned selects the objects carrying Labels, written under either managed-by
+// value: an agent of an earlier release still writes the old one.
+func Owned() client.MatchingLabelsSelector {
+	return client.MatchingLabelsSelector{Selector: component.Selector(Labels())}
+}
 
 // SelectorLabels returns the labels used for pod selection.
 func SelectorLabels() map[string]string { return component.SelectorLabels(ComponentValue, Name) }

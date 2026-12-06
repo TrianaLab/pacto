@@ -168,4 +168,46 @@ describe('ResourceList', () => {
     expect(text(rows[1])).toContain('Not reported');
     done();
   });
+  const withStatus = (st: Record<string, unknown>) => [{ ...catalog[1], provisioning: [{ environment: 'staging', phase: 'Ready', provenance: 'observed', verified: true, source: 'evidence', ...st }] }];
+
+  it('mismatch line lists paths', () => {
+    const { target, done } = render({ uses: withStatus({ producer: 'crossplane-adapter', conformance: 'mismatch', mismatches: ['spec.size', 'spec.storageGi'] }) });
+    expect(text(target.querySelector('[data-testid="resource-mismatch"]'))).toBe('Differs from the request: spec.size, spec.storageGi');
+    done();
+  });
+
+  it('a wrapped workload says it stays observe-only, or is ready to manage', () => {
+    let r = render({ uses: withStatus({ producer: 'crossplane-adapter', conformance: 'mismatch', wrap: 'observe', mismatches: ['spec.values.replicas'] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe('Observe only: managing it would change spec.values.replicas');
+    r.done();
+    r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'ready-to-manage', mismatches: [] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe('Ready to manage: its render matches what runs');
+    r.done();
+  });
+
+  it('a wrapped Helm release says its values cannot be read, with the draft evidence', () => {
+    let r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'values-unobservable', mismatches: ['replicaCount'] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe(
+      'Observe only: its values cannot be read, and its render differs from the values captured at draft at replicaCount (evidence, not a verdict)');
+    r.done();
+    r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'values-unobservable', mismatches: [] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe(
+      'Observe only: its values cannot be read, so a person confirms them before it is managed');
+    r.done();
+  });
+
+  it('no line without mismatch', () => {
+    const { target, done } = render({ uses: withStatus({ producer: 'crossplane-adapter', mismatches: [] }) });
+    expect(target.querySelector('[data-testid="resource-mismatch"]')).toBeNull();
+    done();
+  });
+
+  it('producer fixture-adapter renders no crossplane text', () => {
+    const notByAdapter = [{ state: 'not-reported', provenance: 'observed', reason: 'not reported by fixture-adapter' }];
+    const { target, done } = render({ uses: [{ ...withStatus({ producer: 'fixture-adapter', provider: 'fixture-adapter', conformance: 'mismatch', mismatches: ['spec.size'] })[0], consumption: notByAdapter }] });
+    expect(text(target)).toContain('Differs from the request: spec.size');
+    expect(text(target)).toContain('Not reported: not reported by fixture-adapter');
+    expect(text(target).toLowerCase()).not.toContain('crossplane');
+    done();
+  });
 });

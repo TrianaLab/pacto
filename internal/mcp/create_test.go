@@ -20,315 +20,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestCreate_Minimal(t *testing.T) {
-	dir := t.TempDir()
-	result, err := Create(CreateInput{
-		Name: "test-svc",
-		Path: filepath.Join(dir, "test-svc"),
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Name != "test-svc" {
-		t.Errorf("expected name=test-svc, got %q", result.Summary.Name)
-	}
-	if result.Summary.Version != "" {
-		t.Errorf("expected no version, left to pacto ci --publish, got %q", result.Summary.Version)
-	}
-	if result.FileCount < 1 {
-		t.Errorf("expected at least 1 file, got %d", result.FileCount)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "test-svc", "pacto.yaml")); err != nil {
-		t.Errorf("expected pacto.yaml to exist: %v", err)
-	}
-}
-
-func TestCreate_MissingName(t *testing.T) {
-	_, err := Create(CreateInput{})
-	if err == nil {
-		t.Error("expected error for missing name")
-	}
-}
-
-func TestCreate_DryRun(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:   "dry-svc",
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.FileCount != 0 {
-		t.Errorf("expected fileCount=0 for dry run, got %d", result.FileCount)
-	}
-	if result.Summary.Name != "dry-svc" {
-		t.Errorf("expected name=dry-svc, got %q", result.Summary.Name)
-	}
-}
-
-func TestCreate_WithVersion(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:    "versioned-svc",
-		Version: "2.5.0",
-		DryRun:  true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Version != "2.5.0" {
-		t.Errorf("expected version=2.5.0, got %q", result.Summary.Version)
-	}
-}
-
-func TestCreate_WithOwner(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:   "owned-svc",
-		Owner:  "team/platform",
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Owner != "team/platform" {
-		t.Errorf("expected owner, got %q", result.Summary.Owner)
-	}
-}
-
-func TestCreate_WithInterfaces(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name: "api-svc",
-		Path: filepath.Join(t.TempDir(), "api-svc"),
-		Interfaces: []InterfaceInput{
-			{Name: "http-api", Type: "openapi", Visibility: "public"},
-			{Name: "events", Type: "asyncapi"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(result.Summary.Interfaces) != 2 {
-		t.Errorf("expected 2 interfaces, got %d", len(result.Summary.Interfaces))
-	}
-	// Should scaffold OpenAPI file for HTTP interface
-	if result.FileCount < 2 {
-		t.Errorf("expected at least 2 files (pacto.yaml + openapi), got %d", result.FileCount)
-	}
-}
-
-func TestCreate_WithDependencies(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name: "dep-svc",
-		Dependencies: []DependencyInput{
-			{Name: "postgres", Ref: "postgres", Required: true, Compatibility: "^1.0.0"},
-			{Name: "redis", Ref: "redis"},
-		},
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(result.Summary.Dependencies) != 2 {
-		t.Errorf("expected 2 dependencies, got %d", len(result.Summary.Dependencies))
-	}
-}
-
-func TestCreate_StatefulRuntime(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:                      "stateful-svc",
-		StoresData:                boolPtr(true),
-		DataSurvivesRestart:       boolPtr(true),
-		DataSharedAcrossInstances: boolPtr(true),
-		DataLossImpact:            "high",
-		DryRun:                    true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.StateType != "stateful" {
-		t.Errorf("expected stateful, got %q", result.Summary.StateType)
-	}
-}
-
-func TestCreate_StatelessRuntime(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:   "stateless-svc",
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.StateType != "stateless" {
-		t.Errorf("expected stateless, got %q", result.Summary.StateType)
-	}
-}
-
-func TestCreate_WorkloadTypes(t *testing.T) {
-	for _, wt := range []string{"service", "job", "scheduled"} {
-		t.Run(wt, func(t *testing.T) {
-			result, err := Create(CreateInput{
-				Name:     wt + "-svc",
-				Workload: wt,
-				DryRun:   true,
-			})
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if result.Summary.Workload != wt {
-				t.Errorf("expected workload=%s, got %q", wt, result.Summary.Workload)
-			}
-		})
-	}
-}
-
-func TestCreate_WithConfig(t *testing.T) {
-	dir := t.TempDir()
-	result, err := Create(CreateInput{
-		Name: "config-svc",
-		Path: filepath.Join(dir, "config-svc"),
-		ConfigProperties: []ConfigProperty{
-			{Name: "PORT", Type: "integer", Required: true},
-			{Name: "LOG_LEVEL", Type: "string"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// Should have created config schema file
-	schemaPath := filepath.Join(dir, "config-svc", "configuration", "schema.json")
-	data, err := os.ReadFile(schemaPath)
-	if err != nil {
-		t.Fatalf("expected schema.json: %v", err)
-	}
-	if !strings.Contains(string(data), "PORT") {
-		t.Errorf("expected PORT in schema, got: %s", data)
-	}
-	if result.Summary.Sections["configurations"] != "present" {
-		t.Error("expected configurations section to be present")
-	}
-}
-
-func TestCreate_WithMetadata(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:     "meta-svc",
-		Metadata: map[string]any{"team": "platform", "tier": "critical"},
-		DryRun:   true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Sections["metadata"] != "present" {
-		t.Error("expected metadata section present")
-	}
-}
-
-func TestCreate_DefaultPath(t *testing.T) {
-	// When path is empty, uses service name as directory
-	result, err := Create(CreateInput{
-		Name:   "path-svc",
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.Contains(result.Path, "path-svc") {
-		t.Errorf("expected path to contain service name, got %q", result.Path)
-	}
-}
-
-// --- Description inference tests ---
-
-func TestInferFromDescription(t *testing.T) {
-	tests := []struct {
-		desc     string
-		checkFn  func(descriptionHints) bool
-		expected string
-	}{
-		{"REST API service", func(h descriptionHints) bool { return h.hasHTTP }, "hasHTTP"},
-		{"gRPC microservice", func(h descriptionHints) bool { return h.hasGRPC }, "hasGRPC"},
-		{"Kafka event consumer", func(h descriptionHints) bool { return h.hasEvents }, "hasEvents"},
-		{"background worker process", func(h descriptionHints) bool { return h.isWorker }, "isWorker"},
-		{"scheduled cron job", func(h descriptionHints) bool { return h.isScheduled }, "isScheduled"},
-		{"nothing special", func(h descriptionHints) bool { return !h.hasHTTP && !h.isWorker }, "no hints"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.expected, func(t *testing.T) {
-			hints := inferFromDescription(tt.desc)
-			if !tt.checkFn(hints) {
-				t.Errorf("failed check for %q", tt.desc)
-			}
-		})
-	}
-}
-
-func TestCreate_DescriptionInference(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:        "inferred-svc",
-		Description: "REST API that uses postgres for storage",
-		DryRun:      true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// Infers the HTTP interface, but a storage keyword never asserts state.
-	if result.Summary.StateType != "stateless" {
-		t.Errorf("expected stateless despite the postgres mention, got %q", result.Summary.StateType)
-	}
-	if len(result.Summary.Interfaces) == 0 {
-		t.Error("expected at least one interface from REST mention")
-	}
-	if len(result.Derived) == 0 {
-		t.Error("expected derived entries from description inference")
-	}
-}
-
-func TestCreate_ExplicitOverridesInference(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:        "explicit-svc",
-		Description: "REST API with postgres",
-		Interfaces:  []InterfaceInput{{Name: "custom-api", Type: "grpc"}},
-		StoresData:  boolPtr(false),
-		DryRun:      true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// Explicit interfaces should take precedence (not add inferred)
-	if len(result.Summary.Interfaces) != 1 {
-		t.Errorf("expected 1 explicit interface, got %d", len(result.Summary.Interfaces))
-	}
-}
-
-func TestCreate_WorkerInference(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:        "worker-svc",
-		Description: "background worker that processes events from kafka",
-		DryRun:      true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Workload != "job" {
-		t.Errorf("expected job workload from worker mention, got %q", result.Summary.Workload)
-	}
-}
-
-func TestCreate_ScheduledInference(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:        "cron-svc",
-		Description: "scheduled batch job",
-		DryRun:      true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Summary.Workload != "scheduled" {
-		t.Errorf("expected scheduled workload, got %q", result.Summary.Workload)
-	}
-}
-
-// --- State derivation tests ---
-
 func TestDeriveStateMap(t *testing.T) {
 	t.Run("stateless default", func(t *testing.T) {
 		state := deriveStateMap(stateIntent{})
@@ -731,21 +422,7 @@ func TestMarshalContract_KeyOrder(t *testing.T) {
 
 // --- Helper function tests ---
 
-// TestCreateLeavesVersionToPublish: an empty version writes no
-// service.version, at the pactoVersion that lets pacto ci --publish derive
-// it; a given one is written as given.
-func TestCreateLeavesVersionToPublish(t *testing.T) {
-	m := buildCreateMap(CreateInput{Name: "svc"})
-	if _, has := m["service"].(map[string]any)["version"]; has || m["pactoVersion"] != contract.Current() {
-		t.Errorf("empty version: %v", m)
-	}
-	m = buildCreateMap(CreateInput{Name: "svc", Version: "2.0.0"})
-	if m["service"].(map[string]any)["version"] != "2.0.0" || m["pactoVersion"] != "2.0" {
-		t.Errorf("version given: %v", m)
-	}
-}
-
-// undeclaredLedger is the sentence pacto_create and pacto_edit add for a
+// undeclaredLedger is the sentence pacto_edit adds for a
 // ledger dependency written with compatibility unknown.
 const undeclaredLedger = "compatibility of ledger is unknown: no range was given, so impact cannot tell whether a ledger change breaks this service: its verdict is unknown, and a BREAKING change to ledger stays unverified; set the versions this service accepts"
 
@@ -756,27 +433,6 @@ func readPactoYAML(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-// TestCreateOmittedCompatibilityIsUnknown: a dependency given without a range
-// is written as compatibility unknown in a 2.5 contract, never a guessed
-// range, and the result says impact reads it as unverified.
-func TestCreateOmittedCompatibilityIsUnknown(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "invoices")
-	res, err := Create(CreateInput{Name: "invoices", Version: "1.0.0", Path: dir, Dependencies: []DependencyInput{{Name: "ledger", Ref: "oci://reg.example/ledger", Required: true}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !containsStr(res.Derived, undeclaredLedger) {
-		t.Errorf("derived = %q", res.Derived)
-	}
-	got := readPactoYAML(t, dir)
-	if !strings.Contains(got, "compatibility: unknown") || !strings.Contains(got, `pactoVersion: "2.5"`) {
-		t.Errorf("contract:\n%s", got)
-	}
-	if chk, err := Check(context.Background(), nil, dir, nil); err != nil || !chk.Valid {
-		t.Fatalf("created contract is invalid: %v %+v", err, chk)
-	}
 }
 
 // TestEditAddDependencyOmittedCompatibilityIsUnknown: pacto_edit adds a
@@ -793,61 +449,6 @@ func TestEditAddDependencyOmittedCompatibilityIsUnknown(t *testing.T) {
 	if got := readPactoYAML(t, dir); !strings.Contains(got, "compatibility: unknown") || !strings.Contains(got, `pactoVersion: "2.5"`) {
 		t.Errorf("contract:\n%s", got)
 	}
-}
-
-// TestExplicitUnknownRaisesPactoVersion: compatibility unknown given by the
-// agent also needs 2.5, and the sentence is written once per dependency.
-func TestExplicitUnknownRaisesPactoVersion(t *testing.T) {
-	dep := []DependencyInput{{Name: "ledger", Ref: "oci://reg.example/ledger", Compatibility: contract.CompatibilityUnknown, Required: true}}
-	dir := filepath.Join(t.TempDir(), "invoices")
-	res, err := Create(CreateInput{Name: "invoices", Version: "1.0.0", Path: dir, Dependencies: dep})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := countStr(res.Derived, undeclaredLedger); n != 1 {
-		t.Errorf("sentence written %d times: %q", n, res.Derived)
-	}
-	if got := readPactoYAML(t, dir); !strings.Contains(got, `pactoVersion: "2.5"`) {
-		t.Errorf("contract:\n%s", got)
-	}
-	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: testutil.WriteTestBundle(t), AddDependencies: dep})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !containsStr(ed.Changes, `set pactoVersion to "2.5" (was "2.0")`) || countStr(ed.Changes, undeclaredLedger) != 1 {
-		t.Errorf("changes = %q", ed.Changes)
-	}
-}
-
-// TestGivenRangeKeepsVersion: a declared range raises nothing and adds no
-// sentence.
-func TestGivenRangeKeepsVersion(t *testing.T) {
-	dep := []DependencyInput{{Name: "ledger", Ref: "oci://reg.example/ledger", Compatibility: "^2.0.0", Required: true}}
-	dir := filepath.Join(t.TempDir(), "invoices")
-	res, err := Create(CreateInput{Name: "invoices", Version: "1.0.0", Path: dir, Dependencies: dep})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if containsStr(res.Derived, undeclaredLedger) || strings.Contains(readPactoYAML(t, dir), "2.5") {
-		t.Errorf("derived = %q, contract:\n%s", res.Derived, readPactoYAML(t, dir))
-	}
-	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: testutil.WriteTestBundle(t), AddDependencies: dep})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if containsStr(ed.Changes, undeclaredLedger) || slices.ContainsFunc(ed.Changes, func(c string) bool { return strings.Contains(c, "pactoVersion") }) {
-		t.Errorf("changes = %q", ed.Changes)
-	}
-}
-
-func countStr(list []string, want string) int {
-	n := 0
-	for _, s := range list {
-		if s == want {
-			n++
-		}
-	}
-	return n
 }
 
 func TestGenerateConfigSchema(t *testing.T) {
@@ -1001,49 +602,6 @@ func TestBuildSuggestions(t *testing.T) {
 		}
 		if len(external) != 1 || !strings.Contains(external[0].Message, `"ledger"`) || !strings.Contains(external[0].Message, "the OCI repository its contract will be published at") {
 			t.Errorf("external suggestion: %+v", external)
-		}
-	})
-}
-
-// TestOwnerWarnings: create and edit warn about an owner that is not a bare
-// team name, dry run or not.
-func TestOwnerWarnings(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "svc")
-	for _, dry := range []bool{true, false} {
-		r, err := Create(CreateInput{Name: "svc", Path: dir, Owner: "team/billing", DryRun: dry})
-		if err != nil || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], `so write "billing"`) {
-			t.Fatalf("create (dry run %v): %+v %v", dry, r, err)
-		}
-	}
-	for _, dry := range []bool{true, false} {
-		r, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Owner: strPtr("teams/risk"), DryRun: dry})
-		if err != nil || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], `so write "risk"`) {
-			t.Fatalf("edit (dry run %v): %+v %v", dry, r, err)
-		}
-	}
-	if r, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Version: strPtr("0.2.0")}); err != nil || r.Warnings != nil {
-		t.Fatalf("an edit that leaves the owner: %+v %v", r, err)
-	}
-	if r, err := Create(CreateInput{Name: "svc", Path: filepath.Join(t.TempDir(), "x"), Owner: "billing", DryRun: true}); err != nil || r.Warnings != nil {
-		t.Fatalf("a bare team name: %+v %v", r, err)
-	}
-}
-
-func TestCollectDerived(t *testing.T) {
-	t.Run("no description", func(t *testing.T) {
-		d := collectDerived(CreateInput{}, descriptionHints{})
-		if len(d) != 0 {
-			t.Error("expected no derived without description")
-		}
-	})
-
-	t.Run("with inference", func(t *testing.T) {
-		d := collectDerived(
-			CreateInput{Description: "API"},
-			descriptionHints{hasHTTP: true, isWorker: true},
-		)
-		if len(d) < 2 {
-			t.Errorf("expected at least 2 derived entries, got %d", len(d))
 		}
 	})
 }
@@ -1378,49 +936,6 @@ state:
 
 // --- Create error paths ---
 
-func TestCreate_WriteBundleError(t *testing.T) {
-	o := osFileOps()
-	// Try to create in a path that will fail
-	o.mkdirAll = func(_ string, _ os.FileMode) error {
-		return fmt.Errorf("mkdir failed")
-	}
-
-	_, err := o.create(CreateInput{
-		Name: "fail-svc",
-		Path: "/tmp/fail-test-svc",
-	})
-	if err == nil {
-		t.Error("expected error from mkdir failure")
-	}
-}
-
-func TestCreate_WithGRPCInterface(t *testing.T) {
-	dir := t.TempDir()
-	result, err := Create(CreateInput{
-		Name: "grpc-svc",
-		Path: filepath.Join(dir, "grpc-svc"),
-		Interfaces: []InterfaceInput{
-			{Name: "grpc-api", Type: "grpc"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// Should have proto stub
-	data, err := os.ReadFile(filepath.Join(dir, "grpc-svc", "interfaces", "grpc-api.yaml"))
-	if err != nil {
-		t.Fatalf("expected grpc stub: %v", err)
-	}
-	if !strings.Contains(string(data), "proto3") {
-		t.Error("expected proto3 content")
-	}
-	if result.FileCount < 2 {
-		t.Errorf("expected at least 2 files, got %d", result.FileCount)
-	}
-}
-
-// --- atomicWriteFile error paths ---
-
 func TestAtomicWriteFile_WriteError(t *testing.T) {
 	o := osFileOps()
 	o.writeFile = func(_ string, _ []byte, _ os.FileMode) error {
@@ -1447,15 +962,6 @@ func TestAtomicWriteFile_RenameError(t *testing.T) {
 }
 
 // --- validateYAML error path ---
-
-func TestValidateYAML_ParseError(t *testing.T) {
-	_, err := validateYAML([]byte("not valid yaml: {{"))
-	if err == nil {
-		t.Error("expected error for invalid YAML")
-	}
-}
-
-// --- marshalContract error ---
 
 func TestMarshalContract_Valid(t *testing.T) {
 	m := map[string]any{
@@ -1571,38 +1077,6 @@ func TestEditTool_UndeclaredArgumentIsRejected(t *testing.T) {
 
 // --- Create handler JSON parsing errors ---
 
-func TestCreateTool_InvalidDependenciesJSON(t *testing.T) {
-	result := callTool(t, "pacto_create", map[string]any{
-		"name":         "test",
-		"dependencies": "not-json",
-	})
-	if !result.IsError {
-		t.Error("expected IsError")
-	}
-}
-
-func TestCreateTool_InvalidConfigJSON(t *testing.T) {
-	result := callTool(t, "pacto_create", map[string]any{
-		"name":              "test",
-		"config_properties": "not-json",
-	})
-	if !result.IsError {
-		t.Error("expected IsError")
-	}
-}
-
-func TestCreateTool_InvalidMetadataJSON(t *testing.T) {
-	result := callTool(t, "pacto_create", map[string]any{
-		"name":     "test",
-		"metadata": "not-json",
-	})
-	if !result.IsError {
-		t.Error("expected IsError")
-	}
-}
-
-// --- interfaceRefPath ---
-
 func TestInterfaceRefPath(t *testing.T) {
 	p := interfaceRefPath(InterfaceInput{Name: "api"})
 	if p != "interfaces/api.yaml" {
@@ -1611,56 +1085,6 @@ func TestInterfaceRefPath(t *testing.T) {
 }
 
 // --- buildStubFS ---
-
-func TestBuildStubFS(t *testing.T) {
-	c := &contract.Contract{
-		PactoVersion: "2.0",
-		Service:      contract.Service{Name: "test", Version: "1.0.0"},
-		Interfaces: []contract.Interface{
-			{Name: "api", Type: "openapi", Ref: "interfaces/api.yaml"},
-		},
-		Configurations: []contract.Configuration{
-			{Name: "default", Schema: "configuration/schema.json"},
-		},
-	}
-	fs := buildStubFS(c, []byte("test"))
-	if _, ok := fs["pacto.yaml"]; !ok {
-		t.Error("expected pacto.yaml")
-	}
-	if _, ok := fs["interfaces/api.yaml"]; !ok {
-		t.Error("expected interface stub")
-	}
-	if _, ok := fs["configuration/schema.json"]; !ok {
-		t.Error("expected config schema stub")
-	}
-}
-
-func TestBuildStubFS_NoOptional(t *testing.T) {
-	c := &contract.Contract{
-		PactoVersion: "2.0",
-		Service:      contract.Service{Name: "test", Version: "1.0.0"},
-	}
-	fs := buildStubFS(c, []byte("test"))
-	if len(fs) != 1 {
-		t.Errorf("expected only pacto.yaml, got %d files", len(fs))
-	}
-}
-
-// --- Additional coverage tests ---
-
-func TestCreate_GRPCInference(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name:        "grpc-infer",
-		Description: "gRPC microservice",
-		DryRun:      true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(result.Summary.Interfaces) == 0 {
-		t.Error("expected gRPC interface from inference")
-	}
-}
 
 func TestEdit_DefaultDir(t *testing.T) {
 	// Edit with empty path should use "." — will fail since no pacto.yaml
@@ -1925,19 +1349,6 @@ interfaces:
 	}
 }
 
-func TestCollectDerived_AllInferences(t *testing.T) {
-	d := collectDerived(
-		CreateInput{Description: "test"},
-		descriptionHints{
-			hasHTTP: true, hasGRPC: true, hasEvents: true,
-			isWorker: true, isScheduled: true,
-		},
-	)
-	if len(d) < 5 {
-		t.Errorf("expected at least 5 derived, got %d: %v", len(d), d)
-	}
-}
-
 func TestAssessSections_Full(t *testing.T) {
 	c := &contract.Contract{
 		PactoVersion:   "2.0",
@@ -1955,99 +1366,6 @@ func TestAssessSections_Full(t *testing.T) {
 		if s[key] != "present" {
 			t.Errorf("expected %s=present, got %q", key, s[key])
 		}
-	}
-}
-
-func TestApplyHintsToCreate_GRPCAndScheduled(t *testing.T) {
-	input := CreateInput{}
-	h := descriptionHints{hasGRPC: true, isScheduled: true}
-	applyHintsToCreate(&input, h)
-	if len(input.Interfaces) != 1 || input.Interfaces[0].Type != "grpc" {
-		t.Error("expected gRPC interface from hints")
-	}
-	if input.Workload != "scheduled" {
-		t.Errorf("expected scheduled, got %q", input.Workload)
-	}
-}
-
-func TestApplyHintsToCreate_WorkerNotOverridden(t *testing.T) {
-	input := CreateInput{Workload: "service"}
-	h := descriptionHints{isWorker: true}
-	applyHintsToCreate(&input, h)
-	if input.Workload != "service" {
-		t.Error("explicit workload should not be overridden")
-	}
-}
-
-func TestApplyHintsToCreate_EventOnly(t *testing.T) {
-	input := CreateInput{}
-	h := descriptionHints{hasEvents: true}
-	applyHintsToCreate(&input, h)
-	if len(input.Interfaces) != 1 || input.Interfaces[0].Type != "asyncapi" {
-		t.Error("expected asyncapi interface from hints")
-	}
-}
-
-func TestCreate_EventInterface(t *testing.T) {
-	result, err := Create(CreateInput{
-		Name: "event-svc",
-		Interfaces: []InterfaceInput{
-			{Name: "events", Type: "asyncapi"},
-		},
-		DryRun: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(result.Summary.Interfaces) != 1 {
-		t.Error("expected 1 interface")
-	}
-}
-
-func TestWriteBundle_InterfaceErrors(t *testing.T) {
-	o := osFileOps()
-	oldMkdir := o.mkdirAll
-	callCount := 0
-	o.mkdirAll = func(path string, perm os.FileMode) error {
-		callCount++
-		if callCount == 2 {
-			return fmt.Errorf("interfaces mkdir failed")
-		}
-		return oldMkdir(path, perm)
-	}
-
-	_, _, err := o.writeBundle(t.TempDir(), []byte("test"), CreateInput{
-		Name: "test",
-		Interfaces: []InterfaceInput{
-			{Name: "api", Type: "openapi"},
-		},
-	})
-	if err == nil || !strings.Contains(err.Error(), "interfaces") {
-		t.Errorf("expected interfaces error, got: %v", err)
-	}
-}
-
-func TestWriteBundle_ConfigError(t *testing.T) {
-	o := osFileOps()
-	oldMkdir := o.mkdirAll
-	callCount := 0
-	o.mkdirAll = func(path string, perm os.FileMode) error {
-		callCount++
-		if callCount == 3 {
-			return fmt.Errorf("config mkdir failed")
-		}
-		return oldMkdir(path, perm)
-	}
-
-	_, _, err := o.writeBundle(t.TempDir(), []byte("test"), CreateInput{
-		Name: "test",
-		Interfaces: []InterfaceInput{
-			{Name: "api", Type: "openapi"},
-		},
-		ConfigProperties: []ConfigProperty{{Name: "PORT"}},
-	})
-	if err == nil || !strings.Contains(err.Error(), "config") {
-		t.Errorf("expected config error, got: %v", err)
 	}
 }
 
@@ -2073,69 +1391,6 @@ func TestEdit_WriteError(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("expected error from write failure")
-	}
-}
-
-func TestCreate_MarshalError(t *testing.T) {
-	// This is hard to trigger naturally. Let me just test validateYAML validation failure.
-	_, err := validateYAML([]byte(`pactoVersion: "2.0"
-service:
-  name: test
-  version: "1.0.0"
-runtime:
-  workload: invalid-workload
-  state:
-    type: stateless
-    persistence:
-      scope: local
-      durability: ephemeral
-    dataCriticality: low
-`))
-	if err == nil {
-		t.Error("expected validation error for invalid workload")
-	}
-}
-
-func TestWriteBundle_InterfaceWriteError(t *testing.T) {
-	o := osFileOps()
-	oldWrite := o.writeFile
-	o.writeFile = func(path string, data []byte, perm os.FileMode) error {
-		if strings.Contains(path, "interfaces") {
-			return fmt.Errorf("interface write failed")
-		}
-		return oldWrite(path, data, perm)
-	}
-
-	_, _, err := o.writeBundle(t.TempDir(), []byte("test"), CreateInput{
-		Name: "test",
-		Interfaces: []InterfaceInput{
-			{Name: "api", Type: "openapi"},
-		},
-	})
-	if err == nil {
-		t.Error("expected error")
-	}
-}
-
-func TestWriteBundle_ConfigWriteError(t *testing.T) {
-	o := osFileOps()
-	oldWrite := o.writeFile
-	o.writeFile = func(path string, data []byte, perm os.FileMode) error {
-		if strings.Contains(path, "configuration") {
-			return fmt.Errorf("config write failed")
-		}
-		return oldWrite(path, data, perm)
-	}
-
-	_, _, err := o.writeBundle(t.TempDir(), []byte("test"), CreateInput{
-		Name: "test",
-		Interfaces: []InterfaceInput{
-			{Name: "api", Type: "openapi"},
-		},
-		ConfigProperties: []ConfigProperty{{Name: "PORT"}},
-	})
-	if err == nil {
-		t.Error("expected error")
 	}
 }
 
@@ -2218,30 +1473,6 @@ dependencies:
 	}
 }
 
-func TestWriteBundle_PactoWriteError(t *testing.T) {
-	o := osFileOps()
-	o.writeFile = func(_ string, _ []byte, _ os.FileMode) error {
-		return fmt.Errorf("pacto write failed")
-	}
-
-	_, _, err := o.writeBundle(t.TempDir(), []byte("test"), CreateInput{Name: "test"})
-	if err == nil {
-		t.Error("expected error")
-	}
-}
-
-func TestCreate_ValidationError(t *testing.T) {
-	// Create with invalid workload
-	_, err := Create(CreateInput{
-		Name:     "bad",
-		Workload: "INVALID",
-		DryRun:   true,
-	})
-	if err == nil {
-		t.Error("expected validation error for invalid workload")
-	}
-}
-
 func TestBuildBundleFSForValidation_WalkDirErrorsSkipped(t *testing.T) {
 	dir := testutil.WriteTestBundle(t)
 	c := &contract.Contract{
@@ -2290,32 +1521,6 @@ state:
 		t.Error("expected 2.0.0")
 	}
 }
-
-func TestCreateHandler_AllPaths(t *testing.T) {
-
-	// Exercise all string fields in createHandler
-	result := callTool(t, "pacto_create", map[string]any{
-		"name":                         "full-svc",
-		"description":                  "REST API with postgres",
-		"path":                         filepath.Join(t.TempDir(), "full-svc"),
-		"version":                      "1.0.0",
-		"owner":                        "team/x",
-		"workload":                     "service",
-		"stores_data":                  true,
-		"data_survives_restart":        true,
-		"data_shared_across_instances": true,
-		"data_loss_impact":             "high",
-		"interfaces":                   `[{"name":"api","type":"openapi"}]`,
-		"dependencies":                 `[{"name":"postgres","ref":"postgres","required":true}]`,
-		"config_properties":            `[{"name":"PORT","type":"integer","required":true}]`,
-		"metadata":                     `{"team":"platform"}`,
-	})
-	if result.IsError {
-		t.Errorf("unexpected error: %s", resultText(t, result))
-	}
-}
-
-// --- yaml function variable error paths ---
 
 func TestValueToNode_MarshalError(t *testing.T) {
 	o := osFileOps()
@@ -2423,17 +1628,6 @@ state:
 	}
 }
 
-func TestCreate_YAMLMarshalError(t *testing.T) {
-	o := osFileOps()
-	o.marshal = func(v any) ([]byte, error) {
-		return nil, fmt.Errorf("create marshal fail")
-	}
-	_, err := o.create(CreateInput{Name: "test"})
-	if err == nil || !strings.Contains(err.Error(), "failed to marshal") {
-		t.Errorf("expected marshal error, got: %v", err)
-	}
-}
-
 func TestEdit_YAMLMarshalError(t *testing.T) {
 	o := osFileOps()
 	dir := testutil.WriteTestBundle(t)
@@ -2455,8 +1649,6 @@ func (b *brokenFS) Open(name string) (fs.File, error) {
 }
 
 func strPtr(s string) *string { return &s }
-
-func boolPtr(b bool) *bool { return &b }
 
 func containsStr(ss []string, substr string) bool {
 	for _, s := range ss {
@@ -2573,148 +1765,6 @@ func TestEdit_ScaffoldNewInterfaceError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "failed to create") {
 		t.Errorf("expected scaffold error, got: %v", err)
-	}
-}
-
-// TestCreateTool_StateOnlyWhenStated pins that state comes from the caller
-// alone, all the way through the wire. Storage keywords in the description
-// ("postgres", "db", "stateful") used to infer stores_data,
-// data_survives_restart and data_shared_across_instances, asserting a state
-// model nobody declared that runtime evidence then contradicted.
-func TestCreateTool_StateOnlyWhenStated(t *testing.T) {
-	const desc = "stateful persistent REST API backed by a postgres db and a redis cache"
-
-	tests := []struct {
-		name        string
-		args        map[string]any
-		wantType    string
-		wantScope   string
-		wantDurable string
-	}{
-		{
-			name: "all three explicitly false",
-			args: map[string]any{
-				"stores_data": false, "data_survives_restart": false,
-				"data_shared_across_instances": false,
-			},
-			wantType: "stateless", wantScope: "local", wantDurable: "ephemeral",
-		},
-		{
-			name: "stateful but neither durable nor shared",
-			args: map[string]any{
-				"stores_data": true, "data_survives_restart": false,
-				"data_shared_across_instances": false,
-			},
-			wantType: "stateful", wantScope: "local", wantDurable: "ephemeral",
-		},
-		{
-			name:     "unsaid never infers",
-			args:     map[string]any{},
-			wantType: "stateless", wantScope: "local", wantDurable: "ephemeral",
-		},
-		{
-			name: "explicitly stated",
-			args: map[string]any{
-				"stores_data": true, "data_survives_restart": true,
-				"data_shared_across_instances": true,
-			},
-			wantType: "stateful", wantScope: "shared", wantDurable: "persistent",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			out := filepath.Join(t.TempDir(), "svc")
-			args := map[string]any{"name": "svc", "description": desc, "path": out}
-			for k, v := range tt.args {
-				args[k] = v
-			}
-			if res := callTool(t, "pacto_create", args); res.IsError {
-				t.Fatalf("unexpected error: %s", resultText(t, res))
-			}
-
-			data, err := os.ReadFile(filepath.Join(out, "pacto.yaml"))
-			if err != nil {
-				t.Fatalf("reading the written contract: %v", err)
-			}
-			c, err := contract.Parse(bytes.NewReader(data))
-			if err != nil {
-				t.Fatalf("re-parsing the written contract: %v", err)
-			}
-			if c.State == nil {
-				t.Fatal("expected a state section")
-			}
-			if c.State.Type != tt.wantType {
-				t.Errorf("state.type = %q, want %q", c.State.Type, tt.wantType)
-			}
-			if c.State.Persistence.Scope != tt.wantScope {
-				t.Errorf("persistence.scope = %q, want %q", c.State.Persistence.Scope, tt.wantScope)
-			}
-			if c.State.Persistence.Durability != tt.wantDurable {
-				t.Errorf("persistence.durability = %q, want %q", c.State.Persistence.Durability, tt.wantDurable)
-			}
-		})
-	}
-}
-
-// TestSummaryShapeAgreesAcrossTools pins one summarizer behind create, edit and
-// check. The map-based summarizer create used to run reported only the sections
-// present in the generated map plus a fixed absent-list, so an agent comparing
-// a create summary with the edit summary of the same contract saw keys appear
-// and disappear and read that as the edit having changed the contract.
-func TestSummaryShapeAgreesAcrossTools(t *testing.T) {
-	dir := t.TempDir()
-	out := filepath.Join(dir, "shape-svc")
-	created, err := Create(CreateInput{Name: "shape-svc", Path: out})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	edited, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: out, Version: strPtr("2.0.0")})
-	if err != nil {
-		t.Fatalf("Edit: %v", err)
-	}
-	checked, err := Check(context.Background(), nil, out, nil)
-	if err != nil {
-		t.Fatalf("Check: %v", err)
-	}
-
-	want := slices.Sorted(maps.Keys(edited.Summary.Sections))
-	if got := slices.Sorted(maps.Keys(created.Summary.Sections)); !slices.Equal(got, want) {
-		t.Errorf("create sections = %v, want the same keys as edit %v", got, want)
-	}
-	if got := slices.Sorted(maps.Keys(checked.Summary.Sections)); !slices.Equal(got, want) {
-		t.Errorf("check sections = %v, want the same keys as edit %v", got, want)
-	}
-	for _, key := range want {
-		if created.Summary.Sections[key] != edited.Summary.Sections[key] {
-			t.Errorf("section %q = %q on create and %q on edit", key,
-				created.Summary.Sections[key], edited.Summary.Sections[key])
-		}
-	}
-}
-
-// TestCreateTool_AsyncAPIRoundTrips pins finding 19's fix end to end. pacto_create
-// validated against a stub asyncapi file it then never wrote, so it reported
-// success and left a bundle whose very next read failed FILE_NOT_FOUND.
-func TestCreateTool_AsyncAPIRoundTrips(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "events-svc")
-	res := callTool(t, "pacto_create", map[string]any{
-		"name":       "events-svc",
-		"path":       out,
-		"interfaces": `[{"name":"events","type":"asyncapi"}]`,
-	})
-	if res.IsError {
-		t.Fatalf("unexpected error: %s", resultText(t, res))
-	}
-	if _, err := os.Stat(filepath.Join(out, "interfaces", "events.yaml")); err != nil {
-		t.Fatalf("expected the asyncapi spec to be written: %v", err)
-	}
-	check, err := Check(context.Background(), nil, out, nil)
-	if err != nil {
-		t.Fatalf("Check: %v", err)
-	}
-	if !check.Valid {
-		t.Errorf("re-reading the created bundle is invalid: %+v", check.Errors)
 	}
 }
 
@@ -2912,72 +1962,6 @@ func TestEdit_AddConfigProperties_UnreadableSchemaFails(t *testing.T) {
 	}
 	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddConfigProperties: []ConfigProperty{{Name: "PORT"}}}); err == nil {
 		t.Fatal("expected an error for a schema that is not JSON")
-	}
-}
-
-// TestExternalDependencies: an external dependency with no ref is written
-// with its version and no ref or range, one with a ref keeps both, and either
-// moves a 2.0 contract to 2.1, which still validates. One with no ref is
-// removed by name.
-func TestExternalDependencies(t *testing.T) {
-	external := []DependencyInput{
-		{Name: "model", External: true, Version: "claude-sonnet-4-5", Required: true},
-		{Name: "ledger", Ref: "oci://ghcr.io/acme/ledger-pacto:1.0.0", Compatibility: "^1.0.0", External: true},
-	}
-	dir := filepath.Join(t.TempDir(), "agent")
-	if _, err := Create(CreateInput{Name: "agent", Path: dir, Dependencies: external}); err != nil {
-		t.Fatal(err)
-	}
-	res, err := Check(context.Background(), nil, dir, nil)
-	if err != nil || !res.Valid || !containsStr(res.Summary.Dependencies, "model (external claude-sonnet-4-5)") {
-		t.Fatalf("created: %v %+v", err, res)
-	}
-
-	dir = testutil.WriteTestBundle(t)
-	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddDependencies: external})
-	if err != nil || !containsStr(ed.Changes, `set pactoVersion to "2.1" (was "2.0")`) || !containsStr(ed.Changes, `added dependency "model"`) {
-		t.Fatalf("edit: %v %+v", err, ed)
-	}
-	if res, err := Check(context.Background(), nil, dir, nil); err != nil || !res.Valid {
-		t.Fatalf("edited: %v %+v", err, res)
-	}
-	ed, err = Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddDependencies: []DependencyInput{{Name: "cache", External: true, Version: "7"}}, RemoveDeps: []string{"model"}})
-	if err != nil || !containsStr(ed.Changes, `removed dependency "model"`) || containsStr(ed.Changes, "pactoVersion") {
-		t.Fatalf("remove by name, already 2.1: %v %+v", err, ed)
-	}
-}
-
-// TestExternalDependencyIdentity: identity on an external dependency with no
-// ref is written as given and raises the contract to 2.5, which validates; on
-// a dependency with a ref validation refuses it.
-func TestExternalDependencyIdentity(t *testing.T) {
-	stripe := []DependencyInput{{Name: "payments-api", External: true, Version: "2024-06-20", Identity: "stripe"}}
-	dir := filepath.Join(t.TempDir(), "shop")
-	if _, err := Create(CreateInput{Name: "shop", Version: "1.0.0", Path: dir, Dependencies: stripe}); err != nil {
-		t.Fatal(err)
-	}
-	if y := readPactoYAML(t, dir); !strings.Contains(y, "identity: stripe") || !strings.Contains(y, `pactoVersion: "2.5"`) {
-		t.Fatalf("created:\n%s", y)
-	}
-	if res, err := Check(context.Background(), nil, dir, nil); err != nil || !res.Valid {
-		t.Fatalf("created: %v %+v", err, res)
-	}
-
-	dir = testutil.WriteTestBundle(t)
-	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddDependencies: stripe})
-	if err != nil || !containsStr(ed.Changes, `set pactoVersion to "2.5" (was "2.0")`) {
-		t.Fatalf("edit: %v %+v", err, ed)
-	}
-	if res, err := Check(context.Background(), nil, dir, nil); err != nil || !res.Valid {
-		t.Fatalf("edited: %v %+v", err, res)
-	}
-
-	if e := dependencyEntry(DependencyInput{Ref: "oci://r/a:1", External: true, Identity: "stripe"}); e["identity"] != "stripe" {
-		t.Errorf("identity beside a ref is written for validation to refuse: %v", e)
-	}
-	dir = filepath.Join(t.TempDir(), "bad")
-	if _, err := Create(CreateInput{Name: "bad", Path: dir, Dependencies: []DependencyInput{{Name: "x", Ref: "oci://ghcr.io/acme/x-pacto:1.0.0", Compatibility: "^1.0.0", External: true, Identity: "stripe"}}}); err == nil || !strings.Contains(err.Error(), "identity") {
-		t.Errorf("identity beside a ref: %v", err)
 	}
 }
 
@@ -3208,70 +2192,6 @@ func TestCheck_OfferingSuggestion(t *testing.T) {
 	}
 }
 
-// TestCreateRefusesExistingContract: a folder that already holds pacto.yaml is
-// refused, in a dry run and a write alike, and nothing on disk changes.
-func TestCreateRefusesExistingContract(t *testing.T) {
-	dir := t.TempDir()
-	const old = "hand-written\n"
-	if err := os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(old), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, dry := range []bool{true, false} {
-		_, err := Create(CreateInput{Name: "svc", Path: dir, DryRun: dry, Interfaces: []InterfaceInput{{Name: "api", Type: "openapi"}}})
-		if err == nil || !strings.Contains(err.Error(), "pacto.yaml already exists in "+dir+": change it with pacto_edit") {
-			t.Fatalf("dry run %v: %v", dry, err)
-		}
-	}
-	if data, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml")); string(data) != old {
-		t.Fatalf("pacto.yaml changed: %s", data)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "interfaces")); err == nil {
-		t.Fatal("an interface file was written")
-	}
-}
-
-// TestCreateKeepsExistingInterfaceFile: an interface or schema file that is
-// already there is left as it is and listed in Kept.
-func TestCreateKeepsExistingInterfaceFile(t *testing.T) {
-	dir := t.TempDir()
-	api := filepath.Join(dir, "interfaces", "api.yaml")
-	if err := os.MkdirAll(filepath.Dir(api), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	const mine = "openapi: 3.0.0\ninfo: {title: mine, version: 1.0.0}\npaths: {}\n"
-	if err := os.WriteFile(api, []byte(mine), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r, err := Create(CreateInput{Name: "svc", Path: dir, Interfaces: []InterfaceInput{{Name: "api", Type: "openapi"}},
-		ConfigProperties: []ConfigProperty{{Name: "PORT"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data, _ := os.ReadFile(api); string(data) != mine {
-		t.Fatalf("api.yaml changed: %s", data)
-	}
-	if !slices.Equal(r.Kept, []string{api}) || r.FileCount != 2 {
-		t.Fatalf("kept %v, files %d", r.Kept, r.FileCount)
-	}
-}
-
-// TestCreateDomainRaisesVersion: a domain is written as service.domain at
-// pactoVersion 2.4.
-func TestCreateDomainRaisesVersion(t *testing.T) {
-	r, err := Create(CreateInput{Name: "svc", Version: "1.0.0", Path: filepath.Join(t.TempDir(), "svc"), Domain: "payments"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(r.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := contract.Parse(bytes.NewReader(data))
-	if err != nil || c.PactoVersion != "2.4" || c.Service.Domain != "payments" {
-		t.Fatalf("contract: %+v %v\n%s", c, err, data)
-	}
-}
-
 // An absent pactoVersion is already the newest, so an edit that needs 2.4 never
 // writes an older version into an implicit-version contract.
 func TestEditImplicitVersionNotDowngraded(t *testing.T) {
@@ -3386,33 +2306,6 @@ func TestCheckSuggestsDeclaringNameAndVersion(t *testing.T) {
 	}
 }
 
-// TestCreateToolDeliveryTextNeutral: the delivery argument says what pactify
-// writes for each deploy, and claims to detect no cluster's applier.
-func TestCreateToolDeliveryTextNeutral(t *testing.T) {
-	raw, _ := json.Marshal(createTool().InputSchema)
-	var schema struct {
-		Properties map[string]struct{ Description string }
-	}
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		t.Fatal(err)
-	}
-	want := "With pactify or from: also plan, for a manifests deploy, delivery/pacto.yaml, the Pacto resource that ships inside every version " +
-		"(Pacto creates each environment's Stage once delivery is on); for a chart deploy nothing, and the Next line names the Stage spec.applyRef " +
-		"(not with describe_only; with pactify the deploy artifact is the one pacto ci --publish assembles from the folder; " +
-		"with from, the golden path must publish a manifests or chart artifact under publish.deploy)"
-	if got := schema.Properties["delivery"].Description; got != want || strings.Contains(got, "detect") {
-		t.Fatalf("delivery: %s", got)
-	}
-}
-
-// TestCreateHasNoEnvironmentsArgument: pacto_create declares no environments
-// argument: the promoter creates environments from the installation ladder.
-func TestCreateHasNoEnvironmentsArgument(t *testing.T) {
-	if _, ok := createTool().InputSchema.(map[string]any)["properties"].(map[string]any)["environments"]; ok {
-		t.Fatal("pacto_create still takes environments")
-	}
-}
-
 // TestCheckSuggestionNamesPactoCI: pacto_check repeats CONTRACT_BEHIND, so a
 // behind contract's suggestion says what pacto ci does with it and, for a file
 // whose raise keeps its meaning, that pacto migrate rewrites it.
@@ -3425,23 +2318,6 @@ func TestCheckSuggestionNamesPactoCI(t *testing.T) {
 	want := "pacto ci publishes it as " + cur + " when it next publishes this service, if its own check agrees; run `pacto migrate` to rewrite the file"
 	if !slices.ContainsFunc(res.Suggestions, func(s Suggestion) bool { return strings.HasSuffix(s.Message, want) }) {
 		t.Errorf("no suggestion ends %q: %+v", want, res.Suggestions)
-	}
-}
-
-// TestCreateDependencyByNameOmitsRef: a dependency given no ref is written by
-// name, with no empty ref, and the contract validates.
-func TestCreateDependencyByNameOmitsRef(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "reports")
-	if _, err := Create(CreateInput{Name: "reports", Path: dir, Dependencies: []DependencyInput{{Name: "ledger", Required: true}}}); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
-	if err != nil || strings.Contains(string(raw), "ref:") {
-		t.Fatalf("pacto.yaml (%v):\n%s", err, raw)
-	}
-	res, err := Check(context.Background(), nil, dir, nil)
-	if err != nil || !res.Valid || !containsStr(res.Summary.Dependencies, "ledger (by name, compatibility range not declared)") {
-		t.Fatalf("check: %v %+v", err, res)
 	}
 }
 

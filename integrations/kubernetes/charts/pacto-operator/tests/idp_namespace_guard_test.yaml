@@ -1,0 +1,223 @@
+# The namespace guard (515-S10): under profile platform, Crossplane objects written
+# by hand into a namespace Pacto manages are refused unless the adapter,
+# Crossplane or break-glass writes them. One value turns it off, and it never
+# renders under profile default or hardened.
+suite: platform namespace guard
+templates:
+  - templates/delivery/namespace-guard.yaml
+  - templates/idp/crossplane-adapter-rbac.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    - apiextensions.crossplane.io/v1
+set:
+  profile: platform
+  registry: ghcr.io/acme
+  delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+  platform.crossplane.install: true
+tests:
+  - it: renders nothing under profile default
+    template: templates/delivery/namespace-guard.yaml
+    set: {profile: govern}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: renders nothing under profile default with platform.namespaceGuard.enabled=true
+    template: templates/delivery/namespace-guard.yaml
+    set: {profile: govern, platform.crossplane.install: false, platform.namespaceGuard.enabled: true, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: renders nothing under hardened,platform
+    template: templates/delivery/namespace-guard.yaml
+    set: {profile: 'hardened,platform', controller.watchNamespaces: [payments], platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: renders the policy and binding under platform with platform.crossplane.install
+    template: templates/delivery/namespace-guard.yaml
+    asserts:
+      - hasDocuments: {count: 4}
+      - isKind: {of: ValidatingAdmissionPolicy}
+        documentIndex: 0
+      - equal: {path: metadata.name, value: pacto-operator-delivery-offering-only}
+        documentIndex: 0
+      - equal: {path: spec.failurePolicy, value: Fail}
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchLabels
+          value: {delivery.pacto.trianalab.io/managed-by: pacto}
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules[0]
+          value: {apiGroups: ["*"], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: ["*"], scope: Namespaced}
+        documentIndex: 0
+      - isKind: {of: ValidatingAdmissionPolicyBinding}
+        documentIndex: 1
+      - equal: {path: spec.policyName, value: pacto-operator-delivery-offering-only}
+        documentIndex: 1
+      - equal: {path: spec.validationActions, value: [Deny]}
+        documentIndex: 1
+
+  - it: renders the policy with crossplaneNamespace set and install false
+    template: templates/delivery/namespace-guard.yaml
+    set: {platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "g == 'system:serviceaccounts:crossplane-system'"
+
+  - it: renders nothing without install or crossplaneNamespace
+    template: templates/delivery/namespace-guard.yaml
+    set: {platform.crossplane.install: false}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: renders nothing when crossplane.adapter.enabled=false
+    template: templates/delivery/namespace-guard.yaml
+    set: {crossplane.adapter.enabled: false}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: enabled=false renders nothing
+    template: templates/delivery/namespace-guard.yaml
+    set: {platform.namespaceGuard.enabled: false}
+    asserts: [{hasDocuments: {count: 0}}]
+
+  - it: the exempt identity is the adapter ServiceAccount
+    asserts:
+      - isKind: {of: ServiceAccount}
+        template: templates/idp/crossplane-adapter-rbac.yaml
+        documentIndex: 0
+      - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}
+        template: templates/idp/crossplane-adapter-rbac.yaml
+        documentIndex: 0
+      - equal: {path: metadata.namespace, value: pacto-operator-system}
+        template: templates/idp/crossplane-adapter-rbac.yaml
+        documentIndex: 0
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter'"
+        template: templates/delivery/namespace-guard.yaml
+        documentIndex: 0
+      - equal:
+          path: spec.variables[0].expression
+          value: "authorizer.serviceAccount('pacto-operator-system', 'pacto-operator-crossplane-adapter').group(request.resource.group).resource(request.resource.resource).namespace(request.namespace).check('create')"
+        template: templates/delivery/namespace-guard.yaml
+        documentIndex: 0
+
+  - it: install=true exempts the release namespace's ServiceAccount group and break-glass
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "g == 'system:serviceaccounts:pacto-operator-system' \\|\\| g in \\['pacto:break-glass'\\]"
+
+  - it: crossplane-system is not exempt under install=true
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: crossplane-system
+
+  - it: the message names NamespaceNotOwned and the next step
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.validations[1]
+          value:
+            expression: "!variables.decision.allowed()"
+            reason: Forbidden
+            messageExpression: "'NamespaceNotOwned: ' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering. Next: list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>'"
+
+  - it: an authorization error refuses
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 0
+    asserts:
+      - equal: {path: "spec.validations[0].expression", value: "!variables.decision.errored()"}
+      - equal: {path: "spec.validations[0].reason", value: Forbidden}
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'NamespaceNotOwned: Pacto could not tell whether ' \\+ request.kind.kind \\+ ' is infrastructure; retry. Next: "
+
+  - it: built-in groups, metadata and DELETE never reach the check
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 0
+    asserts:
+      - equal: {path: "spec.matchConditions[0].name", value: not-built-in}
+      - equal: {path: "spec.matchConditions[1].name", value: not-exempt}
+      - equal: {path: "spec.matchConditions[2].name", value: changes-spec-or-crossplane-annotations}
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "request.resource.group == '' \\|\\| request.resource.group.endsWith\\('.k8s.io'\\)"
+      - matchRegex:
+          path: spec.matchConditions[2].expression
+          pattern: "startsWith\\('crossplane.io/'\\)"
+
+  - it: crossplaneNamespace refuses a value that is not a namespace
+    template: templates/delivery/namespace-guard.yaml
+    set: {platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: 'system:masters'}
+    asserts: [{failedTemplate: {}}]
+
+  # The authorizer check sees only rights granted cluster-wide or in the
+  # namespace: per-namespace RoleBindings would leave the guard open wherever
+  # none exists.
+  - it: the adapter write role is bound by a ClusterRoleBinding
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentSelector:
+      path: "$[?(@.kind == 'ClusterRoleBinding')].metadata.name"
+      value: pacto-operator-crossplane-adapter
+    asserts:
+      - isKind: {of: ClusterRoleBinding}
+      - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}
+      - equal: {path: roleRef, value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-crossplane-adapter}}
+      - contains:
+          path: subjects
+          content: {kind: ServiceAccount, name: pacto-operator-crossplane-adapter, namespace: pacto-operator-system}
+
+  # Nobody unlabels a namespace to step around the guard.
+  - it: the label policy renders with the guard
+    template: templates/delivery/namespace-guard.yaml
+    asserts:
+      - isKind: {of: ValidatingAdmissionPolicy}
+        documentIndex: 2
+      - equal: {path: metadata.name, value: pacto-operator-delivery-offering-only-label}
+        documentIndex: 2
+      - equal: {path: spec.failurePolicy, value: Fail}
+        documentIndex: 2
+      - equal:
+          path: spec.matchConstraints
+          value:
+            objectSelector: {matchLabels: {delivery.pacto.trianalab.io/managed-by: pacto}}
+            resourceRules: [{apiGroups: [""], apiVersions: ["*"], operations: [UPDATE], resources: [namespaces]}]
+        documentIndex: 2
+      - isKind: {of: ValidatingAdmissionPolicyBinding}
+        documentIndex: 3
+      - equal: {path: spec.policyName, value: pacto-operator-delivery-offering-only-label}
+        documentIndex: 3
+      - equal: {path: spec.validationActions, value: [Deny]}
+        documentIndex: 3
+
+  - it: the label policy honours the promoter and break-glass
+    template: templates/delivery/namespace-guard.yaml
+    documentIndex: 2
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] : ''\\) ==\\s+\\(has\\(oldObject.metadata.labels\\)"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:pacto-operator-delivery' \\|\\|\n?\\s*request.userInfo.groups.exists\\(g, g in \\['pacto:break-glass'\\]\\)$"
+      - equal:
+          path: spec.validations[0].message
+          value: "WrittenByPacto: the delivery.pacto.trianalab.io/managed-by label marks a namespace Pacto manages: only the Pacto delivery promoter or break-glass changes it. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      - equal: {path: "spec.validations[0].reason", value: Forbidden}
+
+  - it: enabled=false renders no label policy either
+    template: templates/delivery/namespace-guard.yaml
+    set: {platform.namespaceGuard.enabled: false}
+    asserts: [{hasDocuments: {count: 0}}]

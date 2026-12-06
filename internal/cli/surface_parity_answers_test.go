@@ -142,6 +142,9 @@ func parityQueries(revision string) []parityQuery {
 		{"neighborhood inferred worker", []string{"fleet", "neighborhood", parityWorker, "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": parityWorker, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(parityWorker) + "&views=expected,observed"},
 		{"replaced checkout", []string{"fleet", "entity", "service", parityCheckout}, "pacto_fleet_entity", map[string]any{"kind": "service", "key": parityCheckout}, "/api/fleet/entities/service?key=" + url.QueryEscape(parityCheckout)},
 		{"versions postgresql", []string{"fleet", "versions", "postgresql"}, "pacto_fleet_versions", map[string]any{"offering": "postgresql"}, "/api/fleet/versions?offering=postgresql"},
+		// No fixture revision carries an SBOM: every one reads unknown (noSbom).
+		{"affected openssl", []string{"fleet", "affected", "openssl@<3.0.8"}, "pacto_fleet_affected", map[string]any{"query": "openssl@<3.0.8"}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@<3.0.8")},
+		{"affected page", []string{"fleet", "affected", "openssl@*", "--page-size", "1", "--running"}, "pacto_fleet_affected", map[string]any{"query": "openssl@*", "page_size": 1, "running": true}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@*") + "&pageSize=1&running=true"},
 	}
 }
 
@@ -271,19 +274,29 @@ func paritySurfaces(t *testing.T, flags []string) (plain, linked *mcpsdk.ClientS
 	}}).APIHandler()
 }
 
+// full is args with detail full: parity compares whole answers, past an
+// agent's summary cap.
+func full(args map[string]any) map[string]any {
+	out := map[string]any{"detail": "full"}
+	for k, v := range args {
+		out[k] = v
+	}
+	return out
+}
+
 // TestSurfaceParityAnswers: one fixture, read through the CLI, MCP and the
 // dashboard, answers the same, completeness, limitations and unknown tallies
 // included; only dashboard links differ.
 func TestSurfaceParityAnswers(t *testing.T) {
 	flags := parityFixture(t)
 	plain, linked, dash := paritySurfaces(t, flags)
-	text, _ := callText(t, plain, "pacto_fleet_entity", map[string]any{"kind": "service", "key": "app"})
+	text, _ := callText(t, plain, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": "app"}))
 	revision := regexp.MustCompile(`app@sha256:[0-9a-f]{64}`).FindString(text)
 	expect(t, revision != "", "app has no revision: %s", text)
 	for _, q := range parityQueries(revision) {
-		m, isErr := callText(t, plain, q.tool, q.args)
+		m, isErr := callText(t, plain, q.tool, full(q.args))
 		expect(t, !isErr, "%s: %s", q.name, m)
-		l, _ := callText(t, linked, q.tool, q.args)
+		l, _ := callText(t, linked, q.tool, full(q.args))
 		sameOnSurfaces(t, q.name, map[string]string{
 			"cli": cliJSON(t, flags, q.cli...), "mcp": m, "mcp --dashboard-url": l,
 			"dashboard": routeBody(t, dash, context.Background(), q.route),
@@ -325,9 +338,9 @@ func TestSurfaceParityAnswers(t *testing.T) {
 	// normalise drops the tool; the MCP answer's tool is one its server lists.
 	listed, err := plain.ListTools(context.Background(), nil)
 	expect(t, err == nil, "tools/list: %v", err)
-	mcpAttention, _ := callText(t, plain, "pacto_fleet_attention", map[string]any{})
-	expect(t, strings.Contains(mcpAttention, `"tool": "pacto_edit"`), "the stdio answer names no tool: %s", mcpAttention)
-	for _, m := range regexp.MustCompile(`"tool": "([a-z_]+)"`).FindAllStringSubmatch(mcpAttention, -1) {
+	mcpAttention, _ := callText(t, plain, "pacto_fleet_attention", full(map[string]any{}))
+	expect(t, strings.Contains(mcpAttention, `"tool":"pacto_edit"`), "the stdio answer names no tool: %s", mcpAttention)
+	for _, m := range regexp.MustCompile(`"tool":"([a-z_]+)"`).FindAllStringSubmatch(mcpAttention, -1) {
 		expect(t, slices.ContainsFunc(listed.Tools, func(x *mcpsdk.Tool) bool { return x.Name == m[1] }), "nextAction names %s, which the server does not list", m[1])
 	}
 	// The inferred edge and the replacement are compared above: the fixture
@@ -387,37 +400,37 @@ func TestSurfaceParityRestrictedView(t *testing.T) {
 		return newDashDelivery(id, act, who), nil
 	}}).APIHandler()
 
-	text, _ := callText(t, session, "pacto_fleet_entity", map[string]any{"kind": "service", "key": "app"})
+	text, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": "app"}))
 	for _, q := range parityQueries(regexp.MustCompile(`app@sha256:[0-9a-f]{64}`).FindString(text)) {
-		m, isErr := callText(t, session, q.tool, q.args)
+		m, isErr := callText(t, session, q.tool, full(q.args))
 		expect(t, !isErr, "%s: %s", q.name, m)
 		dashBody := routeBody(t, dash, context.Background(), q.route)
 		sameOnSurfaces(t, q.name+" for alice", map[string]string{"mcp": m, "dashboard": dashBody})
 		expect(t, !strings.Contains(m, "lonely") && !strings.Contains(dashBody, "lonely"), "%s names the hidden service: %s", q.name, m)
 	}
 	// Changes are built from the revisions alice may read: app's survive the view.
-	expect(t, strings.Contains(text, `"changes"`) && strings.Contains(text, `"kind": "dependency"`), "alice's app lacks its changes: %s", text)
+	expect(t, strings.Contains(text, `"changes"`) && strings.Contains(text, `"kind":"dependency"`), "alice's app lacks its changes: %s", text)
 	// Resources come from the restricted query: alice reads app's use of
 	// postgresql, whose provider she may see, with its consumption.
 	expect(t, strings.Contains(text, `"consumedOfferings"`) && strings.Contains(text, `"consumption"`), "alice's app lacks its resources: %s", text)
 	// The view narrows nextAction with its item: alice still reads the actions
 	// of what she sees, and lonely's unowned action is gone with lonely.
-	attention, _ := callText(t, session, "pacto_fleet_attention", map[string]any{})
+	attention, _ := callText(t, session, "pacto_fleet_attention", full(map[string]any{}))
 	expect(t, strings.Contains(attention, `"edit-contract"`) && !strings.Contains(attention, "UNOWNED_SERVICE"), "alice's attention: %s", attention)
-	services, _ := callText(t, session, "pacto_fleet_entities", map[string]any{"kind": "service"})
+	services, _ := callText(t, session, "pacto_fleet_entities", full(map[string]any{"kind": "service"}))
 	expect(t, strings.Contains(services, fleet.LimitationHiddenByPermissions), "the view says it hid something: %s", services)
 	// ledger (in secret) is counted, never named, behind alice's worker; the
 	// replacement in prod stays.
-	worker, _ := callText(t, session, "pacto_fleet_neighborhood", map[string]any{"service": parityWorker, "views": "expected,observed"})
-	expect(t, !strings.Contains(worker, "ledger") && strings.Contains(worker, `"hiddenDependencies": 1`), "alice's worker: %s", worker)
-	checkout, _ := callText(t, session, "pacto_fleet_entity", map[string]any{"kind": "service", "key": parityCheckout})
+	worker, _ := callText(t, session, "pacto_fleet_neighborhood", full(map[string]any{"service": parityWorker, "views": "expected,observed"}))
+	expect(t, !strings.Contains(worker, "ledger") && strings.Contains(worker, `"hiddenDependencies":1`), "alice's worker: %s", worker)
+	checkout, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": parityCheckout}))
 	expect(t, strings.Contains(checkout, `"replacedFrom"`), "alice's checkout: %s", checkout)
 	// lonely's call to stripe is counted, never named, in alice's external answer.
-	stripe, _ := callText(t, session, "pacto_fleet_entity", map[string]any{"kind": "external", "key": "stripe"})
-	expect(t, strings.Contains(stripe, `"hiddenConsumers": 1`) && strings.Contains(stripe, `"observedSources"`), "alice's stripe: %s", stripe)
+	stripe, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "external", "key": "stripe"}))
+	expect(t, strings.Contains(stripe, `"hiddenConsumers":1`) && strings.Contains(stripe, `"observedSources"`), "alice's stripe: %s", stripe)
 
 	for _, route := range []string{"inbox", "environments"} {
-		m, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		m, isErr := callText(t, session, "pacto_delivery_"+route, full(map[string]any{}))
 		expect(t, !isErr, "%s: %s", route, m)
 		sameOnSurfaces(t, route+" for alice", map[string]string{"mcp": m, "dashboard": routeBody(t, dash, context.Background(), "/api/delivery/"+route)})
 		l := listingOf(t, m)
@@ -476,12 +489,12 @@ func TestSurfaceParityImpactRefs(t *testing.T) {
 // TestCapabilitiesKeysMatchDashboard: every key pacto_capabilities shares with
 // GET /api/capabilities has the same JSON type and value on both, for a fleet
 // server and for a fleet and delivery server, under profile default, hardened
-// and idp. installation is equal once the host-own mcp part is dropped and
+// and platform. installation is equal once the host-own mcp part is dropped and
 // every asOf (clusters.asOf is each host's own snapshot) is normalised; the
 // request-time ones are checked separately.
 func TestCapabilitiesKeysMatchDashboard(t *testing.T) {
 	base := parityFixture(t)
-	for _, profile := range []string{"default", "hardened", "idp"} {
+	for _, profile := range []string{"default", "hardened", "platform"} {
 		detected, asOf := profileDetection(t, profile)
 		flags := append(slices.Clone(base), "--detected", detected)
 		// installed is whether the cluster serves delivery; "" is no --delivery.

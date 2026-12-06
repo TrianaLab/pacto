@@ -105,7 +105,7 @@ func validatePublish(c *contract.Contract, result *ValidationResult) {
 
 // CodeBuildDeprecated is the warning on a publish.artifacts[].build declared
 // at pactoVersion 2.5 or later.
-const CodeBuildDeprecated = "PUBLISH_BUILD_DEPRECATED"
+const CodeBuildDeprecated = string(finding.CodePublishBuildDeprecated)
 
 // validateArtifactBuild checks the build of the artifact a at path: the
 // dockerfile builder and sbom apply to images only, an sbom needs a command
@@ -719,6 +719,9 @@ func validateConfigSchemaContent(c *contract.Contract, bundleFS fs.FS, result *V
 			continue
 		}
 		fieldPath := fmt.Sprintf("configurations[%d].schema", i)
+		if c.Service.Offering != "" && bundleFS != nil && !validateOfferingBounds(bundleFS, cfg.Schema, fieldPath, result) {
+			continue
+		}
 		validateJSONSchemaFile(bundleFS, cfg.Schema,
 			fieldPath, "INVALID_CONFIG_JSON", "INVALID_CONFIG_SCHEMA", result)
 	}

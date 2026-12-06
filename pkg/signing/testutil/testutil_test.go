@@ -1,15 +1,23 @@
 package testutil
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
+	"github.com/sigstore/sigstore/pkg/cryptoutils"
 )
 
 // TestLeafCertSAN: a URL subject gets the URI SAN Fulcio issues for a GitHub
@@ -48,5 +56,60 @@ func TestCITokenGitHubClaims(t *testing.T) {
 	}
 	if got := sourceRepository("https://gitlab.example", "https://gitlab.example/acme/x"); got != "https://gitlab.example/acme/x" {
 		t.Errorf("GitLab source repository %q", got)
+	}
+}
+
+// TestPersonVerifiesLogins: with Person set, a person's token gets a
+// certificate only when Person verifies it, for the email Person names; a CI
+// workload's token is issued as before.
+func TestPersonVerifiesLogins(t *testing.T) {
+	s := New(t)
+	good := TokenWith(map[string]string{"email": "carol@example.com"})
+	s.Person = func(tok string) (string, string, error) {
+		if tok != good {
+			return "", "", errors.New("not a login")
+		}
+		return "carol@example.com", "https://idp.example", nil
+	}
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	pub, _ := cryptoutils.MarshalPublicKeyToPEM(key.Public())
+	body, _ := json.Marshal(map[string]any{"publicKeyRequest": map[string]any{"publicKey": map[string]string{"content": string(pub)}}})
+	issue := func(tok string) (*x509.Certificate, int) {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, s.Fulcio, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		must(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		var out struct {
+			Sct struct {
+				Chain struct{ Certificates []string } `json:"chain"`
+			} `json:"signedCertificateEmbeddedSct"`
+		}
+		if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&out) != nil || len(out.Sct.Chain.Certificates) == 0 {
+			return nil, resp.StatusCode
+		}
+		b, _ := pem.Decode([]byte(out.Sct.Chain.Certificates[0]))
+		c, err := x509.ParseCertificate(b.Bytes)
+		must(t, err)
+		return c, resp.StatusCode
+	}
+	if _, code := issue(Token("carol@example.com", "https://idp.example")); code != http.StatusUnauthorized {
+		t.Errorf("an unverified person's token: %d, want 401", code)
+	}
+	if c, _ := issue(good); c == nil || len(c.EmailAddresses) != 1 || c.EmailAddresses[0] != "carol@example.com" {
+		t.Errorf("a verified login: %v", c)
+	}
+	workflow := "https://github.com/acme/payments/.github/workflows/release.yml@refs/heads/main"
+	if c, _ := issue(CIToken(workflow, githubIssuer, "acme/payments", "refs/heads/main")); c == nil || len(c.URIs) != 1 || c.URIs[0].String() != workflow {
+		t.Errorf("a CI token: %v", c)
+	}
+}
+
+// TestTimestampAuthorityOutlivesAScenario: a Sigstore a kind scenario keeps
+// running (keylesssign -serve) still dates signatures an hour on.
+func TestTimestampAuthorityOutlivesAScenario(t *testing.T) {
+	tsa, ok := New(t).Root.TimestampingAuthorities()[0].(*root.SigstoreTimestampingAuthority)
+	if !ok || time.Until(tsa.Leaf.NotAfter) < time.Hour {
+		t.Fatalf("the timestamp authority's certificate expires too soon: %+v", tsa)
 	}
 }

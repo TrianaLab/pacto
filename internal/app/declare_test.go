@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -64,8 +66,8 @@ func checkFirstRanges(t *testing.T, p *DeclarePlan) {
 	}
 }
 
-// refusal is err's declare refusal code.
-func refusal(t *testing.T, err error) *DeclareError {
+// refusalOf is err's declare refusalOf code.
+func refusalOf(t *testing.T, err error) *DeclareError {
 	t.Helper()
 	var de *DeclareError
 	if !errors.As(err, &de) {
@@ -226,13 +228,13 @@ func TestPlanUnverifiedTagsOnly(t *testing.T) {
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	e.publishBundle(t, e.host+"/acme/invoices", "2.0.0-rc.1", e.invoicesBaseline("2.0.0-rc.1", ""), nil)
 	p, _, err := e.svc.PlanDeclare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeVersionConflict || !strings.Contains(de.Message, "1.0.0, signed by nobody") ||
+	if de := refusalOf(t, err); de.Code != refusal.VersionConflict || !strings.Contains(de.Message, "1.0.0, signed by nobody") ||
 		len(p.Skipped) != 1 || p.Baseline != nil {
 		t.Fatalf("%v %+v", err, p)
 	}
 	e2 := newDeclareEnv(t)
 	e2.publishBundle(t, e2.host+"/acme/invoices", "2.0.0-rc.1", e2.invoicesBaseline("2.0.0-rc.1", ""), nil)
-	if _, _, err := e2.svc.PlanDeclare(t.Context(), e2.req()); refusal(t, err).Code != codeVersionConflict || !strings.Contains(err.Error(), "only candidates") {
+	if _, _, err := e2.svc.PlanDeclare(t.Context(), e2.req()); refusalOf(t, err).Code != refusal.VersionConflict || !strings.Contains(err.Error(), "only candidates") {
 		t.Fatal(err)
 	}
 }
@@ -243,7 +245,7 @@ func TestPlanBaselineFromUnknownSignerIgnored(t *testing.T) {
 	eve := e.signer(t, testutil.Token("eve@evil.example", personIssuer))
 	e.publishBundle(t, e.host+"/acme/invoices", "9.9.0", e.invoicesBaseline("9.9.0", ""), &eve)
 	p, _, err := e.svc.PlanDeclare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeVersionConflict || p.Baseline != nil || len(p.Skipped) != 1 ||
+	if de := refusalOf(t, err); de.Code != refusal.VersionConflict || p.Baseline != nil || len(p.Skipped) != 1 ||
 		p.Skipped[0] != (SkippedTag{Tag: "9.9.0", Signer: "eve@evil.example (" + personIssuer + ")", Why: p.Skipped[0].Why}) || p.Skipped[0].Why == "" {
 		t.Fatalf("%v %+v", err, p)
 	}
@@ -256,7 +258,7 @@ func TestPlanBundleRepoMismatchRefused(t *testing.T) {
 	files := e.invoicesBaseline("1.4.0", "")
 	files["pacto.yaml"] = strings.Replace(files["pacto.yaml"], "/acme/invoices\n", "/other/invoices\n", 1)
 	e.publishBundle(t, e.host+"/acme/invoices", "1.4.0", files, &ci)
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusal(t, err).Code != codeBundleRepoMismatch {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.BundleRepoMismatch {
 		t.Fatal(err)
 	}
 }
@@ -267,7 +269,7 @@ func TestPlanBaselineBelow25Refused(t *testing.T) {
 	ci := e.signer(t, acmeCIToken())
 	e.publishBundle(t, e.host+"/acme/invoices", "1.4.0", map[string]string{"pacto.yaml": "pactoVersion: \"2.3\"\nservice:\n  name: invoices\n  version: 1.4.0\n"}, &ci)
 	_, _, err := e.svc.PlanDeclare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeBaselineNeedsMigration || de.CLI != "pacto migrate <dir>" {
+	if de := refusalOf(t, err); de.Code != refusal.BaselineNeedsMigration || de.CLI != "pacto migrate <dir>" {
 		t.Fatal(err)
 	}
 }
@@ -279,7 +281,7 @@ func TestPlanAmbientTokenPlansDraft(t *testing.T) {
 	req.OnBehalfOf = "ana"
 	p, d := e.plan(t, req)
 	dec := d.record.Declaration
-	if p.State != contract.DeclarationDraft || p.Signer.Source != signerAmbient || p.Signer.Subject != "ana@acme.com" || p.AcceptCLI != "pacto declare invoices --registry "+e.host+"/acme --from-draft <tag>" ||
+	if p.State != contract.DeclarationDraft || p.Signer.Source != signerAmbient || p.Signer.Subject != "ana@acme.com" || p.AcceptCLI != "pacto block plan service --start workload:invoices --registry "+e.host+"/acme --from-draft <tag>" ||
 		!slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "an ambient OIDC token is set") }) ||
 		dec.State != contract.DeclarationDraft || len(dec.Requested) != 1 || len(dec.Accepted) != 0 || dec.OnBehalfOf != "ana" {
 		t.Fatalf("%+v\n%s", p, d.record.Marshal())
@@ -320,7 +322,7 @@ func TestPlanNoRegistryRefused(t *testing.T) {
 	req := e.req()
 	req.Registry = ""
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusal(t, err); de.Code != codeNoRegistry || len(e.dyn.Actions()) != 0 {
+	if de := refusalOf(t, err); de.Code != refusal.NoRegistry || len(e.dyn.Actions()) != 0 {
 		t.Fatalf("%v %v", err, e.dyn.Actions())
 	}
 }
@@ -330,7 +332,7 @@ func TestPlanWorkloadNotFound(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.req()
 	req.Service = "missing"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound {
 		t.Fatal(err)
 	}
 }
@@ -340,7 +342,7 @@ func TestPlanWorkloadAmbiguous(t *testing.T) {
 	e := newDeclareEnv(t, append(billing(time.Now()), kubeDeployment("other", "invoices", ""))...)
 	req := e.req()
 	req.Namespace = ""
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadAmbiguous {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadAmbiguous {
 		t.Fatal(err)
 	}
 }
@@ -348,7 +350,7 @@ func TestPlanWorkloadAmbiguous(t *testing.T) {
 func TestPlanAlreadyDeclared(t *testing.T) {
 	t.Parallel()
 	e := newDeclareEnv(t, append(billing(time.Now()), kubePacto("billing", "invoices", "1.0.0"))...)
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusal(t, err).Code != codeAlreadyDeclared {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.AlreadyDeclared {
 		t.Fatal(err)
 	}
 }
@@ -391,11 +393,11 @@ func TestAcceptRewritesUnknownOnly(t *testing.T) {
 func TestAcceptWithoutProposalRefused(t *testing.T) {
 	t.Parallel()
 	e := newDeclareEnv(t)
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req("fraud")); refusal(t, err).Code != codeRangeNotProposed {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req("fraud")); refusalOf(t, err).Code != refusal.RangeNotProposed {
 		t.Fatal(err)
 	}
 	rec := &contract.InferredRecord{Fields: []contract.Inferred{{Field: "dependencies[ledger].compatibility", Proposed: "^1.0.0"}}}
-	if _, _, err := applyAccept([]byte("dependencies:\n  - name: ledger\n    compatibility: ^2.0.0\n"), rec, []string{"ledger"}); refusal(t, err).Code != codeRangeNotProposed {
+	if _, _, err := applyAccept([]byte("dependencies:\n  - name: ledger\n    compatibility: ^2.0.0\n"), rec, []string{"ledger"}); refusalOf(t, err).Code != refusal.RangeNotProposed {
 		t.Fatal(err)
 	}
 }
@@ -463,11 +465,11 @@ func TestPlanFromDirWithoutClusterRecordRefused(t *testing.T) {
 	req.Dir = t.TempDir()
 	_ = os.WriteFile(filepath.Join(req.Dir, "pacto.yaml"), []byte("pactoVersion: \"2.5\"\nservice:\n  name: invoices\n"), 0o644)
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusal(t, err); de.Code != codeWorkloadNotFound || !strings.Contains(de.Message, "run pacto init --cluster first") {
+	if de := refusalOf(t, err); de.Code != refusal.WorkloadNotFound || !strings.Contains(de.Message, "run pacto init --cluster first") {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(req.Dir, contract.InferredRecordFile), []byte("format: pacto.inferred/v1\ninputs: {pacto: \"\", discovery: \"5\", sources: []}\nfields: []\n"), 0o644)
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound {
 		t.Fatal(err)
 	}
 }
@@ -524,7 +526,7 @@ func TestPlanFromDirAlreadyDeclaredRefused(t *testing.T) {
 	e := newDeclareEnv(t, append(billing(time.Now()), kubePacto("billing", "invoices", "1.0.0"))...)
 	req := e.req()
 	req.Dir = dir
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeAlreadyDeclared {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.AlreadyDeclared {
 		t.Fatal(err)
 	}
 }
@@ -546,7 +548,7 @@ func TestPlanBaselineDeployUnreadableRefused(t *testing.T) {
 	e := newDeclareEnv(t)
 	e.withBaseline(t)
 	e.svc.sys.publishRegistry = func() publish.Registry { return deployHeadFails{e.reg} }
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusal(t, err).Code != codeRegistryUnreadable || !strings.Contains(err.Error(), "deploy artifact") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "deploy artifact") {
 		t.Fatal(err)
 	}
 }
@@ -566,7 +568,7 @@ func TestPlanUnreadSignaturesAreUnknown(t *testing.T) {
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	e.svc.sys.publishRegistry = func() publish.Registry { return referrersFail{e.reg} }
 	p, _, err := e.svc.PlanDeclare(t.Context(), e.req())
-	if de := refusal(t, err); de.Code != codeVersionConflict || strings.Contains(de.Message, "nobody") ||
+	if de := refusalOf(t, err); de.Code != refusal.VersionConflict || strings.Contains(de.Message, "nobody") ||
 		len(p.Skipped) != 1 || p.Skipped[0].Signer != "unknown (its signatures could not be read)" {
 		t.Fatalf("%v %+v", err, p.Skipped)
 	}
@@ -818,7 +820,7 @@ func TestPlanRegistryUnreadable(t *testing.T) {
 		e := newDeclareEnv(t)
 		e.withBaseline(t)
 		e.faulty(f)
-		if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusal(t, err).Code != codeRegistryUnreadable {
+		if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -842,7 +844,7 @@ func TestPlanDeriveFails(t *testing.T) {
 	req := e.req()
 	req.Dir = e.dirFolder(t, e.invoicesBaseline("1.4.0", ledgerDependency)["pacto.yaml"], nil)
 	e.faulty(&faultyRegistry{failPull: 3}) // the baseline reads once, the owner history once, then deriving reads it again
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeVersionConflict {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.VersionConflict {
 		t.Fatal(err)
 	}
 }

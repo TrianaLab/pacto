@@ -272,3 +272,42 @@ func TestVerifierSkipsTemplateKeys(t *testing.T) {
 		t.Error("For named a template key")
 	}
 }
+
+func TestProvisionKeysDropsUnscopedKeys(t *testing.T) {
+	trust := TrustConfig{Keys: []TrustedKey{
+		{Name: "any"}, // no streams: every stream, never a provision key
+		{Name: "pattern", Streams: []string{"provisions/*"}},
+		{Name: "scoped", Streams: []string{"c/*/*", "provisions/cid"}},
+		{Name: "revoked", Streams: []string{"provisions/cid"}, UntilSeq: 3, UntilRecord: "r"},
+		{Name: "runner", Role: RoleRunner, Streams: []string{"provisions/cid"}},
+	}}
+	got := trust.ProvisionKeys("cid")
+	if len(got.Keys) != 1 || got.Keys[0].Name != "scoped" || strings.Join(got.Keys[0].Streams, ",") != "provisions/cid" {
+		t.Fatalf("provision keys %+v", got)
+	}
+}
+
+func TestProvisionKeysDropsOtherClusterStreams(t *testing.T) {
+	trust := TrustConfig{Keys: []TrustedKey{{Name: "other", Streams: []string{"provisions/other"}}}}
+	if got := trust.ProvisionKeys("cid"); len(got.Keys) != 0 {
+		t.Fatalf("another cluster's key: %+v", got)
+	}
+}
+
+// TestAutomaticJoinTrust: the hub recorder's key, scoped to the hub's
+// environment streams only; no pin signer, or one that does not parse, is
+// none with the reason.
+func TestAutomaticJoinTrust(t *testing.T) {
+	if tr, why := AutomaticJoinTrust(nil, "hub"); tr != nil || !strings.Contains(why, "names no recorder key") {
+		t.Fatalf("no signer: %+v %q", tr, why)
+	}
+	if tr, why := AutomaticJoinTrust([]byte("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), "hub"); tr != nil || !strings.Contains(why, "does not parse") {
+		t.Fatalf("bad signer: %+v %q", tr, why)
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	tr, why := AutomaticJoinTrust([]byte(pubPEM(t, pub)), "eu hub")
+	if why != "" || tr == nil || len(tr.Keys) != 1 || tr.Keys[0].Name != "hub-recorder" || tr.Keys[0].Role != "" ||
+		len(tr.Keys[0].Streams) != 1 || tr.Keys[0].Streams[0] != "environments/eu%20hub/*" {
+		t.Fatalf("trust %+v %q", tr, why)
+	}
+}

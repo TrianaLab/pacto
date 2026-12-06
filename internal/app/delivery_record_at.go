@@ -251,7 +251,7 @@ func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentSta
 		return delivery.ApprovalRecordRef{}, err
 	}
 	if code, why := delivery.KeylessRefusal(id, source); code != "" {
-		return delivery.ApprovalRecordRef{}, errors.New(code + ": " + why)
+		return delivery.ApprovalRecordRef{}, errors.New(string(code) + ": " + why)
 	}
 	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: in.Name, UID: in.UID}, Spec: delivery.OperationSpec{CorrelationID: in.CorrelationID}}
 	spec := delivery.ApprovalSpec{Operation: in.Name, OperationUID: in.UID, IntentDigest: in.Digest, Decision: decision, Note: note, By: id.User}

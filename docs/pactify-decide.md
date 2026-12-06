@@ -1,8 +1,5 @@
 # Decide, unfreeze and roll back
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 This page is for the person Pacto asks to decide on a change. It covers
 everything you need to do it. If you set up Pacto for your team, read
 [Pactify a service](pactify.md) first.

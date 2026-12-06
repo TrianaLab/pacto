@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { publisherSourceLabel } from './publisherSource.ts';
+import { entityMiraURL } from './mira.ts';
 import {
   typeLabel, decisionLabel, shortDigest, decisionAsked, cliDecision,
-  keepPending, pendingFor, dropPending, miraLink, miraServiceLink, entityMiraURL, predictionLabel, authTimeText,
+  keepPending, pendingFor, dropPending, miraLink, miraServiceLink, predictionLabel, authTimeText,
   versionLabel, shortDigests, digestParts, sentence, timeLabel,
   verdictBadge, isBreaking, andList, reasonWords, verificationLabel, outcomeTone, reasonAfter, actorBadge, autonomyOf, unknownHelp, undoCause, UNKNOWN_DOCS,
   exceptParam, exceptList, offerLabel, checkText, watchText, progressStamp, isCommand, offerRequest, lifecycleWords,
   causeText, historyWindow, windowSince, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
-  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine,
+  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine, pausedTip, RAMP_TYPE,
 } from './delivery.ts';
+import { envStateWord } from './envFigure.ts';
 import { changeSummary } from './changeFigure.ts';
 import {
   parseHash, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryPublishUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryChangeUrl,
@@ -31,6 +33,8 @@ describe('delivery labels', () => {
     expect(typeLabel('delivery.pacto.trianalab.io/freeze')).toBe('Freeze');
     expect(typeLabel('delivery.pacto.trianalab.io/acknowledge')).toBe('Acknowledge upstream');
     expect(typeLabel('delivery.pacto.trianalab.io/trust')).toBe('Confirm publisher');
+    // A history row names an adopt in a word, not its long type (layout-matrix delivery history).
+    expect(typeLabel('delivery.pacto.trianalab.io/adopt')).toBe('Adopt');
     expect(typeLabel('example.com/migrate')).toBe('example.com/migrate');
     expect(typeLabel(undefined)).toBe('Change');
     expect(decisionLabel('accept-unknown')).toBe('Accept the unknown');
@@ -214,6 +218,21 @@ describe('what a check concluded', () => {
     expect(verdictBadge({})).toEqual({ label: '', tone: 'badge-neutral', chip: '' });
   });
 
+  it('labels the pacto.readiness gate', () => {
+    expect(gateLabel('pacto.readiness')).toBe('Production readiness');
+  });
+
+  it('explains an Unknown pacto.readiness verdict', () => {
+    const help = unknownHelp({ gate: 'pacto.readiness', citation: { code: 'READINESS_UNKNOWN', status: 'GATE_UNVERIFIED' } });
+    expect(help).toContain('Declare readiness in the contract');
+    expect(help).toContain('readiness.expires');
+  });
+
+  it('a passing pacto.readiness reads Pass', () => {
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Pass', citation: { score: '95', minScore: '90', provenance: 'declared' } })).toEqual({ label: 'Pass', tone: 'badge-ok', chip: '' });
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Fail', citation: { code: 'READINESS_BELOW_MINIMUM' } })).toEqual({ label: 'Fail', tone: 'badge-err', chip: '' });
+  });
+
   it('says whether a plan is breaking and lists names with no serial comma', () => {
     expect(isBreaking([{}, { citation: { classification: 'BREAKING' } }])).toBe(true);
     expect(isBreaking([{ citation: { classification: 'POTENTIAL_BREAKING' } }])).toBe(false);
@@ -289,6 +308,24 @@ describe('what a change says about itself', () => {
     expect(UNKNOWN_DOCS).toMatch(/^https:\/\/pacto\.run\/latest\/.*#what-unknown-means$/);
   });
 
+  it('says what a person decides for each provision gate, and the provision impact text', () => {
+    expect(unknownHelp({ gate: 'pacto.destructive' })).toBe('Deleting or shrinking a stateful resource waits for a person.');
+    expect(unknownHelp({ gate: 'pacto.offering' })).toBe('Accept the offering or pin it with pacto lock.');
+    expect(unknownHelp({ gate: 'pacto.parameters' })).toBe('The offering schema could not be read.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, true)).toBe('Pacto could not see every report about this resource; a person decides.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, false)).toContain('Publish a contract');
+    expect(gateLabel('pacto.provisionTarget')).toBe('Provisions the running revision');
+    expect(gateLabel('pacto.offering')).toBe('Offering accepted and pinned');
+    expect(gateLabel('pacto.parameters')).toBe('Values inside the offering parameters');
+    expect(gateLabel('pacto.destructive')).toBe('Destructive changes need a person');
+  });
+
+  it('says a succeeded provision was handed off, not yet reported', () => {
+    const prov = (status: Record<string, string>) => ({ spec: { type: 'delivery.pacto.trianalab.io/provision', stage: 'invoices' }, status });
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Succeeded', verification: 'Unknown' }), 'pay')).toBe('Provision invoices in pay ended: it was handed off, not yet reported.');
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Rejected' }), 'pay')).toBe('Provision invoices in pay ended: it was rejected.');
+  });
+
   it('counts how far delivery ran with no person, and what only Unknown held', () => {
     const p = (over: Record<string, unknown>) => ({ type: 'delivery.pacto.trianalab.io/promote', phase: 'Concluded', actorClass: 'agent', approvals: null, ...over });
     expect(autonomyOf([
@@ -315,7 +352,7 @@ describe('what a change says about itself', () => {
   });
 });
 
-import { blockerReason } from './delivery.ts';
+import { blockerReason, isProvision, PROVISION_TYPE, refusalRows } from './delivery.ts';
 describe('blockerReason', () => {
   it('drops the subject the row already prints', () => {
     expect(blockerReason('orders calls cart at runtime but has no contract', 'orders')).toBe('It calls cart at runtime but has no contract');
@@ -394,6 +431,7 @@ describe('what a Stage row says', () => {
   it('tells a command to copy from a fix in words', () => {
     expect(isCommand('pacto delivery approve -n prod op-1')).toBe(true);
     expect(isCommand('a person of team-a approves it themselves; you cannot answer it')).toBe(false);
+    expect(isCommand('pacto delivery plan --service <service> --environment <environment> --to <digest>')).toBe(false);
     expect(isCommand(undefined)).toBe(false);
   });
 });
@@ -550,6 +588,8 @@ describe('placementSourceLabel', () => {
     expect(placementSourceLabel({ source: 'policy' })).toBe('From a signed placement rule');
     expect(placementSourceLabel({ source: 'unconfirmed' })).toBe('Proposed from advertised environments');
     expect(placementSourceLabel({ source: 'advertised', confirmedBy: 'oidc:bob@acme.com' })).toBe('Confirmed by oidc:bob@acme.com');
+    expect(placementSourceLabel({ source: 'provisioned', confirmedBy: 'provision:pacto-delivery/pr-482-provision-x' }))
+      .toBe('Produced for this environment, joined by provision:pacto-delivery/pr-482-provision-x');
   });
 });
 
@@ -557,6 +597,32 @@ describe('memberRefusalLine', () => {
   it('says whether the member refused the request or its gates rejected the promote', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
+    expect(memberRefusalLine({ code: 'Refused', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
+  });
+});
+
+describe('paused', () => {
+  it('words the paused state', () => {
+    expect(envStateWord('paused')).toBe('paused: the promoter is down or degraded, so this may be stale');
+    expect(pausedTip({ message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' })).toBe('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
+    // An unread heartbeat claims no time.
+    expect(pausedTip({ message: 'Pacto cannot read the promoter heartbeat', asOf: '' })).toBe('Pacto cannot read the promoter heartbeat.');
+    expect(typeLabel(RAMP_TYPE)).toBe('Service-wide raise');
+  });
+});
+
+describe('unknownHelp on a promote that previews provisioning', () => {
+  it('keeps the consumer advice: the wording follows the operation type, not the preview', () => {
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision('delivery.pacto.trianalab.io/promote'))).toContain('Publish a contract for each service that calls this one');
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision(PROVISION_TYPE))).toContain('every report about this resource');
+  });
+});
+
+describe('refusalRows', () => {
+  it('merges refused provisions with publishes newest first', () => {
+    const rows = refusalRows([{ at: '2026-10-01T00:00:00Z', id: 'old-publish' }, { at: 'garbage', id: 'unreadable' }],
+      [{ at: '2026-11-26T10:00:00Z', id: 'new-provision' }]);
+    expect(rows.map((x) => `${x.kind}:${x.r.id}`)).toEqual(['provision:new-provision', 'publish:old-publish', 'publish:unreadable']);
   });
 });

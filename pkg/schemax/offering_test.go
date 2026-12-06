@@ -2,7 +2,10 @@ package schemax
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const tieredSchema = `{"type":"object","additionalProperties":false,"properties":{
@@ -72,14 +75,93 @@ func TestTierUnknownValueIsContract(t *testing.T) {
 	}
 }
 
-func TestTieredDetectsKeyword(t *testing.T) {
-	if !Tiered(decode(t, tieredSchema)) {
-		t.Fatal("tiered schema not detected")
+// TestOpenPathsUnknownKeywordValues: a Pacto keyword whose value no rule
+// reads is open at the keyword, wherever it sits; the values the rules read
+// are closed, and a property named like a keyword or a value holding one is
+// no keyword.
+func TestOpenPathsUnknownKeywordValues(t *testing.T) {
+	doc := decode(t, `{"type":"object","additionalProperties":false,"properties":{
+"host":{"type":"string","x-pacto-allowed":"domains"},
+"zone":{"type":"string","x-pacto-allowed":"zones"},
+"cert":{"type":"string","x-pacto-dependency":"certificate"},
+"bad":{"type":"string","x-pacto-dependency":"Not A Label"},
+"renew":{"type":"integer","x-pacto-below":"duration"},
+"lower":{"type":"integer","x-pacto-below":"no such-name"},
+"x-pacto-allowed":{"type":"string","default":{"x-pacto-allowed":"nope"}},
+"tls":{"type":"object","additionalProperties":false,"properties":{"certificate":{"type":"string"}}}},
+"allOf":[{"if":{"required":["host"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS","description":"d"}},
+{"if":{"required":["zone"]},"then":{"required":["tls"],"x-pacto-refusal":"MadeUpCode"}},
+{"then":{"x-pacto-refusal":"ALLOWED_LIST_UNCHECKED"}}]}`)
+	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal",
+		"schema.properties.bad.x-pacto-dependency", "schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
+	if got := OpenPaths(doc); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
 	}
-	if !Tiered(decode(t, `{"allOf":[{"properties":{"a":{"x-pacto-tier":"contract"}}}]}`)) {
-		t.Fatal("tier inside an array not detected")
+}
+
+// TestRefusalKeywordUsesCatalog: x-pacto-refusal reads exactly the codes of
+// the parameters family, with the node's description as the next step.
+func TestRefusalKeywordUsesCatalog(t *testing.T) {
+	for _, c := range refusal.CodesOf(refusal.FamilyParameters) {
+		if got, _, ok := Refusal(map[string]any{RefusalKeyword: string(c)}); !ok || got != c {
+			t.Errorf("%s not read", c)
+		}
 	}
-	if Tiered(decode(t, `{"type":"object","properties":{"a":{"enum":["x"]}},"required":["a"]}`)) || Tiered(nil) {
-		t.Fatal("untiered schema read as tiered")
+	if c, next, ok := Refusal(map[string]any{RefusalKeyword: "PublicRouteWithoutTLS", "description": "add tls"}); !ok || c != refusal.PublicRouteWithoutTLS || next != "add tls" {
+		t.Fatalf("%v %q %v", c, next, ok)
+	}
+	for _, v := range []any{"OfferingSchemaOpen", "ALLOWED_LIST_UNCHECKED", 7, nil} {
+		if _, _, ok := Refusal(map[string]any{RefusalKeyword: v}); ok {
+			t.Errorf("%v read as a parameters code", v)
+		}
+	}
+}
+
+func TestAllowedAndDependencyKeywords(t *testing.T) {
+	for _, l := range AllowedListNames {
+		if got, ok := Allowed(map[string]any{AllowedKeyword: l}); !ok || got != l {
+			t.Errorf("%s", l)
+		}
+	}
+	if _, ok := Allowed(map[string]any{}); ok {
+		t.Error("no keyword read as a list")
+	}
+	if got, ok := Dependency(map[string]any{DependencyKeyword: "oidc-auth"}); !ok || got != "oidc-auth" {
+		t.Error(got)
+	}
+	if _, ok := Dependency(map[string]any{DependencyKeyword: "-x"}); ok {
+		t.Error("a non-label read")
+	}
+}
+
+// TestTierAtRuleOnlyAllOfIsNoReference: an allOf holding only if/then rules
+// (how a node carries two coded rules) leaves the fields' tiers readable;
+// an allOf with any other member still reads contract and undeclared.
+func TestTierAtRuleOnlyAllOfIsNoReference(t *testing.T) {
+	doc := decode(t, `{"type":"object","properties":{"path":{"type":"string","x-pacto-tier":"tunable"}},
+"allOf":[{"if":{"required":["a"]},"then":{"required":["b"]}},{"if":{"required":["c"]},"then":{"required":["d"]},"else":{}}]}`)
+	if tier, declared := TierAt(doc, []string{"path"}); tier != TierTunable || !declared {
+		t.Fatalf("got %s %v", tier, declared)
+	}
+	for _, allOf := range []any{[]any{map[string]any{"if": true, "properties": map[string]any{}}}, []any{}, []any{"x"}} {
+		doc.(map[string]any)["allOf"] = allOf
+		if tier, declared := TierAt(doc, []string{"path"}); tier != TierContract || declared {
+			t.Fatalf("%v: got %s %v", allOf, tier, declared)
+		}
+	}
+}
+
+// TestRestores: only the known restore sources under RestoreKeyword count;
+// a schema that is no object or lists none restores nothing.
+func TestRestores(t *testing.T) {
+	doc := decode(t, `{"x-pacto-restore":["snapshot","bogus",3,"pointInTime","namespace"]}`)
+	if got := Restores(doc); !slices.Equal(got, []string{RestoreSnapshot, RestorePointInTime, RestoreNamespace}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := Restores(decode(t, `{"type":"object"}`)); got != nil {
+		t.Fatalf("no keyword: got %v", got)
+	}
+	if got := Restores("not an object"); got != nil {
+		t.Fatalf("no object: got %v", got)
 	}
 }

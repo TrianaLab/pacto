@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -30,7 +31,7 @@ import (
 //	    -requester oidc:alice@acme.test -email alice@acme.test -issuer URL \
 //	    -service billing -environment production -digest sha256:HEX [-reason TEXT] [-ready FILE]
 //	joinsign approve-intent -root FILE -registry HOST:PORT/acme -context HUB \
-//	    -email bob@acme.test -issuer URL -intent REF [-ready FILE]
+//	    -email bob@acme.test -issuer URL -intent REF [-decision D] [-ready FILE]
 //
 // request signs one member request as the person, through the same
 // (*app.Service).WriteOperationRequests `pacto delivery propose --confirm`
@@ -52,7 +53,7 @@ const (
 // memberCmd is a member subcommand as its flags name it.
 type memberCmd struct {
 	root, registry, kubeContext, cluster, requester, email, issuer, ready string
-	service, environment, digest, reason, intent                          string
+	service, environment, digest, reason, intent, decision                string
 }
 
 // hubFunc gives the options the hub's members are read with, for the
@@ -76,6 +77,8 @@ func parseMember(cmd string, args []string) (memberCmd, error) {
 	fs.StringVar(&m.digest, "digest", "", "request: the sha256: digest to promote")
 	fs.StringVar(&m.reason, "reason", "", "request: why, for the record")
 	fs.StringVar(&m.intent, "intent", "", "approve-intent: the intent record, <repository>:<tag> or <repository>@<digest>")
+	fs.StringVar(&m.decision, "decision", string(delivery.Approve),
+		"approve-intent: approve, accept-unknown (a verify hold after the version applied) or reject")
 	return m, fs.Parse(args)
 }
 
@@ -95,8 +98,11 @@ func kubeHub(name string) hubFunc {
 		if err != nil {
 			return app.MemberPlanOptions{}, err
 		}
-		return app.MemberPlanOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn),
-			Delivery: &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}}, nil
+		// As pacto cluster does: the hub recorder's key judges the automatic
+		// join of a produced member, which no person approved.
+		d := &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+		return app.MemberPlanOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn), Delivery: d,
+			Provisioned: app.HubProvisioned(d, hub)}, nil
 	}
 }
 
@@ -159,12 +165,19 @@ func requestOn(ctx context.Context, s delivery.Signer, m memberCmd, opts app.Mem
 		Digest: m.digest, Reason: m.reason, Requester: m.requester,
 		Placement: delivery.RequestPlacement{Members: []string{m.cluster}, Source: delivery.RequestPlacedAdvertised, ConfirmedBy: m.requester},
 		At:        now.Format(time.RFC3339), Expires: now.Add(delivery.DefaultRequestLifetime).Format(time.RFC3339)}
-	refs, mode, err := app.NewService(nil, nil).WriteOperationRequests(ctx, []delivery.OperationRequest{r}, s, opts)
+	refs, mode, err := registryService().WriteOperationRequests(ctx, []delivery.OperationRequest{r}, s, opts)
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "requested %s of %s in %s on %s as %s; recorded %s (%s)\n", m.digest, m.service, m.environment, m.cluster, m.requester, refs[0], mode)
 	return err
+}
+
+// registryService is the service pacto runs with: the ambient registry
+// credentials, so a request to the member of an environment reads the
+// offering its provision names, as `pacto delivery propose` does.
+func registryService() *app.Service {
+	return app.NewService(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...)), nil)
 }
 
 // approveIntent approves the Operation the intent record m names, which
@@ -182,11 +195,13 @@ func approveIntent(ctx context.Context, s delivery.Signer, root string, m member
 	if err != nil {
 		return err
 	}
-	r, err := d.ApproveIntent(ctx, in, delivery.Approve, "approved from the hub", s, m.issuer, m.email)
+	decision := delivery.Decision(cmp.Or(m.decision, string(delivery.Approve)))
+	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", s, m.issuer, m.email)
 	if err != nil {
 		return err
 	}
 	op := in.Predicate.Intent
-	_, err = fmt.Fprintf(out, "approved %s/%s as %s; recorded %s\n", op.Stage.Namespace, op.Name, m.email, r.Ref)
+	_, err = fmt.Fprintf(out, "decided %s on %s/%s as %s; recorded %s\n",
+		decision, op.Stage.Namespace, op.Name, m.email, r.Ref)
 	return err
 }

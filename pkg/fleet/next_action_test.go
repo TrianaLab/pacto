@@ -37,7 +37,7 @@ type actionRow struct {
 // adoptionRows pins the action of every adoption attention code, one row per
 // branch. A row's want always has a cli.
 func adoptionRows() []actionRow {
-	declare := func(cli string) *NextAction { return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli} }
+	declare := func(cli string) *NextAction { return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli} }
 	golden := func(t *testing.T) *Query { return goldenWith(t, true, kernel(call(cartName, "orders"))) }
 	handed := func(t *testing.T) *Query { return NewQuery(handSnap(t, []RawRevision{anaDecl(t)}, nil, true)) }
 	stripe := func(t *testing.T) *Query {
@@ -49,8 +49,8 @@ func adoptionRows() []actionRow {
 	return []actionRow{
 		// An uncontracted caller whose workload Pacto sees, one it does not,
 		// one matching two services and one that names no workload.
-		{golden, "UNCONTRACTED_CALLER", cartName + " calls orders", declare("pacto declare cart --namespace shop")},
-		{undeclaredFleet, "UNCONTRACTED_CALLER", "k8s:secret/Deployment/x calls b", declare("pacto declare x --namespace secret")},
+		{golden, "UNCONTRACTED_CALLER", cartName + " calls orders", declare("pacto block plan service --start workload:cart --namespace shop")},
+		{undeclaredFleet, "UNCONTRACTED_CALLER", "k8s:secret/Deployment/x calls b", declare("pacto block plan service --start workload:x --namespace secret")},
 		{undeclaredFleet, "UNCONTRACTED_CALLER", "pay calls b", editContract()},
 		{func(t *testing.T) *Query { return observedFleet(t) }, "UNCONTRACTED_CALLER", "cron-x calls pg", editContract()},
 		// A replaced inferred service: check the contract describes it.
@@ -65,7 +65,7 @@ func adoptionRows() []actionRow {
 			RangeReasonInferredProvider, "1 service checks a range against stripe's inferred contract", editContract()},
 		// An external system with consumers and no owner: claim it.
 		{func(t *testing.T) *Query { return claimFleet(t, nil, checkoutStripe()) }, "UNOWNED_EXTERNAL", "Stripe: 1 service uses it", claimAction("stripe")},
-		{ledger, RangeReasonInferredProvider, "1 service checks a range against ledger's inferred contract", declare("pacto declare ledger")},
+		{ledger, RangeReasonInferredProvider, "1 service checks a range against ledger's inferred contract", declare("pacto block plan service --start workload:ledger")},
 	}
 }
 
@@ -139,21 +139,27 @@ func TestEveryAdoptionAttentionCodeSetsNextAction(t *testing.T) {
 // preAdoptionCodes are the attention codes on main before #508 that carry no
 // action, each with the reason. Edit codes are in editCodes.
 var preAdoptionCodes = map[string]string{
-	"NON_COMPLIANT":                      "a person reads the findings",
-	"STALE_EVIDENCE":                     "the evidence source is refreshed, never the contract",
-	"UNRESOLVED_DEPENDENCY":              "the dependency is published, which no contract edit does",
-	string(finding.CodeHealthFailing):    "the workload is fixed, never the contract",
-	"DEPENDENCY_SERVICE_DEPRECATED":      "the move to a supported version is a code change",
-	"DEPENDENCY_SERVICE_SUNSET":          "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
-	codeProvisioningFailed:               "the provider fixes the resource",
-	codeProvisioningStale:                "the provider reports again",
-	codeCrossEnvironmentCall:             "a person finds out why the workload calls across environments; no contract edit stops the call",
-	codeCrossEnvironmentPreviewCall:      "a person finds out why the workload calls a preview; no contract edit stops the call",
-	CodeClusterIssuerDiffers:             "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",
-	string(finding.CodeCapabilityAbsent): "the producer that reports the extension absent is asked, or the capability fixed; no contract edit answers it",
-	codeExtensionUnreported:              "the producer reports again; no contract edit answers it",
-	AttentionExternalChanged:             "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
-	codeManagedGroupUnread:               "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
+	"NON_COMPLIANT":                             "a person reads the findings",
+	"STALE_EVIDENCE":                            "the evidence source is refreshed, never the contract",
+	"UNRESOLVED_DEPENDENCY":                     "the dependency is published, which no contract edit does",
+	string(finding.CodeHealthFailing):           "the workload is fixed, never the contract",
+	"DEPENDENCY_SERVICE_DEPRECATED":             "the move to a supported version is a code change",
+	"DEPENDENCY_SERVICE_SUNSET":                 "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
+	codeProvisioningFailed:                      "the provider fixes the resource",
+	codeProvisioningStale:                       "the provider reports again",
+	codeProvisioningExpiring:                    "the provider renews the resource; no contract edit answers it",
+	codeProvisioningNotReady:                    "the provider or its composition makes the resource ready; no contract edit answers it",
+	codeProvisioningNonconformant:               "the provider's adapter reconciles the resource to the request; no contract edit answers it",
+	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
+	string(finding.CodeWrapValuesUnobservable):  "a person re-captures the draft or edits the wrap's values; the planner then offers the switch",
+	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",
+	codeCrossEnvironmentPreviewCall:             "a person finds out why the workload calls a preview; no contract edit stops the call",
+	CodeClusterIssuerDiffers:                    "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",
+	string(finding.CodeCapabilityAbsent):        "the producer that reports the extension absent is asked, or the capability fixed; no contract edit answers it",
+	codeExtensionUnreported:                     "the producer reports again; no contract edit answers it",
+	AttentionExternalChanged:                    "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
+	codeManagedGroupUnread:                      "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
+	CodeRepositoryNoCI:                          "a person runs pacto ci init in the repository; no contract edit connects CI",
 }
 
 // dynamicCodeProducers are the functions that set a computed code, each with
@@ -165,9 +171,11 @@ var dynamicCodeProducers = map[string]string{
 
 // selectorCodes resolves the string(pkg.X) codes the walk meets.
 var selectorCodes = map[string]string{
-	"finding.CodeHealthFailing":        string(finding.CodeHealthFailing),
-	"finding.CodeDependencyUndeclared": string(finding.CodeDependencyUndeclared),
-	"finding.CodeCapabilityAbsent":     string(finding.CodeCapabilityAbsent),
+	"finding.CodeHealthFailing":           string(finding.CodeHealthFailing),
+	"finding.CodeDependencyUndeclared":    string(finding.CodeDependencyUndeclared),
+	"finding.CodeCapabilityAbsent":        string(finding.CodeCapabilityAbsent),
+	"finding.CodeWrapWouldChangeWorkload": string(finding.CodeWrapWouldChangeWorkload),
+	"finding.CodeWrapValuesUnobservable":  string(finding.CodeWrapValuesUnobservable),
 }
 
 // attentionCodes walks the production files of dir and returns every code
@@ -354,7 +362,7 @@ func TestDeclareActionRefusesUnsafeNames(t *testing.T) {
 			t.Errorf("%q: action %+v", caller, a)
 		}
 	}
-	if a := declareAction("a.b-c", long[:63]); a == nil || a.CLI != "pacto declare a.b-c --namespace "+long[:63] {
+	if a := declareAction("a.b-c", long[:63]); a == nil || a.CLI != "pacto block plan service --start workload:a.b-c --namespace "+long[:63] {
 		t.Errorf("valid names refused: %+v", a)
 	}
 }
@@ -370,8 +378,8 @@ func TestNextActionJSONKeepsVerbAndTool(t *testing.T) {
 	if string(b) != `{"verb":"edit-contract","tool":"pacto_edit","cli":"pacto ci"}` {
 		t.Errorf("editContract = %s", b)
 	}
-	b, _ = json.Marshal(NextAction{Verb: "declare", CLI: "pacto declare x"})
-	if string(b) != `{"verb":"declare","cli":"pacto declare x"}` {
+	b, _ = json.Marshal(NextAction{Verb: "declare", CLI: "pacto block plan service --start workload:x"})
+	if string(b) != `{"verb":"declare","cli":"pacto block plan service --start workload:x"}` {
 		t.Errorf("a served-nowhere tool is omitted: %s", b)
 	}
 }
@@ -381,7 +389,7 @@ func TestInferredServiceDetailDeclares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (NextAction{Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
+	if want := (NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto block plan service --start workload:cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
 		t.Errorf("nextAction = %+v", d.Service.NextAction)
 	}
 }
@@ -400,7 +408,7 @@ func TestReplacedInferredServiceHasNoDeclare(t *testing.T) {
 
 func TestObservedUncontractedRowDeclares(t *testing.T) {
 	want := map[string]*NextAction{
-		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare legacy --namespace shop"},
+		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto block plan service --start workload:legacy --namespace shop"},
 		"cron-x":                     editContract(),
 	}
 	for _, c := range observedOf(t, observedFleet(t)).ObservedConsumers.Items {
@@ -576,7 +584,7 @@ func TestAttentionItemJSONKeepsFields(t *testing.T) {
 	}
 }
 
-// TestInferredLinesNameDeclare: the text the CLI and the TUI both render for
+// TestInferredLinesNameDeclare: the text the CLI renders for
 // an inferred service ends with the command that declares it.
 func TestInferredLinesNameDeclare(t *testing.T) {
 	d, err := goldenWith(t, true).EntityDetail(KindService, string(NewServiceKey(cartName)))
@@ -584,7 +592,7 @@ func TestInferredLinesNameDeclare(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := d.Service.InferredLines(d.Meta.AsOf)
-	if got := lines[len(lines)-1]; got != "Next: pacto declare cart --namespace shop" {
+	if got := lines[len(lines)-1]; got != "Next: pacto block plan service --start workload:cart --namespace shop" {
 		t.Errorf("last line = %q", got)
 	}
 }
@@ -592,14 +600,14 @@ func TestInferredLinesNameDeclare(t *testing.T) {
 func TestKeepServedToolsClearsUnserved(t *testing.T) {
 	edit := editContract()
 	items := []AttentionItem{{NextAction: edit}, {NextAction: declareAction("cart", "shop")}, {}, {NextAction: &NextAction{Verb: "approve-cluster", CLI: "x"}}}
-	KeepServedTools(items, func(tool string) bool { return tool == "pacto_declare" })
+	KeepServedTools(items, func(tool string) bool { return tool == "pacto_block_plan" })
 	if items[0].NextAction.Tool != "" || items[0].NextAction.CLI != "pacto ci" || items[0].NextAction.Verb != "edit-contract" {
 		t.Errorf("unserved: %+v", items[0].NextAction)
 	}
 	if edit.Tool != "pacto_edit" {
 		t.Error("KeepServedTools wrote through to the caller's action")
 	}
-	if items[1].NextAction.Tool != "pacto_declare" || items[2].NextAction != nil || items[3].NextAction.CLI != "x" {
+	if items[1].NextAction.Tool != "pacto_block_plan" || items[2].NextAction != nil || items[3].NextAction.CLI != "x" {
 		t.Errorf("served or empty changed: %+v", items)
 	}
 

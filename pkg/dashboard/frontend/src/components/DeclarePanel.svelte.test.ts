@@ -18,7 +18,7 @@ import { ApiError } from '../lib/api.ts';
 
 const KEY = 'default/k8s:shop/Deployment/cart';
 const LONG_ID = 'ana.maria.long-identity-name@a-very-long-identity-provider-domain.example.com';
-const COMMAND = 'pacto declare cart --namespace shop --registry ghcr.io/acme --intent sha256:i1';
+const COMMAND = 'pacto block plan service --start workload:cart --namespace shop --registry ghcr.io/acme --intent sha256:i1';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture
 function answer(patch: Record<string, any> = {}, planPatch: Record<string, any> = {}): Record<string, any> {
@@ -139,7 +139,7 @@ describe('DeclarePanel', () => {
 
   it('without a signing login shows Save draft and the command, no Sign, and saving lists the draft', async () => {
     planFn.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer({ drafts: [{ ...DRAFTS[0], tag: 'draft-3' }], draftsTotal: 1 }));
-    acceptFn.mockResolvedValue({ tag: 'draft-3', draft: true, published: 'ghcr.io/acme/cart@sha256:d', command: 'pacto declare cart --registry ghcr.io/acme --from-draft draft-3' });
+    acceptFn.mockResolvedValue({ tag: 'draft-3', draft: true, published: 'ghcr.io/acme/cart@sha256:d', command: 'pacto block plan service --start workload:cart --registry ghcr.io/acme --from-draft draft-3' });
     await render();
     expect(q('[data-testid="declare-sign"]')).toBeNull();
     expect(text(q('[data-testid="declare-signer"]'))).toBe('You do not sign here: run the command in your terminal to sign');
@@ -148,11 +148,11 @@ describe('DeclarePanel', () => {
     await vi.waitFor(() => expect(q('[data-testid="declare-draft"]')).toBeTruthy());
     expect(acceptFn).toHaveBeenCalledWith({ serviceKey: KEY, accept: [], intentDigest: 'sha256:i1', mode: 'draft', fromDraft: undefined });
     expect(text(q('[data-testid="declare-result"]'))).toContain('Saved draft-3.');
-    expect(text(q('[data-testid="declare-accept-command"]'))).toContain('pacto declare cart --registry ghcr.io/acme --from-draft draft-3');
+    expect(text(q('[data-testid="declare-accept-command"]'))).toContain('pacto block plan service --start workload:cart --registry ghcr.io/acme --from-draft draft-3');
   });
 
   it('shows the pull request command from your machine only when the answer carries one', async () => {
-    const PR = 'pacto declare cart --namespace shop --registry ghcr.io/acme --pr';
+    const PR = 'pacto block plan service --start workload:cart --namespace shop --registry ghcr.io/acme --pr';
     planFn.mockResolvedValue(answer({ prCli: PR }));
     await render();
     const line = q('[data-testid="declare-pr-cli"]');
@@ -272,14 +272,14 @@ describe('DeclarePanel', () => {
 
   it('shows a refusal with its code and command, and a stale plan says what moved', async () => {
     planFn.mockResolvedValue(answer());
-    acceptFn.mockResolvedValueOnce({ refusal: { code: 'NotAllowed', message: 'ghcr.io/acme/cart belongs to other/cart', command: 'pacto declare cart --namespace shop' } })
+    acceptFn.mockResolvedValueOnce({ refusal: { code: 'NotAllowed', message: 'ghcr.io/acme/cart belongs to other/cart', command: 'pacto block plan service --start workload:cart --namespace shop' } })
       .mockResolvedValueOnce({ refusal: { code: 'PlanStale', message: 'moved' }, plan: answer({}, { version: '0.2.0', intentDigest: 'sha256:i3' }) });
     await render();
     button('Save draft').click();
     await vi.waitFor(() => expect(q('[data-testid="refusal"]')).toBeTruthy());
     expect(q('[data-testid="refusal"]')?.getAttribute('data-code')).toBe('NotAllowed');
     expect(text(q('[data-testid="refusal"]'))).toContain('ghcr.io/acme/cart belongs to other/cart');
-    expect(text(target)).toContain('pacto declare cart --namespace shop');
+    expect(text(target)).toContain('pacto block plan service --start workload:cart --namespace shop');
     button('Save draft').click();
     await vi.waitFor(() => expect(q('[data-testid="declare-moved"]')).toBeTruthy());
     expect(text(q('[data-testid="declare-moved"]'))).toBe('The plan changed since you read it: the version (0.1.0 to 0.2.0) moved. Read it again');
@@ -356,7 +356,7 @@ describe('DeclarePanel template', () => {
 
 describe('DeclarePanel claim', () => {
   const CLAIM = 'external:stripe';
-  const claimAnswer = (patch: Record<string, unknown> = {}) => answer({ command: 'pacto claim stripe --owner team-platform --registry ghcr.io/acme --intent sha256:i1', ...patch },
+  const claimAnswer = (patch: Record<string, unknown> = {}) => answer({ command: 'pacto block plan service --start external:stripe --owner team-platform --registry ghcr.io/acme --intent sha256:i1', ...patch },
     { service: 'stripe', bundleRepo: 'ghcr.io/acme/stripe', inferredFrom: CLAIM, ranges: [], owner: 'team:team-platform' });
   async function open(props: Record<string, unknown> = {}) {
     comp = mount(DeclarePanel, { target, props: { serviceKey: CLAIM, open: true, ...props } });
@@ -475,18 +475,18 @@ describe('DeclarePanel claim', () => {
   });
 
   it('renders a ClaimRepositoryInferred refusal with its command', async () => {
-    planFn.mockResolvedValue({ signing: { mode: 'none' }, write: { available: true }, command: 'pacto claim stripe --owner team-platform --name pacto-inferred --registry ghcr.io/acme',
-      refusal: { code: 'ClaimRepositoryInferred', message: 'ghcr.io/acme/pacto-inferred is where Pacto publishes inferred contracts', command: 'pacto claim stripe --owner team-platform --registry ghcr.io/acme' } });
+    planFn.mockResolvedValue({ signing: { mode: 'none' }, write: { available: true }, command: 'pacto block plan service/pacto-inferred --start external:stripe --owner team-platform --registry ghcr.io/acme',
+      refusal: { code: 'ClaimRepositoryInferred', message: 'ghcr.io/acme/pacto-inferred is where Pacto publishes inferred contracts', command: 'pacto block plan service --start external:stripe --owner team-platform --registry ghcr.io/acme' } });
     await open();
     type('claim-owner', 'team-platform');
     submit();
     await vi.waitFor(() => expect(text(q('[role="alert"]'))).toContain('where Pacto publishes inferred contracts'));
-    expect(text(q('[data-testid="declare-command"]'))).toContain('pacto claim stripe');
+    expect(text(q('[data-testid="declare-command"]'))).toContain('pacto block plan service/pacto-inferred --start external:stripe');
   });
 
   it('says a default approver accepts a saved claim draft', async () => {
     planFn.mockResolvedValue(claimAnswer());
-    acceptFn.mockResolvedValue({ tag: 'draft-1', draft: true, command: 'pacto claim stripe --registry ghcr.io/acme --from-draft draft-1' });
+    acceptFn.mockResolvedValue({ tag: 'draft-1', draft: true, command: 'pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1' });
     await open();
     type('claim-owner', 'team-platform');
     submit();
@@ -498,7 +498,7 @@ describe('DeclarePanel claim', () => {
 
 describe('DeclarePanel offering', () => {
   const OKEY = 'ghcr.io/acme/pacto-inferred/crossplane-6f1c/services/xbucket';
-  const offeringAnswer = (patch: Record<string, unknown> = {}) => answer({ command: 'pacto declare offering:xbucket --from oci://x --version 1.0.0 --owner team-storage --intent sha256:i1', ...patch },
+  const offeringAnswer = (patch: Record<string, unknown> = {}) => answer({ command: 'pacto block plan offering/xbucket --start inferred:<ref> --from oci://x --version 1.0.0 --owner team-storage --intent sha256:i1', ...patch },
     { service: 'xbucket', version: '1.0.0', bundleRepo: 'ghcr.io/acme/xbucket', inferredFrom: 'offering:crossplane-6f1c/xbucket@sha256:4c1e', ranges: [], owner: 'team:team-storage' });
   async function open(props: Record<string, unknown> = {}) {
     comp = mount(DeclarePanel, { target, props: { serviceKey: OKEY, offering: 'xbucket', open: true, ...props } });
@@ -532,14 +532,14 @@ describe('DeclarePanel offering', () => {
 
   it('lists each open path of a refused open schema with the --dir command', async () => {
     planFn.mockResolvedValue({ signing: { mode: 'none' }, write: { available: true },
-      refusal: { code: 'OfferingSchemaOpen', command: 'pacto declare offering:xbucket --from oci://x --version 1.0.0 --dir <folder>',
+      refusal: { code: 'OfferingSchemaOpen', command: 'pacto block plan offering/xbucket --start inferred:<ref> --from oci://x --version 1.0.0 --dir <folder>',
         message: "the offering's parameters are not a closed space, open at provisioning: schema.properties.tags, provisioning: schema.properties.class: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir" } });
     await open();
     type('offering-version', '1.0.0');
     submit();
     await vi.waitFor(() => expect(q('[data-testid="offering-open-paths"]')).toBeTruthy());
     expect(Array.from(target.querySelectorAll('[data-testid="offering-open-paths"] li')).map(text)).toEqual(['provisioning: schema.properties.tags', 'provisioning: schema.properties.class']);
-    expect(text(q('[data-testid="declare-refusal-command"]'))).toContain('--dir <folder>');
+    expect(text(q('[data-testid="refusal-next"]'))).toContain('--dir <folder>');
     // The paths are listed once: the server message folds under Details.
     expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet.');
     expect(q('[data-testid="refusal"] details.rn-more')).toBeTruthy();
@@ -547,7 +547,7 @@ describe('DeclarePanel offering', () => {
 
   it('points at the owner field when a first acceptance names no owner', async () => {
     planFn.mockResolvedValue({ signing: { mode: 'none' }, write: { available: true },
-      refusal: { code: 'OwnerRequired', message: 'a first acceptance names its owner: pass --owner', command: 'pacto declare offering:xbucket --owner <team>' } });
+      refusal: { code: 'OwnerRequired', message: 'a first acceptance names its owner: pass --owner', command: 'pacto block plan offering/xbucket --start inferred:<ref> --owner <team>' } });
     await open();
     type('offering-version', '1.0.0');
     submit();
@@ -560,12 +560,12 @@ describe('DeclarePanel offering', () => {
 
   it('shows an unverified source refusal with its next command', async () => {
     planFn.mockResolvedValue({ signing: { mode: 'none' }, write: { available: true },
-      refusal: { code: 'OfferingSourceUnverified', message: 'no key of crossplane-6f1c verified the record', command: 'pacto declare offering:xbucket --detected k8s:<namespace>/<configmap>' } });
+      refusal: { code: 'OfferingSourceUnverified', message: 'no key of crossplane-6f1c verified the record', command: 'pacto block plan offering/xbucket --start inferred:<ref> --detected k8s:<namespace>/<configmap>' } });
     await open();
     type('offering-version', '1.0.0');
     submit();
     await vi.waitFor(() => expect(q('[data-code="OfferingSourceUnverified"]')).toBeTruthy());
-    expect(text(q('[data-testid="declare-refusal-command"]'))).toContain('--detected');
+    expect(text(q('[data-testid="refusal-next"]'))).toContain('--detected');
     expect(q('[data-testid="offering-open-paths"]')).toBeNull();
   });
 

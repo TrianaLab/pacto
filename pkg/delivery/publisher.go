@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // Publisher verdicts: what a check of who signed a digest concluded. Only
@@ -208,21 +210,12 @@ func PinnedPattern(p string) bool {
 	return err == nil && strings.HasPrefix(p, "^") && strings.HasSuffix(p, "$") && !re.MatchString(foreignIdentity)
 }
 
-// NormalizeRepo is a repository URL in one comparable form: no scheme, no
-// .git suffix, no trailing slash and a lowercase host.
-func NormalizeRepo(s string) string {
-	s = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://"), "/")
-	s = strings.TrimSuffix(s, ".git")
-	host, rest, ok := strings.Cut(s, "/")
-	if !ok {
-		return strings.ToLower(s)
-	}
-	return strings.ToLower(host) + "/" + rest
-}
-
-// PactoActionsWorkflow is the shared reusable workflow pacto ci init calls:
-// a certificate names it, at the caller's pin, as its subject.
-const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
+// PactoActionsWorkflow is legacy: pacto-actions v2, the shared reusable
+// workflow pacto ci init called before the trianalab/pacto action. A
+// certificate names it, at the caller's pin, as its subject, so bundles it
+// signed keep verifying. The action is composite: what it signs names the
+// caller's own workflow.
+const PactoActionsWorkflow = fleet.PactoActionsWorkflow
 
 // DeriveRule is the default publisher rule of an installation whose services
 // publish to registry (host/org): the CI of host's provider, any workflow of
@@ -336,7 +329,7 @@ func OperatorRefusal(id PublisherIdentity) PublisherVerdict {
 // sameSource reports whether the artifact's source annotation, when it has
 // one, names the repository the certificate attests.
 func sameSource(source, repository string) bool {
-	return source == "" || NormalizeRepo(source) == NormalizeRepo(repository)
+	return source == "" || fleet.RepositoryKey(source) == fleet.RepositoryKey(repository)
 }
 
 // ruleCovering is the first rule that covers id for service, or nil.
@@ -377,7 +370,7 @@ func servesService(patterns []string, name string) bool {
 // subject does not tie it to a branch.
 func PinFor(service ServiceRef, id PublisherIdentity, pins []IdentityPin, rules []PublisherRule) *IdentityPin {
 	for i, p := range pins {
-		if !id.CI || p.Service != service || p.Issuer != id.Issuer || NormalizeRepo(p.Repository) != NormalizeRepo(id.Repository) {
+		if !id.CI || p.Service != service || p.Issuer != id.Issuer || fleet.RepositoryKey(p.Repository) != fleet.RepositoryKey(id.Repository) {
 			continue
 		}
 		stable := stableSubject(id.Subject, id.Repository)
@@ -391,7 +384,7 @@ func PinFor(service ServiceRef, id PublisherIdentity, pins []IdentityPin, rules 
 // stableSubject is subject without its @<ref> when it names a workflow
 // outside repository, as a reusable workflow's does; otherwise subject.
 func stableSubject(subject, repository string) string {
-	if repository == "" || strings.HasPrefix(NormalizeRepo(subject), NormalizeRepo(repository)+"/") {
+	if repository == "" || strings.HasPrefix(fleet.RepositoryKey(subject), fleet.RepositoryKey(repository)+"/") {
 		return subject
 	}
 	base, _, _ := strings.Cut(subject, "@")

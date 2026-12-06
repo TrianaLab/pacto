@@ -129,7 +129,7 @@ func TestMCPFleetStatusOmitsPullSecretHint(t *testing.T) {
 	}
 	q := fleet.NewQuery(snap)
 	text := resultText(t, callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{}))
-	if strings.Contains(text, "--set") || !strings.Contains(text, "shop/ghcr-pull") || !strings.Contains(text, `"provenance": "declared"`) {
+	if strings.Contains(text, "--set") || !strings.Contains(text, "shop/ghcr-pull") || !strings.Contains(text, `"provenance":"declared"`) {
 		t.Errorf("status:\n%s", text)
 	}
 }
@@ -160,16 +160,17 @@ func TestFleetStatusProvidersIncludeEgressRows(t *testing.T) {
 }
 
 // TestFleetStatusToolDescribesIDPRows: amended AC3, the providers answer is
-// the one MCP surface for the Crossplane, Evidence and Recorder rows.
+// the one MCP surface for the Crossplane, Evidence, Recorder, Provisioner and
+// Namespace guard rows.
 func TestFleetStatusToolDescribesIDPRows(t *testing.T) {
 	d := fleetStatusTool().Description
-	for _, want := range []string{"a Crossplane row naming the running version or none found", "under profile idp, Evidence and Recorder rows",
-		"providers is the one MCP surface for these rows", "under profile idp the operator itself starts the Evidence Server"} {
+	for _, want := range []string{"a Crossplane row naming the running version or none found", "under profile platform, Evidence, Recorder, Provisioner and Namespace guard rows",
+		"providers is the one MCP surface for these rows", "under profile platform the operator itself starts the Evidence Server"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("description lacks %q:\n%s", want, d)
 		}
 	}
-	// The operator starts the Evidence Server on its own under idp.
+	// The operator starts the Evidence Server on its own under platform.
 	if strings.Contains(d, "nothing detected is turned on") {
 		t.Errorf("description says nothing detected is turned on:\n%s", d)
 	}

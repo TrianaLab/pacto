@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/cloud-inventory.schema.json",
+  "title": "source cloud-inventory",
+  "description": "a cloud account's resource inventory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "provider",
+    "account"
+  ],
+  "properties": {
+    "type": {
+      "const": "cloud-inventory"
+    },
+    "provider": {
+      "enum": [
+        "aws",
+        "gcp",
+        "azure"
+      ]
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

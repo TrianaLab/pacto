@@ -80,8 +80,8 @@ func TestImpactInferredProviderNeverClear(t *testing.T) {
 	c := res.Consumers[0]
 	if res.Completeness != fleet.CompletenessComplete || hasCode(res.Limitations, "SERVICE_NOT_IN_FLEET") ||
 		c.Compatibility != "^2023.10" || !c.Direct || c.Provenance != fleet.ProvenanceDeclared || c.OwnerKey == "" || len(c.Targets) != 1 ||
-		len(res.ActiveTargets) != 1 || !strings.Contains(res.GateReason, "1 of 1 consumer pins a range on it. Claim stripe with pacto claim stripe --owner <team>") ||
-		strings.Contains(res.GateReason, "pacto declare") {
+		len(res.ActiveTargets) != 1 || !strings.Contains(res.GateReason, "1 of 1 consumer pins a range on it. Claim stripe with pacto block plan service --start external:stripe --owner <team>") ||
+		strings.Contains(res.GateReason, "workload:") {
 		t.Errorf("answer = %+v", res)
 	}
 }

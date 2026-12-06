@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // claimOf shapes claimRev.
@@ -136,7 +137,7 @@ func TestClaimByCIOnlyServiceLinksNothing(t *testing.T) {
 	if c := q.snap.Externals["stripe"].Claim; c != nil {
 		t.Errorf("claim = %+v", c)
 	}
-	ls := limitationWith(q, "billing declares external stripe without a claim: run pacto claim stripe --owner <team>")
+	ls := limitationWith(q, "billing declares external stripe without a claim: run pacto block plan service --start external:stripe --owner <team>")
 	if len(ls) != 1 || ls[0].Code != LimitationInferredLinkIgnored {
 		t.Errorf("limitations = %+v", q.snap.Limitations)
 	}
@@ -242,8 +243,8 @@ func TestUnownedExternalItem(t *testing.T) {
 		Label:  "Stripe: 1 service uses it", Severity: severityInfo, Code: "UNOWNED_EXTERNAL", Category: categoryUnowned,
 		Summary:    "External system has no owner",
 		Reason:     "checkout uses Stripe, and no declared contract claims it",
-		NextStep:   "Claim stripe for a team with pacto claim stripe --owner <team>; until then it is routed to the installation's default approvers (routing only; it grants no right)",
-		NextAction: &NextAction{Verb: "claim", Tool: "pacto_declare", CLI: "pacto claim stripe --owner <team>"},
+		NextStep:   "Claim stripe for a team with pacto block plan service --start external:stripe --owner <team>; until then it is routed to the installation's default approvers (routing only; it grants no right)",
+		NextAction: &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto block plan service --start external:stripe --owner <team>"},
 		rank:       1,
 	}
 	if len(items) != 1 || !reflect.DeepEqual(items[0], want) {
@@ -427,7 +428,7 @@ func TestClaimActionRefusesNonIdentity(t *testing.T) {
 			t.Errorf("claimAction(%q) = %+v", id, a)
 		}
 	}
-	if a := claimAction("aws/rds/123456789012/eu-west-1/orders-db"); a == nil || a.CLI != "pacto claim aws/rds/123456789012/eu-west-1/orders-db --owner <team>" {
+	if a := claimAction("aws/rds/123456789012/eu-west-1/orders-db"); a == nil || a.CLI != "pacto block plan service --start external:aws/rds/123456789012/eu-west-1/orders-db --owner <team>" {
 		t.Errorf("action = %+v", a)
 	}
 }
@@ -435,7 +436,7 @@ func TestClaimActionRefusesNonIdentity(t *testing.T) {
 func TestInferredProviderItemUnclaimedClaims(t *testing.T) {
 	items := inferredItems(t, claimFleet(t, []RawRevision{stripeProvider()}, svc("pay", "shop", pinStripe("^2023"))))
 	if len(items) != 1 || !reflect.DeepEqual(items[0].NextAction, claimAction("stripe")) ||
-		items[0].NextStep != "Claim stripe with pacto claim stripe --owner <team>, then point the ranges at the claimed contract" {
+		items[0].NextStep != "Claim stripe with pacto block plan service --start external:stripe --owner <team>, then point the ranges at the claimed contract" {
 		t.Errorf("items = %+v", items)
 	}
 }
@@ -523,7 +524,7 @@ func TestClaimOwnerKeyOfDRIOnlyClaimer(t *testing.T) {
 func TestClaimOwnerRuleVerdictGatesTheClaim(t *testing.T) {
 	for code, why := range map[string]string{"OWNER_SIGNER_NOT_ALLOWED": "the owner rule refused its owner", ownerPolicyUnverified: "the owner rule could not check its owner"} {
 		prov := anaSigned()
-		prov.OwnerRight = &OwnerRightCheck{Code: code}
+		prov.OwnerRight = &OwnerRightCheck{Code: refusal.Code(code)}
 		refused := claimRev(claimOf{service: "stripe-mine", external: "stripe", from: "external:stripe", owner: "team-m", prov: prov})
 		q := claimFleet(t, []RawRevision{refused, stripeClaim()}, checkoutStripe())
 		if c := q.snap.Externals["stripe"].Claim; c == nil || c.Service != NewServiceKey("stripe") || q.snap.Externals["stripe"].Claimants != 0 {
@@ -565,7 +566,7 @@ func TestOwnerlessVisibleClaimIsClaimedAgainUnderItsName(t *testing.T) {
 	ownerless := claimRev(claimOf{service: "payments-stripe", external: "stripe", from: "external:stripe", prov: anaSigned()})
 	q := claimFleet(t, []RawRevision{ownerless}, checkoutStripe())
 	items := unownedExternals(t, q)
-	want := "pacto claim stripe --owner <team> --name payments-stripe"
+	want := "pacto block plan service/payments-stripe --start external:stripe --owner <team>"
 	if len(items) != 1 || items[0].NextAction == nil || items[0].NextAction.CLI != want || !strings.Contains(items[0].NextStep, want) {
 		t.Errorf("items = %+v", items)
 	}

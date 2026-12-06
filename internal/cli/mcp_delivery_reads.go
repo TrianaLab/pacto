@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -18,6 +19,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type deliveryAPIKey struct{}
@@ -113,6 +115,7 @@ func checkView(ctx context.Context, opts dashboard.Options) error {
 func routeError(rec *bodyRecorder) error {
 	var b struct {
 		Code   string `json:"code"`
+		Path   string `json:"path"`
 		Title  string `json:"title"`
 		Detail string `json:"detail"`
 		Errors []struct {
@@ -125,7 +128,27 @@ func routeError(rec *bodyRecorder) error {
 	for _, e := range b.Errors {
 		detail += "; " + e.Location + ": " + e.Message
 	}
-	return &dashboard.DeliveryError{Status: rec.code, Code: cmp.Or(b.Code, b.Title, http.StatusText(rec.code)), Detail: detail}
+	path := b.Path
+	if path == "" && len(b.Errors) > 0 {
+		path = b.Errors[0].Location
+	}
+	// A query parameter is the tool's argument of the same name.
+	path = cmp.Or(strings.TrimPrefix(path, "query."), dashboard.RequestPath)
+	switch code, ok := refusal.Parse(b.Code); {
+	case ok:
+		return dashboard.RefuseAt(rec.code, code, path, detail)
+	case b.Code == "" && rec.code < http.StatusInternalServerError:
+		// huma refused the request before the route ran.
+		return dashboard.RefuseAt(rec.code, refusal.ArgumentInvalid, path, cmp.Or(detail, b.Title, http.StatusText(rec.code)))
+	case b.Code == "":
+		// The route failed with no code: what it did is unknown, never a code made of the title.
+		why := cmp.Or(b.Title, http.StatusText(rec.code))
+		if detail != "" {
+			why += ": " + detail
+		}
+		return dashboard.RefuseAt(rec.code, refusal.CallFailed, path, why)
+	}
+	return dashboard.FromRefusal(rec.code, refusal.Uncatalogued(b.Code, refusal.FamilyCall, path, detail))
 }
 
 // bodyRecorder keeps an in-process route's status and body.

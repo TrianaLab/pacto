@@ -1,0 +1,82 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/acme",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-28T10:00:00Z",
+    "completeness": "partial",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "stale"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "payments",
+      "dir": "services/payments",
+      "repository": "ghcr.io/acme/payments",
+      "changed": "yes",
+      "baseline": "3.4.1",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "3.5.0",
+      "classification": "NON_BREAKING",
+      "impact": {
+        "gate": "unverified",
+        "text": "unverified: impact answer partial: target-state source stale",
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0,
+      "consumers": [
+        {
+          "service": "checkout",
+          "owner": "team-checkout",
+          "environments": [
+            "production"
+          ],
+          "confidence": "unknown",
+          "verdict": "unknown",
+          "required": true
+        },
+        {
+          "service": "reports",
+          "ownerKey": "team-data",
+          "confidence": "inferred",
+          "verdict": "unknown",
+          "required": false
+        }
+      ],
+      "consumersTotal": 2,
+      "changes": {
+        "compatible": [
+          {
+            "path": "interfaces[api].operations[GET /v1/refunds/{id}]",
+            "type": "added",
+            "reason": "operation added"
+          }
+        ],
+        "compatibleTotal": 1
+      },
+      "compliance": "unknown",
+      "vulnerabilities": {"status": "unknown", "reason": "noSbom", "revision": "1.4.0"}
+    }
+  ],
+  "gate": "unverified",
+  "exit": 2,
+  "reason": "unverified: 1 of 1 services",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+}

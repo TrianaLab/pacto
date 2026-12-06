@@ -1,0 +1,81 @@
+# Declarative adoption (511-S9): adoption.gate declares the impact gate by
+# object label or namespace label. Both selectors reach the operator as flags;
+# only the namespace selector adds RBAC, a namespace list.
+suite: adoption
+templates:
+  - templates/deployment.yaml
+  - templates/clusterrole.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: TestAdoptionSelectorsOffByDefault
+    set:
+      dashboard.enabled: false
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: adoption-gate
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [list]
+        template: templates/clusterrole.yaml
+
+  - it: TestAdoptionSelectorsReachTheOperator
+    set:
+      dashboard.enabled: false
+      adoption.gate.selector: pacto.trianalab.io/gated=true
+      adoption.gate.namespaceSelector: platform in (payments,orders)
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-gate-selector=pacto.trianalab.io/gated=true
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-gate-namespace-selector=platform in (payments,orders)
+        template: templates/deployment.yaml
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [list]
+        template: templates/clusterrole.yaml
+
+  - it: TestAdoptionObjectSelectorAddsNoRBAC
+    set:
+      dashboard.enabled: false
+      adoption.gate.selector: team=web
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [list]
+        template: templates/clusterrole.yaml
+
+  - it: TestAdoptionNamespaceSelectorRendersTheClusterRoleWhenScoped
+    set:
+      dashboard.enabled: false
+      controller.watchNamespaces: [web]
+      adoption.gate.namespaceSelector: gated=true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [list]
+        template: templates/clusterrole.yaml
+
+  - it: TestAdoptionSelectorIsBounded
+    set:
+      adoption.gate.selector: 1
+    asserts:
+      - failedTemplate: {}

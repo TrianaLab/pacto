@@ -219,6 +219,14 @@
   // a widget that stops propagation cannot hide the fact that someone is mid-action.
   var lastInput = 0;
   function noteInput() { lastInput = Date.now(); }
+  // A press that started on the bubble. The bubble follows its target every frame, and
+  // a target that renders late (a page still loading) moves it; a move between the
+  // press and the release puts the release off the button, and the browser then sends
+  // the click to neither, so Continue pressed as the page loads did nothing. While a
+  // press on the bubble is held it stays where it was pressed.
+  var pressed = false;
+  function notePress(e) { noteInput(); pressed = !!(bubble && bubble.contains(e.target)); }
+  function noteRelease() { pressed = false; }
 
   // A monotonic id for one VISIT to one step, and the visit that has already spent
   // itself. Skip fires the step's own action, which satisfies the very gate the
@@ -267,7 +275,7 @@
       if (t) { ensureVisible(t); docTop = t.getBoundingClientRect().top + window.scrollY; }
     }
     lastDocTop = docTop;
-    place(t);
+    if (!pressed) { place(t); }
     if (!s.gate) { return; }
     var now = Date.now();
     var open = s.gate();
@@ -542,7 +550,9 @@
     // something" means, and unlike `input` no component synthesizes them while it
     // renders, so nothing the app does to itself can hold the tour still.
     document.addEventListener("keydown", noteInput, true);
-    document.addEventListener("pointerdown", noteInput, true);
+    document.addEventListener("pointerdown", notePress, true);
+    document.addEventListener("pointerup", noteRelease, true);
+    document.addEventListener("pointercancel", noteRelease, true);
     goStep(0);
     hooks.onStart(bubble);
     raf = window.requestAnimationFrame(tick);
@@ -556,11 +566,14 @@
     // A rAF loop that outlives the tour is a leak that keeps measuring elements the
     // reader can no longer see.
     window.cancelAnimationFrame(raf);
-    // The Escape handler goes with the bubble it is bound to; these two are the only
+    // The Escape handler goes with the bubble it is bound to; these are the only
     // things the tour ever put on the document, and a tour that is over has no business
-    // still watching what the reader types.
+    // still watching what the reader types or presses.
     document.removeEventListener("keydown", noteInput, true);
-    document.removeEventListener("pointerdown", noteInput, true);
+    document.removeEventListener("pointerdown", notePress, true);
+    document.removeEventListener("pointerup", noteRelease, true);
+    document.removeEventListener("pointercancel", noteRelease, true);
+    pressed = false;
     var b = bubble;
     overlay.parentNode.removeChild(overlay);
     overlay = spot = bubble = null;

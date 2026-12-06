@@ -8,6 +8,7 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/registry"
@@ -32,6 +33,9 @@ type StatsRequest struct {
 	Scope    stats.Scope
 	// Now is the answer's clock; zero is the service's clock.
 	Now time.Time
+	// Metric, when set, asks StatsRecords for the records behind that number
+	// (one of stats.MetricNames); Environment keeps those counted under it.
+	Metric, Environment string
 	// OperationAccess, when set, reviews the caller's access to the Stage
 	// namespaces the operation records name and returns which it may see,
 	// and in which clusters it was reviewed.
@@ -41,6 +45,36 @@ type StatsRequest struct {
 // Stats reads the run records of req.Registry within bounds and totals them
 // for req.Query as req.Scope lets the caller see them. It writes nothing.
 func (s *Service) Stats(ctx context.Context, req StatsRequest) (*stats.Stats, error) {
+	set, scope, now, err := s.readStats(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	st := stats.Aggregate(set, req.Query, scope, now)
+	st.Registry = req.Registry
+	return st, nil
+}
+
+// StatsRecords is the totals of req and the visible records behind
+// req.Metric, newest first, read over the same scoped record set, so its
+// hidden counts and completeness are those of the number. It writes
+// nothing.
+func (s *Service) StatsRecords(ctx context.Context, req StatsRequest) (*stats.Stats, []runrecord.Record, error) {
+	set, scope, now, err := s.readStats(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	recs, err := stats.Behind(set, req.Query, scope, now, req.Metric, req.Environment)
+	if err != nil {
+		return nil, nil, err
+	}
+	st := stats.Aggregate(set, req.Query, scope, now)
+	st.Registry = req.Registry
+	return st, recs, nil
+}
+
+// readStats reads the records req's scope may see, with that scope and the
+// answer's clock.
+func (s *Service) readStats(ctx context.Context, req StatsRequest) (stats.RecordSet, stats.Scope, time.Time, error) {
 	now := req.Now
 	if now.IsZero() {
 		now = s.env().now()
@@ -60,19 +94,32 @@ func (s *Service) Stats(ctx context.Context, req StatsRequest) (*stats.Stats, er
 		set, err = s.ReadRunRecords(ctx, req.Registry, nil)
 	}
 	if err != nil {
-		return nil, statsReadError(req, err)
+		return set, req.Scope, now, statsReadError(req, err)
 	}
 	scope := req.Scope
 	if req.OperationAccess != nil {
 		access, err := req.OperationAccess(ctx, stats.OperationNamespaces(set))
 		if err != nil {
-			return nil, fmt.Errorf("checking your Kubernetes permissions failed: %w", err)
+			return set, scope, now, fmt.Errorf("checking your Kubernetes permissions failed: %w", err)
 		}
 		scope.OperationVisible, scope.Clusters = access.Visible, access.Clusters
 	}
-	st := stats.Aggregate(set, req.Query, scope, now)
-	st.Registry = req.Registry
-	return st, nil
+	return set, scope, now, nil
+}
+
+// RepositoryRuns reads the CI run records of registry that sc lets the
+// caller see, for the fleet to join to repositories (fleet.Query.WithCIRuns).
+// No registry reads nothing and returns nil: every plan is then unknown. It
+// writes nothing.
+func (s *Service) RepositoryRuns(ctx context.Context, registry string, sc stats.Scope) (*fleet.CIRuns, error) {
+	if registry == "" {
+		return nil, nil
+	}
+	set, scope, now, err := s.readStats(ctx, StatsRequest{Registry: registry, Scope: sc})
+	if err != nil {
+		return nil, err
+	}
+	return stats.CIRunsOf(set, scope, now), nil
 }
 
 // ReadRunRecords reads, within bounds and the read timeout, the run records

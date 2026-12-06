@@ -13,13 +13,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind
@@ -27,20 +30,24 @@ import (
 // against one policy cannot be admitted under another. The cited cause is
 // bound, so a proposal cannot cite a cause the reviewed plan did not show; the
 // correlation id is not, so changing a ticket id never stales a reviewed plan.
-// A cause-less spec hashes as it did before the cause was bound, but a client
-// and a promoter of different releases disagree on a cause-citing digest, and
+// The source switch of an adopt or release is bound too, so an approval
+// covers exactly the switch the person saw. A cause-less and source-less
+// spec hashes as it did before either was bound, but a client
+// and a promoter of different releases disagree on a digest that cites either, and
 // the promoter finishes such an operation Rejected PlanStale.
 func IntentDigest(spec OperationSpec, stage StageSpec) string {
 	b, _ := json.Marshal(struct {
-		Type                string     `json:"type"`
-		Stage               string     `json:"stage"`
-		Facet               string     `json:"facet"`
-		Params              Params     `json:"params"`
-		Reason              string     `json:"reason"`
-		OnBehalfOf          *Principal `json:"onBehalfOf"`
-		Cause               *Cause     `json:"cause,omitempty"`
-		StagePolicySnapshot StageSpec  `json:"stagePolicySnapshot"`
-	}{spec.Type, spec.Stage, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
+		Type                string        `json:"type"`
+		Stage               string        `json:"stage"`
+		Environment         string        `json:"environment,omitempty"`
+		Facet               string        `json:"facet"`
+		Params              Params        `json:"params"`
+		Reason              string        `json:"reason"`
+		OnBehalfOf          *Principal    `json:"onBehalfOf"`
+		Cause               *Cause        `json:"cause,omitempty"`
+		Source              *SourceSwitch `json:"source,omitempty"`
+		StagePolicySnapshot StageSpec     `json:"stagePolicySnapshot"`
+	}{spec.Type, spec.Stage, spec.Environment, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, spec.Source, stage})
 	return sha256Hex(b)
 }
 
@@ -96,10 +103,22 @@ type PlanInput struct {
 	Spec   OperationSpec
 	Stage  StageSpec
 	Status StageStatus
-	From   Revision
-	To     Revision
+	// Namespace is the Stage's namespace, where the resources it provisions
+	// live.
+	Namespace string
+	From      Revision
+	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
+	// StatusValues are the configuration values the listed Pactos' status
+	// records, by revision digest and configuration name (see
+	// [StatusValues]): another service's revision in Snapshot carries none.
+	StatusValues map[string]map[string]map[string]any
+	// Provisioned is every provisioning report a provision plan read,
+	// including those Snapshot drops because they name a revision it does
+	// not hold: a resource a service's earlier revision provisioned, and no
+	// later provision changed, still holds its host.
+	Provisioned []fleet.RawProvisioning
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -131,19 +150,104 @@ type PlanInput struct {
 	// InspectManifests is the published ClassPolicy.ManifestInspector: a
 	// promote runs pacto.manifests over Manifests.
 	InspectManifests bool
+	// ProductionEnvironments is the published
+	// ClassPolicy.ProductionEnvironments; callers copy it as they copy
+	// RefuseRawInfra. PlanFor always adds canonical production.
+	ProductionEnvironments []string
+	// ProductionUnknown says why the caller cannot tell which environments
+	// are production (the delivery policy is unreadable): pacto.readiness is
+	// then planned Unknown wherever a readiness does not pass.
+	ProductionUnknown string
+	// Owned says which Stages Pacto created, for an autonomy ramp: the
+	// promoter fills it from its private state (the UIDs it recorded), a
+	// client from the label Pacto writes on them, a claim that decides nothing. Nil
+	// owns nothing.
+	Owned func(StageObject) bool
+	// Now is when the plan is made: the readiness gate judges expiry by it,
+	// and a zero Now leaves the readiness Unknown.
+	Now time.Time
 	// RefuseRawInfra is the published ClassPolicy.RefuseRawInfra: raw
 	// infrastructure in the artifact fails pacto.manifests instead of asking
 	// a person.
 	RefuseRawInfra bool
+	// Managed says Pacto created the Stage, so in platform mode it writes
+	// the connection patch (ConnectionPatch) on its Kustomization and
+	// pacto.manifests refuses a version that patch cannot name a container
+	// of. The promoter fills it from its private state, a client from the
+	// label Pacto writes on the Stage; it only ever refuses.
+	Managed bool
 	// Manifests inspects the deploy artifact of To. It reads the registry,
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// FromManifests inspects the deploy artifact of From, for the objects
+	// diff of a promote or a rollback; nil leaves From unread.
+	FromManifests func(ctx context.Context) ManifestInspection
+	// AdoptionObjects is, for an adopt or a release, the objects diff the
+	// operator's adoption pass read: the live objects the applier applies
+	// against the signed bundle. Nil reads unknown.
+	AdoptionObjects *ObjectsDiff
+	// Vulnerabilities reads the evidence attached to the images of To and
+	// the person-signed exceptions that cover it. pacto.vulnerabilities calls
+	// it only on a Stage that opts into the gate; nil reads nothing, so the
+	// gate is Unknown.
+	Vulnerabilities func(ctx context.Context) (vuln.Evidence, []vuln.Exception)
+	// Running is the consumer contract reference running in the Stage's
+	// environment (RunningRevision) for a provision, and RunningWhy why it
+	// is unknown.
+	Running, RunningWhy string
+	// LastProvisioned is the consumer contract reference the Stage's last
+	// succeeded provision handed off ("" for none): the only From a
+	// provision may plan from (PlanSources.LastProvisioned).
+	LastProvisioned string
+	// ProvisionBase is, on a promote, the revision the Stage's last
+	// succeeded provision handed off, read: the provision the promote
+	// raises plans from it, so its preview does too. Nil when it is unknown
+	// (ProvisionBaseWhy says why) or not read; the preview then plans from
+	// From.
+	ProvisionBase    *Revision
+	ProvisionBaseWhy string
+	// RestoreTarget is a restore's target namespace as the reader sees it
+	// (PlanSources.Namespace); nil when it was not read.
+	RestoreTarget *NamespaceView
+	// Offerings are the signature checks of the offerings a provision's
+	// configuration references name (PlanSources.Offerings).
+	Offerings []OfferingRevision
+	// ProvisionedWhy says why the provisioning reports folded into Snapshot
+	// are not complete; "" when every report source was read.
+	ProvisionedWhy string
+	// Allowed are the lists of the installation the Stage runs in (the
+	// promoter's --allowed-* flags) that a provision's values are judged
+	// against; nil when none was read, which leaves every field closed
+	// against one unchecked (a person decides).
+	Allowed *validation.AllowedLists
+	// Production are the rungs that end the installation ladder
+	// (EnvironmentsView.Production), each one production; nil when the
+	// ladder is unknown, and then a provision outside development, staging
+	// and temporary environments asks a person.
+	Production []string
+	// Ladder is every rung of the installation ladder, declared or
+	// confirmed (EnvironmentsView.Rungs); nil when the ladder is unknown. An
+	// environment off the ladder is one Pacto cannot tell is not production.
+	Ladder []string
+	// Environment is what a Stage-less provision operation plans an
+	// environment from (Spec.Environment set); nil for every other plan.
+	Environment *EnvironmentInput
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
 	// the chart publishes; nil sees none.
 	Gates map[string]Gate
+	// Place is where the Stage's claims can render and the producers each
+	// cluster holds (PlanSources.Place), read for a provision and a promote.
+	Place RenderPlace
+	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
+	// longest break-glass elevation, zero when break-glass is off.
+	BreakGlassMinutes int32
+	// DeclaredGates are the gate blocks the platform map's ladder step into
+	// the Stage lists, which a promote plans as verdicts cited by the
+	// block (declaredGates); nil when none applies.
+	DeclaredGates []DeclaredGate
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -152,6 +256,10 @@ type PlanInput struct {
 // It is pure apart from in.Candidates, and the promoter runs the same function
 // when it admits the operation and again before it moves the pointer.
 func PlanFor(ctx context.Context, in PlanInput) Plan {
+	if in.Manifests != nil {
+		// pacto.manifests and the objects diff read To once.
+		in.Manifests = once(in.Manifests)
+	}
 	p := Plan{
 		IntentDigest: IntentDigest(in.Spec, in.Stage),
 		Type:         in.Spec.Type,
@@ -161,37 +269,139 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		p.ToVersion = in.To.Bundle.Contract.Service.Version
 	}
-	rejected := refusal(in)
+	rejected := planRefusal(in)
 	if rejected != "" {
 		p.Conflicts = append(p.Conflicts, rejected)
 		p.Predicted = PredictRejected
 		return p
 	}
+	planByType(ctx, in, &p)
+	conclude(ctx, in, &p)
+	return p
+}
+
+// planByType fills p with the gates and floor the operation's type plans.
+func planByType(ctx context.Context, in PlanInput, p *Plan) {
 	switch in.Spec.Type {
 	case TypePromote:
-		promoteGates(ctx, in, &p)
+		promoteGates(ctx, in, p)
 		if in.Stage.Approval.Always && !p.Floor.Human {
 			p.Floor = Floor{Human: true, Decision: Approve}
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
-		levelPromote(in, &p)
-		routeToServiceTeam(in, &p)
+		levelPromote(in, p)
+		declaredGates(in, p)
+		routeToServiceTeam(in, p)
+		p.Provision = previewProvision(in)
 	case TypeAutonomy:
-		autonomyGate(in, &p)
-		routeToServiceTeam(in, &p)
+		autonomyGate(in, p)
+		routeToServiceTeam(in, p)
 	case TypeRollback:
-		rollbackImpact(ctx, in, &p)
-		routeToServiceTeam(in, &p)
+		rollbackImpact(ctx, in, p)
+		routeToServiceTeam(in, p)
 	case TypeTrust:
-		trustFloor(in, &p)
+		trustFloor(in, p)
+	case TypeAutonomyRamp:
+		rampGate(ctx, in, p)
+		routeToServiceTeam(in, p)
+	case TypeProvision:
+		if in.Environment != nil {
+			planEnvironmentOp(in, p)
+			break
+		}
+		planProvisionOp(in, p)
+		routeToServiceTeam(in, p)
+	case TypeRestore:
+		planRestoreOp(in, p)
+		routeToServiceTeam(in, p)
+	case TypeAdopt, TypeRelease:
+		sourceFloor(in, p)
+		routeToServiceTeam(in, p)
+	case TypeRestart, TypeScaleOverride, TypeRotateSecret, TypePause, TypeResume, TypeBreakGlass:
+		day2Plan(in, p)
+		routeToServiceTeam(in, p)
 	}
-	holdForRecords(in, &p)
-	p.Predicted = predict(in, &p)
+}
+
+// conclude predicts p and, for a promote or a rollback that is not refused,
+// diffs the objects both sides apply.
+func conclude(ctx context.Context, in PlanInput, p *Plan) {
+	holdForRecords(in, p)
+	p.Predicted = predict(in, p)
 	if p.Predicted == PredictRejected {
 		// A refused change never reaches a person: nobody is asked anything.
 		p.Floor, p.Question = Floor{}, ""
+		return
 	}
-	return p
+	switch in.Spec.Type {
+	case TypePromote, TypeRollback:
+		p.Objects = objectsDiff(ctx, in)
+	case TypeAdopt, TypeRelease:
+		p.Source, p.Objects = in.Spec.Source, in.AdoptionObjects
+		if p.Objects == nil {
+			d := DiffObjects(DiffSide{Unread: []string{"the adoption pass has not read the live objects yet"}}, DiffSide{}, false)
+			p.Objects = &d
+		}
+	}
+}
+
+// once is f called at most once: the first call's context reads, later calls
+// get its answer.
+func once(f func(context.Context) ManifestInspection) func(context.Context) ManifestInspection {
+	var ins *ManifestInspection
+	return func(ctx context.Context) ManifestInspection {
+		if ins == nil {
+			v := f(ctx)
+			ins = &v
+		}
+		return *ins
+	}
+}
+
+// objectsDiff is what To applies differently from From, compared whole
+// document by whole document: nil when To is not inspected. With no From
+// everything To applies is added; a From Pacto does not read leaves every
+// object unknown.
+func objectsDiff(ctx context.Context, in PlanInput) *ObjectsDiff {
+	if in.Manifests == nil {
+		return nil
+	}
+	var from DiffSide
+	switch {
+	case in.Spec.Params.From == "":
+	case in.FromManifests == nil:
+		from.Unread = []string{"Pacto did not read what " + short(in.Spec.Params.From) + " applies"}
+	default:
+		from = in.FromManifests(ctx).Side()
+	}
+	d := DiffObjects(from, in.Manifests(ctx).Side(), true)
+	return &d
+}
+
+// previewProvision is what provisioning will plan once the promote ships To
+// in the Stage's environment, nil when To cannot be read or asks for no
+// change.
+//
+// It plans from the revision the last succeeded provision handed off, as
+// the provision raised after the promote does, and from From when that is
+// unknown, saying so.
+func previewProvision(in PlanInput) *ProvisionPlan {
+	if in.To.Bundle == nil {
+		return nil
+	}
+	from := in.From
+	if in.ProvisionBase != nil {
+		from = *in.ProvisionBase
+	}
+	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
+		From: from, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
+	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
+		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
+	}
+	if len(p.Changes) == 0 && len(p.Unknown) == 0 {
+		return nil
+	}
+	return &p
 }
 
 // rollbackImpact holds a rollback a person or agent raised that a consumer
@@ -254,23 +464,52 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 	return strings.Join(parts, "; ")
 }
 
-// refusal is why an operation is rejected before any gate runs, or "".
-func refusal(in PlanInput) string {
+// planRefusal is why an operation is rejected before any gate runs, or "".
+func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
+	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):
+		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))
-	case in.Spec.Type == TypePromote && CurrentLevel(in.Stage, in.Status) == LevelObserve:
-		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
 	case in.Spec.Type == TypeTrust && in.Spec.Params.Publisher == nil:
 		return "NoPublisher: a trust operation names the signer it asks a person to confirm"
-	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
-		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	if why := planPromoteRefusal(in); why != "" {
+		return why
+	}
+	if why := restoreRefusal(in.Spec); why != "" {
+		return why
+	}
+	return admitRefusal(in)
+}
+
+// admitRefusal is a pause's refusal, then the type's own parameter checks.
+func admitRefusal(in PlanInput) string {
+	if why := pausedRefusal(in); why != "" {
+		return why
+	}
+	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
+}
+
+// planPromoteRefusal is why a promote is rejected before any gate runs, or "":
+// its Stage observes, or its digest already failed there.
+func planPromoteRefusal(in PlanInput) string {
+	switch {
+	case in.Spec.Type != TypePromote:
+		return ""
+	case CurrentLevel(in.Stage, in.Status) == LevelObserve:
+		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
+	case slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
+		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	return ""
 }
 
 // holdForRecords asks a person to approve a promote or rollback an agent or
@@ -340,6 +579,17 @@ func trustFloor(in PlanInput, p *Plan) {
 		svc, cmp.Or(in.Spec.Reason, "new signer "+id.Subject), id.Issuer, id.Repository, svc, ownersOrAnyone(p.Floor.Owners, in.RequireOwnerTeam))
 }
 
+// sourceFloor always asks a person: a source switch changes what applies,
+// whatever the Stage's level, and no agent or promoter approval counts.
+func sourceFloor(in PlanInput, p *Plan) {
+	p.Floor = Floor{Human: true, Decision: Approve}
+	what := "Move " + in.Stage.Service.Name + " to its signed OCI bundle"
+	if in.Spec.Type == TypeRelease {
+		what = "Return " + in.Stage.Service.Name + " to its previous source"
+	}
+	p.Question = what + "? The applier keeps applying."
+}
+
 // runningTeam is the owner team the contract running on the Stage declares,
 // nil when nothing runs or it declares none. It never reads the candidate.
 func runningTeam(in PlanInput) []string {
@@ -381,7 +631,18 @@ func predict(in PlanInput, p *Plan) Prediction {
 	if frozen {
 		p.Conflicts = append(p.Conflicts, "StageFrozen: "+in.Status.FrozenReason)
 	}
+	// The promoter raises a provision only for a revision it can tell is
+	// running; one it cannot tell at admission (a Pacto re-evaluating, a
+	// pointer the Stage just moved) waits until it reads again.
+	unknownRunning := HandsOffIntent(in.Spec.Type) && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
+	if unknownRunning {
+		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
+	}
 	switch {
+	case unknownRunning:
+		return PredictWaits
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
+		return PredictWaits // a person is asked once the window opens
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:
@@ -391,7 +652,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 }
 
 // promoteGates runs pacto.published, pacto.applier, pacto.manifests (with the
-// inspector on), pacto.diff and pacto.impact and derives the approval floor. A
+// inspector on), pacto.readiness (into a production Stage), pacto.diff and pacto.impact and derives the approval floor. A
 // version pacto publish did not publish goes no further, and neither does one
 // whose deploy artifact the inspector refuses.
 func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
@@ -420,6 +681,16 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		if unread != "" {
 			defer holdFor(p, AcceptUnknown, "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
 		}
+	}
+	// Readiness and vulnerabilities are judged before a person is asked
+	// anything: a gate that fails rejects, and nobody can accept it. What
+	// they cannot tell joins the later questions.
+	judged, unread := gatesBeforeAsking(ctx, in, p)
+	if !judged {
+		return
+	}
+	for _, why := range unread {
+		defer holdFor(p, AcceptUnknown, why, why+". Accept the unknown?")
 	}
 	if pub.Result == Unknown {
 		if offeringRefused(in, p) {
@@ -490,10 +761,10 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 		errs = []string{fmt.Sprintf("version %s declares no environment %s for Stage %s (it declares %s)",
 			c.Service.Version, env, in.Spec.Stage, strings.Join(names, ", "))}
 	}
-	code, refused := parameterRefusal(codes)
+	code, next, refused := parameterRefusal(codes)
 	switch {
 	case refused:
-		v.Result, v.Citation["code"], v.Message = Fail, code, strings.Join(errs, "; ")
+		v.Result, v.Citation["code"], v.Citation["next"], v.Message = Fail, code, next, strings.Join(errs, "; ")
 		return false
 	case len(errs) > 0:
 		v.Message = strings.Join(errs, "; ")
@@ -534,10 +805,10 @@ func offeringRefused(in PlanInput, p *Plan) bool {
 		return false
 	}
 	errs, codes, _ := environmentFindings(c, in.To.Bundle.FS, in.To.ConfigRefs, i)
-	code, refused := parameterRefusal(codes)
+	code, next, refused := parameterRefusal(codes)
 	if refused {
 		p.Verdicts = append(p.Verdicts, Verdict{Gate: GateEnvironment, Phase: "pre", Result: Fail, Message: strings.Join(errs, "; "),
-			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": code}})
+			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": code, "next": next}})
 	}
 	return refused
 }
@@ -636,17 +907,33 @@ func chartConfiguration(c *contract.Contract) (string, bool) {
 	return names[0], true
 }
 
-// parameterRefusal is the first of codes that refuses values outside a tiered
-// offering's parameter space, and whether there is one.
-func parameterRefusal(codes []string) (string, bool) {
+// parameterRefusal is every code of codes that refuses values outside an
+// offering's parameter space, comma separated as the provision gate cites
+// them, their catalog next steps, and whether there is one.
+func parameterRefusal(codes []string) (code, next string, refused bool) {
+	var cited, nexts []string
 	for _, c := range codes {
-		switch finding.Code(c) {
-		case finding.CodeTierNotTunable, finding.CodeParameterOutOfRange, finding.CodeParameterNotDeclared, finding.CodeClassNotOffered:
-			return c, true
+		if PromoteRefuses(c) {
+			code, _ := refusal.Parse(c) // PromoteRefuses names catalog codes only
+			e, _ := refusal.Lookup(code)
+			cited, nexts = appendNew(cited, c), appendNew(nexts, e.Next)
 		}
 	}
-	return "", false
+	return strings.Join(cited, ","), strings.Join(nexts, "; "), len(cited) > 0
 }
+
+// PromoteRefuses reports whether pacto.environment refuses a promote whose
+// values give code: values outside a tiered offering's parameter space,
+// which no person can approve, so they never reach the provision gate.
+func PromoteRefuses(code string) bool {
+	rc, _ := refusal.Parse(code)
+	return slices.Contains(spaceCodes, rc)
+}
+
+// spaceCodes are the codes of values outside an offering's parameter space,
+// the ones block.Check gives.
+var spaceCodes = []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
+	refusal.ParameterRequired, refusal.ParameterSensitive}
 
 // environmentFindings runs the environments stage on a contract and returns
 // the errors, located in their values file, with their codes, and the
@@ -674,6 +961,22 @@ func environmentFindings(c *contract.Contract, bundleFS fs.FS, refs validation.C
 		}
 	}
 	return errs, codes, unverified
+}
+
+// gatesBeforeAsking runs pacto.readiness, then pacto.vulnerabilities. ok is
+// false when one failed; unread are, in that order, what they could not tell.
+func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unread []string) {
+	readiness := func(_ context.Context, in PlanInput, p *Plan) (bool, string) { return readinessGate(in, p) }
+	for _, gate := range []func(context.Context, PlanInput, *Plan) (bool, string){readiness, vulnerabilityGate} {
+		passed, why := gate(ctx, in, p)
+		if !passed {
+			return false, nil
+		}
+		if why != "" {
+			unread = append(unread, why)
+		}
+	}
+	return true, unread
 }
 
 // holdFor asks a person to decide, adding why to a question already asked:

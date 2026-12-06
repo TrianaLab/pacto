@@ -2,11 +2,9 @@ package mcp
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -14,40 +12,230 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// addTool registers every tool Pacto serves. It goes through the generic
+// addTool registers one of Pacto's own tools. It goes through the generic
 // mcpsdk.AddTool, the form that validates a call against the declared schema
 // before the handler runs, and refuses a tool without annotations: an agent's
 // client reads them to decide what to confirm, so a missing one is a
-// programming error every server test catches.
+// programming error every server test catches. A tool that declares no
+// output schema gets toolOutputSchema, so every refusal's code is in the
+// schema an agent reads. Its description ends with toolUse's when and
+// instead.
 func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) {
 	if t.Annotations == nil {
 		panic("tool " + t.Name + " has no annotations")
 	}
+	if t.OutputSchema == nil {
+		t.OutputSchema = toolOutputSchema()
+	}
+	if use := toolUse[t.Name]; use != "" && !strings.HasSuffix(t.Description, use) {
+		t.Description += " " + use
+	}
 	mcpsdk.AddTool(s, t, audited(t, h))
 }
 
-// audited logs one line per call of tool t: who called, whether the tool
-// changes anything, how it ended and how long it took. The arguments appear
-// only as a keyed digest, so the log never holds a value an agent passed.
+// addAlias registers t's handler a second time under old, the name t had
+// before the tool review renamed it, so an agent that learned old keeps
+// working for one minor release. The alias says it is one and names t.
+func addAlias[A any](s *mcpsdk.Server, old string, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) {
+	alias := *t
+	alias.Name = old
+	alias.Description = "Deprecated alias of " + t.Name + "; removed in the next minor release."
+	addTool(s, &alias, h)
+}
+
+// addServiceTool registers a tool generated from a bundle's interface: its
+// answer is the live service's, so it gets the audit line and nothing else
+// (no output schema, no refusal coding).
+func addServiceTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) {
+	mcpsdk.AddTool(s, t, logged(t, h))
+}
+
+// refusalSchema is the JSON Schema of a refusal, its code one of the
+// catalog's.
+func refusalSchema() map[string]any {
+	str := map[string]any{"type": "string"}
+	return map[string]any{"type": "object", "required": []string{"code", "path", "message", "cli"}, "properties": map[string]any{
+		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
+}
+
+// toolOutputSchema is a Pacto tool's output schema when it declares none:
+// any object, whose refusal, when it refuses, has a catalog code.
+func toolOutputSchema() map[string]any {
+	return map[string]any{"type": "object", "properties": map[string]any{"refusal": refusalSchema()}}
+}
+
+// writeTools are Pacto's tools that change something, each with the call an
+// agent reads back with before it retries a call that failed midway.
+var writeTools = map[string]string{
+	"pacto_edit":                       "pacto_check",
+	"pacto_publish":                    "pacto_publish_plan",
+	"pacto_block_publish":              "pacto_block_get",
+	"pacto_delivery_operation_propose": "pacto_delivery_get",
+	"pacto_delivery_cancel":            "pacto_delivery_get",
+	// A report changes no state to read back; pacto_stats counts the
+	// reports a registry destination holds.
+	"pacto_feedback": "pacto_stats",
+}
+
+// audited is logged, then codes what the handler answered: a refusal it
+// returned as an error is answered as one, any other error or an error
+// result without a refusal is CallFailed, which says whether the call wrote
+// anything is unknown and names the tool to read back with.
 func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
+	h = logged(t, h)
+	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
+		res, out, err := h(ctx, req, a)
+		switch r, ok := asRefusal(err); {
+		case ok && !catalogued(r.Code):
+			// A code a newer writer kept as written is outside the output
+			// schema's enum: CallFailed, the code at the start of its message.
+			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
+		case ok:
+			return refusalResult(forTool(r, t.Name), nil), nil, nil
+		case err != nil:
+			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
+		case res != nil && res.IsError && !hasRefusal(res):
+			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
+		case res != nil && res.IsError:
+			namedTool(res, t.Name)
+		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
+			res.StructuredContent = structuredOf(contentText(res))
+		}
+		return res, out, nil
+	}
+}
+
+// structuredOf is the structured content of a success a handler answered as
+// text only, since a tool with an output schema must return one: a JSON
+// object as itself, other JSON under result, anything else under content.
+func structuredOf(text string) any {
+	if !json.Valid([]byte(text)) {
+		return map[string]any{"content": text}
+	}
+	data := json.RawMessage(strings.TrimSpace(text))
+	if data[0] == '{' {
+		return data
+	}
+	return map[string]any{"result": data}
+}
+
+// asRefusal is the refusal err is, wraps or, for a fleet query error, means:
+// a value the query refused is ArgumentInvalid at its argument and a name
+// the snapshot does not hold is NotFound.
+func asRefusal(err error) (*refusal.Refusal, bool) {
+	var (
+		invalid   *fleet.InvalidQueryError
+		missing   *fleet.NotFoundError
+		ambiguous *fleet.AmbiguousError
+		target    *fleet.TargetKeyAmbiguousError
+	)
+	switch {
+	case errors.As(err, &invalid):
+		return refusal.New(refusal.ArgumentInvalid, invalid.Field, err.Error()), true
+	case errors.As(err, &missing):
+		return refusal.New(refusal.NotFound, missing.Kind, err.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search"), true
+	case errors.As(err, &ambiguous):
+		return refusal.New(refusal.ArgumentInvalid, ambiguous.Kind, err.Error()), true
+	case errors.As(err, &target):
+		return refusal.New(refusal.ArgumentInvalid, "target", err.Error()), true
+	}
+	return refusal.As(err)
+}
+
+// forTool is r with its MCP next step naming tool where the catalog says
+// "the same tool" (an argument or cursor refusal), so the agent reads the
+// call to make, never a placeholder. r itself is left as it is.
+func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
+	rest, same := strings.CutPrefix(r.MCP, "the same tool")
+	if !same {
+		return r
+	}
+	c := *r
+	c.MCP = tool + rest
+	return &c
+}
+
+// namedTool names tool in the MCP next step of the refusal a handler
+// answered as a result itself.
+func namedTool(res *mcpsdk.CallToolResult, tool string) {
+	m := res.StructuredContent.(map[string]any) // hasRefusal held
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		m["refusal"] = forTool(r, tool)
+	}
+}
+
+// catalogued says whether code is one this Pacto's catalog holds.
+func catalogued(code refusal.Code) bool {
+	_, ok := refusal.Parse(string(code))
+	return ok
+}
+
+// argumentInvalid is err, an argument check that failed, refused at path:
+// the argument, or the tool when the check is about how arguments combine.
+func argumentInvalid(path string, err error) *refusal.Refusal {
+	if r, ok := refusal.As(err); ok {
+		return r // already refused at its own argument
+	}
+	return refusal.New(refusal.ArgumentInvalid, path, err.Error())
+}
+
+// failed is a call of tool that failed with why: the refusal code why
+// starts with when it names one from the catalog, else CallFailed.
+// ponytail: the "Code: why" prefix is how pkg/delivery words a refusal
+// until it returns a *refusal.Refusal; drop the prefix read then.
+func failed(tool, why string) *refusal.Refusal {
+	if prefix, rest, ok := strings.Cut(why, ": "); ok {
+		if code, known := refusal.Parse(prefix); known && code != refusal.CallFailed {
+			return refusal.New(code, tool, rest)
+		}
+	}
+	return refusal.New(refusal.CallFailed, tool, why).WithMCP(writeTools[tool])
+}
+
+// argumentRefusals codes the error results the SDK answers itself, before a
+// Pacto tool's handler runs (arguments that fail the input schema or do not
+// decode), as ArgumentInvalid. Generated service tools (no pacto_ name) keep
+// the SDK's answer.
+func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(ctx, method, req)
+		call, isCall := req.(*mcpsdk.CallToolRequest)
+		out, isResult := res.(*mcpsdk.CallToolResult)
+		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
+			return refusalResult(forTool(refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)), call.Params.Name), nil), err
+		}
+		return res, err
+	}
+}
+
+// logged logs one line per call of tool t: who called and whether an agent
+// drives the call (actorKindOf, a label that never authorizes), whether the
+// tool changes anything, how it ended and how long it took. The arguments appear
+// only as a keyed digest, so the log never holds a value an agent passed.
+func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		start := time.Now()
 		note := &callNote{}
-		res, out, err := h(context.WithValue(ctx, callNoteKey{}, note), req, a)
+		kind, client, clientVersion := actorKindOf(req)
+		res, out, err := h(WithActorKind(context.WithValue(ctx, callNoteKey{}, note), kind), req, a)
 		outcome := "ok"
+		_, refused := asRefusal(err)
 		switch {
-		case err != nil:
+		case err != nil && !refused:
 			outcome = "failed"
-		case res != nil && res.IsError:
+		case refused, res != nil && res.IsError:
 			outcome = "error"
 		}
 		caller, source := callerOf(ctx, req)
 		attrs := []any{"tool", t.Name, "caller", caller, "callerSource", source,
 			"readOnly", t.Annotations.ReadOnlyHint, "outcome", outcome,
-			"durationMs", time.Since(start).Milliseconds(), "argsDigest", argsDigest(req)}
+			"durationMs", time.Since(start).Milliseconds(), "argsDigest", argsDigest(req),
+			"actorKind", kind, "client", client, "clientVersion", clientVersion}
 		if note.snapshotID != "" {
 			attrs = append(attrs, "snapshotId", note.snapshotID)
 		}
@@ -57,7 +245,9 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 }
 
 // callNote collects what a handler learns about the call for its audit line.
-type callNote struct{ snapshotID string }
+// contentID is the ContentID of the unrestricted snapshot the call read,
+// which its next cursor pins.
+type callNote struct{ snapshotID, contentID string }
 
 type callNoteKey struct{}
 
@@ -113,9 +303,7 @@ func argsDigest(req *mcpsdk.CallToolRequest) string {
 	if json.Unmarshal(raw, &v) == nil {
 		raw, _ = json.Marshal(v) // v came from JSON, so it encodes
 	}
-	m := hmac.New(sha256.New, auditKey)
-	m.Write(raw)
-	return "hmac-sha256:" + hex.EncodeToString(m.Sum(nil))
+	return keyedDigest(raw)
 }
 
 // readOnly annotates a tool that changes nothing. openWorld says it reads

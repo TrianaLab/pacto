@@ -1,0 +1,1 @@
+{"type": "object", "additionalProperties": false, "properties": {"target": {"type": "string", "enum": ["in-cluster"], "x-pacto-tier": "contract"}}}

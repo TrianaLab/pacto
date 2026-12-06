@@ -135,7 +135,7 @@ func TestReadImagesFailures(t *testing.T) {
 // attachBadImages attaches an images record that does not decode.
 func attachBadImages(t *testing.T, reg *Client, repo, bundle string) string {
 	t.Helper()
-	d, err := attachReferrer(context.Background(), reg, newTools(), SignOf(nil), referrer{ImagesType, "a bad record", func() ([]byte, error) { return []byte(`{"images":[{"digest":"x"}]}`), nil }},
+	d, err := attachReferrer(context.Background(), reg, newTools(), SignOf(nil), referrer{artifactType: ImagesType, what: "a bad record", body: func() ([]byte, error) { return []byte(`{"images":[{"digest":"x"}]}`), nil }},
 		repo, bundle, "1.0.0", "abc", &Result{})
 	expect(t, err == nil, "attach: %v", err)
 	return d

@@ -136,11 +136,27 @@ the verified policy's signer class rules, as the fleet does.
 {{- end }}
 
 {{/*
-The trusted root the dashboard verifies the declarations it signs with: the
-owner check's, only when the dashboard declares (registry is set).
+The trusted root the dashboard verifies the declarations it signs and the
+registry signatures it shows with: the owner check's, set or not a registry,
+so the dashboard reads a signature as pacto fleet --trusted-root does.
 */}}
 {{- define "pacto-operator.dashboardTrustedRoot" -}}
-{{- if .Values.registry }}{{ include "pacto-operator.ownerPolicy.trustedRoot" . }}{{ end }}
+{{- include "pacto-operator.ownerPolicy.trustedRoot" . }}
+{{- end }}
+
+{{/*
+The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
+with the data source settings (sources.allowedHosts), empty when every list
+is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+--blocks-file.
+*/}}
+{{- define "pacto-operator.blocks" -}}
+{{- $b := .Values.blocks | default dict }}
+{{- $out := dict }}
+{{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
+{{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
+{{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
+{{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}
 
 {{/*
@@ -175,11 +191,26 @@ Controller arguments derived from values
 {{- if or .Values.controller.watchNamespaces .Values.controller.watchNamespace }}
 - --watch-namespaces={{ include "pacto-operator.watchNamespaces" . | fromYamlArray | join "," }}
 {{- end }}
-{{- with include "pacto-operator.profiles" . | fromYamlArray | join "," }}{{ if ne . "default" }}
+{{- with include "pacto-operator.level" . }}{{ if ne . "govern" }}
 - --profile={{ . }}
 {{- end }}{{ end }}
+{{- if include "pacto-operator.hardened" . }}
+- --scope=namespace
+{{- end }}
 {{- with .Values.registry }}
 - --registry={{ . }}
+{{- end }}
+{{- with dig "gate" "selector" "" (.Values.adoption | default dict) }}
+- {{ printf "--adoption-gate-selector=%s" . | quote }}
+{{- end }}
+{{- with dig "gate" "namespaceSelector" "" (.Values.adoption | default dict) }}
+- {{ printf "--adoption-gate-namespace-selector=%s" . | quote }}
+{{- end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}
+- --adoption-flux-gate
+{{- if dig "flux" "allowUnverified" false (.Values.adoption | default dict) }}
+- --adoption-flux-allow-unverified
+{{- end }}
 {{- end }}
 {{- with .Values.registryPullSecret }}
 {{- if not $.Values.registry }}
@@ -199,6 +230,19 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 - --chart-version={{ .Chart.Version }}
+{{- include "pacto-operator.allowedArgs" . }}
+{{- include "pacto-operator.providerConfigArgs" . }}
+{{- if include "pacto-operator.idpGateway" . }}
+- --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
+- --idp-gateway-class=pacto
+{{- end }}
+{{- if include "pacto-operator.idpCertManager" . }}
+- --idp-cert-manager-chart={{ include "pacto-operator.pinnedChart" (list . "cert-manager") }}
+{{- end }}
+{{- if include "pacto-operator.idpExternalDNS" . }}
+- --idp-external-dns-chart={{ include "pacto-operator.pinnedChart" (list . "external-dns") }}
+- {{ printf "--idp-external-dns-values=%s" (include "pacto-operator.externalDNSValues" .) | quote }}
+{{- end }}
 {{- if not (dig "offerings" "enabled" true (.Values.crossplane | default dict)) }}
 - --crossplane-offerings=false
 {{- end }}
@@ -233,9 +277,10 @@ Controller arguments derived from values
 {{- if and .Values.declare (include "pacto-operator.ownerPolicy.json" .) }}
 - --owner-policy=/etc/pacto/owner-policy/policy.json
 - --dashboard-owner-policy-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
-{{- if include "pacto-operator.ownerPolicy.trustedRoot" . }}
-- --trusted-root=/etc/pacto/owner-policy/trusted_root.json
 {{- end }}
+{{- /* The root goes with any rule the owner check reads (the declare block or the publisher rule): the member baseline names member-trusted-root from it, so a member verifies the publishers the hub does. */}}
+{{- if and (include "pacto-operator.ownerPolicy.trustedRoot" .) (or (and .Values.declare (include "pacto-operator.ownerPolicy.json" .)) (dig "publishers" "registry" "" (.Values.delivery | default dict))) }}
+- --trusted-root=/etc/pacto/owner-policy/trusted_root.json
 {{- end }}
 {{- /* The owner check reads the publisher rule whether or not a declare block is set: without it every CI publish's owner change reads unverified. */}}
 {{- with dig "publishers" "registry" "" (.Values.delivery | default dict) }}
@@ -246,17 +291,20 @@ Controller arguments derived from values
 - --publishers-policy={{ .Values.delivery.publishers.policy }}
 - --publishers-policy-signers=/etc/pacto/owner-policy/policy-signers.yaml
 {{- end }}
+{{- if include "pacto-operator.blocks" . }}
+- --blocks-file=/etc/pacto/blocks/blocks.yaml
+{{- end }}
 {{- if .Values.controller.stabilizationWindow }}
 - --stabilization-window={{ .Values.controller.stabilizationWindow }}
 {{- end }}
-{{- with include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing (include "pacto-operator.idp" .)) }}
+{{- with include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing (include "pacto-operator.platform" .)) }}
 {{- if eq . "legacy-on" }}
 - --enable-probing
 {{- else }}
 - --enable-probing={{ . }}
 {{- end }}
 {{- end }}
-{{- with include "pacto-operator.observeMode" (list .Values.controller.metricsObservation .Values.controller.enableMetricsObservation (include "pacto-operator.idp" .)) }}
+{{- with include "pacto-operator.observeMode" (list .Values.controller.metricsObservation .Values.controller.enableMetricsObservation (include "pacto-operator.platform" .)) }}
 {{- if eq . "legacy-on" }}
 - --enable-metrics-observation
 {{- else }}
@@ -349,6 +397,11 @@ Controller arguments derived from values
 {{- if .limits.memory }}
 - --dashboard-memory-limit={{ .limits.memory }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardTokenSignIn" .) }}
+{{- with ((.Values.dashboard.auth | default dict).tokenSignIn | default dict).fleetReadSecret }}
+- --fleet-read-token-secret={{ . }}
 {{- end }}
 {{- end }}
 {{- with .Values.dashboard.auth }}
@@ -474,6 +527,9 @@ Controller arguments derived from values
 {{- with (($.Values.dashboard.stats | default dict).registry) }}
 - --dashboard-stats-registry={{ . }}
 {{- end }}
+{{- with .Values.dashboard.badges }}
+- --dashboard-badges={{ join "," . }}
+{{- end }}
 {{- /* A release upgraded with reused 6.x values has no index key; the operator's own default is auto. */}}
 {{- with .Values.dashboard.index }}
 - --dashboard-index={{ . }}
@@ -510,7 +566,7 @@ Controller arguments derived from values
 - --dashboard-timestamp-url={{ . }}
 {{- end }}
 {{- end }}
-{{- /* The dashboard verifies what it signs with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
+{{- /* The dashboard verifies what it signs and the signatures it shows with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
 {{- if include "pacto-operator.dashboardTrustedRoot" . }}
 - --dashboard-trusted-root-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
 {{- end }}
@@ -566,8 +622,64 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if include "pacto-operator.idp" . }}
+{{- if include "pacto-operator.platform" . }}
 - --idp-recorder={{ include "pacto-operator.recorderState" . }}
+- --idp-namespace-guard={{ include "pacto-operator.namespaceGuardState" . }}
+{{- if include "pacto-operator.namespaceGuard" . }}
+- --idp-namespace-guard-binding={{ include "pacto-operator.delivery.fullname" . }}-offering-only
+{{- end }}
+{{- end }}
+{{- if include "pacto-operator.producerInstaller" . }}
+{{- $p := dig "installer" dict (.Values.producers | default dict) }}
+- --producer-installer-auto
+- --producer-installer-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
+- --producer-installer-publishers={{ include "pacto-operator.producerInstaller.serviceAccountName" . }}-publishers
+{{- with dig "resources" "requests" "cpu" "" $p }}
+- --producer-installer-cpu-request={{ . }}
+{{- end }}
+{{- with dig "resources" "requests" "memory" "" $p }}
+- --producer-installer-memory-request={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "cpu" "" $p }}
+- --producer-installer-cpu-limit={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "memory" "" $p }}
+- --producer-installer-memory-limit={{ . }}
+{{- end }}
+{{- end }}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- $a := dig "adapter" dict (.Values.crossplane | default dict) }}
+- --crossplane-adapter-auto
+- --crossplane-adapter-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
+- --crossplane-adapter-records-repository={{ include "pacto-operator.delivery.streamsRepository" . }}
+- --crossplane-adapter-recorder-trust={{ include "pacto-operator.crossplaneAdapter.recorderTrust" . }}
+{{- with include "pacto-operator.hubPublicURL" . }}
+- --hub-public-url={{ . }}
+{{- end }}
+{{- with dig "publicCAConfigMap" "" (.Values.hub | default dict) }}
+- --hub-public-ca-configmap={{ . }}
+{{- end }}
+{{- with dig "memberRecorderKeySecret" "" (.Values.hub | default dict) }}
+- --hub-member-recorder-key-secret={{ . }}
+{{- end }}
+{{- with dig "memberEvidenceTrustSecret" "" (.Values.hub | default dict) }}
+- --hub-member-evidence-trust-secret={{ . }}
+{{- end }}
+{{- with dig "providerRepositories" list $a }}
+- --crossplane-adapter-provider-repositories={{ join "," . }}
+{{- end }}
+{{- with dig "resources" "requests" "cpu" "" $a }}
+- --crossplane-adapter-cpu-request={{ . }}
+{{- end }}
+{{- with dig "resources" "requests" "memory" "" $a }}
+- --crossplane-adapter-memory-request={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "cpu" "" $a }}
+- --crossplane-adapter-cpu-limit={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "memory" "" $a }}
+- --crossplane-adapter-memory-limit={{ . }}
+{{- end }}
 {{- end }}
 {{- end }}
 
@@ -613,7 +725,7 @@ anything else (auto, false, absent) follows nodeAgent.enabled. false keeps its
 {{/*
 The mode of one observation feature (probing, metrics observation), from
 (list $new $legacy $idp): the auto/on/off key, the deprecated boolean it
-replaces and whether the profile holds idp.
+replaces and whether the profile holds platform.
 Returns on, off, auto, legacy-on (the bare flag) or "" (no argument).
 An upgrade that reuses a 6.x release's values keeps that release's chart
 defaults, so the new key is absent and the legacy boolean present: an absent or
@@ -621,7 +733,7 @@ empty new key renders exactly what the legacy key rendered (true -> legacy-on,
 false -> nothing), and with neither key set it is auto. An explicit new key
 always wins. Values files parse as YAML 1.1, so a bare on or off arrives as a
 bool: absence is tested with kindIs and every compare runs on toString.
-Profile idp turns a resolved auto into on; off, on and legacy-on stay.
+Profile platform turns a resolved auto into on; off, on and legacy-on stay.
 */}}
 {{- define "pacto-operator.observeMode" -}}
 {{- $new := index . 0 }}
@@ -785,6 +897,17 @@ it renders no new flag, rule or Role.
 {{- end }}
 
 {{/*
+The URL a cluster an environment offering produces dials this hub at:
+hub.publicURL, else the first dashboard Ingress host over https, else empty.
+*/}}
+{{- define "pacto-operator.hubPublicURL" -}}
+{{- $hub := .Values.hub | default dict }}
+{{- if $hub.publicURL }}{{ $hub.publicURL }}
+{{- else if and .Values.dashboard.ingress.enabled .Values.dashboard.ingress.hosts }}{{ printf "https://%s" (first .Values.dashboard.ingress.hosts).host }}
+{{- end }}
+{{- end -}}
+
+{{/*
 "true" when the promoter creates the namespaces of the installation ladder:
 the ladder runs and delivery.environments.createNamespaces is set.
 */}}
@@ -794,10 +917,10 @@ the ladder runs and delivery.environments.createNamespaces is set.
 
 {{/*
 "true" when the promoter creates the Flux objects and deployer identity of a
-service no applier runs: the ladder runs under profile idp with Flux on.
+service no applier runs: the ladder runs under profile platform with Flux on.
 */}}
 {{- define "pacto-operator.delivery.createAppliers" -}}
-{{- if and (include "pacto-operator.delivery.environments" .) (include "pacto-operator.idp" .) (include "pacto-operator.delivery.flux" .) }}true{{ end -}}
+{{- if and (include "pacto-operator.delivery.environments" .) (include "pacto-operator.platform" .) (include "pacto-operator.delivery.flux" .) }}true{{ end -}}
 {{- end }}
 
 {{- define "pacto-operator.rbac.clusterIdentityRule" -}}
@@ -1018,10 +1141,10 @@ The operator applies the same sign-in rule.
 {{- end }}
 
 {{/*
-The installation profile as a sorted YAML list of distinct names. profile may
+The profile names as written, a sorted YAML list of distinct names. profile may
 be nil (a --reuse-values upgrade from a release without the key), "", a name, a
-comma string or a list; empty means [default]. profileChecks refuses an
-unknown name and default beside another name.
+comma string or a list; profileChecks refuses all but one level and spells the
+old names (default, hardened, idp) anew.
 */}}
 {{- define "pacto-operator.profiles" -}}
 {{- $raw := .Values.profile }}
@@ -1033,17 +1156,66 @@ unknown name and default beside another name.
 {{- $out = append $out $n }}
 {{- end }}
 {{- end }}
-{{- toYaml (default (list "default") ($out | uniq | sortAlpha)) }}
+{{- toYaml ($out | uniq | sortAlpha) }}
 {{- end }}
 
 {{/*
-Whether the profile holds hardened, or idp. hardened wins where they disagree.
+The write level: observe, govern (the default) or platform.
+*/}}
+{{- define "pacto-operator.level" -}}
+{{- first (append (include "pacto-operator.profiles" . | fromYamlArray) "govern") }}
+{{- end }}
+
+{{/*
+Whether the scope is namespace (named hardened, the profile it replaced), or
+the level platform. namespace wins where they disagree.
 */}}
 {{- define "pacto-operator.hardened" -}}
-{{- if has "hardened" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- if eq (toString .Values.scope) "namespace" }}true{{ end }}
 {{- end }}
-{{- define "pacto-operator.idp" -}}
-{{- if has "idp" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- define "pacto-operator.platform" -}}
+{{- if eq (include "pacto-operator.level" .) "platform" }}true{{ end }}
+{{- end }}
+
+{{/*
+Whether the level is observe: read-only, so every rule that writes outside the
+release namespace is left out. Named profileObserve because $observe in
+clusterrole.yaml is the namespace auto-observe feature.
+*/}}
+{{- define "pacto-operator.profileObserve" -}}
+{{- if eq (include "pacto-operator.level" .) "observe" }}true{{ end }}
+{{- end }}
+
+{{/*
+The installation's lists (platform.allowed) as the --allowed-* flags the operator
+and the promoter take: all four under profile platform, an empty one allowing
+nothing; none elsewhere, so nothing is checked against a list nobody set.
+*/}}
+{{- define "pacto-operator.allowedArgs" -}}
+{{- if include "pacto-operator.platform" . }}
+{{- $a := dig "allowed" dict (.Values.platform | default dict) }}
+- --allowed-domains={{ join "," ($a.domains | default list) }}
+- --allowed-issuers={{ join "," ($a.issuers | default list) }}
+- --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
+- --allowed-models={{ join "," ($a.models | default list) }}
+{{- end }}
+{{- end }}
+
+{{/*
+The ProviderConfigs the operator reads to check environment targets
+(platform.environments) as --provider-config-resources and
+--allow-static-credentials: under profile platform only, each when its list is set.
+*/}}
+{{- define "pacto-operator.providerConfigArgs" -}}
+{{- if include "pacto-operator.platform" . }}
+{{- $e := dig "environments" dict (.Values.platform | default dict) }}
+{{- with $e.providerConfigResources }}
+- --provider-config-resources={{ $rs := list }}{{ range . }}{{ $rs = append $rs (printf "%s/%s" .group .resource) }}{{ end }}{{ join "," $rs }}
+{{- end }}
+{{- with $e.allowStaticCredentials }}
+- --allow-static-credentials={{ join "," . }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/*
@@ -1055,17 +1227,62 @@ reads it here.
 {{- end }}
 
 {{/*
-The Evidence Server the chart manages: evidence.enabled, or profile idp, where
+The Evidence Server the chart manages: evidence.enabled, or profile platform, where
 the operator runs it only while the registry serves OCI Referrers and the
 trust Secret holds a public key (--evidence-server-auto).
 */}}
 {{- define "pacto-operator.evidenceManaged" -}}
-{{- if or .Values.evidence.enabled (include "pacto-operator.idp" .) }}true{{ end }}
+{{- if or .Values.evidence.enabled (include "pacto-operator.platform" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The Crossplane provider adapter the operator runs by itself
+(--crossplane-adapter-auto): profile platform, crossplane.adapter.enabled (a
+missing key reads as true) and the delivery recorder on, never under
+hardened. The operator still runs it only while Crossplane is served and the
+Evidence Server runs.
+*/}}
+{{- define "pacto-operator.crossplaneAdapter" -}}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) (dig "adapter" "enabled" true (.Values.crossplane | default dict)) (include "pacto-operator.recorderEnabled" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer (KB-S5-2): profile platform (the platform level), the
+registry set and producers.installer.enabled (a missing key reads as true),
+never under hardened. The operator still runs it only while Crossplane's
+package API is served.
+*/}}
+{{- define "pacto-operator.producerInstaller" -}}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) .Values.registry (dig "installer" "enabled" true (.Values.producers | default dict)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer's ServiceAccount (release namespace): the only
+identity that may write Crossplane packages and compositions.
+*/}}
+{{- define "pacto-operator.producerInstaller.serviceAccountName" -}}
+{{- include "pacto-operator.fullname" . }}-producer-installer
+{{- end }}
+
+{{/*
+The adapter's ServiceAccount (release namespace). The namespace guard exempts
+it and asks the apiserver what it may create.
+*/}}
+{{- define "pacto-operator.crossplaneAdapter.serviceAccountName" -}}
+{{- include "pacto-operator.fullname" . }}-crossplane-adapter
+{{- end }}
+
+{{/*
+The ConfigMap the delivery recorder publishes its identity in, as
+<delivery namespace>/<delivery fullname>-recorder-identity (<recorder>-trust is the chart's delivery.recorder.trust ConfigMap).
+*/}}
+{{- define "pacto-operator.crossplaneAdapter.recorderTrust" -}}
+{{- printf "%s/%s-recorder-identity" (include "pacto-operator.delivery.namespace" .) (include "pacto-operator.delivery.fullname" .) }}
 {{- end }}
 
 {{/*
 The Evidence Server the operator turns on by itself: managed under profile
-idp without evidence.enabled (--evidence-server-auto).
+platform without evidence.enabled (--evidence-server-auto).
 */}}
 {{- define "pacto-operator.evidenceAuto" -}}
 {{- if and (include "pacto-operator.evidenceManaged" .) (not .Values.evidence.enabled) }}true{{ end }}
@@ -1080,7 +1297,7 @@ The Evidence Server's trust Secret: evidence.trust.existingSecret, else
 {{- end }}
 
 {{/*
-The subject prefix profile idp defaults to: oci://<registry>/, only under
+The subject prefix profile platform defaults to: oci://<registry>/, only under
 --evidence-server-auto with neither subjects nor subjectPrefixes set, and only
 when registry has a path segment. A bare host would scope evidence to every
 repository on it, a scope no person chose, so it gets none and the operator's
@@ -1096,7 +1313,7 @@ refuses a trailing slash on registry, so the prefix never renders "//".
 
 {{/*
 The subject prefixes the Evidence Server renders with, as a YAML list:
-evidence.registry.subjectPrefixes, else the idp default.
+evidence.registry.subjectPrefixes, else the platform default.
 */}}
 {{- define "pacto-operator.evidenceSubjectPrefixes" -}}
 {{- $out := list }}
@@ -1115,7 +1332,7 @@ no-streams (no streams repository), no-signer (no signing method),
 signer-incomplete (more than one signing method, incomplete keyless, an
 Ed25519 key the operator may read, or a ServiceAccount the recorder shares).
 recorder.yaml fails on the message when delivery.recorder.enabled is true;
-under profile idp an unset value turns the recorder on only when this is empty.
+under profile platform an unset value turns the recorder on only when this is empty.
 */}}
 {{- define "pacto-operator.recorderCheck" -}}
 {{- $r := .Values.delivery.recorder }}
@@ -1144,19 +1361,19 @@ under profile idp an unset value turns the recorder on only when this is empty.
 
 {{/*
 Whether the recorder renders: delivery renders and delivery.recorder.enabled
-is true, or it is unset (null) under profile idp and every recorder check
+is true, or it is unset (null) under profile platform and every recorder check
 passes. An explicit false keeps it off under every profile. Every template
 reads it here.
 */}}
 {{- define "pacto-operator.recorderEnabled" -}}
 {{- $enabled := .Values.delivery.recorder.enabled }}
 {{- if include "pacto-operator.deliveryEnabled" . }}
-{{- if or (eq (toString $enabled) "true") (and (kindIs "invalid" $enabled) (include "pacto-operator.idp" .) (not (include "pacto-operator.recorderCheck" .))) }}true{{ end }}
+{{- if or (eq (toString $enabled) "true") (and (kindIs "invalid" $enabled) (include "pacto-operator.platform" .) (not (include "pacto-operator.recorderCheck" .))) }}true{{ end }}
 {{- end }}
 {{- end }}
 
 {{/*
-What the chart decided about the delivery recorder under profile idp, the
+What the chart decided about the delivery recorder under profile platform, the
 operator's --idp-recorder: on, off (delivery.recorder.enabled is false),
 delivery-off where delivery does not render, else the failed check's state.
 */}}
@@ -1169,7 +1386,7 @@ delivery-off where delivery does not render, else the failed check's state.
 {{- end }}
 
 {{/*
-Whether profile idp turned the recorder on: it renders and
+Whether profile platform turned the recorder on: it renders and
 delivery.recorder.enabled is unset (null), not set to true by a person.
 */}}
 {{- define "pacto-operator.recorderDefaulted" -}}
@@ -1177,11 +1394,11 @@ delivery.recorder.enabled is unset (null), not set to true by a person.
 {{- end }}
 
 {{/*
-Pacto delivery: delivery.enabled or profile idp, off under hardened. Every
-template reads it here.
+Pacto delivery: delivery.enabled or profile platform, off under hardened and
+observe. Every template reads it here.
 */}}
 {{- define "pacto-operator.deliveryEnabled" -}}
-{{- if and (or .Values.delivery.enabled (include "pacto-operator.idp" .)) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- if and (or .Values.delivery.enabled (include "pacto-operator.platform" .)) (not (include "pacto-operator.hardened" .)) (not (include "pacto-operator.profileObserve" .)) }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1189,34 +1406,70 @@ The profile's refusals, included once from deployment.yaml so a render fails
 before anything is applied. hardened turns the managed dashboard off silently
 (Helm cannot tell an explicit dashboard.enabled from the default) and refuses
 every value whose default is off that would add cluster-scoped privilege.
-The schema refuses an unknown name first: that fail backs up
---skip-schema-validation.
+The schema refuses an unknown name and the top-level idp key first: those
+fails back up --skip-schema-validation. It lets the old platform name, profile platform,
+through so the fail here names platform.
 */}}
 {{- define "pacto-operator.profileChecks" -}}
 {{- $profiles := include "pacto-operator.profiles" . | fromYamlArray }}
+{{- if has "idp" $profiles }}{{ fail "profile idp is now platform: set profile: platform (MIGRATION.md)" }}{{ end }}
+{{- if has "default" $profiles }}{{ fail "profile default is now govern: set profile: govern (MIGRATION.md)" }}{{ end }}
+{{- if has "hardened" $profiles }}{{ fail "profile hardened is now scope: namespace: set scope: namespace and profile to one level, observe, govern or platform (MIGRATION.md)" }}{{ end }}
+{{- if .Values.idp }}{{ fail "the idp values moved to platform: rename the top-level idp key to platform (MIGRATION.md)" }}{{ end }}
 {{- range $profiles }}
-{{- if not (has . (list "default" "hardened" "idp")) }}{{ fail (printf "profile takes default, hardened or idp: got %s" .) }}{{ end }}
+{{- if not (has . (list "observe" "govern" "platform")) }}{{ fail (printf "profile takes observe, govern or platform: got %s" .) }}{{ end }}
 {{- end }}
-{{- if and (has "default" $profiles) (gt (len $profiles) 1) }}{{ fail "profile default stands alone" }}{{ end }}
+{{- if gt (len $profiles) 1 }}{{ fail (printf "profile is one level, observe, govern or platform: got %s" (join "," $profiles)) }}{{ end }}
+{{- if include "pacto-operator.profileObserve" . }}
+{{- $dex := .Values.dex | default dict }}
+{{- $dexRBAC := $dex.rbac | default dict }}
+{{- $why := "profile observe writes nothing outside its namespace: set %s=false" }}
+{{- if (.Values.delivery | default dict).enabled }}{{ fail (printf $why "delivery.enabled") }}{{ end }}
+{{- if .Values.nodeAgent.enabled }}{{ fail (printf $why "nodeAgent.enabled") }}{{ end }}
+{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail (printf $why "delivery.environments.createNamespaces") }}{{ end }}
+{{- if dig "flux" "install" false (.Values.platform | default dict) }}{{ fail (printf $why "platform.flux.install") }}{{ end }}
+{{- if dig "crossplane" "install" false (.Values.platform | default dict) }}{{ fail (printf $why "platform.crossplane.install") }}{{ end }}
+{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail (printf $why "dex.rbac.createClusterScoped") }}{{ end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail (printf $why "adoption.flux.gate") }}{{ end }}
+{{- end }}
 {{- if include "pacto-operator.hardened" . }}
 {{- $dex := .Values.dex | default dict }}
 {{- $dexRBAC := $dex.rbac | default dict }}
-{{- if not (include "pacto-operator.watchNamespaces" . | fromYamlArray) }}{{ fail "profile hardened needs controller.watchNamespaces" }}{{ end }}
-{{- if .Values.nodeAgent.enabled }}{{ fail "profile hardened runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false" }}{{ end }}
-{{- if eq (toString (.Values.dashboard.auth | default dict).allowAnonymous) "true" }}{{ fail "profile hardened refuses dashboard.auth.allowAnonymous" }}{{ end }}
-{{- if (.Values.delivery | default dict).enabled }}{{ fail "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened" }}{{ end }}
-{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail "profile hardened creates no namespace: leave delivery.environments.createNamespaces false" }}{{ end }}
-{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "profile hardened renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
+{{- if not (include "pacto-operator.watchNamespaces" . | fromYamlArray) }}{{ fail "scope namespace needs controller.watchNamespaces" }}{{ end }}
+{{- if .Values.nodeAgent.enabled }}{{ fail "scope namespace runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false" }}{{ end }}
+{{- if eq (toString (.Values.dashboard.auth | default dict).allowAnonymous) "true" }}{{ fail "scope namespace refuses dashboard.auth.allowAnonymous" }}{{ end }}
+{{- if (.Values.delivery | default dict).enabled }}{{ fail "scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace" }}{{ end }}
+{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail "scope namespace creates no namespace: leave delivery.environments.createNamespaces false" }}{{ end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail "scope namespace renders no ClusterRole and the Flux gate patches declared objects cluster-wide: leave adoption.flux.gate false" }}{{ end }}
+{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "scope namespace renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
 {{- end }}
-{{- if dig "flux" "install" false (.Values.idp | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.flux.install false" }}{{ end }}
-{{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.flux.install needs profile idp" }}{{ end }}
-{{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave idp.flux.install false" }}{{ end }}
+{{- if dig "flux" "install" false (.Values.platform | default dict) }}
+{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.flux.install false" }}{{ end }}
+{{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.flux.install needs profile platform" }}{{ end }}
+{{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave platform.flux.install false" }}{{ end }}
 {{- end }}
-{{- if dig "crossplane" "install" false (.Values.idp | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.crossplane.install false" }}{{ end }}
-{{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.crossplane.install needs profile idp" }}{{ end }}
-{{- if include "pacto-operator.crossplaneForeign" . }}{{ fail "Crossplane is already installed: leave idp.crossplane.install false" }}{{ end }}
+{{- $allowed := dig "allowed" dict (.Values.platform | default dict) }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.allowed needs profile platform" }}{{ end }}
+{{- $envs := dig "environments" dict (.Values.platform | default dict) }}
+{{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials $envs.unattendedTargets) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.environments needs profile platform" }}{{ end }}
+{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
+{{- if dig $key "install" false ($.Values.platform | default dict) }}
+{{- if include "pacto-operator.hardened" $ }}{{ fail (printf "scope namespace renders no ClusterRole: leave platform.%s.install false" $key) }}{{ end }}
+{{- if not (include "pacto-operator.platform" $) }}{{ fail (printf "platform.%s.install needs profile platform" $key) }}{{ end }}
+{{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "platform.%s.install installs %s through Flux: set platform.flux.install=true or install Flux first" $key $product) }}{{ end }}
+{{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave platform.%s.install false" $product . $key) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- $dns := dig "externalDNS" dict (.Values.platform | default dict) }}
+{{- if $dns.credentialsSecret }}{{ fail "static DNS credentials (platform.externalDNS.credentialsSecret) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations" }}{{ end }}
+{{- if $dns.install }}
+{{- if not $dns.provider }}{{ fail "platform.externalDNS.install needs platform.externalDNS.provider" }}{{ end }}
+{{- if not $allowed.domains }}{{ fail "platform.externalDNS.install needs platform.allowed.domains: external-dns manages records only under them" }}{{ end }}
+{{- end }}
+{{- if dig "crossplane" "install" false (.Values.platform | default dict) }}
+{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.crossplane.install false" }}{{ end }}
+{{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.crossplane.install needs profile platform" }}{{ end }}
+{{- if include "pacto-operator.crossplaneForeign" . }}{{ fail "Crossplane is already installed: leave platform.crossplane.install false" }}{{ end }}
 {{- end }}
 {{- end }}
 
@@ -1252,12 +1505,90 @@ CRDs outlive Crossplane, so only a running Deployment counts.
 {{- end }}
 
 {{/*
-The upstream Flux packaged with this release (files/flux/): profile idp,
-idp.flux.install and not hardened. profileChecks refuses the other
+Envoy Gateway and cert-manager under platform.gateway.install and
+platform.certManager.install: profile platform, not hardened. The operator applies
+their Flux objects (the chart cannot render a Flux object in the release that
+installs the Flux CRDs); profileChecks refuses the other combinations.
+*/}}
+{{- define "pacto-operator.idpGateway" -}}
+{{- if and (dig "gateway" "install" false (.Values.platform | default dict)) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{- define "pacto-operator.idpCertManager" -}}
+{{- if and (dig "certManager" "install" false (.Values.platform | default dict)) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{- define "pacto-operator.idpExternalDNS" -}}
+{{- if and (dig "externalDNS" "install" false (.Values.platform | default dict)) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The external-dns chart values, as JSON: Gateway API routes and DNSEndpoints
+as sources, only the allowed domains, records removed with their source and
+owned by ownerID (the fullname by default) in the TXT registry, and the
+ServiceAccount's federated identity.
+*/}}
+{{- define "pacto-operator.externalDNSValues" -}}
+{{- $d := .Values.platform.externalDNS }}
+{{- $v := dict "provider" (dict "name" $d.provider) "sources" (list "gateway-httproute" "crd") "domainFilters" .Values.platform.allowed.domains "policy" "sync" "registry" "txt" "txtOwnerId" ($d.ownerID | default (include "pacto-operator.fullname" .)) }}
+{{- with $d.serviceAccountAnnotations }}{{ $_ := set $v "serviceAccount" (dict "annotations" .) }}{{ end }}
+{{- toJson $v }}
+{{- end }}
+
+{{/*
+The upstream chart pinned in files/<name>/VERSION as <chart>@<digest>.
+*/}}
+{{- define "pacto-operator.pinnedChart" -}}
+{{- $v := (index . 0).Files.Get (printf "files/%s/VERSION" (index . 1)) }}
+{{- printf "%s@%s" (regexFind "(?m)^chart: .*$" $v | trimPrefix "chart: ") (regexFind "(?m)^digest: .*$" $v | trimPrefix "digest: ") }}
+{{- end }}
+
+{{/*
+On a live render, a GatewayClass of Envoy Gateway's controller other than
+pacto and pacto-internal: another Envoy Gateway serves it. Empty otherwise.
+*/}}
+{{- define "pacto-operator.gatewayForeign" -}}
+{{- /* lookup fails on an API the cluster does not serve, so ask first */ -}}
+{{- if and (include "pacto-operator.liveRender" .) (include "pacto-operator.apiServed" (list . "gateway.networking.k8s.io/v1/GatewayClass")) }}
+{{- range (lookup "gateway.networking.k8s.io/v1" "GatewayClass" "" "").items | default list }}
+{{- if and (eq (dig "spec" "controllerName" "" .) "gateway.envoyproxy.io/gatewayclass-controller") (not (has .metadata.name (list "pacto" "pacto-internal"))) }}
+{{- printf "GatewayClass %s " .metadata.name }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Several external-dns instances may run side by side, each with its own owner
+ID in the zone, so another external-dns is never a reason to refuse.
+*/}}
+{{- define "pacto-operator.externalDNSForeign" -}}
+{{- end }}
+
+{{/*
+On a live render, the cert-manager Certificate CRD when this release's
+HelmRelease (<fullname>-cert-manager in the release namespace) did not
+install it. Flux installs the CRDs, so they carry Flux's labels, never this
+release's Helm annotations.
+*/}}
+{{- define "pacto-operator.certManagerForeign" -}}
+{{- if include "pacto-operator.liveRender" . }}
+{{- with lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "certificates.cert-manager.io" }}
+{{- $l := .metadata.labels | default dict }}
+{{- if not (and (eq (index $l "helm.toolkit.fluxcd.io/name" | default "") (printf "%s-cert-manager" (include "pacto-operator.fullname" $))) (eq (index $l "helm.toolkit.fluxcd.io/namespace" | default "") $.Release.Namespace)) }}
+{{- print "CustomResourceDefinition certificates.cert-manager.io" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The upstream Flux packaged with this release (files/flux/): profile platform,
+platform.flux.install and not hardened. profileChecks refuses the other
 combinations.
 */}}
 {{- define "pacto-operator.idpFlux" -}}
-{{- if and (dig "flux" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- if and (dig "flux" "install" false (.Values.platform | default dict)) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1312,10 +1643,11 @@ renders none).
 
 {{/*
 Whether a cluster-scoped need remains, so the ClusterRole renders: no
-namespace list, the node agent, the dashboard with delivery on, or a member.
+namespace list, the node agent, the dashboard with delivery on, a member or
+the adoption namespace selector.
 */}}
 {{- define "pacto-operator.clusterScoped" -}}
-{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) }}true{{ end }}
+{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1346,8 +1678,8 @@ or metrics is auto (the target namespace's pacto.trianalab.io/observe label,
 read by name). Returns a YAML dict.
 */}}
 {{- define "pacto-operator.observeRBAC" -}}
-{{- $probing := include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing (include "pacto-operator.idp" .)) }}
-{{- $metrics := include "pacto-operator.observeMode" (list .Values.controller.metricsObservation .Values.controller.enableMetricsObservation (include "pacto-operator.idp" .)) }}
+{{- $probing := include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing (include "pacto-operator.platform" .)) }}
+{{- $metrics := include "pacto-operator.observeMode" (list .Values.controller.metricsObservation .Values.controller.enableMetricsObservation (include "pacto-operator.platform" .)) }}
 metricsMonitors: {{ has $metrics (list "on" "legacy-on") }}
 namespaceGet: {{ or (eq $probing "auto") (eq $metrics "auto") }}
 {{- end }}

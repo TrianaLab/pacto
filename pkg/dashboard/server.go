@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -90,7 +91,7 @@ type Options struct {
 	// nil, the endpoint is not registered.
 	Impact func(ctx context.Context, snap *fleet.FleetSnapshot, old, new string, includeObserved bool) (*impact.Result, error)
 	// AcceptPlan plans accepting every range the current revision rev of
-	// service svc proposes, as pacto accept would, or accepting the
+	// service svc proposes, as an accept edit would, or accepting the
 	// acceptance draft fromDraft (a pacto-accept-draft-<n> tag) when it is
 	// set, and returns the plan and the command; it never signs and never
 	// writes. The route resolves svc in the viewer's snapshot first. Nil does
@@ -101,6 +102,15 @@ type Options struct {
 	// /api/fleet/declare/accept; a declarer that cannot write registers only
 	// the plan.
 	Declare Declarer
+	// AgentPrompt builds the shared agent prompt name for args (the MCP
+	// prompt of the same name); nil does not register /api/agent-prompt.
+	AgentPrompt func(name string, args map[string]string) (string, error)
+	// Blocks is the kernel the block routes (/api/block/*) call; nil
+	// registers none.
+	Blocks *block.Kernel
+	// BlockWrites registers POST /api/block/plan and /api/block/publish
+	// beside the reads; nil registers neither.
+	BlockWrites BlockWriter
 	// CreateService plans and carries out creating a service from a declared
 	// golden path for the person behind a request. Nil registers neither
 	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that
@@ -117,6 +127,10 @@ type Options struct {
 	// API bound to the request's own identity, or a *DeliveryError saying why
 	// there is none. Nil on hosts without a cluster: no delivery routes.
 	Delivery func(*http.Request) (DeliveryAPI, error)
+	// Adoptions lists the declared adoptions the request's reader may list
+	// in namespace ("" for every one), each kind and namespace they may not
+	// list named. Nil answers an unknown, empty list.
+	Adoptions func(r *http.Request, namespace string) (*delivery.AdoptionList, error)
 	// DeliveryInstalled reports whether the cluster serves the delivery API
 	// group; an error means the cluster could not be asked. Nil means it does.
 	DeliveryInstalled func(context.Context) (bool, error)
@@ -146,6 +160,10 @@ type Options struct {
 	Stats func(ctx context.Context, services []string) (stats.RecordSet, error)
 	// StatsRegistry is the stats repository Stats reads, shown on the page.
 	StatsRegistry string
+	// Badges are the owners and services whose badges /badge/ serves: entries
+	// team:<name>, dri:<name> or service:<name> (see [ParseBadgeOptIn]). Empty
+	// serves no badge route.
+	Badges []string
 	// ClusterJoins lists the member clusters of this hub as the request's
 	// reader may see them; it also counts the pending ones in
 	// capabilities.installation. Nil serves no /api/fleet/clusters.
@@ -402,8 +420,14 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerDeliveryOperations(api)
+	s.registerAdoptionOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
+	s.registerBlockOperations(api)
+	s.registerAgentPromptOperation(api)
+	// A live host registers only the refusal components of what it serves;
+	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
+	_ = publishRefusalCatalog(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live

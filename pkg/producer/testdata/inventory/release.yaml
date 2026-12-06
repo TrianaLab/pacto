@@ -1,0 +1,13 @@
+# A provider-helm Release whose chart is pinned by digest.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: chart}
+spec:
+  resources:
+  - name: release
+    base:
+      apiVersion: helm.m.crossplane.io/v1beta1
+      kind: Release
+      spec:
+        forProvider:
+          chart: {url: "oci://reg.io/acme/platform/charts/cache@sha256:1111111111111111111111111111111111111111111111111111111111111111"}

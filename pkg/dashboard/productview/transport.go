@@ -208,6 +208,35 @@ type ProductOverview struct {
 	Attention      ProductAttentionPreview `json:"attention"`
 	RecentEvidence ProductEvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []ProductEntryPoint     `json:"entryPoints"`
+	FirstRisks     ProductFirstRisks       `json:"firstRisks"`
+}
+
+// ProductRiskLine is a first-risks line whose items carry hrefs.
+type ProductRiskLine struct {
+	fleet.RiskLine
+	Items []ProductRiskItem `json:"items,omitempty"`
+}
+
+// ProductRiskItem is a first-risks item with its canonical dashboard href.
+type ProductRiskItem struct {
+	fleet.RiskItem
+	Href string `json:"href"`
+}
+
+// ProductFirstRisks is [fleet.FirstRisks] with navigable items.
+type ProductFirstRisks struct {
+	UndeclaredCalls ProductRiskLine `json:"undeclaredCalls"`
+	OutOfRange      ProductRiskLine `json:"outOfRange"`
+	Unowned         ProductRiskLine `json:"unowned"`
+}
+
+// productRiskLine adds an href to every item of l.
+func productRiskLine(l fleet.RiskLine) ProductRiskLine {
+	out := ProductRiskLine{RiskLine: l}
+	for _, it := range l.Items {
+		out.Items = append(out.Items, ProductRiskItem{RiskItem: it, Href: Entity(it.Kind, it.Key)})
+	}
+	return out
 }
 
 // ToOverview adds an href to every overview entry point.
@@ -215,6 +244,8 @@ func ToOverview(ov *fleet.Overview) *ProductOverview {
 	out := &ProductOverview{Overview: *ov}
 	out.Attention = productAttentionPreview(ov.Attention)
 	out.RecentEvidence = productEvidencePreview(ov.RecentEvidence)
+	fr := ov.FirstRisks
+	out.FirstRisks = ProductFirstRisks{productRiskLine(fr.UndeclaredCalls), productRiskLine(fr.OutOfRange), productRiskLine(fr.Unowned)}
 	out.EntryPoints = make([]ProductEntryPoint, len(ov.EntryPoints))
 	for i, ep := range ov.EntryPoints {
 		out.EntryPoints[i] = ProductEntryPoint{EntryPoint: ep, Href: EntryPoint(ep.View, ep.Category)}
@@ -888,6 +919,31 @@ func toProductSourceDetail(d *fleet.SourceDetailData) *ProductSourceDetail {
 	return &ProductSourceDetail{SourceDetailData: *d, Entities: RefPreview(d.Entities)}
 }
 
+// ProductRepositoryDetail is the navigable repository-kind detail payload.
+type ProductRepositoryDetail struct {
+	fleet.RepositoryDetail
+	Publishes []ProductRepositoryPublish `json:"publishes"`
+	Owners    []ProductRef               `json:"owners"`
+	Services  []ProductRef               `json:"services"`
+	// Badges is set by the dashboard: the services it serves badges of.
+	Badges []string `json:"badges,omitempty" doc:"The services of this repository whose badges the dashboard serves at /badge/<service>/<metric>.svg, by the name the badge URL takes"`
+}
+
+// ProductRepositoryPublish is one revision of a repository's publish
+// history with a navigable reference to it.
+type ProductRepositoryPublish struct {
+	fleet.RepositoryPublish
+	Revision ProductRef `json:"revision"`
+}
+
+func toProductRepositoryDetail(d *fleet.RepositoryDetail) *ProductRepositoryDetail {
+	pubs := make([]ProductRepositoryPublish, len(d.Publishes))
+	for i, p := range d.Publishes {
+		pubs[i] = ProductRepositoryPublish{RepositoryPublish: p, Revision: Ref(p.Revision)}
+	}
+	return &ProductRepositoryDetail{RepositoryDetail: *d, Publishes: pubs, Owners: Refs(d.Owners), Services: Refs(d.Services)}
+}
+
 // ProductRevisionDocument is one lazily-read in-bundle document with a navigable
 // reference back to the revision that owns it.
 type ProductRevisionDocument struct {
@@ -901,7 +957,7 @@ func ToRevisionDocument(d *fleet.RevisionDocument) *ProductRevisionDocument {
 }
 
 // ProductEntityDetail is the navigable, discriminated entity-detail envelope.
-// Exactly one of Service/Revision/Target/Owner/Source/Domain/Offering is populated, matching
+// Exactly one of Service/Revision/Target/Owner/Source/Domain/Offering/Repository is populated, matching
 // Entity.Kind.
 type ProductEntityDetail struct {
 	fleet.EntityDetail
@@ -913,6 +969,8 @@ type ProductEntityDetail struct {
 	Source   *ProductSourceDetail   `json:"source,omitempty"`
 	Domain   *ProductDomainDetail   `json:"domain,omitempty"`
 	Offering *ProductOfferingDetail `json:"offering,omitempty"`
+	// Repository shadows the fleet payload with navigable references.
+	Repository *ProductRepositoryDetail `json:"repository,omitempty"`
 }
 
 // ToEntityDetail adds an href to every reference of an entity detail.
@@ -933,6 +991,8 @@ func ToEntityDetail(d *fleet.EntityDetail) *ProductEntityDetail {
 		out.Domain = toProductDomainDetail(d.Domain)
 	case d.Offering != nil:
 		out.Offering = toProductOfferingDetail(d.Offering)
+	case d.Repository != nil:
+		out.Repository = toProductRepositoryDetail(d.Repository)
 	}
 	return out
 }

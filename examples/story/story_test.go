@@ -67,7 +67,7 @@ func TestEveryContractValidates(t *testing.T) {
 		n++
 		return nil
 	})
-	if err != nil || n != 12 {
+	if err != nil || n != 13 {
 		t.Fatalf("walked %d contracts: %v", n, err)
 	}
 }
@@ -212,7 +212,7 @@ func TestBeats(t *testing.T) {
 				p := plan(t, b)
 				got.Predicted = p.Predicted
 				if p.Predicted == delivery.PredictRejected {
-					got.Refusal = refusal(p)
+					got.Refusal = refusalOf(p)
 				}
 				if p.Floor.Human {
 					got.Decision, got.Asked = p.Floor.Decision, p.Floor.Owners
@@ -239,7 +239,7 @@ func TestBeats(t *testing.T) {
 func unfreeze(t *testing.T, b Beat) string {
 	t.Helper()
 	if p := plan(t, b); p.Predicted != delivery.PredictProceeds {
-		return string(delivery.Rejected) + "/" + refusal(p)
+		return string(delivery.Rejected) + "/" + refusalOf(p)
 	}
 	return string(delivery.Succeeded) + "/" + string(delivery.Unverified)
 }
@@ -285,8 +285,8 @@ func classify(t *testing.T, service, base, version string) (string, diff.Bump) {
 	return c.String(), diff.RequiredBump(c, base)
 }
 
-// refusal is the conflict code or the failing gate that rejected a plan.
-func refusal(p delivery.Plan) string {
+// refusalOf is the conflict code or the failing gate that rejected a plan.
+func refusalOf(p delivery.Plan) string {
 	if len(p.Conflicts) > 0 {
 		code, _, _ := strings.Cut(p.Conflicts[0], ":")
 		return code
@@ -489,7 +489,7 @@ func TestB2RollbackIsBoundAndNeverRetried(t *testing.T) {
 	}
 	retry := beat(t, "B1")
 	retry.Failed = true
-	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusal(p) != "FailedDigest" {
+	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusalOf(p) != "FailedDigest" {
 		t.Fatalf("2.4.0 must never be promoted again: %+v", p)
 	}
 }
@@ -497,7 +497,7 @@ func TestB2RollbackIsBoundAndNeverRetried(t *testing.T) {
 func TestB3FailedVersionIsNeverRetried(t *testing.T) {
 	retry := beat(t, "B3")
 	retry.Failed = true
-	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusal(p) != "FailedDigest" {
+	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusalOf(p) != "FailedDigest" {
 		t.Fatalf("2.4.2 must never be promoted again: %+v", p)
 	}
 }
@@ -512,7 +512,7 @@ func TestB3FailedVersionNeverReachesProd(t *testing.T) {
 	}
 	ran := []string{ArtifactDigest("payments", "2.4.0")}
 	in.Upstream = &delivery.StageStatus{Verified: ran, Offered: ran}
-	if p := delivery.PlanFor(context.Background(), in); p.Predicted != delivery.PredictRejected || refusal(p) != delivery.GatePublished {
+	if p := delivery.PlanFor(context.Background(), in); p.Predicted != delivery.PredictRejected || refusalOf(p) != delivery.GatePublished {
 		t.Fatalf("2.4.2 must never reach prod: %+v", p)
 	}
 }
@@ -565,11 +565,12 @@ func TestB9PersonsRollbackHoldsAutomation(t *testing.T) {
 func TestB10FrozenStageShipsNothingAndOnlyAPersonUnfreezes(t *testing.T) {
 	agent := beat(t, "B10")
 	agent.Actor = PayAgent
-	if p := plan(t, agent); p.Predicted != delivery.PredictRejected || refusal(p) != "NotPermitted" {
+	if p := plan(t, agent); p.Predicted != delivery.PredictRejected || refusalOf(p) != "NotPermitted" {
 		t.Fatalf("an agent may not unfreeze: %+v", p)
 	}
+	// B1 with 2.3.0 verified in prod: a change that would ship with nobody asked.
 	frozen := beat(t, "B1")
-	frozen.Frozen = true
+	frozen.Frozen, frozen.Accepted = true, false
 	if p := plan(t, frozen); p.Predicted != delivery.PredictWaits {
 		t.Fatalf("a frozen Stage ships not even a compatible change: %+v", p)
 	}
@@ -702,5 +703,33 @@ func TestStoryRequesterNeverDecides(t *testing.T) {
 				t.Errorf("%s asks %s, a team dana is on", b.ID, team)
 			}
 		}
+	}
+}
+
+// TestStoryReadinessBeat: B-readiness is rejected by the pacto.readiness
+// verdict alone, which cites READINESS_BELOW_MINIMUM, the score and the
+// claim that is missing, and nobody is asked. The 2.4.2 it would replace
+// passes the same gate.
+func TestStoryReadinessBeat(t *testing.T) {
+	p := plan(t, beat(t, "B-readiness"))
+	var v delivery.Verdict
+	for _, x := range p.Verdicts {
+		if x.Gate == delivery.GateReadiness {
+			v = x
+		}
+	}
+	want := map[string]string{"code": delivery.CodeReadinessBelowMinimum, "score": "70", "minScore": "90", "missing": "load-test", "provenance": "declared"}
+	if p.Predicted != delivery.PredictRejected || p.Floor.Human || v.Result != delivery.Fail || !reflect.DeepEqual(v.Citation, want) {
+		t.Fatalf("plan %+v\nverdict %+v", p, v)
+	}
+	if !strings.Contains(v.Message, "readiness 70 is below minScore 90") {
+		t.Errorf("message %q", v.Message)
+	}
+	b, err := Bundle("payments", "2.4.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := delivery.ReadinessVerdict(b.Contract, Now); v.Result != delivery.Pass {
+		t.Fatalf("2.4.2 must pass the readiness gate: %+v", v)
 	}
 }

@@ -1,8 +1,5 @@
 # Delivery reference: signed approvals
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 With the [recorder](delivery-records.md) on, every decision on a held change
 is a signed record in your registry. CI and agents read it with no cluster
 credentials. Who may decide is in

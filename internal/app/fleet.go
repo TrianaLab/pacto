@@ -61,6 +61,9 @@ type FleetOptions struct {
 	// BackstageToken is the catalog reader token, from PACTO_BACKSTAGE_TOKEN;
 	// never echoed, sent only to BackstageURL and never to a detected endpoint.
 	BackstageToken string
+	// OpenCost are the OpenCost cost sources whose actual spend joins the
+	// snapshot (see [fleet.Query.Cost]); operator configuration only.
+	OpenCost []fleetsrc.OpenCostSpec
 	// ObservationSources are offline OTLP/JSON trace files supplying
 	// runtime-observed dependency edges; each becomes an observation source whose
 	// edges Build folds into the snapshot as domain-qualified observed
@@ -83,7 +86,7 @@ type FleetOptions struct {
 	// and adds one Registry row per host to the detected providers.
 	RegistryProbe fleetsrc.RegistryProbe
 	// LongRunning says the process builds again later (the dashboard, pacto
-	// mcp, the TUI), so a background check started now can report on a later
+	// mcp), so a background check started now can report on a later
 	// build. A one-shot command never starts the default catalog's check.
 	LongRunning bool
 	// ExternalCatalogRef is the organization external catalog merged over the
@@ -156,6 +159,9 @@ type FleetOptions struct {
 	extraSources []fleet.Source
 	// indexSrc is the organization index impact reads, nil for none.
 	indexSrc *indexSource
+	// ladders, when set, gets the installation ladder each verified target
+	// snapshot carries, by cluster; pacto ci reads promotions from it.
+	ladders map[string]delivery.EnvironmentsView
 }
 
 // hasTargetInput reports whether o names a source of targets: a cluster, a
@@ -283,6 +289,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	}
 	sources = append(sources, s.indexFleetSources(opts)...)
 	sources = append(sources, s.registrySources(opts)...)
+	sources = append(sources, s.installedSources(ctx, opts)...)
 	if opts.IncludeK8s || len(opts.K8sContexts) > 0 {
 		sources = append(sources, s.k8sSources(ctx, opts, fp.Promoters)...)
 	}
@@ -318,6 +325,9 @@ func (s *Service) fileSources(opts FleetOptions, cat *externalcatalog.Catalog) [
 	for i, path := range opts.TerraformStates {
 		out = append(out, fleetsrc.NewTerraformStateSource(sourceID("tf-state", i, len(opts.TerraformStates)), path, cat, s.env().now))
 	}
+	for _, spec := range opts.OpenCost {
+		out = append(out, fleetsrc.NewOpenCostSource(spec, nil, s.env().now))
+	}
 	return out
 }
 
@@ -328,7 +338,9 @@ func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fle
 	src := fleetsrc.NewOCISource(id, s.BundleStore, refs)
 	if opts.Provenance != nil {
 		src.Provenance = opts.Provenance.Check
-		src.OwnerRights = opts.Provenance.ownerRights(s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile))
+		policy := s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile)
+		src.OwnerRights, src.Evidence = opts.Provenance.ownerRights(policy), opts.Provenance.evidenceOf(policy)
+		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
 	return src
@@ -573,11 +585,12 @@ const (
 // workloads and the calls a service mesh records, the Pacto source named id
 // and the others after it. cluster is nil when the cluster identity could not
 // be read. meshMemo keeps the mesh source's last read across builds; now is
-// the mesh source's clock.
+// the mesh source's clock; observe says the cluster's operator runs under
+// profile observe.
 func liveK8sSources(id string, cluster *fleet.Cluster, client k8sclient.K8sClient, namespaces []string, promoters []workloadmanager.Fingerprint,
-	meshMemo *fleetsrc.MeshMemo, now func() time.Time) []fleet.Source {
+	meshMemo *fleetsrc.MeshMemo, now func() time.Time, observe bool) []fleet.Source {
 	return []fleet.Source{
-		fleetsrc.NewK8sSource(id, cluster, client, namespaces),
+		fleetsrc.NewK8sSource(id, cluster, client, namespaces).WithObserveProfile(observe),
 		fleetsrc.NewWorkloadSource(id+workloadsSuffix, cluster, client, namespaces).WithPromoters(promoters),
 		fleetsrc.NewMeshSource(id+meshSuffix, cluster, client, namespaces).WithMemo(meshMemo).WithClock(now),
 	}

@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -30,6 +31,8 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -41,6 +44,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
@@ -57,6 +61,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/idpinstalls"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/linker"
@@ -65,12 +70,16 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/managedres"
 	"github.com/trianalab/pacto/v4/pkg/managedres/cloud"
@@ -78,6 +87,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	pvalidation "github.com/trianalab/pacto/v4/pkg/validation"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -125,10 +135,12 @@ type options struct {
 	dashboardObservation     []dashboard.ObservationSource
 	dashboardAuth            dashboard.AuthConfig
 	dashboardExtraScopes     string
+	fleetReadSecret          string
 	dashboardMiraURL         string
 	dashboardBackstageURL    string
 	dashboardBackstageToken  dashboard.KeyRef
 	dashboardStatsRegistry   string
+	dashboardBadges          string
 	dashboardIndex           string
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
@@ -141,6 +153,8 @@ type options struct {
 	enableEvidence            bool
 	evidenceAuto              bool
 	idpRecorder               string
+	idpNamespaceGuard         string
+	idpNamespaceGuardBinding  string
 	evidenceTrustSecret       string
 	evidenceTrustConfigKey    string
 	evidenceCredentialsSecret string
@@ -168,15 +182,30 @@ type options struct {
 	nodeAgentPublishInterval time.Duration
 	nodeAgentResources       component.Resources
 
-	registry             string
-	profile              string
-	hubURL               string
-	hubCAFile            string
-	inventory            detection.InventoryConfig
-	chartVersion         string
-	crossplaneOfferings  bool
-	registryPullSecret   string
-	registryPushPrefixes []string
+	registry string
+	profile  string
+	scope    string
+	// profiles is --profile and --scope parsed once in main.
+	profiles     []string
+	hubURL       string
+	hubCAFile    string
+	inventory    detection.InventoryConfig
+	chartVersion string
+	// allowed are the installation's lists (--allowed-*), nil when none was given.
+	allowed *pvalidation.AllowedLists
+	// blocks is the trust list --blocks-file names (blocks.publishers and
+	// blocks.catalogs): empty, and still read, when none is given.
+	blocks              block.Trust
+	crossplaneOfferings bool
+	adapter             adapterOptions
+	producerInstaller   installerOptions
+	// providerConfigResources and allowStaticCredentials are
+	// --provider-config-resources and --allow-static-credentials.
+	providerConfigResources []schema.GroupResource
+	allowStaticCredentials  []string
+	idpInstalls             idpinstalls.Installer
+	registryPullSecret      string
+	registryPushPrefixes    []string
 
 	memberRequests          bool
 	memberAllowServices     string
@@ -187,7 +216,15 @@ type options struct {
 	recorderTrustFile       string
 	memberStreamsRepository string
 
-	ownerPolicy        string
+	ownerPolicy string
+	// adoptionGateSelector and adoptionGateNamespaceSelector declare the
+	// impact gate by object label or namespace label (chart adoption.gate).
+	adoptionGateSelector, adoptionGateNamespaceSelector string
+	// adoptionFluxGate and adoptionFluxAllowUnverified turn the Flux gate on
+	// and let it lift a hold on an unverified verdict (chart adoption.flux).
+	adoptionFluxGate, adoptionFluxAllowUnverified bool
+	// fluxGate is the Flux gate registerControllers added, nil when off.
+	fluxGate           *delivery.FluxGateReconciler
 	trustedRoot        string
 	publishersRegistry string
 	publishersBranch   string
@@ -216,8 +253,9 @@ func bindDashboardDeclareFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.dashboardDeclare.TimestampURL, "dashboard-timestamp-url", "",
 		"Timestamp authority the dashboard's signatures use (empty: public-good Sigstore).")
 	fs.StringVar(&o.dashboardDeclare.TrustedRootConfigMap, "dashboard-trusted-root-configmap", "",
-		"Immutable ConfigMap in the operator namespace whose trusted_root.json the dashboard verifies the declarations "+
-			"it signs with (a private Sigstore or an air-gapped install). Empty: public-good Sigstore.")
+		"Immutable ConfigMap in the operator namespace whose trusted_root.json the dashboard verifies the registry "+
+			"signatures it shows and the declarations it signs with (a private Sigstore or an air-gapped install). "+
+			"Empty: public-good Sigstore.")
 	fs.StringVar(&o.dashboardDeclare.Registry, "dashboard-registry", "",
 		"The installation registry (<host>/<path>): the dashboard lists the golden paths and offerings published "+
 			"under it, and publishes declarations there; empty: the dashboard offers no Declare.")
@@ -303,6 +341,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.dashboardAuth.RedirectURL, "dashboard-oidc-redirect-url", "",
 		"The dashboard's /auth/callback as browsers reach it; TLS must terminate in front of it.")
 	bindDashboardDeclareFlags(fs, o)
+	fs.StringVar(&o.fleetReadSecret, "fleet-read-token-secret", "",
+		"Mint a pacto-viewer token for the pacto-dashboard audience (24h, renewed at half its life) into this Secret "+
+			"in the operator namespace, for a parent installation to read this fleet with. Empty mints none.")
 	fs.StringVar(&o.dashboardExtraScopes, "dashboard-oidc-extra-scopes", "",
 		"Comma-separated scopes beyond openid, profile and groups.")
 	fs.StringVar(&o.dashboardAuth.ClientSecretName, "dashboard-oidc-client-secret-name", "",
@@ -347,6 +388,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"which the dashboard sends only to --dashboard-backstage-url; the operator never reads it.")
 	fs.StringVar(&o.dashboardBackstageToken.Key, "dashboard-backstage-token-key", "token",
 		"Key of the reader token in that Secret.")
+	fs.StringVar(&o.dashboardBadges, "dashboard-badges", "",
+		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
+			"empty serves none.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
 		"Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; "+
 			"empty: the page explains how to turn recording on.")
@@ -364,12 +408,18 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.BoolVar(&o.enableEvidence, "enable-evidence-server", false,
 		"Enable the managed Pacto Evidence Server deployment. Disabled by default.")
 	fs.BoolVar(&o.evidenceAuto, "evidence-server-auto", false,
-		"Profile idp: run the managed Evidence Server only while the registry serves native OCI Referrers, "+
+		"Profile platform: run the managed Evidence Server only while the registry serves native OCI Referrers, "+
 			"a subject or subject prefix is set and the trust Secret holds a public key. "+
 			"Ignored with --enable-evidence-server.")
 	fs.StringVar(&o.idpRecorder, "idp-recorder", "",
-		"Profile idp: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, "+
+		"Profile platform: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, "+
 			"signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on.")
+	fs.StringVar(&o.idpNamespaceGuard, "idp-namespace-guard", "",
+		"Profile platform: what the chart decided about the namespace guard (on, off, adapter-disabled, "+
+			"crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on.")
+	fs.StringVar(&o.idpNamespaceGuardBinding, "idp-namespace-guard-binding", "",
+		"Profile platform: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name "+
+			"while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses.")
 	fs.Func("evidence-subject",
 		"Repeatable: an exact contract revision evidence is stored on, as oci://<repo>@sha256:<digest>. "+
 			"The registry holding it is the durable evidence store: accepted records are published as OCI 1.1 "+
@@ -490,9 +540,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.DurationVar(&o.nodeAgentPublishInterval, "node-agent-publish-interval", 30*time.Second,
 		"How often each node agent publishes its node's NodeRuntimeObservation.")
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
-	fs.StringVar(&o.profile, "profile", "default",
-		"Installation profile the chart rendered (default, hardened, idp or hardened,idp); "+
-			"advertised in the detected ConfigMap, never acted on.")
+	fs.StringVar(&o.profile, "profile", "govern",
+		"What Pacto may write, the level the chart rendered (observe, govern or platform); advertised in the detected "+
+			"ConfigMap; under platform it also runs the Envoy Gateway, cert-manager and external-dns installer, and under "+
+			"observe the operator writes nothing outside its namespace.")
+	fs.StringVar(&o.scope, "scope", "cluster",
+		"Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised "+
+			"beside the level in the detected ConfigMap.")
 	fs.StringVar(&o.registry, "registry", "",
 		"The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it "+
 			"and pushes nowhere else; empty turns those features off.")
@@ -518,9 +572,45 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.chartVersion, "chart-version", "",
 		"The chart version this operator was installed with, advertised in the detected ConfigMap so a generated "+
 			"member install pins the same chart.")
+	delivery.BindAllowed(fs, &o.allowed)
+	fs.Func("blocks-file", "The trust list (blocks.yaml of the ConfigMap <fullname>-blocks): the publishers and catalogs "+
+		"this installation trusts, advertised in the detected ConfigMap. Without it no publisher is trusted.",
+		func(path string) error {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			o.blocks, err = block.ParseTrust(raw)
+			return err
+		})
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
+	fs.Func("provider-config-resources",
+		"Comma-separated ProviderConfig resources, written <group>/<resource>, the operator reads to check the targets "+
+			"of environment offerings (platform.environments.providerConfigResources): only each one's name and "+
+			"spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown.",
+		func(v string) error {
+			for _, r := range commaList(v) {
+				group, resource, ok := strings.Cut(strings.TrimSpace(r), "/")
+				if !ok || group == "" || resource == "" {
+					return fmt.Errorf("%q is not <group>/<resource>", r)
+				}
+				o.providerConfigResources = append(o.providerConfigResources,
+					schema.GroupResource{Group: group, Resource: resource})
+			}
+			return nil
+		})
+	fs.Func("allow-static-credentials",
+		"Comma-separated ProviderConfig names that may use static keys under profile platform "+
+			"(platform.environments.allowStaticCredentials); each reads as a risk.",
+		func(v string) error {
+			o.allowStaticCredentials = append(o.allowStaticCredentials, commaList(v)...)
+			return nil
+		})
+	bindAdapterFlags(fs, &o.adapter)
+	bindInstallerFlags(fs, &o.producerInstaller)
+	bindIdpInstallFlags(fs, &o.idpInstalls)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
 			"raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's "+
@@ -558,6 +648,18 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.ownerPolicy, "owner-policy", "",
 		"File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. "+
 			"Published in the target snapshot; empty publishes none.")
+	fs.StringVar(&o.adoptionGateSelector, "adoption-gate-selector", "",
+		"Label selector: every Argo CD Application, Flux Kustomization and Flux HelmRelease it matches "+
+			"declares the impact gate. Published in the adoptions statement beside the target snapshot; "+
+			"empty declares none.")
+	fs.StringVar(&o.adoptionGateNamespaceSelector, "adoption-gate-namespace-selector", "",
+		"Namespace label selector: every Application, Kustomization and HelmRelease in a matching "+
+			"namespace declares the impact gate, whatever its annotations say. Empty declares none.")
+	fs.BoolVar(&o.adoptionFluxGate, "adoption-flux-gate", false,
+		"Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) "+
+			"while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe.")
+	fs.BoolVar(&o.adoptionFluxAllowUnverified, "adoption-flux-allow-unverified", false,
+		"Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds.")
 	fs.StringVar(&o.dashboardOwnerPolicy, "dashboard-owner-policy-configmap", "",
 		"Immutable ConfigMap in the operator namespace holding the owner policy (policy.json) the dashboard mounts.")
 	fs.StringVar(&o.trustedRoot, "trusted-root", "",
@@ -636,6 +738,7 @@ func main() {
 
 	// The dashboard and the Evidence Server are always deployed to the operator's own namespace; the node
 	// agent to its own (--node-agent-namespace).
+	var err error
 	operatorNamespace := os.Getenv("POD_NAMESPACE")
 	if operatorNamespace == "" {
 		setupLog.Error(nil, "POD_NAMESPACE environment variable must be set (use the downward API)")
@@ -643,6 +746,10 @@ func main() {
 	}
 	// The kernel evidence namespace defaults to the managed node agent's.
 	o.kernelEvidenceNamespace = cmp.Or(o.kernelEvidenceNamespace, o.nodeAgentNamespace)
+	if o.profiles, err = detection.ParseProfile(o.profile, o.scope); err != nil {
+		setupLog.Error(err, "Invalid --profile")
+		os.Exit(1)
+	}
 
 	mgr, err := newManager(&o)
 	if err != nil {
@@ -673,10 +780,9 @@ func main() {
 	}
 
 	pactoReconciler := &controller.PactoReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder:                          mgr.GetEventRecorderFor("pacto-controller"),
+		Client:                            mgr.GetClient(),
+		Scheme:                            mgr.GetScheme(),
+		Recorder:                          eventRecorder(mgr, &o, "pacto-controller"),
 		Loader:                            contractLoader,
 		StabilizationWindow:               o.stabilizationWindow,
 		MetricsObservation:                o.metricsObservation,
@@ -692,23 +798,8 @@ func main() {
 		GatewayLogs:                       gatewayLogs(o.egressGatewayLogs, mgr.GetConfig()),
 		Owners:                            owners,
 	}
-	if err := pactoReconciler.SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "Failed to create controller", "controller", "Pacto")
-		os.Exit(1)
-	}
-
-	// Tag mirroring runs on its own ticker rather than inside Reconcile: it costs a
-	// registry ListTags plus a Load per tag, and Reconcile fires on every write to
-	// every watched workload.
-	if err := mgr.Add(&controller.RevisionMirror{Reconciler: pactoReconciler}); err != nil {
-		setupLog.Error(err, "Failed to add revision mirror")
-		os.Exit(1)
-	}
-	addStorageMigration(mgr, o.namespaces)
-	// +kubebuilder:scaffold:builder
-
-	if err := addComponents(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
-		setupLog.Error(err, "Failed to set up the managed components")
+	if err := registerControllers(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
+		setupLog.Error(err, "Failed to set up the controllers")
 		os.Exit(1)
 	}
 
@@ -725,6 +816,110 @@ func main() {
 	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
 		setupLog.Error(err, "Failed to run manager")
 		os.Exit(1)
+	}
+}
+
+// readOnly reports whether the profile holds observe: the operator then registers no controller, recorder
+// or reconciler that writes outside its own namespace. Every skip reads this one answer.
+func (o *options) readOnly() bool { return slices.Contains(o.profiles, "observe") }
+
+// refresher is the writer the target snapshot asks Argo CD for a hard
+// refresh with when an Application's gate changes; nil under profile
+// observe, whose ClusterRole grants no patch on Applications.
+func refresher(mgr ctrl.Manager, o *options) client.Writer {
+	if o.readOnly() {
+		return nil
+	}
+	return mgr.GetClient()
+}
+
+// eventRecorder is the manager's recorder for name, and under profile observe one that records nothing: an
+// Event is a write, and the observe ClusterRole grants none.
+func eventRecorder(mgr ctrl.Manager, o *options, name string) record.EventRecorder {
+	if o.readOnly() {
+		return &record.FakeRecorder{} // nil Events: every event is dropped
+	}
+	//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
+	return mgr.GetEventRecorderFor(name)
+}
+
+// registerControllers registers the Pacto controller, its revision mirror, the storage migration, the platform
+// installs and the managed components. rec is built either way: the linker judges linked workloads through it.
+// kc is the target snapshot publisher's keychain, loaderKC the contract loader's.
+func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC authn.Keychain,
+	rec *controller.PactoReconciler) error {
+	// Profile observe: reconciling a Pacto writes its status, its PactoRevisions and Events in the Pacto's
+	// namespace, and the storage migration rewrites stored objects and CRD status.
+	if !o.readOnly() {
+		if err := rec.SetupWithManager(mgr); err != nil {
+			return fmt.Errorf("failed to create the Pacto controller: %w", err)
+		}
+		// Tag mirroring runs on its own ticker rather than inside Reconcile: it costs a
+		// registry ListTags plus a Load per tag, and Reconcile fires on every write to
+		// every watched workload.
+		if err := mgr.Add(&controller.RevisionMirror{Reconciler: rec}); err != nil {
+			return fmt.Errorf("failed to add the revision mirror: %w", err)
+		}
+		addStorageMigration(mgr, o.namespaces)
+	}
+	addIdpInstalls(mgr, o, namespace)
+	if err := addFluxGate(mgr, o); err != nil {
+		return err
+	}
+	// +kubebuilder:scaffold:builder
+	return addComponents(mgr, o, namespace, kc, loaderKC, rec)
+}
+
+// addFluxGate registers the Flux gate when adoption.flux.gate is on and the
+// profile writes: it patches declared Kustomizations and HelmReleases.
+func addFluxGate(mgr ctrl.Manager, o *options) error {
+	if !o.adoptionFluxGate || o.readOnly() {
+		return nil
+	}
+	gate, err := parseSelector("--adoption-gate-selector", o.adoptionGateSelector)
+	if err != nil {
+		return err
+	}
+	nsGate, err := parseSelector("--adoption-gate-namespace-selector", o.adoptionGateNamespaceSelector)
+	if err != nil {
+		return err
+	}
+	o.fluxGate = &delivery.FluxGateReconciler{Client: mgr.GetClient(), GateSelector: gate, GateNamespaceSelector: nsGate,
+		AllowUnverified: o.adoptionFluxAllowUnverified, Interval: fluxGateInterval, Now: time.Now,
+		Log: ctrl.Log.WithName("flux-gate")}
+	return mgr.Add(o.fluxGate)
+}
+
+// fluxGateInterval is how often the Flux gate judges the declared objects: a
+// hold lands within one interval of the verdict, so it is far shorter than
+// the target snapshot's. ponytail: fixed, a flag when someone needs another.
+const fluxGateInterval = 30 * time.Second
+
+// parseSelector is the label selector s of name, nil when s is empty.
+func parseSelector(name, s string) (labels.Selector, error) {
+	if s == "" {
+		return nil, nil
+	}
+	sel, err := labels.Parse(s)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return sel, nil
+}
+
+// fluxGateState is what the Flux gate last did, nil when it is off.
+func (o *options) fluxGateState() func(core.DeclaredObject) (core.Adoption, bool) {
+	if o.fluxGate == nil {
+		return nil
+	}
+	return o.fluxGate.Last
+}
+
+// judgeWith is the operator's own impact read of the declared objects, built
+// once per publish from every Pacto r lists.
+func judgeWith(r client.Reader) func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+	return func(ctx context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+		return delivery.ReadJudge(ctx, r, time.Now()).Verdict
 	}
 }
 
@@ -857,6 +1052,10 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if err != nil {
 		return err
 	}
+	guard, err := detection.ParseNamespaceGuardState(o.idpNamespaceGuard)
+	if err != nil {
+		return err
+	}
 
 	// The controller and the workloads it manages resolve contract refs against
 	// the same registries, so the plain-HTTP allowance is inherited from the
@@ -869,7 +1068,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	// While the Evidence Server runs, the dashboard and the target snapshot read
 	// its internal Service, so the dashboard consumes the evidence Operational
 	// Graph contribution read-only over HTTP (it never touches the evidence bucket).
-	gate, evidenceSourceURL, err := evidenceGate(mgr, o, namespace, ident, kc)
+	gate, adapter, evidenceSourceURL, err := evidenceComponents(mgr, o, namespace, ident, kc)
 	if err != nil {
 		return err
 	}
@@ -900,6 +1099,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
+		Badges:                commaList(o.dashboardBadges),
 		Index:                 dashboardIndex(o.dashboardIndex, inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
@@ -912,11 +1112,14 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		TrustedRootConfigMap:  o.dashboardDeclare.TrustedRootConfigMap,
 		Registry:              o.dashboardDeclare.Registry,
 		DeclareRegistrySecret: o.dashboardDeclare.DeclareRegistrySecret,
+		// Profile observe: Helm rendered the dashboard's ClusterRole, so the reconciler applies and prunes none.
+		ChartOwnsClusterRole: o.readOnly(),
 	}
 	if d != nil {
 		d.Installation = inst
 		d.Wake, d.Offerings = pushed, offerings
-		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder)
+		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder, adapter,
+			namespaceGuard{r: mgr.GetAPIReader(), state: guard, name: o.idpNamespaceGuardBinding})
 		d.Inventory = o.inventory
 		if err := mgr.Add(d); err != nil {
 			return fmt.Errorf("failed to add detection: %w", err)
@@ -939,10 +1142,12 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    dashCfg,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder: mgr.GetEventRecorderFor("pacto-dashboard"),
+		Recorder:  eventRecorder(mgr, o, "pacto-dashboard"),
 	}); err != nil {
 		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
+	}
+	if err := addFleetReadMinter(mgr, o.fleetReadSecret, namespace); err != nil {
+		return err
 	}
 
 	evidenceCfg := evidence.Config{
@@ -969,11 +1174,98 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Scheme:    mgr.GetScheme(),
 		Config:    evidenceCfg,
 		Gate:      gate,
+		Adapter:   adapter,
+		Recorder:  eventRecorder(mgr, o, "pacto-evidence"),
 	}); err != nil {
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
 
+	if o.readOnly() {
+		// Profile observe: even off, the node agent reconciler deletes what it left in its own namespace.
+		return nil
+	}
+	if err := addProducerInstaller(mgr, o, namespace, evidenceCfg); err != nil {
+		return err
+	}
 	return addNodeAgent(mgr, o, namespace)
+}
+
+// installerOptions are the producer installer flags (profile platform).
+type installerOptions struct {
+	auto       bool
+	image      string
+	publishers string
+	resources  component.Resources
+}
+
+func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
+	fs.BoolVar(&p.auto, "producer-installer-auto", false,
+		"Profile idp: run the producer installer Deployment only while "+evidence.PackagesAPI+" is served. It installs the "+
+			"verified producers that name this cluster. Off removes the Deployment, never a package.")
+	fs.StringVar(&p.image, "producer-installer-image", "",
+		"The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto.")
+	fs.StringVar(&p.publishers, "producer-installer-publishers", "",
+		"The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. "+
+			"Required with --producer-installer-auto.")
+	bindResourceFlags(fs, &p.resources, "producer-installer", "producer installer")
+}
+
+// addProducerInstaller adds the producer installer gate: on under --producer-installer-auto, else an Off one that
+// removes the Deployment an earlier configuration applied (none without OPERATOR_DEPLOYMENT_NAME). The operator
+// reads the trusted publishers and the verified producers, and writes the accepted ConfigMap; the installer writes
+// neither.
+func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg evidence.Config) error {
+	p, fullname := o.producerInstaller, os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	in := &evidence.Installer{Reader: mgr.GetAPIReader(), Client: mgr.GetClient(), Config: cfg, Fullname: fullname,
+		Image: p.image, Registry: o.registry, Served: detection.ServedFor(mgr.GetConfig()), Resources: p.resources,
+		Off: !p.auto}
+	switch {
+	case !p.auto && fullname == "":
+		return nil
+	case !p.auto:
+		return mgr.Add(in)
+	case p.image == "" || p.publishers == "" || o.registry == "" || fullname == "":
+		return errors.New("--producer-installer-auto needs --producer-installer-image, --producer-installer-publishers, " +
+			"--registry and OPERATOR_DEPLOYMENT_NAME")
+	case component.HasLatestTag(p.image):
+		return fmt.Errorf("producer installer image must not use 'latest' tag: %s", p.image)
+	}
+	if err := p.resources.Validate("producer installer"); err != nil {
+		return err
+	}
+	key, err := installkey.Read(context.Background(), mgr.GetAPIReader(), namespace, installkey.SecretName(fullname))
+	if err != nil {
+		return err
+	}
+	in.Key = key
+	publicGood, err := signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
+	if err != nil {
+		return err
+	}
+	runner := &producerinstaller.Runner{Log: ctrl.Log.WithName("producer-installer")}
+	in.Packages = func(ctx context.Context, id string) ([]string, error) {
+		cm := &corev1.ConfigMap{}
+		if err := mgr.GetAPIReader().Get(ctx, client.ObjectKey{Namespace: namespace, Name: p.publishers}, cm); err != nil {
+			return nil, err
+		}
+		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[evidence.PublishersFile]))
+		if err != nil {
+			return nil, err
+		}
+		// The installer verifies with the same root: the chart's trusted root, else public-good Sigstore.
+		tm := publicGood
+		if raw := strings.TrimSpace(cm.Data[evidence.TrustedRootFile]); raw != "" {
+			if tm, err = root.NewTrustedRootFromJSON([]byte(raw)); err != nil {
+				return nil, fmt.Errorf("the producer trusted root: %w", err)
+			}
+		}
+		if err := runner.UseRegistry(o.registry, authn.DefaultKeychain, oci.EnvInsecureRegistries(), tm); err != nil {
+			return nil, err
+		}
+		runner.Publishers = rules
+		return runner.Packages(ctx, id)
+	}
+	return mgr.Add(in)
 }
 
 // newDetector is the operator's detector, nil without OPERATOR_DEPLOYMENT_NAME. It sets lastDetected to the
@@ -984,21 +1276,209 @@ func newDetector(mgr ctrl.Manager, o *options, namespace string, ident kubeclust
 		nil, lastPush.Load, detection.Readers{GatewayLogs: o.egressGatewayLogs, KernelEvidence: o.enableKernelEvidence,
 			ServiceEntries: servesServiceEntries(mgr), CiliumPolicies: servesCiliumPolicies(mgr),
 			Managed: detection.ManagedFor(mgr.GetConfig()), TerraformStates: o.terraformStates,
-			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity})
+			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity,
+			ProviderConfigResources: o.providerConfigResources, AllowStaticCredentials: o.allowStaticCredentials})
 	if d != nil {
 		lastDetected = d.Last
 	}
 	return d
 }
 
-// idpPieces are the profile idp rows detection writes (the Evidence Server and the recorder), nil outside idp.
-func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string) func() []detect.Entry {
-	if !slices.Contains(inst.Profile, "idp") {
+// namespaceGuard is what the Namespace guard row reads: the chart's state and,
+// when on, the policy and binding name, through r.
+type namespaceGuard struct {
+	r           client.Reader
+	state, name string
+}
+
+// idpPieces are the profile platform rows detection writes (the Evidence Server, the recorder, under
+// --crossplane-adapter-auto the provisioner and, with --idp-namespace-guard, the namespace guard),
+// nil outside platform. The guard row copies the provisioner's off reason.
+func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string,
+	adapter *evidence.Adapter, guard namespaceGuard) func(context.Context) []detect.Entry {
+	if !slices.Contains(inst.Profile, "platform") {
 		return nil
 	}
-	return func() []detect.Entry {
-		return []detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)}
+	return func(ctx context.Context) []detect.Entry {
+		pieces := append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
+			evidence.ProvisionerPiece(adapter)...)
+		if guard.state == "" {
+			return pieces
+		}
+		return append(pieces, detection.NamespaceGuardEntry(ctx, guard.r, guard.state, guard.name, provisionerOffWhy(pieces)))
 	}
+}
+
+// provisionerOffWhy is why the provisioner row among pieces is off, empty
+// when there is none or it is not off.
+func provisionerOffWhy(pieces []detect.Entry) string {
+	const off = "off"
+	for _, p := range pieces {
+		if p.Kind == fleet.ProviderProvisioner && p.Value == off {
+			return p.Evidence
+		}
+	}
+	return ""
+}
+
+func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
+	fs.StringVar(&i.GatewayChart, "idp-gateway-chart", "",
+		"Profile platform: the Envoy Gateway chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.StringVar(&i.CertManagerChart, "idp-cert-manager-chart", "",
+		"Profile platform: the cert-manager chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.StringVar(&i.ExternalDNSChart, "idp-external-dns-chart", "",
+		"Profile platform: the external-dns chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.Func("idp-external-dns-values",
+		"Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as "+
+			"domain filters, the ServiceAccount's federated identity), rendered by the chart.",
+		func(s string) error { return json.Unmarshal([]byte(s), &i.ExternalDNSValues) })
+	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
+		"Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
+			"<name>-internal (ClusterIP); it never deletes either.")
+}
+
+// addFleetReadMinter keeps the fleet-read token a parent installation reads this fleet with in secret, when
+// set. Its client is uncached: the operator may read that one Secret, never list Secrets.
+func addFleetReadMinter(mgr ctrl.Manager, secret, namespace string) error {
+	if secret == "" {
+		return nil
+	}
+	c, err := client.New(mgr.GetConfig(), client.Options{Scheme: mgr.GetScheme()})
+	if err != nil {
+		return fmt.Errorf("fleet-read token client: %w", err)
+	}
+	minter := &dashboard.FleetReadMinter{Client: c, Namespace: namespace, Secret: secret, Now: time.Now}
+	if err := mgr.Add(minter); err != nil {
+		return fmt.Errorf("failed to add the fleet-read token minter: %w", err)
+	}
+	return nil
+}
+
+// addIdpInstalls runs the Envoy Gateway, cert-manager and external-dns installer under profile platform (never
+// hardened), so a value turned off still removes its HelmRelease. It needs the operator's fullname, which names
+// its objects.
+func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	if !detect.PlatformProfile(o.profiles) || fullname == "" {
+		return
+	}
+	i := &o.idpInstalls
+	i.Client, i.Served = dynamic.NewForConfigOrDie(mgr.GetConfig()), detection.ServedFor(mgr.GetConfig())
+	i.Namespace, i.Fullname, i.Log = namespace, fullname, ctrl.Log.WithName("idp-installs")
+	if err := mgr.Add(i); err != nil {
+		setupLog.Error(err, "Failed to add the platform installs")
+		os.Exit(1)
+	}
+}
+
+// adapterOptions are the provider adapter flags (profile platform).
+type adapterOptions struct {
+	auto                  bool
+	image, records, trust string
+	providerRepos         string
+	resources             component.Resources
+	// hubPublicURL and hubPublicCA are what a member environment dials the
+	// hub at and the ConfigMap it reads the hub's CAs from there.
+	hubPublicURL, hubPublicCA string
+	// memberRecorderKey and memberEvidenceTrust name the Secrets the
+	// organization provisions next to each produced cluster for its own
+	// provider adapter.
+	memberRecorderKey, memberEvidenceTrust string
+}
+
+func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
+	fs.BoolVar(&a.auto, "crossplane-adapter-auto", false,
+		"Profile platform: run the Crossplane provider adapter Deployment only while "+
+			"apiextensions.crossplane.io/v1 is served, the Evidence Server runs and the delivery recorder has "+
+			"published its identity. Off removes the Deployment, never an XR.")
+	fs.StringVar(&a.image, "crossplane-adapter-image", "",
+		"The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.records, "crossplane-adapter-records-repository", "",
+		"The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.trust, "crossplane-adapter-recorder-trust", "",
+		"namespace/name of the ConfigMap the delivery recorder publishes its identity in. "+
+			"Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.providerRepos, "crossplane-adapter-provider-repositories", "",
+		"Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; "+
+			"empty is the installation registry.")
+	bindResourceFlags(fs, &a.resources, "crossplane-adapter", "Crossplane provider adapter")
+	fs.StringVar(&a.hubPublicURL, "hub-public-url", "",
+		"With --crossplane-adapter-auto: the https:// URL a cluster an environment offering produces dials this hub at, "+
+			"written to the EnvironmentConfig pacto-member-baseline the composition reads.")
+	fs.StringVar(&a.hubPublicCA, "hub-public-ca-configmap", "",
+		"With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the "+
+			"organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA.")
+	fs.StringVar(&a.memberRecorderKey, "hub-member-recorder-key-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the "+
+			"organization provisions next to each produced cluster for its member recorder; the operator publishes its "+
+			"public half in pacto-member-baseline. Empty means a produced cluster provisions nothing.")
+	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
+			"provisions next to each produced cluster for its member Evidence Server.")
+}
+
+// evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
+func evidenceComponents(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity,
+	kc authn.Keychain) (*evidence.Gate, *evidence.Adapter, func() string, error) {
+	gate, url, err := evidenceGate(mgr, o, namespace, ident, kc)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	adapter, err := newAdapter(mgr, o)
+	return gate, adapter, url, err
+}
+
+// newAdapter is the provider adapter under --crossplane-adapter-auto, else an Off one that removes its Deployment
+// (nil with no OPERATOR_DEPLOYMENT_NAME). It needs the operator's fullname (OPERATOR_DEPLOYMENT_NAME), which names
+// its objects.
+func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
+	a := o.adapter
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	switch {
+	case !a.auto && fullname != "":
+		// Off still removes the Deployment an earlier configuration applied.
+		return &evidence.Adapter{Fullname: fullname, Off: true}, nil
+	case !a.auto:
+		return nil, nil
+	}
+	ns, name, ok := strings.Cut(a.trust, "/")
+	switch {
+	case a.image == "" || a.records == "" || !ok || fullname == "":
+		return nil, errors.New("--crossplane-adapter-auto needs --crossplane-adapter-image, " +
+			"--crossplane-adapter-records-repository, --crossplane-adapter-recorder-trust and OPERATOR_DEPLOYMENT_NAME")
+	case component.HasLatestTag(a.image):
+		return nil, fmt.Errorf("crossplane adapter image must not use 'latest' tag: %s", a.image)
+	}
+	if err := a.resources.Validate("crossplane adapter"); err != nil {
+		return nil, err
+	}
+	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
+		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
+		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
+		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o)}, nil
+}
+
+// memberBaseline is what a cluster an environment offering produces reads
+// to install its member Pacto: names and public values only. The pull
+// Secret is named as the organization provisions it there, without the
+// hub's namespace. The policy signers are public keys, carried with the
+// policy so the member verifies the same policy: the member chart refuses a
+// policy without them. ownerCheck fails startup on a signers file that
+// cannot be read, so the read error is not repeated here.
+func memberBaseline(o *options) *evidence.MemberBaseline {
+	_, pull, _ := strings.Cut(o.registryPullSecret, "/")
+	var signers []byte
+	if o.publishersPolicy != "" {
+		signers, _ = os.ReadFile(o.policySigners)
+	}
+	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
+		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
+		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
+		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",
+		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the
@@ -1057,6 +1537,7 @@ func addNodeAgent(mgr ctrl.Manager, o *options, namespace string) error {
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    nodeAgentCfg,
+		Recorder:  eventRecorder(mgr, o, "pacto-node-agent"),
 	}); err != nil {
 		return fmt.Errorf("failed to add node agent reconciler: %w", err)
 	}
@@ -1087,14 +1568,15 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	evidenceURL func() string, kc, loaderKC authn.Keychain,
 	rec *controller.PactoReconciler) (*detect.Installation, func() *detect.OfferingsAd, error) {
 	linked, err := addLinker(mgr, o, namespace, ident.ID, kc, loaderKC, rec)
+	if err == nil {
+		err = addSettings(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	profiles, err := detection.ParseProfile(o.profile)
-	if err != nil {
-		return nil, nil, err
-	}
-	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != ""}
+	inst := &detect.Installation{Profile: o.profiles, Namespace: namespace, ChartVersion: o.chartVersion,
+		Member:  o.hubURL != "",
+		Allowed: allowedAd(o.allowed), Blocks: &o.blocks}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,
@@ -1108,12 +1590,44 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	return inst, offerings, addMember(mgr, o, ident, key)
 }
 
+// addSettings reconciles the signed settings declaration in <registry>/pacto-settings into the operator's
+// <deployment>-settings ConfigMap when --registry is set and the operator runs inside the chart (deployment is
+// OPERATOR_DEPLOYMENT_NAME). Each declaration verifies under the approver signers of --delivery-policy-configmap;
+// without it none does, so nothing is applied.
+func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
+	if o.registry == "" || deployment == "" {
+		return nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.SettingsRepository),
+		ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return fmt.Errorf("the settings repository: %w", err)
+	}
+	r := &settings.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
+		Deployment: deployment, Newest: settings.Newest(repo), Registry: o.registry,
+		Level: strings.Join(o.profiles[:min(1, len(o.profiles))], "")} // the level is the first profile, "" before parsing
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return mgr.Add(r)
+}
+
+// allowedAd is the advertisement of the installation's lists: names only, nil when none was given.
+func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
+	if l == nil {
+		return nil
+	}
+	return &detect.AllowedAd{Domains: l.Domains, Issuers: l.Issuers, IdentityProviders: l.IdentityProviders,
+		Models: l.Models}
+}
+
 // addIntake takes member requests when --member-requests is set: it opens <registry>/pacto-targets through
 // the push scope and signs its outcomes with the installation key the hub already trusts. It returns the
 // intake, nil while requests are off.
 func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed25519.PrivateKey,
 	kc authn.Keychain) (*member.Intake, error) {
-	if !o.memberRequests {
+	if !o.memberRequests || o.readOnly() {
+		// Profile observe: the intake writes Operations in the namespaces it serves.
 		return nil, nil
 	}
 	if key == nil {
@@ -1138,7 +1652,8 @@ func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed2
 		Policy: member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name}),
 		Allow: core.RequestAllowlist{Services: commaList(o.memberAllowServices),
 			Namespaces: commaList(o.memberAllowNamespaces), Environments: commaList(o.memberAllowEnvironments)},
-		Observed: o.namespaces, RecordedTTL: o.recordedTTL, Now: time.Now, Interval: 30 * time.Second,
+		Observed: o.namespaces, PlacementsNamespace: ns, RecordedTTL: o.recordedTTL,
+		Now: time.Now, Interval: 30 * time.Second,
 		Log: ctrl.Log.WithName("member-requests")}
 	return in, mgr.Add(in)
 }
@@ -1251,7 +1766,12 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		Watched: o.namespaces, Key: key, Keychain: kc, Insecure: oci.EnvInsecureRegistries(), Reader: mgr.GetAPIReader(),
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
-		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository})
+		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
+		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector,
+		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(), Refresher: refresher(mgr, o),
+		// ponytail: the dashboard's delivery namespace, else the default; a
+		// delivery namespace set only on delivery.namespace carries no ladder.
+		DeliveryNamespace: cmp.Or(o.dashboardDeliveryNS, core.PolicyNamespace)})
 	if err != nil {
 		return nil, nil, err
 	}

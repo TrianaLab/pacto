@@ -554,7 +554,7 @@ func findingSet(fs []finding.Finding) map[string]string {
 // scoreString is a readiness score against its minimum, "score N/M".
 func scoreString(r *readiness.Result) string { return fmt.Sprintf("score %d/%d", r.Score, r.MinScore) }
 
-// Heading is the line the CLI and TUI print above [ChangeHistoryPreview.Lines].
+// Heading is the line the CLI prints above [ChangeHistoryPreview.Lines].
 func (h ChangeHistoryPreview) Heading() string {
 	s := fmt.Sprintf("Changes, version order (%d of %d", h.Count, h.Total)
 	if h.Gaps > 0 {

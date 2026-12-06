@@ -158,6 +158,17 @@ func TestCheckRecord(t *testing.T) {
 	if c, m := CheckRecord(in, NewOperationRecord(in)); c != "" {
 		t.Fatalf("plain words failed %s: %s", c, m)
 	}
+	// A repository whose name ends in a keyword, named with a tag or digest,
+	// is a reference, not a password pair; a secret beside it still fails.
+	ref := "pacto block get oci://reg:5000/acme/producers/kube-secret:1.0.0@sha256:" + strings.Repeat("b", 64) + " or ghcr.io/acme/api-token@sha256:" + strings.Repeat("c", 64)
+	in.Operation.Status.Message = ref
+	if c, m := CheckRecord(in, NewOperationRecord(in)); c != "" {
+		t.Fatalf("a reference failed %s: %s", c, m)
+	}
+	in.Operation.Status.Message = ref + " password=1.0.0"
+	if c, _ := CheckRecord(in, NewOperationRecord(in)); c != CheckSensitive {
+		t.Fatalf("a password beside a reference passed: %q", c)
+	}
 }
 
 type failingSigner struct{}

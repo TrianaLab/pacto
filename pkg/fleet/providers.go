@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // LimitationProviderSourceDegraded: a detected-provider row is not available
@@ -49,7 +51,7 @@ const (
 	// GitRepositories a workload source listed for the same reason.
 	ProviderFlux = "flux"
 	// ProviderApplier is the detected row that says no GitOps engine API is
-	// served in its cluster; under profile idp it proposes the Flux the
+	// served in its cluster; under profile platform it proposes the Flux the
 	// Pacto release installs.
 	ProviderApplier = "applier"
 	// UseRepositoryProvenance: Pacto names the repository a group deploys
@@ -90,6 +92,13 @@ const (
 	UseManagedResources = "managed-resources"
 	// ProviderCrossplane is the row of the Crossplane the operator detected.
 	ProviderCrossplane = "crossplane"
+	// ProviderProvisioner is the row of the provider adapter the operator
+	// runs under profile platform.
+	ProviderProvisioner = "provisioner"
+	// ProvisionerEvidenceOff starts the evidence of a provisioner row that is
+	// off because the Evidence Server is off; the row's first detail is the
+	// Evidence Server's reason.
+	ProvisionerEvidenceOff = "off: the Evidence Server is off"
 	// ProviderManagedResources is the row of the managed-resource objects
 	// the operator lists; a detail "unread <group>/<plural>" names a kind
 	// whose group appeared after install, so the chart grants no read of it.
@@ -105,9 +114,9 @@ const LimitationRegistryProbeFailed = "REGISTRY_PROBE_FAILED"
 
 // Limitation codes of a consumable offering list (EntityFilter.Consumable).
 const (
-	// LimitationOfferingNotConsumable counts, per reason, the visible
+	// LimitationOfferingNotAccepted counts, per reason, the visible
 	// providers left out of the list; completeness is unchanged.
-	LimitationOfferingNotConsumable = "OFFERING_NOT_CONSUMABLE"
+	LimitationOfferingNotAccepted = string(refusal.OfferingNotAccepted)
 	// LimitationOfferingAcceptanceUnknown counts the providers whose
 	// acceptance Pacto could not check; the answer is partial, so a missing
 	// offering means unknown.
@@ -800,10 +809,19 @@ func providersNarrowed(s *FleetSnapshot, visibleIn func(cluster, namespace strin
 	})
 }
 
-// boundProviders is a copy of rows, the rows a source reported before the
-// inferred ones, each least healthy first then by source and id, capped at
+// boundProviders is a copy of rows in sortedProviders' order, capped at
 // MaxProviders.
 func boundProviders(rows []Provider) ([]Provider, bool) {
+	out := sortedProviders(rows)
+	if len(out) <= MaxProviders {
+		return out, false
+	}
+	return out[:MaxProviders], true
+}
+
+// sortedProviders is a copy of rows, the rows a source reported before the
+// inferred ones, each least healthy first then in the order they came.
+func sortedProviders(rows []Provider) []Provider {
 	out := slices.Clone(rows)
 	inferred := func(p Provider) int {
 		if p.Provenance == ProvenanceInferred {
@@ -814,10 +832,16 @@ func boundProviders(rows []Provider) ([]Provider, bool) {
 	slices.SortStableFunc(out, func(a, b Provider) int {
 		return cmp.Or(cmp.Compare(inferred(a), inferred(b)), cmp.Compare(sourceHealthRank(a.Status), sourceHealthRank(b.Status)))
 	})
-	if len(out) <= MaxProviders {
-		return out, false
-	}
-	return out[:MaxProviders], true
+	return out
+}
+
+// pageProviders is the page of rows in sortedProviders' order, limit rows
+// from offset, and whether more follow it.
+func pageProviders(rows []Provider, offset, limit int) ([]Provider, bool) {
+	all := sortedProviders(rows)
+	start := min(max(offset, 0), len(all))
+	end := min(start+limit, len(all))
+	return all[start:end], end < len(all)
 }
 
 // ProvidersResult answers "what did Pacto detect": every provider row of the

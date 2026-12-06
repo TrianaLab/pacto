@@ -13,7 +13,7 @@ import { session } from '../../lib/session.svelte.ts';
 const { detailFn, entitiesFn } = vi.hoisted(() => ({ detailFn: vi.fn(), entitiesFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: (...a: unknown[]) => entitiesFn(...a) } };
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: (...a: unknown[]) => entitiesFn(...a) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -488,7 +488,7 @@ describe('service page: platform offerings', () => {
   const section = (t: HTMLElement) => target(t, 'Resources');
   const target = (t: HTMLElement, title: string) => Array.from(t.querySelectorAll('[data-testid="preview-section"]'))
     .find((s) => s.querySelector('h2')?.textContent === title) as HTMLElement;
-  const FOOTER = "Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it.";
+  const FOOTER = "Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it.";
 
   it('lists each resource the service uses, with its provider, offering and range', async () => {
     const used = preview([

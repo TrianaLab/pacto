@@ -51,7 +51,7 @@ func TestEnsureCreatesKeyOnce(t *testing.T) {
 		t.Fatalf("Ensure: %v", err)
 	}
 	s := secretOf(t, c)
-	if s.Labels["app.kubernetes.io/component"] != "installation-key" || s.Labels["app.kubernetes.io/managed-by"] != "pacto-operator" ||
+	if s.Labels["app.kubernetes.io/component"] != "installation-key" || s.Labels["app.kubernetes.io/managed-by"] != "pacto" ||
 		s.Labels["app.kubernetes.io/part-of"] != "pacto" || !strings.Contains(string(s.Data[KeyName]), "BEGIN PRIVATE KEY") ||
 		string(s.Data[PublicKeyName]) != PublicKeyBase64(k1) {
 		t.Fatalf("secret %+v", s)
@@ -184,4 +184,21 @@ func mustRSA(t *testing.T) *rsa.PrivateKey {
 		t.Fatal(err)
 	}
 	return k
+}
+
+func TestReadNeverCreates(t *testing.T) {
+	c := fake.NewClientBuilder().Build()
+	if _, err := Read(context.Background(), c, ns, name); err == nil || !strings.Contains(err.Error(), "the operator creates it") {
+		t.Fatalf("a missing Secret: %v", err)
+	}
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: name}, &corev1.Secret{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("Read created the Secret: %v", err)
+	}
+	k, err := Ensure(context.Background(), c, c, ns, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Read(context.Background(), c, ns, name); err != nil || !k.Equal(got) {
+		t.Fatalf("Read: %v", err)
+	}
 }

@@ -9,12 +9,17 @@ import (
 
 // TestFleetEntityDemoFindingChanges: the demo revisions that differ in
 // validation list the findings each one introduced, labelled validation.
+// catalog-service 1.3.0's production file sets fields of the untiered
+// postgresql offering, which read contract, so it adds TierNotTunable, and
+// it claims that offering, which declares no outputs, so it adds the
+// ConnectionOutputsUndeclared note.
 // storefront-web 1.1.0 could not verify its environment values, so no
 // environment finding is compared across it and the answer says so.
 func TestFleetEntityDemoFindingChanges(t *testing.T) {
 	for svc, want := range map[string][]string{
-		"catalog-service": {"1.3.0 added DEPENDENCY_SERVICE_DEPRECATED ->error 1.2.1"},
-		"storefront-web":  nil,
+		"catalog-service": {"1.3.0 added ConnectionOutputsUndeclared ->info 1.2.1", "1.3.0 added DEPENDENCY_SERVICE_DEPRECATED ->error 1.2.1",
+			"1.3.0 added TierNotTunable ->error 1.2.1"},
+		"storefront-web": nil,
 	} {
 		out, _, err := execFleet(t, "fleet", "entity", "service", svc, "--local", demoBundles, "--output-format", "json")
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -56,10 +57,16 @@ var ErrTokenReviewForbidden = errors.New("the dashboard may not review tokens")
 var errNotForAudience = errors.New("not valid for the dashboard")
 
 // TokenRefusal is a token the API server accepts that the dashboard still
-// refuses, with a code the sign-in screen shows inside the message.
-type TokenRefusal struct{ Code, Message string }
+// refuses, with a catalog code the sign-in screen shows inside the message
+// and CLI, the command that mints the right token (empty: the catalog's
+// next step).
+type TokenRefusal struct {
+	Code    refusal.Code
+	Message string
+	CLI     string
+}
 
-func (e *TokenRefusal) Error() string { return e.Code + ": " + e.Message }
+func (e *TokenRefusal) Error() string { return string(e.Code) + ": " + e.Message }
 
 var (
 	ssrResource = schema.GroupVersionResource{Group: "authentication.k8s.io", Version: "v1", Resource: "selfsubjectreviews"}
@@ -181,8 +188,8 @@ func refusedReview(r Reviewed, berr, aerr error) (Reviewed, error) {
 		return Reviewed{}, &notAccepted{bearer: errors.New("the dashboard could not check its audience"), audience: aerr}
 	}
 	ns, name := serviceAccountName(r.Person.User)
-	return Reviewed{}, &TokenRefusal{Code: "TokenAudienceRequired", Message: "a ServiceAccount signs in only with a token minted for the dashboard: " +
-		"kubectl create token " + name + " -n " + ns + " --audience " + DashboardAudience}
+	mint := "kubectl create token " + name + " -n " + ns + " --audience " + DashboardAudience
+	return Reviewed{}, &TokenRefusal{Code: refusal.TokenAudienceRequired, Message: "a ServiceAccount signs in only with a token minted for the dashboard: " + mint, CLI: mint}
 }
 
 // notAccepted is a token the bearer check and the audience review both
@@ -365,10 +372,10 @@ func (t *TokenLogin) Login(w http.ResponseWriter, r *http.Request) {
 
 // refuseReviewed says why a reviewed token signs nobody in, or "".
 func refuseReviewed(rv Reviewed, err error, link bool) string {
-	var refusal *TokenRefusal
+	var rf *TokenRefusal
 	var both *notAccepted
 	switch {
-	case errors.As(err, &refusal) || errors.Is(err, ErrTokenReviewForbidden) || errors.Is(err, ErrReviewUnavailable):
+	case errors.As(err, &rf) || errors.Is(err, ErrTokenReviewForbidden) || errors.Is(err, ErrReviewUnavailable):
 		return err.Error()
 	case errors.As(err, &both) && !errors.Is(both.audience, errNotForAudience):
 		return "the dashboard could not review this token: " + both.audience.Error()
@@ -379,7 +386,7 @@ func refuseReviewed(rv Reviewed, err error, link bool) string {
 	case rv.Person.User == "":
 		return "the cluster did not say who this token is"
 	case link && rv.Bearer:
-		return (&TokenRefusal{Code: "SignInLinkNeedsDashboardToken",
+		return (&TokenRefusal{Code: refusal.SignInLinkNeedsDashboardToken,
 			Message: "a sign-in link carries only a token minted for the dashboard: paste your own token in the form instead"}).Error()
 	}
 	return ""

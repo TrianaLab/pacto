@@ -95,6 +95,7 @@ def generated_paths() -> list[str]:
     # the only thing standing between "what pacto prints" and what the page
     # claims it prints -- FENCE_RE executes yaml and nothing else.
     paths = [os.path.join("docs", "cli-reference.md"),
+             os.path.join("docs", "refusal-reference.md"),
              os.path.join("examples", "demo", "generated")]
     for d in integration_docs_dirs():
         rel = os.path.relpath(os.path.join(d, "generated"), REPO_ROOT)
@@ -147,6 +148,9 @@ def yaml_docs(block: str) -> list:
 PROTO_STUB = 'syntax = "proto3";\n\nservice Stub {\n}\n'
 # An mcp interface must list at least one named tool (INVALID_MCP_TOOLS).
 MCP_STUB = '{"tools": [{"name": "stub"}]}\n'
+# An offering's configuration schema must be closed (OfferingSchemaOpen), and
+# "{}" is open, so an offering's configuration schemas get a closed object.
+OFFERING_SCHEMA_STUB = '{"type": "object", "additionalProperties": false}\n'
 
 
 def is_local_ref(val) -> bool:
@@ -201,6 +205,11 @@ def check_contracts(pacto_bin: str, md_files: list[str]) -> None:
                             # rejects with INVALID_INTERFACE_SPEC. Stubbing that
                             # with "{}" would pass a doc example the real CLI fails.
                             fh.write(PROTO_STUB if ref.endswith(".proto") else "{}\n")
+                    if (doc.get("service") or {}).get("offering"):
+                        for cfg in doc.get("configurations") or []:
+                            if cfg.get("schema") in refs:
+                                with open(os.path.join(tmp, cfg["schema"]), "w", encoding="utf-8") as fh:
+                                    fh.write(OFFERING_SCHEMA_STUB)
                     for iface in doc.get("interfaces") or []:
                         if iface.get("type") == "mcp" and iface.get("ref") in refs:
                             with open(os.path.join(tmp, iface["ref"]), "w", encoding="utf-8") as fh:

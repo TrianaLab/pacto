@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,13 +18,14 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 )
 
 // newCICommand builds `pacto ci [root]`: plan every service of a repository
 // for a CI run, or with --publish publish every changed service.
-func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *cobra.Command {
+func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b ci.Build) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ci [root]",
 		Short: "Plan every service of a repository for a CI run",
@@ -42,7 +45,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 			"--publish publishes every changed service on the merged commit, through the engine pacto publish runs, providers before " +
 			"the services that depend on them. A service that fails blocks only the services of the run that depend on it; a version " +
 			"lost to a concurrent run is planned again, up to 3 times. A pull or merge request pipeline is refused before any token is " +
-			"asked for or anything is built. Each service leaves a run record. With --publish the exit status is 0 when every changed " +
+			"asked for or anything is built, unless --environment names an environment a contract of the run declares. Each service leaves a run record. With --publish the exit status is 0 when every changed " +
 			"service is published, else 1.",
 		Example: `  # Plan every service of this repository against a registry
   pacto ci --registry ghcr.io/acme
@@ -86,7 +89,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 				return err
 			}
 			opts := app.CIOptions{Root: root, Registry: registry, Fleet: fo, Getenv: os.Getenv, Bundles: bundles, TargetSnapshotAuto: auto, Policy: policy}
-			p, results, err := runCI(cmd, svc, d, rec, opts, revs)
+			p, results, err := runCI(cmd, svc, d, rec, opts, revs, ciEnvironment(cmd, v, svc, d, fo.Detected))
 			if err != nil {
 				return err
 			}
@@ -128,34 +131,88 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 	cmd.Flags().StringArray("image", nil, "with --publish: the image <service> deploys, pinned by digest, as <service>=<repo>@sha256:...; Pacto builds, signs and copies none. A bare <repo>@sha256:... needs exactly one changed service")
 	cmd.Flags().String("sign-key", "", "with --publish: sign the services whose contract declares no publish section with this cosign key file instead of keyless")
 	cmd.Flags().Bool("no-transparency-log", false, "with --publish and --sign-key: keep the signatures out of the transparency log")
+	cmd.Flags().String("environment", "", "with --publish: the declared environment to publish into, a temporary one an environment offering produces or a ladder rung; "+
+		"an undeclared name is refused EnvironmentNotDeclared and nothing is published. Also the config key publish.environment")
+	cmd.Flags().Duration("wait", app.DefaultCIEnvironmentWait, "with --environment: how long to wait for the environment to be ready before exiting 1 with why it is held")
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v))
+	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand(), newCIScanCommand(svc, v))
 	return cmd
 }
 
 // runCI plans the repository, or publishes it with --publish. A plan's
 // impact results come back for its run records; a publish writes its own.
-func runCI(cmd *cobra.Command, svc *app.Service, d deps, rec *runRecorder, opts app.CIOptions, revs map[string]*revisions) (*ci.Plan, map[string]*impact.Result, error) {
+func runCI(cmd *cobra.Command, svc *app.Service, d deps, rec *runRecorder, opts app.CIOptions, revs map[string]*revisions, env *app.CIEnvironment) (*ci.Plan, map[string]*impact.Result, error) {
 	if on, _ := cmd.Flags().GetBool("publish"); on {
 		po, err := ciPublishOptions(cmd, opts)
 		if err != nil {
 			return nil, nil, err
 		}
+		po.Environment = env
 		files := map[string]bool{}
 		po.Record = func(row ci.Row, res *publish.Result, err error) { ciPublishRecord(cmd, rec, files, row, res, err) }
 		p, err := d.ciPublish(svc, cmd.Context(), po)
 		return p, nil, err
 	}
-	for _, f := range []string{"image", "sign-key", "no-transparency-log"} {
+	for _, f := range []string{"image", "sign-key", "no-transparency-log", "environment", "wait"} {
 		if cmd.Flags().Changed(f) {
 			return nil, nil, fmt.Errorf("--%s needs --publish", f)
 		}
 	}
 	ciStatsNote(cmd)
 	opts.OnResolved = ciHook(cmd, rec, revs)
+	opts.Ladder = ciLadder(d)
 	return svc.CIPlan(cmd.Context(), opts)
+}
+
+// ladderTimeout bounds the installation ladder read, so a cluster that does
+// not answer never stalls a pull request plan.
+const ladderTimeout = 10 * time.Second
+
+// ciLadder reads the installation ladder from the ambient cluster with the
+// caller's own credentials, when no verified target snapshot carries one; nil
+// when there is no cluster config, the usual case on a CI runner.
+func ciLadder(d deps) func(context.Context) (delivery.EnvironmentsView, error) {
+	if !hasClusterConfig(d) {
+		return nil
+	}
+	return func(ctx context.Context) (delivery.EnvironmentsView, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return delivery.EnvironmentsView{}, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, ladderTimeout)
+		defer cancel()
+		return (&app.Delivery{Dynamic: dyn}).LadderView(ctx)
+	}
+}
+
+// ciEnvironmentKey is the config key --environment binds: publish.environment
+// in the config file, PACTO_PUBLISH_ENVIRONMENT in the environment.
+const ciEnvironmentKey = "publish.environment"
+
+// ciEnvironment is the declared environment a publish run publishes into,
+// nil when none is named. Its hub is the current kubeconfig context, read
+// with the run's own credentials; a produced member's automatic join is
+// judged with the hub's publisher trust config, so it needs no detection.
+func ciEnvironment(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, detected string) *app.CIEnvironment {
+	_ = v.BindPFlag(ciEnvironmentKey, cmd.Flags().Lookup("environment"))
+	name := v.GetString(ciEnvironmentKey)
+	if name == "" {
+		return nil
+	}
+	wait, _ := cmd.Flags().GetDuration("wait")
+	return &app.CIEnvironment{Name: name, Wait: wait,
+		Waiting: func(line string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), "pacto: "+line) },
+		Hub: func(ctx context.Context, registry string) (app.CIHub, error) {
+			_, opts, err := hubJoins(ctx, d, "", registry, detected, "")
+			if err != nil {
+				return app.CIHub{}, err
+			}
+			return svc.CIHubOf(ctx, app.MemberPlanOptions{Repository: opts.Repository, Hub: opts.Hub, Delivery: opts.Delivery,
+				Authorize: opts.Authorize, Provisioned: opts.Provisioned}), nil
+		}}
 }
 
 // ciPublishOptions reads the --publish flags: --image as service=ref, or a

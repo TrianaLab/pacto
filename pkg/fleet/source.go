@@ -6,10 +6,12 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Source is a fleet-owned ingestion seam. A source produces raw revision and
@@ -163,6 +165,12 @@ type Collection struct {
 	// configuration reference or dependency asked for. It is never a target
 	// and never changes compliance.
 	Usage []RawUsage
+	// Spend is actual spend a cost source (OpenCost) read, keyed by the
+	// labelling contract. It is never a target and never changes compliance.
+	Spend []RawSpend
+	// Installation is what a child installation answered a federated read
+	// (a pacto-installation source), nil when it was not read.
+	Installation *FederationAnswer
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external
@@ -213,13 +221,26 @@ type Collection struct {
 	// Offerings are the inferred-offering observations installations
 	// advertised; never a service.
 	Offerings []OfferingObservation
+	// ProviderConfigs are the ProviderConfigs installations advertised for
+	// the targets of environment offerings, one observation per
+	// installation; never a service.
+	ProviderConfigs []ProviderConfigObservation
 	// UnreadClusters counts clusters that publish to the hub's targets
 	// repository and are not members, read only from a
 	// [SourceKindClusterJoins] source.
 	UnreadClusters int
+	// StageTies are the Stages a source read in its cluster; never a target.
+	StageTies []StageTie
 }
 
-// RawServiceFact is what a source outside every contract (an IDP's catalog)
+// StageTie is a Stage in Namespace delivering the service (Domain, Service):
+// a caller who reads Namespace sees that service before it runs anywhere.
+// The Stage's applyRef sits in the same namespace, so it ties nothing else.
+type StageTie struct {
+	Namespace, Domain, Service string
+}
+
+// RawServiceFact is what a source outside every contract (a platform's catalog)
 // reports for one service it names. [Build] matches it to a service by
 // ServiceKey when set, else by Name, and never guesses: a name that matches
 // more than one service gives no value.
@@ -315,6 +336,9 @@ type RawInferredService struct {
 	// to a viewer allowed to list every one of them, and an empty namespace to
 	// none. Empty when the reason names no object.
 	RepositoryUnknownFrom []WorkloadScope `json:"-"`
+	// Team is the workload's metadata.labels.team, the owner a person
+	// labelled it with: an inferred owner, never an owner claim.
+	Team string `json:"-"`
 }
 
 // WorkloadRef names the workload a Kubernetes target runs as.
@@ -388,7 +412,8 @@ type RawSecretRef struct {
 // RawProvisioning is one provider report about the resource a consumer
 // revision (Service, Domain, Digest) asked for through its configuration
 // reference or dependency (Kind "configuration" or "dependency", Name). Phase,
-// Provider, ExternalRef and Environment are set only for an Observed outcome.
+// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap, ExpiresAt, Reason and Environment are set
+// only for an Observed outcome (see [evidence.ProvisionedObservation]).
 // Verified is true only for records accepted through signed envelopes.
 type RawProvisioning struct {
 	Service, Domain, Digest      string
@@ -399,6 +424,15 @@ type RawProvisioning struct {
 	ObservedAt                   time.Time
 	AcceptedAt                   *time.Time
 	Verified                     bool
+	UsageNotReported             bool
+	Mismatches                   []string
+	Wrap                         string
+	// ConnectionSecret is the Secret the provider writes the connection
+	// keys to (see [evidence.ProvisionedObservation]).
+	ConnectionSecret string
+	ExpiresAt        *time.Time
+	Reason           string
+	Cluster          *evidence.ProducedCluster
 }
 
 // RawExtension is one producer's report on the extension capability Ref that
@@ -490,6 +524,13 @@ type RawRevision struct {
 	// producer's contribution repository and verified its signature. Build
 	// reads such a revision as a contributed, inferred service.
 	Contributor *Contributor
+	// Evidence is the vulnerability evidence a source read for the
+	// revision's images (SBOMs, scans and VEX statements attached to each
+	// image digest, each with its signature verdict), or nil when the source
+	// reads none. Exceptions are the person-signed acceptances of single
+	// vulnerabilities attached to the revision.
+	Evidence   *vuln.Evidence
+	Exceptions []vuln.Exception
 }
 
 // Contributor is the producer whose contribution repository a revision was
@@ -521,6 +562,20 @@ type OfferingObservation struct {
 	// Partial is why the producer's newest run stopped short; Unread why
 	// its records could not all be read.
 	Partial, Unread string
+}
+
+// ProviderConfigObservation is what one installation advertised of the
+// ProviderConfigs environment targets map to: the cluster it runs in, when
+// it read them, whether it runs profile platform, the kinds it listed in full
+// (envoffering.KindOf) and the rows it read. Stale says its detection is
+// older than the freshness window, so nothing it read is current.
+type ProviderConfigObservation struct {
+	Cluster  string
+	AsOf     time.Time
+	Platform bool
+	Stale    bool
+	Kinds    []string
+	Rows     []envoffering.ProviderConfigRow
 }
 
 // OwnerView is raw as the owner rule reads it, before Build: its service,

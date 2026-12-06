@@ -29,6 +29,12 @@ func (pl *ciPlanner) propose(ctx context.Context, f *ciFolder, snap *fleet.Fleet
 	if out == rec {
 		return
 	}
+	// Propose appends to a copy of rec's fields: what it added is the tail.
+	n := 0
+	if rec != nil {
+		n = len(rec.Fields)
+	}
+	f.proposed = out.Fields[n:]
 	data := out.Marshal()
 	f.judged.FS = contract.WithInferredRecord(f.judged.FS, data)
 	if f.b != f.judged {

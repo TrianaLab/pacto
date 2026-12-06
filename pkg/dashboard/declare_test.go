@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -32,7 +31,7 @@ func (f *fakeDeclarer) Plan(_ *http.Request, w DeclareWorkload, in DeclareInput)
 	}
 	return &DeclareAnswer{Plan: &DeclarePlan{Service: w.Name, IntentDigest: "sha256:i", Ranges: []DeclareRange{}},
 		Write:   DeclareWrite{Available: f.write, Reason: map[bool]string{false: "the installation gave the dashboard no push credential: run the command"}[f.write]},
-		Signing: DeclareSigning{Mode: "none", Reason: "run the command in your terminal to sign"}, Command: "pacto declare " + w.Name}, nil
+		Signing: DeclareSigning{Mode: "none", Reason: "run the command in your terminal to sign"}, Command: "pacto block plan service --start workload:" + w.Name}, nil
 }
 
 func (f *fakeDeclarer) Accept(_ *http.Request, w DeclareWorkload, in DeclareAcceptInput) (*DeclareAcceptAnswer, error) {
@@ -149,7 +148,7 @@ func TestDeclarePlanResolvesWorkload(t *testing.T) {
 	if len(d.plans) != 1 || !reflect.DeepEqual(d.plans[0], want) {
 		t.Errorf("planned %+v", d.plans)
 	}
-	if out.Plan == nil || out.Command != "pacto declare cart" || !out.Write.Available {
+	if out.Plan == nil || out.Command != "pacto block plan service --start workload:cart" || !out.Write.Available {
 		t.Errorf("answer %+v", out)
 	}
 	d.err = errors.New("boom")
@@ -243,7 +242,7 @@ func TestOpenAPIDeclareSchemas(t *testing.T) {
 	codes := sortedKeys(schemaFieldEnum(t, doc, "DeclareRefusal", "code"))
 	// The owner codes are 513-S4's own strings: its refusal reaches the
 	// answer unchanged.
-	for _, c := range append([]string{"PlanStale", "IdentityRequired", "SignInLinkReadsFleet", "ReviewFailed", "ClusterNotReviewable", "NotAllowed"}, delivery.OwnerRightCodes...) {
+	for _, c := range []string{"PlanStale", "IdentityRequired", "SignInLinkReadsFleet", "ReviewFailed", "ClusterNotReviewable", "NotAllowed", "OWNER_SIGNER_NOT_PERSON", "OWNER_SIGNER_NOT_ALLOWED", "OWNER_POLICY_UNVERIFIED", "OWNER_SIGNER_UNVERIFIED"} {
 		if !slices.Contains(codes, c) {
 			t.Errorf("DeclareRefusal.code has no %s: %v", c, codes)
 		}
@@ -275,8 +274,7 @@ func TestDeclareFleetUnreadable(t *testing.T) {
 // TestDashboardRefusalEnumExcludesPRCodes: the dashboard never opens a pull
 // request (513 D7), so its refusal enum holds none of the pull request codes.
 func TestDashboardRefusalEnumExcludesPRCodes(t *testing.T) {
-	f, _ := reflect.TypeOf(DeclareRefusal{}).FieldByName("Code")
-	enum := strings.Split(f.Tag.Get("enum"), ",")
+	enum := publishedEnum(t, "DeclareRefusal")
 	if len(enum) < 10 {
 		t.Fatalf("enum %v", enum)
 	}

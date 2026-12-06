@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -392,4 +393,59 @@ func TestRemoteUnreadablePartialCluster(t *testing.T) {
 	expect(t, cl["completeness"] == "partial" && cl["unreadable"].([]any)[0] == "billing/billing-prod: 2 records did not verify" && envs["completeness"] == "partial",
 		"unreadable records list under the member: %v", cl)
 	expect(t, member.next("pacto delivery approve op -n prod") == "decide it on the hub", "act %q", member.next("x"))
+}
+
+// TestRemotePausedNeverReadsHomeHeartbeat: a Stage of another cluster shows
+// only the pause its own promoter reported, unknown when it reported none or
+// was not heard from within the heartbeat threshold, whatever this cluster's
+// heartbeat says.
+func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
+	home, remote := sampleCluster("acme:team-checkout"), euCluster()
+	base := startRemotes(t, home, eu(remote))
+	rows := func() (local, far map[string]any) {
+		_, envs := call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)
+		for _, r := range envs["environments"].([]any) {
+			if m := r.(map[string]any); clusterOf(m) == euID {
+				far = m
+			} else {
+				local = m
+			}
+		}
+		expect(t, local != nil && far != nil, "one local and one remote row: %v", envs["environments"])
+		return local, far
+	}
+	local, far := rows()
+	p, _ := far["paused"].(map[string]any)
+	expect(t, local["paused"] == nil, "a fresh home heartbeat: %v", local)
+	expect(t, far["state"] == "paused" && p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "paused state not reported by eu-prod",
+		"a remote that reported nothing is unknown, not running: %v", far)
+	remote.stages[0].Status.Conditions = []delivery.Condition{{Type: delivery.ConditionDeliveryPaused, Status: "False", Reason: delivery.PausedRunning}}
+	home.heartbeat = new(time.Now().Add(-6 * time.Minute))
+	local, far = rows()
+	p, _ = local["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterNotSeen, "a stale home heartbeat pauses the home Stage: %v", local)
+	expect(t, far["paused"] == nil, "and leaves a freshly heard remote as its promoter reported it: %v", far)
+	// A remote whose promoter stopped cannot clear its own "running".
+	remote.heartbeat = new(time.Now().Add(-6 * time.Minute))
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, far["state"] == "paused" && p["reason"] == delivery.PausedPromoterUnknown &&
+		strings.HasPrefix(p["message"].(string), "not heard from eu-prod since ") && p["asOf"] != "",
+		"a stale remote that reported running is unknown: %v", far)
+	// A heartbeat the person may not read is a status they cannot see.
+	remote.heartbeat, remote.heartbeatErr = nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "Forbidden: no")
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "you can't see eu-prod's promoter status", "denied: %v", far)
+	// A member read from its records, with no heartbeat of its own, is heard
+	// from when its records were.
+	remote.heartbeatErr = errors.New("no lease")
+	asOf := time.Now().Add(-6 * time.Minute)
+	recorded := eu(remote)
+	recorded.AsOf = &asOf
+	base = startRemotes(t, home, recorded)
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["asOf"] == asOf.UTC().Format(time.RFC3339),
+		"records six minutes old are a quiet promoter: %v", far)
 }

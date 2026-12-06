@@ -14,6 +14,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"reflect"
@@ -25,7 +26,9 @@ import (
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -466,4 +469,93 @@ func joinsOf(ctx context.Context, r *peerReader) delivery.ClusterJoinList {
 	defer r.mu.Unlock()
 	l, _ := r.joinsLocked(ctx)
 	return l
+}
+
+// TestMemberHandoffPublishesApprovedMembers: the hub's promoter writes the
+// recorder key of each member it approved, scoped to its hand-off stream,
+// into the recorder's ConfigMap until its context ends.
+func TestMemberHandoffPublishesApprovedMembers(t *testing.T) {
+	e := newPeerEnv(t)
+	eu, us := newPeer(peerEU, "eu-prod"), newPeer(peerUS, "us-prod")
+	der, _ := x509.MarshalPKIXPublicKey(eu.key.Public())
+	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	s := delivery.TargetSnapshot{Cluster: eu.uid, AsOf: e.now.Format(time.RFC3339), Completeness: fleet.CompletenessComplete,
+		Publisher: "pacto-system/pacto-operator-delivery-recorder", Join: eu.join()}
+	s.Join.RecorderKey = &delivery.TrustedKey{PublicKey: pemKey}
+	kp, _ := signing.FromPrivateKey(eu.key)
+	b, err := delivery.SignTargetSnapshot(t.Context(), signing.Keyed(kp, ""), delivery.NewTargetSnapshotStatement(s))
+	must(t, err)
+	repo, _ := ocireferrer.Open(e.path, ocireferrer.Options{})
+	_, err = deliveryrecord.PushTargetSnapshot(t.Context(), repo, eu.uid, b)
+	must(t, err)
+	e.publish(t, us, e.now)
+	e.decide(t, eu, delivery.JoinApprove, "alice@acme.com")
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: "identity"}}
+	c := fake.NewClientBuilder().WithObjects(cm).Build()
+	m := &MemberHandoff{Peers: e.options(false), Client: c, Namespace: "pacto-delivery", Name: "identity"}
+	must(t, m.publish(t.Context()))
+	must(t, c.Get(t.Context(), client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	tc, err := delivery.ParseTrust([]byte(cm.Data[ProvisionHandoffTrustFile]))
+	if err != nil || len(tc.Keys) != 1 || tc.Keys[0].Name != "member-recorder:eu-prod" ||
+		!slices.Equal(tc.Keys[0].Streams, []string{delivery.ProvisionHandoffStream(peerHub, peerEU)}) {
+		t.Fatalf("published %v (%v)", cm.Data, err)
+	}
+	// A list read in part keeps what was published; Start logs and stops
+	// with its context.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	m = &MemberHandoff{Peers: e.options(false), Client: c, Namespace: "pacto-delivery", Name: "identity"}
+	must(t, m.Start(ctx))
+	must(t, c.Get(t.Context(), client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	if cm.Data[ProvisionHandoffTrustFile] == "" {
+		t.Fatal("an unread join list removed the members' keys")
+	}
+}
+
+// TestOperatorCountsAutomaticJoinUnderItsRecorderKey: a join this hub's
+// recorder signed for a produced cluster makes it a member under the hub's
+// own pin signer, with no approver signer; without the pin signer, or once
+// the member's key changes, it stays pending.
+func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
+	e := newPeerEnv(t)
+	_, rec, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(rec.Public())
+	pinSigner := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	eu := newPeer(peerEU, "vcluster")
+	e.publish(t, eu, e.now)
+	j := eu.join()
+	rj := delivery.ClusterJoin{Cluster: eu.uid, Hub: peerHub, KeyID: j.KeyID, PublicKey: j.PublicKey, Decision: delivery.JoinApprove,
+		Approver: delivery.ProvisionApprover + "pacto-delivery/pr-482-provision-x", At: e.now.Add(-time.Hour).Format(time.RFC3339),
+		Provision: &delivery.JoinProvision{Environment: "pr-482", Offering: "oci://o@sha256:1", OfferingDigest: "sha256:1", Operation: "pacto-delivery/pr-482-provision-x"}}
+	kp, _ := signing.FromPrivateKey(rec)
+	b, err := delivery.SignClusterJoin(t.Context(), signing.Keyed(kp, ""), delivery.NewClusterJoinStatement(rj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := ocireferrer.Open(e.path, ocireferrer.Options{})
+	if _, _, err := deliveryrecord.PushClusterJoin(t.Context(), repo, b); err != nil {
+		t.Fatal(err)
+	}
+	state := func(pin []byte) delivery.ClusterJoinState {
+		o := e.options(false)
+		o.Policy, o.PinSigner = delivery.ClassPolicy{}, pin
+		list, _ := (&peerReader{o: o}).joinsLocked(t.Context())
+		for _, c := range list.Clusters {
+			if c.UID == eu.uid {
+				return c
+			}
+		}
+		t.Fatalf("%s not listed: %+v", eu.uid, list)
+		return delivery.ClusterJoinState{}
+	}
+	if st := state(pinSigner); st.State != delivery.JoinApproved || st.Provision == nil {
+		t.Fatalf("%+v", st)
+	}
+	if st := state(nil); st.State != delivery.JoinPending {
+		t.Fatalf("counted with no pin signer: %+v", st)
+	}
+	e.publish(t, newPeer(peerEU, "vcluster"), e.now)
+	if st := state(pinSigner); st.State != delivery.JoinPending || st.ApprovedKeyID == st.KeyID {
+		t.Fatalf("counted under another key: %+v", st)
+	}
 }

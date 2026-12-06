@@ -1,0 +1,118 @@
+package block
+
+import (
+	"context"
+	"errors"
+	"path"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// producerWrites is the object kinds the producer installer writes.
+func producerWrites() []GVK {
+	var out []GVK
+	for _, g := range producer.Writes() {
+		out = append(out, GVK(g))
+	}
+	return out
+}
+
+// producerDocCheck: the producer declaration parses against its closed
+// schema and passes producer.Check.
+func producerDocCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	d, err := producer.Parse(b.Files[producer.File])
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, producer.File, err.Error())}
+	}
+	return producer.Check(d)
+}
+
+// producerInUse is every offering whose producers file names the
+// producer's repository. A listing that could not be read whole answers
+// the uses read and the error, never "not in use".
+func producerInUse(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
+	offerings, err := offeringsNaming(ctx, k, r.Repo)
+	uses := make([]Use, len(offerings))
+	for i, b := range offerings {
+		uses[i] = Use{Place: "offering " + b.Name}
+	}
+	return uses, err
+}
+
+// offeringsNaming is every offering whose producers file names a producer
+// published at repo, read page by page from the listing of the registry the
+// producer is published under, and why the listing was not read whole.
+func offeringsNaming(ctx context.Context, k *Kernel, repo string) ([]Block, error) {
+	registry := strings.TrimSuffix(path.Dir(repo), "/platform/producers")
+	var out []Block
+	for cursor := ""; ; {
+		page, err := k.List(ctx, ListQuery{Kind: KindOffering, Registry: registry, Cursor: cursor})
+		if err != nil {
+			return out, err
+		}
+		if page.Partial != "" {
+			return out, errors.New("the offerings were read partially: " + page.Partial)
+		}
+		for _, b := range page.Blocks {
+			if namesRepo(b, repo) {
+				out = append(out, b)
+			}
+		}
+		switch page.Next {
+		case "":
+			return out, nil
+		case cursor:
+			return out, errors.New("the offering listing did not advance past " + cursor)
+		}
+		cursor = page.Next
+	}
+}
+
+// repoOf is the repository a block of kind named name is published at
+// under registry: a producer under platform/producers, any other kind at
+// its name.
+func repoOf(kind Kind, registry, name string) string {
+	if kind == KindProducer {
+		return producer.Repository(registry, name)
+	}
+	return path.Join(registry, name)
+}
+
+// namesRepo is whether b requires a producer published at repo.
+func namesRepo(b Block, repo string) bool {
+	for _, q := range b.Requires {
+		if q.Kind == RequirementProducer && q.Ref != "" && ParseRef(q.Ref).Repo == repo {
+			return true
+		}
+	}
+	return false
+}
+
+// producerImpact names in p the offerings that render through the producer
+// p plans and the members its draft installs on; a plan of another kind is
+// left as it is. Offerings that could not be read whole leave the impact
+// gate unread, never "reaches nothing".
+func (k *Kernel) producerImpact(ctx context.Context, p *Plan) {
+	if p.Kind != KindProducer {
+		return
+	}
+	offerings, err := offeringsNaming(ctx, k, repoOf(KindProducer, p.Change.Registry, p.Name))
+	if err != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "offerings unread: " + err.Error()})
+	}
+	var members []string
+	if d, perr := producer.Parse(draftOf(*p).Files[producer.File]); perr == nil {
+		for _, m := range d.Spec.Install {
+			members = append(members, m.Member)
+		}
+	}
+	on := ""
+	if len(members) > 0 {
+		on = " on " + strings.Join(members, ", ")
+	}
+	for _, b := range offerings {
+		p.Impact = append(p.Impact, Affected{Service: b.Name, Why: "offering " + b.Name + " renders through producer " + p.Name + on})
+	}
+}

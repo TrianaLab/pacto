@@ -60,7 +60,7 @@ const caps = json(call("GET", "/api/capabilities"));
 check("capabilities: fleet+impact+observed enabled", caps.fleet === true && caps.impact === true && caps.observed === true, JSON.stringify(caps));
 const inst = caps.installation || {};
 check("capabilities: installation names the default profile and every part its source",
-  JSON.stringify((inst.profile || {}).value) === JSON.stringify(["default"])
+  JSON.stringify((inst.profile || {}).value) === JSON.stringify(["govern"])
     && ["profile", "registry", "delivery", "provisioning", "clusters", "mcp"].every((p) => typeof (inst[p] || {}).source === "string" && inst[p].source !== ""),
   JSON.stringify(inst));
 
@@ -95,6 +95,11 @@ check("fleet search hit carries a domain-qualified key", hit && typeof hit.key =
 
 const detail = json(call("GET", "/api/fleet/service?key=payments-service"));
 check("fleet service detail has revisions + targets", detail.service && (detail.revisions || []).length >= 1 && (detail.targets || []).length >= 1);
+
+const related = json(call("GET", "/api/fleet/related?kind=service&key=payments-service"));
+check("fleet related answers payments-service with its owner, consumers and completeness",
+  related.owner && related.lists && related.lists.consumers && related.meta && related.meta.completeness,
+  JSON.stringify(related).slice(0, 200));
 
 const fgraph = json(call("GET", "/api/fleet/services/payments-service/graph?direction=dependents&transitive=true"));
 check("fleet graph traverses from payments-service", fgraph.root === "payments-service");
@@ -374,6 +379,22 @@ const ovServices = json(call("GET", "/api/fleet/overview")).summary?.services;
 check("the newest coverage point counts the Overview's services",
   typeof ovServices === "number" && st.coverage?.services === ovServices && st.coverageNow?.services === ovServices,
   `coverage=${st.coverage?.services} coverageNow=${st.coverageNow?.services} overview=${ovServices}`);
+
+// ── Environments built from offerings (#633): no new bundle ──
+const pr482 = entity("environment", "pr-482").environment || {};
+check("pr-482 is an environment entity declared on environment-vcluster, Ready and joined",
+  pr482.offering?.key === "environment-vcluster" && pr482.provisioning?.phase === "Ready" && pr482.join === "joined" && pr482.running === 2,
+  `offering=${pr482.offering?.key} phase=${pr482.provisioning?.phase} join=${pr482.join} running=${pr482.running}`);
+const cloudTargets = ((entity("offering", "environment-cloud").offering || {}).targets || {}).items || [];
+const targetOf = (n) => cloudTargets.find((t) => t.name === n) || {};
+check("environment-cloud's prod-eu target is unavailable with ProviderConfigMissing and dev-eu available",
+  targetOf("prod-eu").state === "unavailable" && targetOf("prod-eu").code === "ProviderConfigMissing" && targetOf("dev-eu").state === "available",
+  cloudTargets.map((t) => `${t.name}=${t.state}`).join(","));
+const delRes = call("GET", "/api/delivery/operations/pacto-system/pr-301-provision-7f3c1");
+const del = delRes.status === 200 ? (json(delRes).operation || {}) : {};
+check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson",
+  del.status?.phase === "Held" && (del.status?.verdicts || []).some((v) => v.citation?.code === "EnvironmentDeleteNeedsPerson"),
+  `status=${delRes.status} phase=${del.status?.phase}`);
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

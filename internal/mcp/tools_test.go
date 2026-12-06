@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
 )
 
 // callTool calls the named authoring tool with no policy resolver wired.
@@ -76,156 +76,6 @@ func resultText(t *testing.T, result *mcpsdk.CallToolResult) string {
 		t.Fatal("expected TextContent")
 	}
 	return tc.Text
-}
-
-func TestCreateTool(t *testing.T) {
-
-	t.Run("minimal dry run", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":    "payments",
-			"dry_run": true,
-		})
-		text := resultText(t, result)
-		if !strings.Contains(text, "payments") {
-			t.Errorf("expected service name, got: %s", text)
-		}
-		var parsed CreateResult
-		if err := json.Unmarshal([]byte(text), &parsed); err != nil {
-			t.Fatalf("expected valid JSON: %v", err)
-		}
-		if parsed.FileCount != 0 {
-			t.Errorf("expected fileCount=0 for dry run, got %d", parsed.FileCount)
-		}
-	})
-
-	t.Run("with description inference", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":        "order-api",
-			"description": "REST API backed by postgres",
-			"dry_run":     true,
-		})
-		text := resultText(t, result)
-		if !strings.Contains(text, "http") {
-			t.Errorf("expected HTTP interface inferred, got: %s", text)
-		}
-		if !strings.Contains(text, "inferred") {
-			t.Errorf("expected 'inferred' in derived, got: %s", text)
-		}
-	})
-
-	t.Run("with explicit interfaces", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":       "grpc-svc",
-			"interfaces": `[{"name":"grpc-api","type":"grpc"}]`,
-			"dry_run":    true,
-		})
-		text := resultText(t, result)
-		if !strings.Contains(text, "grpc-api") {
-			t.Errorf("expected gRPC interface, got: %s", text)
-		}
-	})
-
-	t.Run("with stateful runtime", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":                  "db-svc",
-			"stores_data":           true,
-			"data_survives_restart": true,
-			"dry_run":               true,
-		})
-		text := resultText(t, result)
-		if !strings.Contains(text, "stateful") {
-			t.Errorf("expected stateful state, got: %s", text)
-		}
-	})
-
-	t.Run("writes files when not dry run", func(t *testing.T) {
-		dir := t.TempDir()
-		outPath := filepath.Join(dir, "my-svc")
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":       "my-svc",
-			"path":       outPath,
-			"interfaces": `[{"name":"http-api","type":"openapi"}]`,
-		})
-		if result.IsError {
-			t.Fatalf("expected no error: %s", resultText(t, result))
-		}
-		text := resultText(t, result)
-		var parsed CreateResult
-		if err := json.Unmarshal([]byte(text), &parsed); err != nil {
-			t.Fatalf("expected valid JSON: %v", err)
-		}
-		if parsed.FileCount < 1 {
-			t.Errorf("expected at least 1 file, got %d", parsed.FileCount)
-		}
-		if _, err := os.Stat(filepath.Join(outPath, "pacto.yaml")); err != nil {
-			t.Errorf("expected pacto.yaml to exist: %v", err)
-		}
-	})
-
-	t.Run("missing name", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{})
-		if !result.IsError {
-			t.Error("expected IsError for missing name")
-		}
-	})
-}
-
-func TestCreateToolErrors(t *testing.T) {
-
-	t.Run("invalid interfaces JSON", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":       "bad",
-			"interfaces": "not-json",
-		})
-		if !result.IsError {
-			t.Error("expected IsError for invalid JSON")
-		}
-	})
-
-	t.Run("invalid dependencies JSON", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":         "bad",
-			"dependencies": "not-json",
-		})
-		if !result.IsError {
-			t.Error("expected IsError for invalid dependencies JSON")
-		}
-	})
-
-	t.Run("invalid config_properties JSON", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":              "bad",
-			"config_properties": "not-json",
-		})
-		if !result.IsError {
-			t.Error("expected IsError for invalid config_properties JSON")
-		}
-	})
-
-	t.Run("invalid metadata JSON", func(t *testing.T) {
-		result := callTool(t, "pacto_create", map[string]any{
-			"name":     "bad",
-			"metadata": "not-json",
-		})
-		if !result.IsError {
-			t.Error("expected IsError for invalid metadata JSON")
-		}
-	})
-
-	t.Run("create internal error", func(t *testing.T) {
-		// A path under a regular file cannot be created.
-		file := filepath.Join(t.TempDir(), "file")
-		if err := os.WriteFile(file, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		result := callTool(t, "pacto_create", map[string]any{
-			"name": "test",
-			"path": filepath.Join(file, "svc"),
-		})
-		if !result.IsError {
-			t.Error("expected IsError for create internal error")
-		}
-	})
 }
 
 func TestEditTool(t *testing.T) {
@@ -383,7 +233,8 @@ func TestOptionalEnumArgument_ExplicitNullMeansAbsent(t *testing.T) {
 // TestRequiredArgument_ExplicitNullIsRejected is the other half of the ruling:
 // for a required argument "not provided" is the error, so null stays one.
 func TestRequiredArgument_ExplicitNullIsRejected(t *testing.T) {
-	result := callTool(t, "pacto_create", map[string]any{"name": nil, "dry_run": true})
+	server := mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{})}})
+	result := callToolOn(t, server, "pacto_block_get", map[string]any{"ref": nil})
 	if !result.IsError {
 		t.Errorf("null for a required argument was accepted: %s", resultText(t, result))
 	}
@@ -421,7 +272,6 @@ func TestToolDefinitions(t *testing.T) {
 		name string
 		fn   func() *mcpsdk.Tool
 	}{
-		{"pacto_create", createTool},
 		{"pacto_edit", editTool},
 		{"pacto_check", checkTool},
 		{"pacto_schema", schemaTool},
@@ -483,89 +333,10 @@ func TestInputSchemaNoRequired(t *testing.T) {
 	}
 }
 
-// TestCreateTool_Pactify: pacto_create with pactify is pacto init for an
-// agent: dry_run plans the contract read from the folder and the Pacto
-// resource and writes nothing; without it the files are written; bad JSON and a
-// bad folder are errors.
-func TestCreateTool_Pactify(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "fraud")
-	if err := os.MkdirAll(filepath.Join(dir, "k8s"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(dir, "k8s", "d.yaml"), []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: fraud}\nspec: {template: {spec: {containers: [{name: fraud, image: 'registry.example/story/images/fraud:1.0.0'}]}}}\n"), 0o644)
-	args := map[string]any{"name": "fraud", "path": dir, "owner": "risk", "pactify": true, "delivery": true,
-		"fleet_roots": `[]`, "registry": "registry.example/story", "dry_run": true,
-		"insecure_registry": true, "registry_secret": "registry-creds"}
-
-	res := callTool(t, "pacto_create", args)
-	var plan struct {
-		Mode, Service string
-		Applied       bool
-		Files         []struct{ Path, Action string }
-	}
-	if res.IsError || json.Unmarshal([]byte(resultText(t, res)), &plan) != nil || plan.Mode != "pactify" || plan.Applied || len(plan.Files) != 3 || // pacto.yaml, delivery/pacto.yaml and .pactoignore: no Stage
-		!strings.Contains(resultText(t, res), "insecureRegistries") {
-		t.Fatalf("plan: %s", resultText(t, res))
-	}
-	if _, err := os.Stat(filepath.Join(dir, "pacto.yaml")); err == nil {
-		t.Fatal("dry_run wrote pacto.yaml")
-	}
-
-	args["dry_run"] = false
-	if res := callTool(t, "pacto_create", args); res.IsError {
-		t.Fatalf("apply: %s", resultText(t, res))
-	}
-	resource, _ := os.ReadFile(filepath.Join(dir, "delivery", "pacto.yaml"))
-	contract, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
-	if !strings.Contains(string(resource), "pullSecretRef: registry-creds\n") || strings.Contains(string(contract), "publish:") || strings.Contains(string(contract), "environments:") {
-		t.Fatalf("insecure_registry and registry_secret were not honoured:\n%s\n%s", contract, resource)
-	}
-
-	args["fleet_roots"] = "not json"
-	if res := callTool(t, "pacto_create", args); !res.IsError {
-		t.Fatal("bad fleet_roots JSON was accepted")
-	}
-	if res := callTool(t, "pacto_create", map[string]any{"name": "Bad_Name", "path": dir, "pactify": true}); !res.IsError {
-		t.Fatal("a bad name was accepted")
-	}
-}
-
-// TestCreateTool_PactifyNoTransparencyLog: no_transparency_log goes under a
-// golden path's publish.sign, so pactify refuses it.
-func TestCreateTool_PactifyNoTransparencyLog(t *testing.T) {
-	res := callTool(t, "pacto_create", map[string]any{"name": "fraud", "path": t.TempDir(), "pactify": true, "no_transparency_log": true, "dry_run": true})
-	if !res.IsError || !strings.Contains(resultText(t, res), "transparencyLog goes under a golden path's publish.sign") {
-		t.Fatalf("no_transparency_log without from: %s", resultText(t, res))
-	}
-}
-
-// TestCreateTool_PactifyDescribeOnly: describe_only plans a contract with no
-// publish section, says nothing about publishing, and refuses delivery.
-func TestCreateTool_PactifyDescribeOnly(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "fraud")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(dir, "d.yaml"), []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: fraud, labels: {team: risk}}\nspec: {template: {spec: {containers: [{name: fraud, image: 'reg.example/fraud:1.0.0'}]}}}\n"), 0o644)
-	res := callTool(t, "pacto_create", map[string]any{"name": "fraud", "path": dir, "pactify": true, "describe_only": true, "dry_run": true})
-	var plan struct {
-		Next  []string
-		Files []struct{ Path, Content string }
-	}
-	if res.IsError || json.Unmarshal([]byte(resultText(t, res)), &plan) != nil || len(plan.Files) != 1 || strings.Contains(plan.Files[0].Content, "publish:") ||
-		slices.ContainsFunc(plan.Next, func(n string) bool { return strings.Contains(n, "publish") }) {
-		t.Fatalf("plan: %s", resultText(t, res))
-	}
-	if res := callTool(t, "pacto_create", map[string]any{"name": "fraud", "path": dir, "pactify": true, "describe_only": true, "delivery": true}); !res.IsError {
-		t.Fatal("describe_only with delivery was accepted")
-	}
-}
-
 // TestServerInstructionsPosition: the instructions every server starts
 // from say what Pacto is and steer a documentation request to describe_only.
 func TestServerInstructionsPosition(t *testing.T) {
-	for _, want := range []string{"Pacto tells you which services a change breaks before it ships, and checks what is actually running.", "describe_only", "AI agent"} {
+	for _, want := range []string{"Pacto tells you which services a change breaks before it ships, and checks what is actually running.", "pacto_edit", "AI agent"} {
 		if !strings.Contains(stdioInstructions, want) {
 			t.Errorf("stdioInstructions lacks %q", want)
 		}
@@ -659,4 +430,14 @@ func TestEditRefusesApplierArgument(t *testing.T) {
 	if raw, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml")); !bytes.Equal(raw, before) {
 		t.Errorf("contract was written:\n%s", raw)
 	}
+}
+
+// lastText is the text of a result's last content block: the JSON answer,
+// which a refusal carries after its text.
+func lastText(t *testing.T, result *mcpsdk.CallToolResult) string {
+	t.Helper()
+	if len(result.Content) == 0 {
+		t.Fatal("expected at least 1 content item")
+	}
+	return result.Content[len(result.Content)-1].(*mcpsdk.TextContent).Text
 }

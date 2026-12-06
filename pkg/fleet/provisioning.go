@@ -27,8 +27,10 @@ const (
 // window (Stale), when its outcome is not Observed, when it is about a consumer
 // revision other than the current one, or when current reporters (fresh and
 // about the current revision) disagree (Conflict lists their phases).
-// ReportedPhase keeps what the newest report said. Verified is true only for
-// reports accepted through signed envelopes.
+// ReportedPhase keeps what the newest report said. Reason says why the phase
+// is Unknown, else carries the provider's own words from the report that
+// speaks for the use. Verified is true only for reports accepted through
+// signed envelopes.
 type ProvisioningStatus struct {
 	Environment   string     `json:"environment,omitempty"`
 	Entry         string     `json:"entry,omitempty"`
@@ -48,6 +50,14 @@ type ProvisioningStatus struct {
 	Conflict      []string   `json:"conflict,omitempty"`
 	Reason        string     `json:"reason,omitempty"`
 	Suggestion    string     `json:"suggestion,omitempty" doc:"One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain"`
+	Conformance   string     `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
+	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
+	Wired         string     `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
+	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage,values-unobservable" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched, values-unobservable for a Helm release whose values its provider does not report (mismatches lists where its render differs from the values captured at draft, evidence only); empty for any other resource"`
+	ExpiresAt     *time.Time `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
+	// usageNotReportedBy is the producer of the current signed report when it
+	// states it reports no usage; never serialized.
+	usageNotReportedBy string
 	// reporters are the reports the status was read from: every current
 	// reporter, or the newest report per reporter when none is current. The
 	// offering's adapters are grouped from them; never serialized.
@@ -92,6 +102,9 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			Provider: raw.Provider, ExternalRef: raw.ExternalRef, Phase: raw.Phase, Outcome: raw.Outcome,
 			Producer: raw.Producer, ProducerKeyID: raw.ProducerKeyID, ObservedAt: raw.ObservedAt,
 			AcceptedAt: copyTime(raw.AcceptedAt), Verified: raw.Verified, Source: src.ID(), SourceKind: src.Kind(),
+			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
+			ConnectionSecret: raw.ConnectionSecret,
+			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason, Cluster: copyCluster(raw.Cluster),
 		})
 	}
 	if invalid == 0 {
@@ -120,12 +133,28 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	if aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
 		return false
 	}
-	p := evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef, Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment}
 	if raw.Outcome != string(evidence.Observed) {
-		// No payload, but the environment it is about still names its row.
-		return p == evidence.ProvisionedObservation{Environment: raw.Environment} && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
+		return unobservedProvisioning(raw)
 	}
-	return evidence.ValidateProvisioned(p) == nil
+	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
+		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap,
+		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster}) == nil
+}
+
+// copyCluster is a copy of c, so a record never shares its source's.
+func copyCluster(c *evidence.ProducedCluster) *evidence.ProducedCluster {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	return &out
+}
+
+// unobservedProvisioning reports whether raw, a non-Observed report, carries
+// no payload; the environment it is about still names its row.
+func unobservedProvisioning(raw RawProvisioning) bool {
+	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" && raw.ConnectionSecret == "" &&
+		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
 // aheadOfAccept reports whether a report dated observedAt runs more than
@@ -195,8 +224,18 @@ func useKeys(snap *FleetSnapshot) map[provisioningKey]bool {
 			uses[provisioningKey{rel.FromService, r.Digest, provisioningKind(rel.Type), rel.To}] = true
 		}
 	}
+	for _, r := range snap.Revisions {
+		if r.Contract != nil && slices.ContainsFunc(r.Contract.Environments, func(e contract.Environment) bool { return e.Offering != nil }) {
+			uses[provisioningKey{r.ServiceKey, r.Digest, provisioningConfiguration, EnvironmentUse}] = true
+		}
+	}
 	return uses
 }
+
+// EnvironmentUse is the consumer entry a provider reports an environment
+// under: the revision that declares the environment on an offering is the
+// consumer, and the environment itself the configuration it asked for.
+const EnvironmentUse = "environment"
 
 // at orders reports: the server's accept time when there is one, else the
 // report's own time.
@@ -244,8 +283,7 @@ type provisioningSlot struct{ env, entry string }
 func (q *Query) provisioningFor(use OfferingUse, rels []*Relationship, current *ContractRevision, idx map[provisioningKey][]*ProvisioningRecord, hint provisioningHint) ([]ProvisioningStatus, []Limitation) {
 	slots, revs := useSlots(q.snap, rels, current, idx)
 	if len(slots) == 0 {
-		return []ProvisioningStatus{{Phase: StatusUnknown, Provenance: ProvenanceObserved, Reason: noProvisioningReport,
-			Suggestion: q.suggestion(hint, use, "")}}, nil
+		return []ProvisioningStatus{q.unreportedStatus(hint, use, "")}, nil
 	}
 	return q.provisioningStatuses(use, slots, revs, current, hint)
 }
@@ -284,6 +322,18 @@ func useSlots[R envRecord](snap *FleetSnapshot, rels []*Relationship, current *C
 // noProvisioningReport is the reason of a status nothing reported.
 const noProvisioningReport = "no provider has reported provisioning for this use"
 
+// unreportedStatus is the Unknown status of use in env nothing reported on,
+// with hint's suggestion and, when the provisioner there is off because the
+// Evidence Server is off, why.
+func (q *Query) unreportedStatus(hint provisioningHint, use OfferingUse, env string) ProvisioningStatus {
+	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved, Reason: noProvisioningReport,
+		Suggestion: q.suggestion(hint, use, env)}
+	if off := hint.evidenceOffFor(use, env); off != "" {
+		st.Reason += "; provisioner off: the Evidence Server is off (" + off + "); see Evidence storage"
+	}
+	return st
+}
+
 // The suggestions a status nothing reported on may carry.
 const (
 	suggestCrossplane    = "Crossplane detected in %s: accept its inferred offerings"
@@ -299,8 +349,62 @@ type provisioningHint struct {
 	running       []crossplaneCluster
 	noProvisioner bool
 	// envs indexes the clusters of each service's targets per environment,
-	// built only when a Crossplane runs.
+	// built only when a Crossplane runs or a provisioner is off.
 	envs map[serviceEnv]map[string]bool
+	// evidenceOff are the visible clusters, sorted by name, whose provisioner
+	// row says it is off because the Evidence Server is off, each with the
+	// Evidence Server's reason; allOff says every visible cluster is one.
+	evidenceOff []provisionerOffCluster
+	allOff      bool
+	// serviceClusters indexes the clusters of each service's targets in any
+	// environment, built only when a provisioner is off.
+	serviceClusters map[ServiceKey]map[string]bool
+}
+
+// provisionerOffCluster is a cluster whose provisioner is off, and why.
+type provisionerOffCluster struct{ id, name, reason string }
+
+// evidenceOffFor is the Evidence Server's reason when the provisioner is off
+// where use's consumer runs in env: in a cluster its targets there run in,
+// (any of its targets for the default environment, which a contract that
+// declares none runs in), else in every visible cluster. Empty when that is
+// not known.
+func (h provisioningHint) evidenceOffFor(use OfferingUse, env string) string {
+	in := h.envs[serviceEnv{ServiceKey(use.Consumer.Key), env}]
+	if env == "" {
+		in = h.serviceClusters[ServiceKey(use.Consumer.Key)]
+	}
+	for _, c := range h.evidenceOff {
+		if in[c.id] {
+			return c.reason
+		}
+	}
+	if h.allOff {
+		return h.evidenceOff[0].reason
+	}
+	return ""
+}
+
+// provisionerOff reads the visible, current provisioner rows of the view that
+// say the Evidence Server is off. A row of a hidden cluster is left out.
+func (q *Query) provisionerOff(clusters map[string]string) ([]provisionerOffCluster, bool) {
+	var out []provisionerOffCluster
+	for _, p := range q.snap.Providers {
+		if p.ID != ProviderProvisioner || p.Provenance != ProvenanceInferred || p.Cluster == "" || p.Status != SourceAvailable ||
+			!strings.HasPrefix(p.Evidence, ProvisionerEvidenceOff) {
+			continue
+		}
+		reason := "no reason given"
+		if len(p.Details) > 0 {
+			reason = cmp.Or(p.Details[0], reason)
+		}
+		out = append(out, provisionerOffCluster{providerCluster(p, clusters), p.Cluster, reason})
+	}
+	slices.SortFunc(out, func(a, b provisionerOffCluster) int { return cmp.Compare(a.name, b.name) })
+	all := len(out) > 0 && !slices.ContainsFunc(q.snap.Clusters, func(c ClusterRecord) bool {
+		return !slices.ContainsFunc(out, func(o provisionerOffCluster) bool { return o.id == c.ID })
+	})
+	return out, all
 }
 
 // crossplaneCluster is a cluster's id and display name.
@@ -338,8 +442,12 @@ func (q *Query) provisioningHint() provisioningHint {
 		}
 	}
 	slices.SortFunc(h.running, func(a, b crossplaneCluster) int { return cmp.Compare(a.name, b.name) })
-	if len(h.running) > 0 {
+	h.evidenceOff, h.allOff = q.provisionerOff(clusters)
+	if len(h.running) > 0 || len(h.evidenceOff) > 0 {
 		h.envs = envClusterIndex(q.snap)
+	}
+	if len(h.evidenceOff) > 0 {
+		h.serviceClusters = serviceClusterIndex(q.snap)
 	}
 	h.noProvisioner = len(h.running) == 0 && !unknown && len(none) > 0 && len(q.snap.Provisioning) == 0 &&
 		q.snap.Completeness != CompletenessPartial && !slices.ContainsFunc(q.snap.Clusters, func(c ClusterRecord) bool { return !none[c.ID] })
@@ -391,6 +499,21 @@ func envClusterIndex(s *FleetSnapshot) map[serviceEnv]map[string]bool {
 			out[k] = map[string]bool{}
 		}
 		out[k][t.Cluster] = true
+	}
+	return out
+}
+
+// serviceClusterIndex is the clusters each service's targets run in.
+func serviceClusterIndex(s *FleetSnapshot) map[ServiceKey]map[string]bool {
+	out := map[ServiceKey]map[string]bool{}
+	for _, t := range s.Targets {
+		if t.Cluster == "" {
+			continue
+		}
+		if out[t.ServiceKey] == nil {
+			out[t.ServiceKey] = map[string]bool{}
+		}
+		out[t.ServiceKey][t.Cluster] = true
 	}
 	return out
 }
@@ -449,8 +572,7 @@ func (q *Query) provisioningStatuses(use OfferingUse, slots map[provisioningSlot
 	var out []ProvisioningStatus
 	var lims []Limitation
 	for _, sl := range keys {
-		st := ProvisioningStatus{Environment: sl.env, Phase: StatusUnknown, Provenance: ProvenanceObserved, Reason: noProvisioningReport,
-			Suggestion: q.suggestion(hint, use, sl.env)}
+		st := q.unreportedStatus(hint, use, sl.env)
 		if len(slots[sl]) > 0 {
 			st = q.provisioningStatus(sl.env, slots[sl], revs, current)
 		}
@@ -512,12 +634,12 @@ func (r *ProvisioningRecord) env() string    { return r.Environment }
 
 // staleReport reports whether r is older than the provisioning window.
 func (q *Query) staleReport(r *ProvisioningRecord) bool {
-	return q.snap.reportStale(r.ObservedAt)
+	return q.snap.ReportStale(r.ObservedAt)
 }
 
-// reportStale reports whether a report observed at t is older than the
+// ReportStale reports whether a report observed at t is older than the
 // snapshot's freshness window (RecentEvidenceWindow when unset).
-func (snap *FleetSnapshot) reportStale(t time.Time) bool {
+func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 	return snap.GeneratedAt.Sub(t) > cmp.Or(snap.provisioningWindow, RecentEvidenceWindow)
 }
 
@@ -526,6 +648,7 @@ func (snap *FleetSnapshot) reportStale(t time.Time) bool {
 // current reports (fresh, about the current consumer revision) can disagree or
 // speak for the slot; with none, the newest report explains the Unknown.
 func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs map[string]*ContractRevision, current *ContractRevision) ProvisioningStatus {
+	current = q.slotRevision(env, recs, current)
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
 	currentReports := slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
@@ -566,7 +689,68 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	case current != nil && rev.Key != current.Key:
 		st.Reason = fmt.Sprintf("last report is for %s; %s has no report yet", cmp.Or(rev.Version, rev.Digest), cmp.Or(current.Version, current.Digest))
 	default:
-		st.Phase = newest.Phase
+		st.Phase, st.ExpiresAt, st.Reason = newest.Phase, copyTime(newest.ExpiresAt), newest.Reason
+		st.readStatements(newest)
+		if newest.Verified && newest.ConnectionSecret != "" {
+			st.Wired = q.snap.wired(newest.ServiceKey, newest.ConnectionSecret)
+		}
 	}
 	return st
 }
+
+// slotRevision is the consumer revision the slot env of recs speaks for:
+// the one running in env, else current. A newer revision published but
+// running nowhere there has nothing to report yet.
+func (q *Query) slotRevision(env string, recs []*ProvisioningRecord, current *ContractRevision) *ContractRevision {
+	if current == nil || len(recs) == 0 {
+		return current
+	}
+	if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
+		return r
+	}
+	return current
+}
+
+// runningRevision is the one revision every target of svc labelled env runs,
+// linked by digest; nil when env is empty, no target there is linked
+// exactly, or its targets run different revisions.
+func (q *Query) runningRevision(svc ServiceKey, env string) *ContractRevision {
+	s := q.snap.Services[svc]
+	if env == "" || s == nil {
+		return nil
+	}
+	var running *ContractRevision
+	for _, tk := range s.Targets {
+		t := q.snap.Targets[tk]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || t.RevisionMatch != revisionMatchExact || running != nil && running.Key != r.Key {
+			return nil
+		}
+		running = r
+	}
+	return running
+}
+
+// readStatements copies what rec, the report that speaks for st, states about
+// conformance and usage, when it is signed: an unsigned report states nothing.
+func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
+	if !rec.Verified {
+		return
+	}
+	st.Mismatches, st.Wrap = slices.Clone(rec.Mismatches), rec.Wrap
+	// A Helm release's mismatches are evidence captured at draft, never a
+	// difference found in what runs.
+	if len(st.Mismatches) > 0 && st.Wrap != evidence.WrapValuesUnobservable {
+		st.Conformance = conformanceMismatch
+	}
+	if rec.UsageNotReported {
+		st.usageNotReportedBy = rec.Producer
+	}
+}
+
+// conformanceMismatch is the Conformance of a status whose current signed
+// report lists mismatches.
+const conformanceMismatch = "mismatch"

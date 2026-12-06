@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // SetupWithManager registers the operation reconciler. An Approval wakes the
@@ -173,9 +175,23 @@ func approvalToOperation(_ context.Context, obj client.Object) []reconcile.Reque
 	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: a.Namespace, Name: a.Spec.Operation}}}
 }
 
+// operationToStage wakes the Stage an operation acts on; an environment
+// operation has none, and wakes the environment pass instead (environmentToPass).
 func operationToStage(_ context.Context, obj client.Object) []reconcile.Request {
 	o := obj.(*dv1.Operation)
+	if o.Spec.Environment != "" {
+		return nil
+	}
 	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: o.Namespace, Name: o.Spec.Stage}}}
+}
+
+// environmentToPass wakes the installation-wide environment pass for an
+// environment operation, so a concluded one lets the next be raised.
+func environmentToPass(ctx context.Context, obj client.Object) []reconcile.Request {
+	if obj.(*dv1.Operation).Spec.Environment == "" {
+		return nil
+	}
+	return onePass(ctx, obj)
 }
 
 // registryFor returns a registry client for the apply repository, reaching it
@@ -219,4 +235,36 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 	}
 	p.ControllerUser = controllerUser
 	return p, nil
+}
+
+// BindAllowed registers --allowed-domains, --allowed-issuers,
+// --allowed-identity-providers and --allowed-models on fs, each a
+// comma-separated list of names written into *lists. *lists stays nil until
+// one is given: no list read, which checks nothing and passes nothing.
+// Given, an empty value allows nothing (the chart passes all four under
+// profile platform).
+func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
+	for _, f := range []struct {
+		name, what string
+		field      func(*validation.AllowedLists) *[]string
+	}{
+		{"allowed-domains", "DNS names a host must equal or sit under",
+			func(l *validation.AllowedLists) *[]string { return &l.Domains }},
+		{"allowed-issuers", "certificate issuer names",
+			func(l *validation.AllowedLists) *[]string { return &l.Issuers }},
+		{"allowed-identity-providers", "identity provider names",
+			func(l *validation.AllowedLists) *[]string { return &l.IdentityProviders }},
+		{"allowed-models", "model classes",
+			func(l *validation.AllowedLists) *[]string { return &l.Models }},
+	} {
+		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (platform.allowed): an offering field "+
+			"closed against it takes only these; empty allows nothing, and leaving all four out checks nothing.",
+			func(v string) error {
+				if *lists == nil {
+					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+				}
+				*f.field(*lists) = append([]string{}, SplitList(v)...)
+				return nil
+			})
+	}
 }

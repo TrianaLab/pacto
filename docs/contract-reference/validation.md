@@ -43,6 +43,7 @@ in an older contract, reports that version's code for each use instead: set
 | `environments` | `"2.3"` | `NEEDS_PACTO_2_3` |
 | `service.domain`, `service.offering`, `service.summary`, `service.lifecycle`, `service.template`, `service.origin`, `values` or a `configuration` selector beside a configuration `ref` | `"2.4"` | `NEEDS_PACTO_2_4` |
 | `service.external`, a dependency `compatibility: unknown` or `identity`, an interface `port`, `breaks`, a `pacto.inferred.yaml` in the bundle | `"2.5"` | `NEEDS_PACTO_2_5` |
+| An environment `offering` | `"2.6"` | `NEEDS_PACTO_2_6` |
 | No field: the contract declares a `pactoVersion` older than the CLI's newest | any older 2.x | `CONTRACT_BEHIND` (info, never fails `pacto validate`) |
 
 - `pacto validate` and `pacto_check` report `CONTRACT_BEHIND` on the
@@ -56,8 +57,8 @@ in an older contract, reports that version's code for each use instead: set
 - When raising a contract older than `"2.4"` that takes a configuration by
   `ref` adds no finding, the message says the operator then also accepts
   `ContractOverrides` values for those configurations.
-- The fleet revision detail (`pacto fleet entity`, `pacto_fleet_entity`, the
-  TUI and the dashboard revision page) shows the declared `pactoVersion` as
+- The fleet revision detail (`pacto fleet entity`, `pacto_fleet_entity` and
+  the dashboard revision page) shows the declared `pactoVersion` as
   `2.3 (behind 2.6)`. In JSON, `pactoVersionCurrent` is the newest version the
   Pacto that answered knows, and `pactoVersionUnknown` marks a version it does
   not know. A revision [`pacto ci`](../ci.md#older-contracts) raised in memory
@@ -102,6 +103,7 @@ Validates semantic references and consistency:
 | `service.lifecycle` dates are strict `YYYY-MM-DD` and `sunset` is not before `deprecated` | `INVALID_SERVICE_LIFECYCLE` |
 | `service.lifecycle.successor` is an absolute URL | `SERVICE_SUCCESSOR_INVALID` |
 | `service.template.plugins[].name` values are unique | `DUPLICATE_TEMPLATE_PLUGIN` |
+| `service.template.skeletons[].id` values are unique | `DUPLICATE_TEMPLATE_SKELETON` |
 | `service.origin.ref` is a valid `oci://` reference or a directory path | `INVALID_ORIGIN_REF` |
 | Configuration names are unique | `DUPLICATE_CONFIGURATION_NAME` |
 | Policy names are unique | `DUPLICATE_POLICY_NAME` |
@@ -266,7 +268,9 @@ lists the rules and the codes it reports:
   `ENVIRONMENT_VALUES_MISSING` and the `ENVIRONMENT_VALUES_UNVERIFIED` warning;
 - `TierNotTunable`, `ParameterOutOfRange`, `ParameterNotDeclared` and
   `ClassNotOffered` for values outside the parameters of an offering whose
-  schema declares tiers; see [Offering parameters](environments.md#offering-parameters).
+  schema declares tiers; see [Offering parameters](environments.md#offering-parameters);
+- `ENVIRONMENT_OFFERING_NOT_CLUSTER` and the parameter codes for an
+  environment's `offering`; see [Environments built from an offering](environments.md#environments-built-from-an-offering).
 
 An error in an environment's file carries that file in `file`, with `line` and
 `column` pointing into it, also when `--set` or `-f` is given. The stage passes
@@ -280,9 +284,10 @@ A stage with no error and an unchecked value set reports
 
 `pacto validate` and `pacto_check` also add an `ENVIRONMENT_EXPIRED` warning to
 this stage for each temporary environment whose `expires` is at or before the
-clock of the run. The stage keeps its status, and the verdict does not change
-with the date. Pacto deletes nothing for an expired environment: remove it
-with `pacto_edit remove_environments` or move `expires`. The fleet, the
+clock of the run. The stage keeps its status and verdict. Validation deletes
+nothing: remove the environment with `pacto_edit remove_environments` or move
+`expires`. For one built from an
+offering the warning says its retirement is planned. The fleet, the
 delivery gate and `pacto doc` never report this warning.
 
 ---

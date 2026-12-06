@@ -5,7 +5,7 @@ import {
   hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl,
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
-  deliveryHistoryUrl, metricsUrl,
+  deliveryHistoryUrl, metricsUrl, settingsUrl,
 } from './router.ts';
 
 describe('parseHash', () => {
@@ -381,6 +381,9 @@ describe('parseHash — fleet product IA', () => {
     // A phase only narrows the consumers of an offering.
     expect(fleetServicesUrl({ consumes: 'pg', phase: 'failed' })).toBe('#/fleet/services?consumes=pg&phase=failed');
     expect(fleetServicesUrl({ phase: 'failed' })).toBe('#/fleet/services');
+    // 508-S9: the By repository lens and its segment round-trip.
+    expect(fleetServicesUrl({ tab: 'repos', rf: 'gap', ownerKey: 'team:a' })).toBe('#/fleet/services?tab=repos&ownerKey=team%3Aa&rf=gap');
+    expect(parseHash('#/fleet/services?tab=repos&rf=gap')).toEqual({ view: 'fleet-services', params: { tab: 'repos', rf: 'gap' } });
     expect(parseHash('#/fleet/services?consumes=pg&phase=failed').params).toEqual({ consumes: 'pg', phase: 'failed' });
   });
 
@@ -490,6 +493,10 @@ describe('centralized fleet navigation builders', () => {
   it('builds product URLs from (kind, key)', () => {
     expect(fleetOverviewUrl()).toBe('#/fleet');
     expect(fleetEntityUrl('target', 'prod/k8s/app')).toBe('#/fleet/targets/prod%2Fk8s%2Fapp');
+    // An environment opens at #/fleet/environments/<name> and parses back to its kind.
+    expect(fleetEntityUrl('environment', 'pr-482')).toBe('#/fleet/environments/pr-482');
+    expect(parseHash('#/fleet/environments/pr-482')).toEqual({ view: 'fleet-entity', params: { kind: 'environment', key: 'pr-482' } });
+    expect(hashForHref('/fleet/environments/pr-482')).toBe('#/fleet/environments/pr-482');
     expect(fleetGraphFocusUrl('service', 'a/b')).toBe('#/fleet/graph/service/a%2Fb');
     expect(fleetAttentionUrl()).toBe('#/fleet/attention');
     expect(fleetAttentionUrl({ category: 'non-compliant' })).toBe('#/fleet/attention?category=non-compliant');
@@ -885,6 +892,13 @@ describe('serviceChangesUrl', () => {
   });
 });
 
+describe('settings route', () => {
+  it('parses #/settings with its key search', () => {
+    expect(parseHash(settingsUrl())).toEqual({ view: 'settings', params: {} });
+    expect(parseHash(settingsUrl('log level'))).toEqual({ view: 'settings', params: { q: 'log level' } });
+  });
+});
+
 describe('metrics route', () => {
   it('parses #/metrics and round-trips its window, metric, environment and both page offsets', () => {
     expect(parseHash('#/metrics')).toEqual({ view: 'metrics', params: {} });
@@ -926,6 +940,20 @@ describe('external-system routes', () => {
     // An unescaped href the backend may build parses to the same key.
     expect(parseHash(`#/fleet/externals/${key}`).params).toEqual({ kind: 'external', key });
     expect(parseHash(fleetGraphFocusUrl('external', key))).toEqual({ view: 'fleet', params: { kind: 'external', sel: key } });
+  });
+});
+
+describe('repository routes (508-S9)', () => {
+  it('round-trips a three-segment key as one escaped segment', () => {
+    const key = 'github.com/acme/x';
+    const url = fleetEntityUrl('repository', key);
+    expect(url).toBe('#/fleet/repositories/github.com%2Facme%2Fx');
+    expect(parseHash(url)).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key } });
+    expect(parseHash('#/fleet/repositories/github.com%2Facme%2Fx').params.key).toBe('github.com/acme/x');
+  });
+
+  it('opens the same page from the key written out under #/repositories', () => {
+    expect(parseHash('#/repositories/github.com/acme/x')).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/x' } });
   });
 });
 

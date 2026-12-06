@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -12,10 +13,11 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/shellquote"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoPathConfigurations names the configuration of the demo's golden path
@@ -55,14 +57,13 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 	initCLI := demoInitCLI(p, in)
 	repo := cmp.Or(in.Repository, demoDeclareRegistry+"/"+in.Name)
 	if !strings.HasPrefix(repo, demoDeclareRegistry+"/") || repo[strings.LastIndex(repo, "/")+1:] != in.Name {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: "RepositoryOutsideRegistry", Command: initCLI,
-			Message: repo + " is not a repository of " + in.Name + " under " + demoDeclareRegistry}
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.RepositoryOutsideRegistry, dashboard.RequestPath, repo+" is not a repository of "+in.Name+" under "+demoDeclareRegistry).WithCLI(initCLI))
 		return ans
 	}
 	var from *demoDraft
 	if in.FromDraft != nil {
 		if from = c.draft(in.Name, *in.FromDraft); from == nil {
-			ans.Refusal = &dashboard.DeclareRefusal{Code: "DraftNotFound", Message: in.FromDraft.Tag + " is not a draft of " + in.Name + " with the digest shown"}
+			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, in.FromDraft.Tag+" is not a draft of "+in.Name+" with the digest shown"))
 			return ans
 		}
 	}
@@ -83,8 +84,7 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 	defer c.mu.Unlock()
 	who := c.who(r)
 	if in.Mode != "draft" || in.FromDraft != nil {
-		return &dashboard.CreateServiceAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed",
-			Message: "you cannot sign here: " + demoNoSignIn, Command: demoInitCLI(p, in.CreateServiceInput)}}, nil
+		return &dashboard.CreateServiceAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn).WithCLI(demoInitCLI(p, in.CreateServiceInput)))}, nil
 	}
 	plan := in.CreateServiceInput
 	plan.IntentDigest = ""
@@ -93,8 +93,7 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 		return &dashboard.CreateServiceAcceptAnswer{Refusal: ans.Refusal, Refusals: ans.Refusals}, nil
 	}
 	if ans.Plan.IntentDigest != in.IntentDigest {
-		return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: &dashboard.DeclareRefusal{Code: "PlanStale",
-			Message: "the plan changed since intent " + in.IntentDigest + " was reviewed; it is now " + ans.Plan.IntentDigest + ": review the new plan"}}, nil
+		return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, ans.Plan.IntentDigest))}, nil
 	}
 	list := c.drafts[in.Name]
 	if n := len(list); n > 0 && list[n-1].onBehalfOf == who && list[n-1].intent == in.IntentDigest {
@@ -168,33 +167,49 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 		prov, ok := providers[pick.Offering]
 		switch {
 		case !ok && partial:
-			out = append(out, dashboard.CreateServiceRefusal{Code: "OfferingUnknown", Field: "offerings[" + pick.Offering + "]",
-				Message: "Pacto could not confirm " + pick.Offering + " is consumable: the offerings list is partial"})
+			out = append(out, dashboard.CreateRefused(refusal.New(refusal.OfferingAcceptanceUnknown, "offerings["+pick.Offering+"]",
+				"Pacto could not confirm "+pick.Offering+" is consumable: the offerings list is partial")))
 			continue
 		case !ok:
-			out = append(out, dashboard.CreateServiceRefusal{Code: "OfferingNotConsumable", Field: "offerings[" + pick.Offering + "]",
-				Message: pick.Offering + " is not an offering you may consume here: pacto fleet offerings --consumable lists those you may"})
+			out = append(out, dashboard.CreateRefused(refusal.New(refusal.OfferingNotAccepted, "offerings["+pick.Offering+"]",
+				pick.Offering+" is not an offering you may consume here: pacto fleet offerings --consumable lists those you may")))
 			continue
 		}
 		for _, env := range slices.Sorted(maps.Keys(pick.Environments)) {
-			out = append(out, dashboard.CreateServiceRefusal{Code: "EnvironmentNotDeclared", Field: "environments[" + env + "]",
-				Message: "the golden path " + p.Name + " declares no environment " + env})
+			out = append(out, dashboard.CreateRefused(refusal.New(refusal.EnvironmentNotDeclared, "environments["+env+"]",
+				"the golden path "+p.Name+" declares no environment "+env)))
 		}
 		cfg := cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering)
 		schema, _ := p.View.OfferingSchema(prov.Revision.Key, demoProviderConfiguration(prov))
-		for _, r := range validation.CheckOfferingValues(schema, pick.Values, nil) {
-			key := strings.TrimPrefix(r.Field, "values.")
-			ref := dashboard.CreateServiceRefusal{Code: string(r.Code), Message: r.Message, Field: "configurations[" + cfg + "].values." + key,
-				Closest: r.Closest, Allowed: r.Allowed, CLI: initCLI}
-			if r.Closest != nil {
-				ref.CLI += " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%v", cfg, key, r.Closest))
-				data, _ := json.Marshal(map[string]any{"offerings": []dashboard.CreateServiceOffering{{Offering: pick.Offering, Values: map[string]any{key: r.Closest}}}}) // ponytail: decoded values always marshal
-				ref.MCP = string(data)
+		in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: pick.Offering, Params: schema}, Values: pick.Values}
+		for _, r := range block.Check(context.Background(), in) {
+			if r.Code == refusal.ParameterRequired {
+				// ponytail: the demo checks the pick alone and the golden path
+				// sets the rest (size); the real create judges them merged.
+				continue
 			}
-			out = append(out, ref)
+			key := strings.TrimPrefix(r.Path, "values.")
+			rf := refusal.New(r.Code, "configurations["+cfg+"].values."+key, r.Message)
+			rf.CLI, rf.MCP = initCLI, "" // the fixes alone, as the real create answers
+			if r.Closest != "" {
+				closest := demoTyped(r.Closest)
+				rf = rf.WithClosest(r.Closest).WithCLI(initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%s", cfg, key, r.Closest)))
+				data, _ := json.Marshal(map[string]any{"values": map[string]any{pick.Offering: map[string]any{key: closest}}}) // ponytail: decoded values always marshal
+				rf = rf.WithMCP(string(data))
+			}
+			out = append(out, dashboard.CreateRefused(rf))
 		}
 	}
 	return out
+}
+
+// demoTyped is a closest value as the JSON value it reads as, else the text.
+func demoTyped(s string) any {
+	var v any
+	if json.Unmarshal([]byte(s), &v) != nil {
+		return s
+	}
+	return v
 }
 
 // demoProviderConfiguration is the provider's configuration the parameters

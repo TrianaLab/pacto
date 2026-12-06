@@ -22,6 +22,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
@@ -548,13 +549,13 @@ func envOf(m map[string]string) func(string) string { return func(k string) stri
 var ghEnv = map[string]string{"GITHUB_REPOSITORY": "acme/payments", "GITHUB_SERVER_URL": "https://github.com",
 	"GITHUB_RUN_ID": "42", "GITHUB_ACTOR": "alice", "CI_PROJECT_PATH": "acme/gl", "CI_JOB_URL": "https://gitlab.com/acme/gl/-/jobs/7"}
 
-type ctxWant struct{ repo, runURL, env string }
+type ctxWant struct{ repo, runURL, env, ref string }
 
 func checkContext(t *testing.T, spec string, env map[string]string, want ctxWant, warnings int) {
 	t.Helper()
-	repo, runURL, envName, warns := statsContext(spec, envOf(env))
-	if (ctxWant{repo, runURL, envName}) != want || len(warns) != warnings {
-		t.Fatalf("%q: got %q %q %q %q, want %+v and %d warnings", spec, repo, runURL, envName, warns, want, warnings)
+	repo, runURL, envName, ref, warns := statsContext(spec, envOf(env))
+	if (ctxWant{repo, runURL, envName, ref}) != want || len(warns) != warnings {
+		t.Fatalf("%q: got %q %q %q %q %q, want %+v and %d warnings", spec, repo, runURL, envName, ref, warns, want, warnings)
 	}
 	for _, w := range warns {
 		if strings.Contains(w, "alice") || strings.Contains(w, "u:p") {
@@ -570,18 +571,40 @@ func TestStatsContextOnlyNamedFields(t *testing.T) {
 }
 
 func TestStatsContextGitHubAndGitLab(t *testing.T) {
-	checkContext(t, "repository,run-url", ghEnv, ctxWant{"acme/payments", "https://github.com/acme/payments/actions/runs/42", ""}, 0)
+	checkContext(t, "repository,run-url", ghEnv, ctxWant{"acme/payments", "https://github.com/acme/payments/actions/runs/42", "", ""}, 0)
 	gl := map[string]string{"CI_PROJECT_PATH": "acme/gl", "CI_JOB_URL": "https://gitlab.com/acme/gl/-/jobs/7?x=1#f", "GITHUB_REPOSITORY": "", "GITHUB_RUN_ID": "9"}
-	checkContext(t, "repository,run-url", gl, ctxWant{"acme/gl", "https://gitlab.com/acme/gl/-/jobs/7", ""}, 0)
+	checkContext(t, "repository,run-url", gl, ctxWant{"acme/gl", "https://gitlab.com/acme/gl/-/jobs/7", "", ""}, 0)
 	checkContext(t, "repository,run-url,environment", nil, ctxWant{}, 3)
 }
 
 func TestStatsContextExplicitValues(t *testing.T) {
 	checkContext(t, "repository=acme/x,run-url=http://ci.example/r/1?token=s,environment=prod", ghEnv,
-		ctxWant{"acme/x", "http://ci.example/r/1", "prod"}, 0)
+		ctxWant{"acme/x", "http://ci.example/r/1", "prod", ""}, 0)
 	checkContext(t, "repository=,environment=", ghEnv, ctxWant{}, 2)
 	checkContext(t, "actor,actor=alice", ghEnv, ctxWant{}, 2)
 	checkContext(t, "=alice,repository", ghEnv, ctxWant{repo: "acme/payments"}, 1)
+}
+
+// TestStatsContextRef: the ref a run checked, from GitHub Actions (a pull
+// request's merge ref trimmed to the pull request) or GitLab CI (a merge
+// request, a tag, else the branch), or given; with no CI value it warns.
+func TestStatsContextRef(t *testing.T) {
+	for _, tc := range []struct {
+		name, spec string
+		env        map[string]string
+		ref        string
+		warnings   int
+	}{
+		{"github push", "ref", map[string]string{"GITHUB_REF": "refs/heads/main"}, "refs/heads/main", 0},
+		{"github pull request", "ref", map[string]string{"GITHUB_REF": "refs/pull/88/merge"}, "refs/pull/88", 0},
+		{"gitlab merge request", "ref", map[string]string{"CI_MERGE_REQUEST_IID": "12", "CI_COMMIT_REF_NAME": "feature"}, "refs/merge-requests/12", 0},
+		{"gitlab tag", "ref", map[string]string{"CI_COMMIT_TAG": "v1.2.0", "CI_COMMIT_REF_NAME": "v1.2.0"}, "refs/tags/v1.2.0", 0},
+		{"gitlab branch", "ref", map[string]string{"CI_COMMIT_REF_NAME": "main"}, "refs/heads/main", 0},
+		{"explicit", "ref=refs/heads/x", map[string]string{"GITHUB_REF": "refs/heads/main"}, "refs/heads/x", 0},
+		{"absent", "ref", nil, "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkContext(t, tc.spec, tc.env, ctxWant{ref: tc.ref}, tc.warnings) })
+	}
 }
 
 func TestStatsContextRejectsUserinfo(t *testing.T) {
@@ -658,5 +681,55 @@ func TestRunRecordDigestErrorRecordsNothing(t *testing.T) {
 	if _, ferr := os.Stat(file); err != nil || ferr == nil || len(calls) != 0 ||
 		strings.Count(stderr, "pacto: warning: run record not written: could not compute the bundle digest") != 1 {
 		t.Fatalf("err %v, file %v, calls %d, stderr %s", err, ferr, len(calls), stderr)
+	}
+}
+
+// agentRun runs a recorded diff with PACTO_AGENT set to agent and returns
+// the record, the User-Agent the run's registry requests carry and stderr.
+func agentRun(t *testing.T, agent string) (runrecord.Record, string, string) {
+	t.Helper()
+	statsOff(t)
+	t.Setenv("PACTO_AGENT", agent)
+	old, new := diffDirs(t, false)
+	var calls []statsCall
+	var ua string
+	d := recDeps(defaultDeps(), &calls, nil)
+	publish := d.publishRunRecord
+	d.publishRunRecord = func(ctx context.Context, repo string, r runrecord.Record) (string, error) {
+		ua = oci.UserAgentFrom(ctx)
+		return publish(ctx, repo, r)
+	}
+	_, stderr, err := runRoot(t, d, nil, "diff", old, new, "--stats-registry", "reg/x")
+	if err != nil || len(calls) != 1 {
+		t.Fatalf("err %v, calls %d, stderr %s", err, len(calls), stderr)
+	}
+	return calls[0].rec, ua, stderr
+}
+
+func TestPactoAgentMarksRunRecord(t *testing.T) {
+	r, ua, _ := agentRun(t, "claude-code")
+	if r.ActorClass != "agent" || ua != "agent-claude-code" {
+		t.Fatalf("actorClass %q, User-Agent %q", r.ActorClass, ua)
+	}
+}
+
+// TestUnmarkedCLIRunIsUnknown: a run without PACTO_AGENT says nothing about
+// who ran it, which stats reads as unknown, never a person.
+func TestUnmarkedCLIRunIsUnknown(t *testing.T) {
+	r, ua, _ := agentRun(t, "")
+	if r.ActorClass != "" || ua != "" {
+		t.Fatalf("actorClass %q, User-Agent %q", r.ActorClass, ua)
+	}
+}
+
+func TestPactoAgentSanitized(t *testing.T) {
+	for _, bad := range []string{"claude\ncode", "claude code", "x\x1b[31m", strings.Repeat("a", 65)} {
+		r, ua, stderr := agentRun(t, bad)
+		if r.ActorClass != "" || ua != "" || strings.Contains(stderr, bad) || !strings.Contains(stderr, "PACTO_AGENT ignored") {
+			t.Errorf("%q: actorClass %q, User-Agent %q, stderr %s", bad, r.ActorClass, ua, stderr)
+		}
+	}
+	if r, ua, _ := agentRun(t, strings.Repeat("a", 64)); r.ActorClass != "agent" || ua != "agent-"+strings.Repeat("a", 64) {
+		t.Fatalf("64 bytes: %q %q", r.ActorClass, ua)
 	}
 }

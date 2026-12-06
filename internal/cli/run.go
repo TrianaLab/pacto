@@ -328,8 +328,12 @@ func (r *runSession) run(cmd *cobra.Command, args []string) error {
 			// view before this is the one of the running command.
 			r.gate.freeze()
 			_ = signalGroup(child.Process, s)
-		case <-waited:
+		case werr := <-waited:
 			done = true
+			// An exit status reads from ProcessState below; anything else is a wait that went wrong.
+			if exit := (*exec.ExitError)(nil); werr != nil && !errors.As(werr, &exit) {
+				_, _ = fmt.Fprintln(stderr, "pacto run: wait for "+args[0]+": "+werr.Error())
+			}
 		}
 	}
 	// ponytail: a snapshot published between the reap and this freeze (microseconds) passes the gate; the

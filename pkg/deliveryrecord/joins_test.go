@@ -243,12 +243,18 @@ func TestReadJoinsPendingWithoutRecord(t *testing.T) {
 	}
 }
 
-// TestReadJoinsSkipsHub: the hub's own tag is never a cluster that asks to join.
+// TestReadJoinsSkipsHub: the hub's own tag is never a cluster that asks to
+// join; its self-signed snapshot names the hub and its key, one another key
+// signed names neither.
 func TestReadJoinsSkipsHub(t *testing.T) {
 	e := newJoinsEnv(t, capabilities.ReferrersNative)
 	h := newJMember(jHub, "hub")
+	e.publish(t, h, jHub, jHub, newJMember("", "").key, jNow)
+	if l := e.read(t, e.in()); len(l.Clusters) != 0 || l.HubKeyID != "" || l.Hub.Name != "" {
+		t.Fatalf("%+v", l)
+	}
 	e.publish(t, h, jHub, jHub, h.key, jNow)
-	if l := e.read(t, e.in()); len(l.Clusters) != 0 {
+	if l := e.read(t, e.in()); len(l.Clusters) != 0 || l.HubKeyID != h.join().KeyID || l.Hub.Name != "hub" {
 		t.Fatalf("%+v", l)
 	}
 }

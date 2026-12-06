@@ -165,3 +165,45 @@ func TestParseEnvironmentValues_NonStringKey(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestEnvironmentOfferingRoundTrip: an environment's offering reads and
+// writes back with its ref, compatibility and values, and none writes no
+// offering key.
+func TestEnvironmentOfferingRoundTrip(t *testing.T) {
+	src := "name: pr-482\nlifetime: temporary\noffering:\n    ref: oci://r/environment-vcluster:1.0.0\n    compatibility: ^1.0.0\n    values:\n        target: in-cluster\n"
+	var e Environment
+	if err := yaml.Unmarshal([]byte(src), &e); err != nil || e.Offering == nil || e.Offering.Ref != "oci://r/environment-vcluster:1.0.0" ||
+		e.Offering.Compatibility != "^1.0.0" || e.Offering.Values["target"] != "in-cluster" {
+		t.Fatalf("%+v %v", e.Offering, err)
+	}
+	out, err := yaml.Marshal(e)
+	if err != nil || string(out) != src {
+		t.Fatalf("%s %v", out, err)
+	}
+	if j, _ := json.Marshal(Environment{Name: "a", Offering: &EnvironmentOffering{Ref: "r", Compatibility: "^1.0.0"}}); string(j) != `{"name":"a","offering":{"ref":"r","compatibility":"^1.0.0"}}` {
+		t.Fatalf("%s", j)
+	}
+	if y, _ := yaml.Marshal(Environment{Name: "a"}); strings.Contains(string(y), "offering") {
+		t.Fatalf("%s", y)
+	}
+}
+
+// TestEnvironmentSummaryNamesOffering: the one-line form names the offering.
+func TestEnvironmentSummaryNamesOffering(t *testing.T) {
+	e := Environment{Name: "pr-482", Lifetime: EnvironmentTemporary, Offering: &EnvironmentOffering{Ref: "oci://r/env:1.0.0", Compatibility: "^1.0.0"}}
+	if got := e.Summary(); got != "pr-482: no values file, lifetime temporary, offering oci://r/env:1.0.0 ^1.0.0" {
+		t.Fatal(got)
+	}
+}
+
+// TestReferenceRefsListsEnvironmentOffering: an environment's offering is a
+// reference of kind environment-offering named by the environment, after
+// the configurations; an environment with none adds nothing.
+func TestReferenceRefsListsEnvironmentOffering(t *testing.T) {
+	c := &Contract{Configurations: []Configuration{{Name: "db", Ref: "oci://r/pg"}},
+		Environments: []Environment{{Name: "prod"}, {Name: "db", Offering: &EnvironmentOffering{Ref: "oci://r/env", Compatibility: "^1.0.0"}}}}
+	got := c.ReferenceRefs()
+	if len(got) != 2 || got[1] != (ReferenceRef{Kind: ReferenceKindEnvironmentOffering, Name: "db", Ref: "oci://r/env"}) {
+		t.Fatalf("%+v", got)
+	}
+}

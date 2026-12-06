@@ -4,15 +4,17 @@
 # phase 2 ("health"), phase 3 ("publishing"), phase 5 ("ordering"), phase 4
 # ("dashboard and identity", in delivery-identity.sh), phase 6 ("records"),
 # phase 7 ("ladder", in delivery-ladder.sh), phase 8 ("appliers", in
-# delivery-appliers.sh) and phase 9 ("registrytags", in
-# delivery-registry-tags.sh), described where each starts below.
+# delivery-appliers.sh), phase 9 ("registrytags", in
+# delivery-registry-tags.sh) and phase 10 ("vulnerabilities", in
+# delivery-vulnerabilities.sh), described where each starts below.
 # DELIVERY_SKIP_CORE=1, DELIVERY_SKIP_HEALTH=1, DELIVERY_SKIP_PUBLISH=1,
 # DELIVERY_SKIP_ORDER=1, DELIVERY_SKIP_IDENTITY=1, DELIVERY_SKIP_RECORDS=1,
-# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1 and DELIVERY_SKIP_REGISTRYTAGS=1
+# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1, DELIVERY_SKIP_REGISTRYTAGS=1
+# and DELIVERY_SKIP_VULNERABILITIES=1
 # skip those scenarios (the setup still runs); phase 4 needs phase 1, phase 6
 # needs phases 1 and 3, and phase 9 needs phase 1 and runs after all the others.
 #
-# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags (any subset)
+# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags,vulnerabilities (any subset)
 # runs only the named phases plus the ones they need, by setting the skip switch
 # of every other phase; CI runs one phase per shard. DELIVERY_DRY_RUN=1 prints
 # which phases would run and stops before touching Docker or a cluster.
@@ -103,7 +105,7 @@ KIND_POLL=1
 # Every version a phase ships waits on this scan, so the run keeps it short.
 CANDIDATE_INTERVAL=2s
 
-PHASES="core health publish ordering identity records ladder appliers registrytags"
+PHASES="core health publish ordering identity records ladder appliers registrytags vulnerabilities"
 # skip_var PHASE — the name of the phase's skip switch.
 skip_var() { echo "DELIVERY_SKIP_$(tr '[:lower:]' '[:upper:]' <<<"${1/ordering/order}")"; }
 if [ -n "${DELIVERY_PHASES:-}" ]; then
@@ -195,8 +197,15 @@ RUNNING=""
 # stop PID — stop a background job of this shell and reap it quietly.
 stop() { kill_tree "$1"; wait "$1" 2>/dev/null || true; }
 stop_phases() { local p v; for p in $RUNNING; do for v in PID TAIL; do v="${v}_$p"; [ -z "${!v:-}" ] || stop "${!v}"; done; done; RUNNING=""; }
+# prefix_phase P [COUNT] — prefix each line with [P], counting the lines
+# printed in the file COUNT. A FAIL line keeps FAIL: first ("  FAIL: [health]
+# ...") so CI's scripts/ci/kind-run.sh, which strips a leading FAIL:, still
+# reads it.
+prefix_phase() {
+  awk -v p="[$1] " -v n="${2:-/dev/null}" '{ if (match($0, /^ *FAIL: */)) print substr($0, 1, RLENGTH) p substr($0, RLENGTH + 1); else print p $0; fflush(); print NR > n; close(n) }'
+}
 run_phases() {
-  local p d ready rc pending="" pid tail
+  local p d ready rc pending="" pid tail shown
   for p in $PHASES; do [ "$p" = registrytags ] || ! phase_runs "$p" || pending+=" $p"; done
   if [ -n "${DELIVERY_SEQUENTIAL:-}" ]; then
     for p in $pending; do
@@ -213,9 +222,7 @@ run_phases() {
       [ -n "$ready" ] || continue
       ( phase_body "$p" ) > "$STATE/$p.log" 2>&1 &
       printf -v "PID_$p" %s $!
-      # A FAIL line keeps FAIL: first ("  FAIL: [health] ...") so CI's
-      # scripts/ci/kind-run.sh, which strips a leading FAIL:, still reads it.
-      ( tail -n +1 -f "$STATE/$p.log" | awk -v p="[$p] " '{ if (match($0, /^ *FAIL: */)) print substr($0, 1, RLENGTH) p substr($0, RLENGTH + 1); else print p $0; fflush() }' ) 2>/dev/null &
+      ( tail -n +1 -f "$STATE/$p.log" | prefix_phase "$p" "$STATE/$p.shown" ) 2>/dev/null &
       printf -v "TAIL_$p" %s $!
       pending=" ${pending// $p/}" RUNNING+=" $p"
     done
@@ -224,7 +231,11 @@ run_phases() {
       pid="PID_$p" tail="TAIL_$p"
       ! kill -0 "${!pid}" 2>/dev/null || continue
       wait "${!pid}" 2>/dev/null || true
-      sleep 1; stop "${!tail}"
+      stop "${!tail}"
+      # tail -f can miss the last write before the phase exits (BSD tail does
+      # on a loaded host), so print the lines it did not.
+      shown="$(cat "$STATE/$p.shown" 2>/dev/null)"
+      tail -n +"$((${shown:-0} + 1))" "$STATE/$p.log" | prefix_phase "$p"
       RUNNING=" ${RUNNING// $p/}"
       rc="$(cat "$STATE/$p.rc" 2>/dev/null || echo 1)"
       if [ "$rc" != 0 ]; then
@@ -320,7 +331,9 @@ OP_CHART="$(package_chart "$PACTO_CHART")"
 # without a quarter of an hour of waiting.
 # shellcheck disable=SC2034  # read by delivery-identity.sh
 AUTH_FRESHNESS=900 DL_FRESH=()
-if helm show values "$OP_CHART" | grep -q '^    authFreshness:'; then
+# Captured before grep: under pipefail, grep -q quitting at the first match
+# can SIGPIPE helm mid-write and turn a match into a miss.
+if grep -q '^    authFreshness:' <<<"$(helm show values "$OP_CHART")"; then
   # shellcheck disable=SC2034
   AUTH_FRESHNESS=180 DL_FRESH=(--set delivery.promoter.authFreshness=3m)
 fi
@@ -371,6 +384,10 @@ fi
 # installs the observing operator and delivery, once Flux's kinds exist.
 infra "install Flux" kubectl apply --server-side -f "$FLUX_INSTALL" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+# Flux's install manifest also serves ImageUpdateAutomation, a promoter
+# fingerprint that leaves delivery gate-only. This run promotes through Pacto
+# and automates no image update, so it drops that one CRD.
+infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
 # delivery.flux.enabled is auto: Helm reads the served APIs, so the Flux kinds
 # must be served first. The HelmRelease API turns on --flux-helm (the appliers phase).
 infra "serve Flux's kinds" kubectl wait --for=condition=Established --timeout=60s crd/ocirepositories.source.toolkit.fluxcd.io \
@@ -507,10 +524,7 @@ kubectl create clusterrolebinding break-glass-pointer --clusterrole=break-glass-
 kubectl create clusterrolebinding pointer-editor --clusterrole=break-glass-pointer \
   --user=mallory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
-SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+person_init
 
 # agent_kubeconfig SA — a kubeconfig that is that ServiceAccount, by token.
 agent_kubeconfig() {
@@ -520,27 +534,6 @@ apiVersion: v1
 kind: Config
 clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
 users: [{name: "$1", user: {token: "$tok"}}]
-contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
-current-context: c
-YAML
-  echo "$f"
-}
-# person_kubeconfig USER GROUP [AT] — impersonates USER with a login time of AT
-# (default now).
-person_kubeconfig() {
-  local f at="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"; f="$(mktemp)"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
-users:
-- name: "$1"
-  user:
-    client-certificate-data: "$CERT"
-    client-key-data: "$KEY"
-    as: "$1"
-    as-groups: ["$2"]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$at"]}
 contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
 current-context: c
 YAML
@@ -633,6 +626,12 @@ service:
   owner: {team: team-$1, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
 workload: $3
 state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+# A passing readiness: prod and live (the end of orders' chain) are production,
+# and a production promote or automatic raise needs it (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/$1", weight: 1}]
 ${4:-}
 YAML
   echo "$d"
@@ -1116,7 +1115,7 @@ eventually 20 mediated_is prod payments True/PointerOnly \
 OUT="$(kubectl -n prod patch kustomization payments --type merge -p '{"spec":{"images":[{"name":"payments","newTag":"evil"}]}}' 2>&1 || true)"
 grep -q "only break-glass changes them" <<<"$OUT" || fail "a labelled Kustomization's images were changed: $OUT"
 OUT="$(kubectl -n prod patch ocirepository payments --type merge -p '{"spec":{"url":"oci://elsewhere.example/payments"}}' 2>&1 || true)"
-grep -q "spec.url, spec.layerSelector and spec.ignore decide" <<<"$OUT" || fail "a labelled OCIRepository's url was changed: $OUT"
+grep -q "spec.url, spec.layerSelector, spec.ignore and spec.verify decide" <<<"$OUT" || fail "a labelled OCIRepository's url was changed: $OUT"
 OUT="$(kubectl -n prod label ocirepository payments delivery.pacto.trianalab.io/apply-ref- 2>&1 || true)"
 grep -q "only break-glass removes it" <<<"$OUT" || fail "the apply-ref label was removed without break-glass: $OUT"
 OUT="$(kubectl -n prod label kustomization payments delivery.pacto.trianalab.io/apply-ref- 2>&1 || true)"
@@ -2038,6 +2037,10 @@ source "$(dirname "$0")/delivery-ladder.sh"
 # Phase 8 runs beside the others, in its own namespaces.
 # shellcheck source=tests/acceptance/kind/delivery-appliers.sh
 source "$(dirname "$0")/delivery-appliers.sh"
+# Phase 10 runs beside the others, in its own namespace; its
+# confirmed-vulnerability leg runs last (see the end of this script).
+# shellcheck source=tests/acceptance/kind/delivery-vulnerabilities.sh
+source "$(dirname "$0")/delivery-vulnerabilities.sh"
 # Phase 9 runs alone, last: it moves the recorder to distribution.
 # shellcheck source=tests/acceptance/kind/delivery-registry-tags.sh
 source "$(dirname "$0")/delivery-registry-tags.sh"
@@ -2051,6 +2054,9 @@ timing_end
 run_phases
 if phase_runs records; then ( phase_body audit ); fi
 if phase_runs registrytags; then ( phase_body registrytags ); fi
+# Phase 10's confirmed-vulnerability leg runs last, alone: its chart upgrade
+# adds a publisher rule and restarts the promoter.
+if phase_runs vulnerabilities; then ( phase_body vulnexception ); fi
 TIMING_PHASE=teardown
 kill "$REG_PF_PID" 2>/dev/null || true
 echo "DELIVERY PASS"

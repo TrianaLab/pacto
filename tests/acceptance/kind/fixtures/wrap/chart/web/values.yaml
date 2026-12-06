@@ -1,0 +1,12 @@
+# The values the release runs with. The wrap exposes replicaCount and
+# image.tag; the password is a secret value the draft replaces with a Secret
+# reference and never copies. The image is the pause image every kind
+# scenario loads, so nothing is pulled.
+replicaCount: 2
+image:
+  repository: registry.k8s.io/pause
+  tag: "3.9"
+service:
+  port: 8080
+auth:
+  password: change-me

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // launchCookie holds the local mode's per-launch token.
@@ -30,9 +32,11 @@ const launchCookie = "pacto-launch"
 // the session cookie must come with the session's CSRF header and a
 // same-origin Origin.
 //
-// A server-side reader (a Backstage backend) may instead send a Kubernetes
-// bearer token on each GET under /api/backstage/ (AcceptBearer): it reads as
-// the person the token names, with no session, cookie or CSRF.
+// A server-side reader (a Backstage backend, or a parent installation on
+// the federation route with its fleet-read token) may instead send a
+// Kubernetes bearer token on each GET under /api/backstage/ or to
+// /api/fleet/federation (AcceptBearer): it reads as the person the token names,
+// with no session, cookie or CSRF, and never writes.
 //
 // Open: shared with no sign-in configured. Nobody is identified, so it serves
 // no delivery data and no actions.
@@ -210,10 +214,16 @@ func delivery(path string) bool {
 	return strings.HasPrefix(path, "/api/delivery/") || path == "/api/session"
 }
 
+// federationPath is the route a parent installation reads this one at
+// with the fleet-read token this installation minted for it.
+const federationPath = "/api/fleet/federation"
+
 // bearerPath reports whether a path takes a bearer reader: under
-// /api/backstage/ and already clean, so no ".." walks it to another route
-// before the router cleans it.
-func bearerPath(p string) bool { return strings.HasPrefix(p, "/api/backstage/") && path.Clean(p) == p }
+// /api/backstage/ or the federation route, and already clean, so no ".."
+// walks it to another route before the router cleans it.
+func bearerPath(p string) bool {
+	return (strings.HasPrefix(p, "/api/backstage/") || p == federationPath) && path.Clean(p) == p
+}
 
 func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) {
 	if r.Method == http.MethodGet && r.URL.Query().Get("token") != "" {
@@ -269,10 +279,11 @@ func (d *Dashboard) refuseLocal(r *http.Request, st State) string {
 }
 
 // needsSession: the paths shared mode answers only to a signed-in caller, every
-// API endpoint and /metrics. /api/session stays open so the page can tell it
-// is signed out; the static UI, /health and /auth/* hold no fleet data.
+// API endpoint, /metrics and the badges under /badge/. /api/session stays open
+// so the page can tell it is signed out; the static UI, /health and /auth/*
+// hold no fleet data.
 func needsSession(path string) bool {
-	return path == "/metrics" || (strings.HasPrefix(path, "/api/") && path != "/api/session")
+	return path == "/metrics" || strings.HasPrefix(path, "/badge/") || (strings.HasPrefix(path, "/api/") && path != "/api/session")
 }
 
 // refuseShared says why a shared dashboard refuses a request, or "". With a
@@ -312,14 +323,16 @@ func (d *Dashboard) sessionState(r *http.Request) State {
 	return State{}
 }
 
-// refusal answers 401 in the dashboard's refusal shape (status, code,
-// detail), so every view reads the same refusal.
-func refusal(w http.ResponseWriter, code, detail string) {
+// writeRefusal401 answers r as 401 in the dashboard's refusal shape (status,
+// code, detail, plus cli: the next step), so every view reads the same
+// refusal.
+func writeRefusal401(w http.ResponseWriter, r *refusal.Refusal) {
 	b, _ := json.Marshal(struct {
-		Status int    `json:"status"`
-		Code   string `json:"code"`
-		Detail string `json:"detail"`
-	}{http.StatusUnauthorized, code, detail}) // ponytail: a struct of strings always marshals
+		Status int          `json:"status"`
+		Code   refusal.Code `json:"code"`
+		Detail string       `json:"detail"`
+		CLI    string       `json:"cli"`
+	}{http.StatusUnauthorized, r.Code, r.Message, r.CLI}) // ponytail: a struct of strings always marshals
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusUnauthorized)
@@ -328,7 +341,7 @@ func refusal(w http.ResponseWriter, code, detail string) {
 
 // loginRequired is the LoginRequired refusal every signed-out view reads.
 func loginRequired(w http.ResponseWriter) {
-	refusal(w, "LoginRequired", "sign in to use this dashboard")
+	writeRefusal401(w, refusal.New(refusal.LoginRequired, "session", "sign in to use this dashboard"))
 }
 
 // bearer answers a server-side reader's bearer token on a bearer path. handled
@@ -344,20 +357,20 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 		return State{}, false, true
 	}
 	if d.bearerReview == nil {
-		refusal(w, "BearerRefused", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against")
+		writeRefusal401(w, refusal.New(refusal.BearerRefused, "Authorization", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against"))
 		return State{}, false, true
 	}
 	rv, err := d.bearerReview(r.Context(), token)
 	if err != nil || rv.Person.User == "" {
 		// The same cause token sign-in names (a missing tokenreviews grant
 		// included), never the token itself.
-		code, msg := "BearerRefused", refuseReviewed(rv, err, false)
+		ref := refusal.New(refusal.BearerRefused, "Authorization", refuseReviewed(rv, err, false))
 		var tr *TokenRefusal
 		if errors.As(err, &tr) {
-			code, msg = tr.Code, tr.Message
+			ref = refusal.New(tr.Code, "Authorization", tr.Message).WithCLI(tr.CLI)
 		}
-		Refused(r.Context(), r, "dashboard refused a bearer reader", "reason", code+": "+msg)
-		refusal(w, code, msg)
+		Refused(r.Context(), r, "dashboard refused a bearer reader", "reason", string(ref.Code)+": "+ref.Message)
+		writeRefusal401(w, ref)
 		return State{}, false, true
 	}
 	st = State{SignedIn: true, Person: rv.Person, Method: "bearer"}

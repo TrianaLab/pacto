@@ -1,45 +1,66 @@
 package fleet
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // ConsumableOffering is what an offering row of a consumable list carries:
-// the providers a caller may consume, newest judged revision first.
+// the providers a caller may consume, newest judged revision first. A false
+// boolean is left off the wire, as every row keeps within its budget.
 type ConsumableOffering struct {
 	Providers          []ConsumableProvider `json:"providers" doc:"The providers of this offering a caller may consume, at most 10, by service key"`
 	ProvidersTotal     int                  `json:"providersTotal" doc:"How many providers of this offering a caller may consume"`
-	ProvidersTruncated bool                 `json:"providersTruncated" doc:"More providers may be consumed than providers lists"`
+	ProvidersTruncated bool                 `json:"providersTruncated,omitempty" doc:"More providers may be consumed than providers lists"`
 }
 
 // ConsumableProvider is one provider a caller may consume, judged at its
-// newest revision: who accepted it and how to reference it.
+// newest revision: who accepted it and how to reference it. Service and
+// Revision stay in Go for the CLI and the create path but are left off the
+// wire, to keep the list within its budget: pacto_fleet_entity names both.
 type ConsumableProvider struct {
-	Service    EntityRef `json:"service"`
-	Revision   EntityRef `json:"revision" doc:"The newest revision of the provider, the one acceptance judged and the snippet pins"`
+	Service    EntityRef `json:"-"`
+	Revision   EntityRef `json:"-"`
 	Version    string    `json:"version"`
 	Digest     string    `json:"digest" doc:"The bundle digest acceptance covers; run pacto lock to pin it"`
 	Acceptance string    `json:"acceptance" enum:"declaration,publisher" doc:"How the revision is accepted: a person's verified declaration the installation signer policy allows, or a verified signer an installation publisher rule, pin, policy or the release signer covers"`
 	Publisher  string    `json:"publisher" doc:"Who accepted it: the declaring person or the verified signer"`
 	Lifecycle  string    `json:"lifecycle" enum:"supported,deprecated"`
-	// Snippet is the provider's consume snippet (see [ConsumeSnippet]).
-	Snippet *ConsumeSnippet `json:"snippet"`
+	// Snippet is the provider's consume snippet (see [ConsumableSnippet]).
+	Snippet *ConsumableSnippet `json:"snippet"`
 	// Classes is the enum of the class property of a required configuration,
 	// in schema order; empty when no schema declares one.
 	Classes             []string              `json:"classes" doc:"The classes the offering provisions: the enum of the class property of a required configuration, at most 50"`
 	ClassesTotal        int                   `json:"classesTotal" doc:"How many classes the class property allows"`
-	ClassesTruncated    bool                  `json:"classesTruncated" doc:"The class property allows more classes than classes lists"`
+	ClassesTruncated    bool                  `json:"classesTruncated,omitempty" doc:"The class property allows more classes than classes lists"`
 	Parameters          []OfferingParameter   `json:"parameters" doc:"The fields of the required configurations' closed schemas, at most 50, by configuration then path"`
 	ParametersTotal     int                   `json:"parametersTotal"`
-	ParametersTruncated bool                  `json:"parametersTruncated"`
+	ParametersTruncated bool                  `json:"parametersTruncated,omitempty"`
 	SchemaPaths         []string              `json:"schemaPaths" doc:"The schema files the parameters come from, in the bundle that declares each"`
 	Guarantees          []ConsumableGuarantee `json:"guarantees" doc:"The interfaces of the revision that declare guarantees; empty when it declares none"`
+}
+
+// ConsumableSnippet is a provider's [ConsumeSnippet] as a consumable row
+// carries it: Entries stays in Go for the create path but is left off the
+// wire, where YAML already renders it, to keep the list within its budget.
+// pacto_fleet_entity carries the full snippet.
+type ConsumableSnippet struct {
+	Ref           string             `json:"ref"`
+	Compatibility string             `json:"compatibility,omitempty"`
+	Dependency    bool               `json:"dependency,omitempty"`
+	Configuration bool               `json:"configuration,omitempty"`
+	Policy        bool               `json:"policy,omitempty"`
+	Entries       ConsumeEntries     `json:"-"`
+	YAML          string             `json:"yaml"`
+	ExposeUI      *ConsumeUIExposure `json:"exposeUI,omitempty"`
 }
 
 // OfferingParameter is one field a consumer sets in a required configuration
@@ -49,7 +70,7 @@ type OfferingParameter struct {
 	Path             string   `json:"path" doc:"The field's path in dot notation"`
 	Type             string   `json:"type,omitempty"`
 	Tier             string   `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
-	Required         bool     `json:"required"`
+	Required         bool     `json:"required,omitempty"`
 	Enum             []any    `json:"enum,omitempty" doc:"The allowed values, at most 50"`
 	EnumTotal        int      `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
 	Minimum          *float64 `json:"minimum,omitempty"`
@@ -60,7 +81,12 @@ type OfferingParameter struct {
 	MaxLength        *int     `json:"maxLength,omitempty"`
 	Pattern          string   `json:"pattern,omitempty"`
 	Default          any      `json:"default,omitempty"`
-	Sensitive        bool     `json:"sensitive" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Sensitive        bool     `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
+	// against an installation list (x-pacto-allowed).
+	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
+	Allowed        []AllowedPerInstallation `json:"allowed,omitempty" doc:"The values each installation in your view allows, one entry per installation and never an intersection, at most 8"`
+	AllowedUnknown bool                     `json:"allowedUnknown,omitempty" doc:"Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there"`
 }
 
 // ConsumableGuarantee is what one interface of a consumable provider
@@ -83,6 +109,11 @@ const (
 	ConsumableExcludedSchemaUnreadable  = "schema-unreadable"
 	ConsumableExcludedSchemaOpen        = "schema-open"
 	ConsumableExcludedSchemaComposed    = "schema-composed"
+	// An environment offering none of whose targets is available or a
+	// risk: missing ProviderConfigs, static keys refused, or none known.
+	ConsumableExcludedProviderConfigMissing    = "provider-config-missing"
+	ConsumableExcludedStaticCredentialsRefused = "static-credentials-refused"
+	ConsumableExcludedTargetsUnknown           = "targets-unknown"
 )
 
 // Bounds of a consumable list.
@@ -132,6 +163,12 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
 	case p.Signature.Status == SignatureUnknown && p.Signature.Source == "inferred":
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "no installation publisher rule was read", fixPublisherRule}
+	case p.Signature.Status == SignatureUnknown && isKeyHint(p.Signature.Signer):
+		// A key signature no keyless signer verified: publisher rules, pins,
+		// policies and the release signer name keyless identities only, so
+		// nothing this installation trusts can ever cover the key. Known, not
+		// accepted, until the organization re-signs in its own CI.
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "it is signed with the public key " + PublisherLabel(p.Signature) + ", and only a keyless signer a publisher rule, pin, policy or release signer covers is accepted"}
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signature could not be checked", fixSignatureAgain}
 	case p.Signature.Status == SignatureVerified && slices.Contains(publisherSources, p.Signature.Source):
@@ -142,6 +179,16 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "no publisher rule, pin, policy or release signer covers its signer"}
 	}
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "its signature is " + p.Signature.Status}
+}
+
+// OfferingAcceptance is how rev, an offering revision, is accepted and by
+// whom (see [ConsumableProvider.Acceptance]); otherwise reason is
+// not-accepted or acceptance-unknown, why says why and fix, for some
+// unknown causes, what makes it known. The provisioning gate judges the
+// revision a consumer pinned with the rule the consumable list uses.
+func OfferingAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := acceptance(rev)
+	return how, publisher, ex.reason, ex.why, ex.fix
 }
 
 // noSignatureCheck is why a revision no source checked signatures of is
@@ -204,8 +251,8 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if consumeRepo(q.snap, s, newest) == "" {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNotPublished}
 	}
-	snippet := consumeSnippet(q.snap, s, newest)
-	if snippet == nil {
+	sn := consumeSnippet(q.snap, s, newest)
+	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
 	how, publisher, ex := acceptance(newest)
@@ -214,12 +261,44 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	}
 	p := ConsumableProvider{
 		Service: serviceEntityRef(s), Revision: revisionEntityRef(newest), Version: newest.Version, Digest: newest.Digest,
-		Acceptance: how, Publisher: publisher, Lifecycle: lifecycle, Snippet: snippet, Guarantees: guaranteesOf(newest.Contract),
+		Acceptance: how, Publisher: publisher, Lifecycle: lifecycle, Snippet: new(ConsumableSnippet(*sn)), Guarantees: guaranteesOf(newest.Contract),
 	}
-	if ex := q.parameterSpace(&p, newest); ex.reason != "" {
+	if ex := cmp.Or(q.parameterSpace(&p, newest), q.targetsExclusion(newest)); ex.reason != "" {
 		return ConsumableProvider{}, ex
 	}
 	return p, exclusion{}
+}
+
+// fixTargetsUnknown is the fix of an environment offering none of whose
+// targets Pacto could judge.
+const fixTargetsUnknown = "let the operator read the ProviderConfigs its targets map to (platform.environments.providerConfigResources)"
+
+// targetsExclusion excludes rev, when it produces a cluster, if none of its
+// targets is available or a risk: unknown when some target is unknown, else
+// refused for static keys when some target is, else missing. Targets that
+// need no ProviderConfig exclude nothing.
+func (q *Query) targetsExclusion(rev *ContractRevision) exclusion {
+	if !envoffering.Produces(rev.Contract) {
+		return exclusion{}
+	}
+	t := q.revisionTargets(rev)
+	if t == nil || slices.ContainsFunc(t.Items, func(e EnvironmentTarget) bool { return e.State == TargetAvailable || e.State == TargetRisk }) {
+		return exclusion{}
+	}
+	names := make([]string, len(t.Items))
+	refused := false
+	for i, e := range t.Items {
+		names[i] = e.Name
+		refused = refused || e.Code == string(refusal.StaticCredentialsRefused)
+	}
+	why := "no target is available: " + someNamesOf(names, ", ")
+	switch {
+	case t.Completeness == CompletenessPartial:
+		return exclusion{ConsumableExcludedTargetsUnknown, why, fixTargetsUnknown}
+	case refused:
+		return exclusion{reason: ConsumableExcludedStaticCredentialsRefused, why: why}
+	}
+	return exclusion{reason: ConsumableExcludedProviderConfigMissing, why: why}
 }
 
 // OfferingSchema is the parsed schema of configuration, a required
@@ -362,7 +441,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Configuration: cfg, Path: sp.Path, Type: sp.Type, Tier: sp.Tier, Required: sp.Required,
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
-		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive,
+		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
 	}
 }
 
@@ -381,8 +460,9 @@ func guaranteesOf(c *contract.Contract) []ConsumableGuarantee {
 // consumableRows keeps the offering rows with a provider a caller may
 // consume, each carrying its providers, and returns the limitations that
 // count every provider left out by reason. Hidden providers never reach it:
-// the restricted view removed them, and the row counts them.
-func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts) ([]EntityRef, []Limitation) {
+// the restricted view removed them, and the row counts them. Each kept
+// provider's parameters carry the allowed values of il.
+func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts, il installationLists) ([]EntityRef, []Limitation) {
 	kept := rows[:0:0]
 	byReason, unknownByFix := map[string][]string{}, map[string][]string{}
 	for _, r := range rows {
@@ -390,13 +470,14 @@ func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts
 		for _, s := range facts[r.Key].providers {
 			p, ex := q.consumableProvider(s)
 			switch {
-			case ex.reason == ConsumableExcludedAcceptanceUnknown:
+			case ex.reason == ConsumableExcludedAcceptanceUnknown || ex.reason == ConsumableExcludedTargetsUnknown:
 				unknownByFix[ex.fix] = append(unknownByFix[ex.fix], exclusionEntry(r.Key, ex.why))
 				continue
 			case ex.reason != "":
 				byReason[ex.reason] = append(byReason[ex.reason], exclusionEntry(r.Key, ex.why))
 				continue
 			}
+			il.fill(p.Parameters)
 			providers = append(providers, p)
 		}
 		if len(providers) == 0 {
@@ -422,22 +503,26 @@ func exclusionEntry(offering, why string) string {
 // consumableExclusions says, per reason a provider is left out, why in
 // words and what a person does about it, in the order the limitations list
 // them.
-var consumableExclusions = []struct{ reason, why, fix string }{
-	{ConsumableExcludedObservedOnly, "only targets report the offering", "the provider declares service.offering in its contract and publishes it"},
-	{ConsumableExcludedSunset, "past the sunset date", "consume the successor"},
-	{ConsumableExcludedNotPublished, "no registry repository to reference", "publish the provider to a registry"},
+var consumableExclusions = []struct{ reason, why, fix, code string }{
+	{ConsumableExcludedObservedOnly, "only targets report the offering", "the provider declares service.offering in its contract and publishes it", ""},
+	{ConsumableExcludedSunset, "past the sunset date", "consume the successor", ""},
+	{ConsumableExcludedNotPublished, "no registry repository to reference", "publish the provider to a registry", ""},
 	{ConsumableExcludedNothingToConsume, "its newest revision declares nothing a consumer references (no workload, interface, required configuration or policy)",
-		"declare a workload, an interface, a required configuration or a policy"},
-	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer"},
-	{ConsumableExcludedSchemaOpen, "an open parameter schema", "a person closes it and accepts again"},
+		"declare a workload, an interface, a required configuration or a policy", ""},
+	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer", ""},
+	{ConsumableExcludedSchemaOpen, "an open parameter schema", "a person closes it and accepts again", ""},
 	{ConsumableExcludedSchemaComposed, "a parameter schema composed with allOf, anyOf or oneOf",
-		"list its fields under properties, and each oneOf or anyOf choice as a const or an enum"},
+		"list its fields under properties, and each oneOf or anyOf choice as a const or an enum", ""},
+	{ConsumableExcludedProviderConfigMissing, "its targets map to ProviderConfigs the installation does not have",
+		"ask a platform admin to create them with federated identity", string(refusal.ProviderConfigMissing)},
+	{ConsumableExcludedStaticCredentialsRefused, "its targets map to ProviderConfigs that are missing or hold static keys profile platform refuses",
+		"switch them to federated identity, or list them in platform.environments.allowStaticCredentials", string(refusal.StaticCredentialsRefused)},
 }
 
 // maxConsumableNames bounds the offerings a consumable limitation names.
 const maxConsumableNames = 3
 
-// consumableLimitations is one OFFERING_NOT_CONSUMABLE limitation per reason
+// consumableLimitations is one OfferingNotAccepted limitation per reason
 // a known exclusion has and one OFFERING_ACCEPTANCE_UNKNOWN per fix of the
 // providers Pacto could not judge, each counting the providers and naming
 // up to three offerings.
@@ -445,7 +530,7 @@ func consumableLimitations(byReason, unknownByFix map[string][]string) []Limitat
 	var lims []Limitation
 	for _, e := range consumableExclusions {
 		if names := byReason[e.reason]; len(names) > 0 {
-			lims = append(lims, Limitation{Code: LimitationOfferingNotConsumable,
+			lims = append(lims, Limitation{Code: cmp.Or(e.code, LimitationOfferingNotAccepted),
 				Message: fmt.Sprintf("Not consumable, %s: %s (%s); %s", e.why, providersOfOfferings(len(names)), someNames(names), e.fix)})
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── blame, undo and refused publishes ──────────────────────────────────
@@ -134,15 +135,20 @@ type PublishRefusal struct {
 	Check string `json:"check" doc:"The check that refused it: version, sign, lock, validation or conflict for a publish; manifests (the manifest inspector, before the promoter wrote the pointer) for a promote; member for a request a member refused or whose promote its gates rejected"`
 	// Cluster is set on a member row: the member's display name.
 	Cluster string `json:"cluster,omitempty" doc:"On a check member row: the member that refused it, by its display name"`
-	// Namespace, Stage, Digest, Code and Record are set on a refused promote:
-	// the Stage it was proposed on, the refused deploy artifact, the stable
-	// code of the refusal when it has one and the id of its operation record.
+	// Namespace, Stage, Digest and Record are set on a refused promote: the
+	// Stage it was proposed on, the refused deploy artifact and the id of its
+	// operation record.
 	Namespace string `json:"namespace,omitempty" doc:"The namespace of the Stage a refused promote was proposed on"`
 	Stage     string `json:"stage,omitempty" doc:"The Stage a refused promote was proposed on"`
 	Digest    string `json:"digest,omitempty" doc:"The deploy artifact digest a refused promote asked for"`
-	Code      string `json:"code,omitempty" doc:"The stable code of a refused promote, such as RawInfraInArtifact, when it has one"`
-	Record    string `json:"record,omitempty" doc:"The id of the operation record of a refused promote: read it with the namespace, Stage and id"`
-	Reason    string `json:"reason" doc:"Why, in one sentence"`
+	// Code, CLI and MCP are the refusal's catalog code (a code a newer
+	// Pacto recorded is kept as written), its next step and the MCP tool to
+	// call.
+	Code   refusal.Code `json:"code,omitempty" doc:"The refusal's code: VersionBumpRequired for the version rule, the record's code for a refused promote (RawInfraInArtifact, ManifestRefused); a code a newer Pacto recorded is kept as written"`
+	CLI    string       `json:"cli,omitempty" doc:"The next step, as a command or one instruction"`
+	MCP    string       `json:"mcp,omitempty" doc:"The MCP tool an agent calls about it"`
+	Record string       `json:"record,omitempty" doc:"The id of the operation record of a refused promote: read it with the namespace, Stage and id"`
+	Reason string       `json:"reason" doc:"Why, in one sentence"`
 	// Baseline and RequiredBump are set when the version rule refused it.
 	Baseline     string `json:"baseline,omitempty" doc:"The highest published version below it, the one the change was compared with"`
 	RequiredBump string `json:"requiredBump,omitempty" enum:"major,minor,patch" doc:"The smallest bump the change needs"`
@@ -153,6 +159,28 @@ type PublishRefusal struct {
 	Verified bool `json:"verified" doc:"A signed record of the refusal was verified"`
 }
 
+// Next is p with r's code, next step and MCP tool.
+func (p PublishRefusal) Next(r *refusal.Refusal) PublishRefusal {
+	p.Code, p.CLI, p.MCP = r.Code, r.CLI, r.MCP
+	return p
+}
+
+// MemberRefused is the refusal a hub lists for member's answer o, with
+// reason: a promote the member's gates rejected (a concluded outcome) is
+// Refused, whose next step reads the member's own explanation of its
+// Operation; any other answer keeps the code the member recorded.
+func MemberRefused(o delivery.RequestOutcome, member, reason string) *refusal.Refusal {
+	if o.State != delivery.RequestConcluded {
+		return refusal.Recorded(o.Code, refusal.FamilyMember, member, reason)
+	}
+	r := refusal.New(refusal.Refused, member, string(o.Outcome)+": "+reason)
+	if o.Operation != nil {
+		// In words: the command runs against the member, not this hub.
+		r = r.WithCLI("on " + member + ", read why: pacto delivery explain " + o.Operation.Name + " --namespace " + o.Operation.Namespace)
+	}
+	return r
+}
+
 // PublishRefusals is what a host knows of refused publishes and promotes.
 type PublishRefusals struct {
 	Completeness string           `json:"completeness" enum:"complete,partial"`
@@ -160,15 +188,30 @@ type PublishRefusals struct {
 	Unreadable   []string         `json:"unreadable,omitempty" doc:"What could not be read, and why"`
 	Hidden       int              `json:"hidden,omitempty" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
 	Refusals     []PublishRefusal `json:"refusals"`
+	// Provision are the provisions whose gates refused them, before anything
+	// reached a provider's adapter.
+	Provision []ProvisionRefusal `json:"provision" doc:"Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20"`
+}
+
+// ProvisionRefusal is one provision its gates refused, as its signed
+// provision-refusal/v1 record says: every code and the command that
+// unblocks it.
+type ProvisionRefusal struct {
+	delivery.ProvisionRefusal
+	// Verified: the recorder's signature was checked against the trust
+	// config.
+	Verified bool `json:"verified" doc:"The signed record of the refusal was verified"`
 }
 
 type refusalsOutput struct {
 	Body struct {
 		AsOf string `json:"asOf"`
 		// Recorded: this host keeps a record of refused publishes or promotes.
-		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing"`
+		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown"`
 		PublishRefusals
 		Total int `json:"total" doc:"How many refusals were read; refusals holds the newest 20"`
+		// ProvisionTotal counts the provision refusals before the cut.
+		ProvisionTotal int `json:"provisionTotal" doc:"How many provision refusals were read; provision holds the newest 20"`
 	}
 }
 
@@ -187,7 +230,7 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 	out := &refusalsOutput{}
 	out.Body.AsOf = time.Now().UTC().Format(time.RFC3339)
 	if r == nil {
-		out.Body.Completeness, out.Body.Refusals = "partial", []PublishRefusal{}
+		out.Body.Completeness, out.Body.Refusals, out.Body.Provision = "partial", []PublishRefusal{}, []ProvisionRefusal{}
 		out.Body.Note = "this cluster keeps no record of refused publishes or promotes: a refused publish is shown only to whoever ran pacto publish"
 		return out, nil
 	}
@@ -195,8 +238,14 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 	slices.SortFunc(out.Body.Refusals, func(a, b PublishRefusal) int { return refusedAt(b.At).Compare(refusedAt(a.At)) })
 	out.Body.Total = len(out.Body.Refusals)
 	out.Body.Refusals = out.Body.Refusals[:min(len(out.Body.Refusals), recentRefusals)]
+	slices.SortFunc(out.Body.Provision, func(a, b ProvisionRefusal) int { return refusedAt(b.At).Compare(refusedAt(a.At)) })
+	out.Body.ProvisionTotal = len(out.Body.Provision)
+	out.Body.Provision = out.Body.Provision[:min(len(out.Body.Provision), recentRefusals)]
 	if out.Body.Refusals == nil {
 		out.Body.Refusals = []PublishRefusal{}
+	}
+	if out.Body.Provision == nil {
+		out.Body.Provision = []ProvisionRefusal{}
 	}
 	return out, nil
 }

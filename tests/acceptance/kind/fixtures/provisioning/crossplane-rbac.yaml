@@ -1,0 +1,12 @@
+# Crossplane v2 composes any Kubernetes kind once its core may manage it: this
+# ClusterRole joins the core's aggregated role and lets it write the
+# ConfigMaps the Compositions compose. The adapter never gets it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-configmaps
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [get, list, watch, create, update, patch, delete]

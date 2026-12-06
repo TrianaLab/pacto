@@ -1,0 +1,6 @@
+apiVersion: v2
+name: web
+description: A sample web workload a person installed with Helm before Pacto, wrapped as an offering.
+type: application
+version: 1.2.3
+appVersion: "1.27"

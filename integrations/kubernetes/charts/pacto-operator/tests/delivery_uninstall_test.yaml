@@ -1,0 +1,167 @@
+suite: delivery uninstall hook
+templates:
+  - templates/delivery/uninstall-hook.yaml
+release:
+  name: d
+  namespace: pacto-system
+set:
+  delivery.enabled: true
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing with delivery off
+    set:
+      delivery.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: renders the ServiceAccount, ClusterRole, binding and Job as pre-delete hooks
+    asserts:
+      - hasDocuments: {count: 4}
+      - equal: {path: kind, value: ServiceAccount}
+        documentIndex: 0
+      - equal: {path: kind, value: ClusterRole}
+        documentIndex: 1
+      - equal: {path: kind, value: ClusterRoleBinding}
+        documentIndex: 2
+      - equal: {path: kind, value: Job}
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-delete
+
+  - it: deletes every RBAC object whatever the hook's outcome, before the Job
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+        documentIndex: 1
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+        documentIndex: 2
+
+  - it: keeps only the Job so its log stays readable, in the release namespace
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "0"
+            helm.sh/hook-delete-policy: before-hook-creation
+      - equal: {path: metadata.namespace, value: pacto-system}
+      - equal: {path: metadata.name, value: d-pacto-operator-delivery-uninstall}
+      - equal: {path: spec.backoffLimit, value: 0}
+      - equal: {path: spec.template.spec.restartPolicy, value: Never}
+      - equal: {path: spec.template.spec.serviceAccountName, value: d-pacto-operator-delivery-uninstall}
+
+  - it: waits 2m by default, bounded by the wait plus 60 seconds, and keeps namespaces
+    documentIndex: 3
+    asserts:
+      - equal: {path: spec.activeDeadlineSeconds, value: 180}
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - uninstall
+            - --wait=2m
+            - --delivery-namespace=pacto-delivery
+
+  - it: passes the wait it is given
+    documentIndex: 3
+    set:
+      delivery.uninstall.wait: 1h30s
+    asserts:
+      - equal: {path: spec.activeDeadlineSeconds, value: 3690}
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - uninstall
+            - --wait=1h30s
+            - --delivery-namespace=pacto-delivery
+
+  - it: keeps the 2m default for values from a chart without delivery.uninstall
+    documentIndex: 3
+    set:
+      delivery.uninstall: null
+    asserts:
+      - equal: {path: spec.activeDeadlineSeconds, value: 180}
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --wait=2m
+
+  - it: grants only operation release by default
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [operations]
+              verbs: [get, list, patch]
+
+  - it: with deleteNamespaces also grants namespace delete and the private state, and asks for it
+    set:
+      delivery.uninstall.deleteNamespaces: true
+    asserts:
+      - hasDocuments: {count: 6}
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [operations]
+              verbs: [get, list, patch]
+            - apiGroups: [""]
+              resources: [namespaces]
+              verbs: [get, delete]
+        documentIndex: 1
+      - equal: {path: kind, value: Role}
+        documentIndex: 3
+      - equal: {path: metadata.namespace, value: pacto-delivery}
+        documentIndex: 3
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [configmaps]
+              resourceNames: [pacto-delivery-placements]
+              verbs: [get]
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded,hook-failed
+        documentIndex: 3
+      - equal: {path: kind, value: RoleBinding}
+        documentIndex: 4
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded,hook-failed
+        documentIndex: 4
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - uninstall
+            - --wait=2m
+            - --delivery-namespace=pacto-delivery
+            - --delete-namespaces
+        documentIndex: 5
+
+  - it: refuses a wait that is not a Go duration
+    set:
+      delivery.uninstall.wait: two minutes
+    asserts:
+      - failedTemplate: {}

@@ -86,11 +86,15 @@ func buildGeneratedFleet(n int) (*fleet.FleetSnapshot, error) {
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
 
 // demoInstallationConfig is the dashboard's InstallationConfig: the demo
-// operator's Installation block from an available detection.
-func demoInstallationConfig() (func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState), error) {
+// operator's Installation block from an available detection; cluster
+// demoObserveCluster is the second demo cluster, which runs profile observe.
+func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState), error) {
 	detected, err := demoDetection(prodClusterID)
 	if err != nil {
 		return nil, err
+	}
+	if cluster == demoObserveCluster && detected.Installation != nil { // the second demo cluster runs read-only
+		detected.Installation.Profile = []string{"observe"}
 	}
 	at := detected.AsOf
 	return func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
@@ -133,6 +137,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	}
 	col.Revisions = revisions(src, demoRegistry)
 	withProvenance(col.Revisions, "local")
+	withKeyProvenance(col.Revisions, "local")
 	// newsletter-service stands in for a CI publish, so its owner reads attested.
 	attestDemoRevision(col)
 	// invoices is a person's declaration of a running workload: it replaces
@@ -145,6 +150,24 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	objectstore, objectstoreBundle := demoDeclaredObjectstore()
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
+	// ledger-export was published by hand: its repository has no CI connected.
+	gap := demoAdoptionGap(demoNow())
+	col.Revisions = append(col.Revisions, gap)
+	byRef[gap.ResolvedRef] = gap.Bundle
+	// queue-worker, a second golden path, starts its services with readiness checks.
+	// Its 1.1.0 leaves receipt-mailer, created from 1.0.0, behind its golden path.
+	workerPath := demoWorkerPath()
+	for _, r := range []fleet.RawRevision{workerPath, demoWorkerPathNext(), demoBehindService(workerPath)} {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+	// Two environment offerings and checkout-web's preview pr-482 (source_environments.go).
+	envRevs := demoEnvironmentRevisions()
+	for _, r := range envRevs {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+	vcluster, preview := envRevs[0], envRevs[2]
 	for _, c := range claims {
 		col.Revisions = append(col.Revisions, c)
 		byRef[c.ResolvedRef] = c.Bundle
@@ -208,7 +231,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src)),
+		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),
@@ -275,7 +298,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	detection := fleet.NewMemorySource("cluster-detection", fleet.SourceKindDetection, &fleet.Collection{
 		Advisory: true, Providers: append(detect.ProviderRows(rest, "cluster-detection", demoNow()), demoOfferingRow()),
 		Revisions: demoInferredOfferings(), Offerings: []fleet.OfferingObservation{demoOfferingObservation()},
-		ManagedResources: rest.ManagedResources, SecretRefs: rest.SecretRefs,
+		ManagedResources: rest.ManagedResources, SecretRefs: rest.SecretRefs, ProviderConfigs: demoProviderConfigs(prodCluster.ID),
 	})
 	linked := fleet.NewMemorySource("k8s-production-linked", fleet.SourceKindLinked, &fleet.Collection{
 		Cluster: prodCluster, Targets: linkedTargets,
@@ -299,7 +322,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
 	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
-		append(traceSources, append(demoMemberSources(), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins()))...)...)
+		append(traceSources, append(append(demoMemberSources(), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(demoCostSources(), demoFederationSources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
 		sources...)

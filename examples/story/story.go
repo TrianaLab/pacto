@@ -83,7 +83,7 @@ func (p Persona) Class() delivery.ActorClass {
 type Beat struct {
 	ID string
 	// Moment is the step of the five-moment guided path this beat is (1
-	// pactify, 2 a safe change ships on its own, 3 a breaking change asks only
+	// pactify, 2 a safe change waits for a person in prod, 3 a breaking change asks only
 	// the affected team, 4 a bad release is caught and rolled back, 5 every
 	// step is a signed record), or 0 for "explore more". Demos play beats in
 	// table order, guided or not, because each beat starts where the last one
@@ -200,12 +200,17 @@ var Beats = []Beat{
 		Service: "fraud", Environment: Test, Type: delivery.TypeAutonomy, Actor: PayAgent, From: "observe", To: "advise", Version: "1.0.0",
 		Expect: Outcome{Predicted: delivery.PredictHeld, Decision: delivery.Approve, Asked: []string{"risk"}},
 	},
+	// B1: prod's health check reads Mira, which signs no verdict, so its pass
+	// never clears a version in production: 2.3.0 runs there on an accepted
+	// unknown, a rollback to it is an unknown too, and once 2.4.0 ships its
+	// own check after release waits for a person again.
 	{
 		ID: "B1", Moment: 2,
-		Says:    "payments 2.4.0 adds an endpoint and ships to prod with nobody involved.",
-		Why:     "checkout and orders declared they accept payments ^2, and 2.4.0 is inside that range.",
-		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.3.0", To: "2.4.0", Running: before3,
-		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictProceeds},
+		Says:    "payments 2.4.0 adds an endpoint that breaks nobody, and in prod it waits for a person on team payments to accept what Pacto cannot confirm.",
+		Why:     "checkout and orders accept payments ^2, and prod's health check signs no verdict, so agents propose and a person decides in prod.",
+		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.3.0", To: "2.4.0", Running: before3, Accepted: true,
+		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictHeld,
+			Decision: delivery.AcceptUnknown, Asked: []string{"payments"}},
 	},
 	// B2: the story proves the rollback is bound to the promote it undoes and
 	// that a digest already in FailedDigests is refused (the test sets Failed
@@ -339,6 +344,17 @@ var Beats = []Beat{
 		Service: "pay-agent", Environment: Test, Actor: PayAgent, From: "1.0.0", To: "1.1.0", Accepted: true,
 		Expect: Outcome{Classification: "POTENTIAL_BREAKING", RequiredBump: diff.BumpMinor, Predicted: delivery.PredictHeld,
 			Decision: delivery.AcceptUnknown, Asked: []string{"payments"}, Verify: delivery.Fail},
+	},
+	// B-readiness: payments 2.4.4 is 2.4.2 with its load test not done, so the
+	// readiness it declares is 70 against minScore 90. A promote into a
+	// production Stage needs a passing readiness, so pacto.readiness rejects
+	// it and nobody is asked (TestStoryReadinessBeat).
+	{
+		ID:      "B-readiness",
+		Says:    "payments 2.4.4 is refused in prod: its readiness is 70 and production needs 90.",
+		Why:     "A promotion into production needs the readiness its contract declares to reach minScore, and the 2.4.4 load test is not done.",
+		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.4.2", To: "2.4.4", Running: before3,
+		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictRejected, Refusal: delivery.GateReadiness},
 	},
 }
 
@@ -515,6 +531,9 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 		Spec: delivery.OperationSpec{Type: b.Type, Stage: b.Service, Facet: delivery.FacetPointer,
 			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}},
 		Stage: stage(b.Service, b.Environment), From: from, To: to, Class: b.Actor.Class(),
+		// The story's prod canonicalizes to production; readiness expiry is
+		// judged on the story clock.
+		ProductionEnvironments: []string{"production"}, Now: Now,
 		// The story's Stages have been raised to autonomous, one approved
 		// level at a time, so each beat shows what the graph alone decides.
 		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: from.Digest, Frozen: b.Frozen},
@@ -559,7 +578,7 @@ func (b Beat) autonomyInput() (delivery.PlanInput, error) {
 	in := delivery.PlanInput{
 		Spec: delivery.OperationSpec{Type: delivery.TypeAutonomy, Stage: b.Service, Facet: delivery.FacetLevel,
 			Params: delivery.Params{From: b.From, To: b.To}, Actor: delivery.Actor{User: b.Actor.User}},
-		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(),
+		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(), ProductionEnvironments: []string{"production"}, Now: Now,
 		Status: delivery.StageStatus{Level: from, ObservedRevision: &delivery.ObservedRevision{Digest: run.Digest, Since: Now.Format(time.RFC3339)},
 			Conditions: []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}}},
 	}

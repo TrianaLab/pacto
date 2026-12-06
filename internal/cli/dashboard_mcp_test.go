@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -175,7 +176,7 @@ func (w *dashMCPWorld) build(t *testing.T) (map[string]http.Handler, error) {
 	if q == nil {
 		q = viewFleet(t)
 	}
-	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, w.d)
+	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d)
 }
 
 // mcp is the world's /mcp handler.
@@ -204,7 +205,7 @@ func newDashMCP(t *testing.T) (*dashMCPWorld, http.Handler) {
 func TestDashboardMCPViewerTokenIsFleetOnly(t *testing.T) {
 	w, h := newDashMCP(t)
 	names := remoteToolNames(t, h, "viewer")
-	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_declare"),
+	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
 		"viewer tools: %v", names)
 	caller := remoteCapabilitiesCaller(t, h, "viewer")
 	expect(t, caller["fleetOnly"] == true && caller["writes"] == false && caller["user"] == viewerSA, "viewer caller: %v", caller)
@@ -244,7 +245,7 @@ func TestDashboardMCPProposeUsesCallerToken(t *testing.T) {
 	w, h := newDashMCP(t)
 	body := post(t, h, "agent", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_operation_propose","arguments":{`+
 		`"namespace":"prod","stage":"payments-prod","to":"`+cliB+`","on_behalf_of":"erin"}}}`).Body.String()
-	expect(t, strings.Contains(body, `\"user\": \"`+agentSA+`\"`), "propose: %s", body)
+	expect(t, strings.Contains(body, `\"user\":\"`+agentSA+`\"`), "propose: %s", body)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	expect(t, len(w.created) > 0 && !slices.ContainsFunc(w.created, func(tok string) bool { return tok != "agent" }), "creators: %v", w.created)
@@ -273,9 +274,9 @@ func TestDashboardMCPInferredRowsKeepProvenance(t *testing.T) {
 	w.readers["alice"] = false
 	h := w.mcp(t)
 	text, isErr := remoteCall(t, h, "viewer", "pacto_fleet_entities", `{"declaration":"inferred"}`)
-	expect(t, !isErr && strings.Contains(text, billingName) && strings.Contains(text, `"declaration": "inferred"`), "viewer reads the inferred row: %s", text)
+	expect(t, !isErr && strings.Contains(text, billingName) && strings.Contains(text, `"declaration":"inferred"`), "viewer reads the inferred row: %s", text)
 	text, _ = remoteCall(t, h, "viewer", "pacto_fleet_graph", `{"service":"`+billingName+`"}`)
-	expect(t, strings.Contains(text, `"completeness": "partial"`) && strings.Contains(text, string(fleet.LimitationServiceInferred)), "an inferred graph is partial: %s", text)
+	expect(t, strings.Contains(text, `"completeness":"partial"`) && strings.Contains(text, string(fleet.LimitationServiceInferred)), "an inferred graph is partial: %s", text)
 	text, _ = remoteCall(t, h, "person", "pacto_fleet_entities", `{"declaration":"inferred"}`)
 	expect(t, !strings.Contains(text, "billing"), "the view hides it from alice: %s", text)
 }
@@ -422,7 +423,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	anon, err := newDashboardIdentity(open, "0.0.0.0", cluster, homeEntries(cluster), d, nil)
 	expect(t, err == nil, "open: %v", err)
 	for name, id := range map[string]*dashboardIdentity{"local": local, "open": anon} {
-		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, d)
+		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, nil, d)
 		expect(t, errors.Is(err, errMCPNeedsSignIn), "%s: %v", name, err)
 	}
 	signin := viper.New()
@@ -431,7 +432,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	signin.Set("dashboard.oidc-redirect-url", "https://pacto.example/auth/callback")
 	nocluster, err := newDashboardIdentity(signin, "0.0.0.0", nil, homeEntries(nil), d, nil)
 	expect(t, err == nil, "no cluster: %v", err)
-	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, d)
+	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, nil, d)
 	expect(t, errors.Is(err, errMCPNeedsCluster), "no cluster: %v", err)
 }
 
@@ -516,7 +517,7 @@ func TestDashboardMCPInstallationCapability(t *testing.T) {
 	m := installationMCP(t, dashboard.Options{MCPServed: true, MCPSource: dashboardMCPSource})
 	expect(t, m.Served && m.Source == "this dashboard, at /mcp", "installation.mcp %+v", m)
 	text, _ := remoteCall(t, h, "person", "pacto_capabilities", "{}")
-	expect(t, strings.Contains(text, `"served": true`) && strings.Contains(text, "this MCP server, over http"), "pacto_capabilities: %s", text)
+	expect(t, strings.Contains(text, `"served":true`) && strings.Contains(text, "this MCP server, over http"), "pacto_capabilities: %s", text)
 }
 
 // TestBothHTTPServersRegisterSameTools: pacto mcp -t http --fleet --delivery
@@ -598,4 +599,21 @@ func TestDashboardMCPKeepsMemberRoute(t *testing.T) {
 	expect(t, err == nil, "mount: %v", err)
 	_, hasMCP := opts.Outside["/mcp"]
 	expect(t, hasMCP && opts.Outside[memberlink.Path] != nil && opts.MCPServed, "outside routes: %v", opts.Outside)
+}
+
+// TestDashboardMCPServesSubscriptions: the dashboard's /mcp is live: an
+// agent that initializes gets a session it subscribes to change topics on,
+// with a person's token and with the NOTES fleet-only token alike.
+func TestDashboardMCPServesSubscriptions(t *testing.T) {
+	_, h := newDashMCP(t)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	for _, token := range []string{"person", "viewer"} {
+		s, _ := connectAs(t, ts.URL+"/mcp", token, "2025-11-25")
+		r := s.InitializeResult().Capabilities.Resources
+		expect(t, s.ID() != "" && r != nil && r.Subscribe, "%s: session %q, resources %+v", token, s.ID(), r)
+		expect(t, s.Subscribe(context.Background(), &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}) == nil, "%s subscribes", token)
+		res, err := s.ListResources(context.Background(), nil)
+		expect(t, err == nil && len(res.Resources) >= 4, "%s resources: %v %+v", token, err, res)
+	}
 }

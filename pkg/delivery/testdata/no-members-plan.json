@@ -16,6 +16,17 @@
       "message": "sha256:bbbbbbbbbbbb is signed and names its contract"
     },
     {
+      "gate": "pacto.readiness",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+        "minScore": "100",
+        "provenance": "declared",
+        "score": "100"
+      },
+      "message": "declared readiness 100 meets minScore 100 (claims are declared, Pacto does not check their evidence)"
+    },
+    {
       "gate": "pacto.diff",
       "phase": "pre",
       "result": "Pass",
@@ -33,8 +44,8 @@
       "citation": {
         "classification": "BREAKING",
         "completeness": "complete",
-        "impact": "sha256:d49be07b2031fd066e6387cda295158b62118896feed54ca741ac18a3d09b2ac",
-        "snapshot": "sha256:4dd13c8c3b95fa029465a7b57599acbc8577c8e9824e26381cecb39064ab2519"
+        "impact": "sha256:12f444f45932d0052cc2bc29a33a916ebc9f02a59c2f19831da629c8ba25593e",
+        "snapshot": "sha256:ae82727282ee958b1dae6f9739f10d9db062d89bcabb5f29b2e03a1ddfb844f7"
       },
       "message": "breaks checkout"
     },
@@ -62,7 +73,7 @@
   },
   "question": "payments 2.0.0 is not accepted by checkout (accepts ^1.0.0). Approve shipping it anyway? Asked of: team-checkout",
   "predicted": "Held",
-  "impactDigest": "sha256:d49be07b2031fd066e6387cda295158b62118896feed54ca741ac18a3d09b2ac",
+  "impactDigest": "sha256:12f444f45932d0052cc2bc29a33a916ebc9f02a59c2f19831da629c8ba25593e",
   "order": {
     "moveFirst": [
       {

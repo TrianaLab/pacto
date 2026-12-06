@@ -98,7 +98,15 @@ func contractRef(d string) string { return "oci://reg.example/pactos/payments@" 
 
 func bundle(version string) *contract.Bundle {
 	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0",
-		Service: contract.Service{Name: "payments", Version: version, Owner: contract.Owner{Team: "team-payments"}}}}
+		Service:   contract.Service{Name: "payments", Version: version, Owner: contract.Owner{Team: "team-payments"}},
+		Readiness: passingReadiness()}}
+}
+
+// passingReadiness passes for a year after the harness clock, for promotes
+// into a production Stage that are not about readiness.
+func passingReadiness() *contract.Readiness {
+	return &contract.Readiness{Expires: "2027-10-20",
+		Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "url", Status: contract.StatusDone, Evidence: "https://runbooks.example/payments", Weight: 1}}}
 }
 
 // fails names the calls the interceptor turns into errors, as "<verb>/<kind>",
@@ -120,6 +128,9 @@ type env struct {
 	evalError string
 	// reviews are the SubjectAccessReviews the promoter asked, in order.
 	reviews []authorizationv1.SubjectAccessReviewSpec
+	// managed is the managedFields every unstructured workload Get returns:
+	// the fake client keeps none.
+	managed []metav1.ManagedFieldsEntry
 	// mu guards fails and reg.hosts: RunChecks runs the gates concurrently.
 	mu sync.Mutex
 }
@@ -216,7 +227,11 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 				if e.failing("get/" + kindOf(obj) + "/" + key.Name) {
 					return errors.New("injected get failure")
 				}
-				return c.Get(ctx, key, obj, opts...)
+				err := c.Get(ctx, key, obj, opts...)
+				if u, ok := obj.(*unstructured.Unstructured); ok && err == nil && e.managed != nil {
+					u.SetManagedFields(e.managed)
+				}
+				return err
 			},
 			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 				if err := fail("list", list); err != nil {
@@ -264,6 +279,12 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 					return err
 				}
 				return c.Patch(ctx, obj, patch, opts...)
+			},
+			SubResourceCreate: func(ctx context.Context, c client.Client, sub string, obj, subObj client.Object, opts ...client.SubResourceCreateOption) error {
+				if err := fail(sub, obj); err != nil {
+					return err
+				}
+				return c.SubResource(sub).Create(ctx, obj, subObj, opts...)
 			},
 			SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
 				if err := fail("status", obj); err != nil {

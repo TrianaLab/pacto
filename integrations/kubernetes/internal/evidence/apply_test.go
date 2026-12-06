@@ -32,7 +32,7 @@ func testOwnerRef() *metav1ac.OwnerReferenceApplyConfiguration {
 
 func deploymentACFor(t *testing.T, cfg Config) *appsv1ac.DeploymentApplyConfiguration {
 	t.Helper()
-	ac := deploymentAC(cfg)
+	ac := deploymentAC(cfg, "", "")
 	deploy, ok := ac.(*appsv1ac.DeploymentApplyConfiguration)
 	if !ok {
 		t.Fatalf("expected *DeploymentApplyConfiguration, got %T", ac)
@@ -323,7 +323,7 @@ func TestDeploymentAC_InsecureRegistries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", InsecureRegistries: tc.configured}
-			deploy, ok := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
+			deploy, ok := deploymentAC(cfg, "", "").(*appsv1ac.DeploymentApplyConfiguration)
 			if !ok {
 				t.Fatal("expected *DeploymentApplyConfiguration")
 			}

@@ -124,6 +124,9 @@ func (r *OperationReconciler) Reconcile(ctx context.Context, req reconcile.Reque
 		}
 		return r.expire(ctx, op)
 	}
+	if op.Spec.Environment != "" {
+		return r.environmentStep(ctx, op)
+	}
 	stage, err := r.stageOf(ctx, op)
 	if err != nil {
 		return reconcile.Result{}, err
@@ -196,7 +199,10 @@ func (r *OperationReconciler) requeue() (reconcile.Result, error) {
 // missed.
 func (r *OperationReconciler) saveHeld(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	event(r.Events, op, true, "Held", op.Status.Reason+": "+op.Status.Question)
-	a, _ := delivery.AccessFor(stage.Spec, stage.Namespace)
+	a := environmentAccess(op)
+	if op.Spec.Environment == "" {
+		a, _ = delivery.AccessFor(stage.Spec, stage.Namespace)
+	}
 	switch {
 	case a.Unverified != "":
 		event(r.Events, op, true, "ApproverUnverified", "no approval can count: "+a.Unverified+"; only break-glass can override")
@@ -220,7 +226,7 @@ func (r *OperationReconciler) pending(ctx context.Context, op *dv1.Operation, st
 	if res, done, err := r.preApplyExits(ctx, op, stage); done {
 		return res, err
 	}
-	if op.Spec.Type == delivery.TypePromote {
+	if op.Spec.Type == delivery.TypePromote && op.Spec.Environment == "" {
 		newer, err := r.newerPromote(ctx, op)
 		if err != nil {
 			return reconcile.Result{}, err
@@ -260,8 +266,13 @@ func (r *OperationReconciler) pending(ctx context.Context, op *dv1.Operation, st
 }
 
 // preApplyExits handles the ways an operation that has not moved anything can
-// end on its own: cancel (delete) and the approval deadline.
+// end on its own: a provision another revision superseded, cancel (delete)
+// and the approval deadline.
 func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, bool, error) {
+	if by := op.Annotations[SupersededByAnnotation]; by != "" && op.Spec.Type == delivery.TypeProvision {
+		res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Superseded, reason: "Superseded: superseded by " + by})
+		return res, true, err
+	}
 	if !op.DeletionTimestamp.IsZero() {
 		res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Cancelled, reason: "Cancelled: cancelled before the pointer moved"})
 		return res, true, err
@@ -273,26 +284,74 @@ func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operati
 	return reconcile.Result{}, false, nil
 }
 
+// gateOnly stops a pointer write while another tool owns promotion
+// (done). A served promoter CRD rejects the operation: the plan and its
+// verdicts stand, and Pacto writes no pointer. A check that could not tell
+// holds it and retries: an unknown writes nothing either, but it is no
+// reason to end a change a person approved.
+func (r *OperationReconciler) gateOnly(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, bool, error) {
+	owners := r.Cluster.GateOnly()
+	switch {
+	case len(owners) == 0:
+		return reconcile.Result{}, false, nil
+	case slices.Equal(owners, []string{GateOnlyUnknown}):
+		op.Status.Reason, op.Status.Message = reasonWaiting, unconsume(op, recheck)+gateOnlyWhy(owners)+"; retrying"
+		res, err := r.save(ctx, op)
+		return res, true, err
+	}
+	res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PromotionOwned: " + gateOnlyWhy(owners)})
+	return res, true, err
+}
+
+// unconsume puts back the approval held() just took when recheck says it
+// took one, so it moves the operation once what holds it lets go, re-checked
+// then against the people the question is routed to at that moment. It
+// returns the "<who> approved; " prefix of the waiting message.
+func unconsume(op *dv1.Operation, recheck bool) string {
+	if !recheck {
+		return ""
+	}
+	a := op.Status.Approvals[len(op.Status.Approvals)-1]
+	op.Status.Approvals = op.Status.Approvals[:len(op.Status.Approvals)-1]
+	return a.By + " approved; "
+}
+
 // lock takes the Stage's facet lock with one compare-and-swap. An approved
-// promote or level change re-checks its gates first: every gate that passed
-// must still pass, and a floor the approval did not cover sends it back to a
-// person. A level change takes no lock: it concludes at once, and the
-// compare-and-swap that takes its seq moves the level (LevelRefusal).
+// promote, level change, service-wide raise or provision re-checks its gates first:
+// every gate that passed must still pass, and a floor the approval did not
+// cover sends it back to a person. A level change takes no lock: it
+// concludes at once, and the compare-and-swap that takes its seq moves the
+// level (LevelRefusal). A service-wide raise concludes at once too, after it
+// lifted the Stages (applyRamp), so its record names what it lifted.
 func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, error) {
-	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy) {
+	if recheck && rechecks(op.Spec.Type) {
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
 	}
+	if op.Spec.Environment != "" {
+		return r.handOffEnvironment(ctx, op, recheck)
+	}
 	if op.Spec.Facet == delivery.FacetLevel {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "LevelChanged: " + op.Spec.Stage + " moved from " + op.Spec.Params.From + " to " + op.Spec.Params.To})
+	}
+	if op.Spec.Facet == delivery.FacetRamp {
+		return r.concludeRamp(ctx, op, stage)
 	}
 	if op.Spec.Facet == delivery.FacetTrust {
 		// Confirming a signer moves nothing: the recorder pins it, and the
 		// digest that brought it is never verified by it.
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
+	}
+	if delivery.IsDay2(op.Spec.Type) {
+		// A day-2 operation moves no pointer, so another promotion owner
+		// does not stop it, and it takes no lock.
+		return r.day2(ctx, op, stage)
+	}
+	if res, done, err := r.gateOnly(ctx, op, stage, recheck); done {
+		return res, err
 	}
 	waiting := ""
 	err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
@@ -304,20 +363,19 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 	case errors.Is(err, errConcluded):
 		return r.finish(ctx, op, stage, conclusion{})
 	case errors.Is(err, errWait):
-		if recheck {
-			// The approval held() just took stays unconsumed, so it moves the
-			// operation once the lock or the freeze lets go, re-checked then
-			// against the people the question is routed to at that moment.
-			a := op.Status.Approvals[len(op.Status.Approvals)-1]
-			op.Status.Approvals = op.Status.Approvals[:len(op.Status.Approvals)-1]
-			waiting = a.By + " approved; " + waiting
-		}
-		op.Status.Reason, op.Status.Message = reasonWaiting, waiting
+		op.Status.Reason, op.Status.Message = reasonWaiting, unconsume(op, recheck)+waiting
 		return r.save(ctx, op)
 	case errors.Is(err, errPointerMoved):
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PointerMoved: another operation moved the pointer first"})
 	case err != nil:
 		return reconcile.Result{}, err
+	}
+	if delivery.HandsOffIntent(op.Spec.Type) {
+		// A provision or restore moves no pointer: holding the provision lock, it hands
+		// the plan it was approved for to the provider's adapter, which the
+		// recorder's intent carries. Whether the adapter made it shows in
+		// Resources, never here.
+		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified, reason: handedOff(stage)})
 	}
 	now := r.now()
 	t, _ := delivery.TypeByID(op.Spec.Type)
@@ -357,6 +415,12 @@ func (r *OperationReconciler) recheckPlan(ctx context.Context, op *dv1.Operation
 	return reconcile.Result{}, false, nil
 }
 
+// rechecks reports whether an approved operation of type typ re-checks its
+// gates before it takes the lock.
+func rechecks(typ string) bool {
+	return typ == delivery.TypePromote || typ == delivery.TypeAutonomy || typ == delivery.TypeAutonomyRamp || delivery.HandsOffIntent(typ)
+}
+
 // takeLock takes op's facet lock on the fresh Stage s, or says why it cannot:
 // errConcluded on a stale read, errWait with what it waits for while another
 // operation holds the lock or the Stage is frozen, errPointerMoved when
@@ -366,19 +430,27 @@ func (r *OperationReconciler) takeLock(ctx context.Context, op *dv1.Operation, s
 	if concludedOn(s.Status, op.UID) != nil {
 		return "", errConcluded // a stale read: this operation concluded already
 	}
-	if holder := s.Status.Locks[facet]; holder != "" && holder != uid {
-		free, err := r.lockFree(ctx, op, holder)
-		if err != nil {
-			return "", err
-		}
-		if !free {
-			return "waiting for operation " + holder + " to release the " + facet + " lock", errWait
+	// A source switch moves the pointer too, so it waits for a pointer
+	// operation as for another switch.
+	facets := []string{facet}
+	if facet == delivery.FacetSource {
+		facets = append(facets, delivery.FacetPointer)
+	}
+	for _, f := range facets {
+		if holder := s.Status.Locks[f]; holder != "" && holder != uid {
+			free, err := r.lockFree(ctx, op, holder)
+			if err != nil {
+				return "", err
+			}
+			if !free {
+				return "waiting for operation " + holder + " to release the " + f + " lock", errWait
+			}
 		}
 	}
 	if s.Status.Frozen && op.Spec.Type == delivery.TypePromote {
 		return "the Stage is frozen: " + s.Status.FrozenReason, errWait
 	}
-	if s.Status.Pointer != op.Spec.Params.From {
+	if op.Spec.Facet != delivery.FacetProvision && op.Spec.Facet != delivery.FacetRestore && op.Spec.Facet != delivery.FacetSource && s.Status.Pointer != op.Spec.Params.From {
 		return "", errPointerMoved
 	}
 	if s.Status.Locks == nil {
@@ -469,6 +541,9 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 	if r.passed(op.Status.Times.ExecutionDeadline) {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true, reason: "ExecutionDeadline: the applier did not confirm the version in time"})
 	}
+	if op.Spec.Facet == delivery.FacetSource {
+		return r.runSource(ctx, op, stage)
+	}
 	from, to := op.Spec.Params.From, op.Spec.Params.To
 	if !op.Status.Applied {
 		if res, done, err := r.movePointer(ctx, op, stage); done {
@@ -493,7 +568,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 		}
 		return r.requeue()
 	}
-	if err := r.Environments.confirmPlacement(ctx, op, stage); err != nil {
+	if err := errors.Join(r.Environments.confirmPlacement(ctx, op, stage), r.Environments.wireConnections(ctx, stage, a)); err != nil {
 		op.Status.Message = err.Error()
 		return r.save(ctx, op)
 	}
@@ -529,7 +604,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 // Flux applied it.
 func (r *OperationReconciler) verdicts(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) []delivery.Verdict {
 	applied, _ := time.Parse(time.RFC3339, op.Status.Times.Applied)
-	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), gateInput(op, stage, applied, r.now()))
+	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(op, stage, applied, r.now()), stage, r.Policy))
 }
 
 // preempted reports whether a rollback or override took this operation's lock.

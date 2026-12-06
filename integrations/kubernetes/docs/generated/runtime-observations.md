@@ -127,14 +127,17 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DUPLICATE_POLICY_NAME` | `DuplicateName` |
 | `DUPLICATE_READINESS_ID` | `DuplicateName` |
 | `DUPLICATE_TEMPLATE_PLUGIN` | `DuplicateName` |
+| `DUPLICATE_TEMPLATE_SKELETON` | `DuplicateName` |
 | `EMPTY_COMPATIBILITY` | `InvalidDependency` |
 | `EMPTY_READINESS_DESCRIPTION` | `MissingEvidence` |
 | `EMPTY_READINESS_EVIDENCE` | `MissingEvidence` |
 | `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` | `SchemaViolation` |
+| `ENVIRONMENT_OFFERING_NOT_CLUSTER` | `InvalidReference` |
 | `ENVIRONMENT_UNKNOWN_CONFIGURATION` | `InvalidReference` |
 | `ENVIRONMENT_VALUES_INVALID` | `ConfigurationViolation` |
 | `ENVIRONMENT_VALUES_MISSING` | `MissingConfiguration` |
 | `FILE_NOT_FOUND` | `InvalidFile` |
+| `HostNotAllowed` | `ConfigurationViolation` |
 | `INFERRED_RECORD_INVALID` | `InvalidFile` |
 | `INTERFACE_ABSENT` | `RuntimeDrift` |
 | `INTERFACE_PROTOCOL_MISMATCH` | `RuntimeDrift` |
@@ -154,11 +157,14 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `INVALID_READINESS_EXPIRES` | `InvalidReadiness` |
 | `INVALID_READINESS_REVISION` | `InvalidReadiness` |
 | `INVALID_SEMVER` | `InvalidVersion` |
+| `IdentityProviderNotAllowed` | `ConfigurationViolation` |
+| `IssuerNotAllowed` | `ConfigurationViolation` |
 | `NEEDS_PACTO_2_1` | `InvalidVersion` |
 | `NEEDS_PACTO_2_2` | `InvalidVersion` |
 | `NEEDS_PACTO_2_3` | `InvalidVersion` |
 | `NEEDS_PACTO_2_4` | `InvalidVersion` |
 | `NEEDS_PACTO_2_5` | `InvalidVersion` |
+| `NEEDS_PACTO_2_6` | `InvalidVersion` |
 | `PERSISTENCE_MISMATCH` | `RuntimeDrift` |
 | `POLICY_ENFORCEMENT_ERROR` | `PolicyViolation` |
 | `POLICY_REF_CYCLE` | `ReferenceCycle` |
@@ -166,16 +172,21 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `POLICY_VIOLATION` | `PolicyViolation` |
 | `PUBLISH_NEEDS_SERVICE_NAME` | `SchemaViolation` |
 | `PUBLISH_NEEDS_SERVICE_VERSION` | `InvalidVersion` |
+| `ParameterNotBelow` | `ConfigurationViolation` |
 | `ParameterNotDeclared` | `ConfigurationViolation` |
 | `ParameterOutOfRange` | `ConfigurationViolation` |
+| `ParameterRequired` | `MissingConfiguration` |
 | `ParameterSensitive` | `ConfigurationViolation` |
+| `PublicRouteWithoutTLS` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
 | `TierNotTunable` | `ConfigurationViolation` |
+| `UIExposedWithoutLogin` | `ConfigurationViolation` |
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |
 | `VALUES_WITHOUT_SCHEMA` | `MissingConfiguration` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |
+| `WrapWouldChangeWorkload` | `ConfigurationViolation` |
 | `YAML_PARSE_ERROR` | `SchemaViolation` |
 
 ### Severity `warning`
@@ -191,6 +202,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DEPENDENCY_VERSION_MISMATCH` | `RuntimeDrift` |
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
+| `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |
 | `TAG_NOT_DIGEST` | `InvalidReference` |
 
 ### Severity `unknown`
@@ -208,4 +220,9 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 
 | Code | Category |
 | --- | --- |
+| `ALLOWED_LIST_UNCHECKED` | `Inconclusive` |
 | `CONTRACT_BEHIND` | `OutdatedVersion` |
+| `ConnectionOutputsUndeclared` | `Inconclusive` |
+| `DEPENDENCY_OFFERING_UNCHECKED` | `Inconclusive` |
+| `SECRET_VALUE_UNCHECKED` | `Inconclusive` |
+| `WrapValuesUnobservable` | `Inconclusive` |

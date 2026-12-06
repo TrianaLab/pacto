@@ -15,10 +15,11 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-func refusal(t *testing.T, key ed25519.PrivateKey, service, version, at string) []byte {
+func refusalOf(t *testing.T, key ed25519.PrivateKey, service, version, at string) []byte {
 	t.Helper()
 	st := delivery.NewRefusalStatement("sha256:"+strings.Repeat("a", 64), delivery.PublishRefusal{Service: service, Version: version,
 		Baseline: "2.4.2", Classification: "BREAKING", RequiredBump: "major", Message: "needs a major bump", At: at})
@@ -39,7 +40,7 @@ func TestPushAndListRefusals(t *testing.T) {
 	f, path := setup(t, testutil.ReferrersOptions{})
 	repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
 	ctx := t.Context()
-	older, newer := refusal(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), refusal(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")
+	older, newer := refusalOf(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), refusalOf(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")
 	for _, b := range [][]byte{older, newer, older} {
 		if err := PushRefusal(ctx, repo, b); err != nil {
 			t.Fatal(err)
@@ -65,8 +66,8 @@ func TestPushAndListRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	ann := map[string]string{AnnPredicateType: delivery.PredicatePublishRefusal}
-	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusal(t, key, "orders", "1.5.0", "2026-10-22T08:00:00Z"), ann)
-	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusal(t, other, "payments", "2.4.5", "2026-10-22T07:00:00Z"), ann)
+	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, key, "orders", "1.5.0", "2026-10-22T08:00:00Z"), ann)
+	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, other, "payments", "2.4.5", "2026-10-22T07:00:00Z"), ann)
 
 	l, err := ListRefusals(ctx, repo, "payments", verify)
 	if err != nil {
@@ -116,7 +117,7 @@ func limitsAndFailures(t *testing.T, f *faulty, repo *remote.Repository, older [
 // TestPushRefusalWriteFailures: each failed write surfaces.
 func TestPushRefusalWriteFailures(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
-	b := refusal(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z")
+	b := refusalOf(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z")
 	anchor := RefusalAnchor("payments").ManifestDesc.Digest.String()
 	for name, fail := range map[string]func(*http.Request) bool{
 		"anchor": func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/manifests/"+anchor) },
@@ -138,5 +139,30 @@ func TestPushRefusalWriteFailures(t *testing.T) {
 			t.Errorf("%s: a failed write was not an error", name)
 		}
 		srv.Close()
+	}
+}
+
+// TestUncataloguedRecordCodeIsKept: listed records read as catalog
+// refusals; a code this catalog does not hold keeps its string, takes the
+// family's next step and says it is uncatalogued; an empty one reads
+// ManifestRefused.
+func TestUncataloguedRecordCodeIsKept(t *testing.T) {
+	apply := ApplyRefusal{Refusal: delivery.ApplyRefusal{Stage: "prod", Namespace: "team", Code: "NamespaceNotOwnedV9", Message: "refused"}}
+	r := apply.AsRefusal()
+	generic := refusal.New(refusal.ManifestRefused, "x", "")
+	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+")") {
+		t.Fatalf("uncatalogued: %+v", r)
+	}
+	apply.Refusal.Code = ""
+	if r := apply.AsRefusal(); r.Code != refusal.ManifestRefused {
+		t.Fatalf("empty code: %+v", r)
+	}
+	prov := ProvisionRefusal{Refusal: delivery.ProvisionRefusal{Codes: []refusal.Code{"NamespaceNotOwnedV9", refusal.ProvisionTooLarge}}}
+	if rs := prov.Refusals(); len(rs) != 2 || rs[0].Code != "NamespaceNotOwnedV9" || rs[1].Code != refusal.ProvisionTooLarge {
+		t.Fatalf("provision: %+v", rs)
+	}
+	pub := Refusal{Statement: delivery.RefusalStatement{Predicate: delivery.PublishRefusal{Baseline: "1.0.0", RequiredBump: "minor"}}}
+	if r := pub.Refusal(); r.Code != refusal.VersionBumpRequired || r.Closest != "1.1.0" {
+		t.Fatalf("publish: %+v", r)
 	}
 }

@@ -1,0 +1,708 @@
+#!/usr/bin/env bash
+# Helpers the platform-mode starter catalog scenarios share (idp-starter.sh and the
+# journeys that reuse it): a test certificate authority, the registry proxy,
+# publishing a signed catalog pack as an upstream would and copying it into the
+# organization's registry through the catalog start of pacto block plan and
+# pacto block publish, the people who approve and the delivery waits. Source
+# it after lib.sh and delivery-lib.sh.
+#
+# The reference compositions read the installation's lists from the ConfigMap
+# pacto-operator-idp-allowed in pacto-operator-system, so a scenario installs
+# the chart as release pacto-operator in that namespace (IDP_NS, IDP_RELEASE).
+#
+# A scenario sets CLUSTER and LOCAL_REG_PORT and calls idp_starter_install and
+# idp_starter_platform, which set WORK (a scratch directory), KEYS, PACTO (the
+# CLI), REG_HOST (the in-cluster registry host the cluster reads) and LREG (the
+# forwarded registry on the host, 127.0.0.1:<port>); APP_NS is the team
+# namespace people work in.
+
+# shellcheck disable=SC2034  # read by the scenarios that source this file
+IDP_NS=pacto-operator-system
+# shellcheck disable=SC2034
+IDP_RELEASE=pacto-operator
+
+# reg CMD... — CMD with the forwarded registry as a plain-HTTP proxy, so it
+# reaches the registry AS $REG_HOST, the host the cluster reads. The API server
+# is reached over HTTPS on a loopback address, which no proxy setting touches.
+reg() { HTTP_PROXY="http://$LREG" NO_PROXY="" no_proxy="" PACTO_INSECURE_REGISTRIES="$REG_HOST" "$@"; }
+
+# e2e_ca DIR NAME DAYS — a self-signed certificate authority, valid DAYS days,
+# as DIR/NAME.crt and DIR/NAME.key.
+e2e_ca() {
+  openssl req -x509 -newkey rsa:2048 -nodes -days "$3" -subj "/CN=$2" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -keyout "$1/$2.key" -out "$1/$2.crt" 2>/dev/null || fail "openssl could not create the certificate authority $2"
+}
+
+# e2e_leaf DIR CA NAME DNS — a serving certificate for DNS signed by DIR/CA, as
+# DIR/NAME.crt and DIR/NAME.key.
+e2e_leaf() {
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$4" -keyout "$1/$3.key" -out "$1/$3.csr" 2>/dev/null \
+    || fail "openssl could not create the key of $3"
+  printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$4" > "$1/$3.ext"
+  openssl x509 -req -in "$1/$3.csr" -CA "$1/$2.crt" -CAkey "$1/$2.key" -CAcreateserial -days 30 \
+    -extfile "$1/$3.ext" -out "$1/$3.crt" 2>/dev/null || fail "openssl could not sign the certificate of $3"
+}
+
+# ed25519_key DIR NAME — an Ed25519 key pair, DIR/NAME.key and DIR/NAME.pub.
+ed25519_key() {
+  openssl genpkey -algorithm ed25519 -out "$1/$2.key" 2>/dev/null || fail "openssl could not create the key $2"
+  openssl pkey -in "$1/$2.key" -pubout -out "$1/$2.pub" 2>/dev/null || fail "openssl could not read the public half of $2"
+}
+
+# digest_at REPO TAG — the manifest digest REPO:TAG names in the forwarded
+# registry, empty when it names none.
+digest_at() {
+  curl -fsS -o /dev/null -D - -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    "http://$LREG/v2/$1/manifests/$2" 2>/dev/null | tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: //p'
+}
+
+# repo_tags REPO — the tags of REPO in the forwarded registry as one sorted
+# JSON array, [] for a repository that does not exist.
+repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tags // [] | sort' || echo '[]'; }
+
+# idp_catalog_push BASE VERSION KEY — build the catalog tree with
+# cmd/gencatalogpack and push its entries and the pack under BASE, as an
+# upstream publishes it, signed with KEY. Prints the pack reference.
+# With IDP_CATALOG_MIRROR=1 the chart mirrors the Compositions pin by digest
+# (release/mirror) are pushed byte for byte to $LREG/mirror, and the tree is
+# built from a copy whose Compositions read them from $REG_HOST/mirror at the
+# same digest: the release mirror under ghcr.io exists only once released.
+idp_catalog_push() {
+  local out dir="$_PACTO_ROOT/catalog/starter"
+  if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
+    bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    dir="$WORK/starter-mirrored"
+    rm -rf "$dir" && cp -R "$_PACTO_ROOT/catalog/starter" "$dir"
+    grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
+      perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$|$1url: oci://'"$REG_HOST"'/mirror/$2\n$1insecure: true|' "$f"
+    done
+  fi
+  out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --dir "$dir" --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
+    || { echo "$out" >&2; fail "gencatalogpack push to $1 failed"; }
+  echo "$1/starter-catalog:$2"
+}
+
+# idp_catalog_plan PACK REGISTRY TRUST OUT — plan copying the catalog PACK
+# (host/path:version) into REGISTRY with pacto block plan's catalog start,
+# its signature checked with the public key TRUST; the plan JSON goes to OUT.
+# Returns the CLI's exit code.
+idp_catalog_plan() {
+  reg "$PACTO" block plan offering --start "catalog:oci://$1" --registry "$2" --trust-key "$3" -o json > "$4" 2>/dev/null
+}
+
+# idp_catalog_up PACK REGISTRY TRUST SIGN_KEY — copy PACK into REGISTRY: plan
+# it, then publish exactly that plan (the publish verifies the pack again, so
+# it takes the same TRUST), signing the golden paths it rewrites with
+# SIGN_KEY (the organization's). Leaves the plan in $WORK/catalog-plan.json.
+idp_catalog_up() {
+  local plan="$WORK/catalog-plan.json" out
+  idp_catalog_plan "$1" "$2" "$3" "$plan" || fail "pacto block plan --start catalog:oci://$1 did not plan: $(cat "$plan")"
+  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$2" --trust-key "$3" --sign-key "$4" --rekor-url= -o json 2>&1)" \
+    || fail "pacto block publish --plan of the catalog $1 failed: $out"
+}
+
+# idp_trust_ci REF... — the organization's CI signs every REF once
+# (sign_as_ci, agent-lib.sh) and the installation is upgraded to trust that
+# private Sigstore's root as its publishers' trusted root.
+idp_trust_ci() {
+  KEYDIR="$KEYS" sign_as_ci "$@"
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
+# idp_configurations PLAN — the Crossplane Configurations a catalog plan names
+# for the packages it copies: every document after its first, the rows.
+idp_configurations() { jq -r .declarations "$1" | awk 'seen; /^---$/ { seen = 1 }'; }
+
+# port_open PORT — 127.0.0.1:PORT accepts a connection.
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# pf_tcp NS TARGET LPORT RPORT — a port-forward to TARGET in NS on 127.0.0.1:
+# LPORT that only has to accept connections (TLS or plain HTTP behind it);
+# prints its pid.
+pf_tcp() {
+  local pid
+  kubectl -n "$1" port-forward "$2" "$3:$4" >/dev/null 2>&1 &
+  pid=$!
+  eventually 20 port_open "$3" || { kill "$pid" 2>/dev/null || true; fail "the port-forward to $1/$2 never opened 127.0.0.1:$3"; }
+  echo "$pid"
+}
+
+# person USER GROUP — a kubeconfig impersonating USER in GROUP who logged in
+# now.
+person() {
+  local f server ca cert key
+  f="$(mktemp)"
+  server="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
+  ca="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
+  cert="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
+  key="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+  cat > "$f" <<YAML
+apiVersion: v1
+kind: Config
+clusters: [{name: kind, cluster: {server: "$server", certificate-authority-data: "$ca"}}]
+users:
+- name: $1
+  user:
+    client-certificate-data: "$cert"
+    client-key-data: "$key"
+    as: $1
+    as-groups: [$2]
+    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$(date -u +%Y-%m-%dT%H:%M:%SZ)"]}
+contexts: [{name: c, context: {cluster: kind, user: $1}}]
+current-context: c
+YAML
+  echo "$f"
+}
+
+# may_approve USER — USER may record an Approval in $APP_NS.
+may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n "$APP_NS" --as="$1")" = yes ]; }
+
+# approver USER — USER may plan deliveries and edit $APP_NS, so the chart's
+# aggregated -edit role lets them record an Approval there.
+approver() {
+  person_init
+  kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: delivery-planner}
+rules:
+- {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+- {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+YAML
+  kubectl create clusterrolebinding "delivery-planner-$1" --clusterrole=delivery-planner --user="$1" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$APP_NS" create rolebinding "$1-edit" --clusterrole=edit --user="$1" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
+}
+
+# approve_hold OP — carol records the decision OP's plan asks for with pacto
+# delivery approve, in the cluster: accept-unknown for a VerifyUnknown hold.
+approve_hold() {
+  local decision
+  decision="$(field "$APP_NS" "$1" plan.floor.decision)"
+  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
+  reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
+    --decision "$decision" --note "the kind run approves" >/dev/null \
+    || fail "carol could not approve $APP_NS/$1"
+}
+
+# settle OP — wait for OP to conclude, carol approving each hold once: the
+# step it belongs to proves something else. An operation can be held twice,
+# before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
+# hold asks its own question.
+settle() {
+  local i question approved=""
+  for i in $(seq 1 80); do
+    concluded "$APP_NS" "$1" && return 0
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
+      approve_hold "$1"
+      approved="$question"
+    fi
+    [ "$i" = 80 ] || sleep 3
+  done
+  return 1
+}
+
+# prov STAGE CONTRACT_REF — the provision operations of STAGE that move to
+# CONTRACT_REF, matched on its digest whatever scheme the promoter writes.
+prov() {
+  ops "$APP_NS" | jq -r --arg s "$1" --arg d "${2##*@}" \
+    '.items[] | select(.spec.stage == $s and .spec.type == "delivery.pacto.trianalab.io/provision" and (.spec.params.to | endswith($d))) | .metadata.name'
+}
+has_prov() { [ -n "$(prov "$@")" ]; }
+# wait_prov STAGE CONTRACT_REF — prints the one provision operation that appears.
+wait_prov() {
+  eventually 120 has_prov "$1" "$2" || fail "no provision of $1 to $2 appeared: $(ops "$APP_NS" | jq -c '[.items[] | {n: .metadata.name, t: .spec.type, to: .spec.params.to, p: .status.phase}]')"
+  prov "$1" "$2" | head -1
+}
+plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status | {provision: .plan.provision, verdicts: .plan.verdicts, floor: .plan.floor, question}'; }
+
+# The coordinates every starter scenario shares: the team namespaces, the
+# promoter's namespace, the allowed domain and its demo host, Dex's issuer,
+# the organization's CI identity, the pinned images and the starter kinds.
+# shellcheck disable=SC2034  # read by the scenarios that source this file
+{
+APP_NS=team-a
+OTHER_NS=team-b
+DNS=pacto-delivery
+DOMAIN=apps.e2e.test
+HOST="invoices.$DOMAIN"
+DEX_ISSUER="https://pacto-dex.pacto-operator-system.svc:5554/dex"
+SOURCE=https://github.com/acme/platform
+CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
+PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
+CONTROLLERS=(source-controller kustomize-controller helm-controller)
+GROUP=catalog.pacto.trianalab.io
+XR_KINDS="postgresqls.$GROUP,buckets.$GROUP,routes.$GROUP,tlscertificates.$GROUP,oidcauths.$GROUP"
+ADAPTER=pacto-operator-crossplane-adapter
+PACK_VERSION=1.0.0
+METALLB_MANIFEST=https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
+CNPG_MANIFEST=https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
+GWNS=envoy-gateway-system
+}
+
+
+dump_starter() {
+  echo "--- XRs, Configurations and Functions ---"
+  kubectl get "$XR_KINDS" -A -o yaml || true
+  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io -o wide || true
+  echo "--- stages + operations ($APP_NS) ---"
+  kubectl -n "$APP_NS" get stages,operations -o yaml || true
+  echo "--- gateways, routes, certificates, security policies ---"
+  kubectl get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io,securitypolicies.gateway.envoyproxy.io -A -o yaml || true
+  kubectl get helmreleases.helm.toolkit.fluxcd.io,gatewayclasses.gateway.networking.k8s.io -A -o wide || true
+  echo "--- logs deploy/$ADAPTER, the promoter and Crossplane ---"
+  kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=300 || true
+  kubectl -n "$DNS" logs deploy/pacto-operator-delivery --tail=300 || true
+  kubectl -n "$NS" logs deploy/crossplane --tail=200 || true
+  kubectl -n "$GWNS" logs deploy/envoy-gateway --tail=200 || true
+}
+
+# idp_starter_install — tools, images and pacto, the kind cluster, MetalLB,
+# CloudNativePG, the registry, the run's certificate authority and keys, and
+# one helm install of $IDP_CHART (default $PACTO_CHART) with profile platform, its
+# Flux, Crossplane, Envoy Gateway and cert-manager, Dex and the allowed lists.
+# Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID.
+idp_starter_install() {
+  for t in oras jq helm curl openssl crossplane go docker; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
+
+  VER="$(release_version kubernetes)"
+  OP_REPO="localhost:5001/pacto-operator/pacto-controller"
+  OP_IMG="${OP_REPO}:${VER}"
+  DL_REPO="localhost:5001/pacto-delivery"
+  DL_IMG="${DL_REPO}:${VER}"
+  DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
+  FLUX_DIR="$PACTO_CHART/files/flux"
+  image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
+  WORK="$(mktemp -d)"
+  KEYS="$WORK/keys"
+  mkdir -p "$KEYS"
+  cluster_start_bg
+  load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
+  pull_pinned "$PAUSE_IMG"
+  pull_pinned "$PACTO_CROSSPLANE_IMAGE"
+  FLUX_IMAGES=()
+  for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
+  for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
+  PACTO="$(build_pacto)"
+  SIGN_BIN="$WORK/keylesssign"
+  (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building keylesssign failed"
+  ensure_cluster
+  # Envoy Gateway, cert-manager, Dex, MetalLB, CloudNativePG, SeaweedFS and the
+  # Functions are pulled in the cluster, by the upstream charts or by digest.
+  infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${PACTO_CROSSPLANE_IMAGE%@*}" "${FLUX_IMAGES[@]}"
+  for n in "$NS" "$DNS" "$APP_NS" "$OTHER_NS"; do
+    kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+  # IDP_GUARD_APP_NS set: $APP_NS carries the label Pacto puts on the
+  # namespaces it manages, so the namespace guard covers it. Only at creation,
+  # before Pacto runs: the guard refuses a later change of the label.
+  [ -z "${IDP_GUARD_APP_NS:-}" ] || kubectl label namespace "$APP_NS" delivery.pacto.trianalab.io/managed-by=pacto --overwrite >/dev/null
+
+  # MetalLB gives the public Gateway's LoadBalancer Service an address, so the
+  # Gateway reads Programmed; CloudNativePG runs the postgresql offering.
+  infra "install MetalLB" kubectl apply -f "$METALLB_MANIFEST" >/dev/null
+  infra "install CloudNativePG" kubectl apply --server-side -f "$CNPG_MANIFEST" >/dev/null
+  infra "roll out MetalLB" kubectl -n metallb-system rollout status deploy/controller --timeout=300s
+  infra "roll out CloudNativePG" kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s
+  SUBNET="$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.')"
+  POOL_PREFIX="$(cut -d. -f1-2 <<<"$SUBNET")"
+  cat > "$WORK/metallb-pool.yaml" <<YAML
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata: {name: kind, namespace: metallb-system}
+spec: {addresses: ["$POOL_PREFIX.255.200-$POOL_PREFIX.255.250"]}
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata: {name: kind, namespace: metallb-system}
+YAML
+  # The webhook serves a little after the controller reads Ready.
+  eventually 60 kubectl apply -f "$WORK/metallb-pool.yaml" >/dev/null || fail "MetalLB never took the address pool"
+
+  install_registry
+  REG_HOST="$(kubectl -n "$NS" get svc pacto-registry -o jsonpath='{.spec.clusterIP}'):5000"
+  REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
+  LREG="127.0.0.1:${LOCAL_REG_PORT}"
+
+  # The run's certificate authority: Dex serves its issuer with a certificate
+  # it signed, the ClusterIssuer e2e-ca issues from it and curl trusts it.
+  e2e_ca "$KEYS" e2e-ca 365
+  e2e_leaf "$KEYS" e2e-ca dex "pacto-dex.$NS.svc"
+  kubectl -n "$NS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
+  kubectl -n "$NS" create secret tls dex-tls --cert="$KEYS/dex.crt" --key="$KEYS/dex.key" >/dev/null
+  ed25519_key "$KEYS" upstream
+  ed25519_key "$KEYS" org
+  openssl genpkey -algorithm ed25519 -out "$KEYS/recorder.pem" 2>/dev/null || fail "openssl could not generate the recorder's key"
+  kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$KEYS/recorder.pem" >/dev/null
+  "$PACTO" evidence keygen --out "$KEYS/evidence" --key-id runtime >/dev/null
+  kubectl -n "$NS" create secret generic pacto-operator-evidence-trust --from-file="$(ls "$KEYS"/evidence/*.pub)" >/dev/null
+
+  cat > "$WORK/values.yaml" <<YAML
+dex:
+  enabled: true
+  fullnameOverride: pacto-dex
+  rbac: {create: false}
+  https: {enabled: true}
+  volumes: [{name: tls, secret: {secretName: dex-tls}}]
+  volumeMounts: [{name: tls, mountPath: /etc/dex/tls, readOnly: true}]
+  envVars:
+    - name: PACTO_DASHBOARD_CLIENT_SECRET
+      valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: client-secret}}
+    - name: PACTO_ADMIN_PASSWORD_HASH
+      valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: admin-password-hash}}
+  config:
+    issuer: $DEX_ISSUER
+    storage: {type: memory}
+    web: {https: 0.0.0.0:5554, tlsCert: /etc/dex/tls/tls.crt, tlsKey: /etc/dex/tls/tls.key}
+    oauth2: {skipApprovalScreen: true, responseTypes: [code]}
+    enablePasswordDB: true
+    staticPasswords:
+      - {email: admin@example.com, username: admin, userID: admin, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH}
+    staticClients:
+      - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
+      - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://$HOST/oauth2/callback]}
+dashboard:
+  auth:
+    oidc:
+      issuerURL: $DEX_ISSUER
+      caBundle: {secret: e2e-ca, key: ca.crt}
+      clientID: pacto-dashboard
+      clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
+      redirectURL: http://localhost:3000/auth/callback
+platform:
+  flux: {install: true}
+  crossplane: {install: true}
+  gateway: {install: true}
+  certManager: {install: true}
+  allowed:
+    domains: [$DOMAIN]
+    issuers: [e2e-ca]
+    identityProviders:
+      - name: dex
+        issuer: $DEX_ISSUER
+        clientID: invoices
+        clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
+        namespaces: [$APP_NS]
+YAML
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" \
+    --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
+    --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
+    --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
+    --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
+    --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
+    --set delivery.publishers.registry=ghcr.io/acme \
+    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
+    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+    --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"
+  pass "one helm install of $IDP_RELEASE with profile platform, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+}
+
+# hr_ready NAME — the operator's HelmRelease NAME reads Ready, run as the
+# installer ServiceAccount.
+hr_ready() {
+  kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io "$1" -o json 2>/dev/null |
+    jq -e '.spec.serviceAccountName == "pacto-operator-idp-installer" and any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null
+}
+# gc_accepted NAME — the GatewayClass NAME reads Accepted.
+gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ]; }
+issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
+
+# starter_compose_rbac — the ClusterRole a platform team adds so Crossplane
+# may compose the kinds the starter Compositions compose.
+starter_compose_rbac() {
+  cat <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-starter
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [secrets, configmaps, services, persistentvolumeclaims]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [postgresql.cnpg.io]
+  resources: [clusters, scheduledbackups]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, httproutes]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [cert-manager.io]
+  resources: [certificates]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.envoyproxy.io]
+  resources: [securitypolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+YAML
+}
+
+# idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the
+# GatewayClasses; restarts the operator so it runs the Evidence Server and the
+# adapter; Envoy Gateway trusts the run's CA; ClusterIssuer e2e-ca; and the
+# kinds the starter Compositions compose granted to Crossplane.
+idp_starter_platform() {
+  wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
+  for c in "${CONTROLLERS[@]}"; do
+    kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"
+  done
+  for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
+    eventually 200 hr_ready "$hr" || fail "the HelmRelease $hr never read Ready as pacto-operator-idp-installer: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
+  done
+  for gc in pacto pacto-internal; do
+    eventually 120 gc_accepted "$gc" || fail "the GatewayClass $gc never read Accepted"
+  done
+  pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto and pacto-internal are Accepted"
+  # The operator decides the Evidence Server and the adapter at start and then
+  # every five minutes: a restart decides now, with Crossplane served.
+  kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
+  wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
+  eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pacto-evidence"
+  wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
+  eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile platform with Crossplane served"
+  wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
+  wait_evidence_trusts_adapter
+  wait_ready pacto-dex 180s >/dev/null || fail "Dex is not Ready"
+  # Envoy Gateway reads the identity provider's discovery document: it trusts
+  # the run's certificate authority, as a platform team adds its own.
+  kubectl -n "$GWNS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$GWNS" patch deploy envoy-gateway -p '{"spec":{"template":{"spec":{"volumes":[{"name":"e2e-ca","secret":{"secretName":"e2e-ca"}}],"containers":[{"name":"envoy-gateway","env":[{"name":"SSL_CERT_FILE","value":"/etc/e2e-ca/ca.crt"}],"volumeMounts":[{"name":"e2e-ca","mountPath":"/etc/e2e-ca","readOnly":true}]}]}}}}' >/dev/null
+  kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || fail "Envoy Gateway did not roll out with the run's certificate authority"
+  kubectl -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" >/dev/null
+  cat > "$WORK/cluster-issuer.yaml" <<'YAML'
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: e2e-ca}
+spec: {ca: {secretName: e2e-ca-issuer}}
+YAML
+  eventually 60 kubectl apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "cert-manager never accepted the ClusterIssuer e2e-ca"
+  eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca never read Ready"
+  # Crossplane v2 composes any Kubernetes kind once its core may manage it: the
+  # platform team grants the kinds the starter Compositions compose.
+  starter_compose_rbac | kubectl apply -f - >/dev/null
+  pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
+}
+
+# offerings [ARGS...] — pacto fleet offerings over the organization's registry
+# and this cluster's trust, as JSON.
+# Once keylesssign wrote the run's private Sigstore root, signatures are
+# verified with it, as the installation's delivery.publishers.trustedRoot.
+offerings() {
+  local root=()
+  [ ! -f "$KEYS/trusted_root.json" ] || root=(--trusted-root "$KEYS/trusted_root.json")
+  reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" "${root[@]}" --output-format json "$@" 2>/dev/null
+}
+# ref NAME — the copied offering NAME, pinned by digest.
+ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
+# bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
+bundle() {
+  local out digest
+  out="$(reg "$PACTO" push "oci://$REG_HOST/acme/$2" -p "$1" 2>&1)" || true
+  digest="$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$out" | head -1 || true)"
+  [ -n "$digest" ] || { echo "$out" >&2; fail "pushing $2 resolved no digest"; }
+  echo "$digest"
+}
+# manifests NAME VERSION CONTRACT_REF [EXTRA] — the Deployment of NAME and its
+# Pacto, labelled with the staging environment, plus the file EXTRA, as a
+# tarball; prints its path. The harness owns the Kustomization, so Pacto
+# patches no envFrom in: the Deployment reads each connection Secret itself
+# (optional, so a missing one never stops the pod), or the fleet
+# reads the resource wired: no and raises an attention item. Each Secret is
+# the one its starter offering's producers.yaml declares (outputs.secret):
+# postgresql {name}-app, cache {name}-valkey-auth, oidc-auth
+# {name}-oidc-client; the others declare none, so they give no connection.
+# ponytail: one fixed configuration-to-offering list these scenarios use;
+# an unused one references a Secret that never exists.
+manifests() {
+  local tree tgz out env_from=""
+  tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
+  for out in database-staging-app cache-staging-valkey-auth login-staging-oidc-client; do
+    env_from+="{secretRef: {name: $1-$out, optional: true}}, "
+  done
+  cat > "$tree/deployment.yaml" <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: $1}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: $1}}
+  template:
+    metadata: {labels: {app: $1}, annotations: {version: "$2"}}
+    spec:
+      containers: [{name: app, image: "${PAUSE_IMG%@*}", envFrom: [${env_from%, }]}]
+YAML
+  cat > "$tree/pacto.yaml" <<YAML
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+spec:
+  checkIntervalSeconds: 30
+  contractRef: {oci: "$3"}
+  target: {workloadRef: {name: $1, kind: Deployment}}
+YAML
+  [ -z "${4:-}" ] || cp "$4" "$tree/"
+  tar -czf "$tgz" -C "$tree" .
+  echo "$tgz"
+}
+# artifact NAME VERSION CONTRACT_REF [EXTRA] — the deploy artifact of NAME
+# VERSION at acme/apps/NAME:held-VERSION (no Stage sees it until release
+# tags it); prints its digest.
+artifact() {
+  local tgz digest
+  tgz="$(manifests "$1" "$2" "$3" "${4:-}")"
+  digest="$(oras push --plain-http --disable-path-validation --format go-template='{{.digest}}' \
+    --annotation "delivery.pacto.trianalab.io/contract=$3" --annotation "org.opencontainers.image.source=$SOURCE" \
+    "$LREG/acme/apps/$1:held-$2" "$tgz:$FLUX_LAYER_TYPE")"
+  [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
+  echo "$digest"
+}
+# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks the
+# golden path's signature with: the organization's key as acme-paths.
+golden_path_trust() {
+  printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+}
+# create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
+# path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature
+# checked with $WORK/paths-trust.yaml; prints the folder.
+create() {
+  local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
+  shift 3
+  mkdir -p "$dir"
+  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
+    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
+    || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
+  echo "$out" > "$dir/init.log"
+  echo "$dir/$name"
+}
+# C_<service>_<version> and D_<service>_<version> (dots as underscores) hold
+# each contract reference and deploy artifact digest; c and d read them
+# (empty for one never published).
+c() { local n="C_$1_${2//./_}"; echo "${!n:-}"; }
+d() { local n="D_$1_${2//./_}"; echo "${!n:-}"; }
+# break_glass — kubectl flags that keep the admin's own user and groups for
+# RBAC and add pacto:break-glass.
+break_glass() {
+  local who g
+  who="$(kubectl auth whoami -o json)"
+  echo "--as=$(jq -r .status.userInfo.username <<<"$who")"
+  echo "--as-group=pacto:break-glass"
+  for g in $(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who"); do echo "--as-group=$g"; done
+}
+# flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
+# moves and the Kustomization that applies it, in $APP_NS, and the Stage.
+# The apply-ref label makes the OCIRepository a delivery pointer, which
+# admission lets only the GitOps controller or break-glass create; the
+# harness stands in for the organization's GitOps repository under
+# break-glass. The Stage starts at LEVEL (default auto-nonbreaking).
+flux() {
+  local bg
+  mapfile -t bg < <(break_glass)
+  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository $1 under break-glass was refused"
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: $1
+  namespace: $APP_NS
+  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
+spec:
+  interval: 1m
+  url: oci://$REG_HOST/acme/apps/$1
+  insecure: true
+  ref: {tag: unreleased}
+YAML
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: $1-deployer, namespace: $APP_NS}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: $1-deployer, namespace: $APP_NS}
+rules:
+  - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+  - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+  - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+  - {apiGroups: [$GROUP], resources: [postgresqls], verbs: ["*"]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: $1-deployer, namespace: $APP_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
+subjects: [{kind: ServiceAccount, name: $1-deployer}]
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: $1, namespace: $APP_NS}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: $1}
+  path: ./
+  prune: true
+  targetNamespace: $APP_NS
+  serviceAccountName: $1-deployer
+  wait: true
+  timeout: 2m
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: $1-staging, namespace: $APP_NS}
+spec:
+  service: {name: $1}
+  environment: staging
+  applyRef: {kind: OCIRepository, name: $1}
+  workload: {kind: Deployment, name: $1}
+  candidates: {registry: {repository: "$REG_HOST/acme/apps/$1"}}
+  startLevel: ${2:-auto-nonbreaking}
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+YAML
+}
+# release NAME VERSION — tag the deploy artifact of NAME VERSION with its version.
+release() { oras tag --plain-http "$LREG/acme/apps/$1@$(d "$1" "$2")" "$2" >/dev/null || fail "tagging $1 $2 failed"; }
+# ship NAME VERSION — release NAME VERSION; prints the promote Operation once
+# the Stage published it.
+ship() {
+  release "$1" "$2"
+  eventually 90 published_in "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1 $2 never reached status.published"
+  wait_op "$APP_NS" "$1-staging" "$(d "$1" "$2")"
+}
+# deliver NAME VERSION — NAME VERSION runs in staging: the promote concludes
+# Succeeded, carol approving it when its plan asks a person.
+deliver() {
+  local op
+  op="$(ship "$1" "$2")"
+  settle "$op" || fail "the promote of $1 $2 never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"
+  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || fail "the promote of $1 $2 concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" reason)"
+  runs "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1-staging points at $(pointer "$APP_NS" "$1-staging"), want $(d "$1" "$2")"
+}
+# provisioned NAME VERSION — the provision Operation of NAME VERSION
+# concludes Succeeded/Unverified (handed to the adapter); prints it.
+provisioned() {
+  local p
+  p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
+  settle "$p" >&2 || true
+  wait_concluded "$APP_NS" "$p" Succeeded/Unverified >&2
+  echo "$p"
+}
+xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }
+xr_ready() { xr "$1" "$2" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
+# check_refuses DIR CODE [ARGS...] — pacto validate DIR ARGS refuses with
+# CODE and names a next step, and pacto push of the same is refused.
+check_refuses() {
+  local dir="$1" code="$2" out
+  shift 2
+  out="$(reg "$PACTO" validate --output-format json "$@" "$dir" 2>/dev/null || true)"
+  jq -e --arg c "$code" '.valid == false and any(.errors[]; .code == $c) and (.next | length > 0)' <<<"$out" >/dev/null \
+    || fail "pacto validate $* did not refuse $code with a next step: $out"
+  echo "  $code: Next: $(jq -r .next <<<"$out")"
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // hubMembers reads the members of e's hub as the dashboard does.
@@ -34,7 +35,7 @@ func failingMembers(err error) *memberDelivery {
 func code(err error) string {
 	var de *dashboard.DeliveryError
 	if errors.As(err, &de) {
-		return de.Code
+		return string(de.Code)
 	}
 	return ""
 }
@@ -58,8 +59,8 @@ func TestDashDeliveryPlanMemberMode(t *testing.T) {
 		t.Fatalf("%+v", plans)
 	}
 	for c, r := range map[string]delivery.Request{
-		delivery.RefusalDigestRequired: {Service: "billing", Environment: "production", To: "1.5.0"},
-		delivery.RefusalStageOrMembers: {Stage: "billing-prod", Service: "billing", Environment: "production", To: memberDigest},
+		string(refusal.DigestRequired): {Service: "billing", Environment: "production", To: "1.5.0"},
+		string(refusal.StageOrMembers): {Stage: "billing-prod", Service: "billing", Environment: "production", To: memberDigest},
 	} {
 		if _, err := a.Plan(ctx, r); code(err) != c {
 			t.Errorf("%s: %v", c, err)
@@ -139,12 +140,18 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 	us, eu := rowOf(t, r, "us-prod"), rowOf(t, r, "eu-prod")
-	us.At, eu.At = "", ""
+	// Each row carries its next step and MCP tool: the catalog's for NoStage;
+	// a promote the member's gates rejected is Refused, read with explain on
+	// the member, in words since it runs there, never planned again.
+	expect(t, us.CLI == refusal.New(refusal.NoStage, "us-prod", "").CLI && us.MCP != "", "next steps: %+v", us)
+	expect(t, strings.HasPrefix(eu.CLI, "on eu-prod, read why: pacto delivery explain billing-") && strings.HasSuffix(eu.CLI, " --namespace billing") &&
+		eu.MCP == refusal.New(refusal.Refused, "", "").MCP, "rejected: %+v", eu)
+	us.At, eu.At, us.CLI, us.MCP, eu.CLI, eu.MCP = "", "", "", "", "", ""
 	if want := (dashboard.PublishRefusal{Service: "billing", Check: "member", Cluster: "us-prod", Digest: memberDigest, Code: "NoStage",
 		Reason: "no Stage of billing for production", Actor: alice, Verified: true}); us != want {
 		t.Errorf("%+v", us)
 	}
-	if want := (dashboard.PublishRefusal{Service: "billing", Check: "member", Cluster: "eu-prod", Digest: memberDigest, Code: "Rejected", Namespace: "billing", Stage: "billing-prod",
+	if want := (dashboard.PublishRefusal{Service: "billing", Check: "member", Cluster: "eu-prod", Digest: memberDigest, Code: "Refused", Namespace: "billing", Stage: "billing-prod",
 		Reason: "pacto.published: no publisher signature for billing in billing", Actor: alice, Verified: true}); eu != want {
 		t.Errorf("%+v", eu)
 	}
@@ -195,7 +202,7 @@ func TestRefusalsMemberRowsRestricted(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 	eu := rowOf(t, r, "eu-prod")
-	if eu.Namespace != "" || eu.Stage != "" || strings.Contains(eu.Reason, " billing in billing") || !strings.Contains(eu.Reason, "a namespace you may not read") {
+	if eu.Namespace != "" || eu.Stage != "" || strings.Contains(eu.CLI, "billing") || strings.Contains(eu.Reason, " billing in billing") || !strings.Contains(eu.Reason, "a namespace you may not read") {
 		t.Errorf("namespace kept: %+v", eu)
 	}
 	id.cluster = nil

@@ -86,7 +86,7 @@ workload managers and promoters an installation runs. Each entry names a
 `product` and exactly one matcher: a `fieldManager`, `label` or `annotation`
 for a manager, and a `crd` (`<plural>.<group>`), `label` or `annotation` for a
 promoter. A file holds at most 64 entries. Pacto names no product in code:
-the chart's three defaults are entries of an open list, and a private IDP is
+the chart's three defaults are entries of an open list, and a private platform is
 one more. A promoter entry can also carry an `offer` (an `id`, a `text` that
 starts with "Gate every " and an `https` `doc`), which its row lists under
 `offers`; the Kargo entries offer
@@ -209,17 +209,17 @@ The **Applier** row (`applier`) appears only when the cluster serves none of
 `kustomize.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2` and
 `argoproj.io/v1alpha1`: it reads
 `none found`, since nothing would apply what Pacto delivery promotes. A failed
-discovery reads `unavailable`, never `none found`. Under profile idp without hardened, its hint
+discovery reads `unavailable`, never `none found`. Under profile platform at cluster scope, its hint
 proposes one value of the Pacto release you run, at the chart version it
 runs, and nothing else:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 Every reader shows this text from Pacto itself, whatever the detected row
 holds. Pacto installs nothing: you set the value on your release
-([IDP mode](integrations/kubernetes/delivery-setup.md#idp-mode)).
+([platform mode](integrations/kubernetes/delivery-setup.md#platform-mode)).
 
 The three egress readers are cluster-wide and read calls leaving the cluster
 ([Calls that leave the cluster](operational-graph-egress.md)):

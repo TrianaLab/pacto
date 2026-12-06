@@ -117,6 +117,11 @@ function buildPlan(u) {
           // published at the digest every binary of this core version embeds and
           // signed keyless, so a fleet can prove the copy it classifies with.
           { unit: 'external-catalog', kind: 'oci-image', coordinate: u['external-catalog'].coordinate, tag: core },
+          // The starter catalog pack (catalog/starter, built by cmd/gencatalogpack):
+          // the pack at the core version, each entry at its own immutable version,
+          // all signed keyless. Its job needs no kubernetes publisher, so a
+          // core-only release publishes it too.
+          { unit: 'starter-catalog', kind: 'oci-image', coordinate: u['starter-catalog'].coordinate, tag: core },
         ],
       },
       kubernetes: {
@@ -144,7 +149,7 @@ function buildPlan(u) {
     // resolves), then k8s group. Every step leaves published modules resolvable.
     publishOrder: [
       'core:go-module', 'core:dashboard-image', 'core:dashboard-contract-bundle',
-      'core:external-catalog', 'core:cli', 'core:demo-bundles', 'core:demo-compose',
+      'core:external-catalog', 'core:starter-catalog', 'core:cli', 'core:demo-bundles', 'core:demo-compose',
       'kubernetes:go-mod-pin', 'kubernetes:go-module', 'kubernetes:operator-image',
       'kubernetes:operator-chart', 'kubernetes:delivery-image',
       'kubernetes:docs',

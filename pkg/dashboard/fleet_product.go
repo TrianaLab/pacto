@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -48,7 +49,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-entity-detail", Method: http.MethodGet, Path: "/api/fleet/entities/{kind}",
 		Summary: "Entity detail", Tags: []string{"Fleet"},
-		Description: "Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering or external), keyed by the query-param key so a key containing a slash is transported safely.",
+		Description: "Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering, external or environment), keyed by the query-param key so a key containing a slash is transported safely.",
 	}, s.fleetEntityDetail)
 
 	huma.Register(api, huma.Operation{
@@ -56,6 +57,8 @@ func (s *Server) registerProductOperations(api huma.API) {
 		Summary: "Bounded neighborhood", Tags: []string{"Fleet"},
 		Description: "Returns the focus entity's bounded local neighborhood across the expected, observed and differences knowledge views, with graph-ready nodes and edges.",
 	}, s.fleetNeighborhood)
+	s.registerRelatedOperation(api)
+	s.registerAffectedOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{
@@ -93,7 +96,7 @@ func (s *Server) fleetOverview(ctx context.Context, _ *struct{}) (*fleetOverview
 
 type fleetEntitiesInput struct {
 	Text            string   `query:"text"`
-	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity"`
+	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme"`
 	Owner           string   `query:"owner" doc:"Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts"`
 	OwnerKey        string   `query:"ownerKey" doc:"Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing"`
 	Domain          string   `query:"domain" doc:"Exact registry path (the domain part of the canonical service key), shown as Registry"`
@@ -113,7 +116,7 @@ type fleetEntitiesInput struct {
 	Source          string   `query:"source"`
 	Service         string   `query:"service" doc:"Scope revision/target entities to a canonical parent ServiceKey (pages all revisions of one service)"`
 	Template        string   `query:"template" enum:"only,exclude" doc:"Golden path filter for service and revision entities: only keeps the golden paths (services whose contract declares service.template and that run nowhere) and, with no kinds, lists services only; exclude leaves them and their revisions out. Absent lists every service, golden paths marked template"`
-	Declaration     string   `query:"declaration" enum:"declared,inferred" doc:"Declaration filter for service entities: inferred keeps only the services Pacto infers from workloads no contract describes and, with no kinds, lists services only; with kinds=offering it lists only the inferred offerings producers contribute, as service rows carrying inferredOffering, never consumable; declared leaves them out. Absent lists every service, inferred ones marked; with template only, inferred lists the golden paths a catalog holds (inferredTemplates) and declared leaves them out"`
+	Declaration     string   `query:"declaration" enum:"declared,inferred" doc:"Declaration filter for service entities: inferred keeps only the services Pacto infers from workloads no contract describes and, with no kinds, lists services only; with kinds=offering it lists only the inferred offerings producers contribute, as service rows carrying inferredOffering, never consumable; declared leaves them out. Absent lists every service, inferred ones marked; with template only, inferred lists the golden paths a catalog holds (inferredTemplates) and declared leaves them out, and with kinds=repository declared keeps the repositories a verified CI certificate attests and inferred the ones only a pacto.inferred.yaml names"`
 	Group           string   `query:"group" maxLength:"1024" doc:"Group filter for inferred service entities: the workload.group.key of an inferred service; with no kinds it lists services only"`
 	CreatedFrom     string   `query:"createdFrom" doc:"Keeps the services whose declared origin resolves to this golden path, by canonical ServiceKey (service entities); (none) keeps those that declare no origin and (unresolved) those whose origin resolves to no golden path. A hidden, absent or non-golden-path key answers an empty list"`
 	HasNonCompliant bool     `query:"hasNonCompliant" doc:"Keeps the owners and domains with at least one non-compliant service, counted as each row counts it (owner and domain entities)"`
@@ -123,6 +126,10 @@ type fleetEntitiesInput struct {
 	Consumable      bool     `query:"consumable" doc:"Keeps the offerings the viewer may consume and fills each row's consumable (offering entities); with no kinds it lists offerings"`
 	Class           string   `query:"class" enum:"vendor-api,managed-cloud,legacy,unclassified,other-egress" doc:"Keeps the external systems of this class (external entities)"`
 	OutsideContract bool     `query:"outsideContract" doc:"Keeps the external systems with a managed resource no offering produced (external entities)"`
+	Repository      string   `query:"repository" maxLength:"1024" doc:"A repository URL or key: keeps that repository and the services and revisions it publishes or that name it (repository, service and revision entities)"`
+	Caller          string   `query:"caller" enum:"old,workflow,none,unknown" doc:"Keeps the repositories whose CI caller is this: old the retired pacto-actions, workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories"`
+	Plan            string   `query:"plan" enum:"clear,blocked,unverified,none,unknown" doc:"Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories"`
+	NoCI            bool     `query:"noCi" doc:"Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories"`
 	Sort            string   `query:"sort" enum:"name,health,services,nonCompliant,rate,created,failed,consumers,gaps" doc:"Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key"`
 	Limit           int      `query:"limit" minimum:"0" doc:"Max entities to return (negatives rejected; excessive values capped)"`
 	Offset          int      `query:"offset" minimum:"0"`
@@ -130,28 +137,47 @@ type fleetEntitiesInput struct {
 
 type fleetEntitiesOutput struct{ Body *ProductEntityList }
 
+// listKinds is the kinds in asks for, or, with none, the one kind its
+// filters apply to.
+func listKinds(in *fleetEntitiesInput) []string {
+	switch {
+	case len(in.Kinds) > 0:
+		return in.Kinds
+	case in.Consumable:
+		return []string{string(fleet.KindOffering)}
+	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "":
+		return []string{string(fleet.KindService)}
+	case in.Class != "" || in.OutsideContract:
+		// class and outsideContract apply only to external systems, as on the CLI and MCP.
+		return []string{string(fleet.KindExternal)}
+	case in.Caller != "" || in.Plan != "" || in.NoCI:
+		// caller, plan and noCI apply only to repositories, as on the CLI and MCP.
+		return []string{string(fleet.KindRepository)}
+	}
+	return nil
+}
+
 func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fleetEntitiesOutput, error) {
 	q, err := s.fleetQuery(ctx)
 	if err != nil {
 		return nil, err
 	}
-	kinds := in.Kinds
-	switch {
-	case len(kinds) > 0:
-	case in.Consumable:
-		kinds = []string{string(fleet.KindOffering)}
-	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "":
-		kinds = []string{string(fleet.KindService)}
-	case in.Class != "" || in.OutsideContract:
-		// class and outsideContract apply only to external systems, as on the CLI and MCP.
-		kinds = []string{string(fleet.KindExternal)}
+	kinds := listKinds(in)
+	if slices.Contains(kinds, string(fleet.KindRepository)) || in.Repository != "" {
+		if q, err = s.withRuns(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	var installations []fleet.InstallationInput
+	if in.Consumable {
+		installations = fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
 	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Installations: installations, Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract,
-		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness,
+		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,
 		Service: in.Service, Template: in.Template, Declaration: in.Declaration, Group: in.Group, CreatedFrom: in.CreatedFrom, Sort: in.Sort, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {
@@ -185,7 +211,7 @@ func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fl
 }
 
 type fleetEntityDetailInput struct {
-	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering or external"`
+	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering, external, repository or environment"`
 	Key  string `query:"key" required:"true" doc:"Canonical entity key (a slash-bearing key is transported safely as a query param)"`
 	// Reached reads delivery as the caller; the answer is never cached.
 	Reached bool `query:"reached" doc:"For a service: also read, as you, when each change reached a Stage, from delivery history (changes.times says how)"`
@@ -197,6 +223,11 @@ func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInp
 	q, err := s.fleetQuery(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if fleet.EntityKind(in.Kind) == fleet.KindRepository {
+		if q, err = s.withRuns(ctx, q); err != nil {
+			return nil, err
+		}
 	}
 	res, err := q.EntityDetail(fleet.EntityKind(in.Kind), in.Key)
 	if err != nil {
@@ -210,7 +241,11 @@ func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInp
 		// Only a host that writes accepts an inferred offering.
 		res.Actions = slices.DeleteFunc(res.Actions, func(a string) bool { return a == fleet.ActionAcceptOffering })
 	}
-	return &fleetEntityDetailOutput{Body: productview.ToEntityDetail(res)}, nil
+	out := productview.ToEntityDetail(res)
+	if out.Repository != nil {
+		out.Repository.Badges = s.badgeServices(q, res.Repository.Services)
+	}
+	return &fleetEntityDetailOutput{Body: out}, nil
 }
 
 type fleetRevisionDocumentInput struct {
@@ -502,6 +537,10 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
+	// The block write routes call the writer only inside their handlers, so a
+	// nil BlockWriter embedded in a struct registers them with no method to keep.
+	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
+	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
 }
 
 // schemaCreator registers both create-service routes for the schema export.

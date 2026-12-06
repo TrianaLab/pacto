@@ -20,6 +20,7 @@ func TestCategoryOf(t *testing.T) {
 		CodePublishNeedsServiceName:      CategorySchemaViolation,
 		CodePublishNeedsServiceVersion:   CategoryInvalidVersion,
 		CodeDuplicateTemplatePlugin:      CategoryDuplicateName,
+		CodeDuplicateTemplateSkeleton:    CategoryDuplicateName,
 		CodeInvalidOriginRef:             CategoryInvalidReference,
 		CodeConfigRefUnresolved:          CategoryUnresolvedReference,
 		CodeConfigRefUnverified:          CategoryUnresolvedReference,
@@ -38,6 +39,15 @@ func TestCategoryOf(t *testing.T) {
 		CodeParameterNotDeclared:         CategoryConfigurationViolation,
 		CodeClassNotOffered:              CategoryConfigurationViolation,
 		CodeParameterSensitive:           CategoryConfigurationViolation,
+		CodeHostNotAllowed:               CategoryConfigurationViolation,
+		CodeIssuerNotAllowed:             CategoryConfigurationViolation,
+		CodeIdentityProviderNotAllowed:   CategoryConfigurationViolation,
+		CodePublicRouteWithoutTLS:        CategoryConfigurationViolation,
+		CodeUIExposedWithoutLogin:        CategoryConfigurationViolation,
+		CodeAllowedListUnchecked:         CategoryInconclusive,
+		CodeDependencyOfferingUnchecked:  CategoryInconclusive,
+		CodeSecretValueUnchecked:         CategoryInconclusive,
+		CodeConnectionOutputsUndeclared:  CategoryInconclusive,
 		CodeTagNotDigest:                 CategoryInvalidReference,
 		CodeEmptyCompatibility:           CategoryInvalidDependency,
 		CodeDependencyNameRequired:       CategoryInvalidDependency,
@@ -98,8 +108,14 @@ func expectedSeverities() map[Code]Severity {
 		CodeConfigRefNotEnforced:        SeverityWarning,
 		CodeEnvironmentValuesUnverified: SeverityWarning,
 		CodeDependencyUndeclared:        SeverityWarning,
+		CodePublishBuildDeprecated:      SeverityWarning,
 		// Info: a fact that never fails a run.
-		CodeContractBehind: SeverityInfo,
+		CodeContractBehind:              SeverityInfo,
+		CodeAllowedListUnchecked:        SeverityInfo,
+		CodeDependencyOfferingUnchecked: SeverityInfo,
+		CodeSecretValueUnchecked:        SeverityInfo,
+		CodeWrapValuesUnobservable:      SeverityInfo,
+		CodeConnectionOutputsUndeclared: SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
 		CodeEvidenceMissing:        SeverityUnknown,
 		CodeObservationUnsupported: SeverityUnknown,
@@ -309,5 +325,14 @@ func TestHealthFailingIsFamily2(t *testing.T) {
 		if got := SeverityFor(CodeHealthFailing, required); got != SeverityUnknown {
 			t.Errorf("required=%v: severity %q, want unknown", required, got)
 		}
+	}
+}
+
+func TestWrapFindingCode(t *testing.T) {
+	if CodeWrapWouldChangeWorkload != "WrapWouldChangeWorkload" {
+		t.Fatalf("code = %q", CodeWrapWouldChangeWorkload)
+	}
+	if CategoryFor(CodeWrapWouldChangeWorkload, true) != CategoryConfigurationViolation || SeverityFor(CodeWrapWouldChangeWorkload, true) != SeverityError {
+		t.Errorf("meta row = %s %s", CategoryFor(CodeWrapWouldChangeWorkload, true), SeverityFor(CodeWrapWouldChangeWorkload, true))
 	}
 }

@@ -1,0 +1,96 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package admission
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// conformanceRow is the part of a row of the core's conformance table this
+// driver reads.
+type conformanceRow struct {
+	Name      string `json:"name"`
+	Admission string `json:"admission"`
+}
+
+// admissionCases make each row's mistake by hand, as a namespace editor,
+// and return the apiserver's answer.
+var admissionCases = map[string]func(t *testing.T) error{
+	"pointer source changed by hand": func(t *testing.T) error {
+		u := mustCreate(t, as(fluxUser), ociRepo(uniq("conf")))
+		u.Object["spec"].(map[string]any)["url"] = "oci://elsewhere.example/apps/payments"
+		return as("alice").Update(context.Background(), u)
+	},
+	// A tag is never in the accepted list, which holds only the digests of
+	// verified producers naming this cluster.
+	"producer package not digest pinned": func(t *testing.T) error {
+		u := obj("pkg.crossplane.io/v1", "Provider", uniq("provider-aws"), map[string]string{"pacto.trianalab.io/block": "provider-aws"},
+			map[string]any{"package": "xpkg.example/provider-aws:v1.14.0", "skipDependencyResolution": true})
+		u.SetNamespace("")
+		return as(producerInstaller).Create(context.Background(), u)
+	},
+	"producer resource not allowed": func(t *testing.T) error {
+		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
+		delete(u.Object, "spec")
+		u.SetNamespace("")
+		return as("alice").Create(context.Background(), u)
+	},
+}
+
+// TestConformanceAdmission drives the admission column of the conformance
+// table against the rendered policies: each row the admission layer sees
+// is refused with a message that starts with the row's code and ends with
+// the catalog's next step. NamespaceNotOwned rows run in the offeringonly
+// package, whose apiserver binds nothing to system:authenticated (the
+// namespace guard's authorizer check needs that).
+func TestConformanceAdmission(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "pkg", "block", "testdata", "conformance.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Rows []conformanceRow `json:"rows"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	ran := 0
+	for _, row := range doc.Rows {
+		if row.Admission == "n/a" || row.Admission == string(refusal.NamespaceNotOwned) || strings.HasPrefix(row.Admission, "pending: ") {
+			continue
+		}
+		t.Run(row.Name, func(t *testing.T) {
+			mistake, ok := admissionCases[row.Name]
+			if !ok {
+				t.Fatalf("no admission case makes %q", row.Name)
+			}
+			code, _ := refusal.Parse(row.Admission)
+			e, ok := refusal.Lookup(code)
+			if !ok {
+				t.Fatalf("%s is not in the catalog", row.Admission)
+			}
+			err := mistake(t)
+			denied(t, err, "denied request: "+row.Admission+": ")
+			if !strings.HasSuffix(strings.TrimSpace(err.Error()), ". Next: "+e.Next) {
+				t.Fatalf("%v does not end with the catalog's next step %q", err, e.Next)
+			}
+		})
+		ran++
+	}
+	if ran == 0 {
+		t.Fatal("no conformance row reaches admission")
+	}
+}

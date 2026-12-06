@@ -50,6 +50,7 @@ To build the image from a checkout instead, `make docker-build` and
 | `PACTO_DASHBOARD_TRACES` | Offline OTLP/JSON trace exports to fold observed dependencies from. **Space-separated** list of paths | `""` |
 | `PACTO_DASHBOARD_OIDC_ISSUER_URL` | Identity provider people sign in with before the dashboard shows anything; every view then follows their Kubernetes RBAC (also `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL`, `_EXTRA_SCOPES`, `_DISPLAY_NAME` for the provider's name on the sign-in button and the claim mapping, see [dashboard authentication](integrations/kubernetes/dashboard-authentication.md)) | `""` (no sign-in) |
 | `PACTO_DASHBOARD_ALLOW_ANONYMOUS` | `true` serves beyond loopback without sign-in, to everyone who reaches the address; without it such a dashboard refuses to start | `false` |
+| `PACTO_DASHBOARD_BADGES` | Who may show README badges of their services: comma-separated `team:<name>`, `dri:<name>` or `service:<name>`. An owner entry counts only for a declared or attested owner. A bad entry stops the dashboard at start | `""` (no badges) |
 | `PACTO_DASHBOARD_REVIEW` | `local` reviews signed-in people with a LocalSubjectAccessReview in each `PACTO_DASHBOARD_NAMESPACE` only, which a namespaced Role grants; services without a namespace then show to nobody. `cluster` asks once about every namespace and needs a ClusterRole | `cluster` |
 | `PACTO_DASHBOARD_TOKEN_LOGIN` | `true` lets people sign in by pasting a Kubernetes bearer token | `false` |
 | `PACTO_DASHBOARD_SESSION_IDLE_TIMEOUT`, `PACTO_DASHBOARD_SESSION_MAX_AGE` | How long a session lasts idle and in all | `1h`, `12h` |
@@ -129,6 +130,7 @@ docker run -p 127.0.0.1:3000:3000 -e PACTO_DASHBOARD_ALLOW_ANONYMOUS=true \
 | `GET /health` | Returns `{"status": "ok", "version": "..."}`. Use for liveness and readiness probes. |
 | `GET /metrics` | Returns `{"serviceCount": N, "sourceCount": N}`: counters of the running process. |
 | `GET /api/stats` | Pacto outcomes over a window, from the run records in `PACTO_STATS_REGISTRY`: the numbers the Metrics page draws, labelled unsigned statistics. |
+| `GET /badge/<service>/<metric>.svg` | An SVG badge of an opted-in service (`PACTO_DASHBOARD_BADGES`); the metric is `ci-plan`, `match` or `completeness`. It answers from the caller's view, so on a sign-in dashboard a signed-out reader gets the sign-in refusal, and a README badge renders for anyone only with `PACTO_DASHBOARD_ALLOW_ANONYMOUS`; a local dashboard answers callers on the same machine from the full view. A service that is missing, hidden or not opted in gets the same `404`. The `ci-plan` value comes from unsigned CI run records: anyone who can push to the stats repository can change it, so scope its write access per team. |
 | `GET /openapi.json` | OpenAPI 3.1 specification (includes a server URL matching the bind address). Also served as `/openapi.yaml`, and downgraded to OpenAPI 3.0.3 at `/openapi-3.0.json`. |
 | `GET /docs` | Interactive API documentation. |
 

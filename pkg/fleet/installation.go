@@ -1,10 +1,14 @@
 package fleet
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // Provenance and completeness of an installation part. host is a fact the
@@ -45,12 +49,19 @@ const (
 	installationAppliersNoQuery  = "; " + installationNoQuery + ", so appliers are not read here"
 	installationNoWorkloads      = "; no workload source in your view reads this cluster's Argo CD and Flux objects, so appliers are not read here"
 	installationUndiscovered     = "; Pacto could not discover the Argo CD and Flux APIs, so appliers are not read here"
-	installationDeliveryKept     = "; the declared profile hardened renders no Pacto delivery, so the API is served by CRDs Helm kept and no applier is listed"
+	installationDeliveryKept     = "; the declared scope namespace renders no Pacto delivery, so the API is served by CRDs Helm kept and no applier is listed"
 )
 
 // applyingKinds are the Argo CD and Flux kinds that apply workloads: a row
 // that counts none of them names no applier.
 var applyingKinds = []string{"Application", "Kustomization", "HelmRelease"}
+
+// ScopeNamespace is the name an installation's profile carries beside its
+// write level when the chart's scope is namespace (the former profile
+// hardened): Pacto acts only in its watched namespaces.
+// ponytail: the scope rides in the advertised profile list, so readers of
+// the detected ConfigMap need no second field.
+const ScopeNamespace = "namespace"
 
 // InstallationDeclared is what the operator was configured with, read from
 // its detection's Installation block: declared by a person, never inferred.
@@ -63,6 +74,16 @@ type InstallationDeclared struct {
 	ClusterID string
 	AsOf      time.Time
 	Source    string
+	// Allowed is the installation's allowed lists; nil when the operator
+	// does not advertise them, which leaves every list unread.
+	Allowed *validation.AllowedLists
+	// Trust is the publishers and catalogs the installation trusts; nil
+	// when the operator does not advertise them, which leaves it unread.
+	Trust *block.Trust
+	// Identity is the installation key id the operator advertises (its
+	// snapshot key), the identity a federated read checks cycles by; empty
+	// when it advertises none.
+	Identity string
 }
 
 // InstallationInput is what a host knows when it answers: the declared block
@@ -95,6 +116,18 @@ type InstallationInput struct {
 	JoinSource  string
 	JoinAsOf    *time.Time
 	Now         time.Time
+}
+
+// DeclaredInstallations is the one installation cfg reads (see
+// [InstallationInput.Declared]), as the input an allowed-values read takes
+// (see [EntityFilter.Installations] and [Query.EnvironmentAllowed]); nil
+// when cfg is nil.
+func DeclaredInstallations(ctx context.Context, cfg func(context.Context) (*InstallationDeclared, SourceState)) []InstallationInput {
+	if cfg == nil {
+		return nil
+	}
+	d, st := cfg(ctx)
+	return []InstallationInput{{Declared: d, DeclaredState: &st}}
 }
 
 // Installation is how this installation runs, each part with where Pacto
@@ -131,7 +164,7 @@ type InstallationRegistry struct {
 // The delivery CRDs outlive a chart that dropped delivery (Helm keeps them),
 // so a served API is not proof a delivery controller runs.
 type InstallationDelivery struct {
-	Enabled      *bool                 `json:"enabled" doc:"The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared hardened profile"`
+	Enabled      *bool                 `json:"enabled" doc:"The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared scope namespace"`
 	Appliers     []InstallationApplier `json:"appliers" nullable:"false" doc:"What applies the workloads Pacto delivery promotes, inferred from available detected rows; listed only when enabled is true"`
 	Source       string                `json:"source" doc:"Where Pacto learned it, or why it is null"`
 	AsOf         *time.Time            `json:"asOf" doc:"When it was read"`
@@ -142,7 +175,7 @@ type InstallationDelivery struct {
 // InstallationApplier is one tool that applies what Pacto delivery promotes.
 type InstallationApplier struct {
 	Manager    string `json:"manager" doc:"The detected row's id: argocd or flux"`
-	Mode       string `json:"mode" enum:"adopted,idp-flux" doc:"adopted: Pacto adopts the applier that owns the workloads; idp-flux: profile idp delivers unmanaged workloads through Flux"`
+	Mode       string `json:"mode" enum:"adopted,idp-flux" doc:"adopted: Pacto adopts the applier that owns the workloads; idp-flux: profile platform delivers unmanaged workloads through Flux"`
 	Provenance string `json:"provenance" enum:"declared,observed,inferred,host"`
 	Source     string `json:"source" doc:"The row Pacto inferred it from"`
 }
@@ -276,7 +309,7 @@ func (q *Query) installationDelivery(in InstallationInput, d *InstallationDeclar
 	}
 	switch {
 	case !enabled:
-	case d != nil && slices.Contains(d.Profile, "hardened"):
+	case d != nil && slices.Contains(d.Profile, ScopeNamespace):
 		out.notRead(installationDeliveryKept)
 	default:
 		q.addAppliers(&out, d)
@@ -297,7 +330,13 @@ func (out *InstallationDelivery) notRead(note string) {
 // when it is known (else in every cluster of the view). A row that is not
 // available, no workload source to read the rows, or a failed discovery lists
 // nothing and makes the part partial: an unread input is never an empty list.
-// The flux row reads idp-flux when d declares profile idp (hardened never
+// HoldsPlatform says whether a declared profile holds platform, or idp, its
+// name in the detections operators before chart 7 signed.
+func HoldsPlatform(profile []string) bool {
+	return slices.Contains(profile, "platform") || slices.Contains(profile, "idp")
+}
+
+// The flux row reads idp-flux when d declares profile platform (scope namespace never
 // reaches here); Pacto cannot prove who installed Flux, so the source says
 // only what it read.
 func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) {
@@ -305,9 +344,9 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 		out.notRead(installationAppliersNoQuery)
 		return
 	}
-	cluster, idp := "", false
+	cluster, platform := "", false
 	if d != nil {
-		cluster, idp = d.ClusterID, slices.Contains(d.Profile, "idp")
+		cluster, platform = d.ClusterID, HoldsPlatform(d.Profile)
 	}
 	clusters := clusterOfSource(q.snap)
 	read := false
@@ -321,7 +360,7 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 		case p.ID == ProviderKubernetesWorkloads:
 			read = true
 		case p.ID == ProviderArgoCD || p.ID == ProviderFlux:
-			out.addApplier(p, idp && p.ID == ProviderFlux)
+			out.addApplier(p, platform && p.ID == ProviderFlux)
 		}
 	}
 	if !read && !strings.Contains(out.Source, installationUndiscovered) {
@@ -330,9 +369,9 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 }
 
 // addApplier lists p's manager once when p is available and counts an object
-// of an applying kind: a served CRD with nothing in it applies nothing. idp
+// of an applying kind: a served CRD with nothing in it applies nothing. platform
 // lists it in mode idp-flux.
-func (out *InstallationDelivery) addApplier(p Provider, idp bool) {
+func (out *InstallationDelivery) addApplier(p Provider, platform bool) {
 	switch {
 	case p.Status != SourceAvailable:
 		out.notRead("; " + p.ID + installationApplierNotListed)
@@ -342,8 +381,8 @@ func (out *InstallationDelivery) addApplier(p Provider, idp bool) {
 	default:
 		a := InstallationApplier{Manager: p.ID, Mode: InstallationApplierAdopted, Provenance: ProvenanceInferred,
 			Source: "detected " + p.ID + " row; " + installationApplierEvidence}
-		if idp {
-			a.Mode, a.Source = InstallationApplierIDPFlux, "detected flux row; profile idp declared; "+installationApplierEvidence
+		if platform {
+			a.Mode, a.Source = InstallationApplierIDPFlux, "detected flux row; profile platform declared; "+installationApplierEvidence
 		}
 		out.Appliers = append(out.Appliers, a)
 	}

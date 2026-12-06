@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Helpers delivery.sh and delivery-demo.sh share: the image build and the reads
-# of Operations and Stages. Every reader names its Stage explicitly, so a call
-# copied between the scripts cannot silently check another Stage. Source it
+# Helpers the delivery scenarios share: the image build, the reads of
+# Operations and Stages and the impersonated person who approves. Every reader
+# names its Stage explicitly, so a call copied between the scripts cannot
+# silently check another Stage. Source it
 # after lib.sh (eventually, fail, build_operator_images, _PACTO_ROOT).
 #
 # Waits are bounded by DELIVERY_OP_WAIT (an Operation appears) and
@@ -44,3 +45,56 @@ runs() { [ "$(pointer "$1" "$2")" = "$3" ]; } # NS STAGE DIGEST
 # published_in NS STAGE DIGEST — the Stage remembers DIGEST as published: Flux
 # verified its signature on the candidate OCIRepository.
 published_in() { kubectl -n "$1" get stage "$2" -o json | jq -e --arg d "$3" '.status.published // [] | index($d)' >/dev/null; }
+
+# person_init — SERVER, CA, CERT and KEY from the current kubeconfig, which
+# person_kubeconfig impersonates through.
+person_init() {
+  SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
+  CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
+  CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
+  KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+}
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# person_kubeconfig USER GROUP [AUTH_TIME] — a kubeconfig impersonating USER in
+# GROUP who logged in at AUTH_TIME (default now). Call person_init first.
+person_kubeconfig() {
+  local f at="${3:-$(now)}"; f="$(mktemp)"
+  cat > "$f" <<YAML
+apiVersion: v1
+kind: Config
+clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
+users:
+- name: "$1"
+  user:
+    client-certificate-data: "$CERT"
+    client-key-data: "$KEY"
+    as: "$1"
+    as-groups: ["$2"]
+    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$at"]}
+contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
+current-context: c
+YAML
+  echo "$f"
+}
+# approve USER GROUP NS OP — the Approval a person with a fresh login creates
+# for the decision OP's plan asks, as they would send it.
+approve() {
+  local at kc uid intent groups decision
+  at="$(now)"; kc="$(person_kubeconfig "$1" "$2" "$at")"
+  uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
+  intent="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
+  decision="$(field "$3" "$4" plan.floor.decision)"
+  # A promote held again because its verify window closed unconfirmed
+  # (VerifyUnknown) is answered by accepting the unknown: an approval of the
+  # version that already shipped no longer counts.
+  [ "$(field "$3" "$4" reason)" != VerifyUnknown ] || decision=accept-unknown
+  groups="$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -c '.status.userInfo.groups')"
+  KUBECONFIG="$kc" kubectl -n "$3" create -f - >/dev/null <<YAML
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Approval
+metadata:
+  generateName: $4-
+  ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
+spec: {operation: "$4", operationUID: "$uid", intentDigest: "$intent", decision: $decision, note: "the kind run approves", by: "$1", authTime: "$at", groups: $groups}
+YAML
+}

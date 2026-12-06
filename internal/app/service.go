@@ -17,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contractview"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -31,9 +32,15 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers. Nil reads none, so availability is unknown.
+	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
 	Version string
+	// GitCommit is the commit the running CLI was built from; empty when
+	// the build did not record one.
+	GitCommit string
 	// ExternalCatalogRef is the organization external catalog every local
 	// completion merges over the default, as oci://REPOSITORY@sha256:DIGEST
 	// (pacto init --external-catalog, PACTO_EXTERNAL_CATALOG). Empty is the
@@ -44,6 +51,10 @@ type Service struct {
 	// --owner-policy). Empty reads the policy from the signed target
 	// snapshots beside the registry.
 	OwnerPolicyPath string
+	// BlockRender renders a block's fixtures against its committed golden
+	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
+	// the check not run.
+	BlockRender block.RenderFunc
 
 	// sys holds the side effects the methods reach for; read it through env.
 	sys sysDeps
@@ -90,8 +101,13 @@ type sysDeps struct {
 	// one; its server and CA tell two clusters with one id apart.
 	contextConfig func(context string) (*rest.Config, error)
 	// newDynamic builds the client a k8s: detection ref is read with.
-	newDynamic  func() (dynamic.Interface, error)
-	kubeContext func() string
+	newDynamic func() (dynamic.Interface, error)
+	// exportClients builds the clients pacto export helm reads a cluster with.
+	exportClients func(*rest.Config) (dynamic.Interface, preferredResources, error)
+	// kubeContexts lists the kubeconfig's context names, for the export to
+	// find the one that reaches a member.
+	kubeContexts func() []string
+	kubeContext  func() string
 	// snapshotTimeout bounds one target snapshot resolution; zero is
 	// delivery.TargetSnapshotReadTimeout.
 	snapshotTimeout time.Duration
@@ -104,6 +120,8 @@ type sysDeps struct {
 	run runner
 	// lookPath finds the program a publish build runs.
 	lookPath func(file string) (string, error)
+	// scanPath finds the SBOM generators and scanners publish runs.
+	scanPath func(file string) (string, error)
 	// publishRegistry is the registry publish reads and writes.
 	publishRegistry func() publish.Registry
 	// refusalRepo opens a contract registry repository with the CLI's
@@ -111,7 +129,7 @@ type sysDeps struct {
 	refusalRepo func(path string) (*remote.Repository, error)
 	// statsRepo opens the stats repository run records are read from.
 	statsRepo func(path string) (*remote.Repository, error)
-	// login is the person's interactive Sigstore login `pacto declare` signs with.
+	// login is the person's interactive Sigstore login `pacto block publish` signs with.
 	login func(context.Context, declareLogin) (string, error)
 }
 
@@ -172,6 +190,9 @@ func publishDefaults(d *sysDeps) {
 	}
 	if d.lookPath == nil {
 		d.lookPath = exec.LookPath
+	}
+	if d.scanPath == nil {
+		d.scanPath = defaultScanPath
 	}
 	if d.publishRegistry == nil {
 		d.publishRegistry = defaultPublishRegistry

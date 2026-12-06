@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -21,6 +23,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -53,11 +57,14 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			"There is no approve tool for agents. `approve` is for people.",
 	}
 	cmd.PersistentFlags().StringP("namespace", "n", "default", "namespace of the Stage and its Operations")
+	cmd.PersistentFlags().String("trusted-root", "", "Sigstore trusted root JSON offering signatures are verified with, the installation's delivery.publishers.trustedRoot (default: public-good Sigstore)")
 	cmd.PersistentFlags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.PersistentFlags().String("trust", "", "the trust config delivery records are verified with: the recorder's PEM public key, "+
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
 	cmd.PersistentFlags().String("detected", "", "what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, "+
 		"or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too")
+	cmd.PersistentFlags().StringArray("evidence-url", nil, "base URL of an Evidence Server a provision's plan reads the provisioning reports of, "+
+		"as the promoter does (repeatable; default $"+evidenceSourceEnv+")")
 	cmd.AddCommand(
 		newDeliveryTypesCommand(v),
 		newDeliveryDescribeCommand(v),
@@ -113,9 +120,35 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS)}, ns, nil
+		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root"),
+		Provisioned: provisionedReader(cmd)}).CheckOfferings()
+	if d.revisionEvidence != nil {
+		c.Vulnerabilities = d.revisionEvidence
+	}
+	return c, ns, nil
+}
+
+// evidenceSourceEnv names the Evidence Server a plan reads provisioning
+// reports from when no --evidence-url does: the one the operator wires.
+const evidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+
+// provisionedReader reads the provisioning reports of every Evidence Server
+// --evidence-url names, as the promoter reads them, so a client plans the
+// provision the promoter plans.
+func provisionedReader(cmd *cobra.Command) func(context.Context) ([]fleet.RawProvisioning, string) {
+	urls, _ := cmd.Flags().GetStringArray("evidence-url") //nolint:errcheck // a command without the flag names none
+	return provisionedFrom(urls...)
+}
+
+// provisionedFrom reads the provisioning reports of the Evidence Servers at
+// urls, else of the one $PACTO_EVIDENCE_SOURCE_URL names; nil for none.
+func provisionedFrom(urls ...string) func(context.Context) ([]fleet.RawProvisioning, string) {
+	if u := os.Getenv(evidenceSourceEnv); len(urls) == 0 && u != "" {
+		urls = []string{u}
+	}
+	return evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, urls...)
 }
 
 // promoteMembers reads, for each promote, the approved members of the hub dyn
@@ -195,13 +228,26 @@ func orNone(s []string) string {
 // addRequestFlags declares the flags that describe an operation.
 func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("stage", "", "the Stage to change; or name --service and --environment to request a promote on the hub's members")
-	cmd.Flags().String("type", delivery.TypePromote, "operation type")
+	var types []string
+	for _, t := range delivery.Types() {
+		types = append(types, strings.TrimPrefix(t.ID, "delivery.pacto.trianalab.io/"))
+	}
+	cmd.Flags().String("type", delivery.TypePromote, "operation type ("+strings.Join(types, ", ")+"; see pacto delivery types); "+
+		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; "+
+		"restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace)")
+	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
 		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
-		"for "+delivery.TypeAutonomy+" a level (observe, advise, auto-nonbreaking or autonomous)")
-	cmd.Flags().String("from", "", "where the Stage is now: a digest, or a level for "+delivery.TypeAutonomy+" (defaults to its pointer, or to its current level)")
+		"for "+delivery.TypeAutonomy+" a level (observe, advise, auto-nonbreaking or autonomous); "+
+		"for "+delivery.TypeProvision+" a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)")
+	cmd.Flags().String("from", "", "where the Stage is now: a digest, a level for "+delivery.TypeAutonomy+" or a contract reference for "+delivery.TypeProvision+
+		" (defaults to its pointer, its current level or the revision the last provision handed off)")
 	cmd.Flags().String("undoes", "", "for a rollback: the name of the operation it undoes")
 	cmd.Flags().String("record", "", "for "+delivery.TypeAcknowledge+": the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it")
+	cmd.Flags().String("configuration", "", "for "+delivery.TypeRestore+": the configuration whose offering keeps the backup (backup or postgresql)")
+	cmd.Flags().String("snapshot", "", "for "+delivery.TypeRestore+": the backup or snapshot to restore (default the newest)")
+	cmd.Flags().String("point-in-time", "", "for "+delivery.TypeRestore+": the moment to restore to (RFC 3339), for an offering that keeps a continuous log")
+	cmd.Flags().String("target-namespace", "", "for "+delivery.TypeRestore+": where to restore; default the namespace the backup came from, or a new namespace a person names")
 	cmd.Flags().String("reason", "", "why, for the record")
 	cmd.Flags().String("correlation-id", "", "an id that ties this change to an incident or another change, such as a ticket; "+
 		"kept with the change and its record, filtered by pacto delivery history --correlation-id")
@@ -212,6 +258,28 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
 	cmd.Flags().StringArray("member", nil, "member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)")
 	cmd.Flags().String("registry", "", "member mode: the registry the members publish to, or its pacto-targets repository")
+	cmd.Flags().Int32("replicas", -1, "for scale-override: the temporary replica count (0 to 1000)")
+	cmd.Flags().String("expires-at", "", "for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)")
+	cmd.Flags().String("claim", "", "for rotate-secret: the secrets-store offering claim")
+	cmd.Flags().String("key", "", "for rotate-secret: the key of the claim to rotate; never a value")
+	cmd.Flags().String("role", "", "for break-glass, the only way to elevate (never edit RBAC directly): the fixed role ("+strings.Join(delivery.BreakGlassRoles, ", ")+") in the Stage's namespace")
+	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, at most the installation's window")
+	cmd.Flags().String("idempotency-key", "", "for day-2 types: a retry with the same key on the same Stage does nothing")
+}
+
+// day2Params are the day-2 flags, nil when none is set.
+func day2Params(cmd *cobra.Command) *delivery.Params {
+	get := func(name string) string { s, _ := cmd.Flags().GetString(name); return s }
+	replicas, _ := cmd.Flags().GetInt32("replicas")
+	minutes, _ := cmd.Flags().GetInt32("minutes")
+	p := delivery.Params{ExpiresAt: get("expires-at"), Claim: get("claim"), Key: get("key"), Role: get("role"), Minutes: minutes}
+	if replicas >= 0 {
+		p.Replicas = &replicas
+	}
+	if p.Replicas == nil && p.ExpiresAt == "" && p.Claim == "" && p.Key == "" && p.Role == "" && p.Minutes == 0 {
+		return nil
+	}
+	return &p
 }
 
 func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
@@ -223,7 +291,12 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	members, _ := cmd.Flags().GetStringArray("member")
 	req := delivery.Request{Namespace: ns, Stage: get("stage"), Type: typ, To: get("to"), From: get("from"),
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
-		Service: get("service"), Environment: get("environment"), Members: members}
+		Service: get("service"), Environment: get("environment"), Members: members,
+		Params: day2Params(cmd), IdempotencyKey: get("idempotency-key")}
+	if typ == delivery.TypeRestore {
+		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
+			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
+	}
 	if err := delivery.CheckRequestMode(req, get("registry")); err != nil {
 		return req, err
 	}
@@ -315,9 +388,14 @@ func printCandidates(out io.Writer, c *delivery.CandidateVersions) {
 }
 
 // printVerdict prints one verdict as a person reads it: an evidence gate's
-// Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel).
+// Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel), and
+// the stable code a verdict cites leads its message.
 func printVerdict(w io.Writer, indent string, v delivery.Verdict) {
-	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), v.Message)
+	msg := v.Message
+	if code := v.Citation["code"]; code != "" {
+		msg = code + ": " + msg
+	}
+	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), msg)
 }
 
 func printPlan(w io.Writer, p delivery.PlanAnswer) {
@@ -330,6 +408,8 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanManifests(w, p)
+	printObjectsDiff(w, p.Objects)
+	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
 	}
@@ -416,6 +496,81 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 			_, _ = fmt.Fprintf(w, "%-11s%s\n", k+":", item)
 		}
 	}
+}
+
+// maxPrintedChanges is how many changed objects a plan prints.
+const maxPrintedChanges = 5
+
+// printObjectsDiff prints the objects diff in one line, then up to
+// maxPrintedChanges changed objects with their paths and what was not
+// compared.
+func printObjectsDiff(w io.Writer, d *delivery.ObjectsDiff) {
+	if d == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "diff:      %s\n", d.Line())
+	for _, c := range d.Changed[:min(len(d.Changed), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  changed  %s: %s\n", c.Object, strings.Join(c.Paths, ", "))
+	}
+	if more := d.ChangedCount - min(len(d.Changed), maxPrintedChanges); more > 0 {
+		_, _ = fmt.Fprintf(w, "  changed  and %d more\n", more)
+	}
+	for _, u := range d.Unknown[:min(len(d.Unknown), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  unknown  %s\n", u)
+	}
+}
+
+// printPlanProvision lists the resource changes the plan asks the provider's
+// adapter for, one line each, then why the list may be incomplete.
+func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
+	if p == nil {
+		return
+	}
+	for _, c := range p.Changes {
+		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
+			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+		if c.Class != "" {
+			parts = append(parts, "class "+c.Class)
+		}
+		if len(c.Fields) > 0 {
+			parts = append(parts, "fields "+strings.Join(c.Fields, ", "))
+		}
+		if c.Stateful {
+			parts = append(parts, "stateful (deletionPolicy "+c.DeletionPolicy+")")
+		}
+		if c.Destructive {
+			parts = append(parts, "destructive")
+		}
+		_, _ = fmt.Fprintf(w, "provision: %s\n", strings.Join(parts, "  "))
+		printConnectionSnippet(w, c)
+	}
+	for _, u := range p.Unknown {
+		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
+	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "provision: note: %s: %s. Next: %s\n", n.Code, n.Message, n.Next)
+	}
+}
+
+// printConnectionSnippet prints, for a resource the plan creates whose
+// offering's outputs declare a connection, what the workload adds to read
+// it: an envFrom entry for the Secret, or an env entry per key its keyMap
+// renames. Pacto writes that patch itself only on a Kustomization it
+// created in platform mode; anywhere else the plan prints it.
+func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
+	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
+		return
+	}
+	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
+	if c.Connection.Keys != nil {
+		env := make([]string, len(c.Connection.Keys))
+		for i, k := range c.Connection.Keys {
+			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
+		}
+		wire = "env: [" + strings.Join(env, ", ") + "]"
+	}
+	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened
@@ -709,6 +864,7 @@ func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {
 					printExplainedVerdict(w, x)
 				}
 				printOrder(w, e.Order)
+				printObjectsDiff(w, e.Objects)
 				printStageNow(w, e.Stage)
 				return nil
 			}, nil)
@@ -746,6 +902,9 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 		_, _ = fmt.Fprint(w, ", on auto-hold")
 	}
 	_, _ = fmt.Fprintln(w)
+	if u := s.UnplannedChange; u != nil {
+		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)
 		for _, x := range lc.Verdicts {
@@ -819,7 +978,7 @@ func newDeliveryHistoryCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd.Flags().String("since", "", "only changes at or after this RFC 3339 time, or this long before now (2h)")
 	cmd.Flags().String("until", "", "only changes at or before this RFC 3339 time, or this long before now (30m)")
 	cmd.Flags().String("service", "", "with --all, only the Stages of this service")
-	cmd.Flags().String("domain", "", "with --service, its registry domain; a Stage that names none matches any")
+	cmd.Flags().String("domain", "", "with --service, its registry domain; with none, its Stages in every domain match")
 	cmd.Flags().String("cause", "", "only changes whose cause (reason, operation or cited verdict) names this text, ignoring case; it narrows the timeline too")
 	cmd.Flags().String("correlation-id", "", "only changes with exactly this correlation id; it narrows the timeline too")
 	cmd.Flags().String("at", "", "what each Stage ran at this RFC 3339 time, or this long before now, from its signed records; with --stage or --all")

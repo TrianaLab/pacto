@@ -31,14 +31,14 @@ kubectl create clusterrolebinding pacto-cluster-approver --clusterrole=pacto-clu
 ```
 
 `clusterjoins` is a virtual resource with no CRD. A certificate names no
-groups, so the hub never counts a grant to a group. A profile `hardened` cluster can be a
+groups, so the hub never counts a grant to a group. A scope `namespace` cluster can be a
 member but never a hub: it renders no delivery and so no approver signers.
 
 ## Approve a member
 
 The new cluster shows as pending on Data sources, in
 `pacto cluster list --registry ghcr.io/acme` and in the MCP tool
-`pacto_cluster_list`. Ask the member's admin for its key id, read in the
+`pacto_fleet_clusters`. Ask the member's admin for its key id, read in the
 member, or copy the approve line `helm upgrade` prints there, which fills in
 the cluster's UID and key id:
 
@@ -73,6 +73,27 @@ person, and a member asks a person before a change that is not plainly
 non-breaking ([Multi-cluster](multi-cluster.md#consumers-and-delivery-across-clusters)).
 To ship a version to members, see
 [Deliver through a member](integrations/kubernetes/delivery-members.md#deliver-through-a-member).
+
+## Automatic join of a produced cluster
+
+A cluster an [environment offering](environment-compositions.md) produced
+joins with no manual step. Its composition installs the Pacto operator as a
+member, which publishes a self-signed snapshot. The provisioning adapter
+reports the produced cluster's UID and key id in its signed evidence, and the
+promoter records a join signed by the recorder key when the snapshot names
+the same UID and key. The record names the environment, the offering revision
+and the provision Operation, and its approver reads
+`provision:<namespace>/<operation>`.
+
+Every reader counts that record when the hub recorder's public key verifies
+it: the promoter and the dashboard read the key from the installation's
+publisher trust config (`delivery.recorder.signing.publicKey` or keyless
+recorder signing), and `pacto ci` and `pacto delivery plan` read the same
+config, with no detection. Like a person's approval, the record names the key
+it approves. A snapshot with the right UID and another key never joins, and a
+member whose key changes shows pending again until a new join names the new
+key. When the environment retires, the promoter records a removal. A person
+can still approve or remove the cluster by hand, and that decision wins.
 
 ## Remove, rebuild and rotate
 
@@ -122,7 +143,7 @@ approved group mappings and no channel.
 The hub's dashboard must know the host members dial: the host of
 `--oidc-redirect-url`, else `--members-host`. An operator-managed dashboard
 takes it from `dashboard.auth.oidc.redirectURL`, so it needs OIDC sign-in to
-be a hub. A profile `hardened` cluster runs no review channel.
+be a hub. A scope `namespace` cluster runs no review channel.
 
 ## Identity models
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fakeCreator records the golden paths the routes hand it.
@@ -156,7 +157,7 @@ func TestCreateServicePathRefusedOutsideView(t *testing.T) {
 }
 
 func TestCreateServiceRouteErrors(t *testing.T) {
-	f := &fakeCreator{write: true, err: Refuse(http.StatusForbidden, "NotAllowed", "ana may not create services in team-billing")}
+	f := &fakeCreator{write: true, err: Refuse(http.StatusForbidden, refusal.NotAllowed, "ana may not create services in team-billing")}
 	base := createServer(t, viewerAuth(true, AuthState{}), nil, f, "")
 	for _, path := range []string{"/api/fleet/services", "/api/fleet/services/accept"} {
 		body := acceptBody("http-service", "draft")

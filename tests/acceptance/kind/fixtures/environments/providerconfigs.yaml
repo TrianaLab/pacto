@@ -1,0 +1,16 @@
+# dev-eu holds a federated identity; static-eu a key in a Secret, which
+# profile platform refuses until platform.environments.allowStaticCredentials lists it.
+# No prod-eu exists.
+apiVersion: e2e.pacto.trianalab.io/v1
+kind: ProviderConfig
+metadata: {name: dev-eu}
+spec:
+  credentials: {source: IRSA}
+---
+apiVersion: e2e.pacto.trianalab.io/v1
+kind: ProviderConfig
+metadata: {name: static-eu}
+spec:
+  credentials:
+    source: Secret
+    secretRef: {namespace: pacto-operator-system, name: static-eu-key, key: credentials}

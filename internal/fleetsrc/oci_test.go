@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -870,12 +872,15 @@ func TestOCISourceProvenanceHook(t *testing.T) {
 	}
 	var seen []string
 	var resolvesAtCheck []int
+	var mu sync.Mutex // the checks run concurrently
 	start := time.Now()
 	s.Provenance = func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance {
 		dl, ok := ctx.Deadline()
-		if !ok || dl.After(start.Add(provenanceBudget+time.Second)) {
+		if !ok || dl.After(start.Add(defaultProvenanceBudget+time.Second)) {
 			t.Errorf("deadline %v %v", dl, ok)
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		seen = append(seen, source+" "+ref+" "+c.Service.Name)
 		resolvesAtCheck = append(resolvesAtCheck, store.resolves)
 		return &fleet.BundleProvenance{Source: source, Signature: fleet.BundleSignature{Status: fleet.SignatureUnknown}}
@@ -884,7 +889,8 @@ func TestOCISourceProvenanceHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"reg oci://ghcr.io/x/a@" + dgstA + " a", "reg ghcr.io/x/b:1.0.0 b"}
+	want := []string{"reg ghcr.io/x/b:1.0.0 b", "reg oci://ghcr.io/x/a@" + dgstA + " a"}
+	slices.Sort(seen)
 	if strings.Join(seen, "|") != strings.Join(want, "|") {
 		t.Fatalf("hook calls %q, want %q", seen, want)
 	}

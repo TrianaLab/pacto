@@ -51,6 +51,9 @@ func (q *Query) Namespaces() []ClusterNamespace {
 		}
 	}
 	clusters := clusterOfSource(q.snap)
+	for _, t := range q.snap.stageTies {
+		seen[ClusterNamespace{clusters[t.source], t.Namespace}] = true
+	}
 	scopeNamespaces(q.snap, clusters, seen)
 	providerNamespaces(q.snap.Providers, clusters, seen)
 	// A namespaced managed resource (ACK, ASO, Config Connector, Crossplane
@@ -269,10 +272,10 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenTargets := unreadableClusterTargets(s, readable, visible)
 	extensionRecords := readableExtensionRecords(s, readable, visible)
 	linkedNames := linkedKindHidden(s, workloadHidden(hiddenNS, workloadVisible), clusters, hiddenTargets)
-	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
+	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible, stageTied(s, clusters, hiddenNS))
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) {
+		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -327,8 +330,12 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	// service never shows as the holder of a name.
 	markTemplates(&out)
 	restrictExternals(&out, s, visible)
+	out.hiddenRepositoryServices, out.hiddenRepositoryCount = hiddenRepositories(s, &out, hiddenSvc)
 	restrictOfferingDrift(&out, s, hiddenSvc, visible)
+	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
+	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
+	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(&out, s)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)
 	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, hiddenSvc)
 	restrictReports(&out, s)
@@ -485,12 +492,18 @@ func restrictReports(out, s *FleetSnapshot) {
 	}
 	for i := range out.Provisioning {
 		if rec := &out.Provisioning[i]; hidden(rec) {
-			rec.Provider, rec.ExternalRef, rec.Producer, rec.ProducerKeyID = "", "", alias[rec.Producer], ""
+			rec.Provider, rec.ExternalRef, rec.Producer, rec.ProducerKeyID, rec.Reason = "", "", alias[rec.Producer], "", ""
 		}
 	}
 	out.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(rec UsageRecord) bool {
 		return out.Services[rec.ServiceKey] == nil || hiddenUse[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}]
 	})
+	// A restricted reader sees the spend of the services it may see only:
+	// unattributed and idle spend may be a hidden namespace's.
+	out.Spend = slices.DeleteFunc(slices.Clone(s.Spend), func(rec SpendRecord) bool { return out.Services[rec.ServiceKey] == nil })
+	// A child's services are the child's, read with its credential, never
+	// this view's: a restricted reader sees each child as hidden.
+	out.Installations = nil
 }
 
 // hiddenUseKeys is every entry a visible consumer's report may name on a
@@ -630,6 +643,34 @@ func targetsHidden(out *FleetSnapshot, services map[ServiceKey]*ServiceRecord, o
 		}
 	}
 	return offeringOnly
+}
+
+// hiddenByEnvironment counts, per environment, the targets of s the view out
+// dropped and the services that run there with no target out shows there.
+func hiddenByEnvironment(out, s *FleetSnapshot) (targets, services map[string]int) {
+	targets, services = map[string]int{}, map[string]int{}
+	shown := map[string]map[ServiceKey]bool{}
+	for _, t := range out.Targets {
+		if shown[t.Environment] == nil {
+			shown[t.Environment] = map[ServiceKey]bool{}
+		}
+		shown[t.Environment][t.ServiceKey] = true
+	}
+	counted := map[string]map[ServiceKey]bool{}
+	for k, t := range s.Targets {
+		if t.Environment == "" || out.Targets[k] != nil {
+			continue
+		}
+		targets[t.Environment]++
+		if counted[t.Environment] == nil {
+			counted[t.Environment] = map[ServiceKey]bool{}
+		}
+		if !shown[t.Environment][t.ServiceKey] && !counted[t.Environment][t.ServiceKey] {
+			counted[t.Environment][t.ServiceKey] = true
+			services[t.Environment]++
+		}
+	}
+	return targets, services
 }
 
 // keepsEveryName reports whether a caller restricted or not may see every
@@ -1107,11 +1148,12 @@ func kubeTarget(t *TargetRecord) bool { return t.Kind == SourceKindKubernetes &&
 
 // hiddenServices is the services whose Kubernetes targets all run in a hidden
 // namespace, and with hideUnscoped the services with no Kubernetes target. Of
-// those, a service that declares its offering and a golden path stay visible
-// when the snapshot knows they have no Kubernetes placement; they are returned
-// in offeringOnly. An inferred service has no target: its namespace and
-// workloadVisible (nil hides it) decide it alone.
-func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hiddenTargets map[TargetKey]bool, hideUnscoped bool, workloadVisible func(cluster, namespace, kind string) bool) (hiddenSvc, offeringOnly map[ServiceKey]bool) {
+// those, a service tied (a Stage in a namespace the caller reads delivers it)
+// stays visible, and a service that declares its offering and a golden path
+// stay visible when the snapshot knows they have no Kubernetes placement; they
+// are returned in offeringOnly. An inferred service has no target: its
+// namespace and workloadVisible (nil hides it) decide it alone.
+func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hiddenTargets map[TargetKey]bool, hideUnscoped bool, workloadVisible func(cluster, namespace, kind string) bool, tied map[ServiceKey]bool) (hiddenSvc, offeringOnly map[ServiceKey]bool) {
 	hiddenSvc, offeringOnly = map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	placed := kubePlacementKnown(s)
 	for k, svc := range s.Services {
@@ -1125,6 +1167,7 @@ func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hidden
 		switch {
 		case hidden && !shown:
 			hiddenSvc[k] = true
+		case !scoped && tied[k]:
 		case !scoped && hideUnscoped && (svc.OfferingProvenance == ProvenanceDeclared || svc.Template) && placed:
 			offeringOnly[k] = true
 		case !scoped && hideUnscoped:
@@ -1132,6 +1175,35 @@ func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hidden
 		}
 	}
 	return hiddenSvc, offeringOnly
+}
+
+// sourcedStageTie is a StageTie and the source that read it.
+type sourcedStageTie struct {
+	source string
+	StageTie
+}
+
+// stageTied is the services a Stage in a namespace hiddenNS does not hold
+// delivers. A Stage names its service by name and, optionally, domain; it ties
+// only when exactly one service of s matches, so a name two domains share
+// widens nothing.
+func stageTied(s *FleetSnapshot, clusters map[string]string, hiddenNS map[ClusterNamespace]bool) map[ServiceKey]bool {
+	tied := map[ServiceKey]bool{}
+	for _, t := range s.stageTies {
+		if hiddenNS[ClusterNamespace{clusters[t.source], t.Namespace}] {
+			continue
+		}
+		var match []ServiceKey
+		for k := range s.Services {
+			if d, n := ParseServiceKey(k); n == t.Service && (t.Domain == "" || d == "" || d == t.Domain) {
+				match = append(match, k)
+			}
+		}
+		if len(match) == 1 {
+			tied[match[0]] = true
+		}
+	}
+	return tied
 }
 
 // kubeScope reports whether some Kubernetes target of svc runs in a hidden
@@ -1554,6 +1626,12 @@ func restrictOfferingDrift(out, s *FleetSnapshot, hiddenSvc map[ServiceKey]bool,
 	}
 }
 
+// providerConfigsUnreadable reports whether a ProviderConfig observation of
+// s comes from a cluster the caller may read nothing in.
+func providerConfigsUnreadable(s *FleetSnapshot, readable map[string]bool, visible func(cluster, namespace string) bool) bool {
+	return slices.ContainsFunc(s.providerConfigs, func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
+}
+
 // offeringFromHidden reports whether the caller may not see the producer's
 // newest record of from (<producer>/<service>), or the cluster that
 // advertised it or the producer's observation, whether or not a record was
@@ -1571,6 +1649,12 @@ func offeringFromHidden(s *FleetSnapshot, from string, hiddenSvc map[ServiceKey]
 // one the caller may not read the scope of.
 func headHidden(head *ContractRevision, visible func(cluster, namespace string) bool) bool {
 	return head.contributor.Cluster != "" && !visible(head.contributor.Cluster, "")
+}
+
+// hidesSourceRows reports whether the view hides an offering source, a
+// managed resource or, for a restricted reader, a child installation.
+func hidesSourceRows(s *FleetSnapshot, visible func(cluster, namespace string) bool, restricted bool) bool {
+	return offeringSourceHidden(s, visible) || hidesResources(s, visible) || restricted && len(s.Installations) > 0
 }
 
 // offeringSourceHidden reports whether some declared offering of s was

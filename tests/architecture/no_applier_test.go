@@ -34,9 +34,20 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/dashboard/reconciler.go": "the dashboard Deployment, Service and RBAC the operator manages",
 	"integrations/kubernetes/internal/evidence/reconciler.go":  "the Evidence Server Deployment",
 	"integrations/kubernetes/internal/nodeagent/reconciler.go": "the node agent DaemonSet and its RBAC",
+	"integrations/kubernetes/internal/component/relabel.go":    "the managed-by label alone, on the components' own objects an earlier release labelled",
 	"integrations/kubernetes/internal/detection/detector.go":   "the detected-providers ConfigMap",
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
+	"integrations/kubernetes/internal/settings/reconciler.go":  "the settings ConfigMap the signed settings declaration is applied to",
+	// Built from the chart's digest-pinned flags: a version carries none of it.
+	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto and pacto-internal under profile platform",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",
+	// The adapter renders each object itself from a signed provision intent
+	// and the accepted offering it pins: a version carries none of it.
+	"integrations/kubernetes/internal/crossplaneadapter/runner.go": "the XRs and Claims the Crossplane adapter renders from signed provision intents",
+	// The installer renders each package object itself from a verified
+	// producer declaration (producer.Manifests): a version carries none of it.
+	"integrations/kubernetes/internal/producerinstaller/runner.go": "the Crossplane packages the producer installer renders from verified producer declarations",
+	"integrations/kubernetes/internal/evidence/producers.go":       "the producer installer Deployment and the accepted ConfigMap",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production
@@ -110,7 +121,7 @@ var idpFluxDefine = regexp.MustCompile(`(?s)define "pacto-operator\.idpFlux".*?\
 
 // chartApplierFiles returns why chart files (by path relative to the chart)
 // could render a Flux or Argo CD applier or source object, or Flux's own
-// objects outside templates/idp/flux.yaml under idp.flux.install.
+// objects outside templates/idp/flux.yaml under platform.flux.install.
 func chartApplierFiles(files map[string]string) []string {
 	var out []string
 	for rel, body := range files {
@@ -135,7 +146,7 @@ func chartApplierFiles(files map[string]string) []string {
 		out = append(out, `templates/idp/flux.yaml reads files/flux/ outside {{- if include "pacto-operator.idpFlux" . }}`)
 	}
 	if !strings.Contains(idpFluxDefine.FindString(files["templates/_helpers.tpl"]), `dig "flux" "install"`) {
-		out = append(out, "pacto-operator.idpFlux no longer requires idp.flux.install")
+		out = append(out, "pacto-operator.idpFlux no longer requires platform.flux.install")
 	}
 	sort.Strings(out)
 	return out
@@ -166,7 +177,7 @@ func chartFiles(t *testing.T, chart string) map[string]string {
 // links a Helm or Kustomize SDK, names pacto-applier or server-side applies
 // beyond Pacto's own objects, and no chart file renders a Flux or Argo CD
 // applier or source object; Flux's own objects live only in files/flux/,
-// rendered by templates/idp/flux.yaml under idp.flux.install. The render half
+// rendered by templates/idp/flux.yaml under platform.flux.install. The render half
 // is integrations/kubernetes/internal/controller TestChartRendersNoAppliedObjects.
 func TestNoAppliedObjectsFromPacto(t *testing.T) {
 	root := repoRoot(t)
@@ -238,7 +249,7 @@ func TestNoAppliedObjectsFromPactoCatches(t *testing.T) {
 
 	ok := map[string]string{
 		"templates/idp/flux.yaml":               "{{- if include \"pacto-operator.idpFlux\" . }}\n{{- range $path, $_ := .Files.Glob \"files/flux/*.yaml\" }}\n{{- end }}\n{{- end }}\n",
-		"templates/_helpers.tpl":                "{{- define \"pacto-operator.idpFlux\" -}}\n{{- if and (dig \"flux\" \"install\" false .Values.idp) }}true{{ end }}\n{{- end }}\n{{- define \"pacto-operator.fluxVersion\" -}}{{ .Files.Get \"files/flux/VERSION\" }}{{- end }}\n",
+		"templates/_helpers.tpl":                "{{- define \"pacto-operator.idpFlux\" -}}\n{{- if and (dig \"flux\" \"install\" false .Values.platform) }}true{{ end }}\n{{- end }}\n{{- define \"pacto-operator.fluxVersion\" -}}{{ .Files.Get \"files/flux/VERSION\" }}{{- end }}\n",
 		"templates/clusterrole.yaml":            "kind: ClusterRole\nrules:\n- apiGroups: [kustomize.toolkit.fluxcd.io]\n  resources: [kustomizations]\n  verbs: [get]\n",
 		"files/flux/namespace-flux-system.yaml": "apiVersion: v1\nkind: Namespace\nmetadata:\n  labels:\n    app.kubernetes.io/part-of: flux\n  name: flux-system\n",
 	}

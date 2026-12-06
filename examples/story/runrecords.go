@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -62,8 +63,8 @@ type StatsEvent struct {
 
 // StatsServices is the demo's topology: the story services on test then prod,
 // checkout's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
-// new artifacts and notification-worker's prod Stage fed by another cluster's
-// records.
+// new artifacts, notification-worker's prod Stage fed by another cluster's
+// records and receipts, whose Stages Pacto created, on test then prod.
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -76,6 +77,9 @@ func StatsServices() []StatsService {
 			panic(err) // ponytail: embedded at build time; TestEveryContractValidates reads the same files
 		}
 		for _, v := range versions {
+			if slices.Contains(promoteRefused[name], v.Name()) {
+				continue
+			}
 			rev, err := Revision(name, v.Name())
 			if err != nil {
 				panic(err)
@@ -91,8 +95,18 @@ func StatsServices() []StatsService {
 	}
 	return append(out,
 		StatsService{Name: "audit-log", Stages: []StatsStage{{Namespace: Prod, Name: "audit-log", Environment: Prod, Upstream: "artifact"}}},
-		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}})
+		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}},
+		StatsService{Name: "receipts", Stages: []StatsStage{
+			{Namespace: Test, Name: "receipts", Environment: Test, Upstream: "artifact"},
+			{Namespace: Prod, Name: "receipts", Environment: Prod, Upstream: "stage:" + Test + "/receipts"},
+		}})
 }
+
+// promoteRefused are the published story versions no Stage ever runs: a gate
+// refuses every promote of them (payments 2.4.4, B-readiness). The run records
+// keep them out of the services' revisions, so the stats never count one as a
+// service's newest revision and the revision indexes below do not move.
+var promoteRefused = map[string][]string{"payments": {"2.4.4"}}
 
 // historyDigest is the contract digest of synthetic history revision n.
 func historyDigest(service string, n int) string {
@@ -153,6 +167,9 @@ func Records(now time.Time, services []StatsService, events []StatsEvent) ([]run
 }
 
 func record(now time.Time, services []StatsService, ev StatsEvent) (runrecord.Record, error) {
+	if ev.Kind == runrecord.KindFeedback { // names a tool, never a service of the topology
+		return feedbackRecord(now, ev), nil
+	}
 	i := slices.IndexFunc(services, func(s StatsService) bool { return s.Name == ev.Service })
 	if i < 0 {
 		return runrecord.Record{}, fmt.Errorf("service %s is not in the topology", ev.Service)
@@ -180,13 +197,25 @@ var impactOutcomes = map[string]string{
 	runrecord.VerdictUnverified: runrecord.OutcomeUnverified,
 }
 
+// CIRef is the ref every story CI run checked: the story's repositories
+// plan and publish from main.
+const CIRef = "refs/heads/main"
+
+// CIRepository is the GitHub repository a story service's CI runs in, as
+// GITHUB_REPOSITORY names it; its certificate attests
+// https://github.com/<CIRepository>.
+func CIRepository(service string) string { return "trianalab/" + service }
+
 // ciRecord is a diff, impact or publish record as the CLI writes it with
-// --stats-context repository: diff and impact name bundle digests, publish
-// names versions.
+// --stats-context repository,ref: diff and impact name bundle digests,
+// publish names versions, and impact and publish name the ref they ran on.
 func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevision) runrecord.Record {
 	at := now.Add(-ev.At).UTC().Truncate(time.Second)
 	r := runrecord.Record{Version: runrecord.Version, Kind: ev.Kind, Service: s.Name, OldRevision: from.Digest, NewRevision: to.Digest,
-		Classification: ev.Classification, Outcome: runrecord.OutcomePassed, PactoVersion: "dev", RecordedAt: at, Repository: "story/" + s.Name}
+		Classification: ev.Classification, Outcome: runrecord.OutcomePassed, PactoVersion: "dev", RecordedAt: at, Repository: CIRepository(s.Name)}
+	if ev.Kind == runrecord.KindImpact || ev.Kind == runrecord.KindPublish {
+		r.Ref = CIRef
+	}
 	switch ev.Kind {
 	case runrecord.KindDiff:
 		if ev.Classification == "BREAKING" {
@@ -204,6 +233,9 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 		} else {
 			r.Outcome, r.BundleDigest, r.DeployDigest = runrecord.OutcomePublished, to.Digest, to.Artifact
 		}
+	}
+	if ev.Actor.User != "" { // a run the event names a persona for, such as pay-agent's PACTO_AGENT diff
+		r.ActorClass = string(ev.Actor.Class())
 	}
 	r.ID = runrecord.ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 	return r
@@ -316,6 +348,22 @@ func ago(days, hours int) time.Duration {
 	return time.Duration(days)*day + time.Duration(hours)*time.Hour
 }
 
+// feedbackRecord is a pacto_feedback report as pacto mcp --feedback-registry
+// publishes it: the message as its length and digest only.
+func feedbackRecord(now time.Time, ev StatsEvent) runrecord.Record {
+	r := runrecord.Record{Version: runrecord.Version, Kind: runrecord.KindFeedback, Service: ev.Service, Outcome: ev.Outcome, Reason: ev.Reason,
+		ActorClass: string(PayAgent.Class()), MessageBytes: 41, MessageDigest: "hmac-sha256:" + strings.Repeat("5e", 32),
+		PactoVersion: "dev", RecordedAt: now.Add(-ev.At).UTC().Truncate(time.Second)}
+	r.ID = runrecord.ExpectedID(r)
+	return r
+}
+
+// byAgent is ev run by pay-agent, an agent.
+func byAgent(ev StatsEvent) StatsEvent {
+	ev.Actor = PayAgent
+	return ev
+}
+
 func diffRun(at time.Duration, service string, from, to int, classification string) StatsEvent {
 	return StatsEvent{At: at, Kind: runrecord.KindDiff, Service: service, From: from, To: to, Classification: classification}
 }
@@ -363,7 +411,7 @@ func held(e StatsEvent, d time.Duration, by Persona) StatsEvent {
 
 // storyEvents are the newest 30 days: the payments story. Revision indexes
 // are the story versions in order (payments 2.3.0, 2.4.0, 2.4.1, 2.4.2, 2.4.3,
-// 3.0.0). orders' promotes have no publish record, so their lead time is
+// 3.0.0; 2.4.4 is in promoteRefused). orders' promotes have no publish record, so their lead time is
 // unknown; prod-us promotes once, so its other weeks have no rate; pay-agent's
 // gate is unverified; test's newest week holds a rollback and no succeeded
 // promote, so its rollback rate has nothing to count; and the oldest two days
@@ -407,7 +455,10 @@ func storyEvents() []StatsEvent {
 		// payments 2.4.3 is refused: it is not the version its change needs.
 		refused,
 		// payments 3.0.0 is BREAKING: checkout 1.8, still in prod, and orders block it, run after run.
-		diffRun(ago(12, 9), "payments", 3, 5, "BREAKING"),
+		// pay-agent runs the first diff with PACTO_AGENT set, so its record says an agent ran it.
+		byAgent(diffRun(ago(12, 9), "payments", 3, 5, "BREAKING")),
+		// pay-agent reports the cursor refusal that confused it with pacto_feedback.
+		{At: ago(12, 6), Kind: runrecord.KindFeedback, Service: "pacto_fleet_entities", Outcome: "confusing", Reason: "CursorExpired"},
 		diffRun(ago(12, 7), "payments", 3, 5, "BREAKING"),
 		diffRun(ago(11, 10), "payments", 3, 5, "BREAKING"),
 		blockedImpact(ago(12, 8), "payments", 3, 5, 2, 0),
@@ -421,6 +472,10 @@ func storyEvents() []StatsEvent {
 		blockedImpact(ago(10, 9), "payments", 0, 5, 1, 1),
 		// audit-log's Stage is frozen while its candidates verify no publisher.
 		operation(ago(9, 10), delivery.TypeFreeze, "audit-log", Prod, -1, -1, delivery.Succeeded, "", Alice),
+		// receipts' Stages, which Pacto created, hold every promote for a person
+		// until its service-wide raise: alice approves one in test, then in prod.
+		held(promote(ago(9, 8), "receipts", Test, -1, -1), 20*time.Minute, Alice),
+		held(promote(ago(9, 6), "receipts", Prod, -1, -1), 20*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
@@ -378,11 +380,11 @@ func TestAuditStagesWalk(t *testing.T) {
 	d, c := statusFixture(t, obj("v1", "Namespace", "", "prod", nil), obj("v1", "Namespace", "", "test", nil),
 		statusStage("test", "orders", "orders", "test", "", "", nil))
 	ctx, payments := context.Background(), delivery.ServiceRef{Name: "payments"}
-	w, err := d.auditStages(ctx, "", payments)
+	w, err := d.auditStages(ctx, "", payments, false)
 	if walk(w) != "3 1 true [] 0" || err != nil || !w.read("anywhere") {
 		t.Fatalf("cluster-wide walk = %s, %v", walk(w), err)
 	}
-	if w, _ = d.auditStages(ctx, "test", payments); walk(w) != "2 0 false [test] 0" || w.read("prod") {
+	if w, _ = d.auditStages(ctx, "test", payments, false); walk(w) != "2 0 false [test] 0" || w.read("prod") {
 		t.Fatalf("one namespace = %s", walk(w))
 	}
 	c.PrependReactor("list", "stages", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -391,8 +393,37 @@ func TestAuditStagesWalk(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	if w, _ = d.auditStages(ctx, "", payments); walk(w) != "1 1 false [prod] 1" || w.read("test") {
+	if w, _ = d.auditStages(ctx, "", payments, false); walk(w) != "1 1 false [prod] 1" || w.read("test") {
 		t.Fatalf("per namespace = %s", walk(w))
+	}
+}
+
+// TestAuditStagesAnyDomain: a person's query that names no domain keeps the
+// Stage the ladder wrote with its registry domain; a service key with no
+// domain does not, and a person who names another domain does not either.
+func TestAuditStagesAnyDomain(t *testing.T) {
+	t.Parallel()
+	ladder := statusStage("staging", "payments-staging", "payments", "staging", "", "", nil).(*unstructured.Unstructured)
+	_ = unstructured.SetNestedField(ladder.Object, "registry:5000/acme", "spec", "service", "domain")
+	d, _ := statusFixture(t, ladder)
+	ctx := context.Background()
+	for _, c := range []struct {
+		of        delivery.ServiceRef
+		anyDomain bool
+		want      int
+	}{
+		{delivery.ServiceRef{Name: "payments"}, true, 1},
+		{delivery.ServiceRef{Name: "payments"}, false, 0},
+		{delivery.ServiceRef{Name: "payments", Domain: "registry:5000/acme"}, false, 1},
+		{delivery.ServiceRef{Name: "payments", Domain: "other"}, true, 0},
+	} {
+		if w, err := d.auditStages(ctx, "staging", c.of, c.anyDomain); err != nil || len(w.Stages) != c.want {
+			t.Errorf("%+v anyDomain=%v: %d Stages, want %d (%v)", c.of, c.anyDomain, len(w.Stages), c.want, err)
+		}
+	}
+	s, err := d.Status(ctx, delivery.StatusQuery{Service: "payments", Namespace: "staging"})
+	if err != nil || len(s.Stages) != 1 || s.Stages[0].Domain != "registry:5000/acme" {
+		t.Fatalf("status with no domain = %+v, %v", s, err)
 	}
 }
 
@@ -412,5 +443,59 @@ func TestStatusCountsHeldPerStage(t *testing.T) {
 	}
 	if p := s.Stages[0].Progress; !slices.ContainsFunc(p.Reasons, func(r delivery.ProgressReason) bool { return r.Code == "Held" }) {
 		t.Fatalf("progress = %+v", p)
+	}
+}
+
+// heartbeatStatus is payments' status after set changed the fixture.
+func heartbeatStatus(t *testing.T, set func(*Delivery, *dynamicfake.FakeDynamicClient)) *delivery.ServiceStatus {
+	t.Helper()
+	d, c := statusFixture(t)
+	set(d, c)
+	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || len(s.Stages) != 1 {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	return s
+}
+
+// TestStatusPausedFromStaleHeartbeat: a promoter not seen for 6m shows the
+// row paused, how long and when it was last seen.
+func TestStatusPausedFromStaleHeartbeat(t *testing.T) {
+	t.Parallel()
+	s := heartbeatStatus(t, func(d *Delivery, _ *dynamicfake.FakeDynamicClient) {
+		d.Now = func() time.Time { return time.Unix(1_800_000_000, 0).Add(6 * time.Minute) }
+	})
+	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterNotSeen ||
+		p.Message != "promoter not seen for 6m0s" || p.AsOf != time.Unix(1_800_000_000, 0).UTC().Format(time.RFC3339) || s.Completeness != "complete" {
+		t.Fatalf("stale: %+v %+v", s.Stages[0], p)
+	}
+}
+
+// TestStatusPausedWithoutHeartbeat: no heartbeat Lease is a promoter not
+// seen, with no time claimed.
+func TestStatusPausedWithoutHeartbeat(t *testing.T) {
+	t.Parallel()
+	leases := schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
+	s := heartbeatStatus(t, func(_ *Delivery, c *dynamicfake.FakeDynamicClient) {
+		_ = c.Resource(leases).Namespace(delivery.PolicyNamespace).Delete(context.Background(), delivery.HeartbeatLease, metav1.DeleteOptions{})
+	})
+	if p := s.Stages[0].Paused; p == nil || p.Reason != delivery.PausedPromoterNotSeen || p.AsOf != "" {
+		t.Fatalf("no heartbeat: %+v", p)
+	}
+}
+
+// TestStatusPausedWhenHeartbeatUnread: a heartbeat that cannot be read is
+// named, makes the answer partial and shows the row paused, never running.
+func TestStatusPausedWhenHeartbeatUnread(t *testing.T) {
+	t.Parallel()
+	s := heartbeatStatus(t, func(d *Delivery, c *dynamicfake.FakeDynamicClient) {
+		d.PolicyNamespace = "elsewhere"
+		c.PrependReactor("get", "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New("leases is forbidden")
+		})
+	})
+	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterUnknown || s.Completeness != "partial" ||
+		!slices.Contains(s.Unreadable, "the promoter heartbeat (lease elsewhere/"+delivery.HeartbeatLease+"): leases is forbidden") {
+		t.Fatalf("unread: %+v %+v", s, p)
 	}
 }

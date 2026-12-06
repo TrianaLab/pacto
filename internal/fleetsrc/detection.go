@@ -153,6 +153,7 @@ func (s *DetectionSource) Collect(ctx context.Context) (*fleet.Collection, error
 	if state.Status != fleet.SourceUnavailable {
 		col.Providers = detect.ProviderRows(res, s.id, s.now())
 		s.offerings(ctx, res, col)
+		col.ProviderConfigs = providerConfigs(res, state)
 		col.ManagedResources, col.SecretRefs = stampManaged(res)
 		col.Limitations = append(col.Limitations, detect.CappedLimitations(res, s.id)...)
 		col.Notes = append(col.Notes, fleet.UnclassifiedNotes(res.ManagedResourcesUnclassified, s.id)...)
@@ -208,6 +209,19 @@ func (s *DetectionSource) offerings(ctx context.Context, res detect.Result, col 
 		row.Cluster, row.ClusterID = cmp.Or(res.ClusterName, res.Cluster), res.Cluster
 		col.Providers = append(col.Providers, row)
 	}
+}
+
+// providerConfigs is the ProviderConfigs res's installation advertised for
+// environment targets, as one observation of the cluster it was read in:
+// stale when the detection is, so nothing it read is current. None when it
+// read no kind and no row.
+func providerConfigs(res detect.Result, state fleet.SourceState) []fleet.ProviderConfigObservation {
+	inst := res.Installation
+	if inst == nil || len(inst.ProviderConfigs)+len(inst.ProviderConfigKinds) == 0 {
+		return nil
+	}
+	return []fleet.ProviderConfigObservation{{Cluster: res.Cluster, AsOf: res.AsOf, Platform: slices.Contains(inst.Profile, "platform"),
+		Stale: state.Status == fleet.SourceStale, Kinds: slices.Clone(inst.ProviderConfigKinds), Rows: slices.Clone(inst.ProviderConfigs)}}
 }
 
 // rawEd25519 is the base64 of the raw Ed25519 public key whose PKIX DER
@@ -280,7 +294,7 @@ func (s *DetectionSource) result(ctx context.Context) (detect.Result, error) {
 // writtenByOperator reports whether obj carries the operator's label and
 // manager owns its data key.
 func writtenByOperator(obj *unstructured.Unstructured, key, manager string) bool {
-	if obj.GetLabels()[detect.ManagedByLabel] != detect.ManagedBy {
+	if !detect.IsManagedBy(obj.GetLabels()[detect.ManagedByLabel]) {
 		return false
 	}
 	for _, mf := range obj.GetManagedFields() {

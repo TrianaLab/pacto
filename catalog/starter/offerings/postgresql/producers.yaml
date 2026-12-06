@@ -1,0 +1,8 @@
+# What a postgresql claim gives the consuming workload: the connection
+# Secret <resource>-app every class's Composition writes (CloudNativePG or
+# Amazon RDS) and the keys it holds. The Compositions come from the
+# postgresql package of this catalog, which the platform team installs, so
+# the file names no producer.
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+  secret: "{name}-app"

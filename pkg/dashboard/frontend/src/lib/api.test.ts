@@ -3,7 +3,7 @@ import {
   PRODUCT_SCHEMA_VERSION, SchemaCompatibilityError, ApiError, ApiContractError,
   narrowEntityDetail, isServiceDetail, isTargetDetail,
 } from './api.ts';
-import type { ProductEntityDetail, ExternalEntityDetail } from './api.ts';
+import type { ProductEntityDetail, ExternalEntityDetail, EnvironmentEntityDetail } from './api.ts';
 
 // The facade routes every call through the generated openapi-fetch client, which
 // builds a Request and hands it to the single transport seam (dashboardFetch),
@@ -226,10 +226,16 @@ describe('entity-detail runtime narrowing', () => {
   const raw = (o: Record<string, unknown>): ProductEntityDetail => ({ meta, ...o } as unknown as ProductEntityDetail);
 
   it('accepts a valid instance for each kind', () => {
-    for (const kind of ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external'] as const) {
+    for (const kind of ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external', 'environment'] as const) {
       const d = narrowEntityDetail(raw({ entity: { kind }, [kind]: {} }));
       expect(d.entity.kind).toBe(kind);
     }
+  });
+
+  it('narrows an environment to its environment payload', () => {
+    const d = narrowEntityDetail(raw({ entity: { kind: 'environment', key: 'pr-482' }, environment: { name: 'pr-482', declarations: [], running: 0 } }));
+    expect((d as EnvironmentEntityDetail).environment.name).toBe('pr-482');
+    expect(() => narrowEntityDetail(raw({ entity: { kind: 'environment' }, offering: {} }))).toThrow(ApiContractError);
   });
 
   it('narrows an external system to its external payload', () => {
@@ -294,6 +300,37 @@ describe('fleetClusters', () => {
   });
 });
 
+describe('block detail', () => {
+  const ref = 'oci://r/platform/producers/p:1.0.0@sha256:a';
+  it('GET /api/block/get?detail=install resolves the install detail', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'producer', name: 'p', ref, install: { level: 'govern', clusters: [] } }));
+    const res = await api.blockInstall(ref, 'eu-prod');
+    expect(urlFor().pathname).toBe('/api/block/get');
+    expect(urlFor().searchParams.get('detail')).toBe('install');
+    expect(urlFor().searchParams.get('cluster')).toBe('eu-prod');
+    expect(res?.level).toBe('govern');
+  });
+
+  it('GET /api/block/get?detail=schema resolves a page of field details', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'offering', name: 'pg', ref, schemaFields: { fields: [], completeness: 'complete', asOf: '' } }));
+    const res = await api.blockSchemaFields(ref, 'storageGi');
+    expect(urlFor().searchParams.get('detail')).toBe('schema');
+    expect(urlFor().searchParams.get('path')).toBe('storageGi');
+    expect(res?.completeness).toBe('complete');
+  });
+
+  it('GET /api/block/get resolves the summary', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'offering', name: 'pg', ref, rendersOn: 'workload' }));
+    expect((await api.blockGet({ ref })).rendersOn).toBe('workload');
+    expect(urlFor().searchParams.get('detail')).toBeNull();
+  });
+
+  it('throws with the problem detail on a 422', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, detail: 'no producer pinned to a digest' }, 422));
+    await expect(api.blockInstall(ref)).rejects.toThrow('no producer pinned to a digest');
+  });
+});
+
 describe('fleetClusterInstall', () => {
   it('GET /api/fleet/clusters/install resolves the YAML text', async () => {
     mockFetch.mockResolvedValue(new Response('registry: ghcr.io/acme\n', { status: 200, headers: { 'Content-Type': 'application/yaml' } }));
@@ -318,6 +355,16 @@ describe('error handling', () => {
     } catch (e) {
       expect((e as ApiError).status).toBe(404);
     }
+  });
+
+  it('carries the refusal shape of a delivery answer: path, message, closest and the next step', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 409, code: 'PlanStale', path: 'prod/payments', message: 'the pointer moved',
+      detail: 'the pointer moved', closest: 'sha256:abc', cli: 'pacto delivery plan prod/payments', mcp: 'pacto_delivery_operation_plan' }, 409));
+    await expect(api.service('payments')).rejects.toMatchObject({ status: 409, code: 'PlanStale', path: 'prod/payments',
+      message: 'the pointer moved', closest: 'sha256:abc', cli: 'pacto delivery plan prod/payments', mcp: 'pacto_delivery_operation_plan' });
+    // A problem-details answer carries none of them.
+    mockFetch.mockResolvedValue(jsonResponse({ detail: 'invalid ref' }, 422));
+    await expect(api.service('bad-ref')).rejects.toMatchObject({ code: '', path: '', cli: '', mcp: '', closest: '' });
   });
 
   it('extracts detail from a JSON error body', async () => {

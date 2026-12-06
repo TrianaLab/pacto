@@ -97,7 +97,9 @@ pull_argo() {
 for img in "${ARGO_IMAGES[@]}"; do pull_argo "$img"; done
 PACTO="$(build_pacto)"
 SIGN_BIN="$(mktemp -d)/keylesssign"
-(cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
+BUDGETCHECK="$(dirname "$SIGN_BIN")/budgetcheck"
+(cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign && go build -o "$BUDGETCHECK" ./tests/acceptance/budgetcheck) \
+  || fail "building the keyless signer or the budget checker failed"
 OP_CHART="$(package_chart "$PACTO_CHART")"
 ensure_cluster
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "${PAUSE_IMG%@*}" "${ARGO_IMAGES[@]%@*}"
@@ -228,6 +230,14 @@ dl_args="$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o json | jq -c 
 jq -e 'index("--flux=false") and index("--argocd") and index("--publishers-registry=ghcr.io/acme")' <<<"$dl_args" >/dev/null \
   || fail "the promoter does not run without Flux, with Argo CD and with the publisher registry: $dl_args"
 no_flux "after Pacto"
+# The budget of delivery.enabled over an applier that already owns the
+# workload (#452 decision 1): the three --allow keys exist only because of this
+# scenario's setup, and budgetcheck prints each one.
+budget="$(helm get values pacto-operator -n "$NS" -o json | "$BUDGETCHECK" values --allow dashboard.enabled --allow delivery.createNamespace \
+  --allow delivery.admissionPolicies.gitopsUsers)" || fail "$budget"
+grep -qF "budget: observation values 0, delivery values 0, opt-in delivery.enabled=true, scenario harness: dashboard.enabled, scenario harness: delivery.createNamespace, scenario harness: delivery.admissionPolicies.gitopsUsers" <<<"$budget" \
+  || fail "the Argo CD path reads another budget: $budget"
+pass "$budget"
 pass "the promoter runs with --flux=false and --argocd, judging publishers against the rule derived from ghcr.io/acme"
 
 section "people: alice, of payments' team, may update payments"

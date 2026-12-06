@@ -6,7 +6,7 @@
  * destinations, and a degraded source is visible and navigable. `api` is mocked so
  * no network is hit and only /api/fleet/overview is consumed (never the snapshot).
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 
 const { overviewFn, entitiesFn, statsFn, mapFn } = vi.hoisted(() => ({ overviewFn: vi.fn(), entitiesFn: vi.fn(), statsFn: vi.fn(), mapFn: vi.fn() }));
@@ -28,6 +28,11 @@ beforeEach(() => {
 });
 
 import { ApiError } from '../lib/api.ts';
+import { loadTrustFigure } from '../lib/lazyFigures.ts';
+// The services line renders inside the lazily loaded trust figure. Load it once up front
+// so the first test does not spend vi.waitFor's 1s budget on a cold module transform,
+// which a loaded machine exceeds.
+beforeAll(async () => { await loadTrustFigure(); }, 30_000);
 // @ts-expect-error — Svelte component has no declaration file
 import FleetOverview from './FleetOverview.svelte';
 
@@ -84,7 +89,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     ov.summary.hiddenExternals = 2;
     overviewFn.mockResolvedValue(ov);
     const { target, component } = mountView();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy(), { timeout: 5000 });
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('7: 3 declared, 4 external (2 hidden)');
     expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet/externals');

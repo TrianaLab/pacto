@@ -2,10 +2,15 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // inspectedInput promotes payments 1.0.0 to a BREAKING 2.0.0 that checkout
@@ -20,7 +25,7 @@ func inspectedInput(t *testing.T, insp ManifestInspection, reads *int) PlanInput
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent,
+	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent, Now: now,
 		Status:           StageStatus{Level: LevelAutonomous, Pointer: dA, Verified: []string{dA}, Published: []string{dB}},
 		InspectManifests: true,
 		Manifests: func(context.Context) ManifestInspection {
@@ -107,10 +112,11 @@ func TestManifestsAndPublishUnknownBothAsked(t *testing.T) {
 	if p := PlanFor(context.Background(), in); p.Predicted != PredictRejected {
 		t.Fatalf("refused while unpublished-unknown: %+v", p)
 	}
-	// A clean artifact leaves the publication's own question.
+	// A clean artifact leaves the publication's own question, joined by the
+	// production readiness of a contract that cannot be read.
 	in = inspectedInput(t, passInspection, &reads)
 	in.To = Revision{Digest: dB, Err: "registry down"}
-	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
+	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "the contract cannot be read, so its readiness is unknown. Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
 		t.Fatalf("pass while unpublished-unknown: %q", p.Question)
 	}
 }
@@ -153,8 +159,13 @@ func TestPlanWithoutInspectorUnchanged(t *testing.T) {
 		base := in
 		base.Manifests = nil
 		got, want := PlanFor(context.Background(), in), PlanFor(context.Background(), base)
-		if !reflect.DeepEqual(got, want) || reads != 0 {
-			t.Fatalf("the flag off plans as before: %+v vs %+v (reads %d)", got, want, reads)
+		// The artifact is read once, for the objects diff alone.
+		if got.Objects == nil || reads != 1 {
+			t.Fatalf("the flag off reads the artifact once, for the objects diff: %+v (reads %d)", got.Objects, reads)
+		}
+		got.Objects, reads = nil, 0
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("the flag off plans as before: %+v vs %+v", got, want)
 		}
 	}
 	// On, with nothing to inspect (no closure), the plan is the same too.
@@ -171,22 +182,24 @@ func TestPlanWithoutInspectorUnchanged(t *testing.T) {
 	base.InspectManifests = false
 	got, want := PlanFor(context.Background(), in), PlanFor(context.Background(), base)
 	got.Verdicts = slices.DeleteFunc(got.Verdicts, func(v Verdict) bool { return v.Gate == GateManifests })
-	if !reflect.DeepEqual(got, want) {
+	if !reflect.DeepEqual(got, want) || reads != 2 { // once per plan: the gate and the diff share the read
 		t.Fatalf("pass: %+v vs %+v", got, want)
 	}
 }
 
-func TestRollbackNeverInspects(t *testing.T) {
+func TestRollbackRunsNoManifestsGate(t *testing.T) {
 	src := &fakeSources{from: rev(dB, c2, bundle("payments", "1.1.0")), to: rev(dA, c1, bundle("payments", "1.0.0")), inspection: refusedInspection}
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod"}, Spec: stageSpec(), Status: StageStatus{Pointer: dB}}
 	rb := OperationSpec{Type: TypeRollback, Stage: "payments-prod", Facet: FacetPointer, Params: Params{From: dB, To: dA}}
 	in, err := AssemblePlanInput(context.Background(), src, rb, stage, ClassAgent, now, true)
-	if err != nil || in.Manifests != nil || !in.InspectManifests {
-		t.Fatalf("a rollback gets no inspection: %+v %v", in, err)
+	if err != nil || src.inspected != 0 {
+		t.Fatalf("assembling a rollback reads no artifact: %v", err)
 	}
-	PlanFor(context.Background(), in)
-	if src.inspected != 0 {
-		t.Fatal("a rollback reads no artifact")
+	// A rollback reads both artifacts for its objects diff and never judges
+	// them: no pacto.manifests verdict, whatever the artifact holds.
+	p := PlanFor(context.Background(), in)
+	if src.inspected != 2 || p.Objects == nil || slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateManifests }) {
+		t.Fatalf("a rollback: read %d, %+v", src.inspected, p)
 	}
 	if in, _ := AssemblePlanInput(context.Background(), src, promote(dA, ""), stage, ClassAgent, now, true); in.Manifests != nil {
 		t.Fatal("a promote with no target reads no artifact")
@@ -226,17 +239,123 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 	acceptedByCheckout(t, &in)
 	if p := PlanFor(context.Background(), in); p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown ||
 		!strings.Contains(p.Question, "PostgresClaim db is raw infrastructure") {
-		t.Fatalf("outside idp a person decides: %+v", p)
+		t.Fatalf("outside platform a person decides: %+v", p)
 	}
 	in.RefuseRawInfra = true
 	p := PlanFor(context.Background(), in)
 	v := verdict(t, p, GateManifests)
-	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != CodeRawInfraInArtifact {
-		t.Fatalf("idp refuses raw infrastructure: %+v", p)
+	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+		t.Fatalf("platform refuses raw infrastructure: %+v", p)
 	}
 	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
-	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != CodeRawInfraInArtifact ||
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.RawInfraInArtifact ||
 		r.Refused[0] != "PostgresClaim db is raw infrastructure: declare a dependency on an offering" {
 		t.Fatalf("the record carries the code: %+v %v", r, ok)
+	}
+}
+
+// wiredManaged is the promote of inspectedInput on a managed Stage whose
+// incoming version claims a database from an offering, so Pacto writes the
+// connection patch on its Kustomization, with deploy.yaml its artifact.
+func wiredManaged(t *testing.T, deploy string) PlanInput {
+	t.Helper()
+	var reads int
+	in := inspectedInput(t, inspectFlux(t, map[string]string{"deploy.yaml": deploy}), &reads)
+	acceptedByCheckout(t, &in)
+	in.Managed = true
+	db := withProducers(offeringRef(c3, pgSchema, false), pgOutputs)
+	in.To.Bundle.Contract.PactoVersion = "2.6"
+	in.To.Bundle.Contract.Configurations = []contract.Configuration{{Name: db.Name, Ref: db.Ref,
+		Values: map[string]any{"class": "small", "storageGi": 10, "version": "16"}}}
+	in.To.ConfigRefs = validation.ConfigRefs{db.Name: db}
+	if secrets, _ := Connections(in.Stage.Service, in.To, in.Stage.Environment); len(secrets) == 0 {
+		t.Fatal("the version gives no connection Secret")
+	}
+	return in
+}
+
+// TestManifestsGateRefusesAmbiguousConnectionContainer: on a managed Stage,
+// a version whose workload has several containers and none named like the
+// service is refused with ConnectionContainerAmbiguous, which the apply
+// refusal record carries. One container of any name, or several with one of
+// that name, passes.
+func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
+	in := wiredManaged(t, twoContainers)
+	p := PlanFor(context.Background(), in)
+	v := verdict(t, p, GateManifests)
+	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.ConnectionContainerAmbiguous) ||
+		!strings.Contains(v.Message, "Deployment payments has containers app, proxy and none is named payments") ||
+		v.Citation["refused"] != v.Message || v.Citation["next"] == "" {
+		t.Fatalf("an ambiguous container is refused: %+v", v)
+	}
+	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.ConnectionContainerAmbiguous {
+		t.Fatalf("the record carries the code: %+v %v", r, ok)
+	}
+	for name, deploy := range map[string]string{
+		"one container": strings.Replace(twoContainers, ", {name: proxy, image: p}", "", 1),
+		"one matches":   strings.Replace(twoContainers, "name: proxy", "name: payments", 1),
+	} {
+		if v := verdict(t, PlanFor(context.Background(), wiredManaged(t, deploy)), GateManifests); v.Result != Pass {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+}
+
+// TestManifestsGateHoldsUnreadConnectionContainers: a workload Pacto cannot
+// read the containers of holds for a person, naming it and why: never a pass
+// with the patch left out. An inspection already Unknown keeps that code; one
+// that fails keeps its refusal.
+func TestManifestsGateHoldsUnreadConnectionContainers(t *testing.T) {
+	unread := wiredManaged(t, strings.Replace(twoContainers, "name: payments", "name: other", 1))
+	p := PlanFor(context.Background(), unread)
+	v := verdict(t, p, GateManifests)
+	if p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown || v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) || v.Citation["next"] == "" ||
+		!strings.Contains(v.Citation["unread"], "Pacto cannot read the containers of Deployment payments") ||
+		!strings.Contains(p.Question, "the version does not apply it in prod") {
+		t.Fatalf("unread containers hold for a person: %+v %+v", v, p)
+	}
+	// An inspection already Unknown keeps its own code; one that fails
+	// keeps its refusal.
+	claim := ManifestInspection{Artifact: "manifests", Namespace: "prod", Infra: []string{"PostgresClaim db is raw infrastructure"}}
+	unread.Manifests = func(context.Context) ManifestInspection { return claim }
+	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) {
+		t.Fatalf("unread beside other unread: %+v", v)
+	}
+	unread.RefuseRawInfra = true
+	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Fail ||
+		v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+		t.Fatalf("a refusal keeps its code: %+v", v)
+	}
+}
+
+// TestManifestsGateHoldsUnreadConnectionSecrets: an offering Pacto cannot read
+// leaves the Secrets unknown: it holds the same way, never a pass with no
+// patch. A Stage Pacto does not manage, or a chart, gets no patch and passes.
+func TestManifestsGateHoldsUnreadConnectionSecrets(t *testing.T) {
+	offering := wiredManaged(t, twoContainers)
+	db := offering.To.ConfigRefs["database"]
+	db.Err = errors.New("the registry did not answer")
+	offering.To.ConfigRefs["database"] = db
+	p := PlanFor(context.Background(), offering)
+	v := verdict(t, p, GateManifests)
+	if p.Predicted != PredictHeld || v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) ||
+		!strings.Contains(v.Citation["unread"], "Pacto cannot tell the connection Secrets sha256:") ||
+		!strings.Contains(v.Citation["unread"], "the registry did not answer") {
+		t.Fatalf("unread Secrets hold for a person: %+v %+v", v, p)
+	}
+	unmanaged := wiredManaged(t, twoContainers)
+	unmanaged.Managed = false
+	chart := wiredManaged(t, twoContainers)
+	ins := inspectFlux(t, map[string]string{"deploy.yaml": twoContainers})
+	ins.Artifact = "chart"
+	chart.Manifests = func(context.Context) ManifestInspection { return ins }
+	for name, in := range map[string]PlanInput{"unmanaged": unmanaged, "chart": chart} {
+		if v := verdict(t, PlanFor(context.Background(), in), GateManifests); v.Result != Pass {
+			t.Errorf("%s: %+v", name, v)
+		}
 	}
 }

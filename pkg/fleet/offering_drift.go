@@ -57,7 +57,7 @@ type InferredOfferingFacts struct {
 	Generation int64      `json:"generation,omitempty" doc:"The source object's generation"`
 	Classes    []string   `json:"classes,omitempty" doc:"The classes its configuration schema offers"`
 	AsOf       *time.Time `json:"asOf,omitempty" doc:"When the producer made the record, from its signed manifest"`
-	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the from an acceptance (pacto declare offering:<name> --from, pacto_declare from) takes"`
+	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_block_plan start inferred)"`
 	AcceptedAs *EntityRef `json:"acceptedAs,omitempty" doc:"The declared offering a person accepted it as, when visible"`
 }
 
@@ -173,6 +173,20 @@ func driftState(snap *FleetSnapshot, head *ContractRevision, obs OfferingObserva
 		return DriftUnknown, "no record of the source object was read"
 	}
 	return "", ""
+}
+
+// unobservedOffering reports whether s, a contributed offering, is one its
+// producer no longer observes: its last run read every source object, is
+// fresh and lists no source object of s (an XRD deleted, say). Its records
+// stay in the registry, but it is no offering any more; an observation that
+// is partial, stale or missing proves nothing, so s stays listed.
+func (snap *FleetSnapshot) unobservedOffering(s *ServiceRecord) bool {
+	if s.Contribution == nil {
+		return false
+	}
+	obs, observed := snap.offeringObs[s.Contribution.Producer]
+	return observed && readShort(obs, observed) == "" && obs.AsOf != nil &&
+		snap.GeneratedAt.Sub(*obs.AsOf) <= cmp.Or(snap.provisioningWindow, RecentEvidenceWindow) && !slices.Contains(obs.Observed, s.Offering)
 }
 
 // readShort is why the producer's observation proves nothing: its records

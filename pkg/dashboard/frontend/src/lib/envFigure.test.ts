@@ -19,7 +19,7 @@ describe('fleetEnvModel', () => {
     expect(m.caption).toBe('6 Stages in 3 environments: 1 failed, 0 waiting for a person and 1 frozen.');
     // Unknown is the hatch, never a status tone; order is err, warn, frozen, unknown, ok.
     expect(ENV_STATES.find((s) => s.key === 'unverified')).toMatchObject({ tone: 'neutral', hatch: true });
-    expect(ENV_STATES.map((s) => s.tone)).toEqual(['err', 'warn', 'warn', 'frost', 'neutral', 'neutral', 'ok']);
+    expect(ENV_STATES.map((s) => s.tone)).toEqual(['err', 'warn', 'warn', 'frost', 'neutral', 'neutral', 'neutral', 'ok']);
   });
 
   it('names a feeder that is not the left neighbour, so no declared link goes unsaid', () => {
@@ -47,6 +47,13 @@ describe('fleetEnvModel', () => {
     }
   });
 
+  it('names paused Stages in the caption and never folds a paused station first', () => {
+    expect(fleetEnvModel([env('test', { paused: 3 }), env('prod', { paused: 1 }, ['test'])]).caption)
+      .toBe('4 Stages in 2 environments: 4 paused, 0 failed, 0 waiting for a person and 0 frozen.');
+    const all = Array.from({ length: MAX_ENV_STATIONS + 3 }, (_, i) => env(`env-${i}`, i === 0 ? { paused: 1 } : { failed: 1 }));
+    expect(fleetEnvModel(all).stations.map((s) => s.env)).toContain('env-0');
+  });
+
   it('says when a cycle places environments by name', () => {
     expect(fleetEnvModel([{ ...env('a', { verified: 1 }), cycle: true }]).caption).toContain('A Stage in a is on a cycle of upstream links, so it is placed by name.');
     const both = fleetEnvModel([{ ...env('eu', { verified: 1 }), unordered: true }, { ...env('us', { verified: 1 }), unordered: true }]).caption;
@@ -56,6 +63,13 @@ describe('fleetEnvModel', () => {
 });
 
 describe('rowState', () => {
+  it('counts a paused row as paused before failed', () => {
+    expect(rowState(row('x', { failed: true, frozen: true, paused: { reason: 'PromoterNotSeen', message: 'm', asOf: '' } })).key).toBe('paused');
+    // Paused is a can't-observe state: grey hatch, in the unknown position.
+    expect(ENV_STATES.find((s) => s.key === 'paused')).toMatchObject({ field: 'paused', tone: 'neutral', hatch: true, glyph: 'unknown' });
+    expect(ENV_STATES.map((s) => s.key).indexOf('paused')).toBe(ENV_STATES.map((s) => s.key).indexOf('unverified') - 1);
+  });
+
   it('counts a row in the first state that holds, as the server does', () => {
     expect(rowState(row('x', { failed: true, frozen: true })).key).toBe('failed');
     expect(rowState(row('x', { frozen: true, autoHold: true })).key).toBe('frozen');

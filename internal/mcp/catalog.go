@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/catalog"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Resource URIs for the catalog discovery surface. They are fixed, so a client
@@ -50,8 +51,8 @@ const catalogInstructions = "This Pacto server exposes a READ-ONLY contract cata
 // tool, and nothing else.
 //
 // It deliberately does not go through newServer. Catalog mode is a read-only
-// knowledge surface, and the authoring tools are not read-only — pacto_create
-// and pacto_edit write contract files to disk. Registering them here would hand
+// knowledge surface, and the authoring tools are not read-only — pacto_edit
+// writes contract files to disk. Registering them here would hand
 // a client that asked for discovery a way to modify the filesystem, so this
 // mode starts from a bare server and adds only what discovery needs.
 //
@@ -60,7 +61,7 @@ const catalogInstructions = "This Pacto server exposes a READ-ONLY contract cata
 // read of a deep copy, so a registry tag that moves while this server runs does
 // not move any answer it gives.
 func NewCatalogServer(version string, cat *catalog.Catalog) *mcpsdk.Server {
-	server := newBareServer(version, catalogInstructions)
+	server := newBareServer(version, mcpsdk.ServerOptions{Instructions: catalogInstructions})
 	registerCatalogSurface(server, cat)
 	return server
 }
@@ -204,7 +205,7 @@ func catalogRevisionHandler(cat *catalog.Catalog) mcpsdk.ToolHandlerFor[catalogR
 		// version arriving here is refused instead of quietly missing.
 		content, err := catalog.NewContentID(catalog.ContentScheme(a.Scheme), a.Digest)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "digest", err.Error())
 		}
 		id := catalog.RevisionID{
 			Service: catalog.ServiceID{Domain: a.Domain, Name: a.Name},

@@ -62,11 +62,11 @@ test('an inferred offering opens its page, whose Accept panel plans a declared o
   await panel.getByTestId('offering-plan').click();
   // A first acceptance names its owner: refused with the command.
   await expect(panel.getByTestId('refusal')).toContainText('name the team that owns xbucket', { timeout: T });
-  await expect(panel.getByTestId('declare-refusal-command')).toContainText('pacto declare offering:xbucket');
+  await expect(panel.getByTestId('refusal-next')).toContainText('pacto block plan offering/xbucket');
   await panel.getByTestId('offering-owner').fill('team-storage');
   await panel.getByTestId('offering-plan').click();
   await expect(panel.getByTestId('declare-signer')).toContainText('You do not sign here', { timeout: T });
-  await expect(panel.getByTestId('declare-command')).toContainText(`pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/${PRODUCER}/services@sha256:`);
+  await expect(panel.getByTestId('declare-command')).toContainText(`pacto block publish offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/${PRODUCER}/services@sha256:`);
   await expect(panel.getByTestId('declare-command')).toContainText('--version 1.0.0 --owner team-storage --intent sha256:');
   await panel.getByTestId('declare-record').locator('> summary').click();
   await expect(panel.getByTestId('declare-record')).toContainText(`inferredFrom: offering:${PRODUCER}/xbucket@sha256:`);
@@ -82,7 +82,7 @@ async function openSchema(page: Page) {
     const wrapped: Serve = async (m, p, b, h) => (m === 'POST' && p.split('?')[0] === '/api/fleet/declare'
       ? { status: 200, contentType: 'application/json', body: JSON.stringify({ signing: { mode: 'none', reason: 'the demo has no sign-in' }, write: { available: true },
         refusal: { code: 'OfferingSchemaOpen', message: "the offering's parameters are not a closed space, open at provisioning: schema.properties.extra, provisioning: schema.properties.tags: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir",
-          command: 'pacto declare offering:xbucket --dir ./xbucket --registry demo.pacto.local --version 1.0.0' } }) }
+          command: 'pacto block plan offering/xbucket --start inferred:<ref> --dir ./xbucket --registry demo.pacto.local --version 1.0.0' } }) }
       : (real as Serve)(m, p, b, h));
     Object.defineProperty(window, '__pactoServe', { configurable: true, get() { return real ? wrapped : undefined; }, set(v: Serve) { real = v; } });
   });
@@ -96,7 +96,7 @@ test('an open schema is refused naming each open path with the next command', as
   await panel.getByTestId('offering-plan').click();
   const paths = panel.getByTestId('offering-open-paths').locator('li');
   await expect(paths).toHaveText(['provisioning: schema.properties.extra', 'provisioning: schema.properties.tags'], { timeout: T });
-  await expect(panel.getByTestId('declare-refusal-command')).toContainText('pacto declare offering:xbucket --dir ./xbucket');
+  await expect(panel.getByTestId('refusal-next')).toContainText('pacto block plan offering/xbucket --start inferred:<ref> --dir ./xbucket');
 });
 
 test('the accepted objectstore offering says its source object changed since', async ({ page }) => {

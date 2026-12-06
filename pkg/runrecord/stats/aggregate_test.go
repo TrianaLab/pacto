@@ -332,3 +332,40 @@ func TestAggregateGoldenJSON(t *testing.T) {
 		t.Fatalf("golden mismatch (run with -update to rewrite):\n%s", got)
 	}
 }
+
+func actorRec(newRev, class string) runrecord.Record {
+	r := rec(runrecord.KindDiff, newRev, hoursAgo(1))
+	r.ActorClass = class
+	return r
+}
+
+func TestStatsByActor(t *testing.T) {
+	st := agg(set(actorRec("sha256:a", "agent"), actorRec("sha256:b", "agent"), actorRec("sha256:c", "")))
+	if b := st.Totals.ByActor; b == nil || *b != (ByActor{Agent: 2, Unknown: 1}) {
+		t.Fatalf("byActor = %+v", st.Totals.ByActor)
+	}
+	data, _ := json.Marshal(st.Totals.ByActor)
+	if string(data) != `{"human":0,"agent":2,"controller":0,"breakGlass":0,"unknown":1}` {
+		t.Fatalf("byActor JSON = %s", data)
+	}
+}
+
+// TestStatsByActorMapsOperationClasses: every class lands in its own bucket
+// and a record without one is unknown, never a person.
+func TestStatsByActorMapsOperationClasses(t *testing.T) {
+	var recs []runrecord.Record
+	for _, class := range []string{"human", "controller", "break-glass", "agent", ""} {
+		r := op("promote", delivery.Succeeded, "", hoursAgo(1))
+		r.ActorClass = class
+		recs = append(recs, r)
+	}
+	st := Aggregate(set(recs...), Query{Window: aggWindow, By: "service"}, Scope{}, aggNow)
+	if b := st.Totals.ByActor; b == nil || *b != (ByActor{Human: 1, Agent: 1, Controller: 1, BreakGlass: 1, Unknown: 1}) {
+		t.Fatalf("byActor = %+v", st.Totals.ByActor)
+	}
+	for _, g := range st.Groups {
+		if g.Metrics.ByActor != nil {
+			t.Fatalf("group %s carries byActor; only the totals do", g.Key)
+		}
+	}
+}

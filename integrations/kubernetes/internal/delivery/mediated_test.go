@@ -16,6 +16,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // guardedKs is the Kustomization applying the payments OCIRepository,
@@ -181,9 +182,9 @@ func TestMediatedAcceptsEnvironmentValueFile(t *testing.T) {
 	wantMediated(t, m, statusTrue, "PointerOnly", "admission guards it")
 }
 
-func TestMediatedRefusesOtherEnvironmentValueFile(t *testing.T) {
+func TestMediatedOtherEnvironmentValuesCode(t *testing.T) {
 	m := mediatedOf(t, argoStage(dA), argoValuesApp(map[string]any{"valueFiles": []any{"values-staging.yaml"}}))
-	wantMediated(t, m, statusFalse, "OtherEnvironmentValues",
+	wantMediated(t, m, statusFalse, string(refusal.OtherEnvironmentValues),
 		"Application payments selects values-staging.yaml, and the Stage delivers environment production")
 }
 
@@ -253,8 +254,8 @@ func TestMediatedKeepsRootPath(t *testing.T) {
 // the environment changes nothing.
 func TestMediatedHelmReleaseUnchanged(t *testing.T) {
 	a := helmReleaseApplier{hr: helmReleaseObj("True", "", dA, dA), chart: &source{obj: chartRepo(dA)}}
-	x, err1 := Cluster{}.mediated(t.Context(), ns, "production", a)
-	y, err2 := Cluster{}.mediated(t.Context(), ns, "staging", a)
+	x, err1 := Cluster{}.mediated(t.Context(), ns, delivery.StageSpec{Environment: "production"}, a)
+	y, err2 := Cluster{}.mediated(t.Context(), ns, delivery.StageSpec{Environment: "staging"}, a)
 	if err1 != nil || err2 != nil || x != y || x.Reason != "PointerOnly" {
 		t.Fatalf("%+v %+v %v %v", x, y, err1, err2)
 	}
