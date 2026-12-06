@@ -36,8 +36,6 @@ the journeys in `journeys/audit.spec.ts`.
 |----|------|--------|----------|
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
-| D-181 | home | The security lens on Home: Both stays pressed under the whole-fleet scope, where the mockup's ?show= carries the scope and the lens at once so none of its lens buttons is pressed and Both navigates (the home-07 finding the real build fixed); the demo's security view lists more than seven services that need someone, so its rows end in "in the full list" where the mockup's do not. [home-13] | asym |
-| D-182 | home | Home under a team scope or the unowned lens: Both stays pressed under a scope, where the mockup's ?show= carries the scope and the lens at once and none of its lens buttons is pressed (home-07); at 390 a click on the team map lands on a service, which opens it, where the mockup's same point lands between services. [home-07, home-01] | asym |
 | D-183 | build | The Build map and code view: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [build-08, build-09, build-14] | crawl; asym |
 | D-184 | build | Build > Environments: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [build-13, build-19] | asym |
 | D-185 | build | The Build inspector on an environment (focus=env): controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [build-10] | crawl; asym |
@@ -58,7 +56,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
-| D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
 
 ## Audit findings whose check passes on this demo
 
@@ -67,6 +64,8 @@ now, and the check keeps it so. They are not defects, so they have no row and no
 a finding a journey title names that is neither in a row nor here.
 
 - [delivery-02] Confirm perf records the confirmation, signed as the person after the undo window, and never copies a command instead: audit `[UC-PROMOTE] happy: Confirm perf ends confirmed, not copied`.
+- [home-01] A slow sign-in still opens Home on your team, never on the whole fleet: audit `[UC-HOME] edge: a slow sign-in still opens Home on your team`.
+- [home-16] On the Names level every service dot carries its name, beside it or, in a dense cluster, at the end of a leader line: audit `[UC-MAP] edge: every service dot on the Names level has its name`.
 - [home-18] Grouped by Team and fitted, every team bubble carries its whole title, wrapped after a space or a dash when it is too wide: audit `[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles`.
 - [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
 - [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
