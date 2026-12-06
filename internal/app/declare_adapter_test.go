@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,11 @@ func TestAcceptAsAdapter(t *testing.T) {
 	p, d := w.plan(t, req)
 	if p.InferredFrom != contract.OfferingInferredFrom(offeringProducer, "xbucket", digest) || p.BundleRepo != w.host+"/acme/adapters/acme-xpostgres" {
 		t.Fatalf("%+v", p)
+	}
+	if !slices.ContainsFunc(p.Notes, func(n string) bool {
+		return strings.HasPrefix(n, string(refusal.AdapterPartialCoverage)+": ") && strings.Contains(n, "medium")
+	}) {
+		t.Errorf("the draft serving small and large does not note medium left out: %v", p.Notes)
 	}
 	c := d.bundle.Contract
 	if c.Service.Name != "acme-xpostgres" || c.Service.Offering != "" || c.Service.Implements == nil || c.Service.Implements.Adapter != "acmeXpostgres" {

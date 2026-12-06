@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -49,7 +50,8 @@ func (pl *declarePlanner) adapterSource(ctx context.Context, b *contract.Bundle)
 	for _, c := range classes.Compositions {
 		names = append(names, c.Name)
 	}
-	d := adapterkit.DraftAdapter(adapterkit.DraftInput{Interface: adapterkit.Bundle{Ref: ref, Contract: ib.Contract, Files: adapterkit.FilesOf(ib.FS)},
+	iface := adapterkit.Bundle{Ref: ref, Contract: ib.Contract, Files: adapterkit.FilesOf(ib.FS)}
+	d := adapterkit.DraftAdapter(adapterkit.DraftInput{Interface: iface,
 		ImplementsRef: contract.OCIScheme + ref, Name: pl.offer, Version: pl.req.Version, Owner: pl.req.Owner, Key: adapterkit.KeyOf(pl.offer),
 		XRD: files[inferredObjectFile], Compositions: names, SecretKeys: pl.secretKeys(ctx, names)})
 	if len(d.Refusals) > 0 {
@@ -63,6 +65,13 @@ func (pl *declarePlanner) adapterSource(ctx context.Context, b *contract.Bundle)
 	}
 	pl.plan.Notes = append(pl.plan.Notes, "accepted as the adapter "+adapterkit.KeyOf(pl.offer)+" of "+ref+": no declared offering is created for its XRD; "+
 		"test it with pacto block test adapter/"+pl.offer+" --live --binding <offering>@<environment>")
+	// The kit's notes on the draft, such as ADAPTER_PARTIAL_COVERAGE for
+	// the classes the platform's Compositions leave out.
+	if c, err := contract.Parse(bytes.NewReader(d.Files[DefaultContractPath])); err == nil {
+		for _, n := range adapterkit.Static(iface, adapterkit.Bundle{Ref: pl.req.Registry + "/" + pl.offer, Contract: c, Files: d.Files}).Notes {
+			pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+": "+n.Message)
+		}
+	}
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion()}, Fields: []contract.Inferred{}}
 	return nil
 }
