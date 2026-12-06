@@ -80,20 +80,18 @@ pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json 
 pacto block publish --plan catalog.plan.json
 ```
 
-Run the plan without `-o json` to read its rows.
-
 `--start catalog` reads the catalog published with your Pacto version.
 `--start catalog:oci://ghcr.io/trianalab/pacto/starter-catalog:<version>`
-names one version, and any other signed catalog works the same way.
+names one version.
 
-Before it reads a byte of the catalog, Pacto checks its signature: by default
+Pacto first checks the catalog's signature: by default
 against the Pacto release workflow, or against `--trust-publisher` and
 `--trust-issuer`, or against a key or trust config with `--trust-key`. It
 refuses a catalog whose own version differs from the tag you named. Each
 entry is then judged as an import: its signer must be the catalog's or one
 of the publishers your installation trusts (`blocks.publishers`), and the
-conformance suite runs on it here. The publish checks the catalog again, so
-give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
+conformance suite runs on it here. Give the publish the same trust flags: it
+checks the catalog again. The
 plan lists one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
@@ -105,9 +103,8 @@ plan lists one row per entry:
   catalog. Pacto points them at your copies, pinned by digest, and signs the
   rewritten golden path as you on publish, with your login or `--sign-key`.
 - `skip`: a golden path that references an entry you `keep`, whose repository
-  does not hold the catalog's revision of it. Pacto does not copy it: pinned
-  to your own offering, it would name a revision that is not there. Copy it
-  by hand, pinned to your own version.
+  does not hold the catalog's revision of it. Copy it by hand, pinned to your
+  own version.
 
 The plan also lists `publishers`: the `blocks.publishers` entry your
 installation adds to accept the copies. It trusts the catalog's signer for
