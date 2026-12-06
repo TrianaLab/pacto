@@ -237,19 +237,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		row.Reason = why
 		return nil
 	}
-	applier, why := r.applierOf(ctx, st, ns, svc.Name, e.manager)
-	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
-		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
-	}
-	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
-		applier, why = pointer, ""
-	}
-	var upstream *delivery.StageRef
-	if why == "" && e.upstream != "" && e.remote == nil {
-		if upstream = refs[e.upstream]; upstream == nil {
-			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
-		}
-	}
+	applier, upstream, why := r.stageInputs(ctx, st, svc, e, name, refs)
 	if why != "" {
 		row.Reason = why
 		return nil
@@ -280,6 +268,26 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	}
 	row.Stage = ns + "/" + name
 	return ref
+}
+
+// stageInputs are the applier the managed Stage name of e applies through
+// and the in-cluster Stage of its upstream rung, or why it cannot have them.
+func (r *EnvironmentReconciler) stageInputs(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv,
+	name string, refs map[string]*delivery.StageRef) (delivery.ApplyRef, *delivery.StageRef, string) {
+	applier, why := r.applierOf(ctx, st, e.row.Placement.Namespace, svc.Name, e.manager)
+	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
+		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
+	}
+	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
+		applier, why = pointer, ""
+	}
+	var upstream *delivery.StageRef
+	if why == "" && e.upstream != "" && e.remote == nil {
+		if upstream = refs[e.upstream]; upstream == nil {
+			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
+		}
+	}
+	return applier, upstream, why
 }
 
 // createManaged creates want and records its UID in the private state.

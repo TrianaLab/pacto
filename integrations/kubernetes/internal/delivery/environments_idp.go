@@ -311,7 +311,7 @@ func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string 
 // of time. A declared placement needs no person. Nothing is read from an
 // annotation.
 func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) error {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return nil
 	}
 	r.mu.Lock()
@@ -324,10 +324,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	if !s.owns(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
 		return nil
 	}
-	by := ""
-	if n := len(op.Status.Approvals); n > 0 && op.Status.Approvals[n-1].Decision != delivery.Reject {
-		by = op.Status.Approvals[n-1].By
-	}
+	by := countedApprover(op)
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
 	switch {
 	case unsettled(rows, i):
@@ -363,7 +360,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 // hand-written one is never touched, and outside platform mode Pacto created
 // none: there the plan prints the patch instead.
 func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.Stage, a applier) error {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return nil
 	}
 	r.mu.Lock()
@@ -388,26 +385,50 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 			}
 			continue
 		}
-		patch, refused := r.Cluster.connectionPatch(ctx, a, stage.Namespace, stage.Spec)
-		if refused != nil {
-			return refused
-		}
-		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
-		env, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
-		if env == stage.Spec.Environment && (onlyPatch(u, patch) || patch == nil && empty(cur)) {
-			continue
-		}
-		var patches any
-		if patch != nil {
-			patches = []any{patch}
-		}
-		// A Kustomization created before Pacto stamped the environment gets it here.
-		spec := map[string]any{"patches": patches, "commonMetadata": delivery.EnvironmentMetadata(stage.Spec.Environment)}
-		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": spec}); err != nil {
+		if err := r.wireKustomization(ctx, stage, a, u); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// wireKustomization sets the patches of u, a Kustomization Pacto created for
+// the managed Stage, to the connection patch of the revision a points at,
+// and its commonMetadata to the Stage's environment label, unless both
+// already say so.
+func (r *EnvironmentReconciler) wireKustomization(ctx context.Context, stage *dv1.Stage, a applier,
+	u *unstructured.Unstructured) error {
+	patch, refused := r.Cluster.connectionPatch(ctx, a, stage.Namespace, stage.Spec)
+	if refused != nil {
+		return refused
+	}
+	cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
+	env, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
+	if env == stage.Spec.Environment && (onlyPatch(u, patch) || patch == nil && empty(cur)) {
+		return nil
+	}
+	var patches any
+	if patch != nil {
+		patches = []any{patch}
+	}
+	// A Kustomization created before Pacto stamped the environment gets it here.
+	spec := map[string]any{"patches": patches, "commonMetadata": delivery.EnvironmentMetadata(stage.Spec.Environment)}
+	return mergePatch(ctx, r.Client, u, map[string]any{"spec": spec})
+}
+
+// manages says whether the promoter is on and stage is a Stage it manages.
+func (r *EnvironmentReconciler) manages(stage *dv1.Stage) bool {
+	return r != nil && !r.Off && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy
+}
+
+// countedApprover is who gave the operation's last approval, "" when it has
+// none or the last one rejects.
+func countedApprover(op *dv1.Operation) string {
+	n := len(op.Status.Approvals)
+	if n == 0 || op.Status.Approvals[n-1].Decision == delivery.Reject {
+		return ""
+	}
+	return op.Status.Approvals[n-1].By
 }
 
 // stampEnvironment sets the commonMetadata of u, a HelmRelease Pacto created,
@@ -476,7 +497,7 @@ func fluxGVK(kind string) schema.GroupVersionKind {
 // placement needs no person or one confirmed it. A private state that cannot
 // be read is an error, so no question is raised without the sentence.
 func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) (string, error) {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return "", nil
 	}
 	s, rows, err := r.store().readPrivate(ctx)

@@ -24,6 +24,31 @@ import (
 // hold, so every verb of every dashboard rule must be held by the operator's
 // own ClusterRole for that group and resource.
 func TestDashboardClusterRoleWithinOperatorRole(t *testing.T) {
+	operator := operatorClusterRole(t)
+	held := func(group, resource, verb string, names []string) bool {
+		return slices.ContainsFunc(operator.Rules, func(op rbacv1.PolicyRule) bool {
+			return slices.Contains(op.APIGroups, group) && slices.Contains(op.Resources, resource) &&
+				slices.Contains(op.Verbs, verb) && (len(op.ResourceNames) == 0 || len(names) > 0 &&
+				!slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(op.ResourceNames, n) }))
+		})
+	}
+	role := clusterRoleAC(false).(*rbacv1ac.ClusterRoleApplyConfiguration)
+	for _, r := range role.Rules {
+		for _, g := range r.APIGroups {
+			for _, res := range r.Resources {
+				for _, v := range r.Verbs {
+					if !held(g, res, v, r.ResourceNames) {
+						t.Errorf("the operator cannot grant %s %s.%s %v: add it to its own role", v, res, g, r.ResourceNames)
+					}
+				}
+			}
+		}
+	}
+}
+
+// operatorClusterRole is the operator's own ClusterRole in config/rbac/role.yaml.
+func operatorClusterRole(t *testing.T) *rbacv1.ClusterRole {
+	t.Helper()
 	raw, err := os.ReadFile("../../config/rbac/role.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -41,24 +66,7 @@ func TestDashboardClusterRoleWithinOperatorRole(t *testing.T) {
 	if operator == nil {
 		t.Fatal("no ClusterRole in config/rbac/role.yaml")
 	}
-	held := func(group, resource, verb string, names []string) bool {
-		return slices.ContainsFunc(operator.Rules, func(op rbacv1.PolicyRule) bool {
-			return slices.Contains(op.APIGroups, group) && slices.Contains(op.Resources, resource) && slices.Contains(op.Verbs, verb) &&
-				(len(op.ResourceNames) == 0 || len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(op.ResourceNames, n) }))
-		})
-	}
-	role := clusterRoleAC(false).(*rbacv1ac.ClusterRoleApplyConfiguration)
-	for _, r := range role.Rules {
-		for _, g := range r.APIGroups {
-			for _, res := range r.Resources {
-				for _, v := range r.Verbs {
-					if !held(g, res, v, r.ResourceNames) {
-						t.Errorf("the operator cannot grant %s %s.%s %v: add it to its own role", v, res, g, r.ResourceNames)
-					}
-				}
-			}
-		}
-	}
+	return operator
 }
 
 // TestClusterRoleListsGitOpsObjects: the unscoped dashboard lists the four

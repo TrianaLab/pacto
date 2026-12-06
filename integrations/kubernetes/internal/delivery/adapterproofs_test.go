@@ -8,14 +8,17 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"errors"
 	"io"
 	"log"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -88,6 +91,32 @@ func TestDetectedAdapterProofs(t *testing.T) {
 	} {
 		if got := read(cms...); got.Err == "" || len(got.Proofs) > 0 {
 			t.Errorf("%s: read %+v, want unknown", name, got)
+		}
+	}
+}
+
+// TestDetectedAdapterProofsUnreadDetection: a detection that does not decode,
+// or whose keyless attesters have no trusted root to verify under, leaves
+// every adapter unknown and says why.
+func TestDetectedAdapterProofsUnreadDetection(t *testing.T) {
+	trusted := detect.Result{SchemaVersion: detect.SchemaVersion,
+		Installation: &detect.Installation{Blocks: &block.Trust{Publishers: []block.Publisher{
+			{Identity: acmeSubject, Issuer: ghIssuer, Attests: []block.Kind{block.KindAdapter}}}}}}
+	at := types.NamespacedName{Namespace: "pacto-system", Name: "p-detected"}
+	undecodable := detectionCM(t, trusted, detect.FieldManager)
+	undecodable.Data[detect.ConfigMapKey] = "{"
+	offline := &Publishers{Now: time.Now, Root: func() (root.TrustedMaterial, error) { return nil, errors.New("offline") }}
+	for name, c := range map[string]struct {
+		cm   *corev1.ConfigMap
+		want string
+	}{
+		"an undecodable detection": {undecodable, "does not read"},
+		"no trusted root":          {detectionCM(t, trusted, detect.FieldManager), "offline"},
+	} {
+		cl := fake.NewClientBuilder().WithReturnManagedFields().WithObjects(c.cm).Build()
+		got := DetectedAdapterProofs(cl, at, offline)(t.Context(), []string{"oci://reg/payments@sha256:ad"})
+		if len(got) != 1 || !strings.Contains(got[0].Err, c.want) || len(got[0].Proofs) > 0 {
+			t.Errorf("%s: read %+v, want unknown naming %q", name, got, c.want)
 		}
 	}
 }

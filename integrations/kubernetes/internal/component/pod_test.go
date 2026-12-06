@@ -36,17 +36,24 @@ func TestPodSpecRunsRestricted(t *testing.T) {
 	}
 }
 
-// TestRegistryAccess: nothing without settings, the insecure hosts alone,
-// and the credentials Secret mounted read-only as config.json under
-// DOCKER_CONFIG.
+// TestRegistryAccess: nothing without settings.
 func TestRegistryAccess(t *testing.T) {
 	if env, mounts, vols := RegistryAccess("", ""); env != nil || mounts != nil || vols != nil {
 		t.Fatal(env, mounts, vols)
 	}
+}
+
+// TestRegistryAccessInsecureHosts: the insecure hosts alone.
+func TestRegistryAccessInsecureHosts(t *testing.T) {
 	env, mounts, _ := RegistryAccess("reg:5000", "")
 	if len(env) != 1 || *env[0].Name != loader.InsecureRegistriesEnvVar || *env[0].Value != "reg:5000" || mounts != nil {
 		t.Fatal(env, mounts)
 	}
+}
+
+// TestRegistryAccessCredentials: the credentials Secret mounted read-only as config.json under
+// DOCKER_CONFIG.
+func TestRegistryAccessCredentials(t *testing.T) {
 	env, mounts, vols := RegistryAccess("", "creds")
 	if len(env) != 1 || *env[0].Name != DockerConfigEnvVar || *env[0].Value != RegistryMountPath {
 		t.Fatal(env)

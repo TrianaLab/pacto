@@ -205,6 +205,17 @@ func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
 // recorded beside it, with its labels and node selector; an environment
 // with no limits gets the namespace alone, and an object Pacto cannot
 // create says why.
+// wantLimitedNamespace: the namespace exists with the staging labels and
+// node selector, managed and kept by Pacto.
+func wantLimitedNamespace(t *testing.T, pe *placeEnv, name string) {
+	t.Helper()
+	n := &corev1.Namespace{}
+	if !pe.has(t, n, "", name) || n.Labels["tier"] != "staging" || n.Labels[delivery.ManagedLabel] != delivery.ManagedBy ||
+		n.Annotations["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" || n.Annotations[delivery.KeepAnnotation] != "true" {
+		t.Fatalf("namespace %+v", n.ObjectMeta)
+	}
+}
+
 func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{})
 	pe.r.CreateNamespaces = true
@@ -219,11 +230,7 @@ func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	if why := pe.r.ensureNamespace(t.Context(), st, svc, "staging", &delivery.Placement{Namespace: "team-a"}); why != "" {
 		t.Fatal(why)
 	}
-	n := &corev1.Namespace{}
-	if !pe.has(t, n, "", "team-a") || n.Labels["tier"] != "staging" || n.Labels[delivery.ManagedLabel] != delivery.ManagedBy ||
-		n.Annotations["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" || n.Annotations[delivery.KeepAnnotation] != "true" {
-		t.Fatalf("namespace %+v", n.ObjectMeta)
-	}
+	wantLimitedNamespace(t, pe, "team-a")
 	kinds := make([]string, 0, len(st.state.Objects))
 	for _, o := range st.state.Objects {
 		kinds = append(kinds, o.Kind)
@@ -301,15 +308,22 @@ func TestPublishedPlacementPlacesTheEnvironment(t *testing.T) {
 // the installation and the view offers it as a platform map draft a person
 // signs; once a person publishes a map, the declared ladder, its production
 // rungs and the production every gate reads come from the map alone.
+// wantChartSeed: the seed is a valid platform map draft whose one default
+// ladder is the chart's.
+func wantChartSeed(t *testing.T, values map[string]any) {
+	t.Helper()
+	seed, err := block.ParsePlatformMap(values)
+	if err != nil || len(seed.Ladders) != 1 || seed.Ladders[0].Name != "default" || !slices.Equal(seed.Ladders[0].Path, []string{"staging", "live"}) || len(seed.Check()) > 0 {
+		t.Fatalf("the seed draft: %+v %v", seed, err)
+	}
+}
+
 func TestChartLadderOnlySeedsThePlatformMap(t *testing.T) {
 	ss := sigtest.New(t)
 	f := newEnvFixture(t, interceptor.Funcs{})
 	f.r.Ladder, f.r.Policy = []string{"staging", "live"}, withSigners(delivery.ClassPolicy{}, ss)
 	v := f.pass(t)
-	seed, err := block.ParsePlatformMap(v.Seed)
-	if err != nil || len(seed.Ladders) != 1 || seed.Ladders[0].Name != "default" || !slices.Equal(seed.Ladders[0].Path, []string{"staging", "live"}) || len(seed.Check()) > 0 {
-		t.Fatalf("the seed draft: %+v %v", seed, err)
-	}
+	wantChartSeed(t, v.Seed)
 	if got := v.Production(); !slices.Equal(got, []string{"live"}) {
 		t.Fatalf("seeded production %v", got)
 	}

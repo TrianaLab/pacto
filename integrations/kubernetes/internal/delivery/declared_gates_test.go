@@ -75,6 +75,17 @@ func TestDeclaredGateHoldsAPromote(t *testing.T) {
 // not published or published by an agent is Unknown, never missing; a
 // step listing none, a service on another ladder and no map plan none,
 // and an unread map is one Unknown gate.
+// wantProductionGates: the approval block reads from its signed
+// declaration and cites repo@digest; the missing and agent-published blocks
+// are Unknown.
+func wantProductionGates(t *testing.T, gs []delivery.DeclaredGate) {
+	t.Helper()
+	if len(gs) != 3 || gs[0].Unread != "" || gs[0].Ref != "reg/pacto-gates@sha256:a" || gs[0].Values["type"] != "approval" ||
+		!strings.Contains(gs[1].Unread, "none is published") || !strings.Contains(gs[2].Unread, "published by an agent") {
+		t.Fatalf("%+v", gs)
+	}
+}
+
 func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 	ss := sigtest.New(t)
 	m := twoLadders
@@ -98,11 +109,7 @@ func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 	prod := &dv1.Stage{}
 	prod.Spec.Environment = "production"
 	shop := &contract.Contract{Service: contract.Service{Name: "cart", Domain: "shop"}}
-	gs := r.declaredGates(t.Context(), prod, shop)
-	if len(gs) != 3 || gs[0].Unread != "" || gs[0].Ref != "reg/pacto-gates@sha256:a" || gs[0].Values["type"] != "approval" ||
-		!strings.Contains(gs[1].Unread, "none is published") || !strings.Contains(gs[2].Unread, "published by an agent") {
-		t.Fatalf("%+v", gs)
-	}
+	wantProductionGates(t, r.declaredGates(t.Context(), prod, shop))
 	dev := &dv1.Stage{}
 	dev.Spec.Environment = "dev"
 	data := &contract.Contract{Service: contract.Service{Name: "etl", Domain: "data"}}

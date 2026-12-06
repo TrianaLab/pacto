@@ -95,7 +95,16 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	r := newReconciler()
 	r.populateContractStatus(pacto, lr, nil)
 
-	// Verify contract info
+	assertFullContractInfo(t, pacto)
+	assertFullInterfacesAndCapabilities(t, pacto)
+	assertFullConfigurations(t, pacto)
+	assertFullDependencies(t, pacto)
+	assertFullPolicies(t, pacto)
+	assertFullMetadata(t, pacto)
+}
+
+func assertFullContractInfo(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if pacto.Status.Contract.ServiceName != "my-service" {
 		t.Errorf("expected serviceName=my-service, got %s", pacto.Status.Contract.ServiceName)
 	}
@@ -120,8 +129,10 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	if pacto.Status.Contract.Summary != "Primary database" {
 		t.Errorf("expected summary=Primary database, got %q", pacto.Status.Contract.Summary)
 	}
+}
 
-	// Verify interfaces
+func assertFullInterfacesAndCapabilities(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if len(pacto.Status.Interfaces) != 1 {
 		t.Fatalf("expected 1 interface, got %d", len(pacto.Status.Interfaces))
 	}
@@ -136,8 +147,10 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	if pacto.Status.Capabilities[0].Type != "persistence" {
 		t.Errorf("unexpected capability type: %s", pacto.Status.Capabilities[0].Type)
 	}
+}
 
-	// Verify configurations
+func assertFullConfigurations(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if len(pacto.Status.Configurations) != 2 {
 		t.Fatalf("expected 2 configurations, got %d", len(pacto.Status.Configurations))
 	}
@@ -159,8 +172,10 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	if prodCfg.Name != "prod" || prodCfg.HasSchema {
 		t.Errorf("unexpected prod config: %+v", prodCfg)
 	}
+}
 
-	// Verify dependencies
+func assertFullDependencies(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if len(pacto.Status.Dependencies) != 2 {
 		t.Fatalf("expected 2 dependencies, got %d", len(pacto.Status.Dependencies))
 	}
@@ -170,8 +185,10 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	if d := pacto.Status.Dependencies[1]; d.Name != "model" || !d.External || d.Version != "2025-01" || d.Ref != "" {
 		t.Errorf("the external dependency keeps its version: %+v", d)
 	}
+}
 
-	// Verify policies
+func assertFullPolicies(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if len(pacto.Status.Policies) != 2 {
 		t.Fatalf("expected 2 policies, got %d", len(pacto.Status.Policies))
 	}
@@ -184,8 +201,10 @@ func TestPopulateContractStatus_FullContract(t *testing.T) {
 	if len(pacto.Status.Policies[0].Properties) == 0 {
 		t.Error("expected policy properties to be populated from schema")
 	}
+}
 
-	// Verify metadata
+func assertFullMetadata(t *testing.T, pacto *pactov1.Pacto) {
+	t.Helper()
 	if len(pacto.Status.Metadata) != 3 {
 		t.Fatalf("expected 3 metadata entries, got %d", len(pacto.Status.Metadata))
 	}

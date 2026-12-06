@@ -347,6 +347,20 @@ func perfParallel(t *testing.T, n int, f func(i int) error) {
 	}
 }
 
+// wantManagedStages: staging reads the registry autonomously, always asking,
+// through the Flux applier; production observes and chains to staging.
+func wantManagedStages(t *testing.T, staging, prod *dv1.Stage) {
+	t.Helper()
+	if staging.Spec.StartLevel != delivery.LevelAutonomous || !staging.Spec.Approval.Always || staging.Spec.Candidates.Registry == nil ||
+		staging.Spec.ApplyRef != (delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments"}) {
+		t.Fatalf("staging %+v", staging.Spec)
+	}
+	if prod.Spec.StartLevel != delivery.LevelObserve || prod.Spec.Candidates.UpstreamStage == nil ||
+		*prod.Spec.Candidates.UpstreamStage != (delivery.StageRef{Name: "payments-staging", Namespace: "payments-staging"}) {
+		t.Fatalf("production %+v", prod.Spec)
+	}
+}
+
 // TestManagedStagesEnvtest runs the installation ladder pass against a real
 // apiserver: the Stages it creates pass the CRD's validation (one candidate
 // source, a fixed startLevel), carry the UID the state records, chain through
@@ -412,14 +426,7 @@ func TestManagedStagesEnvtest(t *testing.T) {
 	staging, prod := &dv1.Stage{}, &dv1.Stage{}
 	must(t, c.Get(ctx, client.ObjectKey{Namespace: "payments-staging", Name: "payments-staging"}, staging))
 	must(t, c.Get(ctx, client.ObjectKey{Namespace: "payments-production", Name: "payments-production"}, prod))
-	if staging.Spec.StartLevel != delivery.LevelAutonomous || !staging.Spec.Approval.Always || staging.Spec.Candidates.Registry == nil ||
-		staging.Spec.ApplyRef != (delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments"}) {
-		t.Fatalf("staging %+v", staging.Spec)
-	}
-	if prod.Spec.StartLevel != delivery.LevelObserve || prod.Spec.Candidates.UpstreamStage == nil ||
-		*prod.Spec.Candidates.UpstreamStage != (delivery.StageRef{Name: "payments-staging", Namespace: "payments-staging"}) {
-		t.Fatalf("production %+v", prod.Spec)
-	}
+	wantManagedStages(t, staging, prod)
 	st := pe.state(t)
 	if len(st.Objects) != 2 || !st.owns(staging.UID) || !st.owns(prod.UID) {
 		t.Fatalf("state %+v", st)

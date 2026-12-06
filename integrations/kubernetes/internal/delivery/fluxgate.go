@@ -153,16 +153,7 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 		a.GateReason += ": " + string(refusal.GateFailed)
 	}
 	suspended, _, _ := unstructured.NestedBool(u.Object, "spec", "suspend")
-	hold := a.Gate == delivery.GateVerdictBlocked || a.Gate == delivery.GateVerdictUnverified && !g.AllowUnverified
-	var patch map[string]any
-	switch {
-	case hold && suspended && held == "":
-		// A person suspended it: it is held already, and the hold stays theirs.
-	case hold && (!suspended || held != a.GateReason):
-		patch = holdPatch(a.GateReason)
-	case !hold && held != "":
-		patch = lift
-	}
+	patch := g.gatePatch(a, suspended, held)
 	if patch == nil {
 		return a, true
 	}
@@ -173,6 +164,21 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 	}
 	g.write(ctx, u, o, patch)
 	return a, true
+}
+
+// gatePatch is the write that holds or lifts an object judged a, suspended
+// or not and carrying Pacto's hold held, nil when it needs none.
+func (g *FluxGateReconciler) gatePatch(a delivery.Adoption, suspended bool, held string) map[string]any {
+	hold := a.Gate == delivery.GateVerdictBlocked || a.Gate == delivery.GateVerdictUnverified && !g.AllowUnverified
+	switch {
+	case hold && suspended && held == "":
+		// A person suspended it: it is held already, and the hold stays theirs.
+	case hold && (!suspended || held != a.GateReason):
+		return holdPatch(a.GateReason)
+	case !hold && held != "":
+		return lift
+	}
+	return nil
 }
 
 // lift removes Pacto's hold: spec.suspend back to its default and the

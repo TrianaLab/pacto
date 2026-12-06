@@ -265,32 +265,12 @@ func (d *Detector) detect(ctx context.Context) (detect.Result, *detect.Clusters)
 		res.Entries = append(res.Entries, ps)
 	}
 
-	if scoped {
-		res.Entries = append(res.Entries, detect.UnknownEntry("cloud", scopedNodes), detect.UnknownEntry("nodes", scopedNodes))
-	} else {
-		ns, sampled, err := d.nodes(ctx)
-		why := fmt.Sprintf("sampled the first %d nodes", detect.MaxNodes)
-		res.Entries = append(res.Entries,
-			or(err, "cloud", func() detect.Entry { return sampledEntry(detect.Cloud(ns), sampled, why) }),
-			or(err, "nodes", func() detect.Entry { return sampledEntry(detect.Kernel(ns), sampled, why) }))
-	}
+	res.Entries = append(res.Entries, d.nodeEntries(ctx, scoped)...)
 
 	served, servedErr := d.Served(monitoringGV)
 	res.Entries = append(res.Entries, detect.Metrics(served, classed(servedErr)))
 
-	istioServed, istioErr := d.Served(istioGV)
-	res.Entries = append(res.Entries, readerOff(detect.IstioEgress(istioServed, classed(istioErr)), d.Readers.ServiceEntries))
-	if istioErr == nil && istioServed {
-		// No Istio, no egress gateway: nothing is listed and no entry is written.
-		gateways, err := d.egressGateways(ctx)
-		if gw := detect.EgressGateways(gateways, d.Readers.GatewayLogs, classed(err)); gw.Kind != "" {
-			if d.Readers.GatewayLogs == detect.GatewayLogsOn {
-				gw = detect.ReaderOff(gw, d.Readers.KernelEvidence, "gateway logs are read only with kernel evidence on",
-					"helm upgrade <release> <chart> --reuse-values --set nodeAgent.enabled=true")
-			}
-			res.Entries = append(res.Entries, gw)
-		}
-	}
+	res.Entries = append(res.Entries, d.istioEntries(ctx)...)
 	ciliumServed, ciliumErr := d.Served(ciliumGV)
 	res.Entries = append(res.Entries, readerOff(detect.CiliumFQDN(ciliumServed, classed(ciliumErr)), d.Readers.CiliumPolicies))
 
@@ -325,27 +305,69 @@ func (d *Detector) detect(ctx context.Context) (detect.Result, *detect.Clusters)
 	}
 
 	svcs, svcErr := d.services(ctx)
-	if err := errors.Join(wsErr, svcErr); err != nil {
-		res.Entries = append(res.Entries, detect.TracesUnknown("reading the cluster failed: "+reason(err)))
-	} else {
-		// The Backstage rule reads the same pods and Services: no new list call.
-		entries := detect.Traces(ws, svcs, d.Namespace)
-		if b := detect.Backstage(ws, svcs); b.Kind != "" {
-			entries = append(entries, b)
-		}
-		// A rule judged on part of the cluster proves no single backend.
-		for _, e := range entries {
-			if sampled && e.Kind == "backstage" {
-				// The several-namespaces guard saw only the sampled pods, so a
-				// look-alike in a namespace that sorts first could win: the
-				// dashboard reads a detected catalog without asking, so give it none.
-				e.Endpoint = ""
-			}
-			e = sampledEntry(e, sampled, fmt.Sprintf("sampled the first %d running pods", detect.MaxPods))
-			res.Entries = append(res.Entries, sampledEntry(e, scoped, scopedReason))
-		}
-	}
+	res.Entries = append(res.Entries, d.traceEntries(ws, svcs, errors.Join(wsErr, svcErr), sampled, scoped)...)
 	return res, clusters
+}
+
+// nodeEntries is the cloud and nodes entries: unknown when the operator is
+// scoped to namespaces, read from the nodes otherwise.
+func (d *Detector) nodeEntries(ctx context.Context, scoped bool) []detect.Entry {
+	if scoped {
+		return []detect.Entry{detect.UnknownEntry("cloud", scopedNodes), detect.UnknownEntry("nodes", scopedNodes)}
+	}
+	ns, sampled, err := d.nodes(ctx)
+	why := fmt.Sprintf("sampled the first %d nodes", detect.MaxNodes)
+	return []detect.Entry{
+		or(err, "cloud", func() detect.Entry { return sampledEntry(detect.Cloud(ns), sampled, why) }),
+		or(err, "nodes", func() detect.Entry { return sampledEntry(detect.Kernel(ns), sampled, why) }),
+	}
+}
+
+// istioEntries is the Istio egress entry and, when Istio is served, the
+// egress gateway entry.
+func (d *Detector) istioEntries(ctx context.Context) []detect.Entry {
+	istioServed, istioErr := d.Served(istioGV)
+	egress := readerOff(detect.IstioEgress(istioServed, classed(istioErr)), d.Readers.ServiceEntries)
+	if istioErr != nil || !istioServed {
+		// No Istio, no egress gateway: nothing is listed and no entry is written.
+		return []detect.Entry{egress}
+	}
+	gateways, err := d.egressGateways(ctx)
+	gw := detect.EgressGateways(gateways, d.Readers.GatewayLogs, classed(err))
+	if gw.Kind == "" {
+		return []detect.Entry{egress}
+	}
+	if d.Readers.GatewayLogs == detect.GatewayLogsOn {
+		gw = detect.ReaderOff(gw, d.Readers.KernelEvidence, "gateway logs are read only with kernel evidence on",
+			"helm upgrade <release> <chart> --reuse-values --set nodeAgent.enabled=true")
+	}
+	return []detect.Entry{egress, gw}
+}
+
+// traceEntries is the traces and Backstage entries, judged on the pods and
+// Services already read; one unknown traces entry when reading them failed.
+func (d *Detector) traceEntries(ws []detect.Workload, svcs []detect.Service, err error, sampled, scoped bool) []detect.Entry {
+	if err != nil {
+		return []detect.Entry{detect.TracesUnknown("reading the cluster failed: " + reason(err))}
+	}
+	// The Backstage rule reads the same pods and Services: no new list call.
+	entries := detect.Traces(ws, svcs, d.Namespace)
+	if b := detect.Backstage(ws, svcs); b.Kind != "" {
+		entries = append(entries, b)
+	}
+	out := make([]detect.Entry, 0, len(entries))
+	// A rule judged on part of the cluster proves no single backend.
+	for _, e := range entries {
+		if sampled && e.Kind == "backstage" {
+			// The several-namespaces guard saw only the sampled pods, so a
+			// look-alike in a namespace that sorts first could win: the
+			// dashboard reads a detected catalog without asking, so give it none.
+			e.Endpoint = ""
+		}
+		e = sampledEntry(e, sampled, fmt.Sprintf("sampled the first %d running pods", detect.MaxPods))
+		out = append(out, sampledEntry(e, scoped, scopedReason))
+	}
+	return out
 }
 
 // installation is a copy of the configured installation with the last push

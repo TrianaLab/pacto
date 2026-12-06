@@ -143,6 +143,30 @@ func (w *switchWorld) heldThenApproved(name string) *dv1.Operation {
 	return w.drive(name)
 }
 
+// wantArgoSwitched: the Application applies the bundle, carries the Stage's
+// apply-ref label and is asked to refresh.
+func wantArgoSwitched(t *testing.T, app *unstructured.Unstructured) {
+	t.Helper()
+	src, _, _ := unstructured.NestedStringMap(app.Object, "spec", "source")
+	if !reflect.DeepEqual(src, map[string]string{"repoURL": switchOCI, "targetRevision": dB, "path": "."}) ||
+		app.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" || app.GetAnnotations()["argocd.argoproj.io/refresh"] != "normal" {
+		t.Fatalf("application %v", app.Object)
+	}
+}
+
+// wantSwitchPointer: the OCIRepository Pacto created points at the bundle
+// digest, unsuspended, labelled for the Stage and managed by Pacto.
+func wantSwitchPointer(t *testing.T, ptr *unstructured.Unstructured) {
+	t.Helper()
+	url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url")
+	digest, _, _ := unstructured.NestedString(ptr.Object, "spec", "ref", "digest")
+	_, suspended, _ := unstructured.NestedBool(ptr.Object, "spec", "suspend")
+	if url != switchOCI || digest != dB || suspended || ptr.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" ||
+		ptr.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
+		t.Fatalf("pointer %v", ptr.Object)
+	}
+}
+
 func TestApprovedAdoptSwitchesArgoSourceAndLabels(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindApplication, false, nil)
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
@@ -151,11 +175,7 @@ func TestApprovedAdoptSwitchesArgoSourceAndLabels(t *testing.T) {
 		t.Fatalf("want running and switched, got %s applied=%v %s", o.Status.Phase, o.Status.Applied, o.Status.Message)
 	}
 	app := w.live()
-	src, _, _ := unstructured.NestedStringMap(app.Object, "spec", "source")
-	if !reflect.DeepEqual(src, map[string]string{"repoURL": switchOCI, "targetRevision": dB, "path": "."}) ||
-		app.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" || app.GetAnnotations()["argocd.argoproj.io/refresh"] != "normal" {
-		t.Fatalf("application %v", app.Object)
-	}
+	wantArgoSwitched(t, app)
 	if s := w.getStage(); s.Status.Pointer != dB || s.Status.LastOp != "uid-s1" || s.Status.Locks[delivery.FacetSource] != "uid-s1" {
 		t.Fatalf("stage %+v", s.Status)
 	}
@@ -219,13 +239,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 	if err := w.c.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: "payments-prod"}, ptr); err != nil {
 		t.Fatal(err)
 	}
-	url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url")
-	digest, _, _ := unstructured.NestedString(ptr.Object, "spec", "ref", "digest")
-	_, suspended, _ := unstructured.NestedBool(ptr.Object, "spec", "suspend")
-	if url != switchOCI || digest != dB || suspended || ptr.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" ||
-		ptr.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
-		t.Fatalf("pointer %v", ptr.Object)
-	}
+	wantSwitchPointer(t, ptr)
 	ks := w.live()
 	ref, _, _ := unstructured.NestedStringMap(ks.Object, "spec", "sourceRef")
 	path, _, _ := unstructured.NestedString(ks.Object, "spec", "path")
@@ -405,6 +419,17 @@ func switchedAdoptEnv(t *testing.T, edit func(op *dv1.Operation)) *adoptEnv {
 	return ae
 }
 
+// wantRelease: release returns stage's source to want, keeps the digest it
+// runs, and is named by its intent.
+func wantRelease(t *testing.T, release *dv1.Operation, stage *dv1.Stage, want delivery.SourceSwitch) {
+	t.Helper()
+	if !strings.HasPrefix(release.Name, "payments-staging-release-") || release.Spec.Facet != delivery.FacetSource || release.Spec.Source == nil ||
+		*release.Spec.Source != want || release.Spec.Params.From != dB || release.Spec.Params.To != dB ||
+		release.Spec.IntentDigest != delivery.IntentDigest(release.Spec, stage.Spec) {
+		t.Fatalf("release %s %+v", release.Name, release.Spec)
+	}
+}
+
 func TestRemovedDeclarationRaisesRelease(t *testing.T) {
 	ae := switchedAdoptEnv(t, nil)
 	ae.pass(t)
@@ -420,11 +445,7 @@ func TestRemovedDeclarationRaisesRelease(t *testing.T) {
 	stage := ae.stage(t, "payments-staging", "payments-staging")
 	want := delivery.SourceSwitch{From: delivery.SourceRef{Kind: "oci", URL: "oci://" + ae.root + "/payments-deploy", Revision: dB, Path: "."},
 		To: delivery.SourceRef{Kind: "git", URL: adoptGit, Revision: "main", Path: "deploy"}}
-	if !strings.HasPrefix(release.Name, "payments-staging-release-") || release.Spec.Facet != delivery.FacetSource || release.Spec.Source == nil ||
-		*release.Spec.Source != want || release.Spec.Params.From != dB || release.Spec.Params.To != dB ||
-		release.Spec.IntentDigest != delivery.IntentDigest(release.Spec, stage.Spec) {
-		t.Fatalf("release %s %+v", release.Name, release.Spec)
-	}
+	wantRelease(t, release, stage, want)
 	a := ae.adoptions(t)
 	if len(a) != 1 || a[0].Operation != release.Name || a[0].Step != delivery.AdoptionObserve || a[0].DeclaredBy != "" {
 		t.Fatalf("adoptions %+v", a)

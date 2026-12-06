@@ -246,13 +246,7 @@ func TestFluxImagesRenderPinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var images []string
-	for _, d := range parseRender(t, out) {
-		if d.source == fluxTemplate && str(d.obj, "kind") == "Deployment" {
-			c := list(d.obj["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any), "containers")[0]
-			images = append(images, c.(map[string]any)["image"].(string))
-		}
-	}
+	images := renderedFluxImages(t, out)
 	if len(images) != 3 {
 		t.Fatalf("rendered Flux images %v, want three", images)
 	}
@@ -262,7 +256,30 @@ func TestFluxImagesRenderPinned(t *testing.T) {
 		}
 	}
 
-	// A copy of the chart whose VERSION pins helm-controller by no digest.
+	out, err = render(chartWithoutHelmControllerDigest(t, chart, version))
+	if err == nil || !strings.Contains(string(out), "files/flux/VERSION pins ghcr.io/fluxcd/helm-controller:") ||
+		!strings.Contains(string(out), "by no digest") {
+		t.Fatalf("a VERSION without a digest must refuse to render: %v\n%s", err, out)
+	}
+}
+
+// renderedFluxImages returns the image of the first container of each Flux Deployment in a render.
+func renderedFluxImages(t *testing.T, out []byte) []string {
+	t.Helper()
+	var images []string
+	for _, d := range parseRender(t, out) {
+		if d.source == fluxTemplate && str(d.obj, "kind") == "Deployment" {
+			c := list(d.obj["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any), "containers")[0]
+			images = append(images, c.(map[string]any)["image"].(string))
+		}
+	}
+	return images
+}
+
+// chartWithoutHelmControllerDigest copies the chart to a temp dir whose VERSION pins
+// helm-controller by no digest, and returns the copy's path.
+func chartWithoutHelmControllerDigest(t *testing.T, chart string, version []byte) string {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "pacto-operator")
 	if err := os.CopyFS(dir, os.DirFS(chart)); err != nil {
 		t.Fatal(err)
@@ -276,9 +293,5 @@ func TestFluxImagesRenderPinned(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "files", "flux", "VERSION"), []byte(strings.Join(kept, "\n")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err = render(dir)
-	if err == nil || !strings.Contains(string(out), "files/flux/VERSION pins ghcr.io/fluxcd/helm-controller:") ||
-		!strings.Contains(string(out), "by no digest") {
-		t.Fatalf("a VERSION without a digest must refuse to render: %v\n%s", err, out)
-	}
+	return dir
 }

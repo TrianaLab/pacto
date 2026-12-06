@@ -210,14 +210,7 @@ func runPromoter(args []string) error {
 	delivery.BindAllowed(fs, &allowed)
 	_ = fs.Parse(args)
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
-	linkedCM, err := namespacedName(*linked)
-	if err != nil {
-		return err
-	}
-	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
-		return err
-	}
-	rungs, err := environmentOfferings(*envOfferings)
+	linkedCM, rungs, err := preflight(*linked, *createAppliers, *deployerRole, *envOfferings)
 	if err != nil {
 		return err
 	}
@@ -258,13 +251,9 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(keychain, insecure))
-	pinSigner, err := readOptional(*pinSignerConfig)
+	pinSigner, recordRule, err := peerTrust(*pinSignerConfig, *recordTrustConfig)
 	if err != nil {
-		return fmt.Errorf("--pin-signer-config: %w", err)
-	}
-	recordRule, err := trustRule(*recordTrustConfig)
-	if err != nil {
-		return fmt.Errorf("--record-trust-config: %w", err)
+		return err
 	}
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure, pinSigner, recordRule))
@@ -310,33 +299,71 @@ func runPromoter(args []string) error {
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
-	if err := readDeclarations(envs, *registry, recordOpts); err != nil {
-		return err
-	}
-	if err := envs.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := (&delivery.OperationReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
-		Policy: policy, Workers: *workers, Gates: gates, Now: time.Now, Poll: *poll, Records: *records,
-		RecordOptions: recordOpts,
-		Freshness:     *authFreshness,
-		RecordedTTL:   *recordedTTL,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
-		Events:            mgr.GetEventRecorderFor("pacto-delivery"),
-		Stats:             stats,
-		Environments:      envs,
-		AdmissionPolicies: flagx.SplitList(*admissionPolicies)}).SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
-		Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
-		Resync: *resync, AdmissionPolicies: flagx.SplitList(*admissionPolicies), Freshness: *authFreshness,
-		Publishers: pubs, Environments: envs, WatchHealth: watches,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
-		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
+	if err := firstErr(func() error { return readDeclarations(envs, *registry, recordOpts) },
+		func() error { return envs.SetupWithManager(mgr) },
+		func() error {
+			return (&delivery.OperationReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
+				Policy: policy, Workers: *workers, Gates: gates, Now: time.Now, Poll: *poll, Records: *records,
+				RecordOptions: recordOpts,
+				Freshness:     *authFreshness,
+				RecordedTTL:   *recordedTTL,
+				//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
+				Events:            mgr.GetEventRecorderFor("pacto-delivery"),
+				Stats:             stats,
+				Environments:      envs,
+				AdmissionPolicies: flagx.SplitList(*admissionPolicies)}).SetupWithManager(mgr)
+		},
+		func() error {
+			return (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
+				Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
+				Resync: *resync, AdmissionPolicies: flagx.SplitList(*admissionPolicies), Freshness: *authFreshness,
+				Publishers: pubs, Environments: envs, WatchHealth: watches,
+				//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
+				Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr)
+		}); err != nil {
 		return err
 	}
 	return startPromoter(mgr, user)
+}
+
+// preflight checks the promoter's flags that need no cluster: the linked
+// ConfigMap reference, appliers with a deployer role and the environment
+// offerings file.
+func preflight(linked string, createAppliers bool, deployerRole, envOfferings string) (
+	types.NamespacedName, map[string]contract.EnvironmentOffering, error) {
+	linkedCM, err := namespacedName(linked)
+	if err != nil {
+		return types.NamespacedName{}, nil, err
+	}
+	if err := checkAppliers(createAppliers, deployerRole); err != nil {
+		return types.NamespacedName{}, nil, err
+	}
+	rungs, err := environmentOfferings(envOfferings)
+	return linkedCM, rungs, err
+}
+
+// peerTrust reads this cluster's pin signer and the record trust's
+// requirePostQuantum rule.
+func peerTrust(pinSignerConfig, recordTrustConfig string) ([]byte, []string, error) {
+	pinSigner, err := readOptional(pinSignerConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("--pin-signer-config: %w", err)
+	}
+	recordRule, err := trustRule(recordTrustConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("--record-trust-config: %w", err)
+	}
+	return pinSigner, recordRule, nil
+}
+
+// firstErr runs steps in order and stops at the first error.
+func firstErr(steps ...func() error) error {
+	for _, step := range steps {
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addJoinProvisioner runs j, reading the provisioning reports of the

@@ -104,24 +104,41 @@ func TestPactoStatusFillsTheDeliveryReadContract(t *testing.T) {
 		*tg.WorkloadRef != (delivery.WorkloadRefView{Kind: "StatefulSet", Name: "pay-0"}) {
 		t.Fatalf("the delivery read contract lost spec.target: %+v", v.Spec.Target)
 	}
-	if v.Metadata.Namespace != "default" || v.Metadata.Name != "pay" || v.Metadata.Generation != 2 ||
-		s.ContractStatus == "" || s.LastReconciledAt == "" ||
-		s.Contract == nil || s.Contract.ServiceName != "payments" || s.Contract.Version != "1.0.0" || s.Contract.ResolvedRef == "" ||
-		s.Contract.Owner == nil || s.Contract.Owner.Team != "team-pay" ||
-		len(s.Dependencies) != 1 || s.Dependencies[0].Compatibility != "^1" || !s.Dependencies[0].Required ||
-		s.EvaluatedRevision == nil || s.EvaluatedRevision.ContractDigest != evaluatedDigest ||
-		s.EvaluatedRevision.Workload.UID != "w-1" || s.EvaluatedRevision.Workload.Generation != 3 ||
-		s.EvaluatedRevision.KernelCoverage != "Complete" || !hasKernelFinding(s.Findings) ||
-		len(s.ObservedCallers) != 1 || s.ObservedCallers[0] != (delivery.ObservedCallerView{Namespace: "pay", Kind: "Deployment", Name: "legacy", Source: "ebpf"}) ||
-		s.ObservedCallersCoverage == nil || *s.ObservedCallersCoverage != (delivery.CallerCoverageView{State: "partial", Reason: "stale-node", RefreshSeconds: 300}) ||
-		len(s.Externals) != 1 || s.Externals[0] != (delivery.ExternalView{Identity: ext.Identity, Class: ext.Class, Confidence: ext.Confidence, Kind: ext.Kind, Where: ext.Where, Host: ext.Host, Entry: ext.Entry}) ||
-		s.ExternalsCoverage == nil || *s.ExternalsCoverage != (delivery.CallerCoverageView{State: "partial", Reason: "truncated", RefreshSeconds: 300}) ||
-		s.ExternalCatalog != "sha256:c (embedded)" || s.StatusFormat != delivery.StatusFormatEgress ||
-		len(s.ObservedEgress) != 1 || s.ObservedEgress[0] != (delivery.EgressView{Identity: "stripe", Class: "vendor-api", Host: "api.stripe.com", Port: 443, Source: "ebpf"}) ||
-		s.ObservedEgressCoverage == nil || *s.ObservedEgressCoverage != (delivery.EgressCoverageView{
-		CallerCoverageView: delivery.CallerCoverageView{State: "partial", Reason: "dns-unavailable", RefreshSeconds: 300}, Nodes: 4, NodesWithAgent: 3}) {
+	if !deliveryReadsContract(v) || !deliveryReadsEvaluation(s) || !deliveryReadsObservation(s, ext) {
 		t.Fatalf("the delivery read contract lost a field: %+v", v)
 	}
+}
+
+// deliveryReadsContract reports whether the decoded view kept the object metadata, the
+// reconcile stamps, the contract info and the dependencies.
+func deliveryReadsContract(v delivery.PactoView) bool {
+	s := v.Status
+	return v.Metadata.Namespace == "default" && v.Metadata.Name == "pay" && v.Metadata.Generation == 2 &&
+		s.ContractStatus != "" && s.LastReconciledAt != "" &&
+		s.Contract != nil && s.Contract.ServiceName == "payments" && s.Contract.Version == "1.0.0" && s.Contract.ResolvedRef != "" &&
+		s.Contract.Owner != nil && s.Contract.Owner.Team == "team-pay" &&
+		len(s.Dependencies) == 1 && s.Dependencies[0].Compatibility == "^1" && s.Dependencies[0].Required
+}
+
+// deliveryReadsEvaluation reports whether the decoded view kept the evaluated revision and
+// the kernel finding.
+func deliveryReadsEvaluation(s delivery.PactoStatusView) bool {
+	return s.EvaluatedRevision != nil && s.EvaluatedRevision.ContractDigest == evaluatedDigest &&
+		s.EvaluatedRevision.Workload.UID == "w-1" && s.EvaluatedRevision.Workload.Generation == 3 &&
+		s.EvaluatedRevision.KernelCoverage == "Complete" && hasKernelFinding(s.Findings)
+}
+
+// deliveryReadsObservation reports whether the decoded view kept the observed callers,
+// externals and egress with their coverage.
+func deliveryReadsObservation(s delivery.PactoStatusView, ext pactov1.ExternalStatus) bool {
+	return len(s.ObservedCallers) == 1 && s.ObservedCallers[0] == (delivery.ObservedCallerView{Namespace: "pay", Kind: "Deployment", Name: "legacy", Source: "ebpf"}) &&
+		s.ObservedCallersCoverage != nil && *s.ObservedCallersCoverage == (delivery.CallerCoverageView{State: "partial", Reason: "stale-node", RefreshSeconds: 300}) &&
+		len(s.Externals) == 1 && s.Externals[0] == (delivery.ExternalView{Identity: ext.Identity, Class: ext.Class, Confidence: ext.Confidence, Kind: ext.Kind, Where: ext.Where, Host: ext.Host, Entry: ext.Entry}) &&
+		s.ExternalsCoverage != nil && *s.ExternalsCoverage == (delivery.CallerCoverageView{State: "partial", Reason: "truncated", RefreshSeconds: 300}) &&
+		s.ExternalCatalog == "sha256:c (embedded)" && s.StatusFormat == delivery.StatusFormatEgress &&
+		len(s.ObservedEgress) == 1 && s.ObservedEgress[0] == (delivery.EgressView{Identity: "stripe", Class: "vendor-api", Host: "api.stripe.com", Port: 443, Source: "ebpf"}) &&
+		s.ObservedEgressCoverage != nil && *s.ObservedEgressCoverage == (delivery.EgressCoverageView{
+		CallerCoverageView: delivery.CallerCoverageView{State: "partial", Reason: "dns-unavailable", RefreshSeconds: 300}, Nodes: 4, NodesWithAgent: 3})
 }
 
 func hasKernelFinding(fs []delivery.FindingView) bool {

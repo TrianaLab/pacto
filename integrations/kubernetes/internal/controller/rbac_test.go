@@ -515,31 +515,7 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		}
 	}
 	for _, tpl := range rbacTemplates(t) {
-		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
-		if err != nil {
-			t.Fatal(err)
-		}
-		dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
-		for {
-			var d rbacDoc
-			if err := dec.Decode(&d); errors.Is(err, io.EOF) {
-				break
-			} else if err != nil {
-				t.Fatalf("parse templates/%s: %v", tpl, err)
-			}
-			for _, r := range d.Rules {
-				if deployerBind(tpl, r) {
-					continue
-				}
-				check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
-				// A wildcard group or resource grants every kind there is and
-				// every one installed later, Secrets and RBAC included (sec-c A9),
-				// except the composition installer's one namespaced rule.
-				if (slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*")) && !compositionInstallerRule(tpl, d.Kind, r) {
-					t.Errorf("templates/%s %s grants %v on groups %v resources %v", tpl, d.Kind, r.Verbs, r.APIGroups, r.Resources)
-				}
-			}
-		}
+		checkTemplateGrants(t, tpl, check)
 	}
 	helpers, _ := filepath.Glob(filepath.Join(chartTemplates, "_*.tpl"))
 	if len(helpers) == 0 {
@@ -552,6 +528,37 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		}
 		for _, m := range verbList.FindAllSubmatch(data, -1) {
 			check(filepath.Base(h), strings.Split(string(m[1]), ","))
+		}
+	}
+}
+
+// checkTemplateGrants runs check on the verbs of every rule in templates/tpl and fails on a
+// wildcard group or resource outside the composition installer's rule.
+func checkTemplateGrants(t *testing.T, tpl string, check func(where string, verbs []string)) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
+	for {
+		var d rbacDoc
+		if err := dec.Decode(&d); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("parse templates/%s: %v", tpl, err)
+		}
+		for _, r := range d.Rules {
+			if deployerBind(tpl, r) {
+				continue
+			}
+			check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
+			// A wildcard group or resource grants every kind there is and
+			// every one installed later, Secrets and RBAC included (sec-c A9),
+			// except the composition installer's one namespaced rule.
+			if (slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*")) && !compositionInstallerRule(tpl, d.Kind, r) {
+				t.Errorf("templates/%s %s grants %v on groups %v resources %v", tpl, d.Kind, r.Verbs, r.APIGroups, r.Resources)
+			}
 		}
 	}
 }

@@ -435,18 +435,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	st.unread = unread
 	r.readDeclared(ctx, &st)
 	st.gitops = r.gitOps(ctx, &st)
-	if r.Placement != nil {
-		pol, why := r.Placement(ctx)
-		if pol != nil {
-			st.policy = pol.Rules
-		}
-		if why != "" {
-			st.unread = append(st.unread, why)
-			if pol == nil {
-				st.unreadSteps[delivery.PlacementFromPolicy] = "the placement policy could not be read"
-			}
-		}
-	}
+	r.readPlacementPolicy(ctx, &st)
 	r.platformReader().usePlacements(ctx, &st)
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
@@ -456,11 +445,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		st.unread = append(st.unread, fmt.Sprintf("%d placement rows; only the first %d are kept", len(rows), maxPlacementRows))
 		rows = rows[:maxPlacementRows]
 	}
-	for _, row := range rows {
-		if row.Stage == "" {
-			view.UnplacedCount++
-		}
-	}
+	view.UnplacedCount += countUnplaced(rows)
 	view.NamespaceCandidates = len(st.candidates)
 	r.adoptPass(ctx, &st, view.Production())
 	err = r.finishPass(ctx, rows, &st)
@@ -468,6 +453,36 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		st.unread = append(st.unread, fmt.Sprintf("%d objects of delivered services (%s lists them under %s)", n, delivery.PlacementsConfigMap, unreadKey))
 	}
 	return st.unread, err
+}
+
+// readPlacementPolicy keeps the rules of the placement policy, if one is
+// configured, and records why it could not be read in full.
+func (r *EnvironmentReconciler) readPlacementPolicy(ctx context.Context, st *placementState) {
+	if r.Placement == nil {
+		return
+	}
+	pol, why := r.Placement(ctx)
+	if pol != nil {
+		st.policy = pol.Rules
+	}
+	if why == "" {
+		return
+	}
+	st.unread = append(st.unread, why)
+	if pol == nil {
+		st.unreadSteps[delivery.PlacementFromPolicy] = "the placement policy could not be read"
+	}
+}
+
+// countUnplaced is how many rows place no stage.
+func countUnplaced(rows []delivery.PlacementRow) int {
+	n := 0
+	for _, row := range rows {
+		if row.Stage == "" {
+			n++
+		}
+	}
+	return n
 }
 
 // finishPass raises the provision operations of declared environments,
@@ -566,16 +581,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	if !ok {
 		return nil // Pacto delivers only what publishes a deploy artifact
 	}
-	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID, Policy: st.policy,
-		Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops, Namespaces: st.namespaces,
-		SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{}, CreateNamespaces: r.CreateNamespaces,
-		Unread: st.unreadSteps}
-	if rec != nil && rec.Declaration != nil {
-		in.InferredFrom = rec.Declaration.InferredFrom
-	}
-	if v.Identity != nil {
-		in.Repository = v.Identity.Repository
-	}
+	in := r.placementInput(st, svc, c, bundleRepo, rec, v)
 	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
 	rungs, why := st.rungsFor(c.Service)
@@ -600,6 +606,23 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		rows = append(rows, *e.row)
 	}
 	return rows
+}
+
+// placementInput is what placing svc, whose accepted version v of
+// bundleRepo carries contract c and inferred record rec, decides from.
+func (r *EnvironmentReconciler) placementInput(st *placementState, svc delivery.ServiceRef, c *contract.Contract,
+	bundleRepo string, rec *contract.InferredRecord, v *delivery.PublisherVerdict) delivery.PlacementInput {
+	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID,
+		Policy: st.policy, Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops,
+		Namespaces: st.namespaces, SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{},
+		CreateNamespaces: r.CreateNamespaces, Unread: st.unreadSteps}
+	if rec != nil && rec.Declaration != nil {
+		in.InferredFrom = rec.Declaration.InferredFrom
+	}
+	if v.Identity != nil {
+		in.Repository = v.Identity.Repository
+	}
+	return in
 }
 
 // placeEnvironment is the row of d, one of the service's desired

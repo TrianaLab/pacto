@@ -144,6 +144,12 @@ func (r *OperationReconciler) Reconcile(ctx context.Context, req reconcile.Reque
 	if concludedOn(stage.Status, op.UID) != nil {
 		return r.finish(ctx, op, stage, conclusion{}) // concluded, but its status write failed
 	}
+	return r.step(ctx, op, stage)
+}
+
+// step moves op, an operation of stage that has not concluded, on from its
+// phase.
+func (r *OperationReconciler) step(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	switch {
 	case op.Status.Phase == "":
 		return r.admit(ctx, op)
@@ -332,23 +338,8 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 	if op.Spec.Environment != "" {
 		return r.handOffEnvironment(ctx, op, recheck)
 	}
-	if op.Spec.Facet == delivery.FacetLevel {
-		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
-			reason: "LevelChanged: " + op.Spec.Stage + " moved from " + op.Spec.Params.From + " to " + op.Spec.Params.To})
-	}
-	if op.Spec.Facet == delivery.FacetRamp {
-		return r.concludeRamp(ctx, op, stage)
-	}
-	if op.Spec.Facet == delivery.FacetTrust {
-		// Confirming a signer moves nothing: the recorder pins it, and the
-		// digest that brought it is never verified by it.
-		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
-			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
-	}
-	if delivery.IsDay2(op.Spec.Type) {
-		// A day-2 operation moves no pointer, so another promotion owner
-		// does not stop it, and it takes no lock.
-		return r.day2(ctx, op, stage)
+	if res, done, err := r.lockless(ctx, op, stage); done {
+		return res, err
 	}
 	if res, done, err := r.gateOnly(ctx, op, stage, recheck); done {
 		return res, err
@@ -386,6 +377,33 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return reconcile.Result{}, err
 	}
 	return reconcile.Result{RequeueAfter: immediately}, nil
+}
+
+// lockless runs op when it takes no lock: a level change, a service-wide
+// raise, a signer confirmation or a day-2 operation. done says it did.
+func (r *OperationReconciler) lockless(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, bool, error) {
+	var res reconcile.Result
+	var err error
+	switch {
+	case op.Spec.Facet == delivery.FacetLevel:
+		res, err = r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
+			reason: "LevelChanged: " + op.Spec.Stage + " moved from " + op.Spec.Params.From + " to " + op.Spec.Params.To})
+	case op.Spec.Facet == delivery.FacetRamp:
+		res, err = r.concludeRamp(ctx, op, stage)
+	case op.Spec.Facet == delivery.FacetTrust:
+		// Confirming a signer moves nothing: the recorder pins it, and the
+		// digest that brought it is never verified by it.
+		res, err = r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
+			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject +
+				" may publish " + stage.Spec.Service.Name})
+	case delivery.IsDay2(op.Spec.Type):
+		// A day-2 operation moves no pointer, so another promotion owner
+		// does not stop it, and it takes no lock.
+		res, err = r.day2(ctx, op, stage)
+	default:
+		return reconcile.Result{}, false, nil
+	}
+	return res, true, err
 }
 
 // recheckPlan plans an approved promote or level change again. done says it
@@ -544,7 +562,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 	if op.Spec.Facet == delivery.FacetSource {
 		return r.runSource(ctx, op, stage)
 	}
-	from, to := op.Spec.Params.From, op.Spec.Params.To
+	to := op.Spec.Params.To
 	if !op.Status.Applied {
 		if res, done, err := r.movePointer(ctx, op, stage); done {
 			return res, err
@@ -555,18 +573,8 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 		op.Status.Message = "reading the applier: " + err.Error()
 		return r.save(ctx, op)
 	}
-	if cur := a.src().digest; cur != to {
-		if cur != from {
-			return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true,
-				reason: fmt.Sprintf("ForeignWriter: %s is %q, which this operation did not write; it is left as found", a.target(), cur)})
-		}
-		if err := a.setDigest(ctx, r.Cluster.Client, to, r.now()); err != nil {
-			// A refusal (a missing apply-ref label, RBAC) lasts until a
-			// person fixes it, so the operation says what it is.
-			op.Status.Message = "writing " + a.target() + ": " + err.Error()
-			return r.save(ctx, op)
-		}
-		return r.requeue()
+	if a.src().digest != to {
+		return r.writeDigest(ctx, op, stage, a)
 	}
 	if err := errors.Join(r.Environments.confirmPlacement(ctx, op, stage), r.Environments.wireConnections(ctx, stage, a)); err != nil {
 		op.Status.Message = err.Error()
@@ -598,6 +606,22 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 		return reconcile.Result{}, err
 	}
 	return reconcile.Result{RequeueAfter: immediately}, nil
+}
+
+// writeDigest writes the operation's digest to a, its applier, when a still
+// points at the digest it moves from; any other digest is a foreign writer's.
+func (r *OperationReconciler) writeDigest(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, a applier) (reconcile.Result, error) {
+	if cur := a.src().digest; cur != op.Spec.Params.From {
+		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true,
+			reason: fmt.Sprintf("ForeignWriter: %s is %q, which this operation did not write; it is left as found", a.target(), cur)})
+	}
+	if err := a.setDigest(ctx, r.Cluster.Client, op.Spec.Params.To, r.now()); err != nil {
+		// A refusal (a missing apply-ref label, RBAC) lasts until a
+		// person fixes it, so the operation says what it is.
+		op.Status.Message = "writing " + a.target() + ": " + err.Error()
+		return r.save(ctx, op)
+	}
+	return r.requeue()
 }
 
 // verdicts runs the verify gates on the applied version, over the time since
