@@ -19,13 +19,16 @@ import (
 // is read from status, as on a cluster without the recorder.
 
 // orgDelivered are the generated services with Stages: all of team payments
-// and one of six other teams.
+// and one of six other teams, and orgfleet.Second.
 // demoOrdersService is the narrative's commerce service with Stages of its own.
 const demoOrdersService = "orders-service"
 
 var orgDelivered = []string{"payments-reconciler", "payments-ledger", "payments-batch", "payments-worker", "payments-webhooks",
 	"payments-router", "refunds-service", "payouts-service", "chargebacks-service", "settlement-reports",
-	"identity-webhooks", "search-query", "notification-router", "reviews-service", "price-engine", "mobile-bff"}
+	"identity-webhooks", "search-query", "notification-router", "reviews-service", "price-engine", "mobile-bff",
+	// orgfleet's Second, last so every other service keeps its turn: its contract's Code names its Stages, as the
+	// mockup's shipping-quote-3's
+	"sms-gateway"}
 
 // orgWorld is the organization's part of the delivery world: the version each
 // Stage runs (minors past production's) and whose change starts next.
