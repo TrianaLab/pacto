@@ -116,14 +116,15 @@ OLD_DIR="$OLD_CHART/files/flux"
 infra "vendor Flux $FLUX_FROM" "$_PACTO_ROOT/integrations/kubernetes/hack/vendor-flux.sh" "$FLUX_FROM" "$FLUX_FROM" "$OLD_DIR" >/dev/null
 FLUX_IMAGES=()
 for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$OLD_DIR" "$c")" "$(image_of "$FLUX_DIR" "$c")"); done
-for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
+# Pulled by digest and tagged, so kind loads them by the tag the node lists.
+for img in "${FLUX_IMAGES[@]}"; do pull_pinned "$img"; done
 PACTO="$(build_pacto)"
 SIGN_BIN="$(mktemp -d)/keylesssign"
 (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
 HINT="$(cd "$_PACTO_ROOT" && go run ./tests/acceptance/kind/hintcheck)" || fail "go run ./tests/acceptance/kind/hintcheck failed"
 case "$HINT" in *"--set platform.flux.install=true"*) ;; *) fail "detect.FluxInstallHint does not name --set platform.flux.install=true: $HINT" ;; esac
 ensure_cluster
-infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]}"
+infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]%@*}"
 for n in "$NS" "$DNS" orders checkout payments; do
   kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done

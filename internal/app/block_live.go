@@ -108,9 +108,9 @@ func (s *Service) bindingValues(ctx context.Context, binding string) (map[string
 }
 
 // kubeLive is adapterkit.LiveCluster over the caller's own dynamic
-// client: Crossplane's XRDs and Compositions at v1 (which reads v2 XRDs
-// too), the composite by the plural its XRD names, and a Secret's key
-// names only.
+// client: Crossplane's XRDs at v2 (at v1 on a Crossplane before 2) and
+// Compositions at v1, the composite by the plural its XRD names, and a
+// Secret's key names only.
 type kubeLive struct {
 	dyn     dynamic.Interface
 	plurals map[string]string // group/kind: plural, from the XRD Target read
@@ -122,7 +122,8 @@ func NewKubeLive(dyn dynamic.Interface) adapterkit.LiveCluster {
 }
 
 var (
-	gvrXRDs    = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}
+	gvrXRDs    = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v2", Resource: "compositeresourcedefinitions"}
+	gvrXRDsV1  = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}
 	gvrSecrets = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 	gvrNS      = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
 )
@@ -139,7 +140,11 @@ func (k *kubeLive) Identity(ctx context.Context) (string, error) {
 // apiVersion's group, and the Compositions that select its composite kind.
 func (k *kubeLive) Target(ctx context.Context, apiVersion, kind string) (map[string]any, map[string]map[string]any, error) {
 	group, _, _ := strings.Cut(apiVersion, "/")
+	// v2 first: a Crossplane before 2 serves XRDs at v1 only.
 	xrds, err := k.dyn.Resource(gvrXRDs).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		xrds, err = k.dyn.Resource(gvrXRDsV1).List(ctx, metav1.ListOptions{})
+	}
 	if err != nil {
 		return nil, nil, err
 	}

@@ -128,9 +128,9 @@ func liveFailures(t *testing.T, xrd map[string]any, keys []string, secret []any,
 }
 
 // TestLiveCompositeShape: the live leg writes the Composition where the
-// XRD's API version reads it and a namespace only where the composite lives
-// in one: a v2 namespaced XR and a claim do, a v2 cluster-scoped XR and a
-// v1 (legacy) composite do not.
+// XRD's scope reads it and a namespace only where the composite lives in
+// one: a Namespaced XR and a claim do, a Cluster or LegacyCluster XR and a
+// v1 composite with no scope do not, whatever version the XRD was read at.
 func TestLiveCompositeShape(t *testing.T) {
 	for name, tc := range map[string]struct {
 		xrd       map[string]any
@@ -139,7 +139,8 @@ func TestLiveCompositeShape(t *testing.T) {
 	}{
 		"v2 namespaced":       {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Namespaced"}}, kind: "XPostgres", ns: "team-a"},
 		"v2 cluster-scoped":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Cluster"}}, kind: "XPostgres"},
-		"v2 legacy cluster":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "LegacyCluster"}}, kind: "XPostgres"},
+		"v2 legacy cluster":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "LegacyCluster"}}, kind: "XPostgres", legacyRef: true},
+		"v2 with no scope":    {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{}}, kind: "XPostgres", ns: "team-a"},
 		"v2 read at v1":       {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"scope": "Namespaced"}}, kind: "XPostgres", ns: "team-a"},
 		"v1 legacy composite": {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "XPostgres", legacyRef: true},
 		"v1 claim":            {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "Postgres", ns: "team-a", legacyRef: true},

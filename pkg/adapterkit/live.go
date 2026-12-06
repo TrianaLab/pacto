@@ -201,33 +201,35 @@ func (l *live) composite(name, comp string, spec map[string]any) map[string]any 
 	return map[string]any{"apiVersion": l.doc.Target.APIVersion, "kind": l.doc.Target.Kind, "metadata": meta, "spec": spec}
 }
 
-// shape is what the live leg needs of an XRD: whether it is a v1 XRD
-// (legacy composition fields), its scope and its claim kind.
+// shape is what the live leg needs of an XRD: whether its composites keep
+// the legacy shape (spec.compositionRef, cluster-scoped, claims), its scope
+// and its claim kind.
 type shape struct {
 	legacy       bool
 	scope, claim string
 }
 
-// Crossplane serves a v2 XRD at v1 too, scope and all: one read at v1
-// whose scope is Namespaced or Cluster is a v2 XRD, never legacy.
+// xrdShape reads the shape from the XRD's scope, whatever version it was
+// read at (Crossplane serves a v2 XRD at v1 too): LegacyCluster is legacy,
+// and so is a v1 XRD that states no scope; a v2 one that states none is
+// Namespaced.
 func xrdShape(xrd map[string]any) shape {
 	spec, _ := xrd["spec"].(map[string]any)
 	claims, _ := spec["claimNames"].(map[string]any)
 	scope := stringOf(spec["scope"])
-	legacy := xrd["apiVersion"] == "apiextensions.crossplane.io/v1" && scope != "Namespaced" && scope != "Cluster"
-	return shape{legacy: legacy, scope: scope, claim: stringOf(claims["kind"])}
+	if scope == "" {
+		scope = "Namespaced"
+		if xrd["apiVersion"] == "apiextensions.crossplane.io/v1" {
+			scope = "LegacyCluster"
+		}
+	}
+	return shape{legacy: scope == "LegacyCluster", scope: scope, claim: stringOf(claims["kind"])}
 }
 
 // namespaced is whether a composite of kind lives in a namespace: a claim
-// always, a v1 composite never, a v2 one unless its scope is a cluster.
+// always, else a composite of a Namespaced XRD.
 func (s shape) namespaced(kind string) bool {
-	switch {
-	case kind == s.claim && s.claim != "":
-		return true
-	case s.legacy:
-		return false
-	}
-	return s.scope != "Cluster" && s.scope != "LegacyCluster"
+	return kind == s.claim && s.claim != "" || s.scope == "Namespaced"
 }
 
 // ready polls the composite until it reads Ready, nil when it never does

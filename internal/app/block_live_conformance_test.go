@@ -285,8 +285,9 @@ func TestVerifiedGuarantees(t *testing.T) {
 // without a namespace.
 func TestKubeLiveErrors(t *testing.T) {
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
-		gvrXRDs: "CompositeResourceDefinitionList", gvrCompositions: "CompositionList", {Group: "platform.acme.io", Version: "v1", Resource: "things"}: "ThingList"},
-		liveObj("apiextensions.crossplane.io/v1", "CompositeResourceDefinition", "", "things.platform.acme.io", map[string]any{"spec": map[string]any{
+		gvrXRDs: "CompositeResourceDefinitionList", gvrXRDsV1: "CompositeResourceDefinitionList", gvrCompositions: "CompositionList",
+		{Group: "platform.acme.io", Version: "v1", Resource: "things"}: "ThingList"},
+		liveObj("apiextensions.crossplane.io/v2", "CompositeResourceDefinition", "", "things.platform.acme.io", map[string]any{"spec": map[string]any{
 			"group": "platform.acme.io", "names": map[string]any{"kind": "Thing", "plural": "things"}}}),
 		liveObj("platform.acme.io/v1", "Thing", "", "one", nil))
 	k := NewKubeLive(dyn)
@@ -319,7 +320,7 @@ func TestKubeLiveErrors(t *testing.T) {
 // TestKubeLiveCompositionsUnread: a Composition listing that fails is the
 // target's error, never an XRD with no Compositions.
 func TestKubeLiveCompositionsUnread(t *testing.T) {
-	xrd := liveObj("apiextensions.crossplane.io/v1", "CompositeResourceDefinition", "", "xpostgres.platform.acme.io", map[string]any{"spec": map[string]any{
+	xrd := liveObj("apiextensions.crossplane.io/v2", "CompositeResourceDefinition", "", "xpostgres.platform.acme.io", map[string]any{"spec": map[string]any{
 		"group": "platform.acme.io", "names": map[string]any{"kind": "XPostgres", "plural": "xpostgres"}}})
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
 		gvrXRDs: "CompositeResourceDefinitionList", gvrCompositions: "CompositionList"}, xrd)

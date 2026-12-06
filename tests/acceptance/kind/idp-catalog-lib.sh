@@ -103,8 +103,9 @@ idp_catalog_plan() {
 
 # idp_catalog_up PACK REGISTRY TRUST SIGN_KEY — copy PACK into REGISTRY: plan
 # it, then publish exactly that plan (the publish verifies the pack again, so
-# it takes the same TRUST), signing the golden paths it rewrites with
-# SIGN_KEY (the organization's). Leaves the plan in $WORK/catalog-plan.json.
+# it takes the same TRUST), signing what it rewrites with SIGN_KEY (the
+# organization's); a copied entry keeps its publisher's signature. Leaves
+# the plan in $WORK/catalog-plan.json.
 idp_catalog_up() {
   local plan="$WORK/catalog-plan.json" out
   idp_catalog_plan "$1" "$2" "$3" "$plan" || fail "pacto block plan --start catalog:oci://$1 did not plan: $(cat "$plan")"
@@ -690,10 +691,15 @@ artifact() {
   [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
   echo "$digest"
 }
-# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks the
-# golden path's signature with: the organization's key as acme-paths.
+# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks a
+# golden path's signature with: the upstream publisher's key as
+# starter-catalog (the golden path references only canonical interfaces, so
+# the catalog copy moves no reference in it and keeps its publisher's
+# signature) and the organization's key as acme-paths (a version the
+# organization publishes itself).
 golden_path_trust() {
-  printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+  printf 'keys:\n  - name: starter-catalog\n    role: template\n    publicKey: |\n%s\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' \
+    "$(sed 's/^/      /' "$KEYS/upstream.pub")" "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
 }
 # create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
 # path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature

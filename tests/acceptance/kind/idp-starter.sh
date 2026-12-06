@@ -23,8 +23,9 @@
 # for interfaces and adapters and as their attester (blocks.publishers);
 # the awsRds adapter's package, which installs a cloud provider, is left
 # out (IDP_SKIP_PACKAGES). pacto block plan --start catalog: plans the copy into <registry>/acme
-# and pacto block publish copies exactly that plan, signing the golden paths
-# it rewrites with the organization's key. The organization accepts the
+# and pacto block publish copies exactly that plan, signing what it rewrites
+# with the organization's key; a golden path that references only canonical
+# interfaces is copied with its publisher's signature. The organization accepts the
 # copied offerings by signing them in its own CI (keylesssign, a private
 # Sigstore) under the publisher rule delivery.publishers.registry derives.
 #
@@ -164,10 +165,10 @@ YAML
   echo "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $HOST, visibility: internal}}"
 } > "$WORK/billing-values.yaml"
 INVOICES="$(create invoices 0.1.0 "$WORK/invoices-values.yaml")"
-grep -q 'signed by acme-paths' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the organization's key: $(cat "$INVOICES/../init.log")"
+grep -q 'signed by starter-catalog' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the upstream publisher's key: $(cat "$INVOICES/../init.log")"
 claims="$(awk '/^readiness:/ { r = 1 } r && /- category:|- id:/ { n++ } END { print n + 0 }' "$INVOICES/pacto.yaml")"
 grep -q '^readiness:' "$INVOICES/pacto.yaml" && [ "$claims" -ge 4 ] || fail "the created contract holds no readiness section with the golden path's checks: $(cat "$INVOICES/pacto.yaml")"
-pass "pacto init invoices --from http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
+pass "pacto init invoices --from http-postgres wrote a contract signed by starter-catalog with $claims readiness checks"
 INTERNAL="$(create invoices 0.2.0 "$WORK/invoices-internal-values.yaml")"
 # The gate refusals: each version changes one value the installation's lists
 # or the profile refuse.

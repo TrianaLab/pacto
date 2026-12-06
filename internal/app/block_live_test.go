@@ -9,6 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -24,10 +25,11 @@ func liveObj(apiVersion, kind, ns, name string, fields map[string]any) *unstruct
 	return u
 }
 
-// TestKubeLive: the live leg's cluster finds the XRD of a claim kind and
-// the Compositions of its composite kind, creates, reads and deletes the
-// claim by the plural the XRD names, reads a Secret's key names only and
-// the cluster's identity.
+// TestKubeLive: on a Crossplane before 2, which serves XRDs at v1 only, the
+// live leg's cluster finds the XRD of a claim kind and the Compositions of
+// its composite kind, creates, reads and deletes the claim by the plural
+// the XRD names, reads a Secret's key names only and the cluster's
+// identity.
 func TestKubeLive(t *testing.T) {
 	xrd := liveObj("apiextensions.crossplane.io/v1", "CompositeResourceDefinition", "", "xpostgres.platform.acme.io", map[string]any{"spec": map[string]any{
 		"group": "platform.acme.io", "names": map[string]any{"kind": "XPostgres", "plural": "xpostgres"},
@@ -40,8 +42,14 @@ func TestKubeLive(t *testing.T) {
 	ns := liveObj("v1", "Namespace", "", "kube-system", nil)
 	ns.SetUID("uid-1")
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
-		gvrXRDs: "CompositeResourceDefinitionList", gvrCompositions: "CompositionList",
+		gvrXRDs: "CompositeResourceDefinitionList", gvrXRDsV1: "CompositeResourceDefinitionList", gvrCompositions: "CompositionList",
 		{Group: "platform.acme.io", Version: "v1alpha1", Resource: "postgreses"}: "PostgresList"}, xrd, comp, other, secret, ns)
+	dyn.PrependReactor("list", "compositeresourcedefinitions", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetResource().Version == "v2" {
+			return true, nil, errors.New("the server could not find the requested resource")
+		}
+		return false, nil, nil
+	})
 	k := NewKubeLive(dyn)
 	x, comps, err := k.Target(t.Context(), "platform.acme.io/v1alpha1", "Postgres")
 	if err != nil || x == nil || len(comps) != 1 || comps["pg-small"] == nil {
