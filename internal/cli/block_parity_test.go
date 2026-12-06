@@ -15,12 +15,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	ggcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -37,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -857,5 +861,53 @@ func TestAdapterDraftParity(t *testing.T) {
 	same(t, "adapter draft", cli, s.mcp(t, args), s.route(t, args))
 	if !strings.Contains(cli.Declarations, `"implements":"`+iface+`"`) {
 		t.Errorf("the plan carries no implements: %s", cli.Declarations)
+	}
+}
+
+// TestOfferingBindingParityThroughThePlanner: an offering binding planned
+// by the real binding planner (the interface's core copied from the
+// registry, the binding written to producers.yaml and judged by the
+// kernel) gives the same answer from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	dir := filepath.Join("..", "..", "catalog", "starter", "interfaces", "postgresql")
+	raw, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, RawYAML: raw, FS: os.DirFS(dir)}
+	digest, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(digest)
+	reg := publish.NewClient(ggcrauthn.NewMultiKeychain(), host)
+	if _, err := reg.Write(t.Context(), host+"/acme/interfaces/postgresql", digestImage{img, h}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Tag(t.Context(), host+"/acme/interfaces/postgresql", digest, "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	svc := app.NewService(oci.NewClient(ggcrauthn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), host+"/acme")
+	iface := "oci://" + host + "/acme/interfaces/postgresql:1.0.0@" + digest
+	// An adapter named by tag only: the kernel judges the drafted binding
+	// and refuses it, OfferingRefNotPinned, with nothing read off the network.
+	rds := "oci://" + host + "/acme/adapters/postgresql/aws-rds:1.0.0"
+	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--implements", iface, "--set", "adapter="+rds)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "edit": map[string]any{"implements": iface, "adapter": rds}}
+	// The dashboard answers a refused plan with its refusals alone.
+	if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+		t.Errorf("binding:\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
+	}
+	if !strings.Contains(cli.Declarations, "implements:") || !strings.Contains(cli.Declarations, iface) ||
+		len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.OfferingRefNotPinned || cli.Refusals[0].Path != "adapter" {
+		t.Errorf("the binding planner did not draft the implementing offering the kernel then judges: %+v", cli)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // fakeLive is a cluster that marks every composite Ready with the status
@@ -113,6 +114,34 @@ func liveFailures(t *testing.T, xrd map[string]any, keys []string, secret []any,
 		rep := run(tc.f)
 		if rep.Result != ResultFailed || len(rep.Refusals) == 0 || string(rep.Refusals[0].Code) != tc.want {
 			t.Errorf("%s: %+v", name, rep)
+		}
+	}
+}
+
+// TestLiveCompositeShape: the live leg writes the Composition where the
+// XRD's API version reads it and a namespace only where the composite lives
+// in one: a v2 namespaced XR and a claim do, a v2 cluster-scoped XR and a
+// v1 (legacy) composite do not.
+func TestLiveCompositeShape(t *testing.T) {
+	for name, tc := range map[string]struct {
+		xrd       map[string]any
+		kind, ns  string
+		legacyRef bool
+	}{
+		"v2 namespaced":       {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Namespaced"}}, kind: "XPostgres", ns: "team-a"},
+		"v2 cluster-scoped":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Cluster"}}, kind: "XPostgres"},
+		"v2 legacy cluster":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "LegacyCluster"}}, kind: "XPostgres"},
+		"v1 legacy composite": {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "XPostgres", legacyRef: true},
+		"v1 claim":            {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "Postgres", ns: "team-a", legacyRef: true},
+	} {
+		l := &live{xrd: tc.xrd, in: LiveInput{Namespace: "team-a"}, doc: producer.Binding{Target: &producer.AdapterTarget{APIVersion: "platform.acme.io/v1", Kind: tc.kind}}}
+		obj := l.composite("pacto-live-small", "pg-small", map[string]any{"storageGi": 20})
+		ns, _ := obj["metadata"].(map[string]any)["namespace"].(string)
+		spec := obj["spec"].(map[string]any)
+		_, legacy := spec["compositionRef"]
+		_, v2 := spec["crossplane"]
+		if ns != tc.ns || legacy != tc.legacyRef || v2 == tc.legacyRef || spec["storageGi"] != 20 {
+			t.Errorf("%s: namespace %q, spec %v", name, ns, spec)
 		}
 	}
 }
