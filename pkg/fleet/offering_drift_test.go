@@ -642,3 +642,27 @@ func TestInferredOfferingAcceptedAsAdapter(t *testing.T) {
 		t.Fatalf("an offering accepted as an offering: %+v", f)
 	}
 }
+
+// TestAdapterRetiresTheOfferingAcceptedBefore: once a person maps an
+// inferred offering already accepted as an offering to an interface, its
+// row reads the adapter, and RetiredBy names the offering it retires.
+func TestAdapterRetiresTheOfferingAcceptedBefore(t *testing.T) {
+	src := xbucket(2)
+	adapter := offAccepted("zz-acme-xbucket", "0.1.0", offRoot+"/adapters", fromOf(src))
+	adapter.Bundle.Contract.PactoVersion = "2.6"
+	adapter.Bundle.Contract.Service.Offering = ""
+	adapter.Bundle.Contract.Service.Implements = &contract.Implements{Ref: "oci://" + offRoot + "/interfaces/bucket@sha256:1", Adapter: "acmeXbucket"}
+	offering := offAccepted("xbucket", "1.0.0", offRoot+"/a", fromOf(src))
+	q := offFleet(t, []RawRevision{offering, adapter}, []RawRevision{src}, []OfferingObservation{freshObs("xbucket")})
+	if f := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering; f.AcceptedAs == nil || !f.AcceptedAsAdapter {
+		t.Fatalf("the row of a source mapped to an interface: %+v", f)
+	}
+	inferredFrom := q.snap.Services[NewServiceKeyDomain(offRoot+"/adapters", "zz-acme-xbucket")].offeringFrom
+	producer, service, _ := strings.Cut(inferredFrom, "/")
+	if got := q.RetiredBy(contract.OfferingInferredFrom(producer, service, "sha256:"+strings.Repeat("a", 64))); !slices.Equal(got, []string{"xbucket"}) {
+		t.Fatalf("RetiredBy = %v, want the offering accepted before", got)
+	}
+	if got := q.RetiredBy("k8s:default/Deployment/x"); got != nil {
+		t.Fatalf("RetiredBy of no offering source = %v", got)
+	}
+}

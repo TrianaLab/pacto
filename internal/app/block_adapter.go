@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -16,13 +18,48 @@ import (
 // declared offering exists for that XRD.
 type adapterPlanner struct{ s *Service }
 
-// Plan drafts the adapter c names through the declare engine.
+// Plan drafts the adapter c names through the declare engine, its impact
+// the consumers of each offering a person accepted from the same inferred
+// offering before, which the adapter retires (D17).
 func (pl adapterPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	req, err := adapterRequest(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
 	}
-	return planDeclared(ctx, pl.s, req)
+	p, err := planDeclared(ctx, pl.s, req)
+	if err == nil && seen(ctx).DeclarePlan != nil {
+		dp := seen(ctx).DeclarePlan
+		p.Impact, p.Gates = pl.retires(ctx, dp.BundleRepo, dp.InferredFrom, p.Impact, p.Gates)
+	}
+	return p, err
+}
+
+// retires adds to affected each consumer of an offering accepted from the
+// inferred offering inferredFrom names, which the adapter published at
+// repo retires, with the canonical offering it moves to once one binds the
+// adapter (pacto impact offering:<name> --removed). A fleet read in part
+// leaves who it retires unknown: a gate says so.
+func (pl adapterPlanner) retires(ctx context.Context, repo, inferredFrom string, affected []block.Affected, gates []block.GateResult) ([]block.Affected, []block.GateResult) {
+	snap, err := pl.s.useSnapshot(ctx, repo)
+	if err != nil {
+		return affected, append(gates, block.GateResult{Gate: "impact", Verdict: "offerings it retires unread: " + err.Error()})
+	}
+	for _, o := range fleet.NewQuery(snap).RetiredBy(inferredFrom) {
+		res, err := pl.s.ImpactEventOnSnapshot(ctx, ImpactEventOptions{Event: impact.Event{Kind: impact.EventRemoved, Offering: o}}, snap)
+		if err != nil {
+			gates = append(gates, block.GateResult{Gate: "impact", Verdict: "consumers of " + o + " unread: " + err.Error()})
+			continue
+		}
+		to := "the offering that binds this adapter"
+		if res.Portability != nil && res.Portability.MovesTo != "" {
+			to = "the canonical offering " + res.Portability.MovesTo
+		}
+		for _, c := range res.Consumers {
+			affected = append(affected, block.Affected{Service: c.Service,
+				Why: "consumes " + o + ", accepted from the same XRD, which this adapter retires: it moves to " + to})
+		}
+	}
+	return affected, gates
 }
 
 // Publish publishes the adapter p planned, signed by the person.

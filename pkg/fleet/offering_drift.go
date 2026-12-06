@@ -346,15 +346,41 @@ func offeringCandidates(rev *ContractRevision) []string {
 }
 
 // acceptedOfferings maps each producer/service a visible declared offering
-// was accepted from to that offering's service.
+// was accepted from to that offering's service. An adapter accepted from
+// it wins over an offering accepted before (D17: mapping the source to an
+// interface retires that offering), then the lowest key.
 func (q *Query) acceptedOfferings() map[string]*ServiceRecord {
 	out := map[string]*ServiceRecord{}
 	for _, s := range q.snap.Services {
-		if s.offeringFrom != "" && (out[s.offeringFrom] == nil || s.Key < out[s.offeringFrom].Key) {
+		if s.offeringFrom == "" {
+			continue
+		}
+		was := out[s.offeringFrom]
+		adapter, wasAdapter := s.Canonical == KindAdapter, was != nil && was.Canonical == KindAdapter
+		if was == nil || adapter != wasAdapter && adapter || adapter == wasAdapter && s.Key < was.Key {
 			out[s.offeringFrom] = s
 		}
 	}
 	return out
+}
+
+// RetiredBy is every declared offering, sorted, a person accepted from the
+// inferred offering inferredFrom names (an adapter's declared inferredFrom,
+// offering:<producer>/<service>@<digest>): the offerings an adapter
+// accepted from the same source retires (D17).
+func (q *Query) RetiredBy(inferredFrom string) []string {
+	producer, service, _, ok := contract.InferredFromOffering(inferredFrom)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, s := range q.snap.Services {
+		if s.offeringFrom == producer+"/"+service && s.Canonical != KindAdapter && s.Offering != "" {
+			out = append(out, s.Offering)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // inferredOfferingRef is s's list row with its inferred offering facts and

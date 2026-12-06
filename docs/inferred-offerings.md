@@ -183,8 +183,10 @@ pacto block plan adapter/acme-xpostgres \
 
 [Map your XRD to an interface](any-platform.md#map-your-xrd-to-an-interface)
 describes the draft. The inferred row then reads `acceptedAsAdapter`, and no
-declared offering exists for the XRD. An offering accepted from the same XRD
-before stays until you retire it.
+declared offering exists for the XRD. The adapter retires an offering accepted
+from the same XRD before: the plan's impact lists each consumer of that offering
+with the canonical offering it moves to, and `pacto impact --removed
+offering:<name>` names it once an offering binds the adapter.
 
 ## Close an open schema
 
