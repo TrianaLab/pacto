@@ -71,6 +71,9 @@ const fold = (key0) => {
   if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\bsha#|\*#[a-f]{2,}\b/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
+  // a README badge's Markdown names the host that serves it, the fleet's data like a copied URL: the mockup's
+  // pacto.acme.io, the demo's own address; its alt text stays
+  if (k === 'button' && !key.includes(' > ') && /^Copy \[!\[[^\]]*\]\(/.test(l)) return 'button:' + l.match(/^Copy \[!\[[^\]]*\]\(/)[0] + '*';
   if (key.includes(' > ')) return key;
   // a finding row names its code and environment, the fleet's findings: the mockup's CONFIG_KEY_UNKNOWN in staging, the
   // demo's INTERFACE_ABSENT in staging
@@ -119,7 +122,9 @@ const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 const VOCAB = /^(the|a|an|and|or|of|in|on|to|for|by|with|all|every|its|this|that|no|not|new|claim|claims|stage|stages|cluster|clusters|service|services|contract|contracts|offering|offerings|team|teams|owner|owners|environment|environments|revision|revisions|version|versions|change|changes|gate|gates|ladder|ladders|target|targets|domain|domains|person|people|agent|agents|path|paths|template|templates|source|sources|record|records|policy|operation|operations|consumer|consumers|provider|providers|registry|repository|plan|draft|drafts|request|requests|approval|approve|reject|publish|delete|retire|deprecate|rollback|restore|scale|pause|resume|open|close|copy|code|prompt)$/;
 const same = (a, b) => {
   if (a === b) return true;
-  const n = (x) => x.replace(/readiness #–#/g, 'readiness #').replace(ENV, '*');
+  // a fold whose list is empty says "none" where one that lists says how many ("What Pacto cannot see# limitation"): the
+  // count is the fleet's data
+  const n = (x) => x.replace(/readiness #–#/g, 'readiness #').replace(ENV, '*').replace(/(?<=[a-z])none$/, '# *');
   const re = (x) => { const cut = x.length >= 36 && cutOk(x), c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
   const A = n(a), B = n(b);
   if (re(A).test(B) || re(B).test(A)) return true;
@@ -140,8 +145,14 @@ dropNotInChart(MOCK);
 const items = new Map(); // line -> Set(widths)
 const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
 const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();
+// an offering request's values form names each field by the offering's parameter, the fleet's data (the mockup's
+// postgresql sets size, storageGiB and backupRetentionDays, the demo's size, storageGi, highAvailability and
+// backups.retentionDays): its fields of one kind are one class, compared by presence and by whether they edit
+const PARAMS = /^(offering-create|x-request-step\d)$/;
+// (an editable field stands for its class)
+const params = (route, d) => { if (!PARAMS.test(route)) return d; const o = {}; for (const [k0, v] of Object.entries(d)) { const k = /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k0) && k0 !== 'text:svc' ? k0.split(':')[0] + ':<offering parameter>' : k0; if (!o[k] || (v.editable && !o[k].editable)) o[k] = v; } return o; };
 for (const rk of Object.keys(REAL).sort()) {
-  const [route, w] = rk.split('@'); const m = merge(MOCK[rk] || {}), r = merge(REAL[rk], true);
+  const [route, w] = rk.split('@'); const m = merge(params(route, MOCK[rk] || {})), r = merge(params(route, REAL[rk]), true);
   const missing = Object.keys(m).filter((k) => !(k in r)), extra = Object.keys(r).filter((k) => !(k in m));
   // pair a missing control with the most similar extra one of the same kind: the same control with different copy
   const used = new Set();
