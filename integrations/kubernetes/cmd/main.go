@@ -1413,7 +1413,8 @@ func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key cry
 		Policy: member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name}),
 		Allow: core.RequestAllowlist{Services: o.memberAllowServices,
 			Namespaces: o.memberAllowNamespaces, Environments: o.memberAllowEnvironments},
-		Observed: o.namespaces, RecordedTTL: o.recordedTTL, Now: time.Now, Interval: 30 * time.Second,
+		Observed: o.namespaces, PlacementsNamespace: ns, RecordedTTL: o.recordedTTL,
+		Now: time.Now, Interval: 30 * time.Second,
 		Log: ctrl.Log.WithName("member-requests")}
 	return in, mgr.Add(in)
 }

@@ -135,6 +135,17 @@ func TestProvisionControlPlaneKeysWithoutStoreRefused(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("observed: got %+v", v)
 	}
+	// A wrapped workload's draft carries its own XRD and Composition: no
+	// producer is installed for it, so none is asked for, and it is kept on
+	// delete.
+	in = producersRef("adopts: true\ncreates: [{group: apps, kind: Deployment}]\n")
+	p := planOf(in)
+	if v := verdictOf(t, p, GateOffering); v.Result != Pass {
+		t.Fatalf("adopted: got %+v", v)
+	}
+	if c := p.Provision.Changes[0]; c.DeletionPolicy != DeletionOrphan {
+		t.Fatalf("adopted: deletion policy %s", c.DeletionPolicy)
+	}
 }
 
 // TestProvisionProducersFileUnreadableIsUnknown: a producers file that does

@@ -1024,3 +1024,30 @@ func TestJoinRequestsOnlyWithIntake(t *testing.T) {
 		t.Fatalf("a non-URL issuer takes no requests, got %+v", got)
 	}
 }
+
+// TestIntakeAsksPendingPlacement: the promote raised on a Stage the
+// promoter created whose placement waits for a person starts with the
+// placement question, as the promoter's own promotes do, so its approval
+// confirms the placement; a placement no person need confirm adds nothing.
+func TestIntakeAsksPendingPlacement(t *testing.T) {
+	p := core.Placement{Namespace: inNS, Provenance: core.PlacementDefault, Confirm: true}
+	for _, confirm := range []bool{true, false} {
+		p.Confirm = confirm
+		rows, _ := json.Marshal([]core.PlacementRow{{Service: "billing", Environment: "production", Stage: inNS + "/billing-prod", Placement: &p}})
+		st := inStage("billing-prod", inNS, "production")
+		st.Labels = map[string]string{core.ManagedLabel: core.ManagedBy}
+		cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: core.PlacementsConfigMap}, Data: map[string]string{"rows.json": string(rows)}}
+		e := newIntake(t, st, cm)
+		e.i.PlacementsNamespace = "pacto-delivery"
+		e.request()
+		e.poll()
+		ops := e.ops()
+		if len(ops) != 1 {
+			t.Fatalf("confirm %v: %d operations", confirm, len(ops))
+		}
+		asks := strings.HasPrefix(ops[0].Spec.Reason, core.PlacementQuestion("billing", p))
+		if asks != confirm {
+			t.Errorf("confirm %v: reason %q", confirm, ops[0].Spec.Reason)
+		}
+	}
+}
