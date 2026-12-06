@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	corev1 "k8s.io/api/core/v1"
@@ -367,11 +369,16 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 		env = append(env, corev1ac.EnvVar().WithName(ObservationEnvVar).WithValue(obs))
 	}
 
+	// The root filesystem is read-only: /tmp is the scratch folder a plan
+	// packs its bundle in (pacto block plan of a workload or a claim) and
+	// removes, bounded so a plan cannot fill the node.
 	volumeMounts := []*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName("cache").WithMountPath("/home/pacto/.cache/pacto"),
+		corev1ac.VolumeMount().WithName("tmp").WithMountPath("/tmp"),
 	}
 	volumes := []*corev1ac.VolumeApplyConfiguration{
 		corev1ac.Volume().WithName("cache").WithEmptyDir(corev1ac.EmptyDirVolumeSource()),
+		corev1ac.Volume().WithName("tmp").WithEmptyDir(corev1ac.EmptyDirVolumeSource().WithSizeLimit(resource.MustParse("256Mi"))),
 	}
 
 	// Observation sources mount read-only: the dashboard is a reader of someone

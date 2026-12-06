@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -129,7 +131,8 @@ func TestDeploymentAC_NoAuthNoSignInEnv(t *testing.T) {
 }
 
 // authVolumeSpec is the dashboard's literal env and its volumes by name for
-// cfg, failing on a mount with no volume or a writable one other than cache.
+// cfg, failing on a mount with no volume or a writable one other than cache
+// and the bounded scratch /tmp.
 func authVolumeSpec(t *testing.T, cfg Config) (map[string]string, map[string]corev1ac.VolumeApplyConfiguration) {
 	t.Helper()
 	pod := podSpec(cfg)
@@ -144,9 +147,12 @@ func authVolumeSpec(t *testing.T, cfg Config) (map[string]string, map[string]cor
 		vols[*v.Name] = v
 	}
 	for _, m := range pod.Containers[0].VolumeMounts {
-		if _, ok := vols[*m.Name]; !ok || (*m.Name != "cache" && !*m.ReadOnly) {
+		if _, ok := vols[*m.Name]; !ok || (*m.Name != "cache" && *m.Name != "tmp" && !*m.ReadOnly) {
 			t.Errorf("mount %s: no volume or writable", *m.Name)
 		}
+	}
+	if tmp := vols["tmp"]; tmp.EmptyDir == nil || tmp.EmptyDir.SizeLimit == nil || tmp.EmptyDir.SizeLimit.Cmp(resource.MustParse("256Mi")) != 0 {
+		t.Errorf("the scratch /tmp is no bounded emptyDir: %+v", tmp)
 	}
 	return env, vols
 }
