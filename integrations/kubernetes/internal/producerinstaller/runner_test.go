@@ -8,6 +8,9 @@ See LICENSE file in the project root for full license text.
 package producerinstaller
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +23,10 @@ import (
 
 	"github.com/go-logr/logr/funcr"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	ggcrmutate "github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	ggcrtypes "github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -643,9 +650,38 @@ func TestUseRegistryReadsPublishedProducers(t *testing.T) {
 	if err != nil || held == nil || held.Code != refusal.BlockSignatureUnverified || d.Repo != "" {
 		t.Fatalf("an unsigned published producer read %+v held %+v, %v", d, held, err)
 	}
+	pkg := host + "/acme/configuration@" + pushPackage(t, reg, host+"/acme/configuration",
+		"kind: Composition\nmetadata: {name: xpostgres-dev}\n---\nkind: XRD\nmetadata: {name: xpostgres}\n")
+	if kept, err := r.Kept(t.Context(), pkg); err != nil || len(kept) != 1 || kept[0] != "xpostgres-dev" {
+		t.Fatalf("the package's Compositions read %v, %v", kept, err)
+	}
 	if err := r.UseRegistry("bad registry/acme", nil, nil, root.TrustedMaterialCollection{}); err == nil {
 		t.Fatal("a malformed registry was accepted")
 	}
+}
+
+// pushPackage writes a one-layer Crossplane package whose package.yaml is
+// stream to repo and returns its digest.
+func pushPackage(t *testing.T, reg *publish.Client, repo, stream string) string {
+	t.Helper()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	must(tw.WriteHeader(&tar.Header{Name: "package.yaml", Mode: 0o644, Size: int64(len(stream)), Typeflag: tar.TypeReg}))
+	_, err := tw.Write([]byte(stream))
+	must(err)
+	must(tw.Close())
+	must(gz.Close())
+	img, err := ggcrmutate.AppendLayers(empty.Image, static.NewLayer(buf.Bytes(), ggcrtypes.DockerLayer))
+	must(err)
+	digest, err := reg.Write(t.Context(), repo, img)
+	must(err)
+	return digest
 }
 
 func TestParsePublishers(t *testing.T) {
