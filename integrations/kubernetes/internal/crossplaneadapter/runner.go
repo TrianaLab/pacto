@@ -482,6 +482,21 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if why := cmp.Or(labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version), labelExpires(obj, c.ProvisionChange)); why != "" {
 		return why, nil
 	}
+	if why, err := r.annotate(ctx, obj, existing, p, c, sch, kind); why != "" || err != nil {
+		return why, err
+	}
+	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
+		// A later update keeps the restore it composed: an apply that left
+		// spec.restore out would delete the restored resource.
+		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
+	}
+	return send(ctx, ri, existing, obj, c)
+}
+
+// annotate sets the revision, offering and wrap annotations of obj; a
+// non-empty reason means a managed wrap may not take existing over.
+func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstructured, p delivery.ProvisionIntent,
+	c delivery.ProvisionIntentChange, sch offeringSchema, kind string) (string, error) {
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
@@ -497,13 +512,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		ann[block.AnnotationRelation] = string(block.RelationWrapped)
 	}
 	obj.SetAnnotations(ann)
-	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
-		// A later update keeps the restore it composed: an apply that left
-		// spec.restore out would delete the restored resource.
-		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
-	}
+	return "", nil
+}
+
+// send creates obj for a create, else server-side applies it.
+func send(ctx context.Context, ri dynamic.ResourceInterface, existing, obj *unstructured.Unstructured,
+	c delivery.ProvisionIntentChange) (string, error) {
 	if c.Action == delivery.ProvisionCreate {
-		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
+		_, err := ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
 		if apierrors.IsAlreadyExists(err) {
 			return notOurs, nil
 		}
@@ -514,7 +530,7 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if err := upgradeManager(ctx, ri, existing); err != nil {
 		return "", err
 	}
-	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	_, err := ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	if apierrors.IsConflict(err) {
 		// Another field manager changed what the intent sets: it is not
 		// overwritten, and the API server's message names the manager and
