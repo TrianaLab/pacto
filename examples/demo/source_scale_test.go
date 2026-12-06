@@ -5,7 +5,9 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -99,5 +101,28 @@ func TestScaleGrowsTheStoryFleet(t *testing.T) {
 	}
 	if got, want := len(grown.Sources), len(plain.Sources)+3; got != want {
 		t.Errorf("%d sources, want %d", got, want)
+	}
+}
+
+// Delivery draws the profile's chains beside the story's, to the server's bound.
+func TestScaleLaddersReachDelivery(t *testing.T) {
+	count := func(s demoScale) int {
+		d, err := newDemoDelivery(time.Now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.useScale(s)
+		var opts dashboard.Options
+		d.wire(&opts)
+		var out struct {
+			Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		}
+		if code := call(t, demoHandler(opts), "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+			t.Fatalf("environments: %d", code)
+		}
+		return len(out.Ladders)
+	}
+	if plain, grown := count(nil), count(demoScale{"ladders": 4, "envs": 6}); grown <= plain {
+		t.Errorf("4 more chains: %d ladders, the story alone %d", grown, plain)
 	}
 }
