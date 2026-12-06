@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -37,9 +36,10 @@ type BlockView struct {
 	// file; absent for a block that ships none.
 	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
 	// Values is also an agent access document's identities, tools and
-	// namespaces, and a platform map's environments, the offerings each
-	// offers, and its ladders (blockViewOf).
-	Values map[string]any `json:"values,omitempty" doc:"The document's values: a settings declaration's in the settings history, an agent access document's, or a platform map's (kind ladder): its environments with the offerings each offers, and its ladders"`
+	// Values is also an agent access document's identities, tools and
+	// namespaces, a placement's environment and target, and a platform map's
+	// environments, the offerings each offers, and its ladders (block.Block.Values).
+	Values map[string]any `json:"values,omitempty" doc:"The document's values: a settings declaration's in the settings history, an agent access document's, a placement's environment and target (a cluster, a namespace or an environment offering pinned by digest) in a placement listing, or a platform map's (kind ladder): its environments with the offerings each offers, and its ladders"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -74,14 +74,12 @@ func blockViewOf(b block.Block) BlockView {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
 	}
-	if b.Kind == block.KindSettings || b.Kind == block.KindAgentAccess || b.Kind == block.KindLadder {
-		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v.Values) // the kernel wrote it from decoded values
-	}
+	v.Values = b.Values()
 	return v
 }
 
 type blockListInput struct {
-	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
+	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind; placement lists each placement's newest declaration with its values"`
 	Registry     string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
 	Source       string `query:"source" enum:"installation,catalogs" doc:"Where to list from: the organization index (installation, the default) or the catalogs the installation reads"`
 	Touched      bool   `query:"touched" doc:"List the objects Pacto touches instead of blocks; a local dashboard only, since they are read with its own cluster credentials"`
@@ -271,6 +269,7 @@ type BlockPlan struct {
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Impact       []string          `json:"impact,omitempty" doc:"What a refused delete or retire counts: each use it is refused for, as the refusal names it"`
 	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
 }
 
@@ -373,6 +372,9 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 		documentDetail(p.Detail, &out)
+		for _, a := range p.Impact {
+			out.Impact = append(out.Impact, a.Service)
+		}
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}
@@ -611,7 +613,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		}
 		out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
 	case "code":
-		out.Declarations = string(b.Files["pacto.yaml"])
+		out.Declarations = string(b.Declarations())
 	case "suite":
 		out.Suite = b.Suite
 	case "":

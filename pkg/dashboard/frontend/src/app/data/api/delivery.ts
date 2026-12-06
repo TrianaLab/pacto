@@ -446,7 +446,8 @@ let caller: DeliveryCaller | null = null;
 export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (caller = c), () => (caller = null));
 const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
 // The Audit log section of a Delivery view: the newest events about one object; null when the log cannot be read.
-export const readAudit = (object: string) => cached(`dlv:aud:${object}`, () => api.audit({ object: [object], limit: 5 })).catch(() => null);
+// object '' reads every event about env (an environment's own Audit log); both set read the object's events about env (a Stage)
+export const readAudit = (object: string, env = '') => cached(`dlv:aud:${object}:${env}`, () => api.audit({ ...(object ? { object: [object] } : {}), ...(env ? { environment: [env] } : {}), limit: 5 })).catch(() => null);
 export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).
@@ -610,7 +611,10 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
 }
 
 // ── a Stage's page: one service in one environment, where it comes from, where it is placed and its promotions ─────────
-export type StageTarget = { label: string; sub: string; tone: string; ns: string; stage: string };
+// level: the Stage's autonomy level as the read states it ('' when it states none); up and down are the autonomy
+// operations one level either way (raise:<ns>/<stage>:<level>, the same planned and proposed ask as Next step up), '' at an end
+// or with the level unknown (never a guessed level).
+export type StageTarget = { label: string; sub: string; tone: string; ns: string; stage: string; level: string; up: string; down: string };
 export type Promo = { _muted?: boolean; ver: string; outcome: 'verified' | 'refused' | 'rolled back' | 'unverified' | 'in progress'; by: string; date: string; rec: string };
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
@@ -642,7 +646,8 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const targets = rows.map((r): StageTarget => {
     const t = targetOf(r);
     const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
-    return { label: `${t.name} · ${r.stage}`, sub: t.why || (r.verified ? `${r.version || 'running'} verified` : `${r.version || 'version unknown'} not verified yet`), tone, ns: r.namespace, stage: r.stage };
+    const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.namespace}/${r.stage}:${LEVELS[j]}` : '');
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || (r.verified ? `${r.version || 'running'} verified` : `${r.version || 'version unknown'} not verified yet`), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
   });
   const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
   const up = rows.find((r) => r.upstream)?.upstream;
@@ -660,10 +665,13 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, promote: offer ? `promote:${offer.namespace}/${offer.stage}` : '',
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
-    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
+    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
     headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
   };
 }
+
+// the sha256 digest a digest-pinned ref (oci://…@sha256:…, or a fleet revision key name@sha256:…) names; undefined when none
+const digestOf = (ref?: string) => (ref?.includes('@sha256:') ? ref.slice(ref.indexOf('@') + 1) : undefined);
 
 // One Stage as the Code view shows it: the object the delivery read reports, its status as read
 export function stageFile(svc: string, r: NonNullable<DeliveryEnvironments['environments']>[number]) {

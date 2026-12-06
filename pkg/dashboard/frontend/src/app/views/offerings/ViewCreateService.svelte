@@ -31,7 +31,8 @@
   const del = $derived(gpDel(name, (t?.createdServices?.items ?? []).map((v) => v.label), t?.createdServices?.total, gp?.d.service.currentRevision?.version ?? ""));
   const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
 
-  let svc = $state('');
+  // a name to start from, as the mockup's form starts on one: the person renames it before publishing
+  let svc = $state('my-service');
   // the owner is your team, as the mockup takes it from who you are; only when Pacto cannot tell your one team does the
   // form ask for it. The namespace is the service's name (the mockup derives it, it never asks)
   const oneTeam = untrack(() => (scope.teams.length === 1 ? scope.teams[0] : ''));

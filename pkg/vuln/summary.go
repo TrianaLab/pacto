@@ -1,6 +1,10 @@
 package vuln
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
 // The states of a revision's security summary.
 const (
@@ -63,6 +67,7 @@ type Summary struct {
 	SBOMFormat Format `json:"sbomFormat,omitempty" enum:"spdx,cyclonedx"`
 	// SBOMVersion is the specification version the SBOM of SBOMFormat declares.
 	SBOMVersion string    `json:"sbomVersion,omitempty" doc:"The specification version the SBOM declares (SPDX 2.3, CycloneDX 1.5), empty when it declares none"`
+	SBOMRef     string    `json:"sbomRef,omitempty" doc:"Where the SBOM is attached, as oci://<repository>@<digest>; empty for the bundle's own sbom/ file"`
 	Open        Counts    `json:"open"`
 	VEX         VEXCounts `json:"vex"`
 	Exceptions  int       `json:"exceptions"`
@@ -71,6 +76,21 @@ type Summary struct {
 	Status      string    `json:"status" enum:"scanned,unknown"`
 	Reason      string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,indexIncomplete" doc:"Why the status is unknown"`
 	Untrusted   int       `json:"untrusted" doc:"Evidence documents attached and not verified: listed, never used"`
+	// Findings are the open vulnerabilities Open counts, most severe first,
+	// at most MaxSummaryFindings: what a service page draws per package.
+	Findings []OpenFinding `json:"findings,omitempty" doc:"The open vulnerabilities, most severe first, at most 20: the package each one is in and the version that fixes it"`
+}
+
+// MaxSummaryFindings bounds Summary.Findings.
+const MaxSummaryFindings = 20
+
+// OpenFinding is one open vulnerability of a revision and the package it is in.
+type OpenFinding struct {
+	ID       string   `json:"id"`
+	Package  string   `json:"package"`
+	Version  string   `json:"version,omitempty"`
+	Severity Severity `json:"severity"`
+	FixedIn  string   `json:"fixedIn,omitempty"`
 }
 
 // Summarize counts one revision's evidence. A vulnerability is counted once
@@ -87,6 +107,12 @@ func Summarize(e Evidence, o Options, ex []Exception) Summary {
 	seen, pkgs := map[string]bool{}, map[string]bool{}
 	for _, v := range views(e) {
 		s.addImage(v, o, ex, seen, pkgs)
+	}
+	slices.SortStableFunc(s.Findings, func(a, b OpenFinding) int {
+		return cmp.Or(cmp.Compare(SeverityRank(b.Severity), SeverityRank(a.Severity)), cmp.Compare(a.ID, b.ID))
+	})
+	if len(s.Findings) > MaxSummaryFindings {
+		s.Findings = s.Findings[:MaxSummaryFindings]
 	}
 	return s
 }
@@ -105,7 +131,7 @@ func (s *Summary) addImage(v imageView, o Options, ex []Exception, seen, pkgs ma
 			}
 		}
 		if s.SBOMFormat == "" {
-			s.SBOMFormat, s.SBOMVersion = v.inv[0].Format, v.inv[0].Version
+			s.SBOMFormat, s.SBOMVersion, s.SBOMRef = v.inv[0].Format, v.inv[0].Version, v.invRef
 		}
 	}
 	for _, st := range v.vex {
@@ -127,6 +153,7 @@ func (s *Summary) addImage(v imageView, o Options, ex []Exception, seen, pkgs ma
 			s.Exceptions++
 		default:
 			s.Open.add(f.Severity)
+			s.Findings = append(s.Findings, OpenFinding{ID: f.ID, Package: f.Package.Name, Version: f.Package.Version, Severity: f.Severity, FixedIn: f.FixedIn})
 		}
 		seen[f.ID] = true
 	}

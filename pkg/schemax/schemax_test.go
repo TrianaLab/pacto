@@ -244,7 +244,8 @@ func TestPropertiesMaskWriteOnly(t *testing.T) {
 
 // TestSensitiveValue: a URL carries a credential when its userinfo holds a
 // non-empty password or a query parameter has a sensitive name; a password
-// url.Parse rejects, or a scheme-less user:password@host, still counts.
+// url.Parse rejects, or a scheme-less user:password@host, still counts; an
+// identity subject (agent:, oidc:) never does.
 func TestSensitiveValue(t *testing.T) {
 	for v, want := range map[string]bool{
 		"postgres://app:pw@db/x":                     true,
@@ -262,6 +263,8 @@ func TestSensitiveValue(t *testing.T) {
 		"http://billing:8080":                        false,
 		"localhost:8080":                             false,
 		"Note: email me@x.com":                       false,
+		"agent:claude@northwind.example":             false,
+		"oidc:alice@northwind.example":               false,
 		"bad%zz":                                     false,
 		"info":                                       false,
 		"":                                           false,

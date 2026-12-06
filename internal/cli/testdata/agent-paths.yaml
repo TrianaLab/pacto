@@ -80,6 +80,7 @@ fleet-installations: {tool: pacto_fleet_status}
 get-diff: {tool: pacto_impact}
 get-fleet-clusters: {tool: pacto_fleet_clusters}
 get-fleet-clusters-install: {person-only: MemberRequestNeedsPerson}
+fleet-cluster-approve: {person-only: MemberRequestNeedsPerson} # a person signs a member's join: pacto cluster approve <uid> --key sha256:<key>
 get-global-graph: {tool: pacto_fleet_graph}
 get-service: {tool: pacto_fleet_get}
 get-service-dependents: {tool: pacto_fleet_graph}

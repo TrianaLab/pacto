@@ -20,15 +20,16 @@ import (
 // a service moved to a newer revision of the golden path it came from
 // (start upgrade-origin), in the caller's working tree; and a golden path
 // another installation published, imported by digest as a template
-// (start import).
+// (start import). With no start, the next version of a published golden
+// path sets its summary or owner (Edit).
 type goldenPathPlanner struct{ s *Service }
 
 // Plan plans the created service c names. A golden path whose signature
 // no template key verified is held: the plan needs a person
 // (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if dropsDependency(c) {
-		return planLifecycle(ctx, pl.s, c) // a golden path is a published contract: its next version drops the dependency
+	if editsContract(c) {
+		return planLifecycle(ctx, pl.s, c) // a golden path is a published contract: its next version drops a dependency or sets its summary or owner
 	}
 	if c.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Plan(ctx, c)
@@ -88,7 +89,7 @@ func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment
 // written into the caller's working tree, never pushed: the person or agent
 // proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if dropsDependency(p.Change) {
+	if editsContract(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
 	}
 	if p.Change.Start.Name() == "import" {
@@ -239,10 +240,4 @@ func offeringPicks(e *block.Edit) ([]OfferingPick, error) {
 	}
 	slices.SortFunc(out, func(a, b OfferingPick) int { return strings.Compare(a.Offering, b.Offering) })
 	return out, nil
-}
-
-// dropsDependency says c is the next version of a published golden path
-// that drops what it bundles (dependencies.<name>: null), as a service's.
-func dropsDependency(c block.Change) bool {
-	return c.Start == nil && c.Edit != nil && len(c.Edit.Set) > 0
 }

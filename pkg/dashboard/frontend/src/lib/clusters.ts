@@ -76,6 +76,11 @@ export function approveCommand(uid: string, name: string, keyID: string, registr
   return parts.join(' ');
 }
 
+/** removeCommand is the person-signed removal of a joined member, as its Remove dialog hands it off. */
+export function removeCommand(uid: string, registry: string): string {
+  return ['pacto cluster remove', shellQuote(uid), ...(registry ? ['--registry', shellQuote(registry)] : [])].join(' ');
+}
+
 /** shortKey is a key fingerprint cut to its head and tail (sha256:91ab…3e7f2); the title holds it whole. */
 export function shortKey(keyID: string): string {
   return keyID.length > 12 ? `sha256:${keyID.slice(0, 4)}…${keyID.slice(-5)}` : `sha256:${keyID}`;

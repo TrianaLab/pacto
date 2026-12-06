@@ -158,6 +158,21 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
 
+  it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', () => {
+    const items = [{ severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
+    const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'] };
+    const rows = () => [...document.querySelectorAll('#ov-needs li.prob-row .pt a')].map((a) => a.textContent);
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, sec });
+    expect(rows()).toEqual(['orders']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=unowned', { ...full, sec });
+    expect(rows()).toEqual(['ledger']);
+  });
+  it('offers Accept range only where the server proposes ranges to accept', () => {
+    const it0 = (service: string, verb: string) => ({ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
+    show(mapAnswer(), attention({ items: [it0('orders', 'accept'), it0('hooks', 'edit-contract')] as never }), '#/?show=all', full);
+    expect([...document.querySelectorAll('#ov-needs [data-act]')].map((b) => b.getAttribute('data-act'))).toEqual(['accept:range:orders']);
+  });
   it('suggests services, teams and domains from the server as you type in Find', async () => {
     const { api } = await import('../../../lib/api.ts');
     const { vi } = await import('vitest');
@@ -171,7 +186,7 @@ describe('Home', () => {
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and Both stays the lens under ?show=all (home-07: the scope no longer shares ?show= with the lens)', () => {
+  it('ends the whole fleet on the pillars with their links and More details, and Both is not pressed under ?show=all, where it leads back to the default scope (the mockup\'s ?show= carries the scope)', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
@@ -181,7 +196,12 @@ describe('Home', () => {
     expect(links['Review']).toBe('#/offerings?tab=offerings');
     expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
-    expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('true');
+    // the security lens lists only the services whose running revision carries an open advisory: none read is none
+    expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);
+    const both = document.querySelector('#seg-lens [data-v="both"]') as HTMLButtonElement;
+    expect(both.getAttribute('aria-pressed')).toBe('false');
+    both.click();
+    expect(location.hash).toBe('#/?lens=security');
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
   });
 

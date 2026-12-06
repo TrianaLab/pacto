@@ -8,15 +8,16 @@
   import AudRow from '../ops/AudRow.svelte';
   import { plural, withQ } from '../../kit/kit.ts';
   import { readAudit, type AuditPage } from '../../data/api/delivery.ts';
-  let { object, ref = object, label = object, env = '', fold = false }: { object: string; ref?: string; label?: string; env?: string; fold?: boolean } = $props();
+  let { object = '', ref = object, label = object, env = '', fold = false }: { object?: string; ref?: string; label?: string; env?: string; fold?: boolean } = $props();
   let page = $state<AuditPage | null | undefined>(undefined);
-  $effect(() => { const o = object; page = undefined; readAudit(o).then((p) => { if (o === object) page = p; }); });
+  $effect(() => { const o = object, v = env; page = undefined; readAudit(o, v).then((p) => { if (o === object && v === env) page = p; }); });
   const vis = $derived(page?.events ?? []);
   const n = $derived(page?.total ?? vis.length);
   const L = $derived(vis.slice(0, 5));
   const down = $derived((page?.registries ?? []).filter((r) => r.state === 'unknown').map((r) => r.registry));
   const sub = $derived(n ? `${plural(n, 'event')} about ${label}${n > L.length ? `, newest ${L.length}` : ''}` : `about ${label}`);
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
+  // the mockup's audSection: an environment's log (no object) filters by env alone; the Audit log page reads env too
   const href = $derived(withQ('#/audit', { obj: object, env }));
 </script>
 

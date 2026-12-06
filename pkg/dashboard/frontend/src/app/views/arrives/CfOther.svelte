@@ -4,11 +4,14 @@
   // joined clusters, the ladders and their steps, the gate types the ladders use) and Review and publish plans the draft
   // through POST /api/block/plan as its block kind: environment-offering, policy or agent-access. The kernel answers
   // each plan; a refusal is shown with its code, never as a success.
+  // Editing a gate (#600 M13c2): the gate panel's Edit gate writes this form's draft with edit set to the gate block's
+  // name and its rule; the form then plans that one block again (a diff against the published gate, its changed keys
+  // listed) and leaves the platform map as it is.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
   import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
@@ -19,11 +22,11 @@
 
   type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string; temp: boolean; days: number;
-    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string };
+    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string; edit: string; envOff: string };
   const DEF: Record<string, Partial<Draft>> = { environment: { where: 'namespace', name: '' }, gate: { name: 'production-gate' }, agent: { mode: 'read', name: 'agents-read-only' } };
   const KEY = (g: string) => 'pacto-cf-' + g;
   const fresh = (g: string): Draft => ({ where: 'namespace', name: '', cluster: '', ns: '', cpu: 16, mem: 64, pods: 200, defCpu: 1, deny: true, ingress: 'internal', temp: false, days: 7, joins: {}, seg: '', segLad: '',
-    rules: [], mode: 'read', expDays: 90, envs: [], ids: '', ...DEF[g] });
+    rules: [], mode: 'read', expDays: 90, envs: [], ids: '', edit: '', envOff: '', ...DEF[g] });
   function load(g: string): Draft { try { return { ...fresh(g), ...JSON.parse(sessionStorage.getItem(KEY(g)) || '{}') }; } catch { return fresh(g); } }
   // svelte-ignore state_referenced_locally
   let d = $state(load(goal));
@@ -56,12 +59,15 @@
     const out: Err[] = [];
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
     if (goal === 'environment' && d.where !== 'vcluster' && !d.cluster) out.push({ step: 1, f: 'cluster', code: 'ParameterRequired', msg: 'Pick a cluster Pacto reads.' });
+    if (goal === 'environment' && d.where === 'vcluster' && !PINNED.test(d.envOff.trim())) out.push({ step: 1, f: 'envOff', code: 'BlockRefNotPinned', msg: 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…' });
     if (goal === 'gate' && !d.seg) out.push({ step: 1, f: 'seg', code: 'ParameterRequired', msg: 'Pick the promotion this gate controls.' });
     if (goal === 'gate' && !d.rules.length) out.push({ step: 2, f: 'rules', code: 'ParameterRequired', msg: 'Add at least one rule.' });
+    if (goal === 'gate' && d.edit && d.rules.length > 1) out.push({ step: 2, f: 'rules', code: 'ParameterOutOfRange', msg: `The gate ${d.edit} holds one rule: remove the others, or create a gate for each.` });
     if (goal === 'gate') d.rules.forEach((r, i) => { const m = ruleErr(r); if (m) out.push({ step: 2, f: 'r' + i, code: 'ParameterRequired', msg: m }); });
     if (goal === 'agent' && !d.ids.trim()) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: 'Name at least one agent identity.' });
     return out;
   });
+  const kindWord = $derived(kind === 'policy' ? 'gate' : kind.replace(/-/g, ' '));
   const fe = (f: string) => errs.find((e) => e.f === f && (tried[e.step] || touched[f]));
   let tried = $state<Record<number, boolean>>({});
   let touched = $state<Record<string, boolean>>({});
@@ -92,6 +98,7 @@
     if (!map) return [];
     const doc = JSON.parse(JSON.stringify(mapDoc(map))) as Doc;
     const lad = (id: string) => doc.ladders.find((x) => x.name === slugName(ladders.find((l) => l.id === id)?.name ?? id));
+    if (goal === 'gate' && d.edit) return d.rules.map((r) => ({ kind: 'policy', name: d.edit, values: ruleDoc(r) }));
     if (goal === 'gate') {
       const l = lad(d.segLad); const seg = `${envName(segFrom)}>${envName(d.seg)}`;
       if (l) l.gates = { ...(l.gates ?? {}), [seg]: [...new Set([...(l.gates?.[seg] ?? []), ...d.rules.map(gateName)])] };
@@ -101,7 +108,9 @@
     const limits = d.where === 'vcluster' ? null : { ...(ns ? { resourceQuota: { hard: { 'requests.cpu': String(d.cpu), 'requests.memory': `${d.mem}Gi`, pods: String(d.pods) } }, limitRange: [{ type: 'Container', defaultRequest: { cpu: String(d.defCpu) } }] } : {}), defaultDeny: d.deny, ingressClassName: d.ingress };
     doc.environments.push({ name: d.name, ...(limits ? { limits } : {}) });
     for (const [lid, after] of Object.entries(d.joins)) { const l = lad(lid); if (l) l.path.splice(l.path.indexOf(envName(after)) + 1, 0, d.name); }
-    return [{ kind: 'ladder', name: 'platform-map', values: doc }, ...(d.where === 'vcluster' ? [] : [{ kind: 'placement', name: d.name, values: { environment: d.name, target: { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) } } }])];
+    // a vcluster environment runs on an environment offering pinned by digest: its placement is the one store of that
+    const target = d.where === 'vcluster' ? { offering: d.envOff.trim() } : { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) };
+    return [{ kind: 'ladder', name: 'platform-map', values: doc }, { kind: 'placement', name: d.name, values: { environment: d.name, target } }];
   });
   let plans = $state<{ c: Change; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
   let busy = $state(false);
@@ -126,6 +135,7 @@
 
   const what = $derived(goal === 'environment'
     ? `Pacto creates ${d.where === 'namespace' ? `namespace ${d.ns || d.name || '<name>'} on ${d.cluster || 'the cluster you pick'}` : d.where === 'cluster' ? `the environment on cluster ${d.cluster || 'the cluster you pick'}` : 'a virtual cluster per request'} with these limits. ${Object.keys(d.joins).length ? `It joins ${ladders.filter((l) => d.joins[l.id]).map((l) => `${l.name} after ${d.joins[l.id]}`).join('; ')}.` : 'It joins no ladder: a standalone environment.'}`
+    : goal === 'gate' && d.edit ? `Pacto plans gate ${d.edit} again with ${d.rules.map((r) => ruleWords(r)).join('; ') || 'no rule yet'}; the steps that name it keep it. Publishing needs a second person to approve.`
     : goal === 'gate' ? `Promotions into ${d.seg || '<environment>'} pass ${plural(d.rules.length, 'rule')}: ${d.rules.map((r) => ruleWords(r)).join('; ') || 'none yet'}. Publishing needs a second person to approve.`
     : `Agents with ${d.name || '<name>'} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
@@ -160,6 +170,7 @@
 
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
 
+{#if d.edit && !published}<div class="callout" role="status"><b>Editing {kindWord} {d.edit}</b> Changes plan the published {kindWord} again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh(goal); location.hash = cfHref(goal, 1); }}>Stop editing</button></div>{/if}
 {#if published}
   <section class="peak" aria-labelledby="cf-h"><h2 id="cf-h" tabindex="-1"><span class="g g-ok" aria-hidden="true">✓</span> {d.name} is published</h2><p>Written to <code class="mono">{published}</code>.</p><div class="actions"><a class="btn primary" href="#/build">Back to your platform</a></div></section>
 {:else if step === 1}
@@ -168,16 +179,17 @@
     <fieldset class="fld"><legend>It runs on</legend><span class="cf-cards3">{#each [['namespace', 'A namespace on a cluster', 'services share the cluster; quotas keep them apart'], ['cluster', 'A whole cluster', 'the cluster is the environment'], ['vcluster', 'A new cluster per request', 'a virtual cluster for each team or pull request']] as [k, t, s] (k)}<label class="cf-card3" class:on={d.where === k}><input type="radio" name="cfwhere" data-cff="where" value={k} bind:group={d.where}><b>{t}</b><span class="more">{s}</span></label>{/each}</span></fieldset>
     <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} placeholder="staging" autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
     {#if d.where !== 'vcluster'}<label class="fld"><span>Cluster</span><select data-cff="cluster" bind:value={d.cluster} aria-describedby="cf-e-cluster">{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only.' : 'Pacto could not read the joined clusters: unknown, not none.'} Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{@render ferr('cluster')}{/if}
+    {#if d.where === 'vcluster'}<label class="fld"><span>Environment offering</span><input data-cff="envOff" bind:value={d.envOff} oninput={() => (touched.envOff = true)} placeholder="registry.example.com/offerings/vcluster@sha256:…" autocomplete="off" spellcheck="false" aria-describedby="cf-e-envOff" aria-invalid={fe('envOff') ? 'true' : undefined}><small>The offering that creates each cluster, pinned by digest.</small></label>{@render ferr('envOff')}{/if}
     {#if d.where === 'namespace'}<label class="fld"><span>Namespace</span><input data-cff="ns" bind:value={d.ns} placeholder="the name" autocomplete="off" spellcheck="false"><small>Pacto creates it if it does not exist</small></label>{/if}
   {:else if goal === 'gate'}
     <h2 id="cf-h" tabindex="-1">Which promotions should this control?</h2><p class="more">A change waits at this gate on its way into the environment you pick, on one ladder.</p>
     {#each ladders as l (l.id)}<fieldset class="fld cf-segl"><legend>{l.name} <span class="more">{l.path.join(' → ')}</span></legend><span class="cf-segs">{#each l.path.slice(1) as to, i (to)}<label class="cf-card3" class:on={d.seg === to && d.segLad === l.id}><input type="radio" name="cfseg" data-cff="seg" data-seglad={l.id} value={to} checked={d.seg === to && d.segLad === l.id} onchange={() => { d.seg = to; d.segLad = l.id; }}><b>into {to}</b><span class="more">from {l.path[i]}</span><span class="tag">{l.name}</span></label>{/each}</span></fieldset>
     {:else}<p class="more">{map ? 'No ladder has two environments yet: add an environment first.' : 'Pacto could not read the ladders: unknown, not none.'}</p>{/each}{@render ferr('seg')}
-    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
+    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
   {:else}
     <h2 id="cf-h" tabindex="-1">What should agents be able to do?</h2>
     <fieldset class="fld"><legend>Agents may</legend><span class="cf-cards3">{#each [['read', 'Read only', 'look up services, impact and status'], ['propose', 'Draft and propose', 'people approve every change']] as [k, t, s] (k)}<label class="cf-card3" class:on={d.mode === k}><input type="radio" name="cfmode" data-cff="mode" value={k} bind:group={d.mode}><b>{t}</b><span class="more">{s}</span></label>{/each}</span></fieldset>
-    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
+    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
   {/if}
 {:else if step === 2}
   {#if goal === 'environment'}
@@ -208,7 +220,7 @@
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   <section class="cf-rev"><h3 class="h4">What happens</h3><p>{what}</p></section>
-  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
+  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{#if d.edit}{@const ch = plans.flatMap((p) => p.plan?.changed ?? [])}<p class="more" data-cfchanged="1">{plans.length ? ch.length ? `Changes ${ch.join(', ')}` : 'No change against the published gate' : ''}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
   <section class="cf-rev"><h3 class="h4">Impact</h3><p>{goal === 'gate' ? 'Changes already on their way keep their place; the gate holds the next ones.' : 'No running service changes.'}</p></section>
   {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg} <span class="mono cf-code">{e.code}</span> <a href={cfHref(goal, e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message} <span class="mono cf-code">{e.code}</span></p>{/each}</div>{/if}
   <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(goal, 3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>{goal === 'gate' || (goal === 'agent' && d.mode === 'propose') ? 'Request approval' : `Publish ${d.name || kind}`}</button></span></div>

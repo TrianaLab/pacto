@@ -19,6 +19,8 @@ export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
   // an inferred offering's producer and summary, as the fleet read them
   producer?: string; summary?: string;
+  // a declared offering's owner team (Edit starts from it and its summary)
+  owner?: string;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
@@ -120,8 +122,8 @@ export const checkValues = (ref: string, values: Record<string, unknown>, enviro
 // nothing from it; the block plan (510-S10) is what checks and publishes a request.
 // ponytail: scalar values only (the request form sets scalars); a list or object parameter keeps the server's skeleton.
 // envs: the environments that get their own values, each written to the values file its environments[] entry names,
-// keyed by configuration name as that file is.
-export type EnvValues = { name: string; file: string; values: Record<string, Record<string, unknown>> };
+// keyed by configuration name as that file is; one the contract does not declare yet (added) gets its environments[] entry.
+export type EnvValues = { name: string; file: string; added?: boolean; values: Record<string, Record<string, unknown>> };
 export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>, envs: EnvValues[] = []): string {
   const sn = o.snippet; if (!sn) return '';
   const cfgs = sn.entries?.configurations ?? [];
@@ -143,6 +145,8 @@ export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
     lines.push(`  - name: ${c.name}`, ...(c.ref ? [`    ref: ${c.ref}`] : []), ...(c.configuration ? [`    configuration: ${c.configuration}`] : []), `    required: ${c.required}`);
     if (Object.keys(values).length) { lines.push('    values:'); emit(values, '      '); }
   }
+  const added = envs.filter((e) => e.added && Object.keys(e.values).length);
+  if (added.length) lines.push('# the environments it is requested in that the contract does not declare yet', 'environments:', ...added.flatMap((e) => [`  - name: ${e.name}`, `    file: ${e.file}`]));
   for (const e of envs) if (Object.keys(e.values).length) { lines.push(`# ${e.file}, the values file of environments[${e.name}]`); emit(e.values, ''); }
   return lines.join('\n') + '\n';
 }
@@ -171,6 +175,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
+    summary: r.summary || undefined, owner: r.owner || undefined,
   };
 }
 
@@ -232,18 +237,24 @@ export function catalog(): Promise<Catalog> {
   });
 }
 
-// The environments a service's current revision declares, each with the values file it names; null when Pacto could not
-// read them (unknown, never none).
+// The environments a request can name for a service, as the mockup's (the environments of the service's ladder): the ones
+// its current revision declares, each with the values file it names, then the ones its ladder places it in (the delivery
+// members) that the contract does not declare yet, in ladder order, each with the values file environments/<env>.yaml the
+// request adds. null when Pacto could not read the contract (unknown, never none); a delivery read that fails adds none.
 // ponytail: the first page of environments, every one of them: where an offering is available arrives with 515-S13.
-export type SvcEnv = { name: string; file: string };
+export type SvcEnv = { name: string; file: string; added?: boolean };
 export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
   return cached(`offerings:envs:${name}`, async () => {
     const key = await keyOf('service', name, { template: 'exclude' });
-    const d = key ? await api.fleetEntityDetail('service', key) : null;
+    const [d, dlv] = await Promise.all([key ? api.fleetEntityDetail('service', key) : null, Promise.resolve().then(() => api.deliveryEnvironments({ service: name })).catch(() => null)]);
     const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
     const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
     if (r?.entity.kind !== 'revision') return null;
-    return ((r as RevisionEntityDetail).revision.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file }));
+    const own: SvcEnv[] = ((r as RevisionEntityDetail).revision.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file }));
+    const order = (dlv?.ladders ?? []).flatMap((l) => l.stations ?? []);
+    const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; };
+    const placed = [...new Set((dlv?.members ?? []).filter((m) => m.service?.name === name).map((m) => m.environment))].filter((e) => e && !own.some((o) => o.name === e)).sort((a, b) => at(a) - at(b));
+    return [...own, ...placed.map((e) => ({ name: e, file: `environments/${e}.yaml`, added: true }))];
   }).catch(() => null);
 }
 

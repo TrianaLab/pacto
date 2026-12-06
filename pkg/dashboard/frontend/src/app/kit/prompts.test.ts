@@ -26,6 +26,11 @@ beforeEach(() => {
 describe('Agent prompts match the mockup word for word', () => {
   P.forEach((p, i) => it(`probSpec ${p.pk}`, () => expect(apText(probSpec(p))).toBe(rec('probspec-' + i).text)));
 
+  it('probSpec of the attention list\'s range key, which names the service only, reads no undefined', () => {
+    const t = apText(probSpec({ v: { name: 'c' }, pk: 'range:c', text: 'c calls ledger outside its range', sev: 'warn', dim: 'deps' } as Problem));
+    expect(t).not.toMatch(/undefined/);
+    expect(t).toContain("Make c's dependency out of range fit the version that runs");
+  });
   it('probSpec of a held change', () => {
     const v = { name: 'h', team: 't', consumers: 3, version: '3.1.0' };
     expect(apText(probSpec({ v, pk: 'held:h', text: 'h 4.0.0 removes an operation 2 consumers call', sev: 'err', dim: 'deps', payoff: rec('probspec-held').payoff }))).toBe(rec('probspec-held').text);

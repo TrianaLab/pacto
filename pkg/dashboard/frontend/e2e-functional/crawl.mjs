@@ -84,7 +84,8 @@ const PAGE_LIB = () => {
   const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
-  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean);
+  // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis)
+  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => x.id !== 'pacto-signin')].filter(Boolean);
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
@@ -109,8 +110,10 @@ const PAGE_LIB = () => {
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     fx(tgt) { const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: location.hash !== h0, scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
-    // (an overflow menu, details.ovm, is no fold: it opens on its own click, so its button is exercised opening it)
-    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.ovm)')) { d.open = true; n++; } return n; },
+    // a page's overflow menu (details.ovm) opens too: the mockup's controls were recorded with it open, so its items
+    // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
+    // (details.mt-ovm) stays closed: its button is exercised opening it, as the mockup's was recorded
+    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm)')) { d.open = true; n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
     copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
       for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
@@ -205,9 +208,13 @@ async function crawlRoute(ctx, r, vp) {
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
+  // a bare environment word whose href carries it folds to * like the fleet's names (the Stage links' "test"): the first
+  // of the key stands for it, so the environment words of its other members are kept for asym.mjs to pair (D-76)
+  const ENVW = /^(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|prod-[a-z]+|eu-prod|us-west)$/;
+  for (const c of todo) { const e = ctls.filter((x) => x.key === c.key && ENVW.test(x.label.trim())).map((x) => x.label.trim()); if (e.length) c.envs = [...new Set(e)]; }
   let dirty = false; const endSeen = new Set();
   const exercise = async (c, parent) => {
-    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel };
+    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
@@ -244,7 +251,17 @@ async function crawlRoute(ctx, r, vp) {
         // a click control (button, chip, tab, in-dialog link, canvas)
         if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.hover({ timeout: 1500 }).catch(() => {}); await p.waitForTimeout(60); api = 0; await p.evaluate(() => window.__ctl.arm()); await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
-        const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
+        let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
+        // a click that asks the demo's simulated sign-in leaves for the identity provider on a live host and comes back:
+        // the sign-in is answered, and the effect is what the person sees once back (the address it returns to only adds
+        // the signed intent, which is no navigation of its own)
+        if (!parent && await p.locator('#pacto-signin').isVisible().catch(() => false)) {
+          await p.locator('#pacto-signin button.primary').click().catch(() => {}); await p.waitForTimeout(900);
+          fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
+          const unsigned = (h) => h.replace(/([?&])signed=[^&]*&?/, '$1').replace(/[?&]$/, '');
+          const [h0, h1] = await p.evaluate(() => [window.__h0[0], location.hash]).catch(() => ['', '']);
+          if (fx.nav && h0 && unsigned(h0) === unsigned(h1)) fx.nav = false;
+        }
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
@@ -362,11 +379,15 @@ for (const x of results) {
 const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1');
 // both labels were cut at 48 characters, so the plural the fold removed lets one more character in: compare the shorter
 const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
+// an offering request's values form names each field by the offering's parameter, the fleet's data (asym.mjs PARAMS): the
+// mockup's parameter field is there when the real build edits a parameter field of the same kind
+const PARAMS = /^(offering-create|x-request-step\d)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
+const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
 for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each mockup field is its own finding (one DEFECTS.md row each)
-  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && sameField(x.key.split(' > ').pop(), leaf))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
+  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && (sameField(x.key.split(' > ').pop(), leaf) || (x.editable && sameParam(r.id, leaf, x.key.split(' > ').pop()))))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
 } }
 const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));

@@ -324,6 +324,15 @@ export function runsOf(env: { environments?: { environment: string; pointer?: st
 export const readRuns = (): Promise<Runs> => cached('arr:runs', () => soft(readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
 export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(api.fleetClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
+// Each environment's environment offering, by environment: the target.offering of every published placement (pacto block
+// list --kind placement); null when Pacto could not read the placements, so an offering is unknown, never none
+export const readEnvOfferings = (): Promise<Record<string, string> | null> => cached('arr:envoff', () => soft(api.blockList({ kind: 'placement' }).then((l) => {
+  const out: Record<string, string> = {};
+  for (const b of l.blocks ?? []) { const v = b.values as { environment?: string; target?: { offering?: string } } | undefined; if (v?.environment && v.target?.offering) out[v.environment] = v.target.offering; }
+  // ponytail: one page (the kernel's most); a second page reads unknown, page through when placements outgrow it
+  return l.partial || l.nextCursor ? null : out;
+})));
+export const PINNED = /^[^@\s]+@sha256:[a-f0-9]{64}$/;
 // the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
 export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
@@ -392,9 +401,12 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
 // gates are the gate types the draft puts on a ladder's step (<from>><to>), on top of the ones the read gives it (the
 // mockup's gateAttach: dragged from the Gates palette or picked under + Add gate), written as the ladder's gates.
+// drop are the gate types the draft takes off a step the read gives them (the step card's Remove), written as the ladder
+// without them.
 // sel is an environment's Runs on, a cluster label selector (region=eu): the clusters whose labels match run it, each
-// written as a placement.
-export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
+// written as a placement. off is a new environment offering for an environment that runs on one, pinned by digest: its
+// placement (named after the environment) is planned again with it.
+export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
@@ -431,7 +443,35 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
 export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string): EdErr | null {
   if (g.some((x) => x.type === type)) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
   const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  if (l.drop?.[seg]?.includes(type)) { l.drop[seg] = l.drop[seg].filter((t) => t !== type); return null; }
   l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), type] };
+  return null;
+}
+// A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.
+export function edDropGate(d: EdDraft, lid: string, seg: string, type: string): EdErr | null {
+  const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  if (l.gates?.[seg]?.includes(type)) { l.gates[seg] = l.gates[seg].filter((t) => t !== type); return null; }
+  l.drop = { ...(l.drop ?? {}), [seg]: [...new Set([...(l.drop?.[seg] ?? []), type])] };
+  return null;
+}
+// Removing a gate type from the steps into `to` (from `from`, or every step into it when from is empty) on every ladder
+// that holds it there, outside any draft (the gate panel's Remove): the steps it leaves, the ladder change that writes the
+// platform map without it, and whether another step still lists it. A gate block nobody lists is deleted after the map
+// publishes; the kernel refuses deleting one a step still names (BlockInUse).
+export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders'>, to: string, from: string, type: string) {
+  const full = { ...m, gates: [], asOf: '', completeness: '' }; const d = edFrom(full); const steps: string[] = [];
+  for (const l of m.ladders) l.path.forEach((x, i) => { const seg = `${l.path[i - 1]}>${x}`; if (i && x === to && (!from || l.path[i - 1] === from) && l.gates[seg]?.some((g) => g.type === type)) { edDropGate(d, l.id, seg, type); steps.push(`${l.name}: ${seg.replace('>', ' → ')}`); } });
+  const g = edGraph(full, d);
+  return { steps, change: { kind: 'ladder', name: 'platform-map', values: mapDoc(g, d) }, stillUsed: g.ladders.some((l) => Object.values(l.gates).some((gs) => gs.some((x) => x.type === type))) };
+}
+// The gate block a gate on a step is (a step names its gate blocks by type, as mapDoc writes them) and the rule its edit
+// starts from, read from the rule the step states; null for a gate no block sets: the contract check runs on every
+// promotion, verify and soak are each Stage's own verify gates and the vulnerability gate is a setting.
+export function gateEdit(type: string, rule: string): { name: string; rule: { t: string; n?: number; who?: string; min?: number } } | null {
+  const name = slugName(type);
+  if (type === 'impact') return { name, rule: { t: 'impact' } };
+  if (type === 'readiness') return { name, rule: { t: 'readiness', min: Number(rule.match(/\d+/)?.[0] ?? 70) } };
+  if (type === 'person') return { name, rule: { t: 'approval', n: 1, who: '' } };
   return null;
 }
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
@@ -446,6 +486,7 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
   if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);
   if (d.envs.some((e) => e.sel && !selOf(e.sel))) errs.push(['ParameterOutOfRange', 'Use label=value, e.g. region=eu.']);
+  if (d.envs.some((e) => e.off && !PINNED.test(e.off))) errs.push(['BlockRefNotPinned', 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…']);
   return errs;
 }
 // What the draft changes against the read, in words.
@@ -453,12 +494,13 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
   d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
-  d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); });
+  d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); if (e.off) out.push(`${e.name} runs on the environment offering ${e.off}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
     const was = o ? m.rules?.[slugName(o.name)] : undefined;
     if (l.rule && (l.rule.k !== was?.k || (l.rule.v ?? '') !== (was?.v ?? ''))) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
-    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
+    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); });
+    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove gate ${t} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
   return out;
@@ -469,6 +511,7 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { gates[sg] = [...(gates[sg] ?? []), ...ts.filter((t) => !gates[sg]?.some((g) => g.type === t)).map((t) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0 }))]; });
+    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates, id: l.id, name: l.name, path: l.path.filter((x) => ok.has(x)) }; });
   const rungs = d.envs.map((e) => { const b = by.get(e.id); return { ...(b ?? { source: 'declared', prov: 'new, not published yet', envs: [] }), id: e.id, name: e.name, ladders: ladders.filter((l) => l.path.includes(e.id)).map((l) => l.id),
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
@@ -539,8 +582,9 @@ export function repoRows(r: RepoDetail): RepoRow[] {
   return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 // The README Markdown of one service's plan badge, served by this dashboard at /badge/<service>/ci-plan.svg and linked to
-// the repository page.
-export const badgeLine = (base: string, svc: string, repo: string) => `[![Pacto ci-plan for ${svc.replace(/([[\]\\])/g, '\\$1')}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
+// the repository page. Its alt text is the mockup's "Pacto plan", naming the service only when the repository publishes
+// several (one: the repository's plan is its service's).
+export const badgeLine = (base: string, svc: string, repo: string, one = false) => `[![Pacto plan${one ? '' : ` for ${svc.replace(/([[\]\\])/g, '\\$1')}`}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
 
 // One repository's answer (508-S9): its detail by the key the address writes out, or null when Pacto knows no repository
 // by that name. A read that fails is the page's error.

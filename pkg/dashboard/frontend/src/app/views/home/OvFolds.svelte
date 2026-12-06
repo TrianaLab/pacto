@@ -21,11 +21,18 @@
   import { problemsOf, teamRows, listPage, reposOf, type ReposAnswer, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; clusters?: HomeExtra['clusters'] };
-  let { items, externals, group, hash, map, truncated = false, clusters = null }: Props = $props();
+  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; clusters?: HomeExtra['clusters']; carriers?: string[] | null };
+  let { items, externals, group, hash, map, truncated = false, clusters = null, carriers = null }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
-  const probs = $derived(problemsOf(items));
+  // who needs someone, as the mockup's worstP: each service once, by its worst problem, errors first; the lens narrows
+  // it as the mockup's ovList does, to services with no owner or whose running revision carries an open advisory (the
+  // overview's carriers; none read is no service)
+  const probs = $derived.by(() => {
+    const ln = p.get('lens'), cs = new Set(carriers ?? []), seen = new Set<string>();
+    const all = problemsOf(items).filter((x) => (ln === 'unowned' ? !x.v.team : ln === 'security' ? cs.has(x.v.name) : true));
+    return [...all.filter((x) => x.sev === 'err'), ...all.filter((x) => x.sev !== 'err')].filter((x) => !seen.has(x.v.name) && !!seen.add(x.v.name));
+  });
   // the address opens a fold and never closes one, so a fold the reader opened stays open across a new query (the
   // mockup's keep()); a bound open would be re-set by every update of the template
   const opens = (node: HTMLDetailsElement, v: boolean) => { if (v) node.open = true; return { update: (w: boolean) => { if (w) node.open = true; } }; };

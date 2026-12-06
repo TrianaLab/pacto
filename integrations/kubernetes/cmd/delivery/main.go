@@ -253,7 +253,7 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
-	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(publish.NewClient(keychain, insecure...)))
+	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(keychain, insecure))
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
@@ -945,8 +945,10 @@ func upstreamTrustConfig(file string) (*core.TrustConfig, error) {
 
 // hostedFiles reads a producer artifact by digest for the producer
 // inventory: content addressed, so the bytes are the ones the offering's
-// signed producers file pins; any other artifact type is an error.
-func hostedFiles(reg *publish.Client) delivery.HostedFiles {
+// signed producers file pins; any other artifact type is an error. It only
+// reads, so it opens the registry with no push scope.
+func hostedFiles(keychain authn.Keychain, insecure []string) delivery.HostedFiles {
+	reg := publish.NewClient(keychain, insecure...)
 	return func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
 		mt, files, err := reg.Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
 		if err == nil && mt != producer.MediaType {

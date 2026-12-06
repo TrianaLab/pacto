@@ -83,6 +83,7 @@ func (o Options) maxAge() time.Duration {
 type imageView struct {
 	digest    string
 	inv       []Inventory // trusted, newest first
+	invRef    string      // where the newest of them is attached, as oci://<repository>@<digest>; "" for the bundle's own
 	invReason string      // why inv is empty
 	scan      *Report     // newest trusted scan
 	scanTime  time.Time
@@ -107,6 +108,9 @@ func views(e Evidence) []imageView {
 func view(e Evidence, img Image) imageView {
 	v := imageView{digest: img.Digest}
 	invs, why := trusted(img.Inventories, ReasonSbomTooLarge)
+	if len(invs) > 0 && img.Repository != "" && invs[0].Digest != "" {
+		v.invRef = "oci://" + img.Repository + "@" + invs[0].Digest
+	}
 	if len(invs) == 0 {
 		var bwhy string
 		invs, bwhy = trusted(e.Bundle, ReasonSbomTooLarge)

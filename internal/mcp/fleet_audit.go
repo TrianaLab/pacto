@@ -31,6 +31,7 @@ type fleetAuditArgs struct {
 	Actor      string `json:"actor"`
 	Object     string `json:"object"`
 	Verdict    string `json:"verdict"`
+	Env        string `json:"env"`
 	Since      string `json:"since"`
 	Until      string `json:"until"`
 	Match      string `json:"match"`
@@ -57,6 +58,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 			"actor":      list("actors, such as a person, an agent on behalf of a person, or a CI identity"),
 			"object":     list("services or blocks"),
 			"verdict":    list("signature verdicts: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone"),
+			"env":        list("environments: the events about them, such as a Stage decision into one"),
 			"since":      {Type: "string", Description: "RFC 3339 time, inclusive"},
 			"until":      {Type: "string", Description: "RFC 3339 time, exclusive"},
 			"match":      {Type: "string", Description: "A digest, or name@version, the events contain"},
@@ -120,7 +122,7 @@ func (a fleetAuditArgs) filter() (auditlog.Filter, error) {
 		return out
 	}
 	f := auditlog.Filter{Registries: split(a.Registry), Repositories: split(a.Repository), Kinds: split(a.Kind), Actions: split(a.Action),
-		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Match: a.Match, Limit: max(0, min(cmp.Or(a.PageSize, a.Limit), maxAuditTool)), Cursor: a.Cursor}
+		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Environments: split(a.Env), Match: a.Match, Limit: max(0, min(cmp.Or(a.PageSize, a.Limit), maxAuditTool)), Cursor: a.Cursor}
 	for _, t := range []struct {
 		name, v string
 		to      *time.Time

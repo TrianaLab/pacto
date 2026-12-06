@@ -8,6 +8,10 @@
 package block
 
 import (
+	"slices"
+
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -132,6 +136,27 @@ type Block struct {
 	// Schema signed with the import's acceptance: values are checked
 	// against both, so it can only refuse more (see [Check]).
 	Overlay schemax.Doc
+}
+
+// Values is the declaration of an installation document a listing answers
+// (settings, agent access, a placement or the platform map) as decoded values; nil for any
+// other kind.
+func (b Block) Values() map[string]any {
+	var v map[string]any
+	if b.Kind == KindSettings || b.Kind == KindAgentAccess || b.Kind == KindPlacement || b.Kind == KindLadder {
+		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v) // the kernel wrote it from decoded values
+	}
+	return v
+}
+
+// Declarations is the block's declarations as published: the document of a
+// kind declared whole (settings, agent access, a placement...), a
+// producer's declaration, its contract otherwise.
+func (b Block) Declarations() []byte {
+	if slices.Contains(WholeDocumentKinds, b.Kind) {
+		return b.Files[string(b.Kind)+".yaml"]
+	}
+	return b.Files[declarationsFile(b.Kind)]
 }
 
 // Output is one thing a block produces: an interface, a capability or a

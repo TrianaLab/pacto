@@ -169,13 +169,11 @@ test.describe('UC-OFFER-REQUEST', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
     await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
-    await known('D-114', async () => {
-      await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
-      await settled(page);
-      const d = dialog(page);
-      if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: /^Approve/ }).click({ timeout: 3000 });
-      await expect(page.locator('#app'), 'the cluster ends joined').toContainText(/ap-dev[^]*Joined|Joined[^]*ap-dev/, { timeout: 8000 });
-    });
+    await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
+    await settled(page);
+    await dialog(page).getByRole('button', { name: /^Approve/ }).click({ timeout: 3000 });
+    await expect(view(page).locator('.join-st'), 'the cluster ends joined').toContainText(/joined/, { timeout: 8000 });
+    await expect(view(page).locator('.join-life li[aria-current=step]'), 'at the Joined step').toHaveText(/Joined/);
   });
 });
 
@@ -493,19 +491,23 @@ test.describe('UC-VERSION-HISTORY', () => {
   });
 });
 
-// mapFrames: record what the fleet map canvas draws in its latest frame: each dot (arc) and each label (fillText), in
-// CSS pixels. A frame starts with the full-canvas background fill.
-type Frame = { t: { s: string; l: number; r: number; y: number }[]; d: { x: number; y: number; r: number }[] };
+// mapFrames: record what the fleet map canvas draws in its latest frame: each dot (arc), each label (fillText) and each
+// straight segment (moveTo then lineTo: edges and the leader lines of names moved out of a dense cluster), in CSS
+// pixels. A frame starts with the full-canvas background fill.
+type Frame = { t: { s: string; l: number; r: number; y: number }[]; d: { x: number; y: number; r: number }[]; g: number[][] };
 const mapFrames = (page: Page) => page.addInitScript(() => {
   const P = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: number[]) => unknown>, w = window as unknown as { __fr: unknown };
-  let cur = { t: [] as unknown[], d: [] as unknown[] }; w.__fr = cur;
+  let cur = { t: [] as unknown[], d: [] as unknown[], g: [] as unknown[] }; w.__fr = cur; let mv: number[] = [];
   const on = (c: CanvasRenderingContext2D) => c.canvas?.id === 'cv';
   const fr = P.fillRect, ft = P.fillText as unknown as (s: string, x: number, y: number) => void, arc = P.arc;
-  P.fillRect = function (this: CanvasRenderingContext2D, x: number, y: number, ww: number) { if (on(this) && x === 0 && y === 0 && ww >= this.canvas.clientWidth - 1) w.__fr = cur = { t: [], d: [] }; return fr.apply(this, [x, y, ww, arguments[3]]); };
+  P.fillRect = function (this: CanvasRenderingContext2D, x: number, y: number, ww: number) { if (on(this) && x === 0 && y === 0 && ww >= this.canvas.clientWidth - 1) w.__fr = cur = { t: [], d: [], g: [] }; return fr.apply(this, [x, y, ww, arguments[3]]); };
   (P as unknown as { fillText: unknown }).fillText = function (this: CanvasRenderingContext2D, s: string, x: number, y: number) {
     if (on(this)) { const m = this.measureText(s).width, a = this.textAlign; const l = a === 'center' ? x - m / 2 : a === 'right' || a === 'end' ? x - m : x; cur.t.push({ s, l, r: l + m, y }); }
     return ft.call(this, s, x, y);
   };
+  const mt = P.moveTo, lt = P.lineTo;
+  P.moveTo = function (this: CanvasRenderingContext2D, x: number, y: number) { if (on(this)) mv = [x, y]; return mt.apply(this, [x, y]); };
+  P.lineTo = function (this: CanvasRenderingContext2D, x: number, y: number) { if (on(this) && mv.length) cur.g.push([mv[0], mv[1], x, y]); return lt.apply(this, [x, y]); };
   P.arc = function (this: CanvasRenderingContext2D, x: number, y: number, r: number) { if (on(this)) cur.d.push({ x, y, r }); return arc.apply(this, [...arguments] as number[]); };
 });
 const frame = async (page: Page): Promise<Frame> => { await page.waitForTimeout(1200); return page.evaluate(() => (window as unknown as { __fr: Frame }).__fr); };
@@ -518,14 +520,16 @@ test.describe('UC-MAP', () => {
     await page.locator('#ladder button', { hasText: 'Names' }).click();
     await expect.poll(() => step(page)).toBe('Names');
     const f = await frame(page);
-    // a service dot is the commonest small radius; a name sits beside its dot, above it or under it
+    // a service dot is the commonest small radius; a name sits beside its dot, above it or under it, or, in a cluster too
+    // dense for that, at the end of a leader line that starts at the dot's edge (an edge starts at its centre)
     const rs = f.d.filter((d) => d.r > 1.5 && d.r < 15).map((d) => d.r.toFixed(1));
     const rpx = +[...new Set(rs)].sort((a, b) => rs.filter((x) => x === b).length - rs.filter((x) => x === a).length)[0];
     const dots = f.d.filter((d) => Math.abs(d.r - rpx) < 0.05 && d.x > 0 && d.y > 0);
     expect(dots.length, 'the Names level draws service dots').toBeGreaterThan(3);
     const near = (d: Frame['d'][0]) => f.t.some((t) => Math.max(t.l - d.x, 0, d.x - t.r) <= d.r + 24 && Math.abs(t.y - d.y) <= d.r + 24);
-    const bare = dots.filter((d) => !near(d)).length;
-    await known('D-242', async () => expect(bare, `service dots with no name of ${dots.length}`).toBe(0));
+    const lead = (d: Frame['d'][0]) => f.g.some(([x0, y0, x1, y1]) => Math.hypot(x0 - d.x, y0 - d.y) > d.r && Math.hypot(x0 - d.x, y0 - d.y) <= d.r + 12 && Math.hypot(x1 - x0, y1 - y0) > 12 && f.t.some((t) => Math.max(t.l - x1, 0, x1 - t.r) <= 12 && Math.abs(t.y - y1) <= 14));
+    const bare = dots.filter((d) => !near(d) && !lead(d)).length;
+    expect(bare, `service dots with no name of ${dots.length}`).toBe(0);
   });
   test('[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles (home-18)', async ({ page }) => {
     await mapFrames(page);
