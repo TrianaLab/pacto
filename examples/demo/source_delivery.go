@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"slices"
@@ -84,6 +85,10 @@ type demoDelivery struct {
 
 	key     ed25519.PrivateKey
 	keyHint string
+
+	// ladderBy and ladderAt are who confirmed the open ladder proposal in
+	// the dashboard and when; empty until someone does.
+	ladderBy, ladderAt string
 
 	// views are the copies the reads hand out, made once per change: a
 	// copy per Stage on every read was most of each answer's time on a
@@ -231,7 +236,7 @@ func versionOf(service, digest string) string {
 			return v
 		}
 	}
-	return ""
+	return orgVersionOf(service, digest)
 }
 
 var storyVersions = map[string][]string{
@@ -866,12 +871,33 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 		}
 		return delivery.PlanFor(context.Background(), in), spec, nil
 	}
+	// A promote or a level change of a generated service of the organization: its contracts are generated, not the
+	// story's, so the promoter's plan judges it from the revisions Describe reads (its readiness gate among the rest)
+	_, org := orgByName(req.Stage)
+	if org && (spec.Type == delivery.TypePromote || spec.Type == delivery.TypeAutonomy) {
+		ctx := context.Background()
+		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer}
+		in.Status.Proposal = d.proposal(st)
+		if spec.Type == delivery.TypeAutonomy { // a level change judges the revision that runs
+			in.From = d.Describe(ctx, st, st.Status.Pointer)
+			in.To = in.From
+		} else {
+			in.From, in.To = d.Describe(ctx, st, spec.Params.From), d.Describe(ctx, st, spec.Params.To)
+		}
+		in.Snapshot, _ = delivery.Snapshot(ctx, nil, nil, []delivery.Revision{in.From, in.To}, d.clock(), delivery.Members{})
+		if up := st.Spec.Candidates.UpstreamStage; up != nil {
+			if u := d.stage(cmpOr(up.Namespace, req.Namespace), up.Name); u != nil {
+				in.Upstream = &u.Status
+			}
+		}
+		return delivery.PlanFor(ctx, in), spec, nil
+	}
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
 		Running: map[string]string{}, Verified: map[string][]string{}, Uncontracted: uncontracted[stageKey(req.Namespace, req.Stage)]}
 	// A rollback or a restore of a service outside the story names no story version: the promoter's own plan judges it
 	// over the Stage as it is now, as a day-2 operation's.
-	if t, _ := delivery.TypeByID(spec.Type); (spec.Type == delivery.TypeRollback || t.Facet == delivery.FacetRestore) && b.To == "" {
+	if t, _ := delivery.TypeByID(spec.Type); (spec.Type == delivery.TypeRollback || t.Facet == delivery.FacetRestore) && (b.To == "" || org) {
 		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Running: st.Status.Pointer,
 			Class: actor.Class(), Now: d.clock()}), spec, nil
 	}
@@ -1681,6 +1707,17 @@ func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView
 		Record:    recordID("ladder"), ConfirmedBy: story.Alice.User, ConfirmedAt: stamp(now.Add(-24 * time.Hour)),
 		Repository: "registry.pacto.demo/story/approvals", Stream: clusterID + "/pacto-delivery/ladder",
 		UnplacedCount: 2, AsOf: stamp(now), Completeness: "complete"}
+	d.mu.Lock()
+	by, at := d.ladderBy, d.ladderAt
+	d.mu.Unlock()
+	if by != "" {
+		for _, r := range proposal {
+			r.Provenance = delivery.RungConfirmed
+			view.Confirmed = append(view.Confirmed, r)
+		}
+		view.Proposal, view.ProposalDigest = nil, ""
+		view.Record, view.ConfirmedBy, view.ConfirmedAt = recordID("ladder:"+at), by, at
+	}
 	rows := []delivery.PlacementRow{
 		{Service: "payments", Environment: story.Test, Source: delivery.DesiredFromLadder, Stage: stageKey(story.Test, "payments")},
 		{Service: "payments", Environment: story.Prod, Source: delivery.DesiredFromLadder, Stage: stageKey(story.Prod, "payments")},
@@ -1693,8 +1730,50 @@ func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView
 	return view, rows, true, nil
 }
 
+// ConfirmLadder records the caller's confirmation of the open proposal, as
+// the promoter counts a signed ladder record: the proposed rungs become
+// confirmed and the proposal closes.
+func (d *demoDelivery) ConfirmLadder(ctx context.Context, digest string) (string, error) {
+	v, _, _, _ := d.Environments(ctx)
+	if v.ProposalDigest != digest {
+		return "", dashboard.Refuse(http.StatusConflict, refusal.PlanStale, "the proposal changed since you read it: read it again")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ladderBy, d.ladderAt = d.caller().User, stamp(d.now())
+	d.changed()
+	return recordID("ladder:" + d.ladderAt), nil
+}
+
 // recordID is a stable stand-in record id for s.
 func recordID(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// Day2Facts is the Stage's workload and its namespace's pod quota, as the
+// simulated cluster keeps them: a few replicas per service and a quota of
+// 40 pods with some room left, stable per Stage, and three nightly
+// snapshots.
+func (d *demoDelivery) Day2Facts(_ context.Context, ns, name string) (delivery.Day2Facts, error) {
+	d.mu.Lock()
+	st := d.stage(ns, name)
+	d.mu.Unlock()
+	if st == nil {
+		return delivery.Day2Facts{}, notFound("Stage " + stageKey(ns, name))
+	}
+	w := st.Spec.WorkloadOf()
+	h := int(crc32.ChecksumIEEE([]byte(ns + "/" + name)))
+	replicas, pods, used := int32(2+h%3), int64(40), int64(28+h%9)
+	// the nightly snapshots of the last three days, as the mockup's
+	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
+	if day.After(d.now()) {
+		day = day.Add(-24 * time.Hour)
+	}
+	var snaps []delivery.BackupSnapshot
+	for i := range 3 {
+		at := day.Add(-time.Duration(i) * 24 * time.Hour)
+		snaps = append(snaps, delivery.BackupSnapshot{Name: st.Spec.Service.Name + "-data-" + at.Format("0102"), Source: "VolumeSnapshot", At: stamp(at)})
+	}
+	return delivery.Day2Facts{Namespace: ns, Workload: w.Kind + " " + w.Name, Replicas: &replicas, Quota: "pods", Pods: &pods, PodsUsed: &used, Snapshots: snaps}, nil
 }

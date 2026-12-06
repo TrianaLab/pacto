@@ -1274,7 +1274,7 @@ describe('agent parity', () => {
   const mapped = new Set(
     readFileSync(join(process.cwd(), '../../../internal/cli/testdata/agent-paths.yaml'), 'utf8')
       .split('\n')
-      .map((l) => /^([a-z][a-z-]*):/.exec(l)?.[1])
+      .map((l) => /^([a-z][a-z0-9-]*):/.exec(l)?.[1])
       .filter((id): id is string => !!id),
   );
   const CALL = /\.(GET|POST|PUT|PATCH|DELETE)\(\s*['"`]([^'"`]+)['"`]/g;

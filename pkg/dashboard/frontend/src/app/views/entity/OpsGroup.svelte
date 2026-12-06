@@ -12,8 +12,7 @@
     ['break-glass', 'Break-glass', "time-boxed elevated access with a reason, a person's approval and auto-revoke", 'delivery.pacto.trianalab.io/break-glass'],
   ];
   export const opCmd = (type: string, stage = '<stage>', extra = '') => `pacto delivery propose --stage ${stage} --type ${type}${extra} --reason "<why>"`;
-  // the replica bounds the promoter admits a scale-override within (delivery.AdmitDay2), named for the person; the plan judges
-  // the value, the contract declares no scaling range
+  // the replica bounds the scale-override contract admits (delivery.AdmitDay2); the namespace's pod quota lowers the top
   export const REPLICAS = [0, 1000] as const;
   // the break-glass windows of the mockup, in minutes (a break-glass asks for minutes, at most the installation's window)
   export const BG_MIN: Record<string, number> = { '15 min': 15, '1 hour': 60, '4 hours': 240 };
@@ -32,7 +31,7 @@
   import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, localStamp } from '../../kit/kit.ts';
   import { cached, forget } from '../../data/core.ts';
   import { api, ApiError, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
@@ -57,7 +56,13 @@
   let busy = $state(false);
   let err = $state<Record<string, string>>({});
   let fail = $state('');
-  const F0 = () => ({ replicas: '', expires: '4h', reason: '', restart: true, from: 'snapshot', snap: '', pitr: '', dur: '1 hour', config: '', claim: '', key: '', role: 'view' });
+  // what the Stage reads first (delivery-day2-facts): its replicas, the room its namespace's pod quota leaves and the
+  // snapshots a restore can name
+  let facts = $state<Awaited<ReturnType<typeof api.deliveryDay2Facts>> | null>(null);
+  const top = $derived(facts?.max ?? REPLICAS[1]);
+  const room = $derived(facts?.pods != null && facts.podsUsed != null ? facts.pods - facts.podsUsed : null);
+  const quota = $derived(facts?.quota && room != null ? `ResourceQuota ${facts.quota} leaves room for ${plural(room, 'more pod')}${facts.replicas != null ? ` (${facts.replicas} run now)` : ''}` : facts?.why ? `Pacto could not read the pod quota: ${facts.why}` : facts ? `no ResourceQuota limits pods in ${facts.namespace}` : 'Pacto is reading the pod quota');
+  const F0 = () => ({ replicas: '', expires: '4h', reason: '', restart: true, from: 'snapshot', snap: facts?.snapshots?.[0]?.name ?? '', pitr: '', dur: '1 hour', role: 'view' });
   let f = $state(F0());
   // production, or the Stage's environment whose tier the server infers from its name as prod
   const prod = $derived((at || env) === 'production' || tiers[at || env] === 'prod');
@@ -73,7 +78,7 @@
   const impact = (o: Op) => ({
     restart: `${svc} restarts pod by pod in ${at || env}; ${cons} ${one ? 'keeps' : 'keep'} being served.`,
     'scale-override': `${svc} runs ${f.replicas || 'more'} replicas in ${at || env} until the override reverts after ${f.expires}, then what the contract declares; ${cons} ${one ? 'keeps' : 'keep'} being served throughout.`,
-    'rotate-secret': `the secrets store writes a new value${f.restart ? '; the consumers that read it restart to read it' : ''}.`,
+    'rotate-secret': `the secrets store writes a new value for every secret of ${svc}${f.restart ? `; ${cons} that read ${one ? 'it restarts' : 'them restart'} to read it` : ''}.`,
     pause: `Promotions into ${at || env} wait; what runs keeps running.`,
     resume: `Promotions into ${at || env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
@@ -81,9 +86,8 @@
     'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
   const extra = (o: Op) => ({
-    restore: ` --configuration ${f.config || '<configuration>'}${f.from === 'pitr' ? ` --point-in-time ${f.pitr ? new Date(f.pitr).toISOString() : '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : ''}`,
+    restore: f.from === 'pitr' ? ` --point-in-time ${f.pitr ? new Date(f.pitr).toISOString() : '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : '',
     'scale-override': ` --replicas ${f.replicas || '<replicas>'} --expires-at ${expiresAt(f.expires)}`,
-    'rotate-secret': ` --claim ${f.claim || '<claim>'} --key ${f.key || '<key>'}`,
     'break-glass': ` -n ${stage?.namespace || '<namespace>'} --role ${f.role} --minutes ${BG_MIN[f.dur] ?? 60}`,
     rollback: ` --undoes ${undo?.op.split('/').pop() || '<operation>'}`,
   } as Record<string, string>)[o[0]] ?? '';
@@ -104,12 +108,20 @@
     // env itself, else the one Stage it has, else (asked for production) its Stage in the prod tier; several left to choose from
     const r = mine.find((x) => x.environment === env) ?? (mine.length === 1 ? mine[0] : env === 'production' ? mine.find((x) => tiers[x.environment] === 'prod') : undefined);
     stage = r ? { namespace: r.namespace, stage: r.stage } : null;
-    if (r) at = r.environment;
+    if (r) { at = r.environment; void readFacts(r.namespace, r.stage); }
     const u = r?.offers?.find((x) => x.action === 'undo');
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
     looked = true;
   }
+  async function readFacts(ns: string, st: string) {
+    const x = await cached(`dlv:day2:${ns}/${st}`, () => api.deliveryDay2Facts(ns, st)).catch(() => null);
+    if (stage?.namespace !== ns || stage?.stage !== st) return;
+    facts = x;
+    if (x?.snapshots?.length && !f.snap) f.snap = x.snapshots[0].name;
+  }
+  // the panel names the replicas, the quota and the snapshots before any dialog opens
+  $effect(() => { void svc; void env; void findStage(); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null;
     f = F0();
@@ -120,24 +132,20 @@
   // the mockup's field checks, before anything is asked of the server
   function check(o: Op): boolean {
     const e: Record<string, string> = {};
-    if (o[0] === 'scale-override' && f.replicas === '') e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${REPLICAS[1]}.`;
-    if (o[0] === 'rotate-secret' && !f.claim.trim()) e.claim = 'Name the secrets-store claim that keeps the secret.';
-    if (o[0] === 'rotate-secret' && !f.key.trim()) e.key = 'Name the key to rotate.';
+    if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
     if (!stage) e.stage = others.length ? `Pick one of the Stages of ${svc}: Pacto plans the operation on one.` : `Pacto plans the operation on a Stage, and it sees none of ${svc}.`;
     if (o[0] === 'restore' && f.from === 'pitr' && (!f.pitr || new Date(f.pitr) > new Date())) e.pitr = 'Pick a moment in the past, inside the retention window.';
-    if (o[0] === 'restore' && !f.config) e.config = 'Name the configuration whose offering keeps the backup.';
     if ((o[0] === 'scale-override' || o[0] === 'break-glass') && !f.reason.trim()) e.reason = 'A temporary override needs a reason.';
     err = e;
     return !Object.keys(e).length;
   }
   const params = (o: Op) => ({
     'scale-override': { replicas: +f.replicas, expiresAt: expiresAt(f.expires) },
-    'rotate-secret': { claim: f.claim.trim(), key: f.key.trim() },
     'break-glass': { namespace: stage!.namespace, role: f.role, minutes: BG_MIN[f.dur] ?? 60 },
   } as Record<string, object>)[o[0]];
   const req = (o: Op) => ({
     namespace: stage!.namespace, stage: stage!.stage, type: o[3], reason: f.reason.trim() || undefined,
-    ...(o[0] === 'restore' ? { restore: { configuration: f.config, ...(f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {}) } } : {}),
+    ...(o[0] === 'restore' ? { restore: f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {} } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });
   const why = (e: unknown) => (e instanceof ApiError ? e.message : (e as Error)?.message || 'Pacto did not answer');
@@ -177,9 +185,9 @@
   <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who may run it</dt><dd>{policy(op)}</dd><dt>level</dt><dd>{level}: {level === 'observe' ? 'Pacto shows the command and the prompt; it does not run' : runs(op) ? op[0] === 'rollback' ? 'Pacto plans the undo of the change the Stage runs now and proposes it as you' : `Pacto plans it as the delivery operation ${op[3]} on the Stage and proposes it as you` : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
     {#if runs(op)}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>Pacto sees no Stage of {svc} in {env}; pick one of its Stages <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}</dd>{/if}
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>
-  {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {REPLICAS[1]}: the contract declares no scaling range, and the Stage refuses a value outside these</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
-  {:else if op[0] === 'rotate-secret'}<div class="form"><label class="fld"><span>Claim</span><input data-opf="claim" placeholder="the secrets-store claim" autocomplete="off" bind:value={f.claim} aria-invalid={err.claim ? 'true' : undefined}></label>{@render ferr('claim')}<label class="fld"><span>Key</span><input data-opf="key" placeholder="the key to rotate; never a value" autocomplete="off" bind:value={f.key} aria-invalid={err.key ? 'true' : undefined}></label>{@render ferr('key')}</div><label class="chk"><input type="checkbox" data-opf="restart" bind:checked={f.restart}> Restart the {consumers ? plural(consumers, 'consumer') : 'consumers'} that read it after the rotation</label>
-  {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from}> A snapshot</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} disabled={!pt}> A point in time <span class="more">{pt ? 'the postgresql claim keeps a continuous log' : 'no claim of this service supports it'}</span></label></fieldset><div class="form"><label class="fld"><span>Configuration</span><input data-opf="config" placeholder="the configuration that keeps the backup" autocomplete="off" bind:value={f.config} aria-invalid={err.config ? 'true' : undefined}><small>Its offering keeps the backup (backup or postgresql)</small></label>{@render ferr('config')}<label class="fld"><span>Snapshot</span><select data-opf="snap" bind:value={f.snap} disabled={f.from === 'pitr'}><option value="">the newest backup</option></select><small>Pacto does not list the backups yet: the restore takes the newest unless you restore to a point in time</small></label><label class="fld"><span>Point in time</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} disabled={!pt || f.from !== 'pitr'} aria-invalid={err.pitr ? 'true' : undefined}><small>{pt ? "The offering's retention window bounds it; the restore gate refuses a moment outside it" : 'Not available: no claim of this service keeps a point-in-time window'}</small></label>{@render ferr('pitr')}</div><p class="more">The current data is snapshotted before anything changes.</p>
+  {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
+  {:else if op[0] === 'rotate-secret'}<label class="chk"><input type="checkbox" data-opf="restart" bind:checked={f.restart}> Restart the {consumers != null ? plural(consumers, 'consumer') : 'consumers'} that read it after the rotation</label>
+  {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from}> A snapshot</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} disabled={!pt}> A point in time <span class="more">{pt ? 'the postgresql claim keeps a continuous log' : 'no claim of this service supports it'}</span></label></fieldset><div class="form"><label class="fld"><span>Snapshot</span><select data-opf="snap" bind:value={f.snap}>{#each facts?.snapshots ?? [] as x (x.name)}<option value={x.name}>{localStamp(x.at)} ({x.source} {x.name})</option>{:else}<option value="">the newest backup</option>{/each}</select></label><label class="fld"><span>Point in time</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} disabled={!pt || f.from !== 'pitr'} aria-invalid={err.pitr ? 'true' : undefined}><small>{pt ? "The offering's retention window bounds it; the restore gate refuses a moment outside it" : 'Not available: no claim of this service keeps a point-in-time window'}</small></label>{@render ferr('pitr')}</div><p class="more">The current data is snapshotted before anything changes.</p>
   {:else if op[0] === 'break-glass'}<div class="form"><label class="fld"><span>For</span><select data-opf="dur" bind:value={f.dur}><option>15 min</option><option>1 hour</option><option>4 hours</option></select></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="the incident and why Pacto operations are not enough" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div><p class="more">Needs breakGlass.enabled in <a href="#/settings#breakglass">Settings</a>; open grants are listed there.</p>{/if}
   {#if plan}<dl class="kv"><dt>predicted</dt><dd>{plan.predicted || 'unknown'}</dd>{#if plan.question}<dt>a person decides</dt><dd>{plan.question}</dd>{/if}{#each plan.conflicts ?? [] as c, i (i)}<dt>{i ? '' : 'refused'}</dt><dd>{c}</dd>{/each}{#each plan.verdicts ?? [] as v, i (i)}<dt>{v.gate} gate</dt><dd>{v.result}{v.message ? ': ' + v.message : ''}</dd>{/each}{#each plan.next ?? [] as n, i (i)}<dt>{i ? '' : 'next'}</dt><dd>{n}</dd>{/each}</dl>{/if}
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
@@ -188,5 +196,5 @@
 {/if}{/snippet}
 
 <section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>
-  <p class="more ops-facts">The contract declares no scaling range · Pacto reads no ResourceQuota of {svc}'s namespace · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />: the point-in-time window is the offering's backup retention, which Pacto does not read yet{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
+  <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />: the point-in-time window is the offering's backup retention, which Pacto does not read yet{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
   <div class="actions">{#each DAY2 as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>

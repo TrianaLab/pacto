@@ -785,9 +785,11 @@ type Params struct {
 // new namespace a person names.
 type RestoreParams struct {
 	// Configuration is the consumer configuration whose offering keeps the
-	// backup (backup or postgresql).
+	// backup (backup or postgresql); empty is the one configuration of the
+	// running revision whose offering keeps a backup.
+	// +optional
 	// +kubebuilder:validation:MaxLength=63
-	Configuration string `json:"configuration" doc:"The consumer configuration whose offering keeps the backup"`
+	Configuration string `json:"configuration,omitempty" doc:"The consumer configuration whose offering keeps the backup; empty is the one configuration whose offering keeps a backup"`
 	// Snapshot names the backup to restore.
 	// +optional
 	// +kubebuilder:validation:MaxLength=253

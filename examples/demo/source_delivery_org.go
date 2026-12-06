@@ -38,6 +38,18 @@ type orgWorld struct {
 // orgArtifact is the artifact digest of a generated service's version.
 func orgArtifact(service, version string) string { return orgDigest("artifact", service, version) }
 
+// orgVersionOf is the version of a generated service whose artifact digest
+// is digest, or "".
+func orgVersionOf(service, digest string) string {
+	s, found := orgByName(service)
+	for m := -3; found && m <= 12; m++ {
+		if v := s.Version(m); orgArtifact(service, v) == digest {
+			return v
+		}
+	}
+	return ""
+}
+
 // orgRevision is what Describe reads for a generated service's artifact: its
 // contract at that version. ok is false for any other digest.
 func orgRevision(service, digest string) (delivery.Revision, bool) {
@@ -104,8 +116,14 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 changes only its version since the release prod runs. Promote it to prod?")
 	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
 	// A Stage that stopped promoting.
-	frozen := d.stage(story.Prod, "payments-batch")
+	frozen := d.stage(story.Prod, "settlement-reports")
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
+	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
+	// for two, not the default ten), so the mark offers it, as the mockup's "held: readiness below" does.
+	batch := d.stage(story.Prod, "payments-batch")
+	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
+	batch.Status.Proposal = d.proposal(batch)
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)

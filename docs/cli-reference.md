@@ -1543,7 +1543,7 @@ pacto delivery plan [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string                                                for rotate-secret: the secrets-store offering claim
+      --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
       --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
@@ -1551,7 +1551,7 @@ pacto delivery plan [flags]
       --from string                                                 where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
   -h, --help[=true|false]                                           help for plan
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
-      --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
+      --key string                                                  for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
@@ -1582,7 +1582,7 @@ pacto delivery propose [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string                                                for rotate-secret: the secrets-store offering claim
+      --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
       --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --confirm[=true|false]                                        member mode: sign one request per member as you, after a fresh login in your browser
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
@@ -1594,7 +1594,7 @@ pacto delivery propose [flags]
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
       --intent-digest string                                        the intent digest from your plan; propose refuses if it no longer matches, so pass the same --to, --reason and --on-behalf-of
       --issuer string                                               member mode: the approver signer's OIDC issuer, when the hub lists several
-      --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
+      --key string                                                  for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
       --name string                                                 the Operation name (generated when empty)

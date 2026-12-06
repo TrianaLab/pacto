@@ -700,6 +700,11 @@ func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error)
 // HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
 func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
 
+// Day2Facts reads the Stage's replicas and pod quota as the caller.
+func (a dashDelivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Day2Facts, error) {
+	return a.d.Day2Facts(ctx, ns, stage)
+}
+
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
 	return a.access(ctx, ns, w)
 }
