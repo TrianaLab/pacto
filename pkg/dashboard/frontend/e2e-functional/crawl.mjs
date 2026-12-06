@@ -223,7 +223,9 @@ async function crawlRoute(ctx, r, vp) {
     const el = h.asElement(); if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
     if (await el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true')) { rec.eff = 'disabled'; results.push(rec); return; }
-    // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write
+    // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write: it is
+    // left out of the signed-end check only when its click also asked nothing of the server, toasted nothing and asked
+    // no sign-in (localEdit below), so a row button that does write is still held to its signed end
     const rowEdit = await el.evaluate((x) => !!x.closest('li')?.querySelector('input, select, textarea'));
     api = 0; let dl = false, pop = false; const ondl = () => (dl = true), onpop = () => (pop = true); p.on('download', ondl); ctx.on('page', onpop);
     await p.evaluate(() => window.__ctl.arm());
@@ -273,7 +275,8 @@ async function crawlRoute(ctx, r, vp) {
         // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo
         // window is waited out, and the toast or the view must say it signed, never that it could not (suite change 2);
         // a confirm that opens the next dialog is not the end yet
-        if (parent && !TOKEN && !opened && !rowEdit && CONFIRM.test(c.key) && !endSeen.has(rec.key)) { endSeen.add(rec.key); rec.end = await endState(p); }
+        const localEdit = rowEdit && !api && !fx.toast && !(await p.locator('#pacto-signin').isVisible().catch(() => false));
+        if (parent && !TOKEN && !opened && !localEdit && CONFIRM.test(c.key) && !endSeen.has(rec.key)) { endSeen.add(rec.key); rec.end = await endState(p); }
         // what the click opened: its title, buttons and headings, its copy and layout; then one level down, its fields
         // and its buttons (a destructive confirm only on the demo, never on a live dashboard)
         if (!parent && opened) {
