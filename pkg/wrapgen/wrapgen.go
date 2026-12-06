@@ -485,8 +485,10 @@ func (w *wrap) secret(r *resource, path []string, rel int) {
 	from := "spec." + secretsProperty + "." + id + ".secretKeyRef."
 	i := strconv.Itoa(len(r.refs))
 	if w.src.Kind == KindHelm {
+		// A namespaced Release (helm.m.crossplane.io) reads the Secret from its
+		// own namespace: its secretKeyRef declares no namespace field.
 		r.refs = append(r.refs, map[string]any{"name": helmPath(to),
-			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "namespace": r.ns, "key": key}}})
+			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "key": key}}})
 		r.secrets = append(r.secrets, patch(from+"name", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.name"),
 			patch(from+"key", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.key"))
 		return

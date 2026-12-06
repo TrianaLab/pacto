@@ -417,7 +417,8 @@ func TestWrapHelmSecretReferences(t *testing.T) {
 	eq(t, "SecretRefs", d.SecretRefs, []string{"database.host", "database.password", "extraEnv[0].value"})
 	set := at(resources(t, d), 0, "base", "spec", "forProvider", "set")
 	eq(t, "set name", at(set, 1, "name"), "database.password")
-	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"), map[string]any{"name": "web-wrap-secrets", "namespace": "shop", "key": "database-password"})
+	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"),
+		map[string]any{"name": "web-wrap-secrets", "key": "database-password"})
 	eq(t, "set env", at(set, 2, "name"), "extraEnv[0].value")
 	eq(t, "database default", at(schemaOf(t, d), "properties", "database", "default"), map[string]any{"pool": map[string]any{"max": float64(10)}})
 	// The offering's schema stays closed; the XRD's, which a CRD refuses with
