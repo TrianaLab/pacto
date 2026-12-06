@@ -607,7 +607,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
     // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
     const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
-    const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal].map((x) => [x.name.toLowerCase(), x])).values()] : null;
+    // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
+    const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
+    const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
     return { map, cat, ints };
   }
   if (a === 'build' && b === 'new') {
