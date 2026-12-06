@@ -54,9 +54,10 @@ func (r crudRow) cells() map[string]crudCell {
 
 var crudOps = []string{"create", "read", "update", "delete"}
 
-// crudPendingOwner is who owes a pending cell: a later #600 phase, a story or
-// the merge of a branch.
-var crudPendingOwner = regexp.MustCompile(`^(M13c[23]|\d{3}-S\d+[a-z]?|merge feat/[\w./-]+): \S`)
+// crudPendingOwner is who owes a pending cell: a story or the merge of a
+// branch. #600 M13c2 and M13c3 have closed: every cell they owed has its
+// control and its journey, so neither owns a cell again.
+var crudPendingOwner = regexp.MustCompile(`^(\d{3}-S\d+[a-z]?|merge feat/[\w./-]+): \S`)
 
 // crudAmendmentKinds is every kind the binding 2026-12-05 22:00 amendment
 // names ("M13c applies to ABSOLUTELY everything ... no other cell may be left
@@ -107,7 +108,7 @@ func crudNAProblems(op string, c crudCell, signed bool) []string {
 	case c.Decision != "" && !crudDecision.MatchString(c.Decision):
 		return []string{fmt.Sprintf("%s: decision %q cites neither the amendment nor a dated maintainer decision", op, c.Decision)}
 	case c.Decision == "" && (!signed || op == "delete" || op == "read"):
-		return []string{op + ": na outside a signed record's create or update: build it (pending M13c2) or record the product decision"}
+		return []string{op + ": na outside a signed record's create or update: build it or record the product decision"}
 	}
 	return nil
 }
@@ -171,7 +172,7 @@ func crudCellProblems(t *testing.T, refs *crudRefs, c crudCell) (problems []stri
 		return problems, false
 	}
 	if c.Pending != "" && !crudPendingOwner.MatchString(c.Pending) {
-		problems = append(problems, fmt.Sprintf("pending %q names no owner (M13c2, M13c3, a story or merge <branch>)", c.Pending))
+		problems = append(problems, fmt.Sprintf("pending %q names no owner (a story or merge <branch>)", c.Pending))
 	}
 	problems = append(problems, crudBackendProblems(refs, c)...)
 	problems = append(problems, crudFrontProblems(t, refs, c)...)
@@ -289,11 +290,12 @@ func TestCRUDCellProblems(t *testing.T) {
 			Journey: "e2e-functional/journeys/x.spec.ts: edit a gate"}, ""},
 		{"na", crudCell{NA: "never"}, ""},
 		{"no control", live, "no dashboard control or no journey, and no pending owner"},
-		{"owned", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "M13c2: build it"}, ""},
+		{"owned", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "515-S14: build it"}, ""},
+		{"closed phase", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "M13c3: a journey"}, "names no owner"},
 		{"ownerless pending", crudCell{Pending: "later"}, "names no owner"},
-		{"stale control", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Dashboard: &crudControl{"#/x", "views/x.svelte", "Delete gate"}, Pending: "M13c3: j"}, "lacks the control"},
-		{"no journey", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Journey: "e2e-functional/journeys/x.spec.ts: delete", Pending: "M13c2: c"}, "has no journey"},
-		{"unknown op", crudCell{API: "nope", MCP: live.MCP, CLI: live.CLI, Pending: "M13c2: c"}, "no dashboard operationId"},
+		{"stale control", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Dashboard: &crudControl{"#/x", "views/x.svelte", "Delete gate"}, Pending: "515-S14: j"}, "lacks the control"},
+		{"no journey", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Journey: "e2e-functional/journeys/x.spec.ts: delete", Pending: "515-S14: c"}, "has no journey"},
+		{"unknown op", crudCell{API: "nope", MCP: live.MCP, CLI: live.CLI, Pending: "515-S14: c"}, "no dashboard operationId"},
 		{"na with more", crudCell{NA: "never", API: "block-plan"}, "names nothing else"},
 	} {
 		got, _ := crudCellProblems(t, refs, c.cell)
@@ -305,7 +307,7 @@ func TestCRUDCellProblems(t *testing.T) {
 }
 
 // TestNoCRUDCellIsPending fails the release's final gate (PACTO_WAVE_FINAL=1)
-// on any CRUD cell still owed; #600 M13c3 closes with none.
+// on any CRUD cell still owed: a story or a branch merge owes each one left.
 func TestNoCRUDCellIsPending(t *testing.T) {
 	var owed []string
 	for kind, r := range crudMatrix(t) {
@@ -328,7 +330,7 @@ func TestNoCRUDCellIsPending(t *testing.T) {
 // TestCRUDRowProblems shows an na outside a signed record needs a recorded
 // decision, and a signed record's delete names how it is retired.
 func TestCRUDRowProblems(t *testing.T) {
-	del := crudCell{As: "retire: kept for pins", Pending: "M13c2: x"}
+	del := crudCell{As: "retire: kept for pins", Pending: "515-S14: x"}
 	for _, c := range []struct {
 		name, kind string
 		row        crudRow
@@ -339,7 +341,7 @@ func TestCRUDRowProblems(t *testing.T) {
 		{"bad decision", "owner", crudRow{Create: crudCell{NA: "none", Decision: "me: because"}}, "cites neither"},
 		{"signed update na", "evidence", crudRow{Signed: "signed", Update: crudCell{NA: "immutable"}, Delete: del}, ""},
 		{"signed delete na", "evidence", crudRow{Signed: "signed", Delete: crudCell{NA: "never", As: "retire: x"}}, "na outside"},
-		{"signed delete without as", "evidence", crudRow{Signed: "signed", Delete: crudCell{Pending: "M13c2: x"}}, "names its retire"},
+		{"signed delete without as", "evidence", crudRow{Signed: "signed", Delete: crudCell{Pending: "515-S14: x"}}, "names its retire"},
 		{"signed unstated", "evidence", crudRow{Delete: del}, "why it is immutable"},
 		{"not a signed kind", "gate", crudRow{Signed: "signed"}, "only published versions"},
 	} {

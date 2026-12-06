@@ -20,9 +20,9 @@
 #              control in that file
 #   journey    "<spec under pkg/dashboard/frontend>: <literal of its test>"
 #   pending    "<owner>: <what is owed>" while the dashboard control, the
-#              journey or the backend op is missing; owner is M13c2 (control
-#              or backend), M13c3 (journey), a story id, or "merge <branch>"
-#              for a backend on a branch not merged yet
+#              journey or the backend op is missing; owner is a story id or
+#              "merge <branch>" for a backend on a branch not merged yet (#600
+#              M13c2 and M13c3 closed every cell they owed)
 #
 # An na cell is allowed only on the create or update of an immutable signed
 # record (published-version, audit-entry, evidence; the row's signed says why
@@ -35,7 +35,7 @@
 # operationId, tool or command, a control or journey literal its file lacks,
 # and a cell with no dashboard control or no journey and no pending owner.
 # TestNoCRUDCellIsPending fails the release's final gate (PACTO_WAVE_FINAL=1)
-# on any pending cell; M13c3 closes with none.
+# on any pending cell.
 crud:
   service:
     block: service
@@ -84,7 +84,7 @@ crud:
       cli: block plan
       # Edit plans the offering's next version with service.summary and service.owner.team; a person publishes it from the folder
       dashboard: {route: "#/offerings/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
-      pending: "M13c3: no journey edits an offering and plans its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -112,13 +112,13 @@ crud:
       cli: block plan
       # Edit plans the golden path's next version with service.summary and service.owner.team; a person publishes it from the folder
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceplan}
-      pending: "M13c3: no journey edits a golden path and plans its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/del.ts, marker: "label: 'Delete golden path'"}
-      pending: "M13c3: no journey retires or deletes a golden path"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes"
 
   environment-offering:
     block: environment-offering
@@ -128,28 +128,28 @@ crud:
       cli: block plan
       # Add an environment on a vcluster plans the ladder and the placement that pins its environment offering by digest
       dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "target = d.where === 'vcluster' ? { offering"}
-      pending: "M13c3: no journey adds an environment on a vcluster and plans its environment offering"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
       # Build environments names each environment's offering from its published placement (block list --kind placement)
       dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={e.id} value={e.off ?? offOf(e.id)}"}
-      pending: "M13c3: no journey reads an environment's offering on Build environments"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # a new environment offering on the environment's card plans the placement named after it again with that target
       dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "target: { offering: e.off }"}
-      pending: "M13c3: no journey changes an environment's offering and plans its placement"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing an environment"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Delete on an environment names the environment offering its placement releases, planned as the placement's delete once the ladders publish
       dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "releasing the environment offering"}
-      pending: "M13c3: no journey deletes an environment on an environment offering"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering"
 
   environment:
     block: ladder
@@ -226,7 +226,7 @@ crud:
       # the gate panel (Delivery map, ladder drill, Build environments) opens the create-a-gate form prefilled with the
       # gate block and its rule; it replans that block and lists the keys it changes
       dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: ">Edit gate</button>"}
-      pending: "M13c3: no journey edits a gate from its panel and plans the change"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: Edit gate opens the gate form prefilled, a new threshold plans and names the keys it changes"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -234,7 +234,7 @@ crud:
       # Remove gate plans the platform map without the gate on the step, then deletes the gate block no step names;
       # the Build map's step card takes it off the step in the ladder draft (data-gdel)
       dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
-      pending: "M13c3: no journey removes a gate from a step and deletes its block"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate plans the platform map without the gate on the step and asks a second person"
 
   agent-access:
     block: agent-access
@@ -257,7 +257,7 @@ crud:
       # Edit opens the agent access form prefilled from the published document and named as it is; it replans that
       # document and lists the keys it changes
       dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: data-agedit}
-      pending: "M13c3: no journey edits an agent access and plans its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -301,27 +301,27 @@ crud:
       cli: block plan
       # Adopt on an observed Application, Kustomization or HelmRelease of the Touched lens plans the gate step to commit in Git
       dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adopt}
-      pending: "M13c3: no journey plans adopting an observed object"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] happy: Adopt on an observed object plans the annotations to commit in Git"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
       dashboard: {route: "#/sources?lens=touched", file: views/ops/TouchedLens.svelte, marker: "'adopted'"}
-      pending: "M13c3: no journey reads the Touched lens"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] happy: Touched by Pacto reads how Pacto relates to each object, by relation"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # an adoption is two annotation keys a person commits in Git: Change step plans the next declaration (gate, oci, revert)
       dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adedit}
-      pending: "M13c3: no journey changes the step of an adopted object"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] edge: Change step on an adopted object plans the step asked"
     delete:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
       # Release hands off removing the annotations in Git; the operator raises the release Operation a person approves in Delivery
       dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adfollow}
-      pending: "M13c3: no journey releases an adopted object and follows the release"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] edge: Release on an adopted object hands off removing the annotations and follows it in Delivery"
 
   source:
     block: source
@@ -343,13 +343,13 @@ crud:
       cli: block plan
       # Edit opens the Connect choices prefilled from the source's state and named as it is: the next version of the block
       dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: data-srcedit}
-      pending: "M13c3: no journey edits a source and plans its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: Edit on a source opens its connect form prefilled and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
       dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "label: 'Disconnect'"}
-      pending: "M13c3: no journey disconnects a source"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown"
 
   producer:
     block: producer
@@ -359,26 +359,26 @@ crud:
       cli: block plan
       # Install a producer, in the Provisioning card of Data sources, plans the values set and publishes the plan reviewed
       dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-prinstall}
-      pending: "M13c3: no journey installs a producer"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
       dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "kind: 'producer'"}
-      pending: "M13c3: no journey reads a producer"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Edit shows the declaration as published and plans only the values set over it
       dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-predit}
-      pending: "M13c3: no journey edits a producer and publishes its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Edit on a producer shows it as published and plans only the fields you set"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
       dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "label: 'Remove producer'"}
-      pending: "M13c3: no journey removes a producer"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Remove producer plans the delete and names the offerings that render through it"
 
   cluster-member:
     block: cluster-member
@@ -400,13 +400,13 @@ crud:
       cli: cluster approve
       # Re-approve hands off the person's signed approval (its key after a rotation) and its group mapping (map-groups)
       dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"approve\""}
-      pending: "M13c3: no journey opens Re-approve on a member and copies its command"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Re-approve on a member hands off the signed command a person runs"
     delete:
       api: "n/a: a person signs the removal at a shell prompt"
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster remove
       dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"remove\""}
-      pending: "M13c3: no journey opens Remove on a member and copies its command"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Remove on a member hands off the signed command a person runs"
 
   placement:
     block: placement
@@ -417,17 +417,19 @@ crud:
       dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'placement'"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
-      api: delivery-environments
-      mcp: pacto_delivery_environments
-      cli: delivery environments
-      dashboard: {route: "#/delivery", file: views/delivery/EnvChip.svelte, marker: placement}
-      pending: "M13c3: no journey reads where an environment is placed"
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      # Build environments reads each environment's published placement (block list --kind placement); Delivery's map
+      # names a target's placement in its why panel when the read carries one
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "kind: 'placement'"}
-      pending: "M13c3: no journey changes an environment's Runs on"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -435,7 +437,7 @@ crud:
       # a placement is kept while the platform map lists its environment (EnvironmentInUse); once the ladders publish
       # without it, Build environments plans each placement it writes for the environment as a delete
       dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "action: 'delete' as const"}
-      pending: "M13c3: no journey deletes an environment and removes where it ran"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish"
 
   catalog:
     block: catalog
@@ -473,13 +475,13 @@ crud:
       # an operation is immutable once proposed: a withdrawn request asks again with changes through the service's
       # day-2 dialog of the same type (?op=), whose new request supersedes it
       dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: data-askagain}
-      pending: "M13c3: no journey withdraws a request and asks again with changes"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-DAY2-OP] edge: a withdrawn request asks again with changes"
     delete:
       api: delivery-cancel
       mcp: pacto_delivery_cancel
       cli: delivery cancel
       dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: "D.withdraw"}
-      pending: "M13c3: no journey withdraws a request"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn"
 
   declaration-draft:
     block: "n/a: a declaration draft is saved through fleet-declare and accepted as the service it describes"
@@ -502,7 +504,7 @@ crud:
       # a saved draft is immutable: Edit loads it into Declare this service and Save draft saves the change as a new
       # draft, then withdraws the one it supersedes
       dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
-      pending: "M13c3: no journey edits a draft and saves the one that supersedes it"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-DECLARE] edge: Edit on a draft loads it into Declare and Save draft supersedes it"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
@@ -527,7 +529,7 @@ crud:
       cli: block plan
       # Edit owner plans the service's next version with service.owner.team (and dri); a person publishes it from the folder
       dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owedit}
-      pending: "M13c3: no journey reassigns a service's owner and plans its next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OWNERS] happy: Edit owner reassigns the team and plans the service"
     delete:
       na: "a team disappears when no contract names it"
       decision: "amendment 2026-12-05 22:00: teams/owners only where Pacto holds them; Pacto holds no team record, only each contract's owner field"
@@ -586,26 +588,26 @@ crud:
       mcp: "n/a: a person confirms the installation ladder; agents never approve (#452)"
       cli: delivery ladder confirm
       dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "ladder.proposal"}
-      pending: "M13c3: no journey confirms a proposed installation ladder"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUTONOMY] happy: the proposed installation ladder opens its decision, which confirms it"
     read:
       api: delivery-autonomy
       mcp: pacto_delivery_autonomy
       cli: delivery autonomy
-      dashboard: {route: "#/delivery/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "['Stages', '#/delivery/stages']"}
+      dashboard: {route: "#/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "['Stages', '#/delivery/stages']"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] edge: the stage page of a real stage draws its flow"
     update:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
       # the Stage page's Autonomy block asks one level up or down per Stage: the autonomy operation planned and proposed
-      dashboard: {route: "#/delivery/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "Lower to {levelWords"}
-      pending: "M13c3: no journey raises or lowers a Stage's autonomy"
+      dashboard: {route: "#/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "Lower to {levelWords"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUTONOMY] edge: a Stage page raises or lowers its autonomy through a planned decision"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
-      pending: "M13c3: no journey deletes an environment and reads the Stages it retires"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires"
 
   notification-route:
     block: "n/a: a notification route is the owner.contacts (on-call, escalation, chat) of a service's contract"
@@ -614,7 +616,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owadd}
-      pending: "M13c3: no journey adds a contact route and plans the service's next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OWNERS] happy: + Add a contact route plans the service"
     read:
       api: fleet-team
       mcp: pacto_fleet_get
@@ -626,13 +628,13 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owc=\"value:{i}\""}
-      pending: "M13c3: no journey changes a contact route and plans the service's next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OWNERS] edge: changing a contact route plans the service"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owrm}
-      pending: "M13c3: no journey removes a contact route and plans the service's next version"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OWNERS] edge: removing a contact route plans the service"
 
   # badges: the installation's dashboard.badges list, the services whose
   # repositories may show a status badge without sign-in; one settings row
@@ -644,7 +646,7 @@ crud:
       mcp: pacto_block_publish
       cli: block publish
       dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
-      pending: "M13c3: no journey adds a service to Public badges and publishes"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-REPO-BADGE] happy: adding a service to Public badges plans the settings version and confirms before it publishes"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
@@ -656,13 +658,13 @@ crud:
       mcp: pacto_block_publish
       cli: block publish
       dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
-      pending: "M13c3: no journey changes Public badges and publishes"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-REPO-BADGE] edge: changing Public badges plans the new list"
     delete:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
       dashboard: {route: "#/settings", file: data/api/settings.ts, marker: "key: 'dashboard.badges'"}
-      pending: "M13c3: no journey removes a service from Public badges and publishes"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-REPO-BADGE] edge: removing a service from Public badges plans the list without it"
 
   saved-view:
     block: "n/a: a saved view is the Audit log's filters kept in this browser"
@@ -671,26 +673,26 @@ crud:
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
       dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "Saved the view"}
-      pending: "M13c3: no journey saves an Audit log view"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] happy: Save this view keeps the filters as a saved view"
     read:
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
       dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-label=\"Saved views\""}
-      pending: "M13c3: no journey opens a saved view"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] happy: a saved view opens the log with its filters"
     update:
       # Rename in place (a name another view holds is refused); saving the same filters again says it replaced the view
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
       dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: data-savedren}
-      pending: "M13c3: no journey renames a saved view"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] edge: a saved view renames in place"
     delete:
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
       dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: data-savedrm}
-      pending: "M13c3: no journey removes a saved view"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] edge: a saved view removes"
 
   # The immutable signed records (#600 M13c amendment 2026-12-05 22:00): no
   # Update, and their delete is the product's retire, deprecate, withdraw or
@@ -740,7 +742,7 @@ crud:
       cli: block plan --action
       # an entry's card links to where the record it reports retires (contract, offering, golden path, settings)
       dashboard: {route: "#/audit?focus=<digest>", file: views/ops/AudCard.svelte, marker: data-audretire}
-      pending: "M13c3: no journey follows an audit entry to the retire of its record"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] edge: an audit entry links to the retire of its record, which plans first"
 
   evidence:
     block: "n/a: evidence is a signed EvidenceSet a producer or reporter sends to the ingestion host"
@@ -752,7 +754,7 @@ crud:
       mcp: pacto_fleet_audit
       cli: fleet audit
       dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "promotions and evidence"}
-      pending: "M13c3: no journey reads an evidence referrer in the Audit log"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-EVIDENCE] happy: an evidence referrer reads in the Audit log with what it refers to and its signer"
     update:
       na: "immutable: newer evidence for the same subject is sent, never an edit"
     delete:
@@ -762,4 +764,4 @@ crud:
       cli: evidence send
       # a referrer's card names the newer one of its kind about the same subject that supersedes it
       dashboard: {route: "#/audit?focus=<digest>", file: views/ops/AudCard.svelte, marker: data-audnewer}
-      pending: "M13c3: no journey reads evidence superseded by newer evidence"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-EVIDENCE] edge: evidence sent again supersedes the older one, and both stay in the registry"
