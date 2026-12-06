@@ -356,7 +356,7 @@ func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proo
 	if err != nil {
 		return adapterkit.Proofs{Ref: ref, Err: err.Error()}
 	}
-	out := publish.AdapterProofs(ctx, s.store(caller.Declare), ref, attesters)
+	out := publish.AdapterProofs(ctx, referrersOnce(s.store(caller.Declare)), ref, attesters)
 	if out.Err == "" && out.Publisher == "" {
 		out.Publisher, _, _ = s.importSigner(ctx, block.ParseRef(contract.TrimOCIScheme(ref)), block.KindAdapter)
 	}

@@ -1,0 +1,142 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/publish"
+)
+
+// referrerCounts counts reg's referrers requests by subject.
+func referrerCounts(reg *provRegistry) func() map[string]int {
+	var mu sync.Mutex
+	counts := map[string]int{}
+	reg.failWhen(func(r *http.Request) bool {
+		if _, subject, ok := strings.Cut(r.URL.Path, "/referrers/"); ok {
+			mu.Lock()
+			counts[subject]++
+			mu.Unlock()
+		}
+		return false
+	})
+	return func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		out := map[string]int{}
+		for k, v := range counts {
+			out[k] = v
+		}
+		clear(counts)
+		return out
+	}
+}
+
+// readOnce is one fleet read's provenance and owner pass over a declaration
+// a person signed, in ctx.
+func readOnce(ctx context.Context, reg *provRegistry, ref string) *fleet.OwnerRightCheck {
+	pc := checkerFor(reg)
+	rev := passRev("2.0.0", "payments", ref, "admin@acme.com", true)
+	rev.Provenance = pc.Check(ctx, "oci", ref, keylessContract("admin@acme.com"))
+	pc.ownerRights(func(context.Context, string) (*delivery.OwnerPolicy, string) {
+		return &delivery.OwnerPolicy{DefaultApprovers: []delivery.SignerRule{{Name: "platform-admins", Issuer: personIssuer, Subject: `^admin@acme\.com$`}}}, ""
+	})(ctx, "oci", []fleet.ContractRevision{rev})
+	return rev.Provenance.OwnerRight
+}
+
+// TestFleetReadListsEachSubjectOnce: the provenance check and the owner
+// pass of one read list a subject's referrers once between them, where
+// each of their registry checks listed it again; the verdicts are the same.
+func TestFleetReadListsEachSubjectOnce(t *testing.T) {
+	reg := provenanceTestRegistry(t)
+	ref := ownerSignedRef(t, reg, "admin@acme.com")
+	counts := referrerCounts(reg)
+	uncached := readOnce(t.Context(), reg, ref)
+	before := counts()
+	cached := readOnce(withReferrerCache(t.Context()), reg, ref)
+	after := counts()
+	if uncached == nil || cached == nil || *uncached != *cached || !cached.Allowed {
+		t.Fatalf("verdicts differ: %+v %+v", uncached, cached)
+	}
+	_, digest, _ := strings.Cut(ref, "@")
+	if before[digest] < 2 || after[digest] != 1 {
+		t.Fatalf("listings of %s: %d without the cache, %d with it", digest, before[digest], after[digest])
+	}
+	for subject, n := range after {
+		if n > 1 {
+			t.Errorf("%s listed %d times in one read", subject, n)
+		}
+	}
+	t.Logf("referrer listings of the revision: %d without the cache, %d with it", before[digest], after[digest])
+}
+
+// listRegistry is a provenanceRegistry whose listings return descs and err,
+// counting them.
+type listRegistry struct {
+	provenanceRegistry
+	descs    []v1.Descriptor
+	err      error
+	lists    int
+	filtered int
+}
+
+func (l *listRegistry) ReferrerDescriptors(context.Context, string, string) ([]v1.Descriptor, error) {
+	l.lists++
+	return l.descs, l.err
+}
+
+func (l *listRegistry) Referrers(context.Context, string, string, string) ([]string, error) {
+	l.filtered++
+	return []string{"filtered"}, nil
+}
+
+// TestCachingRegistryEdges: with no cache in ctx every call reaches the
+// registry; a failed listing is not kept; a paginated one asks the
+// filtered listing again; a filter keeps only its artifact type.
+func TestCachingRegistryEdges(t *testing.T) {
+	h := v1.Hash{Algorithm: "sha256", Hex: strings.Repeat("a", 64)}
+	inner := &listRegistry{descs: []v1.Descriptor{{ArtifactType: "a", Digest: h}, {ArtifactType: "b"}}}
+	reg := cachingRegistry{inner}
+	_, _ = reg.ReferrerDescriptors(t.Context(), "r", "d")
+	_, _ = reg.Referrers(t.Context(), "r", "d", "a")
+	if inner.lists != 1 || inner.filtered != 1 {
+		t.Fatalf("no cache: %+v", inner)
+	}
+	ctx := withReferrerCache(t.Context())
+	got, err := reg.Referrers(ctx, "r", "d", "a")
+	descs, _ := reg.ReferrerDescriptors(ctx, "r", "d")
+	if err != nil || len(got) != 1 || got[0] != h.String() || len(descs) != 2 || inner.lists != 2 {
+		t.Fatalf("cached: %v %v %d %+v", got, err, len(descs), inner)
+	}
+	inner.err = errors.New("down")
+	for range 2 {
+		if _, err := reg.Referrers(ctx, "r", "e", "a"); err == nil {
+			t.Fatal("a failed listing answered")
+		}
+		if _, err := reg.ReferrerDescriptors(ctx, "r", "e"); err == nil {
+			t.Fatal("a failed listing answered")
+		}
+	}
+	if inner.lists != 6 {
+		t.Fatalf("a failed listing was kept: %d", inner.lists)
+	}
+	inner.err = publish.ErrReferrersPartial
+	got, err = reg.Referrers(ctx, "r", "p", "a")
+	if _, perr := reg.ReferrerDescriptors(ctx, "r", "p"); !errors.Is(perr, publish.ErrReferrersPartial) || err != nil || got[0] != "filtered" || inner.lists != 7 {
+		t.Fatalf("paginated: %v %v %v %+v", got, err, perr, inner)
+	}
+	if _, ok := referrersOnce(inner).(cachingRegistry); !ok {
+		t.Fatal("a lister was not shared")
+	}
+	var plain publish.Registry = struct{ publish.Registry }{}
+	if referrersOnce(plain) != plain {
+		t.Fatal("a registry that cannot list unfiltered was wrapped")
+	}
+}

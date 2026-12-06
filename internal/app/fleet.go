@@ -243,6 +243,7 @@ func (o FleetOptions) ConsumerSources() []string {
 // The snapshot is a pure read model; query it with [fleet.NewQuery]. Source
 // failures are surfaced as explicit limitations unless DisallowPartial is set.
 func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSnapshot, error) {
+	ctx = withReferrerCache(ctx) // one listing of each subject's referrers per read
 	discover, err := checkDiscovers(opts.Discover)
 	if err != nil {
 		return nil, err

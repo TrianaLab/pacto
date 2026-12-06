@@ -102,7 +102,7 @@ func NewProvenanceChecker() *ProvenanceChecker {
 }
 
 func newProvenanceChecker(reg provenanceRegistry) *ProvenanceChecker {
-	return &ProvenanceChecker{reg: reg, now: time.Now, memo: map[string]provenanceEntry{}}
+	return &ProvenanceChecker{reg: cachingRegistry{reg}, now: time.Now, memo: map[string]provenanceEntry{}}
 }
 
 // signatureJudge decides what can be said about the signatures of
