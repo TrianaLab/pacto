@@ -234,6 +234,21 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 		reg.refer(o.path, d.Subject, d)
 		verdicts[d.Digest] = auditlog.VerdictVerified
 	}
+	// api-gateway's runtime image (eu-prod's edge, the newest object its
+	// cluster page reads; the first object when the fleet has none), pushed
+	// by CI as any image is (no Pacto object annotation), and the
+	// conformance evidence Pacto recorded on it today about that object: an
+	// entity page reads the object's events, so its chain draws the evidence
+	// as a referrer whose subject the filters hide.
+	{
+		o := objects[max(0, slices.IndexFunc(objects, func(o auditDemoObject) bool { return o.name == "api-gateway" }))]
+		img := auditDemoDesc(o.path, "runtime", "application/vnd.oci.image.manifest.v1+json", "published", ci, "", "", at(0, 0, 0))
+		delete(img.Annotations, ociindex.AnnObject)
+		reg.tags[o.path]["runtime"] = img
+		d := auditDemoDesc(o.path, "runtime-evidence", auditEvidence, "evidence recorded", "pacto-evidence", o.name, img.Digest, day.Add(now.Sub(day)/10).Truncate(time.Minute))
+		reg.refer(o.path, img.Digest, d)
+		verdicts[img.Digest], verdicts[d.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
+	}
 	// The deliberate breaks, each on a different object.
 	first := objects[0]
 	verdicts[reg.tags[first.path][first.second()].Digest] = auditlog.VerdictInvalid

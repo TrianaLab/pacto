@@ -35,7 +35,9 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
   // mockup's audSection rule, the build's AudMini): the demo's newest object about a service is its publish, the mockup's
   // fleet's is not, so its blocks are the fleet's data where the mockup's route draws no Chain at all (D-103)
   // ponytail: presence-only, the Chain's own controls are compared on the routes whose mockup draws one (cluster, source)
-  if (/\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
+  // The Audit log's own Chain view (audit*) is no entity page, and a ghost (a referrer whose subject the read lacks) is
+  // drawn by both whatever block is newest, so neither is skipped
+  if (!/^audit/.test(x.route) && !/\bch-ghost\b/.test(x.sel || '') && /\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
   ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens, envs: x.envs });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
