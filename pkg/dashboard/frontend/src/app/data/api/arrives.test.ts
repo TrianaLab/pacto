@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -68,6 +68,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(m.avail).toEqual({ prod: ['postgres'] }); // dev is not listed: unknown, never none
     expect(mapDoc(m).environments).toEqual([{ name: 'dev' }, { name: 'prod', offerings: ['postgres'] }]);
     expect(availOf(null)).toBeUndefined();
+    expect(rulesOf([{ name: 'platform-map', values: { assignments: [{ ladder: 'web', default: true }, { ladder: 'data', domain: 'data' }] } }])).toEqual({ web: { k: 'default' }, data: { k: 'domain', v: 'data' } });
+    const r = { ...m, rules: { web: { k: 'default' as const } } };
+    expect(edFrom(r).ladders[0].rule).toEqual({ k: 'default' }); // the published rule, read into the draft
+    expect(edDiff(r, edFrom(r))).toEqual([]); // and not a change
   });
 
   it('leaves a read that fails unknown instead of failing the page', async () => {

@@ -280,7 +280,8 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 }
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]> } | null;
+// rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule> } | null;
 export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env, null, hub);
   const gates = new Map<string, MapGate>();
@@ -293,7 +294,17 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable
 }
 const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters())))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters())))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null) }; }));
+// The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
+// or a label), by ladder name; undefined when none was read
+export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
+  const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
+  if (!Array.isArray(as)) return undefined;
+  const out: Record<string, EdRule> = {};
+  for (const a of as as Record<string, unknown>[]) { if (typeof a?.ladder !== 'string' || out[a.ladder]) continue;
+    if (a.default === true) out[a.ladder] = { k: 'default' }; else for (const k of ['domain', 'team', 'label'] as const) if (typeof a[k] === 'string') { out[a.ladder] = { k, v: a[k] as string }; break; } }
+  return out;
+}
 // The offerings each environment offers, from the newest platform map the registry holds (the ladder document named
 // platform-map, newest first in the list); undefined when none was read, so every environment stays unknown
 export function availOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string[]> | undefined {
@@ -386,7 +397,7 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
-export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
+export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
 export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
   try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
   return edFrom(m);
@@ -445,7 +456,8 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
-    if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
+    const was = o ? m.rules?.[slugName(o.name)] : undefined;
+    if (l.rule && (l.rule.k !== was?.k || (l.rule.v ?? '') !== (was?.v ?? ''))) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });

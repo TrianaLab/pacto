@@ -102,13 +102,13 @@ const demoPlatformMapDoc = `environments:
 - name: test
   offerings: [postgresql, redis, messaging, objectstore]
 - name: prod
-  upstreams: [test]
+  upstreams: [test, edge-cluster-staging]
   offerings: [postgresql, redis, messaging]
 - name: prod-eu
   upstreams: [test]
   offerings: [postgresql, messaging]
 - name: prod-us
-  upstreams: [test]
+  upstreams: [prod-eu]
   offerings: [postgresql]
 - name: edge-cluster-staging
   offerings: [redis]
@@ -117,6 +117,21 @@ ladders:
   path: [test, prod]
   gates:
     test>prod: [check, impact, readiness, vuln, person]
+- name: test-prod-eu
+  path: [test, prod-eu]
+- name: test-prod-eu-prod-us
+  path: [test, prod-eu, prod-us]
+- name: edge-cluster-staging-prod
+  path: [edge-cluster-staging, prod]
+assignments:
+- ladder: test-prod
+  default: true
+- ladder: test-prod-eu
+  domain: payments
+- ladder: test-prod-eu-prod-us
+  team: payments-team
+- ladder: edge-cluster-staging-prod
+  label: tier=edge
 `
 
 // demoDocumentNoPublish is why the tab publishes no settings or agent access
