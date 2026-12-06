@@ -786,12 +786,12 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `cache` | `static-only` | a cache: keyValue | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache` |
 | `messaging` | `static-only` | messaging: queue or stream | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging` |
 | `storage` | `static-only` | storage: object, block, file or backup | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage` |
-| `network` | `static-only` | network: route or dns | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network` |
-| `identity` | `static-only` | identity: authentication | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity` |
-| `security` | `static-only` | security: certificate or secrets | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security` |
+| `network` | `static-only` | network: route, dns or gateway | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network` |
+| `identity` | `static-only` | identity: authentication, oidc or workloadIdentity | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity` |
+| `security` | `static-only` | security: certificate, secrets or policy | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security` |
 | `observability` | `static-only` | observability: telemetry | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability` |
 | `compute` | `static-only` | compute: cluster or sandbox | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute` |
-| `ai` | `static-only` | ai: model | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai` |
+| `ai` | `static-only` | ai: model or agent | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai` |
 | `platform` | `static-only` | a platform: controlPlane | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform` |
 
 ### `interface.family`

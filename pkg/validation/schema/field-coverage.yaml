@@ -835,7 +835,7 @@ fields:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage
           e2e: []
       network:
-        meaning: 'network: route or dns'
+        meaning: 'network: route, dns or gateway'
         runtime: static-only
         tests:
           unit: []
@@ -843,7 +843,7 @@ fields:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network
           e2e: []
       identity:
-        meaning: 'identity: authentication'
+        meaning: 'identity: authentication, oidc or workloadIdentity'
         runtime: static-only
         tests:
           unit: []
@@ -851,7 +851,7 @@ fields:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity
           e2e: []
       security:
-        meaning: 'security: certificate or secrets'
+        meaning: 'security: certificate, secrets or policy'
         runtime: static-only
         tests:
           unit: []
@@ -875,7 +875,7 @@ fields:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute
           e2e: []
       ai:
-        meaning: 'ai: model'
+        meaning: 'ai: model or agent'
         runtime: static-only
         tests:
           unit: []
