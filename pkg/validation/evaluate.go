@@ -211,6 +211,13 @@ func (e *evaluator) undeclared(declared map[string]bool) {
 func (e *evaluator) configurations(cfgs []contract.Configuration) {
 	for _, cfg := range cfgs {
 		name := cfg.Name
+		if findObservation(e.ev.Observations, evidence.ConfigurationPresent, name) == nil {
+			rp := findObservation(e.ev.Observations, evidence.ResourceProvisioned, name)
+			if rp != nil && rp.Subject.Kind == "configuration" {
+				e.provisioned(cfg, rp)
+				continue
+			}
+		}
 		e.assert(evidence.ConfigurationPresent, "configuration", name, fmt.Sprintf("configurations[name=%s]", name), cfg.Required,
 			func(o evidence.Observation) (bool, finding.Code, string) {
 				p, _ := o.GetConfigurationObservation()
@@ -225,6 +232,34 @@ func (e *evaluator) configurations(cfgs []contract.Configuration) {
 				return false, "", ""
 			})
 	}
+}
+
+// provisioned judges a configuration no binding gives the workload by the
+// provisioning report of the resource its offering provisioned
+// (fleet.ConfigurationsProvisioned): Ready satisfies it, Failed or Deleting
+// contradicts it with the provider's reason, and a resource still being
+// requested or provisioned, or no report that speaks for it, is Unknown.
+func (e *evaluator) provisioned(cfg contract.Configuration, obs *evidence.Observation) {
+	path := fmt.Sprintf("configurations[name=%s]", cfg.Name)
+	p, err := obs.GetProvisionedObservation()
+	if err == nil && (p.Phase == evidence.PhaseRequested || p.Phase == evidence.PhaseProvisioning) {
+		if cfg.Required {
+			e.cov.Required++
+			msg := unknownMessage(finding.CodeEvidenceInsufficient, "configuration", cfg.Name) +
+				": its provider reports " + string(p.Phase)
+			e.findings = append(e.findings,
+				unknownFinding(finding.CodeEvidenceInsufficient, "configuration", cfg.Name, path, msg, e.ref(obs)))
+		}
+		return
+	}
+	e.assert(evidence.ResourceProvisioned, "configuration", cfg.Name, path, cfg.Required,
+		func(evidence.Observation) (bool, finding.Code, string) {
+			msg := fmt.Sprintf("required configuration %q is not provisioned: its provider reports %s", cfg.Name, p.Phase)
+			if p.Reason != "" {
+				msg += ": " + p.Reason
+			}
+			return p.Phase != evidence.PhaseReady, finding.CodeConfigurationAbsent, msg
+		})
 }
 
 // mismatchDetail names each parameter mismatch as "<code> at <path>", the

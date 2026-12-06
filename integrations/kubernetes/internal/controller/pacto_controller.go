@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -33,13 +34,16 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
+	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/metrics"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -105,6 +109,9 @@ type PactoReconciler struct {
 	// Linked lists the workloads the linker matched to a published contract with no Pacto CR, for the
 	// dependency resolution of every observer the reconciler builds; nil lists none.
 	Linked func() []observer.LinkedSibling
+	// EvidenceURL is the Evidence Server the operator runs, "" while it is off: a required configuration no
+	// binding gives the workload is observed through the signed provisioning reports it serves. Nil reads none.
+	EvidenceURL func() string
 }
 
 // +kubebuilder:rbac:groups=pacto.trianalab.io,resources=pactos,verbs=get;list;watch;create;update;patch;delete
@@ -381,7 +388,9 @@ func (r *PactoReconciler) evaluateRuntime(ctx context.Context, pacto *pactov1.Pa
 
 	// 10. Collect runtime evidence (spec section 9.1).
 	probing, metricsObs, readErr := r.observeSettings(ctx, pacto.Namespace)
-	evidenceSet, windowUpdates, collectErr := obs.Collect(ctx, r.buildCollectInput(pacto, ec, probing, metricsObs))
+	input := r.buildCollectInput(pacto, ec, probing, metricsObs)
+	input.Environment, input.Provisioned = r.provisionedSource(ctx, pacto, effectiveContract.Service.Name)
+	evidenceSet, windowUpdates, collectErr := obs.Collect(ctx, input)
 	if e := pacto.Status.EvaluatedRevision; e != nil {
 		e.KernelCoverage = obs.KernelCoverage()
 	}
@@ -429,6 +438,47 @@ func (r *PactoReconciler) evaluateRuntime(ctx context.Context, pacto *pactov1.Pa
 	summary := summarizeFindings(allFindings)
 	pacto.Status.Summary = &summary
 	pacto.Status.ContractStatus = validation.DeriveStatus(allFindings, cov)
+}
+
+// provisionedSource is where the observer reads the provisioning reports of pacto's revision: the Evidence
+// Server's (evidenceingest.ProvisionedReader, the reader the promoter and every client plan with) and the
+// environment a report must name, nil while no Evidence Server runs.
+func (r *PactoReconciler) provisionedSource(ctx context.Context, pacto *pactov1.Pacto,
+	service string) (string, func(context.Context) ([]fleet.RawProvisioning, string)) {
+	url := ""
+	if r.EvidenceURL != nil {
+		url = r.EvidenceURL()
+	}
+	if url == "" {
+		return "", nil
+	}
+	read := evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, url)
+	return r.environment(ctx, pacto, service), read
+}
+
+// environment is the environment pacto's workload runs in: its environment label, else the one environment
+// the Stages of service in its namespace deliver to (the Stages whose verify gate judges this Pacto), else
+// the default environment "". Stages it cannot list place it nowhere either.
+// ponytail: one uncached Stage list per reconcile while the Evidence Server runs; a cached read if it costs.
+func (r *PactoReconciler) environment(ctx context.Context, pacto *pactov1.Pacto, service string) string {
+	if env := pacto.Labels[fleet.TargetEnvironmentLabel]; env != "" {
+		return env
+	}
+	var stages dv1.StageList
+	if err := r.APIReader.List(ctx, &stages, client.InNamespace(pacto.Namespace)); err != nil {
+		return ""
+	}
+	env := ""
+	for _, s := range stages.Items {
+		if s.Spec.Service.Name != service {
+			continue
+		}
+		if env != "" && env != s.Spec.Environment {
+			return ""
+		}
+		env = s.Spec.Environment
+	}
+	return env
 }
 
 // buildCollectInput maps the resolved target, its bindings and the persisted observation windows onto the

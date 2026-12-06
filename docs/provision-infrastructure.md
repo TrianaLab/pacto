@@ -289,8 +289,9 @@ spec:
         name: orders-database
 ```
 
-The operator then checks that the object exists. It never reads Secret values.
-See [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
+The operator checks that the object exists, never its values. An offering that
+gives no keys needs no binding: its report decides. See
+[Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
 
 ## Update or retire
 

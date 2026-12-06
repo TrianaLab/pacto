@@ -1072,6 +1072,9 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if err != nil {
 		return err
 	}
+	// The controller observes a configuration no binding gives the workload through the provisioning
+	// reports the same Evidence Server serves.
+	rec.EvidenceURL = evidenceSourceURL
 	// Detection proposes what the cluster provides in one ConfigMap; it never
 	// changes an argument, a rule or a feature. The managed dashboard mounts it
 	// as a file. It is built before the publishers, so the inferred publisher
