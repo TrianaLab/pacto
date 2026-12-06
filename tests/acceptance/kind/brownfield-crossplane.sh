@@ -427,7 +427,14 @@ bf_offerings() { reg "$PACTO" fleet offerings --k8s --discover "$REG_HOST/acme" 
 joined() {
   bf_offerings | jq -e '[.offerings[] | select(.implementation.interface.name? == "postgresql") | .implementation.resources.items[].name] | (index("orders-db") and index("invoices-db"))' >/dev/null 2>&1
 }
-eventually 60 joined || fail "orders-db and invoices-db do not read under the postgresql offering: $(bf_offerings | jq -c '[.offerings[]? | {name, implementation}]')"
+# On a miss the whole answer and the command's stderr say why: its rows,
+# completeness and limitations.
+bf_why() {
+  reg "$PACTO" fleet offerings --k8s --discover "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --local "" --output-format json 2>"$WORK/bf-offerings.err" \
+    | jq -c '{count, total, completeness, limitations, offerings: [.offerings[]? | {key, implementation}]}'
+  echo "stderr: $(head -c 3000 "$WORK/bf-offerings.err")"
+}
+eventually 60 joined || fail "orders-db and invoices-db do not read under the postgresql offering: $(bf_why)"
 [ "$(fingerprint)" = "$BEFORE" ] || fail "mapping xpostgres to the interface changed the XRD, a Composition or an XR: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
 pass "the postgresql offering binds acme-xpostgres in staging; the platform's orders-db and invoices-db read under it; the XRD and the Compositions are unchanged"
 
