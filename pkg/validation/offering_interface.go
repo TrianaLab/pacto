@@ -39,20 +39,18 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	}
 	var out []refusal.Refusal
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
-	i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool {
-		return cfg.Name == contract.CoreConfiguration && cfg.Schema != ""
-	})
-	if i < 0 {
+	p := c.SchemaOf(contract.CoreConfiguration)
+	if p == "" {
 		add("the interface has no " + contract.CoreConfiguration + " configuration with a schema, which holds its core")
 		return out
 	}
 	var core map[string]any
-	data, err := fs.ReadFile(fsys, c.Configurations[i].Schema)
+	data, err := fs.ReadFile(fsys, p)
 	if err != nil || json.Unmarshal(data, &core) != nil || schemax.CheckBounds(core) != nil {
 		return out
 	}
 	for _, msg := range coreFindings(core) {
-		add("the core " + c.Configurations[i].Schema + " " + msg)
+		add("the core " + p + " " + msg)
 	}
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
 		add(msg)

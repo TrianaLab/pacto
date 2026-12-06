@@ -7,6 +7,7 @@ package contract
 
 import (
 	"net/url"
+	"path"
 	"strings"
 	"time"
 )
@@ -284,6 +285,18 @@ const (
 	CoreConfiguration       = "provisioning"
 	ExtensionsConfiguration = "extensions"
 )
+
+// SchemaOf is the clean bundle path of the schema of c's configuration
+// named name, "" when it has none: the one lookup of an interface's core
+// and an adapter's extensions.
+func (c *Contract) SchemaOf(name string) string {
+	for _, cfg := range c.Configurations {
+		if cfg.Name == name && cfg.Schema != "" {
+			return path.Clean(cfg.Schema)
+		}
+	}
+	return ""
+}
 
 // InterfaceOutputs is what a consumer reads from every adapter: the keys
 // of the connection Secret and the status paths.

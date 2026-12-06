@@ -178,7 +178,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, implementsPath, "reading "+ref+": "+err.Error())
 	}
-	core := coreConfig(ib.Contract)
+	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	if ib.Contract.Interface == nil || core == "" {
 		return refusal.New(refusal.AdapterInterfaceMismatch, implementsPath, ref+" is no interface: it declares no interface block and core")
 	}
@@ -196,21 +196,11 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		return refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
 	d.files[DefaultContractPath] = raw
-	if oc, perr := contract.Parse(bytes.NewReader(raw)); perr == nil && coreConfig(oc) != "" {
-		core = coreConfig(oc) // an offering keeps its own path for the copy
+	if oc, perr := contract.Parse(bytes.NewReader(raw)); perr == nil && oc.SchemaOf(contract.CoreConfiguration) != "" {
+		core = oc.SchemaOf(contract.CoreConfiguration) // an offering keeps its own path for the copy
 	}
 	d.files[core] = data
 	return nil
-}
-
-// coreConfig is the schema path of c's core configuration, "" for none.
-func coreConfig(c *contract.Contract) string {
-	for _, cfg := range c.Configurations {
-		if cfg.Name == contract.CoreConfiguration && cfg.Schema != "" {
-			return path.Clean(cfg.Schema)
-		}
-	}
-	return ""
 }
 
 // impact adds to p who the binding reaches: each consumer of the offering,

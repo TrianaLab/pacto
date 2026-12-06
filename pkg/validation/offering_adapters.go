@@ -1,7 +1,6 @@
 package validation
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
@@ -323,12 +322,7 @@ func ReadOfferingAdapter(c *contract.Contract, fsys fs.FS) (OfferingAdapter, pro
 	}
 	ad := OfferingAdapter{Key: c.Service.Implements.Adapter, Classes: slices.Sorted(maps.Keys(b.Classes)), Binding: b,
 		Bundle: adapterkit.Bundle{Contract: c, Files: adapterkit.FilesOf(fsys)}}
-	for _, cfg := range c.Configurations {
-		if cfg.Name == contract.ExtensionsConfiguration && cfg.Schema != "" {
-			raw, _ := fs.ReadFile(fsys, cfg.Schema)
-			_ = json.Unmarshal(raw, &ad.Ext)
-		}
-	}
+	ad.Ext = adapterkit.SchemaFile(ad.Bundle, contract.ExtensionsConfiguration)
 	return ad, b, nil
 }
 

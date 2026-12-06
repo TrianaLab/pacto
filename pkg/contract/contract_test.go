@@ -645,3 +645,12 @@ func TestNamespacedRef(t *testing.T) {
 		}
 	}
 }
+
+func TestSchemaOf(t *testing.T) {
+	c := &Contract{Configurations: []Configuration{{Name: "inline"}, {Name: CoreConfiguration, Schema: "./configuration/core.json"}}}
+	for name, want := range map[string]string{CoreConfiguration: "configuration/core.json", "inline": "", "absent": ""} {
+		if got := c.SchemaOf(name); got != want {
+			t.Errorf("SchemaOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

@@ -512,14 +512,13 @@ var criticality = []string{"", contract.DataCriticalityLow, contract.DataCritica
 // SchemaFile is the JSON schema of b's configuration named name, nil when
 // it is absent or does not read.
 func SchemaFile(b Bundle, name string) map[string]any {
-	for _, cfg := range b.Contract.Configurations {
-		if cfg.Name == name && cfg.Schema != "" {
-			var doc map[string]any
-			_ = json.Unmarshal(b.Files[path.Clean(cfg.Schema)], &doc)
-			return doc
-		}
+	p := b.Contract.SchemaOf(name)
+	if p == "" {
+		return nil
 	}
-	return nil
+	var doc map[string]any
+	_ = json.Unmarshal(b.Files[p], &doc)
+	return doc
 }
 
 func anyList(v any) []any {

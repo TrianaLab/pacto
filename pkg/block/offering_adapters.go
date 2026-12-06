@@ -135,21 +135,11 @@ func (k *Kernel) vendoredCore(ctx context.Context, oc *contract.Contract, files 
 		return nil, []refusal.Refusal{*re}
 	}
 	bundle := &adapterkit.Bundle{Ref: iface.Ref.String(), Contract: ic, Files: iface.Files, Signer: iface.Provenance.Signer}
-	local, canonical := coreSchemaPath(oc), coreSchemaPath(ic)
+	local, canonical := oc.SchemaOf(contract.CoreConfiguration), ic.SchemaOf(contract.CoreConfiguration)
 	if r := validation.CheckVendoredCore(files[local], iface.Files[canonical], local); r != nil && canonical != "" {
 		return bundle, []refusal.Refusal{*r}
 	}
 	return bundle, nil
-}
-
-// coreSchemaPath is the schema file of c's CoreConfiguration, "" for none.
-func coreSchemaPath(c *contract.Contract) string {
-	for _, cfg := range c.Configurations {
-		if cfg.Name == contract.CoreConfiguration {
-			return path.Clean(cfg.Schema)
-		}
-	}
-	return ""
 }
 
 // boundAdapter reads the adapter r names, bound at the binding path at,

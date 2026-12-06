@@ -198,17 +198,16 @@ func adapterUISlots(snap *FleetSnapshot, rev *ContractRevision) []uiSlot {
 		if ad == nil || ad.Contract.Service.Implements == nil {
 			continue
 		}
-		for _, cfg := range ad.Contract.Configurations {
-			if cfg.Name != contract.ExtensionsConfiguration {
-				continue
+		p := ad.Contract.SchemaOf(contract.ExtensionsConfiguration)
+		if p == "" {
+			continue
+		}
+		data, reason := readBundleFile(ad, p, maxSchemaBytes)
+		if s := uiSlots(data, p); reason == "" && s != nil {
+			for i := range s {
+				s[i].key = ad.Contract.Service.Implements.Adapter
 			}
-			data, reason := readBundleFile(ad, cfg.Schema, maxSchemaBytes)
-			if s := uiSlots(data, cfg.Schema); reason == "" && s != nil {
-				for i := range s {
-					s[i].key = ad.Contract.Service.Implements.Adapter
-				}
-				return s
-			}
+			return s
 		}
 	}
 	return nil

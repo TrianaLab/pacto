@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -49,10 +48,8 @@ func CoreDigest(iface Bundle) string {
 		Interfaces []contract.Interface         `json:"interfaces"`
 	}{c.Interface, c.State, claims(c), c.Interfaces})
 	files := map[string][]byte{"guarantees.json": guarantees}
-	for _, cfg := range c.Configurations {
-		if cfg.Name == contract.CoreConfiguration && cfg.Schema != "" {
-			files[path.Clean(cfg.Schema)] = iface.Files[path.Clean(cfg.Schema)]
-		}
+	if p := c.SchemaOf(contract.CoreConfiguration); p != "" {
+		files[p] = iface.Files[p]
 	}
 	for p, b := range iface.Files {
 		if strings.HasPrefix(p, "conformance/") {
