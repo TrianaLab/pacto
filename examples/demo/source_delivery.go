@@ -14,7 +14,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"io"
 	"net/http"
 	"slices"
@@ -1697,6 +1696,29 @@ func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
 	return &now, &duration, nil
 }
 
+// Quota is the pod quota of a Stage's namespace as the platform team set it:
+// 40 pods, most used by the namespace's other workloads, and the 3 replicas
+// each demo workload runs, so a scale-override has a few pods of room.
+func (d *demoDelivery) Quota(_ context.Context, ns string, w delivery.WorkloadRef) (*delivery.NamespaceQuota, error) {
+	running := 3
+	return &delivery.NamespaceQuota{Name: ns, Namespace: ns, Pods: 40, Used: 28 + len(ns+w.Name)%9, Running: &running}, nil
+}
+
+// Backups are the backups of a Stage's namespace a restore can name, as the
+// mockup lists them: this morning's volume snapshot, yesterday's Velero
+// backup and a database base backup three days old, at the demo's clock.
+func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup, error) {
+	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
+	if day.After(d.now()) {
+		day = day.Add(-24 * time.Hour)
+	}
+	return []delivery.Backup{
+		{Name: ns + "-data-0600", Kind: "VolumeSnapshot", Taken: day.Format(time.RFC3339)},
+		{Name: ns + "-daily", Kind: "Backup.velero.io", Taken: day.Add(-24 * time.Hour).Format(time.RFC3339)},
+		{Name: ns + "-base", Kind: "Backup.postgresql.cnpg.io", Taken: day.Add(-72 * time.Hour).Format(time.RFC3339)},
+	}, nil
+}
+
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	now := d.now()
 	declared := d.orgLadderRungs()
@@ -1751,11 +1773,10 @@ func recordID(s string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Day2Facts is the Stage's workload and its namespace's pod quota, as the
-// simulated cluster keeps them: a few replicas per service and a quota of
-// 40 pods with some room left, stable per Stage, and three nightly
-// snapshots.
-func (d *demoDelivery) Day2Facts(_ context.Context, ns, name string) (delivery.Day2Facts, error) {
+// Day2Facts is the Stage's workload, its namespace's pod quota (Quota) and
+// the backups a restore can name (Backups), as the simulated cluster keeps
+// them.
+func (d *demoDelivery) Day2Facts(ctx context.Context, ns, name string) (delivery.Day2Facts, error) {
 	d.mu.Lock()
 	st := d.stage(ns, name)
 	d.mu.Unlock()
@@ -1763,17 +1784,8 @@ func (d *demoDelivery) Day2Facts(_ context.Context, ns, name string) (delivery.D
 		return delivery.Day2Facts{}, notFound("Stage " + stageKey(ns, name))
 	}
 	w := st.Spec.WorkloadOf()
-	h := int(crc32.ChecksumIEEE([]byte(ns + "/" + name)))
-	replicas, pods, used := int32(2+h%3), int64(40), int64(28+h%9)
-	// the nightly snapshots of the last three days, as the mockup's
-	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
-	if day.After(d.now()) {
-		day = day.Add(-24 * time.Hour)
-	}
-	var snaps []delivery.BackupSnapshot
-	for i := range 3 {
-		at := day.Add(-time.Duration(i) * 24 * time.Hour)
-		snaps = append(snaps, delivery.BackupSnapshot{Name: st.Spec.Service.Name + "-data-" + at.Format("0102"), Source: "VolumeSnapshot", At: stamp(at)})
-	}
-	return delivery.Day2Facts{Namespace: ns, Workload: w.Kind + " " + w.Name, Replicas: &replicas, Quota: "pods", Pods: &pods, PodsUsed: &used, Snapshots: snaps}, nil
+	q, _ := d.Quota(ctx, ns, w)
+	b, _ := d.Backups(ctx, ns)
+	replicas, pods, used := int32(*q.Running), int64(q.Pods), int64(q.Used)
+	return delivery.Day2Facts{Namespace: ns, Workload: w.Kind + " " + w.Name, Replicas: &replicas, Quota: q.Name, Pods: &pods, PodsUsed: &used, Snapshots: b}, nil
 }

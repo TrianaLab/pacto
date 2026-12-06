@@ -78,7 +78,7 @@ describe('the day-2 operations dialog', () => {
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
-    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', source: 'VolumeSnapshot', at: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
     const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
     const g = frame();
     await settle();

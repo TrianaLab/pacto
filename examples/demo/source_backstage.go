@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -45,4 +46,17 @@ func demoBackstageSource(now time.Time) (fleet.Source, error) {
 		Advisory: true, ServiceFacts: read.Facts, InferredTemplates: read.Templates, ListsTemplates: true,
 		State: &fleet.SourceState{Status: fleet.SourceAvailable, ObservedAt: &now},
 	}), nil
+}
+
+// demoCodeownersSource is the CODEOWNERS file of acme/billing, read as an
+// owner file: line 7 names billing-ops for legacy-billing, the owner the
+// Backstage catalog also reports. An owner file outranks a catalog
+// (fleet.RawServiceFact.OwnerFile), so the inferred owner cites it and the
+// declare figure draws it beside the Backstage system (D-78).
+func demoCodeownersSource(now time.Time) fleet.Source {
+	return fleet.NewMemorySource("acme-billing-codeowners", "repository", &fleet.Collection{
+		Advisory: true, ServiceFacts: []fleet.RawServiceFact{{Name: "legacy-billing", Entity: "line 7 in acme/billing",
+			Owner: contract.Owner{Team: "billing-ops"}, OwnerFile: true, ObservedAt: &now}},
+		State: &fleet.SourceState{Status: fleet.SourceAvailable, ObservedAt: &now},
+	})
 }

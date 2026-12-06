@@ -1318,7 +1318,7 @@ func TestDemoDay2Facts(t *testing.T) {
 		Max int32 `json:"max"`
 	}
 	if code := call(t, h, "GET", "/api/delivery/day2-facts?namespace="+story.Prod+"&stage=payments", "", &r); code != 200 || r.Replicas == nil || r.Pods == nil ||
-		r.Max != *r.Replicas+int32(*r.Pods-*r.PodsUsed) || r.Quota == "" || len(r.Snapshots) != 3 || r.Snapshots[0].At <= r.Snapshots[1].At {
+		r.Max != *r.Replicas+int32(*r.Pods-*r.PodsUsed) || r.Quota == "" || len(r.Snapshots) != 3 || r.Snapshots[0].Taken <= r.Snapshots[1].Taken {
 		t.Fatalf("%d %+v", code, r)
 	}
 }

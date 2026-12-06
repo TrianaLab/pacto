@@ -342,3 +342,16 @@ func TestGateInUseNamesItsPlaces(t *testing.T) {
 		t.Fatalf("no map: %v", err)
 	}
 }
+
+// TestRetireReadInPartListsWhatItSees: a fleet read in part still refuses a
+// retire, and the refusal and the plan's impact name the consumers it does
+// see beside the part it could not read.
+func TestRetireReadInPartListsWhatItSees(t *testing.T) {
+	port := &usesPort{uses: []Use{{Service: "orders"}}, err: errors.New("the fleet was read in part (a cluster is not a member)")}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "1 consumer still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
+		len(p.Impact) != 1 || p.Impact[0].Service != "orders" {
+		t.Fatalf("%v %+v", err, p.Impact)
+	}
+}
