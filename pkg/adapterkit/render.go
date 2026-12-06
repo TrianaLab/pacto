@@ -223,7 +223,37 @@ func drawInto(out, doc map[string]any, rng *rand.Rand, keep func(schemax.Paramet
 			setPath(out, strings.Split(p.Path, "."), v)
 		}
 	}
+	keepBelow(out, doc)
 	return out
+}
+
+// orDefault is v, else def when v is unset.
+func orDefault(v, def any) any {
+	if v == nil {
+		return def
+	}
+	return v
+}
+
+// keepBelow lowers each value in out whose field names a sibling it stays
+// below (schemax.BelowKeyword) to one under that sibling's value, each read
+// with its default when unset, so a drawn fixture never breaks a rule the
+// schema declares. A value its own minimum keeps at or above the sibling
+// stays as drawn.
+func keepBelow(out, doc map[string]any) {
+	for _, p := range schemax.Parameters(doc) {
+		segs := strings.Split(p.Path, ".")
+		sibling, ok := schemax.Below(schemax.NodeAt(doc, segs))
+		if !ok {
+			continue
+		}
+		at := append(slices.Clone(segs[:len(segs)-1]), sibling)
+		v, vok := num(orDefault(valueAt(out, segs), p.Default))
+		limit, lok := num(orDefault(valueAt(out, at), schemax.NodeAt(doc, at)["default"]))
+		if lo := bound(p.Minimum, p.ExclusiveMinimum, 0, 1); vok && lok && v >= limit && float64(lo) < limit {
+			setPath(out, segs, int64(limit)-1)
+		}
+	}
 }
 
 // draw is a value of p within its bounds.

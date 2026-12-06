@@ -127,3 +127,35 @@ func TestJudgeRenderNeedsAComposite(t *testing.T) {
 		t.Error("no platform values hash to something")
 	}
 }
+
+// TestRandomFixtureKeepsBelow: a drawn value whose field names a sibling it
+// stays below (x-pacto-below) is drawn under that sibling's value, read
+// with its default when unset, on every seed.
+func TestRandomFixtureKeepsBelow(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"durationDays":    map[string]any{"type": "integer", "minimum": float64(2), "maximum": float64(397), "default": float64(90)},
+		"renewBeforeDays": map[string]any{"type": "integer", "minimum": float64(1), "maximum": float64(60), "x-pacto-below": "durationDays"},
+	}}
+	all := func(schemax.Parameter, map[string]any) bool { return true }
+	for seed := range uint64(200) {
+		out := drawn(doc, rand.New(rand.NewPCG(seed, 0)), all)
+		renew, _ := num(out["renewBeforeDays"])
+		duration, _ := num(out["durationDays"])
+		if renew >= duration {
+			t.Fatalf("seed %d: renewBeforeDays %v is not below durationDays %v", seed, renew, duration)
+		}
+	}
+	unset := map[string]any{"renewBeforeDays": int64(95)}
+	keepBelow(unset, doc)
+	if unset["renewBeforeDays"] != int64(89) {
+		t.Fatalf("against the sibling's default: %v", unset)
+	}
+	floor := map[string]any{"renewBeforeDays": int64(5), "durationDays": int64(1)}
+	keepBelow(floor, doc)
+	if floor["renewBeforeDays"] != int64(5) {
+		t.Fatalf("a value its minimum keeps at the sibling stays as drawn: %v", floor)
+	}
+	if orDefault(nil, 1) != 1 || orDefault(2, 1) != 2 {
+		t.Fatal("orDefault")
+	}
+}

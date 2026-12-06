@@ -532,6 +532,8 @@ func num(v any) (float64, bool) {
 		return n, true
 	case int:
 		return float64(n), true
+	case int64:
+		return float64(n), true
 	}
 	return 0, false
 }
