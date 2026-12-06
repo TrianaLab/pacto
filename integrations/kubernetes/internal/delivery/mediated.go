@@ -120,7 +120,10 @@ func (a fluxApplier) mediated(ctx context.Context, c Cluster, ns string, spec de
 	}
 	var accepted map[string]any
 	if p, _, _ := unstructured.NestedFieldNoCopy(appliers[0].Object, "spec", "patches"); !empty(p) {
-		accepted = c.connectionPatch(ctx, a.source, spec)
+		var r *refusal.Refusal
+		if accepted, r = c.connectionPatch(ctx, a, ns, spec); r != nil {
+			return notMediated(string(r.Code), r.Message), nil
+		}
 	}
 	med := kustomizationMediated(&appliers[0], accepted)
 	if med.Status == statusTrue {
@@ -180,16 +183,24 @@ func onlyPatch(k *unstructured.Unstructured, accepted map[string]any) bool {
 	return bytes.Equal(got, want)
 }
 
-// connectionPatch is the connection patch of the revision the OCIRepository
-// src points at, the one Pacto writes for the Stage of spec in platform mode,
-// nil when it gives no Secret or cannot be read: an unread revision accepts
-// no patch.
-func (c Cluster) connectionPatch(ctx context.Context, src *source, spec delivery.StageSpec) map[string]any {
+// connectionPatch is the connection patch of the revision the applier a
+// points at, the one Pacto writes for the Stage of spec in ns in platform
+// mode, nil when it gives no Secret or cannot be read: an unread revision
+// accepts no patch. The workload's containers are read from the version's
+// deploy artifact as the plan reads them, only when there is a Secret; a
+// workload whose containers name none for the patch is refused.
+func (c Cluster) connectionPatch(ctx context.Context, a applier, ns string, spec delivery.StageSpec) (map[string]any, *refusal.Refusal) {
+	src := a.src()
 	if src.digest == "" {
-		return nil
+		return nil, nil
 	}
 	rev := delivery.ResolveRevision(ctx, c.registryFor(src), src.repo, src.digest)
-	return delivery.ConnectionPatch(spec.Service, spec.WorkloadOf(), delivery.ConnectionSecrets(spec.Service, rev, spec.Environment))
+	secrets := delivery.ConnectionSecrets(spec.Service, rev, spec.Environment)
+	if len(secrets) == 0 {
+		return nil, nil
+	}
+	ins := c.inspect(ctx, delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: ns}, Spec: spec}, a, src.digest)
+	return delivery.ConnectionPatch(spec.Service, spec.WorkloadOf(), delivery.WorkloadContainers(ins, spec.WorkloadOf()), secrets)
 }
 
 // setPaths names the paths under base that obj sets to something non-empty.

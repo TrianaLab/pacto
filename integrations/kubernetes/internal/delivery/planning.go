@@ -106,6 +106,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
 	}
 	if op.Spec.Type == delivery.TypePromote {
+		in.Managed = managedStage(ctx, r.Environments, stage)
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
@@ -113,6 +114,18 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
+}
+
+// managedStage says Pacto created stage, as wireConnections requires before
+// it writes the connection patch: the managed label and the private state's
+// record of its UID. An unreadable private state reads managed:
+// PlanInput.Managed only ever refuses, and wireConnections fails on it too.
+func managedStage(ctx context.Context, envs *EnvironmentReconciler, stage *dv1.Stage) bool {
+	if stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+		return false
+	}
+	owns, err := ownedBy(ctx, envs)
+	return err != nil || owns(stage.UID)
 }
 
 func stageObject(s *dv1.Stage) delivery.StageObject {
@@ -143,11 +156,16 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 	if err != nil {
 		return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace, Unread: []string{"the applier: " + err.Error()}}
 	}
-	ks, ksErr := p.c.kustomizations(ctx)
+	return p.c.inspect(ctx, stage, a, digest)
+}
+
+// inspect is Manifests through the applier a already read.
+func (c Cluster) inspect(ctx context.Context, stage delivery.StageObject, a applier, digest string) delivery.ManifestInspection {
+	ks, ksErr := c.kustomizations(ctx)
 	s := a.src()
 	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, ksErr)
-	target.Infra = p.c.Infra
-	return delivery.InspectRevision(ctx, p.c.registryFor(s), s.repo, digest, target, scopeFrom(p.c.Client.RESTMapper()))
+	target.Infra = c.Infra
+	return delivery.InspectRevision(ctx, c.registryFor(s), s.repo, digest, target, scopeFrom(c.Client.RESTMapper()))
 }
 
 // Contract reads a consumer contract reference with the registry client of

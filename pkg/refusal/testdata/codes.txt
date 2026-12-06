@@ -93,6 +93,7 @@ RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
 RenderDiffers
+ConnectionContainerAmbiguous
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy

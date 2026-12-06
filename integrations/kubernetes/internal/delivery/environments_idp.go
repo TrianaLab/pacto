@@ -420,7 +420,9 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 
 // wireConnections sets the patches of the Kustomization Pacto created for
 // the managed Stage to the connection patch of the revision a, its applier,
-// now points at: none when that revision gives no Secret or cannot be read.
+// now points at: none when that revision gives no Secret or cannot be read,
+// and an error, leaving the patches as they are, when the workload it renders
+// has several containers and none named like the service.
 // Only a Kustomization whose UID the private state records is written, so a
 // hand-written one is never touched, and outside platform mode Pacto created
 // none: there the plan prints the patch instead.
@@ -443,7 +445,10 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u); err != nil || u.GetUID() != o.UID {
 			return fmt.Errorf("the Kustomization %s in %s Pacto created could not be read as created: %v", o.Name, o.Namespace, err)
 		}
-		patch := r.Cluster.connectionPatch(ctx, a.src(), stage.Spec)
+		patch, refused := r.Cluster.connectionPatch(ctx, a, stage.Namespace, stage.Spec)
+		if refused != nil {
+			return refused
+		}
 		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
 		if onlyPatch(u, patch) || patch == nil && empty(cur) {
 			continue

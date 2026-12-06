@@ -474,6 +474,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	if err != nil {
 		return delivery.PlanAnswer{}, delivery.OperationSpec{}, nil, Caller{}, err
 	}
+	in.Managed = stage.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
 	if caller.PolicyErr != "" && in.Manifests != nil {
 		in.Manifests = func(context.Context) delivery.ManifestInspection {
 			return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace,

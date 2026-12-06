@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // inspectedInput promotes payments 1.0.0 to a BREAKING 2.0.0 that checkout
@@ -248,5 +250,65 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.RawInfraInArtifact ||
 		r.Refused[0] != "PostgresClaim db is raw infrastructure: declare a dependency on an offering" {
 		t.Fatalf("the record carries the code: %+v %v", r, ok)
+	}
+}
+
+// wiredManaged is the promote of inspectedInput on a managed Stage whose
+// incoming version claims a database from an offering, so Pacto writes the
+// connection patch on its Kustomization, with deploy.yaml its artifact.
+func wiredManaged(t *testing.T, deploy string) PlanInput {
+	t.Helper()
+	var reads int
+	in := inspectedInput(t, inspectFlux(t, map[string]string{"deploy.yaml": deploy}), &reads)
+	acceptedByCheckout(t, &in)
+	in.Managed = true
+	db := offeringRef(c3, pgSchema, false)
+	in.To.Bundle.Contract.PactoVersion = "2.6"
+	in.To.Bundle.Contract.Configurations = []contract.Configuration{{Name: db.Name, Ref: db.Ref,
+		Values: map[string]any{"class": "small", "storageGi": 10, "version": "16"}}}
+	in.To.ConfigRefs = validation.ConfigRefs{db.Name: db}
+	if len(ConnectionSecrets(in.Stage.Service, in.To, in.Stage.Environment)) == 0 {
+		t.Fatal("the version gives no connection Secret")
+	}
+	return in
+}
+
+// TestManifestsGateRefusesAmbiguousConnectionContainer: on a managed Stage,
+// a version whose workload has several containers and none named like the
+// service is refused with ConnectionContainerAmbiguous, which the apply
+// refusal record carries. One container of any name, or several with one of
+// that name, passes; so does a Stage Pacto does not manage, or a chart, on
+// which Pacto writes no patch.
+func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
+	in := wiredManaged(t, twoContainers)
+	p := PlanFor(context.Background(), in)
+	v := verdict(t, p, GateManifests)
+	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.ConnectionContainerAmbiguous) ||
+		!strings.Contains(v.Message, "Deployment payments has containers app, proxy and none is named payments") ||
+		v.Citation["refused"] != v.Message || v.Citation["next"] == "" {
+		t.Fatalf("an ambiguous container is refused: %+v", v)
+	}
+	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.ConnectionContainerAmbiguous {
+		t.Fatalf("the record carries the code: %+v %v", r, ok)
+	}
+	for name, deploy := range map[string]string{
+		"one container": strings.Replace(twoContainers, ", {name: proxy, image: p}", "", 1),
+		"one matches":   strings.Replace(twoContainers, "name: proxy", "name: payments", 1),
+	} {
+		if v := verdict(t, PlanFor(context.Background(), wiredManaged(t, deploy)), GateManifests); v.Result != Pass {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+	unmanaged := wiredManaged(t, twoContainers)
+	unmanaged.Managed = false
+	chart := wiredManaged(t, twoContainers)
+	ins := inspectFlux(t, map[string]string{"deploy.yaml": twoContainers})
+	ins.Artifact = "chart"
+	chart.Manifests = func(context.Context) ManifestInspection { return ins }
+	for name, in := range map[string]PlanInput{"unmanaged": unmanaged, "chart": chart} {
+		if v := verdict(t, PlanFor(context.Background(), in), GateManifests); v.Result != Pass {
+			t.Errorf("%s: %+v", name, v)
+		}
 	}
 }

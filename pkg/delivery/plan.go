@@ -170,6 +170,12 @@ type PlanInput struct {
 	// infrastructure in the artifact fails pacto.manifests instead of asking
 	// a person.
 	RefuseRawInfra bool
+	// Managed says Pacto created the Stage, so in platform mode it writes
+	// the connection patch (ConnectionPatch) on its Kustomization and
+	// pacto.manifests refuses a version that patch cannot name a container
+	// of. The promoter fills it from its private state, a client from the
+	// label Pacto writes on the Stage; it only ever refuses.
+	Managed bool
 	// Manifests inspects the deploy artifact of To. It reads the registry,
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).

@@ -2,9 +2,12 @@ package delivery
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ConnectionSecrets are the connection Secrets, sorted, that the claims of
@@ -41,18 +44,33 @@ func givesKeys(b *producer.Binding) bool {
 // ConnectionPatch is the one Flux Kustomization patches entry Pacto writes
 // in platform mode on the Kustomization it created for a managed Stage, and
 // the only patch mediation accepts there: a strategic-merge patch adding
-// envFrom secretRef entries for secrets to the container named like the
-// service in workload. Nil when there is no Secret. The patch is JSON, which
-// is YAML, encoded with sorted keys, so the same input always gives the
-// same bytes.
+// envFrom secretRef entries for secrets to one container of workload. Nil
+// when there is no Secret. The patch is JSON, which is YAML, encoded with
+// sorted keys, so the same input always gives the same bytes.
 //
-// ponytail: the container is the one named like the service (a contract
-// names no container); envFrom has no merge key, so the patch replaces
-// that container's own envFrom. Read the first container's name and merge
-// its envFrom if a workload carries one.
-func ConnectionPatch(svc ServiceRef, workload WorkloadRef, secrets []string) map[string]any {
-	if len(secrets) == 0 {
-		return nil
+// containers are the names of the workload's containers as the version
+// renders them (WorkloadContainers). The patch names a container the
+// workload has, so the merge, keyed on name, never adds one with no image:
+// the only container whatever its name, else the one named like the
+// service. Several containers and none of that name is
+// ConnectionContainerAmbiguous; containers Pacto could not read give no
+// patch.
+//
+// ponytail: envFrom has no merge key, so the patch replaces the container's
+// own envFrom. Merge it if a workload carries one.
+func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers, secrets []string) (map[string]any, *refusal.Refusal) {
+	if len(secrets) == 0 || len(containers) == 0 {
+		return nil, nil
+	}
+	name := svc.Name
+	switch {
+	case len(containers) == 1:
+		name = containers[0]
+	case !slices.Contains(containers, name):
+		return nil, refusal.New(refusal.ConnectionContainerAmbiguous, "spec.template.spec.containers", fmt.Sprintf(
+			"%s %s has containers %s and none is named %s, so Pacto cannot tell which one takes the connection Secrets %s: "+
+				"rename that container to %s", workload.Kind, workload.Name, strings.Join(containers, ", "), svc.Name,
+			strings.Join(secrets, ", "), svc.Name)).WithSubject(workload.Kind + " " + workload.Name)
 	}
 	from := make([]any, len(secrets))
 	for i, s := range secrets {
@@ -61,7 +79,28 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, secrets []string) map
 	patch, _ := json.Marshal(map[string]any{ // plain maps and strings: Marshal cannot fail
 		"apiVersion": "apps/v1", "kind": workload.Kind, "metadata": map[string]any{"name": workload.Name},
 		"spec": map[string]any{"template": map[string]any{"spec": map[string]any{
-			"containers": []any{map[string]any{"name": svc.Name, "envFrom": from}}}}},
+			"containers": []any{map[string]any{"name": name, "envFrom": from}}}}},
 	})
-	return map[string]any{"patch": string(patch), "target": map[string]any{"kind": workload.Kind, "name": workload.Name}}
+	return map[string]any{"patch": string(patch), "target": map[string]any{"kind": workload.Kind, "name": workload.Name}}, nil
+}
+
+// WorkloadContainers are the names of the containers of workload, in order,
+// as the version in inspected renders it into its namespace: nil when in
+// holds no plain document of it, or one with a container with no name.
+//
+// ponytail: reads spec.template, as ConnectionPatch writes it; a CronJob
+// nests its template deeper and reads none.
+func WorkloadContainers(in ManifestInspection, workload WorkloadRef) []string {
+	doc, _ := in.Doc(ManifestObject{Kind: workload.Kind, Namespace: in.Namespace, Name: workload.Name})
+	list, _ := field(doc, "spec", "template", "spec", "containers").([]any)
+	var out []string
+	for _, c := range list {
+		m, _ := c.(map[string]any)
+		name, _ := m["name"].(string)
+		if name == "" {
+			return nil
+		}
+		out = append(out, name)
+	}
+	return out
 }
