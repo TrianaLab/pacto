@@ -204,14 +204,17 @@ for (const rk of Object.keys(REAL).sort()) {
   // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
   // the class both draw is compared below
   const inClass = (k) => Object.keys(m).some((c) => c !== k && c.includes('*') && c.split(' > ')[0].replace(/^[a-z-]+:|[*#\s]/g, '') && c in r && kindOf(c) === kindOf(k) && wild(c).test(k));
-  for (const k of missing) {
+  // a control paired with its twin keeps the pairing for what it opens: the mockup's Delete claim postgresql (a claim no link
+  // of that page names) and the demo's Delete claim objectstore (folded to *) open the same dialog, whose Close is no copy
+  const twins = new Map();
+  for (const k of missing.sort((a, b) => a.split(' > ').length - b.split(' > ').length)) {
     if (envChip(k) || inClass(k)) continue;
     // a pager is drawn when the fleet's list outgrows a page: the mockup's longer list pages where the demo's shorter one
     // does not (the same rule as an extra pager below)
     if (/^button:(Next page|Previous page|Page #)$/.test(k)) continue;
     // the same control under the same parent whose label differs only in the fleet's data (a name, a cut, an environment)
-    const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && pre(e) === pre(k) && same(label(k), label(e)));
-    if (twin) { used.add(twin); continue; }
+    const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && (pre(e) === pre(k) || pre(e) === twins.get(pre(k))) && same(label(k), label(e)));
+    if (twin) { used.add(twin); twins.set(k, twin); continue; }
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
