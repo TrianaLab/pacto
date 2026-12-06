@@ -416,14 +416,15 @@ export type ContractModel = {
 // One environment of a revision: its values file, lifetime and owner, and the configuration paths the file sets (paths only,
 // never values). Its status is the server's check of the file.
 export type Env = { name: string; file: string; lifetime: string; expires: string; expired: boolean; status: string; findings: number; owner: { team: string; dri: string }; sets: string[] };
-// A configuration key with its declared value; a value that is a ${...} reference is a secret ref, never shown resolved.
+// A configuration key with its declared value; a value that is a ${...} reference or a secret store path (the mockup's
+// vault://secret/acme/<service>/password) is a secret ref, never shown resolved.
 export type CfgKey = { key: string; block: string; value: string; secretRef: boolean };
 // the SBOM format as its specification names it (the mockup's "SBOM SPDX"); the server answers spdx or cyclonedx
 const SBOM_FORMAT: Record<string, string> = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
 export type Prov = { source: string; sig: components['schemas']['Fleet.BundleSignature'] | null; ownerRight: { allowed: boolean; message: string } | null; signers: string[]; referrers: { type: string; digest: string }[] | null; referrersWhy: string; checkedAt: string; sbom: { format: string; packages: number; licenses: { id: string; n: number }[]; other: number } | null };
 export type Field = { path: string; prov: 'declared' | 'accepted' | 'attested' | 'inferred'; by: string; asOf: string; value: string };
 const ENV_ST: Record<string, string> = { pass: 'ok', fail: 'err', unverified: 'warn', skip: 'unknown' };
-export const isSecretRef = (v: string) => /^\$\{[^}]+\}$/.test(v);
+export const isSecretRef = (v: string) => /^(\$\{[^}]+\}|vault:\/\/\S+)$/.test(v);
 // A configuration key as the configuration's schema describes it (the mockup's keys list): its type, schema default,
 // whether it is required and what it is for, with the secret reference its value names (metadata only, never resolved).
 export type CfgProp = { key: string; block: string; type: string; def: string; required: boolean; description: string; secretRef: string };
