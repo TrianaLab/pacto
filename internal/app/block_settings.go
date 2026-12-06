@@ -403,7 +403,7 @@ func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r bloc
 		case u.Environment != "" && u.Environment != r.Environment:
 		case u.Hidden:
 			hidden++
-		default:
+		case !slices.Contains(names, u.Service):
 			names = append(names, u.Service)
 		}
 	}

@@ -87,7 +87,12 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		providers, hidden = offeringProviders(snap, name), q.HiddenProviders(name)
 	}
 	var out []block.Use
-	names := consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	var names []string
+	if kind == block.KindOffering {
+		out = offeringUses(q, snap, providers)
+	} else {
+		names = consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	}
 	for _, n := range slices.Concat(names, callersOf(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
@@ -97,6 +102,44 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		out = append(out, block.Use{Hidden: true})
 	}
 	return out, nil
+}
+
+// offeringUses is a use per consumer of providers and environment it uses
+// the offering in: each environment its provisioning reads in, and ""
+// (it may be anywhere) when it declares none, sorted.
+func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) []block.Use {
+	var out []block.Use
+	add := func(u block.Use) {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	for _, p := range providers {
+		uses, _ := q.UsesOf(p)
+		for _, u := range uses {
+			for _, st := range u.Provisioning {
+				add(block.Use{Service: u.Consumer.Label, Environment: st.Environment})
+			}
+			if len(u.Provisioning) == 0 || declaresNoEnvironment(snap, fleet.ServiceKey(u.Consumer.Key)) {
+				add(block.Use{Service: u.Consumer.Label})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment))
+	})
+	return out
+}
+
+// declaresNoEnvironment says the newest contract of the service key names
+// declares no environment, or is not read: it may run anywhere.
+func declaresNoEnvironment(snap *fleet.FleetSnapshot, key fleet.ServiceKey) bool {
+	rec := snap.Services[key]
+	if rec == nil {
+		return true
+	}
+	rev := fleet.NewestRevision(snap, rec)
+	return rev == nil || len(rev.Contract.Environments) == 0
 }
 
 // consumersOf is the consumers of providers by name, sorted; with

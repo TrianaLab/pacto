@@ -64,8 +64,11 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 	return out
 }
 
-// newestRevision is the newest revision of s that carries a contract, in
+// NewestRevision is the newest revision of s that carries a contract, in
 // revision chronology; nil when none does.
+func NewestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision { return newestRevision(snap, s) }
+
+// newestRevision is NewestRevision inside the package.
 func newestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
 	var newest *ContractRevision
 	for _, rk := range s.Revisions {

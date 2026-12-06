@@ -203,14 +203,15 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	return nil
 }
 
-// impact adds to p who the binding reaches: each consumer of the offering,
-// named with the live composites its providers report for it where the
-// binding changes (every environment when the default adapter or a class's
-// default changes; a report that names no environment counts). A live
-// composite keeps the adapter it was provisioned with until its next
-// provision Operation moves it (D18), so rebinding over it is stateful
-// and the plan names it (D12). Consumers not read are a gate verdict,
-// never "none"; consumers the caller cannot see are counted.
+// impact adds to p who the binding reaches: each consumer of the offering
+// in an environment the binding changes (every environment when the
+// default adapter or a class's default changes; a use or a report that
+// names no environment counts), named with the live composites its
+// providers report for it there. A live composite keeps the adapter it was
+// provisioned with until its next provision Operation moves it (D18), so
+// rebinding over the composites of a stateful offering is breaking (D12): a
+// person decides, and the plan names them. Consumers not read are a gate
+// verdict, never "none"; consumers the caller cannot see are counted.
 func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDraft, p *block.Plan) {
 	if d.from == "" {
 		return // a new offering: nothing consumes it yet
@@ -232,11 +233,17 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 	}
 	live := liveComposites(snap, path.Base(d.repo), func(env string) bool { return all || envs[env] })
 	hidden := 0
+	var named, moved []string
 	for _, u := range uses {
-		if u.Hidden {
+		switch {
+		case u.Hidden:
 			hidden++
 			continue
+		case !all && !envs[u.Environment], slices.Contains(named, u.Service):
+			continue
 		}
+		named = append(named, u.Service)
+		moved = append(moved, live[u.Service]...)
 		why := "consumes " + c.Name + ": no provider reports a live composite of it where the binding changes; its next provision uses this binding"
 		if xrs := live[u.Service]; len(xrs) > 0 {
 			why = "consumes " + c.Name + " through the live composites " + strings.Join(xrs, ", ") +
@@ -247,6 +254,28 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 	if hidden > 0 {
 		p.Impact = append(p.Impact, block.Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "consume " + c.Name + "; their composites are not shown"})
 	}
+	if len(moved) > 0 && pl.stateful(ctx, d) {
+		p.NeedsPerson = append(p.NeedsPerson, refusal.BindingNeedsPerson)
+		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
+			Message: "the binding moves the live composites " + strings.Join(moved, ", ") + " of a stateful offering on their next provision: a person decides"})
+	}
+}
+
+// stateful says the offering d drafts keeps state: its own state, else
+// the state of the interface it implements. An interface not read keeps
+// state: fail closed.
+func (pl bindingPlanner) stateful(ctx context.Context, d bindingDraft) bool {
+	c, err := contract.Parse(bytes.NewReader(d.files[DefaultContractPath]))
+	switch {
+	case err != nil:
+		return true
+	case c.State != nil:
+		return c.State.Type != contract.StateStateless
+	case c.Service.Implements == nil:
+		return false
+	}
+	ib, err := pl.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, contract.TrimOCIScheme(c.Service.Implements.Ref))
+	return err != nil || ib.Contract.State == nil || ib.Contract.State.Type != contract.StateStateless
 }
 
 // liveComposites is, by consumer, every composite the providers of the

@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -11,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestSetYAML: a binding path is set where it is, added with the mappings
@@ -38,7 +40,11 @@ func TestSetYAML(t *testing.T) {
 // bindingFleet is a fleet whose postgresql offering (ghcr.io/acme/postgresql
 // 16.1.0) orders, billing and reports consume as db; the provider reports
 // orders' composites in staging and production and billing's in production.
-func bindingFleet(t *testing.T) *fleet.FleetSnapshot {
+func bindingFleet(t *testing.T) *fleet.FleetSnapshot { return bindingFleetEnvs(t, nil) }
+
+// bindingFleetEnvs is bindingFleet with the environments each consumer
+// declares, by name.
+func bindingFleetEnvs(t *testing.T, declared map[string][]string) *fleet.FleetSnapshot {
 	t.Helper()
 	const acme = "ghcr.io/acme"
 	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
@@ -49,8 +55,12 @@ func bindingFleet(t *testing.T) *fleet.FleetSnapshot {
 	revs := []fleet.RawRevision{rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "postgresql", Version: "16.1.0", Offering: "postgresql"},
 		Configurations: []contract.Configuration{{Name: "db", Schema: "s.json"}}})}
 	for _, name := range []string{"orders", "billing", "reports"} {
-		revs = append(revs, rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: "1.0.0"},
-			Configurations: []contract.Configuration{{Name: "db", Ref: "oci://" + acme + "/postgresql@" + digest("postgresql")}}}))
+		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: "1.0.0"},
+			Configurations: []contract.Configuration{{Name: "db", Ref: "oci://" + acme + "/postgresql@" + digest("postgresql")}}}
+		for _, env := range declared[name] {
+			c.Environments = append(c.Environments, contract.Environment{Name: env})
+		}
+		revs = append(revs, rev(c))
 	}
 	at := time.Now().Add(-time.Minute)
 	report := func(consumer, env string) fleet.RawProvisioning {
@@ -107,5 +117,59 @@ func TestBindingImpactNamesConsumersAndLiveComposites(t *testing.T) {
 	}
 	if p := impact(snap, bindingDraft{repo: d.repo}, map[string]any{"adapter": "x"}); len(p.Impact) != 0 || len(p.Gates) != 0 {
 		t.Fatalf("a new offering: %+v", p)
+	}
+}
+
+// TestOfferingUsesPerEnvironment: an offering's uses name each environment
+// a consumer's provisioning reads in, and "" (anywhere) for a consumer that
+// declares none; a rebinding of one environment reaches only the consumers
+// there and those that may be anywhere.
+func TestOfferingUsesPerEnvironment(t *testing.T) {
+	ref := block.Ref{Repo: "ghcr.io/acme/postgresql", Version: "16.1.0"}
+	uses, err := snapUses(bindingFleet(t), block.KindOffering, ref)
+	want := []block.Use{{Service: "billing"}, {Service: "billing", Environment: "production"}, {Service: "orders"},
+		{Service: "orders", Environment: "production"}, {Service: "orders", Environment: "staging"}, {Service: "reports"}}
+	if err != nil || !slices.Equal(uses, want) {
+		t.Fatalf("undeclared environments: %+v %v", uses, err)
+	}
+	snap := bindingFleetEnvs(t, map[string][]string{"orders": {"staging", "production"}, "billing": {"production"}, "reports": {"dev"}})
+	uses, err = snapUses(snap, block.KindOffering, ref)
+	want = []block.Use{{Service: "billing", Environment: "production"}, {Service: "orders", Environment: "production"},
+		{Service: "orders", Environment: "staging"}, {Service: "reports", Environment: "dev"}}
+	if err != nil || !slices.Equal(uses, want) {
+		t.Fatalf("declared environments: %+v %v", uses, err)
+	}
+	var p block.Plan
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapters.staging.ref": "oci://r/a@sha256:1"}}},
+		bindingDraft{repo: ref.Repo, from: ref.Version}, &p)
+	if len(p.Impact) != 1 || p.Impact[0].Service != "orders" {
+		t.Fatalf("a staging rebinding reaches the staging consumers only: %+v", p.Impact)
+	}
+}
+
+// TestStatefulRebindingNeedsAPerson: a rebinding over the live composites
+// of a stateful offering holds for a person, the composites named; a
+// stateless offering, or an environment with no live composite, does not.
+func TestStatefulRebindingNeedsAPerson(t *testing.T) {
+	snap := bindingFleet(t)
+	plan := func(state, env string) block.Plan {
+		var p block.Plan
+		d := bindingDraft{repo: "ghcr.io/acme/postgresql", from: "16.1.0", files: map[string][]byte{
+			DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 16.1.1}\nstate: {type: " + state + ", persistence: {scope: shared, durability: persistent}, dataCriticality: high}\n")}}
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+		bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapters." + env + ".ref": "oci://r/a@sha256:1"}}}, d, &p)
+		return p
+	}
+	p := plan("stateful", "staging")
+	if !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BindingNeedsPerson}) || len(p.Notes) != 1 ||
+		!strings.Contains(p.Notes[0].Message, "PostgreSQL orders/db-staging in staging") || strings.Contains(p.Notes[0].Message, "production") {
+		t.Fatalf("stateful: %+v %+v", p.NeedsPerson, p.Notes)
+	}
+	if p := plan("stateless", "staging"); len(p.NeedsPerson) != 0 {
+		t.Errorf("stateless: %+v", p.NeedsPerson)
+	}
+	if p := plan("stateful", "dev"); len(p.NeedsPerson) != 0 {
+		t.Errorf("no live composite in dev: %+v", p.Notes)
 	}
 }
