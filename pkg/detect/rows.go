@@ -168,6 +168,11 @@ func CappedLimitations(res Result, source string) []fleet.Limitation {
 			Message: strconv.Itoa(res.ManagedResourcesTotal-len(res.ManagedResources)) + " of " + strconv.Itoa(res.ManagedResourcesTotal) +
 				" managed resources past the bound of " + strconv.Itoa(MaxManagedResources) + " were not kept; raise MaxManagedResources if a real cluster hits it"})
 	}
+	if res.OfferingResourcesCapped() {
+		out = append(out, fleet.Limitation{Code: fleet.LimitationManagedResourcesCapped, Source: source,
+			Message: strconv.Itoa(res.OfferingResourcesTotal-len(res.OfferingResources)) + " of " + strconv.Itoa(res.OfferingResourcesTotal) +
+				" Crossplane XRs and claims past the bound of " + strconv.Itoa(MaxOfferingResources) + " were not kept; raise MaxOfferingResources if a real cluster hits it"})
+	}
 	if res.SecretRefsCapped() {
 		out = append(out, fleet.Limitation{Code: fleet.LimitationSecretRefsCapped, Source: source,
 			Message: "the Secret names the running pods reference were not all kept or read, so a service that uses a managed resource through its connection Secret may be missing"})

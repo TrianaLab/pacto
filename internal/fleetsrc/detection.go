@@ -159,6 +159,10 @@ func (s *DetectionSource) Collect(ctx context.Context) (*fleet.Collection, error
 		for i := range col.Brownfield {
 			col.Brownfield[i].Cluster = res.Cluster // the cluster the Result was read in, whatever an entry names
 		}
+		col.OfferingResources = slices.Clone(res.OfferingResources)
+		for i := range col.OfferingResources {
+			col.OfferingResources[i].Cluster, col.OfferingResources[i].ClusterName = res.Cluster, res.ClusterName
+		}
 		col.Limitations = append(col.Limitations, detect.CappedLimitations(res, s.id)...)
 		col.Notes = append(col.Notes, fleet.UnclassifiedNotes(res.ManagedResourcesUnclassified, s.id)...)
 	}

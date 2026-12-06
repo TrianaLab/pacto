@@ -65,6 +65,9 @@ type InferredOfferingFacts struct {
 	// AcceptedAsAdapter is set when the accepted service is an adapter of a
 	// canonical interface: no declared offering exists for the source.
 	AcceptedAsAdapter bool `json:"acceptedAsAdapter,omitempty" doc:"True when it was accepted as an adapter of a canonical interface, which creates no declared offering"`
+	// Resources previews the observed instances of the platform API it was
+	// read from, at most MaxRowResources; set only when a query serves the row.
+	Resources *OfferingResourcesPreview `json:"resources,omitempty" doc:"The observed instances of the platform API it was read from (Crossplane XRs and claims of its XRD), each with the services that read its connection Secret"`
 }
 
 // recordHead keeps rev, a contribution just accepted, when it is its
@@ -366,6 +369,9 @@ func (q *Query) inferredOfferingRef(s *ServiceRecord, accepted map[string]*Servi
 		if rev := newestRevision(q.snap, a); rev != nil && rev.Contract.Service.Implements != nil {
 			facts.AcceptedAsAdapter = rev.Contract.Service.Implements.Adapter != ""
 		}
+	}
+	if res := q.offeringResources(facts.Offering, MaxRowResources); res.Total+res.Hidden > 0 {
+		facts.Resources = &res
 	}
 	ref.InferredOffering = &facts
 	return ref

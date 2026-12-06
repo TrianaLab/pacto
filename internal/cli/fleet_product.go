@@ -765,8 +765,8 @@ func lifecycleText(l *contract.InterfaceLifecycle) string {
 }
 
 // printOfferingText renders an offering's availability, its providers, its
-// consumers, the callers seen without a declaration and how many of each the
-// caller's permissions hide.
+// consumers, the callers seen without a declaration, its adapters and
+// resources and how many of each the caller's permissions hide.
 func printOfferingText(w io.Writer, o *fleet.OfferingDetailData) {
 	printOfferingAvailability(w, o)
 	_, _ = fmt.Fprintln(w, "Providers:")
@@ -779,6 +779,9 @@ func printOfferingText(w io.Writer, o *fleet.OfferingDetailData) {
 	}
 	printObservedConsumers(w, o)
 	printOfferingAdapters(w, o)
+	for _, l := range o.Resources.Lines() {
+		_, _ = fmt.Fprintln(w, l)
+	}
 }
 
 // printOfferingAdapters renders who reports on the offering's requests

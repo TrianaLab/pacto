@@ -73,6 +73,10 @@ const (
 	MaxSecretRefs = 2000
 	// MaxBrownfieldTargets bounds Result.Brownfield.
 	MaxBrownfieldTargets = 500
+	// MaxOfferingResources caps the offering resources of one Result, about
+	// 250 bytes each. ponytail: same ceiling and upgrade path as
+	// MaxManagedResources.
+	MaxOfferingResources = 500
 )
 
 // Result is one detection run.
@@ -112,11 +116,23 @@ type Result struct {
 	// [MaxBrownfieldTargets]: what a brownfield conformance proof is judged
 	// against for drift. Hashes only, never a spec.
 	Brownfield []fleet.BrownfieldTarget `json:"brownfield,omitempty"`
+	// OfferingResources are the Crossplane XRs and claims the operator read,
+	// each under the offering slug of its XRD, names only, at most
+	// [MaxOfferingResources].
+	OfferingResources []fleet.RawOfferingResource `json:"offeringResources,omitempty"`
+	// OfferingResourcesTotal is how many the operator found, more than
+	// OfferingResources when the list is capped.
+	OfferingResourcesTotal int `json:"offeringResourcesTotal,omitempty"`
 }
 
 // ManagedCapped is whether res found more managed resources than it lists.
 func (res Result) ManagedCapped() bool {
 	return res.ManagedResourcesTotal > len(res.ManagedResources)
+}
+
+// OfferingResourcesCapped is whether res found more offering resources than it lists.
+func (res Result) OfferingResourcesCapped() bool {
+	return res.OfferingResourcesTotal > len(res.OfferingResources)
 }
 
 // SecretRefsCapped is whether res found more Secret refs than it lists.
@@ -182,9 +198,8 @@ func Encode(res Result) ([]byte, error) {
 	if len(res.Entries) > MaxEntries {
 		return nil, fmt.Errorf("detection has %d entries, more than %d", len(res.Entries), MaxEntries)
 	}
-	if len(res.ManagedResources) > MaxManagedResources || len(res.SecretRefs) > MaxSecretRefs {
-		return nil, fmt.Errorf("detection has %d managed resources and %d Secret refs, more than %d and %d",
-			len(res.ManagedResources), len(res.SecretRefs), MaxManagedResources, MaxSecretRefs)
+	if err := checkResourceBounds(res); err != nil {
+		return nil, err
 	}
 	for _, e := range res.Entries {
 		if len(e.Details) > MaxDetails || len(e.Namespaces) > MaxNamed || len(e.Objects) > MaxNamed {
@@ -212,10 +227,20 @@ func Encode(res Result) ([]byte, error) {
 	res.SchemaVersion = SchemaVersion
 	res.ManagedResources = slices.Clone(res.ManagedResources)
 	res.SecretRefs = slices.Clone(res.SecretRefs)
+	res.OfferingResources = slices.Clone(res.OfferingResources)
 	res.Entries = slices.Clone(res.Entries)
 	slices.SortStableFunc(res.Entries, func(a, b Entry) int { return strings.Compare(a.Kind, b.Kind) })
 	sanitize(&res)
 	return json.Marshal(res)
+}
+
+// checkResourceBounds refuses res when a resource list is longer than its bound.
+func checkResourceBounds(res Result) error {
+	if len(res.ManagedResources) > MaxManagedResources || len(res.SecretRefs) > MaxSecretRefs || len(res.OfferingResources) > MaxOfferingResources {
+		return fmt.Errorf("detection has %d managed resources, %d Secret refs and %d offering resources, more than %d, %d and %d",
+			len(res.ManagedResources), len(res.SecretRefs), len(res.OfferingResources), MaxManagedResources, MaxSecretRefs, MaxOfferingResources)
+	}
+	return nil
 }
 
 // cloneInstallation copies inst deep enough that sanitize, which writes
@@ -279,7 +304,7 @@ func sanitize(res *Result) {
 	}
 }
 
-// sanitizeManaged caps the managed resources and the Secret refs of res and
+// sanitizeManaged caps the managed resources, the offering resources and the Secret refs of res and
 // cleans every string of each; ManagedResourcesTotal never drops below what
 // was read, so a hand-edited list past the cap still reads capped.
 func sanitizeManaged(res *Result) {
@@ -294,6 +319,15 @@ func sanitizeManaged(res *Result) {
 		}
 		m.Missing = cleanAll(m.Missing, MaxNamed)
 		m.ConnectionSecrets = cleanAll(m.ConnectionSecrets, MaxNamed)
+	}
+	res.OfferingResourcesTotal = max(res.OfferingResourcesTotal, len(res.OfferingResources))
+	res.OfferingResources = capped(res.OfferingResources, MaxOfferingResources)
+	for i := range res.OfferingResources {
+		o := &res.OfferingResources[i]
+		for _, s := range []*string{&o.Offering, &o.Type, &o.Cluster, &o.ClusterName, &o.Namespace, &o.Name, &o.Ready} {
+			*s = clean(*s)
+		}
+		o.ConnectionSecrets = cleanAll(o.ConnectionSecrets, MaxNamed)
 	}
 	res.SecretRefsTotal = max(res.SecretRefsTotal, len(res.SecretRefs))
 	res.SecretRefs = capped(res.SecretRefs, MaxSecretRefs)

@@ -596,7 +596,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync, evidence export-helm]
+        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, brownfield-crossplane, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -629,8 +629,9 @@ jobs:
       # the revisions CI publishes.
       # observe publishes the manifests its Argo CD Applications pull.
       # adoption-* resolve what pacto ci --publish pushed and read the signed
-      # adoptions statement.
-      - if: startsWith(matrix.scenario, 'adoption-') || contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
+      # adoptions statement; brownfield-crossplane pushes the deploy artifact
+      # Argo CD applies and signs the offering it accepts.
+      - if: startsWith(matrix.scenario, 'adoption-') || contains(matrix.scenario, 'brownfield-crossplane') || contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       # The idp-starter, idp-share-blocks, agent-infra and environment-offerings scenarios build the starter
       # catalog's packages with the crossplane CLI (gencatalogpack push).
