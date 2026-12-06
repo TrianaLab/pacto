@@ -13,7 +13,7 @@ import { loaded } from './layoutGate';
 //     scrolls sideways: the approved mockup's own detectors (e2e-mockup/vqa-detect.js, the parity suite's), their
 //     overlap, overflow and truncation families;
 //   - no list draws more than MAX_ITEMS at once (it pages, groups or virtualises), and no read is asked twice;
-//   - every read the server paged, whatever page size it asked, states its true total on the page (a limit=1 facts
+//   - every read the server paged, whatever page size it asked, states its true total in a list's label (a limit=1 facts
 //     read and an answer that holds its whole collection are not paged);
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error.
@@ -100,18 +100,30 @@ async function listProblems(page: Page): Promise<string[]> {
   }, MAX_ITEMS);
 }
 
-/** totalProblems: every read the server paged states its true total somewhere on the page. The page's text and the reads
- *  are taken in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked
- *  again (the demo's promoter refreshes every 9 s) owes only its newest answer. */
+// The elements that label a list: its heading, fold, caption, pager, the link or button that opens the rest, a figure's
+// term and value (dt, dd) and the count beside a title. A list's own rows never state its total, so their text is not read.
+const LABELS = 'h1,h2,h3,h4,h5,h6,summary,caption,legend,label,th,dt,dd,button,a,[role="heading"],[role="status"],.pager,.more,.count,.n,.cnt,.sub,.k';
+
+/** totalProblems: every read the server paged states its true total in an element that labels a list (LABELS, or an
+ *  aria-label), as a whole number: 12 is never read off 120, 2026-12-01, 09:12 or 1.2k. The page's text and the reads are taken
+ *  in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked again (the
+ *  demo's promoter refreshes every 9 s) owes only its newest answer. */
 async function totalProblems(page: Page, mark: number): Promise<string[]> {
-  const { text, served } = await page.evaluate((m) => ({ text: document.body.innerText, served: (window as unknown as Win).__served!.slice(m) }), mark);
+  const { labels, served } = await page.evaluate(({ m, sel }) => {
+    const shown = (el: Element) => (el as HTMLElement).offsetParent !== null || el.closest('details') !== null;
+    const out: string[] = [];
+    for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el as HTMLElement).innerText ?? el.textContent ?? '');
+    for (const el of document.querySelectorAll('[aria-label]')) out.push(el.getAttribute('aria-label') ?? '');
+    return { labels: out, served: (window as unknown as Win).__served!.slice(m) };
+  }, { m: mark, sel: LABELS });
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
   for (const r of newest.values()) {
     if (r.total === undefined || POLLS.has(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
-    if (!forms.some((f) => text.includes(f))) out.push(`${r.path} answers a total of ${n} that the page never states`);
+    const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.]/g, '\\.')}(?![\\d]|[.,:/-]\\d)`));
+    if (!labels.some((t) => whole.some((re) => re.test(t)))) out.push(`${r.path} answers a total of ${n} that no list label states`);
   }
   return [...new Set(out)];
 }
@@ -210,7 +222,6 @@ for (const level of LEVELS) {
 // and the full-screen map (#/graph) draws it: no refusal, the Groups level asks for no node page and the map paints.
 // The first paint after ready and the p95 frame while zooming are asserted within their budgets where the spec runs
 // alone; PACTO_LAYOUT_FULL=1 adds 10000. The engine's snapshot build in wasm is logged, never asserted.
-// Past the multiplier's cap (5000) the map opens the generated fleet alone (?fleet=10000), the documented large mode.
 const MAP_SIZES = FULL ? [400, 3000, 10000] : [400, 3000];
 // First paint after ready and p95 frame while zooming, in ms.
 const MAP_BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 20 }, 10000: { paint: 3000, frame: 33 } };
@@ -223,7 +234,7 @@ for (const n of MAP_SIZES) {
     test.setTimeout(900_000);
     await page.addInitScript(recordServed);
     const t0 = Date.now();
-    await page.goto(`/next.html?${n > 5000 ? `fleet=${n}` : `scale=services:${n}`}#/graph`);
+    await page.goto(`/next.html?scale=services:${n}#/graph`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const ready = Date.now();
     await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
