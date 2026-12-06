@@ -108,6 +108,7 @@ jobs:
               - 'pkg/capability/**'
               - 'pkg/block/**'
               - 'pkg/producer/**'
+              - 'pkg/xpkg/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -116,6 +117,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/adapterkit/**'
               - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
@@ -277,6 +279,7 @@ jobs:
               - 'pkg/capability/**'
               - 'pkg/block/**'
               - 'pkg/producer/**'
+              - 'pkg/xpkg/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -286,6 +289,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/adapterkit/**'
               - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
@@ -660,7 +664,7 @@ jobs:
     needs: [changes, delivery-images]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.kind_groups != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 270
     strategy:
       fail-fast: false
       matrix:

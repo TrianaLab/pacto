@@ -463,6 +463,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
+  # Plan drafting the platform's XRD behind the inferred offering xpostgres as an adapter of the postgresql interface
+  pacto block plan adapter/acme-xpostgres --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --implements ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:... --registry ghcr.io/acme/adapters --version 0.1.0 --owner team-platform
+
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
@@ -522,6 +525,7 @@ pacto block plan <kind>[/<name>] [flags]
       --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                   help for plan
+      --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --kind string                         with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -638,6 +642,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                   help for publish
+      --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed: a different plan is refused
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -711,6 +716,18 @@ exits 1.
 it to the block's digest as a referrer. An installation that imports the
 block shows that verdict beside its own and never uses it.
 
+--live runs a published adapter's live leg with your own kube credentials:
+for each class it serves it creates the target composite with the
+interface's core values and the platform values of --binding
+&lt;offering&gt;@&lt;environment&gt; (or --values &lt;file&gt;), in --namespace, waits for it
+to read Ready, checks the connection Secret's key names (never its values),
+the status paths and the composed kinds, and deletes it. For a brownfield
+adapter it records the hashes of the target XRD and of each class
+Composition and the cluster's identity. With --attach the conformance proof
+is signed with your signer and attached to the adapter's digest. The
+dashboard and the shared HTTP /mcp never run it
+(LiveTestNeedsLocalCredentials).
+
 ```
 pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
 ```
@@ -731,6 +748,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 
 
+  # Test a brownfield adapter on your cluster with the staging platform values and attach its conformance proof
+  pacto block test oci://ghcr.io/acme/adapters/acme-xpostgres:0.1.0@sha256:... --live --binding postgresql@staging --registry ghcr.io/acme/offerings --namespace team-shop --attach --sign-key cosign.key
+
   # Test it and publish the signed verdict for the installations that import it
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key
 ```
@@ -745,6 +765,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --attach[=true|false]                 sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
       --attached-policy string              a producer's cloud policy you exported from its identity, to check against the generated one
       --backstage-url string                with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --binding string                      with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)
       --block string                        the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                        with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration                with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
@@ -762,8 +783,10 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                   help for test
+      --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
+      --live[=true|false]                   run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                     with external:, the platform offering the external system joins
@@ -2331,7 +2354,7 @@ pacto fleet attention [flags]
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for attention
       --key string                items about the entity with this exact key
-      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, repository, environment)
+      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, repository, environment, interface, adapter)
       --limit int                 maximum results (0 = 200, capped at 500)
       --offset int                result offset for paging
       --owner string              free-text owner search over team, DRI and contacts
@@ -2375,6 +2398,7 @@ pacto fleet entities [text] [flags]
       --business-domain string           exact business domain, (none) for none or (unknown) for unknown
       --caller string                    repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --capability string                services whose revisions declare this capability key, such as health or acme.io/cost
+      --category string                  interfaces, adapters and implementing offerings of this interface category; the table: ai (model, agent); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication, oidc, workloadIdentity); messaging (queue, stream); network (route, dns, gateway); observability (telemetry); platform (controlPlane); security (certificate, secrets, policy); storage (object, block, file, backup)
       --class string                     with --kind external, external systems of this class (vendor-api, managed-cloud, legacy, unclassified, other-egress)
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
       --consumes string                  services that depend on or reference a provider of this platform offering
@@ -2384,11 +2408,12 @@ pacto fleet entities [text] [flags]
       --domain string                    exact registry path, the domain part of a service key
       --environment string               with --kind target, targets in this environment (the delivery.pacto.trianalab.io/environment label); with --consumes and --phase, only the consumers whose status in that phase is in this environment
       --failed[=true|false]              with --kind offering, offerings with at least one failed provisioning request
+      --family string                    interfaces, adapters and implementing offerings of this interface family, from the same table
       --gap string                       services whose contracts leave this out (no-summary, no-domain, no-interface-docs, no-readiness, not-deployed, unverified-capability: an extension capability no evaluator or trusted producer checks), or unknown for those Pacto cannot judge
       --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)
       --has-non-compliant[=true|false]   owners and domains with at least one non-compliant service only
   -h, --help[=true|false]                help for entities
-      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)
+      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment, interface, adapter; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
       --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
@@ -2532,7 +2557,7 @@ pacto fleet neighborhood <service> [flags]
 
 ### `pacto fleet offerings`
 
-Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.
+Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown. An offering that implements a canonical interface shows the interface with its category and family, the adapter each environment and class binds with its conformance and how many consumer configurations stay portable; --category and --family keep the offerings of one interface category or family. Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them.
 
 ```
 pacto fleet offerings [flags]
@@ -2541,8 +2566,10 @@ pacto fleet offerings [flags]
 **Flags:**
 
 ```
+      --category string           interfaces, adapters and implementing offerings of this interface category; the table: ai (model, agent); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication, oidc, workloadIdentity); messaging (queue, stream); network (route, dns, gateway); observability (telemetry); platform (controlPlane); security (certificate, secrets, policy); storage (object, block, file, backup)
       --consumable[=true|false]   only the offerings you may consume: accepted, with a closed parameter schema, visible to you, each with its version, digest, publisher, parameters, guarantees and a snippet; partial when Pacto could not check one. Acceptance covers the listed digest; run pacto lock to pin it
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+      --family string             interfaces, adapters and implementing offerings of this interface family, from the same table
   -h, --help[=true|false]         help for offerings
       --inferred[=true|false]     list the inferred offerings producers contributed instead of the declared ones (pacto fleet entities --kind offering --declaration inferred)
       --limit int                 maximum results (0 = 100, capped at 500)

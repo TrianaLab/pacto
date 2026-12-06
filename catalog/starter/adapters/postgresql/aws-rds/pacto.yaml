@@ -1,0 +1,57 @@
+# The awsRds adapter of the postgresql interface: an Amazon RDS instance
+# through the Crossplane AWS RDS provider. It honours every core field and
+# guarantee of the interface. The offering's binding sets its network
+# (region, subnetGroup, securityGroups: platform-owned extensions); a
+# consumer may set instanceClass and multiAz, which makes it non-portable.
+pactoVersion: "2.6"
+service:
+  name: postgresql-aws-rds
+  version: 1.0.0
+  summary: PostgreSQL on Amazon RDS, with automated snapshots and point-in-time recovery
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+    adapter: awsRds
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-aws-account readiness claim checks it.
+  - name: aws-account
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 30
+      description: What the adapter composes, the network the binding sets and how the provider authenticates
+    - id: point-in-time-recovery
+      type: document
+      category: backup-recovery
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 60
+      description: Automated snapshots and the transaction log, kept for backupRetentionDays, a final snapshot on delete and deletion protection
+    - id: setup-aws-account
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The AWS RDS provider runs with a workload identity and the binding names the network; the check at the end of the setup steps passes

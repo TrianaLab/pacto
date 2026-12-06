@@ -47,7 +47,9 @@ func impactTool() *mcpsdk.Tool {
 		Description: "Analyze which consumers a change affects, from an old to a new contract revision, " +
 			"projected onto the operational graph. Reports the semantic classification, breaking " +
 			"changes, affected consumers (with confidence and compatibility verdict), active targets " +
-			"and owners to review. The answer ends in 'gate' (blocked, unverified or clear) and 'gateReason', " +
+			"and owners to review. For an offering that implements a canonical interface or an adapter, 'portability' lists the adapters a change rebinds with the live resources they hold, " +
+			"the consumers it leaves non-portable or reaches (EXTENSION_NOT_APPLIED, ADAPTER_PARTIAL_COVERAGE) and the consumers that set an extension field it narrows; on removing a retired offering, the canonical offering its consumers move to. " +
+			"The answer ends in 'gate' (blocked, unverified or clear) and 'gateReason', " +
 			"the same gate `pacto impact` exits on (1, 2, 0): unverified means Pacto could not show the change " +
 			"is safe, never that it is. 'ranges' is the range coverage of the direct consumers (declared, accepted and unknown ranges, with the range Pacto proposes for each unknown one) " +
 			"and 'policy' the range policy the answer was held to: pass 'policy' as the --policy values of `pacto impact` (unknown-range=warn|fail, uncontracted=warn|fail:<window>); " +

@@ -7,28 +7,32 @@ package contract
 
 import (
 	"net/url"
+	"path"
 	"strings"
 	"time"
 )
 
 // Contract is the root aggregate — the parsed in-memory representation of a pacto.yaml.
 type Contract struct {
-	PactoVersion   string          `yaml:"pactoVersion" json:"pactoVersion"`
-	Service        Service         `yaml:"service" json:"service"`
-	Interfaces     []Interface     `yaml:"interfaces,omitempty" json:"interfaces,omitempty"`
-	Configurations []Configuration `yaml:"configurations,omitempty" json:"configurations,omitempty"`
-	Environments   []Environment   `yaml:"environments,omitempty" json:"environments,omitempty"`
-	Dependencies   []Dependency    `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
-	Breaks         []Break         `yaml:"breaks,omitempty" json:"breaks,omitempty"`
-	State          *State          `yaml:"state,omitempty" json:"state,omitempty"`
-	Workload       string          `yaml:"workload,omitempty" json:"workload,omitempty"`
-	Capabilities   []Capability    `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
-	Policies       []Policy        `yaml:"policies,omitempty" json:"policies,omitempty"`
-	Readiness      *Readiness      `yaml:"readiness,omitempty" json:"readiness,omitempty"`
-	Publish        *Publish        `yaml:"publish,omitempty" json:"publish,omitempty"`
-	Checks         []Check         `yaml:"checks,omitempty" json:"checks,omitempty"`
-	Metadata       map[string]any  `yaml:"metadata,omitempty" json:"metadata,omitempty"`
-	Extensions     map[string]any  `yaml:"extensions,omitempty" json:"extensions,omitempty"`
+	PactoVersion string  `yaml:"pactoVersion" json:"pactoVersion"`
+	Service      Service `yaml:"service" json:"service"`
+	// Interface marks the contract as a canonical interface (pactoVersion
+	// 2.6). Nil for every other contract.
+	Interface      *CanonicalInterface `yaml:"interface,omitempty" json:"interface,omitempty"`
+	Interfaces     []Interface         `yaml:"interfaces,omitempty" json:"interfaces,omitempty"`
+	Configurations []Configuration     `yaml:"configurations,omitempty" json:"configurations,omitempty"`
+	Environments   []Environment       `yaml:"environments,omitempty" json:"environments,omitempty"`
+	Dependencies   []Dependency        `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
+	Breaks         []Break             `yaml:"breaks,omitempty" json:"breaks,omitempty"`
+	State          *State              `yaml:"state,omitempty" json:"state,omitempty"`
+	Workload       string              `yaml:"workload,omitempty" json:"workload,omitempty"`
+	Capabilities   []Capability        `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
+	Policies       []Policy            `yaml:"policies,omitempty" json:"policies,omitempty"`
+	Readiness      *Readiness          `yaml:"readiness,omitempty" json:"readiness,omitempty"`
+	Publish        *Publish            `yaml:"publish,omitempty" json:"publish,omitempty"`
+	Checks         []Check             `yaml:"checks,omitempty" json:"checks,omitempty"`
+	Metadata       map[string]any      `yaml:"metadata,omitempty" json:"metadata,omitempty"`
+	Extensions     map[string]any      `yaml:"extensions,omitempty" json:"extensions,omitempty"`
 }
 
 // Break announces a deliberate breaking change to named consumers
@@ -243,6 +247,77 @@ type Service struct {
 	// Pacto's operator publishes under pacto-inferred carry it, and so does a
 	// contract a person declares for an external system.
 	External string `yaml:"external,omitempty" json:"external,omitempty"`
+	// Implements is the canonical interface the contract implements
+	// (pactoVersion 2.6): an adapter names its adapter key, an offering
+	// that implements the interface names none.
+	Implements *Implements `yaml:"implements,omitempty" json:"implements,omitempty"`
+}
+
+// Implements names the canonical interface a contract implements: its
+// oci:// reference and, on an adapter, the adapter key (lowerCamelCase).
+type Implements struct {
+	Ref     string `yaml:"ref" json:"ref"`
+	Adapter string `yaml:"adapter,omitempty" json:"adapter,omitempty"`
+}
+
+// CanonicalInterface is the interface block of a canonical interface
+// (pactoVersion 2.6): the group and version and the kind of its embedded
+// XRD, the XRD's path in the bundle, its category and family (a
+// classification from the closed table of the schema; portability comes
+// from the interface), the outputs every adapter writes, the conditions it reports
+// and the ceiling of kinds any adapter may compose. Its core is the
+// configuration named CoreConfiguration.
+type CanonicalInterface struct {
+	APIVersion string              `yaml:"apiVersion" json:"apiVersion"`
+	Kind       string              `yaml:"kind" json:"kind"`
+	XRD        string              `yaml:"xrd" json:"xrd"`
+	Category   string              `yaml:"category" json:"category"`
+	Family     string              `yaml:"family" json:"family"`
+	Outputs    InterfaceOutputs    `yaml:"outputs" json:"outputs"`
+	Conditions []string            `yaml:"conditions" json:"conditions"`
+	Creates    []InterfaceResource `yaml:"creates" json:"creates"`
+}
+
+// CoreConfiguration is the configuration of a canonical interface that
+// holds its core, and ExtensionsConfiguration the one of an adapter that
+// holds its extensions.
+const (
+	CoreConfiguration       = "provisioning"
+	ExtensionsConfiguration = "extensions"
+)
+
+// SchemaOf is the clean bundle path of the schema of c's configuration
+// named name, "" when it has none: the one lookup of an interface's core
+// and an adapter's extensions.
+func (c *Contract) SchemaOf(name string) string {
+	for _, cfg := range c.Configurations {
+		if cfg.Name == name && cfg.Schema != "" {
+			return path.Clean(cfg.Schema)
+		}
+	}
+	return ""
+}
+
+// InterfaceOutputs is what a consumer reads from every adapter: the keys
+// of the connection Secret and the status paths.
+type InterfaceOutputs struct {
+	Keys   []string          `yaml:"keys,omitempty" json:"keys,omitempty"`
+	Status []InterfaceStatus `yaml:"status,omitempty" json:"status,omitempty"`
+}
+
+// InterfaceStatus is one status path every adapter reports, or may report
+// when not Required; Echoes names the core input the path echoes.
+type InterfaceStatus struct {
+	Path     string `yaml:"path" json:"path"`
+	Required bool   `yaml:"required" json:"required"`
+	Echoes   string `yaml:"echoes,omitempty" json:"echoes,omitempty"`
+}
+
+// InterfaceResource is one group, and optionally one kind, an adapter may
+// compose; an empty Kind allows every kind of the group.
+type InterfaceResource struct {
+	Group string `yaml:"group" json:"group"`
+	Kind  string `yaml:"kind,omitempty" json:"kind,omitempty"`
 }
 
 // Template marks a contract as a golden path: an organization's starting point
@@ -431,6 +506,9 @@ const (
 	// ReferenceKindEnvironmentOffering is the offering an environment is
 	// built from, named by the environment (pactoVersion 2.6).
 	ReferenceKindEnvironmentOffering = "environment-offering"
+	// ReferenceKindImplements is the canonical interface the contract
+	// implements (pactoVersion 2.6), named "implements".
+	ReferenceKindImplements = "implements"
 )
 
 // ReferenceRef is one declared config, policy or environment-offering
@@ -442,7 +520,8 @@ type ReferenceRef struct {
 }
 
 // ReferenceRefs returns the contract's declared references in a stable order
-// (policies, configurations, then environment offerings), skipping entries that
+// (policies, configurations, environment offerings, then the implemented
+// interface), skipping entries that
 // declare an inline schema rather than a ref (empty Ref). Both the lockfile
 // builder and the demo lock generator resolve exactly this set.
 func (c *Contract) ReferenceRefs() []ReferenceRef {
@@ -461,6 +540,9 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 		if env.Offering != nil && env.Offering.Ref != "" {
 			out = append(out, ReferenceRef{Kind: ReferenceKindEnvironmentOffering, Name: env.Name, Ref: env.Offering.Ref})
 		}
+	}
+	if c.Service.Implements != nil && c.Service.Implements.Ref != "" {
+		out = append(out, ReferenceRef{Kind: ReferenceKindImplements, Name: ReferenceKindImplements, Ref: c.Service.Implements.Ref})
 	}
 	return out
 }

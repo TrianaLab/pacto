@@ -36,6 +36,12 @@ const ConfidenceLikely = "likely"
 // a values-<env>.yaml file name, rather than stated by a file.
 const ConfidencePossible = "possible"
 
+// InferredImplementsField is the record field of an inferred offering that
+// lists, best first and comma separated, the canonical interfaces its
+// source object may implement: the candidates an acceptance as an adapter
+// starts from (pacto block plan adapter/<name> --implements).
+const InferredImplementsField = "service.implements"
+
 // InferredClassOwnerFile marks an owner read from CODEOWNERS or
 // catalog-info.yaml: which file it came from, never that it was verified.
 const InferredClassOwnerFile = "ownerFile"

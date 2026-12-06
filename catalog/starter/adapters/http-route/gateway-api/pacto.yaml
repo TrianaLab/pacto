@@ -1,0 +1,41 @@
+# The gatewayApi adapter of the http-route interface: hTTP and HTTPS routes
+# to a service through a Gateway API Gateway and HTTPRoute. It honours every
+# core field and guarantee of the interface. It declares no extension.
+pactoVersion: "2.6"
+service:
+  name: http-route-gateway-api
+  version: 1.0.0
+  summary: HTTP and HTTPS routes to a service through a Gateway API Gateway and HTTPRoute
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/http-route:1.0.0
+    adapter: gatewayApi
+interfaces:
+  - name: route
+    type: openapi
+    ref: interfaces/route.yaml
+    visibility: public
+    guarantees:
+      timeout: 300s
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 100
+      description: What the adapter composes and what the cluster runs for it

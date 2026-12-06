@@ -1,0 +1,17 @@
+# How the vcluster adapter implements the vcluster interface: the package
+# that installs its Compositions, the interface's composite kind it writes,
+# the Composition each class picks and what it composes. Core fields land
+# at spec.<field>. It composes the connection Secret
+# <environment>-kubeconfig from vcluster's export.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/vcluster-vcluster:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: VCluster}
+classes:
+  vcluster-small: vcluster-vcluster-vcluster-small
+  vcluster-standard: vcluster-vcluster-vcluster-standard
+creates:
+  - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
+  - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
+  - {group: protection.crossplane.io, kind: Usage}
+  - {group: "", kind: Secret}
+outputs:
+  keys: [kubeconfig]

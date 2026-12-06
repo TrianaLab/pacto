@@ -1002,6 +1002,24 @@ func TestAdvertisedTargets(t *testing.T) {
 	}
 }
 
+// TestDetectedInterfaces: a client resolves interface references under
+// the registry its operator's detection advertises; with no detection it
+// reads none, and an unreadable one says why.
+func TestDetectedInterfaces(t *testing.T) {
+	now := func() time.Time { return detectedNow }
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), detectedTargets(t, "", detectedNow))
+	if got, err := AdvertisedRegistry(t.Context(), dyn, "k8s:pacto/det", now); err != nil || got != "r" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if DetectedInterfaces(nil, "", nil, now) != nil {
+		t.Fatal("no detection reads no platform map")
+	}
+	r := DetectedInterfaces(nil, filepath.Join(t.TempDir(), "none.json"), nil, now)(t.Context())
+	if r.Map != nil || !strings.Contains(r.Why, "not found") {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestDeliveryClassPolicy(t *testing.T) {
 	t.Parallel()
 	want := delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: joinIssuer}}}

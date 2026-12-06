@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pacto installation",
+  "description": "The common core of a child Pacto installation in the cluster a kubeconfig Secret names: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["registry", "cluster"],
+  "properties": {
+    "profile": {
+      "type": "string",
+      "description": "The child's installation profile: platform (the default) delivers and provisions, default only observes.",
+      "enum": ["default", "platform"],
+      "default": "platform",
+      "x-pacto-tier": "contract"
+    },
+    "registry": {
+      "type": "string",
+      "description": "The child's registry (host[/path], no scheme), where it publishes its signed target snapshots and lists its golden paths and offerings.",
+      "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([-._a-z0-9]*[a-z0-9])?)*$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract"
+    },
+    "cluster": {
+      "type": "object",
+      "description": "The cluster the child runs in, through a kubeconfig Secret in this namespace, set once. The cluster runs no other Pacto installation.",
+      "additionalProperties": false,
+      "required": ["kubeconfigRef"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "kubeconfigRef": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+          "maxLength": 253,
+          "description": "The Secret holding the kubeconfig."
+        },
+        "kubeconfigEntry": {
+          "type": "string",
+          "description": "The Secret key holding the kubeconfig.",
+          "pattern": "^[-._a-zA-Z0-9]+$",
+          "maxLength": 253,
+          "default": "value"
+        }
+      }
+    },
+    "memberClusters": {
+      "type": "array",
+      "description": "The parent's approved cluster members the child starts with, by name, each picked from the parent's member inventory (pacto cluster list). The child's team approves each one.",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+        "maxLength": 63
+      },
+      "default": [],
+      "x-pacto-tier": "tunable"
+    },
+    "sharedCatalogs": {
+      "type": "array",
+      "description": "The parent's shared catalogs the child imports, by name, each picked from the catalogs the parent's Settings list.",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+        "maxLength": 63
+      },
+      "default": [],
+      "x-pacto-tier": "tunable"
+    },
+    "readerAuthRef": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$",
+      "maxLength": 253,
+      "description": "A Secret in this namespace with a read-only pull credential for the child's registry, which the parent reads the child's target snapshots with.",
+      "default": "",
+      "x-pacto-tier": "contract"
+    },
+    "ui": {
+      "type": "object",
+      "description": "The child's dashboard, cluster-internal unless expose is on. Each slot names another configuration of this service that provisions it from the catalog.",
+      "additionalProperties": false,
+      "x-pacto-tier": "contract",
+      "properties": {
+        "expose": {
+          "type": "boolean",
+          "description": "Serve the UI outside the cluster through the slots below.",
+          "default": false
+        },
+        "route": {
+          "type": "string",
+          "description": "The http-route configuration that serves the UI.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "http-route"
+        },
+        "tls": {
+          "type": "string",
+          "description": "The certificate configuration for the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "The dns-record configuration that publishes the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "dns-record"
+        },
+        "login": {
+          "type": "string",
+          "description": "The oidc-auth configuration in front of the route.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "oidc-auth"
+        }
+      },
+      "if": {
+        "properties": {
+          "expose": {
+            "const": true
+          }
+        },
+        "required": ["expose"]
+      },
+      "then": {
+        "required": ["route", "tls", "hostname"]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": ["expose"]
+          },
+          "then": {
+            "required": ["login"],
+            "x-pacto-refusal": "UIExposedWithoutLogin",
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off"
+          }
+        }
+      ]
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

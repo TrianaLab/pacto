@@ -1,4 +1,4 @@
-# Field coverage inventory for the Pacto v2.6 contract schema (2.5 with an optional environments[].file and environments[].offering).
+# Field coverage inventory for the Pacto v2.6 contract schema (2.5 with an optional environments[].file, environments[].offering, interface and service.implements).
 #
 # One entry per schema path (dotted, [] for array items) and, under values, one per
 # enum value. pkg/validation/fieldcoverage_test.go walks the schema and fails when a
@@ -475,6 +475,54 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.external/invalid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.external/needs-2.5
       e2e: []
+  service.implements:
+    meaning: The canonical interface the contract implements; pactoVersion 2.6.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: ref required, never beside interface, pactoVersion 2.6; lock: the ref is pinned like a configuration reference; diff: added non-breaking, removed potentially breaking'
+    outcomes: SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6
+    limitations: the vendored core equality (AdapterInterfaceMismatch) is judged where the interface is pulled, at plan
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      - pkg/diff/canonical_test.go:TestDiffImplements
+      - pkg/contract/contract_test.go:TestContract_ReferenceRefs_Implements
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/needs-2.6
+      e2e: []
+  service.implements.ref:
+    meaning: The oci:// reference of the interface.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: 1 to 512 characters with no control characters; diff: a new digest is graded by the vendored core diff'
+    outcomes: SCHEMA_VIOLATION
+    limitations: an unpinned reference is pinned by pacto lock
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffImplements
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.ref/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.ref/invalid
+      e2e: []
+  service.implements.adapter:
+    meaning: The adapter key, lowerCamelCase; only an adapter carries it.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: lowerCamelCase, no service.offering beside it; check: the adapter extensions schema rules (ExtensionRequired, OfferingSchemaOpen); diff: any change is breaking'
+    outcomes: SCHEMA_VIOLATION, ExtensionRequired, OfferingSchemaOpen
+    limitations: shadowing of a core field is judged by the conformance kit, which reads the interface
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      - pkg/diff/canonical_test.go:TestDiffImplements
+      - pkg/validation/offering_interface_test.go:TestAdapterExtensionsChecked
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/offering-beside
+      e2e: []
   service.owner:
     meaning: Who owns the service.
     runtime: static-only
@@ -677,6 +725,384 @@ fields:
           integration:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/service.owner.contacts[].purpose=notifications
           e2e: []
+  interface:
+    meaning: Marks the contract as a canonical interface, the common core every adapter honours; pactoVersion 2.6.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: apiVersion, kind, xrd, outputs, conditions and creates required, no service.offering or service.implements beside it, pactoVersion 2.6; check: the provisioning core is closed, reserves extensions, tiers and defaults every field and is a subset of the embedded XRD (InterfaceInvalid); diff: removed is breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid, NEEDS_PACTO_2_6 before 2.6
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface/offering-beside
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface/needs-2.6
+      e2e: []
+  interface.apiVersion:
+    meaning: The group and version of the embedded XRD.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: <group>/v<major>; check: equals the XRD group and a version it serves (InterfaceInvalid); diff: modified is breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.apiVersion/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.apiVersion/invalid
+      e2e: []
+  interface.kind:
+    meaning: The composite kind the embedded XRD defines.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: an upper-case kind; check: equals the XRD kind (InterfaceInvalid); diff: modified is breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/invalid
+      e2e: []
+  interface.xrd:
+    meaning: The path of the embedded XRD in the bundle.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'check: the file reads as an XRD (InterfaceInvalid); diff: modified is non-breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/invalid
+      e2e: []
+  interface.category:
+    meaning: What the interface is, from the closed category table.
+    runtime: static-only
+    evidence: 'none: a classification Pacto reads for catalog filters, policy selectors and fleet search'
+    rule: 'schema: one of the closed categories (InterfaceTaxonomyUnknown)'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: the catalog filters, policy selectors and fleet facets read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid
+      e2e: []
+    values:
+      database:
+        meaning: 'a database: relational, document, keyValue, wideColumn, graph or timeSeries'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=database
+          e2e: []
+      cache:
+        meaning: 'a cache: keyValue'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache
+          e2e: []
+      messaging:
+        meaning: 'messaging: queue or stream'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging
+          e2e: []
+      storage:
+        meaning: 'storage: object, block, file or backup'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage
+          e2e: []
+      network:
+        meaning: 'network: route, dns or gateway'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network
+          e2e: []
+      identity:
+        meaning: 'identity: authentication, oidc or workloadIdentity'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity
+          e2e: []
+      security:
+        meaning: 'security: certificate, secrets or policy'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security
+          e2e: []
+      observability:
+        meaning: 'observability: telemetry'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability
+          e2e: []
+      compute:
+        meaning: 'compute: cluster or sandbox'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute
+          e2e: []
+      ai:
+        meaning: 'ai: model or agent'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai
+          e2e: []
+      platform:
+        meaning: 'a platform: controlPlane'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform
+          e2e: []
+  interface.family:
+    meaning: The family within the category, from the closed list of the category.
+    runtime: static-only
+    evidence: 'none: a classification Pacto reads for catalog filters, policy selectors and fleet search'
+    rule: 'schema: one of the families of its category (InterfaceTaxonomyUnknown)'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: the catalog filters, policy selectors and fleet facets read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid
+      e2e: []
+  interface.outputs:
+    meaning: What a consumer reads from every adapter.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: at least one of keys and status'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs/invalid
+      e2e: []
+  interface.outputs.keys:
+    meaning: The connection Secret keys every adapter writes.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: unique Secret key names; diff: a key removed is breaking, added non-breaking'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys/invalid
+      e2e: []
+  interface.outputs.keys[]:
+    meaning: One connection Secret key.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: a Secret key name'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys[]/invalid
+      e2e: []
+  interface.outputs.status:
+    meaning: The status paths every adapter reports.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'check: each path is in the XRD status (InterfaceInvalid); diff: a required path removed or added is breaking, an optional one added non-breaking'
+    outcomes: InterfaceInvalid
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status/invalid
+      e2e: []
+  interface.outputs.status[]:
+    meaning: One status output.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: path and required required'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[]/invalid
+      e2e: []
+  interface.outputs.status[].path:
+    meaning: The dotted path under the composite status.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: dotted property names, at most 8 segments'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].path/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].path/invalid
+      e2e: []
+  interface.outputs.status[].required:
+    meaning: Whether every adapter writes the path.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: boolean; diff: turning required is breaking, optional potentially breaking'
+    outcomes: PARSE_ERROR
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].required/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].required/invalid
+      e2e: []
+  interface.outputs.status[].echoes:
+    meaning: The core input the path echoes.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'check: names a core field (InterfaceInvalid)'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].echoes/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].echoes/invalid
+      e2e: []
+  interface.conditions:
+    meaning: The conditions every adapter reports.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: unique, contains Ready; diff: a condition removed is breaking'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions/invalid
+      e2e: []
+  interface.conditions[]:
+    meaning: One condition type.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: an upper-case condition type'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/invalid
+      e2e: []
+  interface.creates:
+    meaning: The ceiling of kinds any adapter may compose.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: at least one entry; diff: an entry removed is breaking, added non-breaking'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates/invalid
+      e2e: []
+  interface.creates[]:
+    meaning: One group, and optionally kind, an adapter may compose.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: group required'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/invalid
+      e2e: []
+  interface.creates[].group:
+    meaning: The API group, empty for the core group.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: a DNS subdomain or empty'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].group/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].group/invalid
+      e2e: []
+  interface.creates[].kind:
+    meaning: The kind; absent allows every kind of the group.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
+    rule: 'schema: an upper-case kind'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the provider adapter and the conformance kit read it from later phases of release C
+    tests:
+      unit:
+      - pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].kind/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].kind/invalid
+      e2e: []
   interfaces:
     meaning: The interfaces the service exposes.
     runtime: not-applicable

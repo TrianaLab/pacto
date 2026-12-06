@@ -1,7 +1,3 @@
-# What a cache claim gives the consuming workload: the password the
-# Composition generates in <resource>-valkey-auth for the ACL user default.
-# The Composition comes from the cache package of this catalog, which the
-# platform team installs, so the file names no producer.
-outputs:
-  keys: [password]
-  secret: "{name}-valkey-auth"
+# The adapters the cache offering binds: valkey in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/cache/valkey:1.0.0

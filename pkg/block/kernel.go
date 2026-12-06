@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -145,7 +146,10 @@ type Change struct {
 }
 
 // Affected is one consumer a change reaches and why.
-type Affected struct{ Service, Why string }
+type Affected struct {
+	Service string `json:"service" doc:"The consumer the change reaches"`
+	Why     string `json:"why" doc:"Why it reaches it and what happens to it"`
+}
 
 // GateResult is one gate's verdict on a plan and the code it cites.
 type GateResult struct {
@@ -260,6 +264,9 @@ type Options struct {
 	// Sandbox starts a test's sandbox instance; internal/app proposes it as
 	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
+	// Live runs an adapter's live leg with the caller's kube credentials;
+	// nil runs none, so a live test is LiveTestNeedsLocalCredentials.
+	Live func(ctx context.Context, b Block, t LiveTest) (*adapterkit.LiveReport, error)
 	// Inventory lists the objects Pacto touches; nil answers a partial
 	// empty page (unknown, never "touches nothing").
 	Inventory Inventory
@@ -275,6 +282,11 @@ type Options struct {
 	// Catalogs reads the catalogs the installation lists (blocks.catalogs);
 	// nil reads none, so a catalog listing is partial.
 	Catalogs Catalogs
+	// AdapterProofs reads the conformance proofs attached to the adapter
+	// ref names under the installation's trust (D14); nil reads none, so
+	// an implementing offering's plan leaves each adapter's conformance to
+	// a person.
+	AdapterProofs func(ctx context.Context, ref string) adapterkit.Proofs
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -541,7 +553,9 @@ func draftsOffering(c Change) bool {
 // registry; nothing that grants access in creates; and every object kind
 // the draft's hosted files and the named producers' files can create, at
 // any depth, inside creates. An offering naming no producer and hosting
-// none is OfferingWithoutProducer.
+// none is OfferingWithoutProducer. An implementing offering binds adapters
+// instead: an adapter per class in every environment, each pinned, read
+// and judged with its platform values (adaptersOf).
 func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
@@ -550,19 +564,31 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	available, unread := k.availability(ctx, p.Name)
 	if unread != nil {
 		p.Gates = append(p.Gates, GateResult{Gate: "producers", Verdict: availabilityUnread})
-		if len(b.Producers) > 0 { // keyed by environment over a map not read: a person decides
+		if len(b.Producers) > 0 || len(b.Adapters) > 0 { // keyed by environment over a map not read: a person decides
 			n := availabilityNote(ProducersFile, unread)
 			p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
 		}
 	}
 	reqs := requirements(b)
-	out := producer.CheckBinding(b, available)
+	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
+	if b.Implementing() {
+		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
+		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
+		for _, n := range notes {
+			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
+				p.NeedsPerson = append(p.NeedsPerson, n.Code)
+			}
+		}
+	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
 			" and hosts none, so nothing would make what a consumer asks for"))
 	}
 	files := maps.Clone(p.Files)
 	for _, q := range reqs {
+		if q.Kind != RequirementProducer {
+			continue // an adapter: adaptersOf read it
+		}
 		got, refused := k.producerRule(ctx, q)
 		out = append(out, refused...)
 		for name, data := range got.Files {
@@ -633,6 +659,9 @@ func (k *Kernel) chartFiles(ctx context.Context) producer.ChartReader {
 // parameter checks, bindings included; it adds ParameterPrivileged to the
 // codes that need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
+	if p.Change.Start != nil && p.Change.Start.Catalog != nil {
+		return nil // a catalog copies signed blocks, each judged by its import (importEntries)
+	}
 	draft := draftOf(*p)
 	var out []refusal.Refusal
 	for _, c := range spec.Suite {

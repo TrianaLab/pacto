@@ -359,6 +359,15 @@ func (r *restrictor) targets() {
 		r.out.Targets[k] = t
 	}
 	r.out.Clusters = restrictClusters(s.Clusters, r.out.Targets, r.readable, r.visible)
+	r.out.Brownfield = restrictBrownfield(s.Brownfield, r.out.Clusters)
+}
+
+// restrictBrownfield is the composite kinds read on a cluster the view
+// keeps, or on no named cluster: one read on a hidden cluster would name it.
+func restrictBrownfield(bs []BrownfieldTarget, kept []ClusterRecord) []BrownfieldTarget {
+	return slices.DeleteFunc(slices.Clone(bs), func(b BrownfieldTarget) bool {
+		return b.Cluster != "" && !slices.ContainsFunc(kept, func(c ClusterRecord) bool { return c.ID == b.Cluster })
+	})
 }
 
 // revisions keeps the revisions of the services the caller may read. The

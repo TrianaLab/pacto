@@ -231,6 +231,7 @@ nav:
       - Building blocks: building-blocks.md
       - Producers: producers.md
       - Connection Secrets: connection-secrets.md
+      - Interfaces and adapters: interfaces-and-adapters.md
       - Export services to Backstage: backstage.md
       - Sit on top of any platform: any-platform.md
       - Export from the registry offline: backstage-registry.md
@@ -315,6 +316,7 @@ nav:
           - Publish: contract-reference/publish.md
           - Checks: contract-reference/checks.md
           - Environments: contract-reference/environments.md
+          - Interface: contract-reference/interface.md
           - Validation layers: contract-reference/validation.md
           - Overrides: contract-reference/overrides.md
           - Change classification: contract-reference/diff.md
@@ -363,5 +365,6 @@ nav:
   - Changelog:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
+      - Catalog pack layout: maintainers/catalog-pack-layout.md
       - MCP tool review: maintainers/mcp-tool-review.md
       - Registry index: maintainers/registry-index.md

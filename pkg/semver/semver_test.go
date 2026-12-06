@@ -95,3 +95,15 @@ func TestNewConstraint(t *testing.T) {
 		t.Fatal("a bad range parsed")
 	}
 }
+
+func TestNewest(t *testing.T) {
+	for want, tags := range map[string][]string{
+		"1.2.0":      {"latest", "1.0.0", "1.2.0", "2.0.0-rc.1"},
+		"2.0.0-rc.2": {"2.0.0-rc.1", "2.0.0-rc.2", "main"},
+		"":           {"latest"},
+	} {
+		if got := Newest(tags); got != want {
+			t.Errorf("%v: %q", tags, got)
+		}
+	}
+}

@@ -48,6 +48,8 @@ type blockArgs struct {
 	// set and reset are the document paths an edit sets (path=value) and
 	// the keys it resets to their defaults.
 	set, reset []string
+	// implements is the interface an offering implements (--implements).
+	implements string
 	proposed   bool
 	upgrade    bool
 	// vuln is the vulnerability an accept edit accepts, its until date and why.
@@ -94,6 +96,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
 	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
 	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more")
+	f.StringVar(&a.implements, "implements", "", "with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of")
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
@@ -309,6 +312,9 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 // paths adds to c's edit the document paths --set sets and the keys
 // --reset resets.
 func (a *blockArgs) paths(c *block.Change) error {
+	if a.implements != "" {
+		a.set = append(a.set, "implements="+a.implements) // pacto_block_plan sends it as edit.implements
+	}
 	if len(a.set) == 0 && len(a.reset) == 0 {
 		return nil
 	}
@@ -684,6 +690,9 @@ block get --detail schema --path does.`,
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
+  # Plan drafting the platform's XRD behind the inferred offering xpostgres as an adapter of the postgresql interface
+  pacto block plan adapter/acme-xpostgres --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --implements ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:... --registry ghcr.io/acme/adapters --version 0.1.0 --owner team-platform
+
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
@@ -826,6 +835,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	for _, n := range p.Notes {
 		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
+	}
+	for _, a := range p.Impact {
+		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)

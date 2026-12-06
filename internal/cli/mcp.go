@@ -284,6 +284,14 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 		bc := app.BlockCallerOf(ctx)
 		bc.Sandbox = app.BlockSandbox{Delivery: c, Namespace: namespace, Stage: name, Class: class}
 		return app.WithBlockCaller(ctx, bc), err
+	}, Live: func(ctx context.Context) (context.Context, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return ctx, refusal.New(refusal.ClusterUnreachable, "live", "the live leg reads the cluster your kubeconfig reaches: "+err.Error())
+		}
+		bc := app.BlockCallerOf(ctx)
+		bc.LiveCluster = app.NewKubeLive(dyn)
+		return app.WithBlockCaller(ctx, bc), nil
 	}}
 }
 

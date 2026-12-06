@@ -1,0 +1,3 @@
+name: app.conformance.test
+type: CNAME
+target: lb.conformance.test

@@ -1413,7 +1413,8 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering, external, repository and environment.
+// owner, source, domain, offering, external, repository, environment,
+// interface and adapter.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1447,6 +1448,8 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.repositoryDetail(key)
 	case KindEnvironment:
 		return q.environmentDetail(key)
+	case KindInterface, KindAdapter:
+		return q.canonicalDetail(kind, key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}
@@ -1663,8 +1666,34 @@ func (q *Query) targetDetail(key string) (*EntityDetail, error) {
 	}, nil
 }
 
+// ownerRevisions walks the revisions that declare owner key: the services
+// they claim, their refs (tallied into sum) and the golden paths among them.
+func (q *Query) ownerRevisions(key string, sum *OwnerSummary) (map[ServiceKey]bool, []EntityRef, int) {
+	claimed := map[ServiceKey]bool{}
+	var revisions []EntityRef
+	paths := 0
+	for _, r := range q.snap.Revisions {
+		switch {
+		case !revisionClaim(q.snap, r).IsKey(key):
+		case q.goldenPath(r.ServiceKey):
+			paths++
+		case q.apart(r.ServiceKey): // an interface's or adapter's revision is that entity's
+		default:
+			claimed[r.ServiceKey] = true
+			revisions = append(revisions, revisionEntityRef(r))
+			sum.Readiness.add(r.Readiness)
+			// Read validity from the authoritative snapshot record: revisionStatus knows
+			// the difference between "validated and invalid" and "never validated".
+			if revisionStatus(r) == StatusInvalid {
+				sum.InvalidRevisions++
+			}
+		}
+	}
+	return claimed, revisions, paths
+}
+
 func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
-	var services, deployments, revisions []EntityRef
+	var services, deployments []EntityRef
 	// The aggregate is accumulated in the SAME walk that builds the previews, over the
 	// same records, so the summary and the lists can never describe two populations.
 	var sum OwnerSummary
@@ -1681,26 +1710,9 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 	// `team-a` the estate of `team-a-platform`.
 	// The golden paths of the owner are no part of the estate; they only keep
 	// the page of an owner who publishes nothing else.
-	claimed := map[ServiceKey]bool{}
-	paths := 0
-	for _, r := range q.snap.Revisions {
-		switch {
-		case !revisionClaim(q.snap, r).IsKey(key):
-		case q.goldenPath(r.ServiceKey):
-			paths++
-		default:
-			claimed[r.ServiceKey] = true
-			revisions = append(revisions, revisionEntityRef(r))
-			sum.Readiness.add(r.Readiness)
-			// Read validity from the authoritative snapshot record: revisionStatus knows
-			// the difference between "validated and invalid" and "never validated".
-			if revisionStatus(r) == StatusInvalid {
-				sum.InvalidRevisions++
-			}
-		}
-	}
+	claimed, revisions, paths := q.ownerRevisions(key, &sum)
 	for sk, s := range q.snap.Services {
-		if !claimed[sk] || s.Inferred() {
+		if !claimed[sk] || s.Inferred() || !s.listed() {
 			continue
 		}
 		if claims := q.ownerClaimsOf(s); !slices.Contains(claims.keys, key) {
@@ -1751,7 +1763,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 	owners := map[string]bool{}
 	paths := 0
 	for _, s := range q.snap.Services {
-		if key == "" || s.BusinessDomain != key || s.Inferred() {
+		if key == "" || s.BusinessDomain != key || s.Inferred() || !s.listed() {
 			continue
 		}
 		// A golden path is no part of the estate; it only keeps the page.
@@ -1839,8 +1851,10 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
+	entity := offeringEntityRef(key, offeringProvenance(q.snap, key))
+	q.setImplementation(&entity, records)
 	return &EntityDetail{
-		Meta: meta, Entity: offeringEntityRef(key, offeringProvenance(q.snap, key)),
+		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
@@ -2490,7 +2504,7 @@ func evidenceForTargets(targets []*TargetRecord) []EvidenceItem {
 func (q *Query) entitiesFromSource(key string) []EntityRef {
 	var out []EntityRef
 	for _, s := range q.snap.Services {
-		if slices.Contains(s.Sources, key) {
+		if slices.Contains(s.Sources, key) && s.listed() {
 			out = append(out, serviceEntityRef(s))
 		}
 	}

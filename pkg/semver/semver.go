@@ -6,6 +6,7 @@ package semver
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/Masterminds/semver/v3"
 )
@@ -34,6 +35,21 @@ func Latest(tags []string) string {
 		return ""
 	}
 	return f[0]
+}
+
+// Newest is the highest release tag, else the highest prerelease, "" with
+// no version tag: orgindex.Newest's rule.
+func Newest(tags []string) string {
+	versions := Filter(tags)
+	for _, t := range versions {
+		if core, _, _ := strings.Cut(t, "+"); !strings.Contains(core, "-") {
+			return t
+		}
+	}
+	if len(versions) > 0 {
+		return versions[0]
+	}
+	return ""
 }
 
 // Compare orders two version strings for ASCENDING (oldest-first) sorting and

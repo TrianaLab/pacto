@@ -31,11 +31,17 @@ type fakeSources struct {
 	// Pactos lists; offerings what Offerings answers and offeringRefs the
 	// references it was asked; provisioned and provisionedWhy what
 	// Provisioned answers.
-	contracts      map[string]Revision
-	pactos         []PactoView
-	pactosErr      error
-	offerings      []OfferingRevision
-	offeringRefs   []string
+	contracts    map[string]Revision
+	pactos       []PactoView
+	pactosErr    error
+	offerings    []OfferingRevision
+	offeringRefs []string
+	// adapterProofs is what AdapterProofs answers and adapterRefs the
+	// adapter refs it was asked.
+	adapterProofs []AdapterProofs
+	// interfaces is what Interfaces answers.
+	interfaces     InterfaceReader
+	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
 	// lastProvisioned and lastErr are what LastProvisioned answers; read
@@ -80,6 +86,13 @@ func (f *fakeSources) Offerings(_ context.Context, _ StageObject, refs []string)
 	f.offeringRefs = refs
 	return f.offerings
 }
+
+func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []string) []AdapterProofs {
+	f.adapterRefs = refs
+	return f.adapterProofs
+}
+
+func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
 
 func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
 	return f.provisioned, f.provisionedWhy
@@ -330,5 +343,24 @@ func TestOfferingSides(t *testing.T) {
 	got := offeringSides(rev, rev)
 	if len(got) != 1 || got[0].ContractRef != "oci://reg.example/offerings/postgresql@"+c3 || got[0].Digest != c3 || got[0].Bundle.Contract != r.Provider {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestAssemblePlanInputProvisionResolvesInterfaces: a provision resolves a
+// configuration that references a canonical interface through the
+// source's reader before it checks offering signatures and adapter proofs,
+// so both read the offering and adapters that serve it.
+func TestAssemblePlanInputProvisionResolvesInterfaces(t *testing.T) {
+	var asked []string
+	to := ifaceConsumer(t)
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{to.ContractRef: to},
+		pactos:     []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		interfaces: interfaceReader(cnpgByDefault(t, c3, cnpgFixture(t)), &asked)}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{To: to.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.To.ConfigRefs["database"].Offering == nil || len(src.offeringRefs) != 1 || len(src.adapterRefs) != 2 {
+		t.Fatalf("got %+v, offerings %v, adapters %v, %v", in.To.ConfigRefs["database"], src.offeringRefs, src.adapterRefs, err)
 	}
 }

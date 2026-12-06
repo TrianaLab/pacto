@@ -3,6 +3,7 @@ package publish
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -49,6 +51,39 @@ type BundleVerifier func(bundle, digest []byte) (predicateType string, err error
 // named by a write-once pacto-sig tag too on a registry without the
 // Referrers API.
 func SignDigest(ctx context.Context, reg Registry, s Signer, repo, digest string) error {
+	return attest(ctx, reg, s, repo, digest, SignPredicate, []byte("{}"))
+}
+
+// AttachConformance signs the conformance proof p of the adapter
+// repo@digest (predicate adapterkit.PredicateConformance) and attaches it
+// as the adapter's referrer, as SignDigest attaches a signature.
+func AttachConformance(ctx context.Context, reg Registry, s Signer, repo, digest string, p adapterkit.Proof) error {
+	predicate, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return attest(ctx, reg, s, repo, digest, adapterkit.PredicateConformance, predicate)
+}
+
+// attest signs a statement of predicateType holding predicate over
+// repo@digest and attaches it as its referrer.
+func attest(ctx context.Context, reg Registry, s Signer, repo, digest, predicateType string, predicate []byte) error {
+	h, err := v1.NewHash(digest)
+	if err != nil {
+		return err
+	}
+	statement := fmt.Appendf(nil, `{"_type":%q,"subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":%s}`,
+		delivery.StatementType, h.Hex, predicateType, predicate)
+	bundle, err := s.Sign(ctx, delivery.PayloadType, statement)
+	if err != nil {
+		return err
+	}
+	return attachBundle(ctx, reg, repo, digest, bundle, predicateType)
+}
+
+// attachBundle attaches the signed bundle of a predicateType statement to
+// repo@digest as its referrer.
+func attachBundle(ctx context.Context, reg Registry, repo, digest string, bundle []byte, predicateType string) error {
 	h, err := v1.NewHash(digest)
 	if err != nil {
 		return err
@@ -61,14 +96,8 @@ func SignDigest(ctx context.Context, reg Registry, s Signer, repo, digest string
 	if err != nil || head == nil {
 		return fmt.Errorf("reading %s@%s back: %v", repo, digest, err)
 	}
-	statement := fmt.Appendf(nil, `{"_type":%q,"subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":{}}`,
-		delivery.StatementType, h.Hex, SignPredicate)
-	bundle, err := s.Sign(ctx, delivery.PayloadType, statement)
-	if err != nil {
-		return err
-	}
 	subject := v1.Descriptor{MediaType: types.MediaType(head.MediaType), Size: head.Size, Digest: h}
-	ann := map[string]string{deliveryrecord.AnnBundleContent: "dsse-envelope", deliveryrecord.AnnPredicateType: SignPredicate}
+	ann := map[string]string{deliveryrecord.AnnBundleContent: "dsse-envelope", deliveryrecord.AnnPredicateType: predicateType}
 	img, art := newReferrer(delivery.BundleMediaType, delivery.BundleMediaType, []byte("{}"), delivery.BundleMediaType, bundle, ann, subject)
 	return writeReferrer(ctx, reg, mode, repo, digest, img, art)
 }

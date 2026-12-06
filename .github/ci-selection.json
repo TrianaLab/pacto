@@ -570,7 +570,8 @@
       },
       "idp-starter-vcluster": {
         "paths": [
-          "catalog/starter/crossplane/vcluster/**",
+          "catalog/starter/adapters/vcluster/vcluster/crossplane/**",
+          "catalog/starter/interfaces/vcluster/**",
           "release/mirror/push.sh",
           "tests/acceptance/kind/idp-starter-vcluster.sh"
         ]

@@ -587,7 +587,8 @@ jobs:
 
   # pacto-publishes: starter-catalog
   # The starter catalog pack (catalog/starter): the pack at the core version and
-  # each entry at its own version, signed keyless. Its needs hold no kubernetes
+  # each entry at its own version, signed keyless, each adapter with its
+  # conformance proof attested keyless. Its needs hold no kubernetes
   # publisher, so a core-only release publishes it too. A published entry
   # version never changes: check runs the block conformance suite and refuses an
   # entry whose bytes differ from what is published at its version (or a
@@ -655,6 +656,13 @@ jobs:
           # entries that already carry a release signature if the referrers grow too many.
           jq -r '.entries[].ref' "$RUNNER_TEMP/pack/pack.json" | while read -r entry; do
             cosign sign --yes "$entry"
+          done
+          # Each adapter's conformance proof (the kit's static and render legs, which
+          # build wrote to proofs/<adapter>.json), attested keyless as a referrer of
+          # the adapter by the release identity: the attester a trust lists with
+          # attests: [adapter]. Every adapter entry carries one.
+          jq -r '.entries[] | select(.kind == "adapter") | [.name, .ref] | @tsv' "$RUNNER_TEMP/pack/pack.json" | while IFS=$'\t' read -r name entry; do
+            cosign attest --yes --type pacto.trianalab.io/adapter-conformance/v1 --predicate "$RUNNER_TEMP/pack/proofs/$name.json" "$entry"
           done
           cosign sign --yes "${REF}@${EXPECTED}"
 

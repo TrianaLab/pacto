@@ -116,10 +116,11 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 				return nil, blockError(err)
 			}
 			p, ticket, err := w.PlanPending(requestFrom(ctx), d.Change)
+			out := planView(p, ticket)
 			if err != nil {
-				return nil, planError(err, p.Refusals)
+				return nil, planError(err, &out)
 			}
-			return &blockPlanOutput{Body: planView(p, ticket)}, nil
+			return &blockPlanOutput{Body: out}, nil
 		})
 		huma.Register(api, huma.Operation{
 			OperationID: "block-draft-publish", Method: http.MethodPost, Path: "/api/block/drafts/publish", Tags: []string{"Blocks"},

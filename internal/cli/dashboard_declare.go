@@ -195,6 +195,14 @@ func (d *dashboardDeclarer) offeringRequest(r *http.Request, req app.DeclareRequ
 		return req, refusal.New(refusal.NotAllowed, "registry", "the dashboard publishes only under "+d.registry+", not "+reg+": run the command")
 	}
 	req.Registry = cmp.Or(off.Registry, d.registry)
+	switch {
+	case off.AcceptedAs == "adapter" && off.Implements == "":
+		return req, refusal.New(refusal.ArgumentInvalid, "implements", "accepting the source as an adapter names the canonical interface it implements, pinned by digest")
+	case off.AcceptedAs == "adapter":
+		req.Adapter = &app.AdapterAcceptance{Implements: off.Implements}
+	case off.Implements != "":
+		return req, refusal.New(refusal.ArgumentInvalid, "implements", "implements goes with acceptedAs adapter")
+	}
 	if cfg != nil {
 		req.Dynamic, _ = d.client(r, cfg)
 	}

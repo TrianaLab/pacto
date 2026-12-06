@@ -30,6 +30,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -97,7 +98,7 @@ func restoreSpec(r delivery.RestoreParams) map[string]any {
 
 // Errors of Render.
 var (
-	ErrNoXRD           = errors.New("no XRD maps to the offering")
+	ErrNoXRD           = errors.New("no XRD maps to the offering or defines the adapter's target")
 	ErrAmbiguousSlug   = errors.New("two XRDs map to the offering")
 	ErrClassNotOffered = errors.New("the class is not in the offering's class enum")
 	ErrNotNamespaced   = errors.New("the XRD serves no namespaced kind")
@@ -107,24 +108,27 @@ var (
 // Render is the object one intent change asks for: a Claim when the XRD that
 // maps to change.Offering names claimNames (legacy v1), else a namespaced XR
 // of a v2 XRD. classes is the class enum of the offering the intent pins: the
-// class selects the Composition only when it is listed there. values is the
+// class selects the Composition only when it is listed there. ad is the
+// producers file of the adapter the change renders through, nil for a
+// standalone offering: the XRD is then the one of its target kind, the
+// Composition its classes entry (an absent class reads as default) and
+// every value lands where its fields map says (Spec). values is the
 // rendered request; every value but the class goes under spec. The object
 // carries the labels of this use, its deletion policy and the intent seq and
 // record that wrote it, and, for a Claim, names its connection Secret like the resource.
-func Render(change delivery.ProvisionChange, values map[string]any, classes []string, svc delivery.ServiceRef,
+func Render(change delivery.ProvisionChange, values map[string]any, classes []string, ad *producer.Binding, svc delivery.ServiceRef,
 	env string, seq int64, record string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	f, err := formOf(change.Offering, xrds)
+	f, err := formOf(change.Offering, target(ad), xrds)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(classes, change.Class) {
-		return nil, fmt.Errorf("%w: %q", ErrClassNotOffered, change.Class)
+	composition, err := compositionOf(change.Class, classes, ad)
+	if err != nil {
+		return nil, err
 	}
-	spec := map[string]any{}
-	for k, v := range values {
-		if k != classKey {
-			spec[k] = runtime.DeepCopyJSONValue(v) // values are JSON-decoded from the intent
-		}
+	spec, err := specOf(values, ad)
+	if err != nil {
+		return nil, err
 	}
 	if r := change.Restore; r != nil {
 		spec[restoreKey] = restoreSpec(*r)
@@ -138,11 +142,63 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 	obj.SetAnnotations(map[string]string{AnnotationDeletionPolicy: change.DeletionPolicy,
 		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
 	// The paths are fixed and spec is a map, so setting a string never fails.
-	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
+	_ = unstructured.SetNestedField(obj.Object, composition, f.compositionRef...)
 	if f.secretRef != nil {
 		_ = unstructured.SetNestedField(obj.Object, connectionSecret(change, svc, env), f.secretRef...)
 	}
 	return obj, nil
+}
+
+// compositionOf is the Composition class picks: for an adapter ad, class
+// itself when it already names one of ad's Compositions (the plan resolves
+// it), else ad's classes entry for it (an absent class reads as default);
+// for a standalone offering, class when classes lists it.
+func compositionOf(class string, classes []string, ad *producer.Binding) (string, error) {
+	switch {
+	case ad == nil && slices.Contains(classes, class):
+		return class, nil
+	case ad == nil:
+	case slices.Contains(slices.Collect(maps.Values(ad.Classes)), class):
+		return class, nil
+	case ad.Composition(class) != "":
+		return ad.Composition(class), nil
+	}
+	return "", fmt.Errorf("%w: %q", ErrClassNotOffered, class)
+}
+
+// specOf is the spec content values render as for the adapter ad (nil for
+// a standalone offering: every value but the class at its own key),
+// through adapterkit.Spec, the mapping the conformance kit proves.
+func specOf(values map[string]any, ad *producer.Binding) (map[string]any, error) {
+	if ad == nil {
+		return adapterkit.Spec(values, producer.Binding{})
+	}
+	return adapterkit.Spec(values, *ad)
+}
+
+// landing is where, relative to spec, the source path src lands for the
+// adapter ad: the target of its longest fields entry that is src or holds
+// it, else src itself.
+func landing(src string, ad *producer.Binding) string {
+	for p := src; ad != nil; {
+		if f, ok := ad.Fields[p]; ok {
+			return strings.TrimPrefix(f.To, "spec.") + strings.TrimPrefix(src, p)
+		}
+		i := strings.LastIndex(p, ".")
+		if i < 0 {
+			break
+		}
+		p = p[:i]
+	}
+	return src
+}
+
+// target is the composite kind the adapter ad writes, nil for none.
+func target(ad *producer.Binding) *producer.AdapterTarget {
+	if ad == nil {
+		return nil
+	}
+	return ad.Target
 }
 
 // BindIdentity is values with the claim field at the dot path field set to
@@ -200,9 +256,10 @@ func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string) 
 }
 
 // Resource is the API resource and kind of the object Render writes for
-// offering, the one its update and delete read.
-func Resource(offering string, xrds []unstructured.Unstructured) (schema.GroupVersionResource, string, error) {
-	f, err := formOf(offering, xrds)
+// offering, or for the adapter target t when the change renders through
+// one: the one its update and delete read.
+func Resource(offering string, t *producer.AdapterTarget, xrds []unstructured.Unstructured) (schema.GroupVersionResource, string, error) {
+	f, err := formOf(offering, t, xrds)
 	return f.gvr, f.kind, err
 }
 
@@ -214,13 +271,42 @@ type form struct {
 	compositionRef, secretRef []string
 }
 
-// formOf is the form of the one XRD that maps to offering.
-func formOf(offering string, xrds []unstructured.Unstructured) (form, error) {
+// formOf is the form of the one XRD that maps to offering, or of the one
+// that defines the adapter target t, at t's version: the slug names the XRD
+// of a standalone offering only.
+func formOf(offering string, t *producer.AdapterTarget, xrds []unstructured.Unstructured) (form, error) {
+	if t != nil {
+		return formOfTarget(*t, xrds)
+	}
 	xrd, err := xrdFor(offering, xrds)
 	if err != nil {
 		return form{}, err
 	}
 	return formOfXRD(xrd)
+}
+
+// formOfTarget is the form of the XRD whose group and kind (composite or
+// claim) t names, written at t's version.
+func formOfTarget(t producer.AdapterTarget, xrds []unstructured.Unstructured) (form, error) {
+	gv, err := schema.ParseGroupVersion(t.APIVersion)
+	if err != nil {
+		return form{}, fmt.Errorf("%w: the adapter target %s: %w", ErrNoXRD, t.APIVersion, err)
+	}
+	for i := range xrds {
+		group, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "group")
+		kind, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "names", "kind")
+		claim, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "claimNames", "kind")
+		if group != gv.Group || (kind != t.Kind && claim != t.Kind) {
+			continue
+		}
+		f, err := shape(&xrds[i])
+		if err != nil {
+			return form{}, err
+		}
+		f.gvr.Group, f.gvr.Version = gv.Group, gv.Version
+		return f, nil
+	}
+	return form{}, fmt.Errorf("%w %s %s", ErrNoXRD, t.APIVersion, t.Kind)
 }
 
 // formOfXRD is the form xrd makes Render write.

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -37,10 +38,19 @@ func connectionOf(b *producer.Binding, resource string) *Connection {
 		return nil
 	}
 	c := &Connection{Secret: secret}
-	if len(b.Outputs.KeyMap) > 0 {
-		for _, k := range b.Outputs.Keys {
-			c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k)})
+	if len(b.Outputs.KeyMap) == 0 {
+		return c
+	}
+	// An adapter's keyMap may rename a key of its interface its own
+	// outputs.keys leaves out: the keys, then those, sorted.
+	names := slices.Clone(b.Outputs.Keys)
+	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
+		if !slices.Contains(names, k) {
+			names = append(names, k)
 		}
+	}
+	for _, k := range names {
+		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k)})
 	}
 	return c
 }
@@ -84,8 +94,10 @@ var podTemplates = map[string]struct {
 // in platform mode on the Kustomization it created for a managed Stage, and
 // the only patch mediation accepts there: a strategic-merge patch giving one
 // container of workload, at the pod template of its kind, each connection: an
-// envFrom secretRef entry for one read whole, an env entry per key
-// (valueFrom.secretKeyRef) for one whose keyMap renames keys. Nil when there
+// envFrom secretRef entry for one read whole; for one whose keyMap renames
+// keys, an env entry per key (valueFrom.secretKeyRef of the Secret's key)
+// and a pod volume named like the Secret whose items project each Secret key
+// at the key's own name, for a workload that mounts it. Nil when there
 // is no connection. The patch is JSON,
 // which is YAML, encoded with sorted keys, so the same input always gives
 // the same bytes.
@@ -123,22 +135,27 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, 
 			secretNames(conns), svc.Name)).WithSubject(workload.Kind + " " + workload.Name)
 	}
 	container := map[string]any{"name": name}
-	var from, env []any
+	spec := map[string]any{"containers": []any{container}}
+	var from, env, volumes []any
 	for _, c := range conns {
 		if c.Keys == nil {
 			from = append(from, map[string]any{"secretRef": map[string]any{"name": c.Secret}})
+			continue
 		}
-		for _, k := range c.Keys {
+		items := make([]any, len(c.Keys))
+		for i, k := range c.Keys {
 			env = append(env, map[string]any{"name": k.Name, "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": c.Secret, "key": k.Key}}})
+			items[i] = map[string]any{"key": k.Key, "path": k.Name}
 		}
+		volumes = append(volumes, map[string]any{"name": c.Secret, "secret": map[string]any{"secretName": c.Secret, "items": items}})
 	}
 	if from != nil {
 		container["envFrom"] = from
 	}
 	if env != nil {
-		container["env"] = env
+		container["env"], spec["volumes"] = env, volumes
 	}
-	var at any = map[string]any{"spec": map[string]any{"containers": []any{container}}}
+	var at any = map[string]any{"spec": spec}
 	for i := len(pod.path) - 1; i >= 0; i-- {
 		at = map[string]any{pod.path[i]: at}
 	}

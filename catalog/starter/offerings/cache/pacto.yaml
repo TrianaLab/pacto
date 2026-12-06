@@ -1,15 +1,18 @@
-# The cache offering: a Valkey cache per service, served from its
-# namespace by the official Valkey Helm chart, which Flux installs (the
-# cache package in the same catalog). Outputs are the host, the port and
-# the Secret that holds the password, never the password.
+# The cache offering: the organization's cache, one per service. It
+# implements the cache interface: its parameter schema is a byte-identical
+# copy of the interface's core, and producers.yaml binds the adapter each
+# environment provisions through (valkey by default). A consumer names it in
+# configurations[].ref with the values the core accepts.
 pactoVersion: "2.6"
 service:
   name: cache
-  version: 1.0.0
+  version: 2.0.0
   offering: cache
   summary: Valkey caches served from the service's namespace, with an eviction policy and optional persistence
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/cache:1.0.0
 workload: service
 state:
   type: stateful
@@ -21,28 +24,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/generic.md, then the
-  # setup-flux readiness claim checks it.
-  - name: flux
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 90
-      description: What a consumer gets, the host, port and password Secret it reads and what is evicted
-    - id: setup-flux
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: Flux's source and helm controllers run; the check at the end of the setup steps passes

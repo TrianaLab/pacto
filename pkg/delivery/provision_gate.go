@@ -158,6 +158,11 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 			notes = append(notes, note{Unknown, refusal.WrapValuesUnobservable, e.Next, msg})
 			continue
 		}
+		if code, ok := interfaceRefusal(u); ok {
+			e, _ := refusal.Lookup(code)
+			notes = append(notes, note{Fail, code, e.Next, u})
+			continue
+		}
 		notes = append(notes, note{result: Unknown, msg: u})
 	}
 	return gateVerdict(GateProvisionTarget, short(in.Spec.Params.To)+" runs in "+in.Stage.Environment, notes)
@@ -180,15 +185,22 @@ func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
 // the installation accepts it, its version is inside the dependency's range
 // and it meets what the dependency requires; and, for an offering that names
 // its producers, only once the cluster it renders on holds the producer for
-// the Stage's environment (producerNotes).
+// the Stage's environment (producerNotes). The adapter an implementing
+// offering binds must pass the conformance kit's static leg again here and
+// carry a current, trusted conformance proof (adapterNotes).
 func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, r := range planned(in, plan) {
 		notes = append(notes, offeringNotes(in, r)...)
 	}
 	for _, c := range plan.Changes {
-		if c.Action != ProvisionDelete && c.RendersOn != "" {
-			notes = append(notes, producerNotes(in, c, in.To.ConfigRefs[c.Configuration].OfferingFS)...)
+		if c.Action == ProvisionDelete {
+			continue
+		}
+		r := in.To.ConfigRefs[c.Configuration]
+		notes = append(notes, adapterNotes(in, c, r)...)
+		if c.RendersOn != "" {
+			notes = append(notes, producerNotes(in, c, r)...)
 		}
 	}
 	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
@@ -314,13 +326,16 @@ func parameterNotes(r validation.ResolvedConfigRef, refs validation.ConfigRefs, 
 	if given != nil && !isMap {
 		return []note{{Fail, refusal.TierNotTunable, next, subject + ": environment " + env + " replaces the values whole, and an environment changes only tunable fields"}}
 	}
+	out := adapterValueNotes(r, defaults, values, env, subject, next)
+	if r.Adapters != nil { // the adapters' extensions schemas judge extensions, never the core
+		defaults, values = withoutExtensions(defaults), withoutExtensions(values)
+	}
 	input := block.Input{Block: block.Block{Kind: block.KindOffering, Name: r.Offering.Service.Offering, Params: doc}, Values: defaults,
 		Facts: block.Facts{Allowed: lists}, Refs: refs}
 	if values != nil {
 		input.Environments = map[string]map[string]any{env: values}
 	}
 	refused, unchecked := block.Checked(context.Background(), input)
-	var out []note
 	for _, f := range refused {
 		out = append(out, note{Fail, f.Code, next, subject + ": " + f.Error()})
 	}

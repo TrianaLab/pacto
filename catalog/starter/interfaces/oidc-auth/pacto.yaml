@@ -1,0 +1,46 @@
+# The oidc-auth interface: the common core every oidc-auth adapter honours.
+# A consumer sets the core (configuration/provisioning.schema.json) and
+# reads the outputs below on every adapter; the adapters (envoyGateway) live
+# under adapters/oidc-auth. crossplane/xrd.yaml is the XRD the oidc-auth
+# package installs.
+pactoVersion: "2.6"
+service:
+  name: oidc-auth
+  version: 1.0.0
+  summary: An OpenID Connect login in front of a route, from the installation's identity providers, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: OIDCAuth
+  xrd: crossplane/xrd.yaml
+  category: identity
+  family: authentication
+  outputs:
+    keys: [client-secret]
+    status: []
+  conditions: [Ready]
+  creates:
+    - {group: "", kind: Secret}
+    - {group: gateway.envoyproxy.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, which identity providers and namespaces it may use and how claims admit users

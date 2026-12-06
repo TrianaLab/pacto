@@ -62,7 +62,7 @@ enums:
       docs: [docs/building-blocks.md]
   block-kind:
     model: kinds.*.id
-    values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception]
+    values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception, interface, adapter]
     model_only:
       claim: "n/a: a claim is a contract edit of a service (configurations[]), planned with the service kind"
       skeleton: "n/a: a skeleton is the language part a golden path bundle ships; it is planned with the golden path (kind_inventory.yaml)"
@@ -71,6 +71,8 @@ enums:
     surface_only:
       environment-offering: "the model's environment targets an offering with capability cluster; the kernel plans that offering as its own kind"
       adoption: "the model treats adopting what runs as a start (BB 1.1); the kernel plans the change as its own kind (511-S9)"
+      interface: "a canonical interface (pactoVersion 2.6), which the domain model predates; the kernel imports it as its own kind"
+      adapter: "an adapter of a canonical interface (pactoVersion 2.6), which the domain model predates; the kernel imports or drafts it as its own kind"
     homes:
       core: [block.Kinds]
       cli: "n/a: pacto block plan <kind>/<name> takes the kind as an argument and refuses an unknown one with ArgumentInvalid"
@@ -199,6 +201,9 @@ distinct:
   "api Fleet.AffectedItem.status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
   "api GET /api/fleet/affected?status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
   "api Fleet.CompletenessSection.section": "contract sections (runtime, readiness, ...), not gate types"
+  "api Fleet.ConfigurationPortability.via": "what a configuration's reference names (an offering or an interface), not the block kind a person plans"
+  "api Fleet.ServiceRecord.canonical": "whether a service record is a canonical interface or adapter, listed as its own fleet kind, not the block kind a person plans"
+  "api OfferingInput.acceptedAs": "what an inferred offering is accepted as (an offering or an adapter of an interface), not the block kind a person plans"
   "api Fleet.EntityRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "api Fleet.SectionCount.section": "contract sections (runtime, readiness, ...), not gate types"
   "api GET /api/fleet/clusters/install?from": "the applier a cluster install is generated for (argocd or flux), spelled like the source types"

@@ -303,3 +303,29 @@ func TestUnknownBindingsAreNotRun(t *testing.T) {
 		t.Fatalf("%q %v", at, ok)
 	}
 }
+
+// TestPrivilegedCoreFieldNeedsAPerson: a canonical core field that lands on
+// a privileged field of the interface's own composite, such as a secrets
+// store's serviceAccountName, is not refused on the interface nor on an
+// offering that implements it: what it grants is each adapter's
+// Composition's to decide, so exposing it needs a person.
+func TestPrivilegedCoreFieldNeedsAPerson(t *testing.T) {
+	params := schemax.Doc{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"serviceAccountName": map[string]any{"type": "string", "maxLength": 63, "x-pacto-tier": "contract"}}}
+	implementing := "pactoVersion: \"2.6\"\nservice: {name: secrets-store, version: 2.0.0, offering: secrets-store, implements: {ref: oci://reg.io/acme/interfaces/secrets-store:1.0.0}}\n"
+	for name, c := range map[string]struct {
+		kind  Kind
+		bind  func(Block, string) (string, bool)
+		files map[string][]byte
+	}{
+		"interface":             {KindInterface, interfaceBindings, nil},
+		"implementing offering": {KindOffering, offeringBindings, map[string][]byte{"pacto.yaml": []byte(implementing), ProducersFile: []byte("adapter: oci://reg.io/acme/adapters/secrets-store/openbao:1.0.0\n")}},
+	} {
+		spec := bindingSpec(nil)
+		spec.Kind, spec.Bindings = c.kind, c.bind
+		refused, person := checkBindings(t.Context(), NewKernel(Options{}), spec, Block{Ref: pinned("reg.io/acme/secrets-store"), Kind: c.kind, Params: params, Files: c.files})
+		if len(refused) != 0 || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
+			t.Errorf("%s: %+v %v", name, refused, person)
+		}
+	}
+}

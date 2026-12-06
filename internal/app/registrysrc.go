@@ -111,6 +111,12 @@ func (s *registrySource) collect(ctx context.Context) *fleet.Collection {
 	}
 	unreadable := l.unreadable + redactRefFailures(coll) + keepDiscovered(coll)
 	coll.Limitations = l.limitations(s.id, s.prefix, unreadable)
+	m, _, err := s.svc.InstalledMap(ctx, s.prefix)
+	coll.PlatformMap = m
+	if err != nil {
+		coll.Notes = append(coll.Notes, fleet.Limitation{Code: fleet.LimitationPlatformMapUnread, Source: s.id,
+			Message: "the platform map under " + s.prefix + " could not be read, so an interface reference resolves to no offering here: " + redactDigests(err.Error())})
+	}
 	coll.State = &fleet.SourceState{Status: fleet.SourceAvailable, ObservedAt: &at, LastSuccessfulSync: &at}
 	switch {
 	case l.index.outcome == listUnavailable && l.catalog.outcome == listUnavailable:
@@ -374,7 +380,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		if err != nil {
 			return "", "", err
 		}
-		if c.ref = newestTag(tags); c.ref == "" {
+		if c.ref = semver.Newest(tags); c.ref == "" {
 			return "", "", nil
 		}
 	}
@@ -432,21 +438,6 @@ func (s *Service) bundleKind(ctx context.Context, r *remote.Repository, ref stri
 		return "", err
 	}
 	return oci.BundleKind(b.Contract), nil
-}
-
-// newestTag is the highest release tag, else the highest prerelease, ""
-// with no version tag: orgindex.Newest's rule.
-func newestTag(tags []string) string {
-	versions := semver.Filter(tags)
-	for _, t := range versions {
-		if core, _, _ := strings.Cut(t, "+"); !strings.Contains(core, "-") {
-			return t
-		}
-	}
-	if len(versions) > 0 {
-		return versions[0]
-	}
-	return ""
 }
 
 // limitations are what the listing of prefix leaves unknown, filed under

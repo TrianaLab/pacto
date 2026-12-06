@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -23,7 +24,8 @@ import (
 // hides is counted, never named, and so is a provider of the offering it
 // hides. For a golden path, the services whose service.origin names any
 // revision of it. For a cluster member, the environments placed on it and
-// the placements that target it (memberUses). A fleet read in part for any other reason, or one that
+// the placements that target it (memberUses). Offering uses read in part are
+// a *block.PartialUses with the uses read. A fleet read in part for any other reason, or one that
 // holds no such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	switch kind {
@@ -43,13 +45,24 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,
 // a service and a golden path.
 func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
+	snap, err := s.useSnapshot(ctx, r.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return snapUses(snap, kind, r)
+}
+
+// useSnapshot is the caller's fleet view the uses of a block in repo are
+// read from: the caller's own, else the fleet of repo's registry path; a
+// view read in part is an error, never fewer uses.
+func (s *Service) useSnapshot(ctx context.Context, repo string) (*fleet.FleetSnapshot, error) {
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {
 		var err error
 		// The registry's services, from its organization index, are who
 		// consumes an offering or a service: its listing alone holds only
 		// offerings and golden paths.
-		dir := path.Dir(r.Repo)
+		dir := path.Dir(repo)
 		if snap, err = s.Fleet(ctx, FleetOptions{ReadIndex: oci.InstallationRepository(dir, oci.IndexRepository), Discover: []string{dir}}); err != nil {
 			return nil, err
 		}
@@ -57,6 +70,22 @@ func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.R
 	if gap := readGap(snap); gap != "" {
 		return nil, errors.New("the fleet was read in part (" + gap + ")")
 	}
+	return snap, nil
+}
+
+// offeringProviders is every service of snap that provides the offering name.
+func offeringProviders(snap *fleet.FleetSnapshot, name string) []fleet.ServiceKey {
+	var out []fleet.ServiceKey
+	for _, svc := range snap.Services {
+		if svc.Offering == name {
+			out = append(out, svc.Key)
+		}
+	}
+	return out
+}
+
+// snapUses is fleetBlockUses over snap.
+func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	q, name := fleet.NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []fleet.ServiceKey{fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
 	if kind == block.KindGoldenPath {
@@ -66,15 +95,16 @@ func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.R
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
 	if kind == block.KindOffering {
-		providers, hidden = nil, q.HiddenProviders(name)
-		for _, svc := range snap.Services {
-			if svc.Offering == name {
-				providers = append(providers, svc.Key)
-			}
-		}
+		providers, hidden = offeringProviders(snap, name), q.HiddenProviders(name)
 	}
 	var out []block.Use
-	names := consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	var names []string
+	partial := ""
+	if kind == block.KindOffering {
+		out, partial = offeringUses(q, snap, providers)
+	} else {
+		names = consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	}
 	for _, n := range slices.Concat(names, callersOf(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
@@ -83,7 +113,64 @@ func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.R
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
 	}
+	if partial != "" {
+		return out, &block.PartialUses{Uses: out, Reason: partial}
+	}
 	return out, nil
+}
+
+// offeringUses is a use per consumer of providers and environment it uses
+// the offering in: each environment its provisioning reads in, and ""
+// (it may be anywhere) when it declares none, sorted, and why the uses
+// were read in part ("" when whole, usesOf).
+func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) ([]block.Use, string) {
+	uses, partial := usesOf(q, providers)
+	var out []block.Use
+	add := func(u block.Use) {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	for _, u := range uses {
+		for _, st := range u.Provisioning {
+			add(block.Use{Service: u.Consumer.Label, Environment: st.Environment})
+		}
+		if len(u.Provisioning) == 0 || declaresNoEnvironment(snap, fleet.ServiceKey(u.Consumer.Key)) {
+			add(block.Use{Service: u.Consumer.Label})
+		}
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment))
+	})
+	return out, partial
+}
+
+// usesOf is every use of providers the fleet reports and why it is partial
+// ("" when whole): the limitations the read raises (providers reporting
+// provisioning or usage that conflict), each reason named, never a use
+// dropped.
+func usesOf(q *fleet.Query, providers []fleet.ServiceKey) ([]fleet.OfferingUse, string) {
+	var out []fleet.OfferingUse
+	var reasons []string
+	for _, p := range providers {
+		uses, lims := q.UsesOf(p)
+		out = append(out, uses...)
+		for _, l := range lims {
+			reasons = append(reasons, l.Message)
+		}
+	}
+	return out, strings.Join(reasons, "; ")
+}
+
+// declaresNoEnvironment says the newest contract of the service key names
+// declares no environment, or is not read: it may run anywhere.
+func declaresNoEnvironment(snap *fleet.FleetSnapshot, key fleet.ServiceKey) bool {
+	rec := snap.Services[key]
+	if rec == nil {
+		return true
+	}
+	rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
+	return rev == nil || len(rev.Contract.Environments) == 0
 }
 
 // consumersOf is the consumers of providers by name, sorted; with

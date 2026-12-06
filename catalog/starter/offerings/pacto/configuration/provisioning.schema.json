@@ -1,30 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Pacto installation",
-  "description": "A child Pacto installation in the cluster a kubeconfig Secret names, inheriting its parent's publishers.",
+  "description": "The common core of a child Pacto installation in the cluster a kubeconfig Secret names: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "class",
-    "registry",
-    "cluster"
-  ],
+  "required": ["registry", "cluster"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "The producer: pacto-installation, the Pacto operator chart installed by Flux.",
-      "enum": [
-        "pacto-installation"
-      ],
-      "x-pacto-tier": "contract"
-    },
     "profile": {
       "type": "string",
       "description": "The child's installation profile: platform (the default) delivers and provisions, default only observes.",
-      "enum": [
-        "default",
-        "platform"
-      ],
+      "enum": ["default", "platform"],
       "default": "platform",
       "x-pacto-tier": "contract"
     },
@@ -39,9 +24,7 @@
       "type": "object",
       "description": "The cluster the child runs in, through a kubeconfig Secret in this namespace, set once. The cluster runs no other Pacto installation.",
       "additionalProperties": false,
-      "required": [
-        "kubeconfigRef"
-      ],
+      "required": ["kubeconfigRef"],
       "x-pacto-tier": "contract",
       "properties": {
         "kubeconfigRef": {
@@ -69,6 +52,7 @@
         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
         "maxLength": 63
       },
+      "default": [],
       "x-pacto-tier": "tunable"
     },
     "sharedCatalogs": {
@@ -81,13 +65,15 @@
         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
         "maxLength": 63
       },
+      "default": [],
       "x-pacto-tier": "tunable"
     },
     "readerAuthRef": {
       "type": "string",
-      "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+      "pattern": "^([a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$",
       "maxLength": 253,
       "description": "A Secret in this namespace with a read-only pull credential for the child's registry, which the parent reads the child's target snapshots with.",
+      "default": "",
       "x-pacto-tier": "contract"
     },
     "ui": {
@@ -136,16 +122,10 @@
             "const": true
           }
         },
-        "required": [
-          "expose"
-        ]
+        "required": ["expose"]
       },
       "then": {
-        "required": [
-          "route",
-          "tls",
-          "hostname"
-        ]
+        "required": ["route", "tls", "hostname"]
       },
       "allOf": [
         {
@@ -155,19 +135,18 @@
                 "const": true
               }
             },
-            "required": [
-              "expose"
-            ]
+            "required": ["expose"]
           },
           "then": {
-            "required": [
-              "login"
-            ],
+            "required": ["login"],
             "x-pacto-refusal": "UIExposedWithoutLogin",
             "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off"
           }
         }
       ]
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

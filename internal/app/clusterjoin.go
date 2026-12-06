@@ -340,18 +340,32 @@ func (d *Delivery) ClassPolicy(ctx context.Context) (delivery.ClassPolicy, error
 // credentials are set: they answer any host, and a detection a ConfigMap
 // writer can forge must not choose where they are sent.
 func AdvertisedTargets(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time) (string, error) {
+	return advertised(ctx, dyn, ref, now, func(i *detect.Installation) string { return i.Targets })
+}
+
+// AdvertisedRegistry is the installation registry the operator's detection
+// at ref advertises (installation.registry), read as AdvertisedTargets
+// reads it.
+func AdvertisedRegistry(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time) (string, error) {
+	return advertised(ctx, dyn, ref, now, func(i *detect.Installation) string { return i.Registry })
+}
+
+// advertised is what pick reads of the installation the detection at ref
+// advertises, under AdvertisedTargets' rules.
+func advertised(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time, pick func(*detect.Installation) string) (string, error) {
 	res, why := readDetection(ctx, dyn, ref, now)
 	switch {
 	case why != "":
 		return "", fmt.Errorf("the detection %s names no registry: %s", ref, why)
-	case res.Installation == nil || res.Installation.Targets == "":
+	case res.Installation == nil || pick(res.Installation) == "":
 		return "", nil
 	}
+	at := pick(res.Installation)
 	if env := oci.EnvCredentialOptions(); env.Token != "" || (env.Username != "" && env.Password != "") {
 		return "", fmt.Errorf("the detection %s advertises %s, not contacted: PACTO_REGISTRY_* credentials answer any host; pass --registry %s",
-			ref, res.Installation.Targets, res.Installation.Targets)
+			ref, at, at)
 	}
-	return res.Installation.Targets, nil
+	return at, nil
 }
 
 // AdvertisedMember reports whether the operator's detection at ref

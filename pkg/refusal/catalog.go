@@ -79,6 +79,34 @@ const (
 	LadderNotLinear          Code = "LadderNotLinear"
 	EnvironmentSelfUpstream  Code = "EnvironmentSelfUpstream"
 	GateAlreadyOnStep        Code = "GateAlreadyOnStep"
+	// Canonical interfaces and their adapters (pactoVersion 2.6): an
+	// interface that is malformed, an adapter extension schema that breaks
+	// a rule, and an offering or adapter whose interface differs from the
+	// one it names.
+	InterfaceInvalid Code = "InterfaceInvalid"
+	// An interface whose category or family is not in the closed table
+	// of the contract schema.
+	InterfaceTaxonomyUnknown Code = "InterfaceTaxonomyUnknown"
+	ExtensionRequired        Code = "ExtensionRequired"
+	ExtensionShadowsCore     Code = "ExtensionShadowsCore"
+	AdapterInterfaceMismatch Code = "AdapterInterfaceMismatch"
+	// An adapter extension value set by the wrong owner: a consumer sets a
+	// platform-owned field, or a binding a consumer-owned one. A write
+	// family code until the binding check (CI3) emits it at check and plan.
+	ExtensionOwnerMismatch Code = "ExtensionOwnerMismatch"
+	// The conformance kit's static leg: an adapter that leaves a core
+	// input unmapped, maps a field to a target the target XRD does not
+	// declare, or writes the interface's outputs incompletely or with an
+	// unprefixed key of its own.
+	AdapterCoreUnmapped       Code = "AdapterCoreUnmapped"
+	AdapterFieldTargetInvalid Code = "AdapterFieldTargetInvalid"
+	AdapterOutputMissing      Code = "AdapterOutputMissing"
+	AdapterOutputUndeclared   Code = "AdapterOutputUndeclared"
+	// An implementing offering that binds two adapter repositories under
+	// one adapter key, and an interface reference no offering of the
+	// platform map serves in an environment.
+	AdapterKeyConflict Code = "AdapterKeyConflict"
+	InterfaceNotServed Code = "InterfaceNotServed"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -133,9 +161,12 @@ const (
 	NamespaceNotOwned          Code = "NamespaceNotOwned"
 	ProducerResourceNotAllowed Code = "ProducerResourceNotAllowed"
 	ProducerNeedsPerson        Code = "ProducerNeedsPerson"
-	ProducerNotInstalled       Code = "ProducerNotInstalled"
-	SandboxInProduction        Code = "SandboxInProduction"
-	RestoreNotAllowed          Code = "RestoreNotAllowed"
+	// BindingNeedsPerson: an offering binding introduces an adapter
+	// target or rebinds an environment that hosts production (D16).
+	BindingNeedsPerson   Code = "BindingNeedsPerson"
+	ProducerNotInstalled Code = "ProducerNotInstalled"
+	SandboxInProduction  Code = "SandboxInProduction"
+	RestoreNotAllowed    Code = "RestoreNotAllowed"
 	// ProviderConfigMissing and StaticCredentialsRefused: an environment
 	// target maps to a ProviderConfig that does not exist, or that holds
 	// static keys an installation under profile platform does not allow
@@ -153,6 +184,15 @@ const (
 	// whose provider reports no values, so Pacto cannot tell whether
 	// managing it would change what runs; a person decides.
 	WrapValuesUnobservable Code = "WrapValuesUnobservable"
+	// AdapterNotConformant: the adapter a change binds carries no current
+	// conformance proof signed by a trusted attester, or the static leg of
+	// the kit refuses it again at the gate (D14).
+	AdapterNotConformant Code = "AdapterNotConformant"
+	// LiveTestNeedsLocalCredentials: the live leg of the conformance kit
+	// asked of a surface that holds no caller's own kube credentials (the
+	// dashboard HTTP API, the shared HTTP /mcp): it runs only from the CLI
+	// or a stdio MCP server, with the caller's kubeconfig (D15).
+	LiveTestNeedsLocalCredentials Code = "LiveTestNeedsLocalCredentials"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -363,6 +403,11 @@ const (
 	// Pacto wires no connection for it.
 	ConnectionOutputsUndeclared Code = "ConnectionOutputsUndeclared"
 	WavesMismatch               Code = "WAVES_MISMATCH"
+	ExtensionNotPortable        Code = "EXTENSION_NOT_PORTABLE"
+	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
+	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
+	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
+	CompositesUnchecked         Code = "COMPOSITES_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -461,6 +506,18 @@ var catalog = []Entry{
 	{Code: LadderNotLinear, Family: FamilyWrite, Meaning: "Pacto checked that each step of a ladder's path takes its versions from the step before, and one names an environment the map does not hold or one whose upstreams leave the step before out", Next: "add the environment, or the step before to its upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
 	{Code: EnvironmentSelfUpstream, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of each environment and one names the environment itself", Next: "remove the environment from its own upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
 	{Code: GateAlreadyOnStep, Family: FamilyWrite, Meaning: "Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type", Next: "edit the gate already on the step: pacto block plan policy/<gate>", MCP: "pacto_block_plan"},
+	{Code: InterfaceInvalid, Family: FamilyWrite, Meaning: "Pacto checked the interface against the rules of a canonical core and it breaks one: the core is open, lacks the reserved extensions property, marks a field x-pacto-owner, leaves a field with neither a tier nor a default or required entry, or is not what its embedded XRD declares", Next: "fix the field the message names in the interface's core or XRD, then check it again: pacto validate", MCP: "pacto_check"},
+	{Code: ExtensionRequired, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema and it requires a consumer-owned field, so a portable consumer could not use the adapter", Next: "drop the field from required: the adapter's Composition applies its own default when it is absent", MCP: "pacto_check"},
+	{Code: ExtensionShadowsCore, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema against the interface core and an extension carries the name of a core field", Next: "rename the extension field, or map the core field with fields in producers.yaml", MCP: "pacto_check"},
+	{Code: AdapterInterfaceMismatch, Family: FamilyWrite, Meaning: "Pacto checked the interface an offering or adapter names and it differs from the one it carries: the offering's vendored core is not a byte-identical copy of the interface core at the pinned digest, or the adapter implements another interface", Next: "copy the interface core at the pinned digest into the offering unchanged, or bind an adapter of the same interface", MCP: "pacto_check"},
+	{Code: ExtensionOwnerMismatch, Family: FamilyWrite, Meaning: "Pacto checked who sets the adapter extension field and the field belongs to the other owner: a consumer set a field x-pacto-owner marks platform, or a binding set a consumer-owned one", Next: "move the value: a platform-owned field is set in the offering's producers.yaml (adapterValues), a consumer-owned one in the consumer's values.extensions", MCP: "pacto_check"},
+	{Code: AdapterCoreUnmapped, Family: FamilyWrite, Meaning: "Pacto checked that the adapter maps every input of the interface core to its target and one maps to nothing: fields names no target for it and the target XRD declares no spec field of its name", Next: "map the core field in the adapter's producers.yaml fields, or declare it in the target XRD's spec", MCP: "pacto_block_test"},
+	{Code: AdapterFieldTargetInvalid, Family: FamilyWrite, Meaning: "Pacto checked each target of the adapter's fields against the target XRD and one is not a declared, typed spec field: it is absent, sits under preserve-unknown fields or a Crossplane-owned field, receives two sources, has another type or takes a format into a non-string field", Next: "point the field at a declared, typed spec field of the target XRD that no other field maps to", MCP: "pacto_block_test"},
+	{Code: AdapterOutputMissing, Family: FamilyWrite, Meaning: "Pacto checked that the adapter writes every output the interface declares and one is missing: a connection key absent from outputs.keys, or a required status path the target XRD's status does not declare", Next: "add the key to outputs.keys, or map the status path in outputs.status to one the target XRD reports", MCP: "pacto_block_test"},
+	{Code: AdapterOutputUndeclared, Family: FamilyWrite, Meaning: "Pacto checked the adapter's own outputs and one is not the interface's: an extra connection key without the <adapterKey>. prefix, or a keyMap entry for a key the interface does not declare", Next: "prefix the extra key with the adapter key and a dot, or drop the keyMap entry", MCP: "pacto_block_test"},
+	{Code: AdapterKeyConflict, Family: FamilyWrite, Meaning: "Pacto checked the adapters the offering binds and one adapter key names two adapter repositories, so the key would mean two extensions schemas", Next: "bind one adapter repository under the key in every environment, or bind the other adapter under its own key", MCP: "pacto_block_plan"},
+	{Code: InterfaceNotServed, Family: FamilyWrite, Meaning: "Pacto checked which offering serves the interface the configuration references in the environment and the platform map names none", Next: "name the offering that serves the interface in that environment under the platform map's interfaces, or reference an offering directly", MCP: "pacto_block_plan"},
+	{Code: InterfaceTaxonomyUnknown, Family: FamilyWrite, Meaning: "Pacto checked the interface's category and family against the closed table of the contract schema and one is not there, or the family belongs to another category", Next: "pick the category and one of its families from the table in the contract schema (interface.category, interface.family), then check it again: pacto validate", MCP: "pacto_check"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -470,7 +527,7 @@ var catalog = []Entry{
 	{Code: SBOMNotProduced, Family: FamilyPublish, Meaning: "Pacto checked for the SBOM the contract asks for and none was produced", Next: "produce the SBOM in the build, then publish again", MCP: "pacto_publish_plan"},
 	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
-	{Code: NeedsPacto26, Family: FamilyPublish, Meaning: "Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs", Next: "set pactoVersion: \"2.6\", which keeps every older field", MCP: "pacto_check"},
+	{Code: NeedsPacto26, Family: FamilyPublish, Meaning: "Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering, an interface, service.implements and x-pacto-owner need", Next: "set pactoVersion: \"2.6\", which keeps every older field", MCP: "pacto_check"},
 	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
@@ -503,6 +560,7 @@ var catalog = []Entry{
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
 	{Code: ProducerResourceNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried", Next: "add the kind to the creates list of the offering, or remove it from the producer", MCP: "pacto_block_get"},
 	{Code: ProducerNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides", Next: "a person publishes the plan: pacto block publish producer/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
+	{Code: BindingNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the offering binding against the version it edits and it introduces a composite kind no adapter of the offering wrote, or changes the adapter or platform values of an environment that hosts production (or environments Pacto could not read), which only a person decides", Next: "a person publishes the plan: pacto block publish offering/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
 	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
@@ -511,9 +569,11 @@ var catalog = []Entry{
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 	{Code: EnvironmentNeedsPlatform, Family: FamilyProvision, Meaning: "Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned", Next: "environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade <release> --set profile=platform --set scope=cluster)", MCP: "pacto_capabilities"},
 	{Code: WrapValuesUnobservable, Family: FamilyProvision, Meaning: "Pacto checked the wrapped Helm release and its provider reports no values while it is observe-only, so whether managing it would change what runs is unknown; Pacto shows how the values the wrap renders differ from the ones captured when the draft was made, as evidence only", Next: "a person confirms the release runs the values the wrap renders and approves; where they differ from the values captured at draft, re-capture the draft from what runs now (pacto block plan offering/<name> --start wrap:<source>) or edit the wrap's values to match, and the switch is offered", MCP: explain, Person: true},
+	{Code: AdapterNotConformant, Family: FamilyProvision, Meaning: "Pacto checked the conformance proof of the adapter the offering binds for the change and none holds for it: no proof is attached, its signer is not trusted to attest adapters, it is self-attested with no person's binding, it names another adapter, interface or core, or the brownfield platform it was proven on has changed since", Next: "run pacto block test adapter/<name> and have an identity the trust policy lists with attests: [adapter] sign the proof", MCP: "pacto_block_test"},
+	{Code: LiveTestNeedsLocalCredentials, Family: FamilyProvision, Meaning: "Pacto checked where the live conformance test runs: it provisions with your own kube credentials, so only the CLI and a stdio MCP server on your machine run it", Next: "pacto block test adapter/<name> --live --binding <offering>@<environment>", MCP: "pacto_block_test"},
 
 	// parameters
-	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
+	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it", MCP: "pacto_check"},
 	{Code: ParameterOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's bounds, enum, type or pattern and it is outside them", Next: "set a value inside the offering's parameter space", MCP: "pacto_check"},
 	{Code: ParameterSensitive, Family: FamilyParameters, Meaning: "Pacto checked the value and it is a literal for a sensitive field, which a Secret reference sets", Next: "set the field from a Secret reference", MCP: "pacto_check"},
 	{Code: ClassNotOffered, Family: FamilyParameters, Meaning: "Pacto checked the class against the offering's classes and it is not offered", Next: "pick a class the offering offers", MCP: "pacto_check"},
@@ -677,6 +737,11 @@ var catalog = []Entry{
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
-	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the offering's producers.yaml", MCP: "pacto_check"},
+	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the producers.yaml of the offering, or of the adapter it binds", MCP: "pacto_check"},
 	{Code: WavesMismatch, Family: FamilyInfo, Meaning: "Pacto checked the waves the Stages of the service in the environment declare and they differ, so each Stage splits the rollout its own way and the waves do not hold across them", Next: "declare the same gates.waves on every Stage of the service in the environment, or declare the waves once with a progressive gate block on the ladder step", MCP: "pacto_delivery_operation_plan"},
+	{Code: ExtensionNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters", Next: "keep the extension when the adapter is required, or drop values.extensions to stay portable", MCP: "pacto_check"},
+	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
+	{Code: ExtensionNotApplied, Family: FamilyInfo, Meaning: "Pacto checked the consumer's extension values against the adapter bound in the environment and they name an adapter bound only elsewhere, so they are dropped there", Next: "keep them for the environments that bind that adapter, or drop values.extensions.<adapterKey> to stay portable", MCP: "pacto_check"},
+	{Code: OfferingNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the configuration's reference and it names an offering that implements a canonical interface instead of the interface, so it only works where that offering is available and is no longer portable", Next: "reference the interface and a version range to stay portable, or keep the offering when the service needs it", MCP: "pacto_check"},
+	{Code: CompositesUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read the composite resources a catalog package's Compositions serve and had none, so whether the package drops a Composition still in use is unknown", Next: "plan the catalog again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 }

@@ -1,16 +1,21 @@
-# The model offering: an OpenAI-compatible endpoint for one service, from
-# a model on the offering's allowlist (its classes). Self-hosted models run
-# on KServe with vLLM; provider models go through the in-cluster AI gateway,
-# which holds the provider key. Every call passes the gateway, which keys
-# the quota on the calling workload's service account token.
+# The model offering: the organization's OpenAI-compatible model endpoints,
+# one per service, from a model one of its adapters serves. It implements
+# the model interface: its parameter schema is a byte-identical copy of the
+# interface's core, and producers.yaml binds an adapter per model: the
+# self-hosted models run on KServe, the provider model goes through the
+# in-cluster AI gateway, which holds the provider key. Every call passes
+# the gateway, which keys the quota on the calling workload's service
+# account token.
 pactoVersion: "2.6"
 service:
   name: model
-  version: 1.0.0
+  version: 2.0.0
   offering: model
   summary: OpenAI-compatible model endpoints, self-hosted on KServe or from a provider, with a quota per calling workload
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/model:1.0.0
 workload: service
 state:
   type: stateless
@@ -22,28 +27,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/generic.md, then the
-  # setup-ai-gateway readiness claim checks it.
-  - name: ai-gateway
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 90
-      description: What a consumer gets, how a workload authenticates, its quota and what is never logged
-    - id: setup-ai-gateway
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: Envoy Gateway with a fail-closed rate limit, Envoy AI Gateway and, for self-hosted models, KServe run; the check at the end of the setup steps passes

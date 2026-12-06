@@ -20,7 +20,7 @@ const TrustTrusted = "trusted"
 
 // MaxCatalogEntries is the most entries one catalog lists
 // (catalogpack.MaxEntries), charged before any entry is judged.
-const MaxCatalogEntries = 64
+const MaxCatalogEntries = 128
 
 // Catalogs reads the catalogs an installation lists. Entries are c's
 // entries, each with its kind, name and pinned reference, origin catalog

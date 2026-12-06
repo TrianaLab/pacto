@@ -975,7 +975,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-
@@ -1022,6 +1038,16 @@ spec:
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);
@@ -2784,7 +2810,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-
@@ -2831,6 +2873,16 @@ spec:
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);

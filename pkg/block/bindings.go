@@ -23,8 +23,8 @@ import (
 // (27f, KB-S7-2): a parameter that binds to none is ParameterNotDeclared,
 // one wider than its bound field ParameterOutOfRange, and one that exposes
 // a privileged field other than as a contract const or a tunable enum
-// TierNotTunable. Exposing a privileged field at all needs a person
-// (ParameterPrivileged). A schema that cannot be read leaves every
+// TierNotTunable, a canonical core aside (canonicalCore). Exposing a
+// privileged field at all needs a person (ParameterPrivileged). A schema that cannot be read leaves every
 // parameter unknown, which refuses the block.
 func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refusals []refusal.Refusal, person []refusal.Code) {
 	params := leafParams(b.Params)
@@ -62,15 +62,28 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}
-		tier, _ := p.node[schemax.TierKeyword].(string)
-		_, isConst := p.node["const"]
-		_, isEnum := p.node["enum"]
-		if fixedTier := tier == schemax.TierTunable && isEnum || tier != schemax.TierTunable && isConst; !fixedTier {
-			refusals = append(refusals, *refusal.New(refusal.TierNotTunable, at, "parameter "+p.path+" sets "+bound+", a field that grants access: expose it as "+
-				schemax.TierContract+" with a const, or as "+schemax.TierTunable+" with an enum a person approves"))
+		if canonicalCore(spec, b) {
+			continue // what the composite's field grants is each adapter's Composition's: a person decides
+		}
+		if r := untunedPrivileged(p, at, bound); r != nil {
+			refusals = append(refusals, *r)
 		}
 	}
 	return refusals, person
+}
+
+// untunedPrivileged is the TierNotTunable refusal of parameter p, at at,
+// which sets bound, a field that grants access: nil when p fixes its values
+// (a contract const or a tunable enum).
+func untunedPrivileged(p param, at, bound string) *refusal.Refusal {
+	tier, _ := p.node[schemax.TierKeyword].(string)
+	_, isConst := p.node["const"]
+	_, isEnum := p.node["enum"]
+	if tier == schemax.TierTunable && isEnum || tier != schemax.TierTunable && isConst {
+		return nil
+	}
+	return refusal.New(refusal.TierNotTunable, at, "parameter "+p.path+" sets "+bound+", a field that grants access: expose it as "+
+		schemax.TierContract+" with a const, or as "+schemax.TierTunable+" with an enum a person approves")
 }
 
 // grantsBelow is whether a parameter p that sets a whole object or list at
@@ -104,6 +117,18 @@ func privilegedUnder(f map[string]any, path string, extra []string) bool {
 		}
 	}
 	return false
+}
+
+// canonicalCore is whether b's parameters are a canonical interface core:
+// the interface's own, or an offering's that implements one. They land on
+// the interface's composite, and only an adapter's Composition turns a
+// field of it into access.
+func canonicalCore(spec KindSpec, b Block) bool {
+	if spec.Kind == KindInterface {
+		return true
+	}
+	c, re := ContractOf(b)
+	return spec.Kind == KindOffering && re == nil && c.Service.Implements != nil && c.Service.Implements.Adapter == ""
 }
 
 // unreadableSchema is the refusal of a kind's schema that cannot be read: a

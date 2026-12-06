@@ -70,6 +70,18 @@ LadderCycle
 LadderNotLinear
 EnvironmentSelfUpstream
 GateAlreadyOnStep
+InterfaceInvalid
+ExtensionRequired
+ExtensionShadowsCore
+AdapterInterfaceMismatch
+ExtensionOwnerMismatch
+AdapterCoreUnmapped
+AdapterFieldTargetInvalid
+AdapterOutputMissing
+AdapterOutputUndeclared
+AdapterKeyConflict
+InterfaceNotServed
+InterfaceTaxonomyUnknown
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -106,6 +118,7 @@ WrapWouldChangeWorkload
 NamespaceNotOwned
 ProducerResourceNotAllowed
 ProducerNeedsPerson
+BindingNeedsPerson
 ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
@@ -114,6 +127,8 @@ StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
 EnvironmentNeedsPlatform
 WrapValuesUnobservable
+AdapterNotConformant
+LiveTestNeedsLocalCredentials
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -271,3 +286,8 @@ AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
 ConnectionOutputsUndeclared
 WAVES_MISMATCH
+EXTENSION_NOT_PORTABLE
+ADAPTER_PARTIAL_COVERAGE
+EXTENSION_NOT_APPLIED
+OFFERING_NOT_PORTABLE
+COMPOSITES_UNCHECKED

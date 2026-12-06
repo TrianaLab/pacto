@@ -95,6 +95,8 @@ var restrictDisposition = map[string]string{
 	"replacedNames":             "restricted",
 	"observingSources":          "carried: source ids, which Restrict keeps as Sources does",
 	"workloadOnlyPartial":       "restricted",
+	"PlatformMap":               "carried: the installation's published platform map, configuration every reader shares, as the ladder document it is read from",
+	"Brownfield":                "restricted",
 }
 
 // restrictFiles are the files Restrict and its helpers live in.

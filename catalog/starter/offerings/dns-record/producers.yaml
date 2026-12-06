@@ -1,0 +1,3 @@
+# The adapters the dns-record offering binds: externalDns in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/dns-record/external-dns:1.0.0

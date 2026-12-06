@@ -1,7 +1,8 @@
-# An S3-compatible bucket for one service. The offering's class picks the
-# Composition; quotaGi is the volume the bucket's server stores data on.
-# Status names the Secret holding the endpoint, the bucket name and the
-# credentials.
+# The XRD of the bucket interface: an S3-compatible bucket for one service,
+# served from its namespace. The core every adapter honours sits at spec,
+# each adapter's extensions at spec.extensions.<adapterKey>, which Pacto
+# validates against that adapter's schema; the adapter picks the
+# Composition. Status carries the outputs the interface declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -28,6 +29,10 @@ spec:
                   minimum: 1
                   maximum: 1000
                   default: 10
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

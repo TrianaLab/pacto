@@ -262,7 +262,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
 | `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
-| `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].adapter` | `string` | no |  |  | Adapter is the repository of the adapter the offering binds for this change's environment and class, and AdapterDigest its digest; both empty for an offering that implements no interface, so the plan digests of those are unchanged. |
+| `status.plan.provision.changes[].adapterDigest` | `string` | no |  |  | AdapterDigest is the digest of that adapter: an existing resource keeps it until a person approves a move to another adapter. |
+| `status.plan.provision.changes[].class` | `string` | no |  |  | Class is the class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it (its classes entry, the default one for an absent class). |
 | `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection` | `object` | no |  |  | Connection is what the change gives the consumer's workload: the Secret its offering's outputs declare and the keys read from it; nil when they declare none, for a delete and for a restore. |
@@ -272,6 +274,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].connection.secret` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` | DeletionPolicy is Orphan for a stateful offering, whose data outlives a delete, and for an offering that adopts a workload that already runs (a wrapped workload or an observed producer), whatever its state type: a removal never deletes what Pacto adopted. Delete otherwise. |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
+| `status.plan.provision.changes[].droppedExtensions` | `[]string` | no |  |  | DroppedExtensions are the extension keys the consumer sets for adapters not bound in this environment, sorted: the change renders without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the environment does not get. |
 | `status.plan.provision.changes[].expires` | `string` | no |  |  | Expires is when a sandbox instance's resource is deleted (RFC 3339); empty for every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
 | `status.plan.provision.changes[].kind` | `string` | no |  |  | Kind is the resource kind the provider's adapter last reported for this offering; empty before its first report. |

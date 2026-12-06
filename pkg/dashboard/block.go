@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -158,6 +159,7 @@ type BlockTestInput struct {
 	Ref          string            `json:"ref,omitempty" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest; or change and intentDigest"`
 	Change       *BlockChangeInput `json:"change,omitempty" doc:"With intentDigest: the change you planned with POST /api/block/plan, whose draft is tested"`
 	IntentDigest string            `json:"intentDigest,omitempty" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since fails the first check"`
+	Live         bool              `json:"live,omitempty" doc:"An adapter's live leg provisions with the caller's own kube credentials, so the dashboard never runs it: true answers LiveTestNeedsLocalCredentials (run pacto block test --live on your machine)"`
 }
 
 // BlockReport is the conformance suite's verdict on one block.
@@ -239,7 +241,7 @@ type BlockChangeInput struct {
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
-	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings or an offering's adapters.<env>.ref; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
@@ -268,6 +270,7 @@ type BlockPlan struct {
 	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	Impact       []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, or those of an offering a brownfield adapter retires with the canonical offering they move to"`
 	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
 	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
 	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
@@ -370,16 +373,19 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		OperationID: "block-plan", Method: http.MethodPost, Path: "/api/block/plan", Tags: []string{"Blocks"},
 		Summary:     "Plan a block change",
 		Description: "Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.",
+		Responses: map[string]*huma.Response{"422": {Description: "The plan is refused: every refusal it holds, beside the draft and its intent digest",
+			Content: map[string]*huma.MediaType{"application/json": {Schema: deliveryErrorSchema(api.OpenAPI().Components.Schemas)}}}},
 	}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
 		subject, c, err := s.blockChange(ctx, in.Body)
 		if err != nil {
 			return nil, err
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
+		out := planView(p, ticket)
 		if err != nil {
-			return nil, planError(err, p.Refusals)
+			return nil, planError(err, &out)
 		}
-		return &blockPlanOutput{Body: planView(p, ticket)}, nil
+		return &blockPlanOutput{Body: out}, nil
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "block-publish", Method: http.MethodPost, Path: "/api/block/publish", Tags: []string{"Blocks"},
@@ -401,7 +407,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 	documentDetail(p.Detail, &out)
 	for _, code := range p.NeedsPerson {
 		out.NeedsPerson = append(out.NeedsPerson, string(code))
@@ -419,6 +425,9 @@ func planView(p block.Plan, ticket string) BlockPlan {
 // of the change in names planned again for the viewer.
 func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInput) (block.Report, error) {
 	switch {
+	case in.Live:
+		r := block.LiveNeedsLocalCredentials()
+		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, r.Code, r.Path, r.Message)
 	case (in.Ref == "") == (in.IntentDigest == ""):
 		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "ref", "name exactly one of ref (a published block) and intentDigest (the draft of a change you planned)")
 	case in.Ref != "":
@@ -675,13 +684,23 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 	return err
 }
 
+// deliveryErrorSchema is DeliveryError's schema in reg. A refusal of the
+// request before any plan carries no plan, so the embedded plan's kind is
+// not required there.
+func deliveryErrorSchema(reg huma.Registry) *huma.Schema {
+	ref := reg.Schema(reflect.TypeFor[DeliveryError](), true, "DeliveryError")
+	s := reg.SchemaFromRef(ref.Ref)
+	s.Required = slices.DeleteFunc(s.Required, func(f string) bool { return f == "kind" })
+	return ref
+}
+
 // planError is a refused plan's error carrying every refusal the plan
 // holds, as the CLI and MCP answer them.
-func planError(err error, refused []refusal.Refusal) error {
+func planError(err error, plan *BlockPlan) error {
 	err = blockError(err)
 	var de *DeliveryError
-	if errors.As(err, &de) && len(refused) > 0 {
-		de.Refusals = refused
+	if errors.As(err, &de) && len(plan.Refusals) > 0 {
+		de.Refusals, de.BlockPlan = plan.Refusals, plan
 	}
 	return err
 }

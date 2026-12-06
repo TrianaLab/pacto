@@ -423,10 +423,11 @@ func schemaBound(doc any, path []string) string {
 }
 
 // writeOnlyAt reports whether the schema doc marks the node at path, or an
-// ancestor, writeOnly: its value is a secret no message may carry.
+// ancestor, writeOnly or of format password (see [schemax.SecretNode]): its
+// value is a secret no message may carry.
 func writeOnlyAt(doc any, path []string) bool {
 	for i := 0; i <= len(path); i++ {
-		if schemax.NodeAt(doc, path[:i])["writeOnly"] == true {
+		if schemax.SecretNode(schemax.NodeAt(doc, path[:i])) {
 			return true
 		}
 	}

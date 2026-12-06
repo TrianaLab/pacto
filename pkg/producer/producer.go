@@ -238,9 +238,15 @@ func typeAndPackage(s Spec) []refusal.Refusal {
 	return pin("spec.package", s.Package)
 }
 
+// pinned reports whether ref names a sha256 digest.
+func pinned(ref string) bool {
+	r, err := contract.ParseOCIReference(contract.TrimOCIScheme(ref))
+	return err == nil && r.RequireDigest() == nil
+}
+
 // pin refuses ref at at unless it names a sha256 digest.
 func pin(at, ref string) []refusal.Refusal {
-	if r, err := contract.ParseOCIReference(contract.TrimOCIScheme(ref)); err == nil && r.RequireDigest() == nil {
+	if pinned(ref) {
 		return nil
 	}
 	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}

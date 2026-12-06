@@ -28,7 +28,7 @@ func TestOfferingProducersKeyedByEnvironment(t *testing.T) {
 	if b.Producers["staging"] != "reg.io/p/aws@sha256:a" || b.Producers["production"] != "reg.io/p/aws@sha256:b" || b.Creates[0].Kind != "Instance" || b.Outputs.Keys[0] != "host" {
 		t.Fatalf("%+v", b)
 	}
-	if got := CheckBinding(b, []string{"staging", "production"}); len(got) != 0 {
+	if got := CheckBinding(b, []string{"staging", "production"}, nil); len(got) != 0 {
 		t.Fatalf("%v", at(got))
 	}
 }
@@ -38,10 +38,10 @@ func TestOfferingProducersKeyedByEnvironment(t *testing.T) {
 // producers.<environment>; unread availability (nil) checks none.
 func TestOfferingWithoutProducerAtEnvironmentPath(t *testing.T) {
 	b := binding(t, "producers: {production: reg.io/p/aws@sha256:b}\n")
-	if got := at(CheckBinding(b, []string{"staging", "production"})); !slices.Equal(got, []string{"OfferingWithoutProducer@producers.staging"}) {
+	if got := at(CheckBinding(b, []string{"staging", "production"}, nil)); !slices.Equal(got, []string{"OfferingWithoutProducer@producers.staging"}) {
 		t.Fatal(got)
 	}
-	if got := CheckBinding(b, nil); len(got) != 0 {
+	if got := CheckBinding(b, nil, nil); len(got) != 0 {
 		t.Fatal(at(got))
 	}
 }
@@ -93,7 +93,7 @@ func TestControlPlaneKeysNeedSecretStore(t *testing.T) {
 		"rendersOn: control-plane\noutputs: {identity: {serviceAccountField: spec.sa}}\n":           nil,
 		"outputs: {keys: [host]}\n": nil,
 	} {
-		if got := at(CheckBinding(binding(t, data), nil)); !slices.Equal(got, want) {
+		if got := at(CheckBinding(binding(t, data), nil, nil)); !slices.Equal(got, want) {
 			t.Errorf("%q: %v", data, got)
 		}
 	}
@@ -109,7 +109,7 @@ func TestCreatesNeverHoldsAccessKinds(t *testing.T) {
 		"  - {group: apiextensions.k8s.io, kind: CustomResourceDefinition}\n"+
 		"  - {group: certificates.k8s.io, kind: CertificateSigningRequest}\n"+
 		"  - {kind: Namespace}\n  - {kind: ServiceAccount}\n  - {kind: Secret}\n  - {kind: ConfigMap}\n")
-	got := CheckBinding(b, nil)
+	got := CheckBinding(b, nil, nil)
 	if len(got) != 7 || slices.ContainsFunc(got, func(r refusal.Refusal) bool { return r.Code != refusal.ProducerResourceNotAllowed }) ||
 		got[0].Path != "creates[0]" || !strings.Contains(got[0].Message, "rbac.authorization.k8s.io/ClusterRole grants access") || !strings.Contains(got[6].Message, "outputs.keys") {
 		t.Fatalf("%+v", got)
@@ -217,5 +217,109 @@ func TestNamesProducer(t *testing.T) {
 		if !b.NamesProducer() || b.Adopted() != (b.Adopts || b.Observed != nil) {
 			t.Errorf("%q", data)
 		}
+	}
+}
+
+const (
+	cnpg = "reg.io/catalog/adapters/postgresql/cloudnativepg@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	rds  = "reg.io/catalog/adapters/postgresql/aws-rds@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	fork = "reg.io/acme/cloudnativepg@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+)
+
+// TestImplementingOfferingShape: an implementing offering binds adapters
+// and carries outputs.secretStore and cost, never producers, creates,
+// outputs.keys or rendersOn; an adapter names no producers or
+// secretStore; no file is both.
+func TestImplementingOfferingShape(t *testing.T) {
+	b := binding(t, "adapter: "+cnpg+"\nadapterValues: {tier: gold}\noutputs: {secretStore: reg.io/catalog/secrets-store@sha256:a}\ncost: none\n")
+	if !b.Implementing() || b.IsAdapter() || b.Outputs.SecretStore == "" || b.AdapterValues["tier"] != "gold" {
+		t.Fatalf("%+v", b)
+	}
+	for name, data := range map[string]string{
+		"creates":        "adapter: " + cnpg + "\ncreates: [{group: rds.aws.upbound.io, kind: Instance}]\n",
+		"outputs.keys":   "adapter: " + cnpg + "\noutputs: {keys: [host]}\n",
+		"outputs.secret": "adapter: " + cnpg + "\noutputs: {secret: '{name}-app'}\n",
+		"outputs.keyMap": "adapter: " + cnpg + "\noutputs: {keyMap: {user: username}}\n",
+		"rendersOn":      "adapter: " + cnpg + "\nrendersOn: workload\n",
+		"producers":      "adapter: " + cnpg + "\nproducers: {staging: " + cnpg + "}\n",
+		"both shapes":    "adapter: " + cnpg + "\ntarget: {apiVersion: a/v1, kind: X}\n",
+		"adapter store":  "target: {apiVersion: a/v1, kind: X}\noutputs: {secretStore: x}\n",
+		"empty ref":      "adapterByClass: {small: \"\"}\n",
+	} {
+		if _, err := ParseBinding([]byte(data)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	a := binding(t, "producer: "+cnpg+"\ntarget: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}\nclasses: {small: pg-small}\n"+
+		"fields: {storageGi: {to: spec.parameters.size, format: \"{}Gi\"}, version: spec.parameters.pgVersion}\noutputs: {keys: [host], keyMap: {user: username}, status: {secretName: connection.secretName}}\n")
+	if !a.IsAdapter() || a.Fields["storageGi"].Format != "{}Gi" || a.Fields["version"].To != "spec.parameters.pgVersion" || a.Outputs.KeyMap["user"] != "username" || a.RendersOn != RendersOnWorkload {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// TestAdapterFor: the environment's class override, then its own adapter,
+// then the class default, then the default adapter; an absent class reads
+// as default.
+func TestAdapterFor(t *testing.T) {
+	b := binding(t, "adapter: "+cnpg+"\nadapterByClass: {large: "+rds+"}\nadapters:\n  production: {ref: "+rds+", values: {region: eu-west-1}, classes: {small: "+fork+"}}\n  staging: {values: {tier: gold}}\n")
+	for _, tc := range []struct{ env, class, ref, at string }{
+		{"staging", "small", cnpg, "adapter"},
+		{"staging", "large", rds, "adapterByClass.large"},
+		{"production", "small", fork, "adapters.production.classes.small"},
+		{"production", "large", rds, "adapters.production.ref"},
+		{"dev", "", cnpg, "adapter"},
+	} {
+		if ref, at := b.AdapterFor(tc.env, tc.class); ref != tc.ref || at != tc.at {
+			t.Errorf("%s/%s: %s at %s", tc.env, tc.class, ref, at)
+		}
+	}
+	v, at := b.ValuesFor("staging")
+	if v["tier"] != "gold" || at("tier") != "adapters.staging.values.tier" || at("region") != "adapterValues.region" {
+		t.Fatalf("%v", v)
+	}
+	if v, at := b.ValuesFor("production"); v["region"] != "eu-west-1" || at("region") != "adapters.production.values.region" {
+		t.Fatalf("%v", v)
+	}
+	classLess := binding(t, "adapterByClass: {default: "+cnpg+"}\n")
+	if ref, _ := classLess.AdapterFor("staging", ""); ref != cnpg {
+		t.Fatal(ref)
+	}
+}
+
+// TestCheckImplementingBinding: every class resolves an adapter in every
+// environment the offering is available in, and every ref is pinned.
+func TestCheckImplementingBinding(t *testing.T) {
+	b := binding(t, "adapterByClass: {small: "+cnpg+"}\nadapters: {production: {classes: {large: reg.io/x/rds:1.0.0}}}\n")
+	got := at(CheckBinding(b, []string{"staging", "production"}, []string{"small", "large"}))
+	want := []string{"OfferingWithoutProducer@adapters.staging.classes.large", "OfferingRefNotPinned@adapters.production.classes.large"}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	if got := CheckBinding(binding(t, "adapter: "+cnpg+"\n"), []string{"staging"}, nil); len(got) != 0 {
+		t.Fatal(at(got))
+	}
+	// No class enum (model): the classes the binding names are checked.
+	model := binding(t, "adapterByClass: {gpt-oss-20b: "+cnpg+"}\nadapters: {production: {classes: {claude-sonnet-4-5: "+rds+"}}}\n")
+	if got := at(CheckBinding(model, []string{"staging"}, nil)); !slices.Equal(got, []string{"OfferingWithoutProducer@adapters.staging.classes.claude-sonnet-4-5"}) {
+		t.Fatal(got)
+	}
+}
+
+// TestAdapterKeyConflict: one adapter key resolves to one repository in
+// every environment; a control-plane adapter with keys needs the
+// offering's secretStore.
+func TestAdapterKeyConflict(t *testing.T) {
+	b := binding(t, "adapter: "+cnpg+"\nadapters: {production: {ref: "+fork+"}}\n")
+	adapters := map[string]BoundAdapter{cnpg: {Key: "cloudnativepg"}, fork: {Key: "cloudnativepg"}}
+	if got := at(CheckAdapters(b, adapters)); !slices.Equal(got, []string{"AdapterKeyConflict@adapters.production.ref"}) {
+		t.Fatal(got)
+	}
+	adapters[fork] = BoundAdapter{Key: "acmePg", Binding: Binding{RendersOn: RendersOnControlPlane, Outputs: Outputs{Keys: []string{"host"}}}}
+	if got := at(CheckAdapters(b, adapters)); !slices.Equal(got, []string{"ParameterRequired@outputs.secretStore"}) {
+		t.Fatal(got)
+	}
+	b.Outputs.SecretStore = "reg.io/catalog/secrets-store@sha256:a"
+	if got := CheckAdapters(b, adapters); len(got) != 0 {
+		t.Fatal(at(got))
 	}
 }

@@ -146,6 +146,11 @@ type EntityFilter struct {
 	// view as the installation answer reads them; none leaves every list
 	// unknown.
 	Installations []InstallationInput
+	// Category and Family keep the INTERFACE, ADAPTER and implementing
+	// OFFERING rows of this interface category and family (see
+	// [EntityRef.Category]), from the contract schema's closed table.
+	Category string
+	Family   string
 	// Class keeps the EXTERNAL systems of this class (see [ExternalClasses]).
 	Class string
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
@@ -515,14 +520,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	var x crossKind
 	only := func(k EntityKind) bool { return slices.Contains(f.Kinds, k) && !slices.Contains(f.Kinds, KindService) }
 	if f.BusinessDomain != "" && only(KindOwner) {
-		x.ownersInDomain = map[string]bool{}
-		for k, s := range q.snap.Services {
-			if !s.Template && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
-				for _, o := range q.ownerClaimsOf(s).keys {
-					x.ownersInDomain[o] = true
-				}
-			}
-		}
+		x.ownersInDomain = q.ownersInBusinessDomain(f.BusinessDomain)
 	}
 	x.ownerSearch, x.ownerIdentity = ownerSearch(f.Owner), ownerIdentity(f.OwnerKey)
 	if only(KindDomain) {
@@ -540,15 +538,28 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 }
 
 // domainsOwned are the business domains of the services whose owner claims
-// satisfy pred. A golden path is no service of its owner's estate.
+// satisfy pred, among the listed services. A golden path is no service of its owner's estate.
 func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
 	out := map[string]bool{}
 	for _, s := range q.snap.Services {
-		if !s.Template && s.BusinessDomain != "" && q.ownerClaims(s, pred) {
+		if !s.Template && s.listed() && s.BusinessDomain != "" && q.ownerClaims(s, pred) {
 			out[s.BusinessDomain] = true
 		}
 	}
 	return out
+}
+
+// ownersInBusinessDomain are the owners claiming a listed service of domain.
+func (q *Query) ownersInBusinessDomain(domain string) map[string]bool {
+	owners := map[string]bool{}
+	for k, s := range q.snap.Services {
+		if !s.Template && s.listed() && q.serviceInBusinessDomain(string(k), domain) {
+			for _, o := range q.ownerClaimsOf(s).keys {
+				owners[o] = true
+			}
+		}
+	}
+	return owners
 }
 
 // entityLimitations are the limitations a filter derives at query time: a
@@ -685,6 +696,8 @@ func validateEntityFilter(f EntityFilter) error {
 		{"caller", f.Caller, "not a caller (old, workflow, none, unknown)", validCaller},
 		{"plan", f.Plan, "not a plan state (clear, blocked, unverified, none, unknown)", validPlan},
 		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
+		{"category", f.Category, "not an interface category: " + TaxonomyText(), validTaxonomyFilter(false)},
+		{"family", f.Family, "not an interface family: " + TaxonomyText(), validTaxonomyFilter(true)},
 	}); err != nil {
 		return err
 	}
@@ -792,6 +805,8 @@ func validateFilterCombos(f EntityFilter) error {
 		{"caller", f.Caller, []EntityKind{KindRepository}},
 		{"plan", f.Plan, []EntityKind{KindRepository}},
 		{"noCI", boolValue(f.NoCI), []EntityKind{KindRepository}},
+		{"category", f.Category, []EntityKind{KindOffering, KindInterface, KindAdapter}},
+		{"family", f.Family, []EntityKind{KindOffering, KindInterface, KindAdapter}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -826,7 +841,9 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 	}
 	if want[KindRevision] {
 		for _, r := range q.snap.Revisions {
-			refs = append(refs, revisionEntityRef(r))
+			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
+				refs = append(refs, revisionEntityRef(r))
+			}
 		}
 	}
 	if want[KindTarget] {
@@ -869,6 +886,11 @@ func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
 	if want[KindEnvironment] {
 		refs = append(refs, q.environmentListRefs()...)
 	}
+	for _, k := range []EntityKind{KindInterface, KindAdapter} {
+		if want[k] {
+			refs = append(refs, q.canonicalListRefs(k)...)
+		}
+	}
 	return refs
 }
 
@@ -882,6 +904,9 @@ func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
 	created := q.createdCounts()
 	refs := make([]EntityRef, 0, len(q.snap.Services))
 	for _, s := range q.snap.Services {
+		if !s.listed() {
+			continue // an interface or adapter lists as its own kind
+		}
 		if inferredOfferings && s.inferredOffering != nil {
 			if !q.snap.unobservedOffering(s) {
 				refs = append(refs, q.inferredOfferingRef(s, accepted))
@@ -926,7 +951,7 @@ func (q *Query) sourceListRefs(sourceHealth string) []EntityRef {
 func (q *Query) domainListRefs() []EntityRef {
 	by := map[string]*EntityRef{}
 	for _, s := range q.snap.Services {
-		if s.BusinessDomain == "" || s.Template || s.Inferred() {
+		if s.BusinessDomain == "" || s.Template || s.Inferred() || !s.listed() {
 			continue
 		}
 		ref := by[s.BusinessDomain]
@@ -1007,8 +1032,8 @@ func (q *Query) ownerListRefs() []EntityRef {
 	// outright, the ones no other owner disputes, so a row and the figure lane
 	// that links to it count the same services.
 	for _, s := range q.snap.Services {
-		if s.Template || s.Inferred() {
-			continue // a golden path is no service of its owner's estate, nor an inferred one
+		if s.Template || s.Inferred() || !s.listed() {
+			continue // a golden path is no service of its owner's estate, nor an inferred one, an interface or an adapter
 		}
 		claims := q.ownerClaimsOf(s)
 		for _, k := range claims.keys {
@@ -1055,12 +1080,12 @@ func (q *Query) owners() []string {
 	// holds only golden paths, an owner that only publishes golden paths has no
 	// row. Its owner page still answers.
 	for _, s := range q.snap.Services {
-		if o := s.Owner.KeyString(); o != "" && !s.Template && !s.Inferred() {
+		if o := s.Owner.KeyString(); o != "" && !s.Template && !s.Inferred() && s.listed() {
 			seen[o] = true
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if o := revisionClaim(q.snap, r).KeyString(); o != "" && !q.goldenPath(r.ServiceKey) {
+		if o := revisionClaim(q.snap, r).KeyString(); o != "" && q.populationService(r.ServiceKey) {
 			seen[o] = true
 		}
 	}
@@ -1076,15 +1101,18 @@ func (q *Query) owners() []string {
 // (fields read directly off the reference) live in matchScalarFields; the checks that
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
-	return matchScalarFields(r, f) &&
-		q.matchEntityTextOrClass(r, f) &&
-		(f.Owner == "" || q.entityOwned(r, x.ownerSearch)) &&
-		(f.OwnerKey == "" || q.entityOwned(r, x.ownerIdentity)) &&
+	return matchScalarFields(r, f) && taxonomyMatches(r, f) &&
+		q.matchEntityTextOrClass(r, f) && q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
 		q.matchOrganization(r, f, x) && q.matchRepositoryFields(r, f)
+}
+
+// matchOwnership applies the owner and owner-key filters.
+func (q *Query) matchOwnership(r EntityRef, f EntityFilter, x crossKind) bool {
+	return (f.Owner == "" || q.entityOwned(r, x.ownerSearch)) && (f.OwnerKey == "" || q.entityOwned(r, x.ownerIdentity))
 }
 
 // matchEntityTextOrClass applies the text filter: an external system also matches by a

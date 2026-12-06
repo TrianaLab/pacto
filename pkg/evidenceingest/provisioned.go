@@ -3,10 +3,10 @@ package evidenceingest
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -66,5 +66,5 @@ func getTargets(ctx context.Context, c *http.Client, u string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, MaxTargetsBodyBytes))
+	return boundio.ReadAll(resp.Body, MaxTargetsBodyBytes)
 }

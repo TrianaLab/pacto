@@ -167,11 +167,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			ext.add(src.ID(), r.col)
 			offeringRes = append(offeringRes, r.col.OfferingResources...)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
-			ingestOfferingObservations(snap, r.col.Offerings)
-			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
-			for _, t := range r.col.StageTies {
-				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
-			}
+			ingestPlatformFacts(snap, src.ID(), r.col)
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}
@@ -198,7 +194,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	snap.Limitations = append(snap.Limitations, opts.ExternalCatalogLimitations...)
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
-	indexSecretReaders(snap, ext.refs)
+	indexSecretReaders(snap, ext.refs, ext.resources)
 	ingestOfferingResources(snap, offeringRes, ext.refs)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
@@ -2188,6 +2184,9 @@ func aggregateServices(snap *FleetSnapshot) {
 		snap.Limitations = append(snap.Limitations, deriveOwner(snap, s)...)
 		snap.Limitations = append(snap.Limitations, deriveBusinessDomain(snap, s)...)
 		deriveTemplate(snap, s, placed)
+		if s.Declaration == DeclarationDeclared {
+			s.Canonical = canonicalKind(newestReadable(serviceRevisions(snap, s)))
+		}
 		snap.Limitations = append(snap.Limitations, deriveOffering(snap, s)...)
 	}
 }
@@ -3494,13 +3493,13 @@ func externalCatalogRefs(refs []externalcatalog.Ref) []ExternalCatalogRef {
 }
 
 // revisionReferenceEdges builds config- and policy-reference edges (kept
-// distinct) for a revision. An environment's offering is no configuration
-// of the revision, so it makes no edge here.
+// distinct) for a revision. An environment's offering and the implemented
+// interface are no configuration of the revision, so they make no edge here.
 func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRevision) []Relationship {
 	var out []Relationship
 	index := !snap.Services[rev.ServiceKey].Template
 	for _, ref := range rev.Contract.ReferenceRefs() {
-		if ref.Kind == contract.ReferenceKindEnvironmentOffering {
+		if ref.Kind == contract.ReferenceKindEnvironmentOffering || ref.Kind == contract.ReferenceKindImplements {
 			continue
 		}
 		typ := RelationshipConfigRef
@@ -4047,4 +4046,19 @@ func setDifferences(rev *ContractRevision, c *contract.Contract, fsys fs.FS) {
 		return
 	}
 	rev.differences, rev.differencesTotal, _ = boundSlice(diffs, MaxDetailPreview)
+}
+
+// ingestPlatformFacts folds the platform-wide facts one source's collection
+// carries into snap: offering observations, the first platform map, the
+// brownfield targets, the provider configs and the stage ties.
+func ingestPlatformFacts(snap *FleetSnapshot, srcID string, col *Collection) {
+	ingestOfferingObservations(snap, col.Offerings)
+	if snap.PlatformMap == nil {
+		snap.PlatformMap = col.PlatformMap
+	}
+	snap.Brownfield = append(snap.Brownfield, col.Brownfield...)
+	snap.providerConfigs = append(snap.providerConfigs, col.ProviderConfigs...)
+	for _, t := range col.StageTies {
+		snap.stageTies = append(snap.stageTies, sourcedStageTie{srcID, t})
+	}
 }

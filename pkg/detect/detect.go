@@ -71,6 +71,8 @@ const (
 	// MaxSecretRefs caps the Secret refs of one Result, about 120 bytes
 	// each. ponytail: same ceiling and upgrade path as MaxManagedResources.
 	MaxSecretRefs = 2000
+	// MaxBrownfieldTargets bounds Result.Brownfield.
+	MaxBrownfieldTargets = 500
 	// MaxOfferingResources caps the offering resources of one Result, about
 	// 250 bytes each. ponytail: same ceiling and upgrade path as
 	// MaxManagedResources.
@@ -109,6 +111,11 @@ type Result struct {
 	// SecretRefs when the list is capped; a run that sampled the pods
 	// counts at least one more, since it did not read them all.
 	SecretRefsTotal int `json:"secretRefsTotal,omitempty"`
+	// Brownfield are the composite kinds the cluster's XRDs define, each
+	// with the hashes of its XRD and Compositions as read now, at most
+	// [MaxBrownfieldTargets]: what a brownfield conformance proof is judged
+	// against for drift. Hashes only, never a spec.
+	Brownfield []fleet.BrownfieldTarget `json:"brownfield,omitempty"`
 	// OfferingResources are the Crossplane XRs and claims the operator read,
 	// each under the offering slug of its XRD, names only, at most
 	// [MaxOfferingResources].

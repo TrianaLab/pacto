@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -72,13 +73,22 @@ func validateOfferingBounds(fsys fs.FS, path, field string, result *ValidationRe
 // OfferingSchemaRules judges the parameter schemas of c, when it declares
 // service.offering, with the rules acceptance and the plan apply: a closed
 // space (OfferingSchemaOpen) and every default inside its own node
-// (DefaultOutOfRange). pacto check runs it; it is no rule of a published
+// (DefaultOutOfRange). It judges the core of a canonical interface
+// (InterfaceInvalid) and an adapter's extensions schema (see
+// [ExtensionSchemaFindings]) too, and refuses x-pacto-owner in a contract
+// older than 2.6 (NEEDS_PACTO_2_6). pacto check runs it; it is no rule of a published
 // revision's validity, so the fleet keeps an open offering a provider and
 // acceptance names it open. A schema past the size bounds is the
 // cross-field stage's (SchemaTooLarge) and is not judged again.
 func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 	var result ValidationResult
-	if c.Service.Offering == "" || fsys == nil {
+	if fsys == nil {
+		return result
+	}
+	ownerNeeds26(c, fsys, &result)
+	interfaceFindings(c, fsys, &result)
+	adapterFindings(c, fsys, &result)
+	if c.Service.Offering == "" {
 		return result
 	}
 	for i, cfg := range c.Configurations {
@@ -104,6 +114,22 @@ func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 	}
 	clusterInterfaceFindings(c, fsys, &result)
 	return result
+}
+
+// ownerNeeds26 refuses, with NEEDS_PACTO_2_6, each configuration schema of
+// c that carries x-pacto-owner when c is older than pactoVersion 2.6.
+func ownerNeeds26(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
+	if !contract.Known(c.PactoVersion) || !contract.Older(c.PactoVersion, "2.6") {
+		return
+	}
+	for i, cfg := range c.Configurations {
+		var doc any
+		if data, err := fs.ReadFile(fsys, cfg.Schema); cfg.Schema == "" || err != nil || json.Unmarshal(data, &doc) != nil || !schemax.UsesKeyword(doc, schemax.OwnerKeyword) {
+			continue
+		}
+		result.AddError(fmt.Sprintf("configurations[%d].schema", i), string(finding.CodeNeedsPacto26),
+			"the schema "+cfg.Schema+" marks a field "+schemax.OwnerKeyword+`, which needs pactoVersion "2.6"; set pactoVersion: "2.6", which keeps every older field`)
+	}
 }
 
 // clusterInterfaceFindings refuses, with ClusterInterfaceMissing, an

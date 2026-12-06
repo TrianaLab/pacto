@@ -26,10 +26,9 @@ import (
 var outboundFetches = map[string]string{
 	"catalog/starter/templates/agent-service/skeletons/go/main.go": "golden-path skeleton copied into the person's own service; it is that service's code, never run by Pacto",
 
-	"integrations/kubernetes/internal/crossplaneadapter/runner.go":  "posts evidence to the adapter's --evidence-url the installer sets; 30 s client timeout, error body capped at 512 B",
-	"integrations/kubernetes/internal/delivery/cdevents.go":         "posts a CDEvent to the --cdevents-sink the installer sets; eventPostDeadline bounds every post",
-	"integrations/kubernetes/internal/delivery/provisionsources.go": "reads the Evidence Server at the --evidence-url the installer sets; 10 s client timeout, body capped at maxTargetsBody",
-	"integrations/kubernetes/internal/targetsnapshot/publisher.go":  "reads the Evidence Server the operator is installed with; body capped at MaxTargetsBodyBytes",
+	"integrations/kubernetes/internal/crossplaneadapter/runner.go": "posts evidence to the adapter's --evidence-url the installer sets; 30 s client timeout, error body capped at 512 B",
+	"integrations/kubernetes/internal/delivery/cdevents.go":        "posts a CDEvent to the --cdevents-sink the installer sets; eventPostDeadline bounds every post",
+	"integrations/kubernetes/internal/targetsnapshot/publisher.go": "reads the Evidence Server the operator is installed with; body capped at MaxTargetsBodyBytes",
 
 	"internal/app/block_producer_helm.go":      "the Helm https repository the person names for a producer import; https only, redirects only to https (10 hops), 1 min client timeout, every read capped by its limit",
 	"internal/app/ci_scan.go":                  "reads /api/fleet/snapshot from the --running-from dashboard the person passes; evidenceClient 30 s timeout, body capped at maxSnapshotBytes",
@@ -53,6 +52,7 @@ var outboundFetches = map[string]string{
 	"pkg/delivery/budget.go":                "error budget sources dial through providerClient (netguard.Transport, as gate providers), redirects refused, 1 MiB answer cap, budgetTimeout",
 	"pkg/delivery/gate.go":                  "gate providers dial through netguard.Transport, redirects re-checked at dial, 1 MiB answer cap, CheckTimeout",
 	"pkg/doc/swaggerproxy.go":               "the Try-it proxy forwards only to the --target URLs the person names (allowlist rebuilt from them) and hands redirects back to the browser",
+	"pkg/evidenceingest/provisioned.go":     "reads the provisioning reports of the Evidence Servers the installer (--evidence-url) or the person (--evidence-url, $PACTO_EVIDENCE_SOURCE_URL) names; every caller passes a 10 s client, body capped at MaxTargetsBodyBytes",
 	"pkg/managedres/cloud/identity.go":      "fixed cloud-provider endpoints and the GCP metadata server for the operator's own workload identity; 30 s client timeout, answers capped",
 	"pkg/managedres/cloud/inventory_aws.go": "the fixed AWS Resource Explorer endpoint; the region is checked by regionRE",
 	"pkg/managedres/cloud/remote.go":        "fixed cloud storage endpoints; bucket and region are checked by hostRE and regionRE, so the address stays inside the provider's domain",

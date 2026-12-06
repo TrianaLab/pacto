@@ -11,8 +11,13 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
+// producersFile is producer.OfferingFile, named here so the bundle rewrite
+// needs no producer import.
+const producersFile = "producers.yaml"
+
 // RewriteBundleRefs is b with every reference to (old ref to new ref) names
-// swapped in its pacto.yaml, in one pass that tries the longest reference
+// swapped in its pacto.yaml and its producers file (producers.yaml: the
+// adapters an offering binds, the package an adapter installs), in one pass that tries the longest reference
 // first, so a shorter one a longer one starts with (the same ref without its
 // digest) is never swapped inside it. The contract is parsed again and every
 // other file and directory is copied. b itself is returned when to swaps
@@ -25,9 +30,10 @@ func RewriteBundleRefs(b *contract.Bundle, to map[string]string) (*contract.Bund
 			return nil, err
 		}
 	}
+	producers, _ := fs.ReadFile(b.FS, producersFile) // none: nil, which holds no reference
 	olds := make([]string, 0, len(to))
 	for old := range to {
-		if old != "" && bytes.Contains(raw, []byte(old)) {
+		if old != "" && (bytes.Contains(raw, []byte(old)) || bytes.Contains(producers, []byte(old))) {
 			olds = append(olds, old)
 		}
 	}
@@ -39,7 +45,8 @@ func RewriteBundleRefs(b *contract.Bundle, to map[string]string) (*contract.Bund
 	for _, old := range olds {
 		pairs = append(pairs, old, to[old])
 	}
-	raw = []byte(strings.NewReplacer(pairs...).Replace(string(raw)))
+	swap := strings.NewReplacer(pairs...)
+	raw = []byte(swap.Replace(string(raw)))
 	c, err := contract.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -61,5 +68,8 @@ func RewriteBundleRefs(b *contract.Bundle, to map[string]string) (*contract.Bund
 		return nil, err
 	}
 	files["pacto.yaml"] = &fstest.MapFile{Data: raw, Mode: 0o644}
+	if producers != nil {
+		files[producersFile] = &fstest.MapFile{Data: []byte(swap.Replace(string(producers))), Mode: 0o644}
+	}
 	return &contract.Bundle{Contract: c, RawYAML: raw, FS: files, Inferred: b.Inferred}, nil
 }

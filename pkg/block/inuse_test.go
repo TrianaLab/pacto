@@ -56,6 +56,8 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 	for want, uses := range map[string]func(context.Context, Kind, Ref) ([]Use, error){
 		"fleet down":                     (&usesPort{err: errors.New("fleet down")}).read,
 		"no reader of what uses a block": nil,
+		"in use by orders":               (&usesPort{err: &PartialUses{Uses: []Use{{Service: "orders"}}, Reason: "reports disagree"}}).read,
+		"reports disagree":               (&usesPort{err: &PartialUses{Reason: "reports disagree"}}).read,
 	} {
 		pl := &fakePlanner{}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: uses})

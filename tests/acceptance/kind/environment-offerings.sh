@@ -285,11 +285,12 @@ trust() {
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
   pass "the hub verifies publishers against $SIGN_RUNS signing run(s) of $CI_SUBJECT; the member reads the same root in $ENVNS"
 }
-# environment YAML for payments: NAME LIFETIME EXPIRES OFFERING_REF VALUES_JSON
+# environment YAML for payments: NAME LIFETIME EXPIRES OFFERING_REF VALUES_JSON;
+# it accepts the major of the version OFFERING_REF is tagged with.
 env_entry() {
   printf '  - name: %s\n    lifetime: %s\n' "$1" "$2"
   [ -z "$3" ] || printf '    expires: "%s"\n' "$3"
-  printf '    owner: {team: team-payments}\n    offering:\n      ref: "%s"\n      compatibility: "^1.0.0"\n      values: %s\n' "$4" "$5"
+  printf '    owner: {team: team-payments}\n    offering:\n      ref: "%s"\n      compatibility: "^%s.0.0"\n      values: %s\n' "$4" "$(sed -E 's/.*:([0-9]+)\.[0-9]+\.[0-9]+@.*/\1/' <<<"$4")" "$5"
 }
 in_minutes() { date -u -d "+$1 minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$1"M +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -323,7 +324,9 @@ eo_setup() {
     || fail "the XRD $VCXRD never read Established"
   VCLUSTER_REF="$(ref vcluster)"
   OFFERINGS_SIGNED=()
-  for e in vcluster http-route certificate; do OFFERINGS_SIGNED+=("acme/$e@$(digest_at "acme/$e" 1.0.0)"); done
+  for e in vcluster http-route certificate; do OFFERINGS_SIGNED+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
+  # The interfaces and adapters those offerings bind, accepted the same way.
+  mapfile -t -O "${#OFFERINGS_SIGNED[@]}" OFFERINGS_SIGNED < <(canonical_refs vcluster http-route certificate)
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$WORK/sign.pem" 2>/dev/null || fail "openssl could not make the publish key"
   REPO="$WORK/repo"
   git init -q "$REPO"
@@ -390,13 +393,21 @@ created() {
 }
 
 # member_up ENV — the composite of ENV reads Ready, its status names the
-# member's cluster id and key; sets XR, M_UID, M_KEY and the vc kubeconfig.
+# member's cluster id and key and every output the vcluster interface
+# requires; sets XR, M_UID, M_KEY and the vc kubeconfig.
 member_up() {
   eventually 400 composite_ready "$VCXRD" "$1" || fail "the VCluster of $1 never read Ready: $(composite "$VCXRD" "$1" | jq -c .status)"
   XR="$(composite "$VCXRD" "$1" | jq -r .metadata.name)"
   M_UID="$(composite "$VCXRD" "$1" | jq -r '.status.cluster.uid // empty')"
   M_KEY="$(composite "$VCXRD" "$1" | jq -r '.status.cluster.memberKeyID // empty')"
   [ -n "$M_UID" ] && [ -n "$M_KEY" ] || fail "the VCluster $XR names no member cluster id or key: $(composite "$VCXRD" "$1" | jq -c .status.cluster)"
+  # The vcluster interface's outputs: every status path it requires.
+  local p status
+  status="$(composite "$VCXRD" "$1" | jq -c .status)"
+  while read -r p; do
+    jq -e --arg p "$p" 'getpath($p | split(".")) | . != null and . != ""' <<<"$status" >/dev/null \
+      || fail "the VCluster $XR lacks $p, an output the vcluster interface requires: $status"
+  done < <(sed -n 's/.*{path: \([a-zA-Z.]*\), required: true}.*/\1/p' "$_PACTO_ROOT/catalog/starter/interfaces/vcluster/pacto.yaml")
   VC_KUBECONFIG="$WORK/$1.kubeconfig"
   kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
   # The vcluster-small control plane (1 CPU) restarts under load, and a
@@ -427,6 +438,7 @@ kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
+    # shellcheck disable=SC2046 # the -e pairs split on purpose
     for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vxF -e "$ENVNS:pacto-composition-installer" $(printf -- '-e %s ' $FLUX_VENDORED_SAS)) "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
@@ -526,8 +538,8 @@ PAY_HOST="payments.$DOMAIN"
 # the certificate tls issued by the run's CA.
 payments_route() {
   printf 'configurations:\n'
-  printf '  - {name: route, ref: "%s", configuration: provisioning, required: true, values: {class: gateway, host: %s, visibility: public, tls: {certificate: tls}}}\n' "$(ref http-route)" "$PAY_HOST"
-  printf '  - {name: tls, ref: "%s", configuration: provisioning, required: true, values: {class: issued, host: %s, issuer: e2e-ca}}\n' "$(ref certificate)" "$PAY_HOST"
+  printf '  - {name: route, ref: "%s", configuration: provisioning, required: true, values: {host: %s, visibility: public, tls: {certificate: tls}}}\n' "$(ref http-route)" "$PAY_HOST"
+  printf '  - {name: tls, ref: "%s", configuration: provisioning, required: true, values: {host: %s, issuer: e2e-ca}}\n' "$(ref certificate)" "$PAY_HOST"
 }
 # member_provisioning — the organization provisions, in pacto-environments,
 # the recorder key and the Evidence Server trust each produced cluster

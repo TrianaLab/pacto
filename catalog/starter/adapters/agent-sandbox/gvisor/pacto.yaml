@@ -1,0 +1,48 @@
+# The gvisor adapter of the agent-sandbox interface: agent sandboxes whose
+# pods run under the gVisor RuntimeClass. It honours every core field and
+# guarantee of the interface. It declares no extension.
+pactoVersion: "2.6"
+service:
+  name: agent-sandbox-gvisor
+  version: 1.0.0
+  summary: Agent sandboxes whose pods run under the gVisor RuntimeClass
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/agent-sandbox:1.0.0
+    adapter: gvisor
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-agent-sandbox-controller readiness claim checks it.
+  - name: agent-sandbox-controller
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-agent-sandbox-controller
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The agent-sandbox controller and the gvisor RuntimeClass run; the check at the end of the setup steps passes

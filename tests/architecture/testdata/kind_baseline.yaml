@@ -125,3 +125,21 @@ kinds:
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
     e2e: delivery-ladders.sh
+  interface:
+    conformance:
+      check: interface core invalid
+      plan: "n/a: an interface is imported as published; its core is checked by pacto check and pacto block test"
+      publish: "n/a: an interface is copied by digest; the in-use rule (BlockInUse) answers a delete"
+      admission: "n/a: an interface writes nothing a cluster admits; its XRD ships in its Crossplane package"
+      after_apply: "n/a: an interface writes nothing to a cluster"
+    parity: block plan <kind>[/<name>]
+    e2e: crossplane-provisioning.sh
+  adapter:
+    conformance:
+      check: "n/a: an adapter has no consumer values to check; pacto block test runs the conformance kit"
+      plan: adapter core unmapped
+      publish: "n/a: an adapter is copied by digest; the in-use rule (BlockInUse) answers a delete"
+      admission: "n/a: the provider adapter writes the target through the bound offering (CI5)"
+      after_apply: "n/a: the provider adapter checks the composed resources against creates (CI5)"
+    parity: block plan <kind>[/<name>]
+    e2e: crossplane-provisioning.sh

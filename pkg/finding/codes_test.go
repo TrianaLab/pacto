@@ -109,6 +109,10 @@ func expectedSeverities() map[Code]Severity {
 		CodeEnvironmentValuesUnverified: SeverityWarning,
 		CodeDependencyUndeclared:        SeverityWarning,
 		CodePublishBuildDeprecated:      SeverityWarning,
+		CodeExtensionNotPortable:        SeverityWarning,
+		CodeAdapterPartialCoverage:      SeverityWarning,
+		CodeExtensionNotApplied:         SeverityWarning,
+		CodeOfferingNotPortable:         SeverityWarning,
 		// Info: a fact that never fails a run.
 		CodeContractBehind:              SeverityInfo,
 		CodeAllowedListUnchecked:        SeverityInfo,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -95,6 +96,10 @@ type BundleProvenance struct {
 	// the bundle is a building block this installation imported from
 	// another one. Nil when none is attached or it could not be read.
 	Import *BlockImport `json:"import,omitempty" doc:"The newest accepted import record attached to the digest; absent when the bundle was not imported or the record could not be read"`
+	// Conformance is what the source read of the conformance proofs
+	// attached to an adapter's digest, judged under the caller's trust;
+	// nil when it read none (any bundle that is no adapter).
+	Conformance *adapterkit.Proofs `json:"conformance,omitempty"`
 }
 
 // BlockImport is where an imported building block came from and the two

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -31,7 +32,10 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), " +
 			"tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), " +
 			"guarantees and a snippet (in --output-format json) to add to a contract. " +
-			"Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.",
+			"Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown. " +
+			"An offering that implements a canonical interface shows the interface with its category and family, the adapter each environment and class binds with its conformance " +
+			"and how many consumer configurations stay portable; --category and --family keep the offerings of one interface category or family. " +
+			"Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them.",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: noCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -45,6 +49,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			offset, _ := cmd.Flags().GetInt("offset")
 			detected, _ := cmd.Flags().GetString("detected")
 			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable}
+			taxonomyFilterFromCmd(cmd, &f)
 			if consumable {
 				f.Installations = fleet.DeclaredInstallations(cmd.Context(), svc.InstallationConfig(detected))
 			}
@@ -76,6 +81,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.Bool("consumable", false, "only the offerings you may consume: accepted, with a closed parameter schema, visible to you, each with its "+
 		"version, digest, publisher, parameters, guarantees and a snippet; partial when Pacto could not check one. Acceptance covers the listed digest; run pacto lock to pin it")
 	cmd.MarkFlagsMutuallyExclusive("inferred", "consumable")
+	addTaxonomyFlags(cmd)
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
 	addPageFlags(cmd)
@@ -230,6 +236,9 @@ func printOfferingRows(w io.Writer, res *fleetOfferings, detected string) {
 		for _, d := range o.Drift {
 			_, _ = fmt.Fprintf(tw, "\t%s\n", driftLine(d))
 		}
+		for _, line := range implementationLines(o.Implementation) {
+			_, _ = fmt.Fprintf(tw, "\t%s\n", line)
+		}
 	}
 	_ = tw.Flush()
 }
@@ -259,6 +268,14 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 		}
 	}
 	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
+	if len(f.Candidates) > 0 && !f.AcceptedAsAdapter {
+		_, _ = fmt.Fprintf(w, "\tmay implement %s: pacto block plan adapter/<name> --start inferred:%s --implements <%s interface ref>@sha256:<digest> --registry <registry> --version 0.1.0 --owner <team>\n",
+			strings.Join(f.Candidates, ", "), contract.TrimOCIScheme(cmp.Or(o.From, "<contribution>")), f.Candidates[0])
+	}
+	if f.AcceptedAs != nil && f.AcceptedAsAdapter {
+		_, _ = fmt.Fprintf(w, "\taccepted as the adapter %s: no declared offering exists for it\n", f.AcceptedAs.Key)
+		return
+	}
 	if f.AcceptedAs != nil {
 		_, _ = fmt.Fprintf(w, "\taccepted as %s; accept again: %s\n", f.AcceptedAs.Key, accept)
 		return
@@ -399,4 +416,49 @@ func guaranteesText(gs []fleet.ConsumableGuarantee) string {
 		out[i] = g.Interface + ": " + g.Text
 	}
 	return strings.Join(out, "; ")
+}
+
+// implementationLines is what an implementing offering's row adds: the
+// interface with its category and family, the adapter each environment
+// and class binds with its conformance, and its consumers' portability.
+// None for an offering that implements no interface.
+func implementationLines(im *fleet.OfferingImplementation) []string {
+	if im == nil {
+		return nil
+	}
+	i := im.Interface
+	head := "implements " + strings.TrimSpace(i.Name+" "+i.Version)
+	if i.Category != "" {
+		head += " (" + i.Category + "/" + i.Family + ")"
+	}
+	if !i.Read {
+		head += ", interface not read"
+	}
+	lines := []string{head}
+	if im.Unread != "" {
+		lines = append(lines, "adapters unknown: "+im.Unread)
+	}
+	for _, a := range im.Adapters {
+		where := cmp.Or(a.Environment, "every environment")
+		if a.Class != "" {
+			where += ", class " + a.Class
+		}
+		c := a.Conformance
+		state := c.State
+		if c.Reason != "" {
+			state += ": " + c.Reason
+		}
+		lines = append(lines, fmt.Sprintf("adapter %s (%s) %s", cmp.Or(a.Adapter, digest.Short(a.Ref)), where, state))
+	}
+	if im.Resources.Total > 0 {
+		lines = append(lines, fmt.Sprintf("%d existing resources joined, portable", im.Resources.Total))
+	}
+	p := im.Portability
+	lines = append(lines, fmt.Sprintf("portability: %d consumer configurations portable, %d not portable", p.Portable, p.NonPortable))
+	for _, c := range p.Items {
+		if !c.Portable {
+			lines = append(lines, "  "+serviceName(c.Consumer)+" "+c.Configuration+": "+c.Reasons[0].Code+" "+c.Reasons[0].Message)
+		}
+	}
+	return lines
 }

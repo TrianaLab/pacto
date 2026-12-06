@@ -409,7 +409,7 @@
   ],
   "hub-member-recorder-key-secret": [
     "",
-    "With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the organization provisions next to each produced cluster for its member recorder; empty means a produced cluster provisions nothing."
+    "With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the organization provisions next to each produced cluster for its member recorder; the operator publishes its public half in pacto-member-baseline. Empty means a produced cluster provisions nothing."
   ],
   "hub-public-ca-configmap": [
     "",

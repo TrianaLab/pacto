@@ -1,0 +1,54 @@
+# The vcluster interface: the common core every virtual cluster adapter
+# honours. A consumer, usually an environment, sets the core
+# (configuration/provisioning.schema.json) and Pacto reads the kubeconfig
+# Secret key and the cluster identity in the status below on every
+# adapter: the identity a produced cluster joins the hub by.
+# crossplane/xrd.yaml is the XRD the vcluster package installs.
+pactoVersion: "2.6"
+service:
+  name: vcluster
+  version: 1.0.0
+  summary: A virtual Kubernetes cluster per environment with the Pacto member baseline, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: VCluster
+  xrd: crossplane/xrd.yaml
+  category: compute
+  family: cluster
+  outputs:
+    keys: [kubeconfig]
+    status:
+      - {path: kubeconfigSecret, required: true}
+      - {path: cluster.oidcIssuer, required: true}
+      - {path: cluster.uid, required: false}
+      - {path: cluster.memberKeyID, required: false}
+      - {path: expiresAt, required: false}
+  conditions: [Ready]
+  creates:
+    - {group: source.toolkit.fluxcd.io}
+    - {group: helm.toolkit.fluxcd.io}
+    - {group: protection.crossplane.io, kind: Usage}
+    - {group: "", kind: Secret}
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, how it reaches the virtual cluster and what runs inside it

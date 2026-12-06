@@ -244,7 +244,18 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // among them) in the refusal schema every tool repeats.
 // ConnectionContainerAmbiguous and ConnectionContainersUnread raised it by
 // 5 KB, the same refusal schema repeated on every tool.
-const toolsListCeiling = 465_000
+// Canonical interfaces (CI1) raised it by 5 KB: six
+// refusal codes the refusal schema of every tool repeats. The conformance
+// kit (CI2) raised it by 5 KB: five more. Adapter bindings (CI3) raised it
+// by 2 KB: two more. The interface taxonomy (CI7a) raised it by 2 KB: one
+// more. The canonical fleet reads (CI10) raised it by 2.5 KB: the category
+// and family filters of pacto_fleet_entities and the offering argument of
+// pacto_fleet_get. BindingNeedsPerson (CI8) joined the code enums. The
+// brownfield live leg (CI9) raised it by 3 KB: LiveTestNeedsLocalCredentials
+// in the code enum every tool repeats and the live, binding, values and
+// namespace arguments of pacto_block_test. Merging them with the wave-8
+// follow-ups' codes added 2 KB.
+const toolsListCeiling = 485_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostgreSQL",
+  "description": "The common core of a PostgreSQL database for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-restore": ["pointInTime", "snapshot"],
+  "required": ["class", "version"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The named size: small runs one instance, medium a primary and one replica, large a primary and two replicas.",
+      "enum": ["large", "medium", "small"],
+      "x-pacto-tier": "contract"
+    },
+    "version": {
+      "type": "string",
+      "description": "The PostgreSQL major version, set once.",
+      "enum": ["16", "17", "18"],
+      "default": "17",
+      "x-pacto-tier": "contract"
+    },
+    "storageGi": {
+      "type": "integer",
+      "description": "The volume size of each instance in GiB.",
+      "minimum": 1,
+      "maximum": 500,
+      "default": 10,
+      "x-pacto-tier": "tunable"
+    },
+    "backupRetentionDays": {
+      "type": "integer",
+      "description": "How many days of backups and write-ahead log are kept, with backupBucket.",
+      "minimum": 1,
+      "maximum": 35,
+      "default": 7,
+      "x-pacto-tier": "tunable"
+    },
+    "backupBucket": {
+      "type": "string",
+      "description": "The name of another configuration of this service that provisions a bucket: the database archives its write-ahead log and daily base backups there, for point-in-time recovery. Without it the database keeps no backup.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-dependency": "bucket",
+      "x-pacto-tier": "contract"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -110,7 +111,8 @@ func TestConnectionKeyMapRenamesKeys(t *testing.T) {
 	patch := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":[{` +
 		`"env":[{"name":"uri","valueFrom":{"secretKeyRef":{"key":"connection-string","name":"` + secret + `"}}},` +
 		`{"name":"password","valueFrom":{"secretKeyRef":{"key":"password","name":"` + secret + `"}}}],` +
-		`"envFrom":[{"secretRef":{"name":"other"}}],"name":"app"}]}}}}`
+		`"envFrom":[{"secretRef":{"name":"other"}}],"name":"app"}],` +
+		`"volumes":[{"name":"` + secret + `","secret":{"items":[{"key":"connection-string","path":"uri"},{"key":"password","path":"password"}],"secretName":"` + secret + `"}}]}}}}`
 	if ref != nil || p["patch"] != patch {
 		t.Fatalf("got %v %v", p, ref)
 	}
@@ -281,7 +283,7 @@ func TestConnectionPatchOfNeverDropsOnAFailedRead(t *testing.T) {
 	p, r := ConnectionPatchOf(svc, w, Revision{Digest: c1Digest, Err: "the registry did not answer"}, "staging", inspect)
 	if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread ||
 		!strings.HasPrefix(r.Message, "Pacto cannot tell the connection Secrets sha256:") ||
-		!strings.HasSuffix(r.Message, " gives Deployment invoices: the revision sha256:"+c1Digest[7:19]+" could not be read: the registry did not answer") {
+		!strings.HasSuffix(r.Message, " gives Deployment invoices: the revision sha256:"+c1Digest[7:19]+"… could not be read: the registry did not answer") {
 		t.Errorf("unreadable: %v %+v", p, r)
 	}
 	ins := inspectFlux(t, map[string]string{"deploy.yaml": strings.ReplaceAll(twoContainers, "payments", "invoices")})
@@ -338,5 +340,33 @@ func TestIdentityOutputBindsServiceAccount(t *testing.T) {
 	}
 	if got, unread := Connections(ServiceRef{Name: "invoices"}, to, "staging"); got != nil || unread != "" {
 		t.Fatalf("got %+v %v", p, err)
+	}
+}
+
+// TestBrownfieldAdapterKeyMap: an adapter whose platform Secret says
+// username for the interface's user maps it in the environment it is
+// bound in, reading the Secret its outputs declare; an adapter with no
+// keyMap reads that Secret whole, and one that declares no Secret gives no
+// connection (ConnectionOutputsUndeclared).
+func TestBrownfieldAdapterKeyMap(t *testing.T) {
+	cnpg := cnpgFixture(t)
+	cnpg.Files["producers.yaml"] = []byte(strings.Replace(string(cnpg.Files["producers.yaml"]),
+		"outputs: {keys: [host, port, user, password, cloudnativepg.arn]}", "outputs: {keys: [host, port, password, cloudnativepg.arn], secret: '{name}-app', keyMap: {user: username}}", 1))
+	cnpg = bundleOf(t, cnpg.Files)
+	to := consumer(c2, "", cnpgByDefault(t, c3, cnpg))
+	svc := ServiceRef{Name: "invoices"}
+	got, unread := Connections(svc, to, "staging")
+	want := []ConnectionKey{{"host", "host"}, {"port", "port"}, {"password", "password"}, {"cloudnativepg.arn", "cloudnativepg.arn"}, {"user", "username"}}
+	if unread != "" || len(got) != 1 || got[0].Secret != ResourceName("", "invoices", "database", "staging")+"-app" || !slices.Equal(got[0].Keys, want) {
+		t.Fatalf("staging: %+v %q", got, unread)
+	}
+	whole := cnpgFixture(t)
+	whole.Files["producers.yaml"] = []byte(strings.Replace(string(whole.Files["producers.yaml"]),
+		"outputs: {keys: [host, port, user, password, cloudnativepg.arn]}", "outputs: {keys: [host, port, user, password, cloudnativepg.arn], secret: '{name}-app'}", 1))
+	if got, _ := Connections(svc, consumer(c2, "", cnpgByDefault(t, c3, bundleOf(t, whole.Files))), "staging"); len(got) != 1 || got[0].Keys != nil {
+		t.Fatalf("no keyMap: %+v", got)
+	}
+	if got, _ := Connections(svc, consumer(c2, "", cnpgByDefault(t, c3, cnpgFixture(t))), "staging"); got != nil {
+		t.Fatalf("no secret: %+v", got)
 	}
 }

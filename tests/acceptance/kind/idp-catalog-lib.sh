@@ -123,8 +123,45 @@ idp_trust_ci() {
 }
 
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
-# for the packages it copies: every document after its first, the rows.
-idp_configurations() { jq -r .declarations "$1" | awk 'seen; /^---$/ { seen = 1 }'; }
+# for the packages it copies: every document after its first, the rows,
+# but the packages of IDP_SKIP_PACKAGES. The awsRds adapter's package
+# installs the Crossplane AWS RDS provider, which no starter offering binds
+# by default and a kind cluster has no cloud for.
+IDP_SKIP_PACKAGES=" postgresql-aws-rds "
+idp_configurations() {
+  jq -r .declarations "$1" | awk -v skip="$IDP_SKIP_PACKAGES" '
+    function flush() { if (doc != "" && !drop) printf "%s", doc; doc = ""; drop = 0 }
+    /^---$/ { flush(); seen = 1; doc = $0 "\n"; next }
+    !seen { next }
+    { doc = doc $0 "\n" }
+    /^  name: / && index(skip, " " $2 " ") { drop = 1 }
+    END { flush() }'
+}
+# idp_configuration_count PLAN — how many Configurations idp_configurations
+# applies.
+idp_configuration_count() { idp_configurations "$1" | grep -c '^kind: Configuration$' || true; }
+
+# entry_version KIND NAME — the version catalog/starter/catalog.yaml lists
+# for its entry NAME of KIND: the tag its copy carries in the organization's
+# registry.
+entry_version() {
+  sed -n "s/^  - {name: $2, kind: $1, .*version: \([0-9.]*\).*/\1/p" "$_PACTO_ROOT/catalog/starter/catalog.yaml"
+}
+# catalog_entries — "REPO VERSION" for every entry of the starter catalog:
+# where its copy lands under the organization's registry (Entry.Path) and
+# its version.
+catalog_entries() {
+  local n k p v
+  sed -n 's/^  - {name: \([^,]*\), kind: \([a-z]*\), path: \([^,]*\), version: \([0-9.]*\).*/\1 \2 \3 \4/p' "$_PACTO_ROOT/catalog/starter/catalog.yaml" |
+    while read -r n k p v; do
+      case "$k" in
+        package) echo "crossplane/$n $v" ;;
+        interface) echo "interfaces/$n $v" ;;
+        adapter) echo "$p $v" ;;
+        *) echo "$n $v" ;;
+      esac
+    done
+}
 
 # port_open PORT — 127.0.0.1:PORT accepts a connection.
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -260,7 +297,7 @@ GWNS=envoy-gateway-system
 dump_starter() {
   echo "--- XRs, Configurations and Functions ---"
   kubectl get "$XR_KINDS" -A -o yaml || true
-  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io -o wide || true
+  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io,compositions.apiextensions.crossplane.io -o wide || true
   echo "--- stages + operations ($APP_NS) ---"
   kubectl -n "$APP_NS" get stages,operations -o yaml || true
   echo "--- gateways, routes, certificates, security policies ---"
@@ -402,6 +439,15 @@ dashboard:
       clientID: pacto-dashboard
       clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
       redirectURL: http://localhost:3000/auth/callback
+# The upstream key publishes the catalog's interfaces and adapters and signs
+# each adapter's conformance proof: the installation trusts it for both
+# kinds and as the attester of adapters.
+blocks:
+  publishers:
+    - key: |
+$(sed 's/^/        /' "$KEYS/upstream.pub")
+      kinds: [interface, adapter]
+      attests: [adapter]
 platform:
   flux: {install: true}
   crossplane: {install: true}
@@ -563,8 +609,25 @@ offerings() {
   [ ! -f "$KEYS/trusted_root.json" ] || root=(--trusted-root "$KEYS/trusted_root.json")
   reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" "${root[@]}" --output-format json "$@" 2>/dev/null
 }
-# ref NAME — the copied offering NAME, pinned by digest.
-ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
+# canonical_refs NAME... — the copied interface NAME and every adapter that
+# implements it, each REPO@DIGEST, for the organization's CI to sign with the
+# offerings that bind them.
+canonical_refs() {
+  local n repo v
+  for n in "$@"; do
+    while read -r repo v; do
+      case "$repo" in interfaces/"$n" | adapters/"$n"/*) echo "acme/$repo@$(digest_at "acme/$repo" "$v")" ;; esac
+    done < <(catalog_entries)
+  done
+}
+# ref NAME — the copied offering or golden path NAME at the version the
+# starter catalog lists, pinned by digest.
+ref() {
+  local v
+  v="$(entry_version offering "$1")"
+  [ -n "$v" ] || v="$(entry_version template "$1")"
+  echo "oci://$REG_HOST/acme/$1:$v@$(digest_at "acme/$1" "$v")"
+}
 # bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
 bundle() {
   local out digest

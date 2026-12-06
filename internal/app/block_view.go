@@ -17,6 +17,7 @@ type BlockPlanDoc struct {
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	Notes        []block.Note      `json:"notes,omitempty"`
+	Impact       []block.Affected  `json:"impact,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed.
@@ -43,7 +44,7 @@ type BlockPlanDoc struct {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		if seen.DeclarePlan != nil {

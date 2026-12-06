@@ -21,10 +21,10 @@ Each block kind is one row of data in the kernel. A row names:
 - the record its publish writes
 
 A field that does not apply records why. A test fails the build when a kind
-lacks one. The kernel knows fourteen kinds: `service`, `offering`,
+lacks one. The kernel knows sixteen kinds: `service`, `offering`,
 `golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
-`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog` and
-`placement`. A kind whose row is still being filled has no planner, so
+`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog`,
+`placement`, `interface` and `adapter`. A kind whose row is still being filled has no planner, so
 `pacto block plan` refuses it with `ArgumentInvalid`.
 
 A gate's `type` is `policy`, `impact`, `readiness`, `approval`, `runtime`,
@@ -78,6 +78,24 @@ person; deleting any other source does not.
 each at its newest version with its document, a page at a time: two Argo CD
 sources are two rows. A cost source's spend is read with
 [`pacto fleet cost`](fleet-tools.md#actual-spend).
+
+## Canonical interfaces and adapters
+
+An `interface` block is a canonical interface, such as `postgresql`: a
+closed core of inputs, outputs, conditions and guarantees every
+implementation honours. An `adapter` block implements one interface. Its
+`service.implements` names the interface by digest and an adapter key, such
+as `awsRds`, and its `producers.yaml` names the composite kind it writes and
+where each core field lands. Consumers keep referencing an offering.
+
+`pacto block test` runs the conformance kit on an adapter against its
+interface. The kit refuses an unmapped core input (`AdapterCoreUnmapped`), a
+target that is no typed spec field of the target XRD
+(`AdapterFieldTargetInvalid`), a missing output (`AdapterOutputMissing`), an
+unprefixed extra key (`AdapterOutputUndeclared`) and a weaker guarantee
+(`ProviderCannotSatisfy`). It notes the classes an adapter leaves out
+(`ADAPTER_PARTIAL_COVERAGE`). An interface of the same slug from a signer the
+trust policy rejects is another interface (`AdapterInterfaceMismatch`).
 
 ## Parameters bind to real fields
 

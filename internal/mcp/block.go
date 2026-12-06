@@ -45,6 +45,11 @@ type BlockMode struct {
 	Pending *draftstore.Store
 	// view, when set, is the caller's view of the fleet.
 	view func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error)
+	// Live, when set, is ctx carrying the cluster a live test provisions
+	// on with the server's own kube credentials, which over stdio are the
+	// caller's; nil refuses a live test (LiveTestNeedsLocalCredentials):
+	// over HTTP a caller would borrow the server's cluster.
+	Live func(ctx context.Context) (context.Context, error)
 	// scope, when set, is the bundle repositories the caller's view of the
 	// fleet holds a revision of: a block from any other is hidden.
 	scope func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error)
@@ -172,11 +177,15 @@ type blockCheckArgs struct {
 }
 
 type blockTestArgs struct {
-	Ref          string `json:"ref"`
-	IntentDigest string `json:"intent_digest"`
-	Sandbox      bool   `json:"sandbox"`
-	Stage        string `json:"stage"`
-	Class        string `json:"class"`
+	Ref          string         `json:"ref"`
+	IntentDigest string         `json:"intent_digest"`
+	Sandbox      bool           `json:"sandbox"`
+	Stage        string         `json:"stage"`
+	Class        string         `json:"class"`
+	Live         bool           `json:"live"`
+	Binding      string         `json:"binding"`
+	Values       map[string]any `json:"values"`
+	Namespace    string         `json:"namespace"`
 }
 
 type blockPublishArgs struct {
@@ -337,6 +346,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"sandbox":       {Type: "boolean", Description: "Also start a test instance of the offering on stage, which expires on its own"},
 			"stage":         {Type: "string", Description: "With sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one"},
 			"class":         {Type: "string", Description: "With sandbox, the class the test instance asks for; needed when the offering declares no default class"},
+			"live":          {Type: "boolean", Description: "Run a published adapter's live leg with this server's kube credentials (stdio only; HTTP answers LiveTestNeedsLocalCredentials)"},
+			"binding":       {Type: "string", Description: "With live, the binding <offering>@<environment> whose platform values it provisions with"},
+			"values":        {Type: "object", Description: "With live, the platform values to provision with instead of a binding"},
+			"namespace":     {Type: "string", Description: "With live, the namespace a namespaced composite lands in"},
 		}, nil),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockTestArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockTest(ctx, req, b, plans, a)
@@ -378,7 +391,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + ". Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
+				" (implements names the interface a new offering copies its core from; null drops a key). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
 				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
@@ -671,6 +685,9 @@ func blockTest(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if ctx, err = b.sandboxOn(ctx, a); err != nil {
 		return nil, nil, err
 	}
+	if ctx, opts.Live, err = b.liveOn(ctx, a); err != nil {
+		return nil, nil, err
+	}
 	var rep block.Report
 	if a.IntentDigest != "" {
 		rep = b.Kernel.TestPlan(ctx, p, opts)
@@ -683,6 +700,24 @@ func blockTest(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	r, err := jsonResult(rep)
 	return r, nil, err
+}
+
+// liveOn is ctx with the cluster a's live test provisions on, and the live
+// test it asks: binding, values and namespace go only with live, and a
+// server with no cluster of the caller's own refuses one.
+func (b *BlockMode) liveOn(ctx context.Context, a blockTestArgs) (context.Context, *block.LiveTest, error) {
+	switch {
+	case !a.Live && (a.Binding != "" || a.Values != nil || a.Namespace != ""):
+		return ctx, nil, refusal.New(refusal.ArgumentInvalid, "live", "binding, values and namespace say how a live test provisions: add live")
+	case !a.Live:
+		return ctx, nil, nil
+	case b.Live == nil:
+		return ctx, nil, block.LiveNeedsLocalCredentials()
+	case a.Binding != "" && a.Values != nil:
+		return ctx, nil, refusal.New(refusal.ArgumentInvalid, "binding", "a live test takes its platform values from binding or values, not both")
+	}
+	ctx, err := b.Live(ctx)
+	return ctx, &block.LiveTest{Binding: a.Binding, Values: a.Values, Namespace: a.Namespace}, err
 }
 
 // sandboxOn is ctx with the Stage a's sandbox lands on; stage and class

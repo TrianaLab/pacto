@@ -116,6 +116,14 @@ type Cluster struct {
 	// names under the installation's publisher rules. Nil checks none, so
 	// every offering's acceptance is unknown and a person decides.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// AdapterProofs reads the conformance proofs of the adapters a
+	// provision binds under the installation's trust. Nil reads none, so
+	// every adapter's conformance is unknown and a person decides.
+	AdapterProofs func(ctx context.Context, refs []string) []delivery.AdapterProofs
+	// Interfaces resolves the configurations a provision reads that
+	// reference a canonical interface; nil reads no platform map, so each
+	// of them is unknown and the provision asks a person.
+	Interfaces func(ctx context.Context) delivery.InterfaceReader
 	// Vulnerabilities reads the evidence attached to the images of a
 	// promote's incoming revision into stage under the installation's
 	// publisher rules and the pins of the Stage's service, and the

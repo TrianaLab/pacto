@@ -1,6 +1,8 @@
-# A DNS record for one name under the installation's allowed domains,
-# published by external-dns in the zone the platform team runs. Status
-# names the record external-dns publishes.
+# The XRD of the dns-record interface: a DNS record for one name under the
+# installation's allowed domains. The core every adapter honours sits at
+# spec, each adapter's extensions at spec.extensions.<adapterKey>, which
+# Pacto validates against that adapter's schema; the adapter picks the
+# Composition. Status carries the outputs the interface declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -42,6 +44,10 @@ spec:
                   description: The address, host or text the record points to.
                   pattern: "^[!-~]+( [!-~]+)*$"
                   maxLength: 255
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

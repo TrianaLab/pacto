@@ -28,24 +28,36 @@ const (
 
 // Publisher is one publisher an installation trusts: a keyless identity
 // with its OIDC issuer, or a PEM public key. Kinds, when set, are the only
-// block kinds it is trusted for.
+// block kinds it is trusted for; Attests the kinds whose conformance it
+// may attest (adapter only).
 type Publisher struct {
 	Identity string `json:"identity,omitempty" yaml:"identity,omitempty"`
 	Issuer   string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
 	Key      string `json:"key,omitempty" yaml:"key,omitempty"`
 	Kinds    []Kind `json:"kinds,omitempty" yaml:"kinds,omitempty"`
+	Attests  []Kind `json:"attests,omitempty" yaml:"attests,omitempty"`
 }
 
+// namedOnly are the kinds a publisher is trusted for only when it names
+// them: a producer package runs controllers in the cluster, an interface
+// is the core every adapter is held to and an adapter decides what a
+// portable consumer gets.
+var namedOnly = []Kind{KindProducer, KindInterface, KindAdapter}
+
 // Judges reports whether p is trusted for a block of kind k: one of the
-// kinds it lists, or, when it lists none, every kind but a producer
-// package, which runs controllers in the cluster and so is trusted only
-// from a publisher that names producer.
+// kinds it lists, or, when it lists none, every kind but those it must
+// name (producer, interface and adapter).
 func (p Publisher) Judges(k Kind) bool {
 	if len(p.Kinds) == 0 {
-		return k != KindProducer
+		return !slices.Contains(namedOnly, k)
 	}
 	return slices.Contains(p.Kinds, k)
 }
+
+// AttestsFor reports whether p may attest the conformance of a block of
+// kind k: only a publisher that lists k in attests does, so trust to
+// publish an adapter never lets its publisher vouch for it.
+func (p Publisher) AttestsFor(k Kind) bool { return slices.Contains(p.Attests, k) }
 
 // Catalog is one catalog an installation reads: its name, its OCI
 // reference and the keyless identity and issuer its signature must carry.
@@ -115,6 +127,11 @@ func (p Publisher) validate() error {
 	for _, k := range p.Kinds {
 		if !slices.ContainsFunc(known, func(s KindSpec) bool { return s.Kind == k }) {
 			return fmt.Errorf("kinds: %q is not a block kind", k)
+		}
+	}
+	for _, k := range p.Attests {
+		if k != KindAdapter {
+			return fmt.Errorf("attests: %q is not adapter, the one kind a conformance proof is attested for", k)
 		}
 	}
 	switch {

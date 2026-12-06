@@ -41,6 +41,10 @@ func (cliRegistry) Annotations(context.Context, string) (map[string]string, erro
 	return map[string]string{delivery.ContractAnnotation: "oci://reg/pactos/payments@" + cliC}, nil
 }
 
+func (cliRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (cliRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	return "", nil, errors.New("no layer")
 }

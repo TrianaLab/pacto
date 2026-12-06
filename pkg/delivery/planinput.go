@@ -45,6 +45,15 @@ type PlanSources interface {
 	// Offerings checks, under the installation's publisher rules, the
 	// signature of the offering each configuration reference in refs names.
 	Offerings(ctx context.Context, stage StageObject, refs []string) []OfferingRevision
+	// AdapterProofs reads, under the installation's trust, the
+	// conformance proofs attached to each adapter ref in refs, the
+	// adapter's publisher and, for a brownfield proof, the target as the
+	// cluster holds it now. A reader that reads none says so in Err.
+	AdapterProofs(ctx context.Context, stage StageObject, refs []string) []AdapterProofs
+	// Interfaces is what resolves the configurations that reference a
+	// canonical interface (InterfaceReader), with Why set when it reads
+	// none: they stay unknown then.
+	Interfaces(ctx context.Context, stage StageObject) InterfaceReader
 	// Provisioned reads the provisioning reports providers' adapters sent,
 	// and why they are not all read ("" when they are): with no report
 	// source Pacto cannot tell who else uses a resource.
@@ -239,8 +248,15 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	} else if err := assembleRunning(ctx, src, &in, stage, pactos, listErr); err != nil {
 		return in, err
 	}
+	if referencesAnInterface(in.From, in.To) {
+		ir, env := src.Interfaces(ctx, stage), stage.Spec.Environment
+		in.From, in.To = ResolveInterfaces(ctx, in.From, env, ir), ResolveInterfaces(ctx, in.To, env, ir)
+	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	if refs := adapterRefs(in.To); len(refs) > 0 {
+		in.Adapters = src.AdapterProofs(ctx, stage, refs)
+	}
 	in.Place = src.Place(ctx)
 	raws, why := src.Provisioned(ctx)
 	col := &fleet.Collection{Provisioning: raws}

@@ -540,7 +540,8 @@ func TestCatalogSkipsPactoOwnedRepositories(t *testing.T) {
 	if len(coll.Revisions) != 0 || coll.State.Status != fleet.SourceAvailable {
 		t.Fatalf("%v %+v", discoveredNames(coll), coll.Limitations)
 	}
-	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list"); n != 0 {
+	// The platform map is the one installation repository a discovery reads.
+	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list") - e.ir.count("GET", "/pacto-ladder/tags/list"); n != 0 {
 		t.Fatalf("%d tag listings of installation repositories", n)
 	}
 }
@@ -935,19 +936,6 @@ func TestPublishInferredIgnoresDiscover(t *testing.T) {
 		Registry: "oci://" + host + "/demo", Signer: edSigner(priv), Verify: keyPolicy(pub)})
 	if err != nil || len(rep.Published) != 1 || len(ir.reqs) != 0 {
 		t.Fatalf("report %+v, %v, %d discovery requests", rep, err, len(ir.reqs))
-	}
-}
-
-func TestNewestTag(t *testing.T) {
-	t.Parallel()
-	for want, tags := range map[string][]string{
-		"1.2.0":      {"latest", "1.0.0", "1.2.0", "2.0.0-rc.1"},
-		"2.0.0-rc.2": {"2.0.0-rc.1", "2.0.0-rc.2", "main"},
-		"":           {"latest"},
-	} {
-		if got := newestTag(tags); got != want {
-			t.Errorf("%v: %q", tags, got)
-		}
 	}
 }
 

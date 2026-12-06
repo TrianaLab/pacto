@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -34,6 +36,12 @@ type ResolvedConfigRef struct {
 	// whose parameter rules the values follow, wherever its schema sits.
 	Offering   *contract.Contract
 	OfferingFS fs.FS
+	// Interface is the canonical interface an implementing offering
+	// implements, read whole at the ref it pins, and Adapters the adapters
+	// its producers file binds, each read by its ref; both nil for an
+	// offering that implements none, and Interface nil when it did not read.
+	Interface  *adapterkit.Bundle
+	Adapters   *OfferingAdapters
 	Schema     *jsonschema.Schema
 	SchemaPath string
 	ProviderFS fs.FS
@@ -200,6 +208,7 @@ func resolveConfigRef(ctx context.Context, version string, cfg contract.Configur
 			return fail("", "ref", false, "%s@%s configuration %s: %v", p.Service.Name, p.Service.Version, sel.Name, err)
 		}
 		r.Schema, r.SchemaPath, r.ProviderFS = schema, sel.Schema, bundle.FS
+		r.implementing(ctx, resolve, base)
 		return r, nil
 	}
 	return fail("", "ref", false, "ref %q chains through more than %d configuration refs", cfg.Ref, MaxConfigRefHops)
@@ -214,6 +223,46 @@ func (r *ResolvedConfigRef) note(hop int, bundle *contract.Bundle) {
 	}
 	if r.Offering == nil && p.Service.Offering != "" {
 		r.Offering, r.OfferingFS = p, bundle.FS
+	}
+}
+
+// implementing reads, for an offering that implements an interface, that
+// interface and every adapter its producers file binds, each by its ref.
+// An adapter that does not read leaves Adapters partial: its keys are
+// unknown, never refused.
+func (r *ResolvedConfigRef) implementing(ctx context.Context, resolve resolveFrom, base string) {
+	o := r.Offering
+	if o == nil || o.Service.Implements == nil || o.Service.Implements.Adapter != "" || r.OfferingFS == nil {
+		return
+	}
+	read := func(ref string) *contract.Bundle {
+		bundle, _, err := resolve(ctx, base, "oci://"+contract.TrimOCIScheme(ref))
+		if err != nil || bundle == nil || bundle.Contract == nil {
+			return nil
+		}
+		return bundle
+	}
+	if bundle := read(o.Service.Implements.Ref); bundle != nil {
+		r.Interface = &adapterkit.Bundle{Ref: contract.TrimOCIScheme(o.Service.Implements.Ref), Contract: bundle.Contract, Files: adapterkit.FilesOf(bundle.FS)}
+	}
+	data, _ := fs.ReadFile(r.OfferingFS, producer.OfferingFile) // no file binds nothing
+	b, err := producer.ParseBinding(data)
+	if err != nil || !b.Implementing() {
+		return
+	}
+	r.Adapters = &OfferingAdapters{Binding: b, ByRef: map[string]OfferingAdapter{}}
+	for _, ref := range b.AdapterRefs() {
+		bundle := read(ref)
+		if bundle == nil {
+			r.Adapters.Partial = true
+			continue
+		}
+		if ad, _, err := ReadOfferingAdapter(bundle.Contract, bundle.FS); err == nil {
+			ad.Bundle.Ref = contract.TrimOCIScheme(ref)
+			r.Adapters.ByRef[ref] = ad
+		} else {
+			r.Adapters.Partial = true
+		}
 	}
 }
 
@@ -325,6 +374,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		if r.Offering != nil {
 			connectionNote(&res, at+".ref", cfg.Name, r)
 		}
+		checkAdapterValues(&res, c, at, cfg, r, refs)
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
 			res.Warnings = append(res.Warnings, DependencyServiceWarnings(at, r.Provider, opts.Now)...)
@@ -354,13 +404,26 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 // workload, so no connection is wired for it. A producers file that does not
 // read is left to the provision plan, which says why.
 func connectionNote(res *ValidationResult, path, name string, r ResolvedConfigRef) {
-	b, err := producer.ReadBinding(r.OfferingFS)
-	if err != nil {
+	note := func(msg string) {
+		if msg != "" {
+			e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+			res.AddWarning(path, string(finding.CodeConnectionOutputsUndeclared), msg+". Next: "+e.Next)
+		}
+	}
+	if r.Adapters == nil {
+		b, err := producer.ReadBinding(r.OfferingFS)
+		if err == nil {
+			note(b.UndeclaredOutputsNote(name, r.Offering.Service.Name))
+		}
 		return
 	}
-	if msg := b.UndeclaredOutputsNote(name, r.Offering.Service.Name); msg != "" {
-		e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
-		res.AddWarning(path, string(finding.CodeConnectionOutputsUndeclared), msg+". Next: "+e.Next)
+	// An implementing offering gives what the adapter bound where the claim
+	// renders gives: each adapter it binds that was read is judged; one
+	// that did not read is unknown here, never a note.
+	for _, ref := range slices.Compact(slices.Sorted(maps.Values(r.Adapters.Binding.AdapterRefs()))) {
+		if ad, read := r.Adapters.ByRef[ref]; read {
+			note(ad.Binding.UndeclaredOutputsNote(name, r.Offering.Service.Name+" (adapter "+ad.Key+")"))
+		}
 	}
 }
 

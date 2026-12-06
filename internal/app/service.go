@@ -141,6 +141,10 @@ type sysDeps struct {
 	statsRepo func(path string) (*remote.Repository, error)
 	// login is the person's interactive Sigstore login `pacto block publish` signs with.
 	login func(context.Context, declareLogin) (string, error)
+	// droppedInUse is the composite resources of the cluster dyn reads that
+	// name a Composition the Configuration installed and pkg no longer
+	// ships; nil reads them through the producer package reader.
+	droppedInUse func(ctx context.Context, dyn dynamic.Interface, configuration, pkg string) ([]string, error)
 }
 
 // env is sys with every unset field at its production default.

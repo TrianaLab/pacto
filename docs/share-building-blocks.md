@@ -61,7 +61,11 @@ blocks:
 A publisher is a keyless identity with its issuer, or a PEM public key. An
 optional `kinds` list limits the block kinds it is trusted for. A producer
 package installs controllers in the cluster, so Pacto trusts one only from
-a publisher whose `kinds` lists `producer`. A person accepts an unsigned
+a publisher whose `kinds` lists `producer`; an interface or an adapter
+decides what every portable consumer gets, so the same holds for
+`interface` and `adapter`. A publisher that lists `attests: [adapter]` may
+sign adapter conformance proofs; trust to publish an adapter never lets its
+publisher attest it. A person accepts an unsigned
 package once on a catalog start with `--accept-unsigned <digest>`: the
 publish records that acceptance, signed by the person, and later runs read
 it in place of the flag. An empty list trusts nobody, so

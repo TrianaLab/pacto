@@ -358,7 +358,7 @@ func TestBlockCheckRoute(t *testing.T) {
 }
 
 // TestBlockTestRoute: the suite's report, by check; a hidden block is not
-// found.
+// found, and a live leg is never run here (LiveTestNeedsLocalCredentials).
 func TestBlockTestRoute(t *testing.T) {
 	base := blockHost(t, true)
 	var rep BlockReport
@@ -367,6 +367,11 @@ func TestBlockTestRoute(t *testing.T) {
 		t.Fatalf("report = %+v", rep)
 	}
 	postJSON(t, base+"/api/block/test", BlockTestInput{Ref: "oci://reg.io/acme/hidden:1.0.0@sha256:d"}, http.StatusNotFound, nil)
+	var refused struct{ Code string }
+	postJSON(t, base+"/api/block/test", BlockTestInput{Ref: seenRef, Live: true}, http.StatusUnprocessableEntity, &refused)
+	if refused.Code != string(refusal.LiveTestNeedsLocalCredentials) {
+		t.Errorf("live over HTTP = %+v", refused)
+	}
 }
 
 // TestBlockErrorStatus: a kernel refusal keeps its code; the registry
@@ -529,7 +534,7 @@ func TestBlockWriteSubject(t *testing.T) {
 func TestPlanErrorCarriesRefusals(t *testing.T) {
 	held := []refusal.Refusal{{Code: refusal.ParameterOutOfRange, Path: "values.storageGi"}}
 	var de *DeliveryError
-	if err := planError(refusal.StalePlan("intentDigest", "a", "b"), held); !errors.As(err, &de) || len(de.Refusals) != 1 {
+	if err := planError(refusal.StalePlan("intentDigest", "a", "b"), &BlockPlan{Refusals: held}); !errors.As(err, &de) || len(de.Refusals) != 1 {
 		t.Fatalf("planError = %v", err)
 	}
 }
@@ -570,8 +575,15 @@ func TestBlockListCatalogs(t *testing.T) {
 func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
 	held := []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), *refusal.New(refusal.ParameterOutOfRange, "values.b", "b")}
 	var de *DeliveryError
-	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), held), &de) || len(de.Refusals) != 2 {
+	plan := &BlockPlan{Kind: "offering", Declarations: "service: {name: pg}\n", IntentDigest: "sha256:i", Refusals: held}
+	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), plan), &de) || len(de.Refusals) != 2 {
 		t.Fatalf("refusals: %+v", de)
+	}
+	var body map[string]any
+	data, _ := json.Marshal(de)
+	if err := json.Unmarshal(data, &body); err != nil || body["declarations"] != plan.Declarations || body["intentDigest"] != "sha256:i" ||
+		body["code"] != string(refusal.ParameterOutOfRange) || len(body["refusals"].([]any)) != 2 {
+		t.Fatalf("the draft and intent digest sit beside the refusals: %s", data)
 	}
 }
 
@@ -628,5 +640,43 @@ func TestBlockPlanAnswersEveryRefusal(t *testing.T) {
 	postJSON(t, serveOptions(t, o)+"/api/block/plan", BlockChangeInput{Kind: "settings", Values: map[string]any{"replicaCount": 9}}, http.StatusUnprocessableEntity, &body)
 	if len(body.Refusals) != 2 || body.Refusals[1].Code != refusal.ParameterNotDeclared {
 		t.Fatalf("%+v", body)
+	}
+}
+
+// TestOpenAPIBlockPlanRefusal: a refused plan's 422 body is DeliveryError
+// in the contract, with the refusals and the plan beside them (draft and
+// intent digest), so the generated SDK types it.
+func TestOpenAPIBlockPlanRefusal(t *testing.T) {
+	raw, err := ExportOpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if ref := doc.Paths["/api/block/plan"]["post"].Responses["422"].Content["application/json"].Schema.Ref; ref != "#/components/schemas/DeliveryError" {
+		t.Fatalf("block-plan 422 = %q", ref)
+	}
+	props := doc.Components.Schemas["DeliveryError"].Properties
+	for _, f := range []string{"code", "message", "refusals", "declarations", "files", "intentDigest", "grade"} {
+		if props[f] == nil {
+			t.Errorf("DeliveryError has no %s", f)
+		}
 	}
 }

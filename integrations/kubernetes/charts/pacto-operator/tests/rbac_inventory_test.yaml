@@ -42,7 +42,8 @@
 # ConfigMap (recorder create and get/update by name, operator get by name).
 # The producer installer (idp/producer-installer.yaml) renders wherever profile
 # platform has a registry: its own ServiceAccount, a ClusterRole on exactly six
-# Crossplane package and composition resources, get by name on the accepted
+# Crossplane package and composition resources, a ClusterRole aggregating only
+# Crossplane's per-XRD aggregate-to-browse roles (composite read), get by name on the accepted
 # ConfigMap the operator writes; the operator gains get and patch by name on
 # that ConfigMap and the publishers one, and its Deployment.
 # The namespace guard (delivery/namespace-guard.yaml) adds one ClusterRole rule
@@ -9058,7 +9059,7 @@ tests:
     template: templates/idp/producer-installer.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 6}
+    - hasDocuments: {count: 8}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
@@ -9090,12 +9091,35 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
       documentIndex: 2
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 3
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer-composites}
+      documentIndex: 3
+    - equal:
+        path: aggregationRule
+        value:
+          clusterRoleSelectors:
+          - matchLabels: {rbac.crossplane.io/aggregate-to-browse: 'true'}
+      documentIndex: 3
+    - notExists: {path: rules}
+      documentIndex: 3
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 4
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-producer-installer-composites}
+      documentIndex: 4
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
+      documentIndex: 4
     - equal: {path: kind, value: Role}
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: metadata.namespace, value: pacto-operator-system}
-      documentIndex: 3
+      documentIndex: 5
     - equal:
         path: rules
         value:
@@ -9103,22 +9127,22 @@ tests:
           resourceNames: [pacto-operator-producer-installer-accepted]
           resources: [configmaps]
           verbs: [get]
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: kind, value: RoleBinding}
-      documentIndex: 4
+      documentIndex: 6
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
-      documentIndex: 4
+      documentIndex: 6
     - equal: {path: metadata.namespace, value: pacto-operator-system}
-      documentIndex: 4
+      documentIndex: 6
     - equal:
         path: roleRef
         value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-producer-installer}
-      documentIndex: 4
+      documentIndex: 6
     - equal:
         path: subjects
         value:
         - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
-      documentIndex: 4
+      documentIndex: 6
   - it: 'platform with registry: every rule, roleRef and subject of idp/crossplane-adapter-rbac.yaml is pinned'
     template: templates/idp/crossplane-adapter-rbac.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}

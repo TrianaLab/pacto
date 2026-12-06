@@ -18,6 +18,9 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -241,9 +244,26 @@ func TestCatalogPublishCopiesReferrers(t *testing.T) {
 	}
 }
 
+// TestCatalogImportsANewerVersion: a re-import of a newer pack copies the
+// versions your registry does not hold beside the ones it does, so an
+// upgrade lands (D21 BlockInUse guards what it drops).
+func TestCatalogImportsANewerVersion(t *testing.T) {
+	e := newCatEnv(t, false)
+	old := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	for _, r := range rows(t, e.plan(t)).Entries {
+		if r.Action == catalogKeep || r.Action == catalogSkip {
+			t.Fatalf("%+v", r)
+		}
+	}
+	e.publish(t)
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != old {
+		t.Fatalf("%+v", h)
+	}
+}
+
 func TestCatalogKeepsExistingName(t *testing.T) {
 	e := newCatEnv(t, false)
-	mine := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	mine := e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	p := e.plan(t)
 	if r := rows(t, p).Entries[0]; r.Action != catalogKeep || !strings.Contains(r.Reason, "never overwritten") {
 		t.Fatalf("%+v", r)
@@ -254,7 +274,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	e.publish(t)
-	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h != nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != mine {
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != mine {
 		t.Fatalf("%+v", h)
 	}
 	if tags := e.tags(t, e.registry+"/go-http"); len(tags) != 0 {
@@ -533,6 +553,50 @@ func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
 	}
 }
 
+// TestCatalogPlanRefusesDroppedLegacyCompositions (D21): a package whose
+// Configuration, applied, drops a Composition an XR in the caller's
+// cluster still names is BlockInUse naming the XR; an unread cluster
+// refuses too, and no XR left plans.
+func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
+	e := newCatEnv(t, false)
+	var answer []string
+	var readErr error
+	e.svc.sys.droppedInUse = func(_ context.Context, _ dynamic.Interface, configuration, pkg string) ([]string, error) {
+		if configuration != "pkg-postgresql" || !strings.HasSuffix(pkg, "@"+e.pkg) {
+			t.Fatalf("read %s %s", configuration, pkg)
+		}
+		return answer, readErr
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust},
+		Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}, Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}})
+	answer = []string{"PostgreSQL team-a/orders-db uses Composition postgresql-large"}
+	_, err := e.svc.BlockKernel().PlanChange(ctx, e.change())
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.BlockInUse || r.Path != "crossplane/pkg-postgresql" || !strings.Contains(r.Message, "team-a/orders-db") {
+		t.Fatalf("%v", err)
+	}
+	answer, readErr = nil, errors.New("forbidden")
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read (forbidden)") {
+		t.Fatalf("%v", err)
+	}
+	readErr = nil
+	if p, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); err != nil || len(p.Notes) != 0 {
+		t.Fatal(p.Notes, err)
+	}
+}
+
+// TestCatalogPlanWithNoClusterNotesUnknownUse (D21): with no cluster to
+// read, whether a copied package drops a Composition still in use is a
+// note, unknown, never a silent pass.
+func TestCatalogPlanWithNoClusterNotesUnknownUse(t *testing.T) {
+	e := newCatEnv(t, false)
+	noCluster := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
+	p, err := e.svc.BlockKernel().PlanChange(noCluster, e.change())
+	if err != nil || len(p.Notes) != 1 || p.Notes[0].Code != refusal.CompositesUnchecked || p.Notes[0].Path != "crossplane/pkg-postgresql" ||
+		!strings.Contains(p.Notes[0].Message, "no cluster to check composites in use") {
+		t.Fatalf("%+v %v", p.Notes, err)
+	}
+}
+
 // TestSeededOfferingJudgedByPublisherRule: a copied offering is judged like
 // any third party's, through Check against the installation's publisher
 // rule; with no rule covering the vendor key it never reads verified.
@@ -739,7 +803,7 @@ func (h catalogHeadFails) Head(ctx context.Context, ref string) (*publish.Remote
 // the pack's revision is read, never assumed: an unreadable answer refuses.
 func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 	e := newCatEnv(t, false)
-	e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	e.svc.sys.publishRegistry = func() publish.Registry { return catalogHeadFails{e.reg.(*publish.Client), "/acme/postgresql@"} }
 	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change()); !isRefusal(err, refusal.RegistryUnreadable) {
 		t.Fatal(err)

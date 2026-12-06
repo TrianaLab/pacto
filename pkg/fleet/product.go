@@ -81,16 +81,10 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 	switch {
 	case kind != "":
 		return []EntityKind{EntityKind(kind)}
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
-		return []EntityKind{KindService}
-	case f.Readiness != "":
-		return []EntityKind{KindRevision}
-	case f.Scope != "":
-		return []EntityKind{KindTarget}
-	case f.SourceKind != "" || f.SourceHealth != "":
-		return []EntityKind{KindSource}
-	case f.askedOnlyKind() != "":
-		return []EntityKind{f.askedOnlyKind()}
+	case f.fieldKind() != "":
+		return []EntityKind{f.fieldKind()}
+	case f.Category != "" || f.Family != "":
+		return []EntityKind{KindOffering, KindInterface, KindAdapter}
 	case f.Service != "" || f.Domain != "" || f.Source != "" || f.Cluster != "":
 		return nil
 	}
@@ -99,6 +93,24 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		out = append(out, EntityKind(k))
 	}
 	return out
+}
+
+// fieldKind is the one kind that f filters on a field of: services for
+// template, inferred declaration or group, revisions for readiness, targets
+// for scope, sources for their kind or health, else askedOnlyKind.
+func (f EntityFilter) fieldKind() EntityKind {
+	switch {
+	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
+		return KindService
+	case f.Readiness != "":
+		return KindRevision
+	case f.Scope != "":
+		return KindTarget
+	case f.SourceKind != "" || f.SourceHealth != "":
+		return KindSource
+	default:
+		return f.askedOnlyKind()
+	}
 }
 
 // externalOnly reports whether f filters on a field only external systems
@@ -124,13 +136,14 @@ func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
 		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository), string(KindEnvironment),
+		string(KindInterface), string(KindAdapter),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment, KindInterface, KindAdapter:
 		return true
 	default:
 		return false
@@ -144,7 +157,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment,interface,adapter"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`
@@ -296,6 +309,16 @@ type EntityRef struct {
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
+	// Category and Family classify an INTERFACE, an ADAPTER (its
+	// interface's) and an OFFERING that implements an interface (its
+	// interface's): the facets the category and family filters read (MQ7).
+	Category string `json:"category,omitempty" doc:"On an interface, adapter or implementing offering: the interface's category"`
+	Family   string `json:"family,omitempty" doc:"On an interface, adapter or implementing offering: the interface's family"`
+	// Canonical is set on INTERFACE and ADAPTER references.
+	Canonical *CanonicalFacts `json:"canonical,omitempty" doc:"On an interface or adapter: its version, the interface an adapter implements, its adapter key and target, an interface's adapters and the offerings that use either"`
+	// Implementation is set on an OFFERING that implements a canonical
+	// interface, on its list row and its detail alike.
+	Implementation *OfferingImplementation `json:"implementation,omitempty" doc:"On an offering that implements a canonical interface: the interface, the adapters bound per environment and class with their conformance, the platform's joined resources and consumer portability"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY
@@ -831,7 +854,7 @@ func (q *Query) tallyDomains(sum *OverviewSummary) {
 	}
 	by := map[row]*DomainTally{}
 	for _, s := range q.snap.Services {
-		if s.Template || s.Inferred() {
+		if s.Template || s.Inferred() || !s.listed() {
 			continue
 		}
 		k := row{s.BusinessDomain, s.BusinessDomainUnknown}
@@ -992,6 +1015,9 @@ func (q *Query) Overview() *Overview {
 	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {
+		if !s.listed() {
+			continue // an interface or adapter is no service of the fleet
+		}
 		if s.Inferred() {
 			sum.InferredServices++
 			sum.InferredUnverified += b2i(s.inferredWorkload() && s.Workload.DeclarationUnverified)
@@ -1013,7 +1039,7 @@ func (q *Query) Overview() *Overview {
 
 	var recent []EvidenceItem
 	for _, r := range q.snap.Revisions {
-		if q.goldenPath(r.ServiceKey) {
+		if q.apart(r.ServiceKey) {
 			continue
 		}
 		sum.Revisions++
@@ -1556,7 +1582,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
 	items = append(items, q.repositoryAttention()...)
-	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.goldenPath(ServiceKey(it.Service)) })
+	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
 }
 
 // undeclaredAttention reports each observed-only runtime call against the
@@ -1606,7 +1632,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 func (q *Query) unownedAttention() []AttentionItem {
 	var out []AttentionItem
 	for _, s := range q.snap.Services {
-		if b, _ := q.ownershipBucket(s); b != OwnershipUnowned || s.Inferred() {
+		if b, _ := q.ownershipBucket(s); b != OwnershipUnowned || s.Inferred() || !s.listed() {
 			continue
 		}
 		out = append(out, AttentionItem{

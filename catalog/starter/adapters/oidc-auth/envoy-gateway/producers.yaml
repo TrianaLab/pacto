@@ -1,0 +1,17 @@
+# How the envoyGateway adapter implements the oidc-auth interface: the
+# package that installs its Composition, the interface's composite kind it
+# writes, the Composition every provision picks (the interface has no class,
+# so default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/oidc-auth-envoy-gateway:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth}
+classes:
+  default: oidc-auth-envoy-gateway
+creates:
+  - {group: "", kind: Secret}
+  - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
+outputs:
+  keys: [client-secret]
+  # The identity provider's client secret the Composition copies into the
+  # consumer's namespace; its workload reads it (Pacto wires it as a
+  # connection).
+  secret: "{name}-oidc-client"

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
 	"slices"
@@ -44,6 +45,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/tick"
 )
@@ -114,6 +116,7 @@ type Runner struct {
 
 	reader    deliveryrecord.Reader
 	offerings map[string]offeringSchema
+	adapters  map[string]adapterSchema
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
 	wraps     map[string]*wrapTrack
@@ -285,7 +288,11 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
-	gvr, kind, err := Resource(c.Offering, xrds)
+	ad, why, err := r.adapter(ctx, c)
+	if why != "" || err != nil {
+		return outcome{why: why}, err
+	}
+	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
 		return outcome{why: err.Error()}, nil
 	}
@@ -301,7 +308,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action == delivery.ProvisionDelete {
 		return r.delete(ctx, ri, existing, p, c, ref)
 	}
+	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+}
+
+// apply writes the object c asks for unless the intent already applied it,
+// with the adapter ad (nil for none) rendering it; with wait it then awaits
+// its phase.
+func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ad *adapterSchema,
+	xrds []unstructured.Unstructured, kind, ref string, wait bool) (outcome, error) {
 	sch, why, err := r.offering(ctx, c)
+	if why == "" && err == nil && ad != nil {
+		why = ad.implementsOf(sch.implements)
+	}
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
@@ -309,13 +328,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		return outcome{why: err.Error()}, nil
 	}
 	if existing == nil || !appliedBy(existing, p, c) {
-		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
+		if why, err := r.write(ctx, ri, existing, p, c, sch, ad, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
 	}
 	if !wait {
 		return outcome{}, nil
 	}
+	return r.await(ctx, ri, p, c, sch, ad, ref)
+}
+
+// await waits for the object of c to read Ready or Failed and reports it.
+func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string) (outcome, error) {
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {
 		return outcome{}, err
@@ -324,7 +349,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
 	if o.phase == evidence.PhaseReady {
-		if o = r.ready(o, c, obj, sch); o.why != "" {
+		if o = r.ready(o, c, obj, sch, ad); o.why != "" {
 			return o, nil
 		}
 	}
@@ -401,10 +426,12 @@ func (r *Runner) observeApplied(ctx context.Context) {
 }
 
 // ready is what the Ready object obj of c comes to: the paths where it
-// differs from the declared values, and each composed kind outside the
-// offering's allowlist as a resources. path; unknown when what it composed
-// cannot be read.
-func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema) outcome {
+// differs from the declared values, as the adapter ad lands them, and each
+// composed kind outside the allowlist (the adapter's creates when it
+// renders through one) as a resources. path; unknown when what it composed
+// cannot be read. A sensitive path of the offering or of the adapter's
+// extensions is never one.
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
 	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
 	if !known {
 		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
@@ -412,7 +439,13 @@ func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstruc
 	if len(extra) > 0 {
 		r.Log.Info("composed resources outside the offering's allowlist", "resource", o.ref, "code", refusal.ProducerResourceNotAllowed, "kinds", extra)
 	}
-	o.mismatches = append(Mismatches(c.Values, obj, sch.sensitive), extra...)
+	sensitive := maps.Clone(sch.sensitive)
+	if ad != nil {
+		for _, p := range ad.sensitive {
+			sensitive[p] = true
+		}
+	}
+	o.mismatches = append(Mismatches(c.Values, ad.bind(), obj, sensitive), extra...)
 	slices.Sort(o.mismatches)
 	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
 	return o
@@ -434,15 +467,15 @@ func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
 // write creates or server-side applies the object c asks for, when Writable
 // allows it.
 func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
-	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
-	values, why := BindIdentity(c.Values, sch.identityField, c.ServiceAccount)
+	values, why := BindIdentity(c.Values, identityField(sch, ad), c.ServiceAccount)
 	if why != "" {
 		return why, nil
 	}
-	obj, err := Render(c.ProvisionChange, values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
+	obj, err := Render(c.ProvisionChange, values, sch.classes, ad.bind(), p.Service, p.Environment, p.Seq, p.Record, xrds)
 	if err != nil {
 		return err.Error(), nil
 	}
@@ -502,6 +535,18 @@ func upgradeManager(ctx context.Context, ri dynamic.ResourceInterface, existing 
 	}
 	_, err = ri.Patch(ctx, existing.GetName(), types.JSONPatchType, patch, metav1.PatchOptions{})
 	return err
+}
+
+// identityField is the field the service account binds to: the adapter's
+// identity output when an adapter renders, else the offering's.
+func identityField(sch offeringSchema, ad *adapterSchema) string {
+	if ad == nil {
+		return sch.identityField
+	}
+	if id := ad.binding.Outputs.Identity; id != nil {
+		return id.ServiceAccountField
+	}
+	return ""
 }
 
 // existingObject is u's content, nil for no object.
@@ -570,6 +615,45 @@ func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange)
 	}
 	r.offerings[ref] = s
 	return s, "", nil
+}
+
+// adapter reads the adapter bundle c renders through, once per digest, by
+// the digest the signed intent pins, as the offering is read: nil for a
+// change of a standalone offering. An unreadable bundle is an error (the
+// registry may answer next tick); one that is no adapter is why the
+// adapter writes nothing.
+func (r *Runner) adapter(ctx context.Context, c delivery.ProvisionIntentChange) (*adapterSchema, string, error) {
+	if c.Adapter == "" {
+		return nil, "", nil
+	}
+	if c.AdapterDigest == "" {
+		return nil, "the intent pins no digest of the adapter " + c.Adapter, nil
+	}
+	ref := contract.TrimOCIScheme(c.Adapter) + "@" + c.AdapterDigest
+	if s, ok := r.adapters[ref]; ok {
+		return &s, "", nil
+	}
+	b, err := r.Pull(ctx, ref)
+	if err != nil {
+		return nil, "", fmt.Errorf("read the adapter %s: %w", ref, err)
+	}
+	s, err := readAdapter(b)
+	if err != nil {
+		return nil, "the adapter " + ref + ": " + err.Error(), nil
+	}
+	if r.adapters == nil {
+		r.adapters = map[string]adapterSchema{}
+	}
+	r.adapters[ref] = s
+	return &s, "", nil
+}
+
+// bind is a's producers file, nil for no adapter.
+func (a *adapterSchema) bind() *producer.Binding {
+	if a == nil {
+		return nil
+	}
+	return &a.binding
 }
 
 // waitReady reads the object until it is Ready or Failed, or ReadyBound

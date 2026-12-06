@@ -275,11 +275,13 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}},
+		Impact: []block.Affected{{Service: "shop", Why: "moves to postgresql"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
+		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\nreaches: shop: moves to postgresql\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 || len(v.Impact) != 1 {
 		t.Fatal(v)
 	}
 	// A wrap's running secret never reaches the printed change; its source is left as given.
@@ -1005,5 +1007,24 @@ func TestBlockSetResetAndAdoptLive(t *testing.T) {
 	a = blockArgs{set: []string{"no-value"}}
 	if _, err := a.change("ladder/default"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// TestBlockTestLiveFlags: --live reaches the kernel's live leg (an
+// offering has none, so it fails with the leg's refusal), and --binding
+// without --live, or beside --values, is refused before anything runs.
+func TestBlockTestLiveFlags(t *testing.T) {
+	w := &blockWorld{dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	ref := "oci://" + fakeOffering.Ref.String()
+	out, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging")
+	if !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(out, "live: failed") {
+		t.Fatalf("live on an offering: %v %s", err, out)
+	}
+	if _, _, err := w.run(t, "test", ref, "--binding", "pg@staging"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding without --live: %v", err)
+	}
+	values := writeFile(t, "platform.yaml", "team: shop\n")
+	if _, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging", "--values", values); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding beside --values: %v", err)
 	}
 }

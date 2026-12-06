@@ -381,14 +381,19 @@ SCBASE="$REG/pacto"; SCREF="$SCBASE/starter-catalog:$DV"
 scpack() { ( cd "$ROOT" && PACTO_INSECURE_REGISTRIES="$REG" go run ./cmd/gencatalogpack "$@" --base "$SCBASE" --version "$DV" ); }
 SCEXP="$(scpack check --digest-only)"
 scpack check >/dev/null
+# The release attests each adapter's conformance proof keyless; the dry run
+# signs it with a throwaway key, then check --sign-key reads every proof back.
+SCKEY="$WORK/catalog.key"; openssl genpkey -algorithm ed25519 -out "$SCKEY" 2>/dev/null
 STXN="dryrun-starter-$(git -C "$ROOT" rev-parse --short HEAD)"; led init "$STXN" "$SHA" "$MSHA" >/dev/null
 ( cd "$ROOT" && PACTO_RELEASE_TXN="$STXN" PACTO_EXPECT_DIGEST="$SCEXP" PACTO_INSECURE_REGISTRIES="$REG" \
-    adapter starter-catalog "$SCREF" "$DV" -- go run ./cmd/gencatalogpack push --base "$SCBASE" --version "$DV" >/dev/null )
+    adapter starter-catalog "$SCREF" "$DV" -- go run ./cmd/gencatalogpack push --base "$SCBASE" --version "$DV" --sign-key "$SCKEY" >/dev/null )
 [ "$(led digest "$STXN" starter-catalog)" = "$SCEXP" ] || { echo "   FAIL: the pack was not recorded at $SCEXP"; exit 1; }
-out="$(scpack check)"
+out="$(scpack check --sign-key "$SCKEY")"
 n="$(printf '%s\n' "$out" | grep -c '^identical ')"
 [ "$n" = "$(yq '.entries | length' "$ROOT/catalog/starter/catalog.yaml")" ] || { echo "   FAIL: after the publish, check read $n entries identical:"; printf '%s\n' "$out"; exit 1; }
-echo "   starter catalog published at $SCEXP, $n entries identical on re-check"
+p="$(printf '%s\n' "$out" | grep -c '^proof ' || true)"
+[ "$p" = "$(yq '[.entries[] | select(.kind == "adapter")] | length' "$ROOT/catalog/starter/catalog.yaml")" ] || { echo "   FAIL: after the publish, check read $p adapter conformance proofs:"; printf '%s\n' "$out"; exit 1; }
+echo "   starter catalog published at $SCEXP, $n entries identical on re-check, $p adapters with a conformance proof"
 
 echo "== PARTIAL FAILURE + RESUME: go tags in an isolated clone =="
 CLONE="$WORK/clone"; git clone -q "$ROOT" "$CLONE"

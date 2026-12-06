@@ -166,3 +166,23 @@ func TestDeclaredRuntimeGateReadsTheUpstreamStage(t *testing.T) {
 		t.Fatalf("an upstream Stage whose check cannot run: %+v", v)
 	}
 }
+
+// TestInterfacesReadTheVerifiedMap: the promoter resolves interface
+// references through the platform map it verifies, and an unverified map
+// reads none and says why.
+func TestInterfacesReadTheVerifiedMap(t *testing.T) {
+	ss := sigtest.New(t)
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging", Interfaces: map[string]string{"postgresql": "postgresql-shared"}}}}
+	r := &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss), Registry: "reg.example",
+		Platform: func(context.Context) ([]byte, string, error) {
+			return signedMap(t, ss, m, string(block.KindLadder), false), "sha256:m", nil
+		}}
+	if got := r.Interfaces(t.Context(), nil); got.Map == nil || got.Map.Environments[0].Interfaces["postgresql"] != "postgresql-shared" || got.Newest == nil || got.Resolve == nil {
+		t.Fatalf("%+v", got)
+	}
+	r = &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss),
+		Platform: func(context.Context) ([]byte, string, error) { return []byte("x"), "sha256:x", nil }}
+	if got := r.Interfaces(t.Context(), nil); got.Map != nil || !strings.Contains(got.Why, "does not verify") {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -1,0 +1,19 @@
+# How the awsRds adapter implements the postgresql interface: the package
+# that installs its Compositions (and the AWS RDS provider), the
+# interface's composite kind it writes, the Composition each class picks
+# and what it composes. Core fields land at spec.<field>, extensions at
+# spec.extensions.awsRds. It composes the connection Secret <name>-app.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+classes:
+  small: postgresql-aws-rds-small
+  medium: postgresql-aws-rds-medium
+  large: postgresql-aws-rds-large
+creates:
+  - {group: rds.aws.m.upbound.io, kind: Instance}
+  - {group: "", kind: Secret}
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+  # The connection Secret every class writes; a consumer's workload reads
+  # it (Pacto wires it as a connection).
+  secret: "{name}-app"

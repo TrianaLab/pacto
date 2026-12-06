@@ -1,9 +1,10 @@
 # Connection Secrets
 
-A claim gives the consuming workload what its offering's `outputs` declare
-in `producers.yaml`: connection keys in a Secret, an identity binding or a
-secrets-store. Pacto wires a connection only for declared keys and their
-Secret.
+A claim gives the consuming workload what the `outputs` of the binding that
+renders it declare in `producers.yaml`: connection keys in a Secret, an
+identity binding or a secrets-store. That is the offering's own file, or
+the file of the adapter it binds when it implements an interface. Pacto
+wires a connection only for declared keys and their Secret.
 
 ## Declare the outputs
 
@@ -19,12 +20,13 @@ outputs:
   namespace. `{name}` stands for the claim's resource name, the composite's
   `metadata.name`.
 - `keyMap` names the Secret key each connection key is read from when they
-  differ.
+  differ. An adapter maps its interface's keys to the platform's.
 
 A file that declares only `outputs` names no producer: a catalog package the
-platform team installs makes the offering. The starter `postgresql`,
-`oidc-auth` and `cache` offerings declare `<resource>-app`,
-`<resource>-oidc-client` and `<resource>-valkey-auth`. A hosted producer
+platform team installs makes the offering. An offering that implements an
+interface declares no `outputs`; its adapters do. The adapters of the
+starter `postgresql`, `oidc-auth` and `cache` interfaces declare
+`<resource>-app`, `<resource>-oidc-client` and `<resource>-valkey-auth`. A hosted producer
 composes the Secret named from the composite's `metadata.name`, so its
 offering declares `secret: "{name}"`.
 
@@ -32,15 +34,17 @@ A configuration whose offering declares no keys and Secret, no identity and
 no secrets-store gets no connection. `pacto check`, `pacto validate` and the
 provision plan of `pacto delivery plan` note it with
 `ConnectionOutputsUndeclared`, an info code that names the configuration and
-how to declare the outputs. The starter `http-route` and `certificate`
-offerings declare none.
+how to declare the outputs. For an implementing offering the note names
+each bound adapter that declares none. The starter `http-route` and
+`certificate` adapters declare no Secret.
 
 ## How Pacto wires a connection
 
 In platform mode Pacto adds one patch to the Kustomization it created for a
 managed Stage, and mediation accepts no other patch there. The patch gives
-an `envFrom` entry for each Secret read whole, or an `env` entry per key when
-a `keyMap` renames keys.
+an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys it
+gives an `env` entry per key and a pod volume named like the Secret that
+projects each key at its own name.
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload

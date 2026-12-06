@@ -1,10 +1,9 @@
-# The Configuration package behind the dns-record offering: the XRD and its
-# Composition, which publishes a DNS record through an external-dns
-# DNSEndpoint for a name under the installation's allowed domains.
-# external-dns must run in the cluster with its crd source; no Crossplane
-# provider is needed and the DNS credentials stay with external-dns.
-# Functions are pinned by digest; the comment names the release the digest
-# was read from.
+# The Configuration package of the dns-record interface: its XRD, which
+# every dns-record adapter package depends on, and the Compositions starter
+# 1.0.0 composites name, frozen for this release: no new provision picks
+# one, and each composite moves to its adapter's Composition on its next
+# provision. Functions are pinned by digest; the comment names the release
+# the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

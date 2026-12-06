@@ -51,12 +51,12 @@ func TestCatalogImmutable(t *testing.T) {
 		return string(out), 0
 	}
 
-	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/postgresql:1.0.0") {
+	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/bucket:2.0.0") {
 		t.Fatalf("nothing published: exit %d\n%s", code, out)
 	}
 
 	img, _ := random.Image(64, 1)
-	ref, err := name.ParseReference(host+"/pacto/catalog/postgresql:1.0.0", name.Insecure)
+	ref, err := name.ParseReference(host+"/pacto/catalog/bucket:2.0.0", name.Insecure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestCatalogImmutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code := check(host+"/pacto", host)
-	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/postgresql:1.0.0") || !strings.Contains(out, "raise each entry's version") {
-		t.Fatalf("postgresql 1.0.0 published with other bytes: exit %d\n%s", code, out)
+	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/bucket:2.0.0") || !strings.Contains(out, "raise each entry's version") {
+		t.Fatalf("bucket 2.0.0 published with other bytes: exit %d\n%s", code, out)
 	}
 
 	closed := httptest.NewServer(quietRegistry())
@@ -86,7 +86,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	reports, err := built.Test(t.Context(), nil)
-	if err != nil || len(reports) != 18 {
+	if err != nil || len(reports) != len(source(t).Bundles()) {
 		t.Fatalf("%d reports: %v", len(reports), err)
 	}
 	for _, r := range reports {

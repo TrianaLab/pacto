@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "instanceClass": {"type": "string", "maxLength": 64, "x-pacto-tier": "tunable"},
+    "region": {"type": "string", "maxLength": 32, "x-pacto-tier": "contract", "x-pacto-owner": "platform"}
+  }
+}

@@ -160,3 +160,23 @@ func TestBlockPlanEnvironmentAtScopeNamespace(t *testing.T) {
 		t.Fatalf("%v\n%s%s", err, out, stderr)
 	}
 }
+
+// TestCatalogCallerCarriesTheCluster: a catalog plan reads the cluster its
+// legacy-Composition guard (D21) checks the composites of on every surface
+// that plans it: pacto block plan and the local dashboard through
+// blockCallerFor, and pacto_block_plan over stdio through mcpBlocks.
+func TestCatalogCallerCarriesTheCluster(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: c.Registry}, c, app.RunTrust{}, io.Discard)
+	if err != nil || bc.Declare.Dynamic == nil {
+		t.Fatalf("pacto block plan and the dashboard: %+v %v", bc.Declare, err)
+	}
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
+	if err != nil || app.BlockCallerOf(ctx).Declare.Dynamic == nil {
+		t.Fatalf("pacto_block_plan over stdio: %+v %v", app.BlockCallerOf(ctx).Declare, err)
+	}
+}

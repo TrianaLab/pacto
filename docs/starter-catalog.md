@@ -35,21 +35,25 @@ list.
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 
-Each offering comes with a Crossplane Configuration package: an XRD and
-Compositions that compose Kubernetes objects in the consumer's namespace
-through provider-agnostic Crossplane functions, with no Crossplane provider
-and no stored credential. The one exception is the `rds` producer of
-`postgresql`, which an environment picks and which needs the Crossplane AWS
-RDS provider signed in by workload identity. Some compose another project's
-objects, so that project must run: CloudNativePG for `postgresql`, the
-Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record`, Flux for `vcluster`, `cache` and `pacto`, External Secrets
-Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
-OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
-AI Gateway (plus KServe for self-hosted models) for `model`. Each of these
-ships setup steps: `pacto block get offering/<name> --setup generic`. Every offering schema is closed and
-tiered and lists its classes as an enum, as the
-[offering parameter rules](offering-schema.md) require of any offering.
+Each offering implements the canonical interface of its name, published
+beside it under `interfaces/<name>`: the core every implementation honours,
+the outputs a consumer reads and its guarantees. The offering's
+`producers.yaml` binds an interface adapter per environment, published under
+`adapters/<name>/<adapter>`, such as `cloudnativepg` or `awsRds` for
+`postgresql` and `openbao` or a cloud secret manager for `secrets-store`.
+Each interface and each adapter comes with a Crossplane Configuration
+package: the interface's holds its XRD, an adapter's its Compositions, which
+compose Kubernetes objects in the consumer's namespace with no stored
+credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
+in by workload identity. Only postgresql, vcluster and model keep a `class`,
+a size or a model; on the other offerings the adapter replaces it, and a
+consumer that sets one gets `ParameterNotDeclared`. A setting only one
+adapter takes, such as a cloud secret manager's `region`, is that adapter's
+extension, which the offering's binding sets. Each adapter that needs
+another project ships setup steps:
+`pacto block get adapter/<interface>-<adapter> --setup generic`. Every core
+is closed and tiered, as the [offering parameter rules](offering-schema.md)
+require of any offering.
 Every image, function and upstream chart a Composition uses is pinned by
 digest. The vcluster chart has no upstream OCI release, so each Pacto
 release mirrors its upstream archive byte for byte to
@@ -76,34 +80,39 @@ pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json 
 pacto block publish --plan catalog.plan.json
 ```
 
-Run the plan without `-o json` to read its rows.
-
 `--start catalog` reads the catalog published with your Pacto version.
 `--start catalog:oci://ghcr.io/trianalab/pacto/starter-catalog:<version>`
-names one version, and any other signed catalog works the same way.
+names one version.
 
-Before it reads a byte of the catalog, Pacto checks its signature: by default
+Pacto first checks the catalog's signature: by default
 against the Pacto release workflow, or against `--trust-publisher` and
 `--trust-issuer`, or against a key or trust config with `--trust-key`. It
 refuses a catalog whose own version differs from the tag you named. Each
 entry is then judged as an import: its signer must be the catalog's or one
 of the publishers your installation trusts (`blocks.publishers`), and the
-conformance suite runs on it here. The publish checks the catalog again, so
-give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
+conformance suite runs on it here. Give the publish the same trust flags: it
+checks the catalog again. The
 plan lists one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
   copy still reads as signed by TrianaLab.
-- `keep`: the repository already holds a tag, so it is yours and the copy
-  never overwrites it.
+- `keep`: the repository already holds the entry's version, so the copy
+  never overwrites it. A newer catalog copies its new versions beside the
+  ones you hold, and the plan refuses with `BlockInUse` to drop a Composition
+  a composite resource still names.
 - `rewrite`: a golden path whose references name other entries of the same
   catalog. Pacto points them at your copies, pinned by digest, and signs the
   rewritten golden path as you on publish, with your login or `--sign-key`.
 - `skip`: a golden path that references an entry you `keep`, whose repository
-  does not hold the catalog's revision of it. Pacto does not copy it: pinned
-  to your own offering, it would name a revision that is not there. Copy it
-  by hand, pinned to your own version.
+  does not hold the catalog's revision of it. Copy it by hand, pinned to your
+  own version.
+
+The plan also lists `publishers`: the `blocks.publishers` entry your
+installation adds to accept the copies. It trusts the catalog's signer for
+the interfaces, copied byte for byte, and as the attester of each adapter's
+conformance proof. Your copies of adapters and offerings are signed as you,
+so the identity that attests them differs from their publisher.
 
 A copy writes its version tag last, so a publish that fails half way leaves
 the entry untagged and the next plan copies it again. The publish prints
@@ -145,10 +154,10 @@ your organization as publisher.
 
 ## Replace or remove an entry
 
-Names decide which offering is yours. To replace a copied entry, remove it,
-then push your own under the same name. An offering you push before the copy
-is never touched, and copying the catalog again reads `keep` for it:
-"exists (yours)".
+Versions decide which offering is yours. To replace a copied entry, remove
+it, then push your own under the same name and version. An offering you push before the copy
+is never touched, and copying the catalog again reads `keep` for each version
+it already holds: "exists (yours)".
 
 To remove an entry, delete it from the registry and the cluster: every tag of
 its repository, the organization index tags (`<registry>/pacto-index`) whose

@@ -494,8 +494,10 @@ func validateFields(checks []fieldCheck) error {
 // search is stable and includes every domain (not just the default one).
 func (q *Query) sortedServiceKeys() []ServiceKey {
 	keys := make([]ServiceKey, 0, len(q.snap.Services))
-	for k := range q.snap.Services {
-		keys = append(keys, k)
+	for k, s := range q.snap.Services {
+		if s.listed() {
+			keys = append(keys, k)
+		}
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	return keys

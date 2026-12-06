@@ -123,7 +123,7 @@ func fleetRows() []surfaceRow {
 		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract",
-			"repository", "caller", "plan", "no-ci"),
+			"repository", "caller", "plan", "no-ci", "category", "family"),
 		[]surfaceRow{
 			{"fleet repositories", "", "", "alias of pacto fleet entities --kind repository; agents and the dashboard use pacto_fleet_entities and GET /api/fleet/entities with kind repository; " +
 				"README badges are served at GET /badge/<service>/<metric>.svg outside the OpenAPI document"},
@@ -134,6 +134,9 @@ func fleetRows() []surfaceRow {
 			{"fleet entities --stats-read-registry", "", "", "the stats repository is a process setting: pacto mcp --stats-read-registry and pacto dashboard --stats-registry read the same run records for every repository answer"},
 			{"fleet entities --kind", "pacto_fleet_entities.kind", "GET /api/fleet/entities?kinds", "the route takes several kinds, the CLI and MCP one"},
 			{"fleet offerings --consumable", "pacto_fleet_entities.consumable", "GET /api/fleet/entities?consumable", ""},
+			{"fleet offerings --category", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same category on pacto_fleet_entities and GET /api/fleet/entities"},
+			{"fleet offerings --family", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same family on pacto_fleet_entities and GET /api/fleet/entities"},
+			{"", "pacto_fleet_get.offering", "", "an agent's one-call offering read; the CLI and the dashboard read the same detail with pacto fleet entity offering <name> and GET /api/fleet/entities/offering"},
 			{"fleet entities [text]", "pacto_fleet_entities.text", "GET /api/fleet/entities?text", ""},
 		},
 		alike("fleet attention", "pacto_fleet_attention", "GET /api/fleet/attention", "", "business-domain", "category", "limit", "offset", "owner", "owner-key", "service", "severity",
@@ -670,6 +673,7 @@ func blockRows() []surfaceRow {
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
 	const whySchema = "the CLI explains a block's fields with --detail schema, paged; pacto_block_get.detail answers one view per call"
+	const whyLive = "an adapter's live leg provisions with the caller's own kube credentials: the CLI and a stdio MCP server run it; the dashboard takes live only to answer LiveTestNeedsLocalCredentials"
 	const whyTestPlan = "pacto block test names the draft by the plan's own arguments or --plan; pacto_block_test names it by the intent digest of the plan it keeps, and POST /api/block/test by the change and its intent digest"
 	const whySandboxHere = "the dashboard starts no sandbox: pacto block test --sandbox and a stdio pacto_block_test propose it with your own cluster credentials"
 	const whyEdit = "the CLI spells edit's paths --set <path>=<value> and its reset --reset <key>"
@@ -691,6 +695,9 @@ func blockRows() []surfaceRow {
 			{"block get --detail", "pacto_block_get.detail", get + "?detail", whyDetail},
 			{"block plan --set", "pacto_block_plan.edit", plan + " body.edit", whyEdit},
 			{"block plan --reset", "", "", whyEdit},
+			{"block plan --implements", "", "", "the CLI spells edit.implements --implements <ref>: pacto_block_plan and the dashboard set it in edit"},
+			{"block publish --implements", "", "", whyPub},
+			{"block test --implements", "", "", whyTestPlan},
 			{"block publish --set", "", pub + " body.edit", whyPub},
 			{"block publish --reset", "", "", whyPub},
 			{"block test --set", "", "", whyTestPlan},
@@ -700,6 +707,10 @@ func blockRows() []surfaceRow {
 			{"block test --sandbox", "pacto_block_test.sandbox", "", whySandboxHere},
 			{"block test --stage", "pacto_block_test.stage", "", whySandboxHere},
 			{"block test --class", "pacto_block_test.class", "", whySandboxHere},
+			{"block test --live", "pacto_block_test.live", "POST /api/block/test body.live", whyLive},
+			{"block test --binding", "pacto_block_test.binding", "", whyLive},
+			{"", "pacto_block_test.values", "", whyLive + "; the CLI reads them from --values <file>"},
+			{"", "pacto_block_test.namespace", "", whyLive + "; the CLI takes --namespace"},
 			{"block list --source", "pacto_block_list.source", list + "?source", ""},
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},

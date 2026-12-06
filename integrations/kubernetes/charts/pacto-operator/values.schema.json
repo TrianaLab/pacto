@@ -1337,7 +1337,8 @@
               "identity": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
               "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
               "key": { "type": "string", "maxLength": 8192, "pattern": "^-----BEGIN PUBLIC KEY-----" },
-              "kinds": { "type": "array", "maxItems": 14, "uniqueItems": true, "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, which it must list.", "items": { "enum": ["service", "offering", "golden-path", "environment-offering", "ladder", "policy", "agent-access", "settings", "adoption", "source", "producer", "cluster-member", "catalog", "placement"] } }
+              "kinds": { "type": "array", "maxItems": 16, "uniqueItems": true, "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, interfaces and adapters, which it must list.", "items": { "enum": ["service", "offering", "golden-path", "environment-offering", "ladder", "policy", "agent-access", "settings", "adoption", "source", "producer", "cluster-member", "catalog", "placement", "interface", "adapter"] } },
+              "attests": { "type": "array", "maxItems": 1, "uniqueItems": true, "description": "The kinds whose conformance proofs this publisher may sign: adapter. Trust to publish an adapter never lets its publisher attest it.", "items": { "enum": ["adapter"] } }
             },
             "oneOf": [
               { "required": ["identity", "issuer"], "not": { "required": ["key"] } },

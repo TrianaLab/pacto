@@ -52,12 +52,10 @@ var (
 const recordFinalizer = "delivery.pacto.trianalab.io/record"
 
 // DeliveryRegistry is the registry access a delivery client needs: the
-// promoter's read-only access, plus resolving a tag so a refusal can name the
-// digest it points at. *oci.Client implements it.
-type DeliveryRegistry interface {
-	delivery.Registry
-	Resolve(ctx context.Context, ref string) (string, error)
-}
+// promoter's read-only access, plus listing and resolving tags so a refusal
+// can name the digest a tag points at and an interface reference reads an
+// offering's newest release. *oci.Client implements it.
+type DeliveryRegistry = delivery.OfferingRegistry
 
 // Delivery is the client side of Pacto delivery: plan, propose, get, cancel and
 // approve against a cluster running the pacto-delivery promoter. It computes
@@ -112,6 +110,14 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// AdapterProofs reads the conformance proofs of the adapters a
+	// provision plan binds, under the installation's trust; nil reads none,
+	// so every adapter's conformance is unknown and the plan asks a person.
+	AdapterProofs func(ctx context.Context, refs []string) []delivery.AdapterProofs
+	// Interfaces resolves the configurations a provision plan reads that
+	// reference a canonical interface, as the promoter does; nil reads no
+	// platform map, so each of them is unknown and the plan asks a person.
+	Interfaces func(ctx context.Context) delivery.InterfaceReader
 	// Vulnerabilities reads the evidence attached to the images of a
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
@@ -644,6 +650,53 @@ func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, r
 
 // noProvisioningReports is why a client plan reads no provisioning reports.
 const noProvisioningReports = "this client reads no provisioning reports"
+
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.d.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
+	}
+	return p.d.AdapterProofs(ctx, refs)
+}
+
+// DetectedInterfaces is Delivery.Interfaces for the installation the
+// operator's detection at ref advertises: its platform map and the
+// offerings published under its registry, read through reg with the
+// promoter's resolver (delivery.RegistryInterfaces); nil without ref.
+func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry, now func() time.Time) func(context.Context) delivery.InterfaceReader {
+	if ref == "" {
+		return nil
+	}
+	return func(ctx context.Context) delivery.InterfaceReader {
+		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
+		switch {
+		case err != nil:
+			return delivery.InterfaceReader{Why: err.Error()}
+		case registry == "":
+			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
+		}
+		// ponytail: the client reads the newest map without checking its
+		// approver signature, which the promoter checks: a forged map can
+		// skew a prediction, never a provision. Verify here if a client
+		// plan ever gates.
+		m, _, err := NewService(nil, nil).InstalledMap(ctx, registry)
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+		return delivery.RegistryInterfaces(m, why, registry, reg)
+	}
+}
+
+// Interfaces reads with Delivery.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.d.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "this client reads no platform map"}
+	}
+	return p.d.Interfaces(ctx)
+}
 
 // Offerings checks the offerings' signatures with Delivery.Offerings; with
 // none it checks nothing, which reads acceptance unknown.

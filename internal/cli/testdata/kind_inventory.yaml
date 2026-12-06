@@ -25,6 +25,22 @@ kinds:
     dashboard: ["#/fleet/offerings", "#/fleet/offerings/<key>"]
     docs: [docs/platform-offerings.md, docs/offering-schema.md, docs/offering-availability.md]
     refusals: [OfferingInUse, OfferingNotAccepted, OfferingInvalid, OfferingSchemaOpen, OfferingWithoutProducer, ParameterRequired, ParameterOutOfRange, ClassNotOffered, DestructiveNeedsPerson]
+  interface:
+    block_kind: interface
+    cli: ["block plan interface/<name>", "block publish interface/<name>", "block get <oci://repo:version@digest | kind/name>", "fleet offerings"]
+    mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get, pacto_fleet_entities]
+    api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get", "GET /api/fleet/entities"]
+    dashboard: "pending: #600"
+    docs: [docs/interfaces-and-adapters.md]
+    refusals: [InterfaceInvalid, InterfaceTaxonomyUnknown, InterfaceNotServed, ExtensionShadowsCore]
+  adapter:
+    block_kind: adapter
+    cli: ["block plan adapter/<name>", "block publish adapter/<name>", "block test", "block get <oci://repo:version@digest | kind/name>"]
+    mcp: [pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_get]
+    api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get"]
+    dashboard: "pending: #600"
+    docs: [docs/interfaces-and-adapters.md]
+    refusals: [AdapterInterfaceMismatch, AdapterCoreUnmapped, AdapterFieldTargetInvalid, AdapterOutputMissing, AdapterOutputUndeclared, AdapterKeyConflict, AdapterNotConformant, LiveTestNeedsLocalCredentials]
   golden-path:
     block_kind: golden-path
     cli: ["block plan golden-path/<name>", "block publish golden-path/<name>", "init --from", "block plan --upgrade-origin"]

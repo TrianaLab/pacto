@@ -32,6 +32,11 @@ const (
 	KindClusterMember       Kind = "cluster-member"
 	KindCatalog             Kind = "catalog"
 	KindPlacement           Kind = "placement"
+	// KindInterface is a canonical interface (pactoVersion 2.6): the core
+	// every adapter of it honours. KindAdapter is one implementation of
+	// one interface. Neither is consumed: consumers reference an offering.
+	KindInterface Kind = "interface"
+	KindAdapter   Kind = "adapter"
 )
 
 // SchemaSource is where a kind's schema of truth lives, read at the exact

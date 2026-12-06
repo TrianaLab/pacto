@@ -155,6 +155,10 @@ func (s *DetectionSource) Collect(ctx context.Context) (*fleet.Collection, error
 		s.offerings(ctx, res, col)
 		col.ProviderConfigs = providerConfigs(res, state)
 		col.ManagedResources, col.SecretRefs = stampManaged(res)
+		col.Brownfield = slices.Clone(res.Brownfield)
+		for i := range col.Brownfield {
+			col.Brownfield[i].Cluster = res.Cluster // the cluster the Result was read in, whatever an entry names
+		}
 		col.OfferingResources = slices.Clone(res.OfferingResources)
 		for i := range col.OfferingResources {
 			col.OfferingResources[i].Cluster, col.OfferingResources[i].ClusterName = res.Cluster, res.ClusterName

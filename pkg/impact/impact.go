@@ -324,6 +324,10 @@ type Result struct {
 	Policy *Policy `json:"policy,omitempty" doc:"The range policy the answer was held to; absent on an event answer"`
 	// Notes are informational lines, never a limitation.
 	Notes []string `json:"notes,omitempty" doc:"Informational notes, such as a range policy set to warn; never a limitation"`
+	// Portability is what the change does to the portability of the
+	// consumers of a canonical interface; nil for a contract that is no
+	// implementing offering or adapter.
+	Portability *PortabilityImpact `json:"portability,omitempty" doc:"What the change does to consumer portability: the adapters an implementing offering rebinds with the live resources they hold, the consumers it leaves non-portable or reaches, the consumers that set an extension field an adapter narrows, or the canonical offering a retired offering's consumers move to"`
 	// Advisories are the possible breaks on inferred interfaces.
 	Advisories []InferredAdvisory `json:"advisories,omitempty" doc:"Possible breaks on interfaces only pacto.inferred.yaml names: advisory, never part of the classification. A non-BREAKING answer with one reads unverified; it never blocks or clears"`
 	// unknownRanges names every direct consumer whose range is unknown and
@@ -938,6 +942,7 @@ func Analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		res = analyzeEvent(snap, opts)
 	} else {
 		res = analyze(ctx, old, new, oldFS, newFS, snap, opts)
+		res.Portability = portabilityOf(fleet.NewQuery(snap), new, oldFS, newFS, res)
 		res.adviseConsumers()
 		res.noteRangeOnlyMatches()
 		res.firstVersion, res.unreadBaselines, res.running = opts.FirstVersion, opts.UnreadBaselines, opts.Running

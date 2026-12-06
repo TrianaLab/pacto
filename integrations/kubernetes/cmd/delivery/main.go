@@ -285,6 +285,11 @@ func runPromoter(args []string) error {
 	provisionSources(&cluster, pubs, *evidenceURL)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
+	// Interface references resolve through the platform map envs, set
+	// below, verifies, and the offerings published under --registry.
+	var envs *delivery.EnvironmentReconciler
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))
+	cluster.Interfaces = func(ctx context.Context) core.InterfaceReader { return envs.Interfaces(ctx, offerings) }
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {
 		return err
@@ -294,7 +299,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	envs := &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
+	envs = &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
 		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, ClusterName: ident.Name, NameSource: ident.NameSource,
 		Ladder: flagx.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
@@ -441,10 +446,14 @@ func namespacedName(s string) (types.NamespacedName, error) {
 }
 
 // provisionSources sets what a provision plan reads: the offerings'
-// signatures judged by the registry watch, and the provisioning reports of
-// the Evidence Server at evidenceURL (none when it is empty).
+// signatures judged by the registry watch, the adapters' conformance proofs
+// under the trust the operator's detection advertises, and the provisioning
+// reports of the Evidence Server at evidenceURL (none when it is empty).
 func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
 	c.Offerings = pubs.Offerings
+	if c.Linked.Name != "" {
+		c.AdapterProofs = delivery.DetectedAdapterProofs(c.Client, c.Linked, pubs)
+	}
 	if evidenceURL != "" {
 		c.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
 	}
@@ -739,6 +748,12 @@ func runRecorder(args []string) error {
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Registry: func(hosts ...string) core.Registry {
 		return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(oci.EnvInsecureRegistries(), hosts)...))
 	}}
+	// An intent reads back the offering the approved plan pinned; it
+	// needs no platform map.
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+	cluster.Interfaces = func(context.Context) core.InterfaceReader {
+		return core.RegistryInterfaces(nil, "the recorder reads no platform map", *registry, offerings)
+	}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
 		AdmissionPolicies: flagx.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}

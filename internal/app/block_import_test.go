@@ -831,3 +831,32 @@ func TestImportRequiresPostQuantumPublisher(t *testing.T) {
 		t.Fatalf("an ML-DSA publisher under the rule: %+v", acc)
 	}
 }
+
+// TestImportCanonicalKinds: an interface or an adapter is trusted only from
+// a publisher that names its kind, and the two kinds plan only an import.
+func TestImportCanonicalKinds(t *testing.T) {
+	e := newImportEnv(t)
+	for _, kind := range []block.Kind{block.KindInterface, block.KindAdapter} {
+		if _, refused := e.svc.judgeImport(e.ctx(t), e.src, kind); len(refused) != 1 || refused[0].Code != refusal.BlockSignatureUnverified {
+			t.Fatalf("%s trusted by a publisher that lists no kinds: %+v", kind, refused)
+		}
+		if j, refused := e.svc.judgeImport(e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{kind}}), e.src, kind); len(refused) != 0 || j.trustedBy != trustedBySettings {
+			t.Fatalf("%s: %+v %+v", kind, j, refused)
+		}
+		pl := canonicalPlanner{importPlanner{e.svc, kind}}
+		if _, err := pl.Plan(e.ctx(t), block.Change{Kind: kind, Name: "postgresql"}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s with no start: %v", kind, err)
+		}
+		if _, err := pl.Publish(e.ctx(t), block.Plan{Change: block.Change{Kind: kind, Start: &block.Start{Inferred: &e.src}}}, block.Approval{}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s from an inferred start: %v", kind, err)
+		}
+	}
+	c := e.change(e.src, "")
+	c.Kind = block.KindInterface
+	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c)
+	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+	ok := e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{block.KindInterface}})
+	if _, err := (canonicalPlanner{importPlanner{e.svc, block.KindInterface}}).Publish(ok, block.Plan{Change: c, IntentDigest: "sha256:stale"}, block.Approval{}); err == nil || !strings.Contains(err.Error(), "is a offering block") {
+		t.Fatalf("an offering imported as an interface: %v", err)
+	}
+}

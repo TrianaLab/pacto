@@ -301,12 +301,12 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 		groups: map[string]*mapGroupAcc{}, rename: map[string]string{}, svcGroup: map[ServiceKey]string{}, targetGroup: map[TargetKey]string{},
 		specialOf: map[ServiceKey]string{}, previewSubs: map[string]bool{}}
 	for _, s := range q.snap.Services {
-		if !s.Template {
+		if !s.Template && s.listed() {
 			b.services = append(b.services, s)
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template })
+	b.edges = q.dependencyEdges(q.populationService)
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++

@@ -911,6 +911,17 @@
               }
             ],
             "properties": {
+              "attests": {
+                "description": "The kinds whose conformance proofs this publisher may sign: adapter. Trust to publish an adapter never lets its publisher attest it.",
+                "items": {
+                  "enum": [
+                    "adapter"
+                  ]
+                },
+                "maxItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
               "identity": {
                 "maxLength": 512,
                 "minLength": 1,
@@ -929,7 +940,7 @@
                 "type": "string"
               },
               "kinds": {
-                "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, which it must list.",
+                "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, interfaces and adapters, which it must list.",
                 "items": {
                   "enum": [
                     "service",
@@ -945,10 +956,12 @@
                     "producer",
                     "cluster-member",
                     "catalog",
-                    "placement"
+                    "placement",
+                    "interface",
+                    "adapter"
                   ]
                 },
-                "maxItems": 14,
+                "maxItems": 16,
                 "type": "array",
                 "uniqueItems": true
               }

@@ -233,6 +233,10 @@ type PlanInput struct {
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
+	// Adapters are the conformance proofs of the adapters a provision's
+	// implementing offerings bind (PlanSources.AdapterProofs); an adapter
+	// missing here has proofs nobody read, so its conformance is unknown.
+	Adapters []AdapterProofs
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string

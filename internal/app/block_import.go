@@ -12,8 +12,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -335,6 +337,59 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	return "", "", importUnverified(at, at+" is held: no signature attached to it verifies under a publisher this installation trusts")
 }
 
+// adapterProofs is the kernel's AdapterProofs: the conformance proofs
+// attached to the adapter ref names, read under the attesters the caller's
+// trust lists (publish.AdapterProofs), and the adapter's own publisher: the
+// attester that signed it, else the signer an import names. A trust list
+// not read, or proofs not read whole, leave the adapter's conformance
+// unknown.
+func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proofs {
+	caller := BlockCallerOf(ctx)
+	if !caller.Facts.Read || caller.Facts.Trust == nil {
+		return adapterkit.Proofs{Ref: ref, Err: "the trust list could not be read, so who may attest adapters is unknown"}
+	}
+	rootFile := caller.Declare.Signing.TrustedRoot
+	attesters, err := publish.Attesters(caller.Facts.Trust.Publishers, func() (root.TrustedMaterial, bool, error) {
+		tm, err := declareRoot(rootFile)
+		return tm, rootFile == "", err
+	})
+	if err != nil {
+		return adapterkit.Proofs{Ref: ref, Err: err.Error()}
+	}
+	out := publish.AdapterProofs(ctx, s.store(caller.Declare), ref, attesters)
+	if out.Err == "" && out.Publisher == "" {
+		out.Publisher, _, _ = s.importSigner(ctx, block.ParseRef(contract.TrimOCIScheme(ref)), block.KindAdapter)
+	}
+	return out
+}
+
+// DetectedAdapterProofs is Delivery.AdapterProofs for the installation the
+// operator's detection at ref advertises: each adapter's conformance proofs
+// read as the offering plan reads them (adapterProofs), under the trust that
+// installation advertises, with the brownfield targets it detected now (a
+// brownfield proof is judged against them); nil without ref, so the plan
+// asks a person.
+func (s *Service) DetectedAdapterProofs(ref string) func(ctx context.Context, refs []string) []delivery.AdapterProofs {
+	src := s.detectionReader(ref)
+	if src == nil {
+		return nil
+	}
+	return func(ctx context.Context, refs []string) []delivery.AdapterProofs {
+		res, st := src.Read(ctx)
+		ctx = WithBlockCaller(ctx, BlockCaller{Facts: InstallationFacts(res.Declared(ref), st)})
+		var targets map[string]adapterkit.Brownfield
+		if st.Status == fleet.SourceAvailable {
+			targets = fleet.BrownfieldTargets(res.Brownfield)
+		}
+		out := make([]delivery.AdapterProofs, len(refs))
+		for i, r := range refs {
+			out[i] = s.adapterProofs(ctx, r)
+			out[i].Targets = targets
+		}
+		return out
+	}
+}
+
 func importNotTrusted(at, msg string) *refusal.Refusal {
 	return refusal.New(refusal.BlockPublisherNotTrusted, at, msg).
 		WithCLI("add the publisher to blocks.publishers, or import once with --trust-publisher <identity> --trust-issuer <issuer>, or --trust-key <key>")
@@ -618,4 +673,41 @@ func verdictIn(v string, known []string) string {
 // import record, which a copy never carries to another registry.
 func isImportType(artifactType string) bool {
 	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
+}
+
+// canonicalPlanner plans the interface and adapter kinds: a block another
+// installation published, imported by digest (start import), or a signed
+// catalog copied into the registry with every interface, adapter and
+// offering it lists (start catalog), and an adapter drafted from an
+// inferred offering (start inferred, adapterPlanner).
+type canonicalPlanner struct{ importPlanner }
+
+// Plan plans c through the engine its start names.
+func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	switch c.Start.Name() {
+	case "import":
+		return pl.importPlanner.Plan(ctx, c)
+	case "catalog":
+		return catalogPlanner{pl.s}.Plan(ctx, c)
+	case "inferred":
+		if c.Kind == block.KindAdapter {
+			return adapterPlanner{pl.s}.Plan(ctx, c)
+		}
+	}
+	return block.Plan{}, block.NoStart(c)
+}
+
+// Publish copies the imported block or the catalog p planned.
+func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	switch p.Change.Start.Name() {
+	case "import":
+		return pl.importPlanner.Publish(ctx, p, a)
+	case "catalog":
+		return catalogPlanner{pl.s}.Publish(ctx, p, a)
+	case "inferred":
+		if p.Change.Kind == block.KindAdapter {
+			return adapterPlanner{pl.s}.Publish(ctx, p, a)
+		}
+	}
+	return block.Ref{}, block.NoStart(p.Change)
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"oras.land/oras-go/v2"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -22,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -41,7 +44,7 @@ const (
 )
 
 // signCatalogCLI is the next step of a catalog publish that has no signer
-// for the golden paths it rewrites.
+// for the bundles it rewrites.
 const signCatalogCLI = "pacto block publish --plan <file> --sign-key <key> (or sign in as a person)"
 
 // catalogPlanner is the catalog start of the offering kind: it copies a
@@ -52,11 +55,16 @@ type catalogPlanner struct{ s *Service }
 // catalogPlanDoc is what a catalog plan declares: the pack, who signed it
 // and one row per entry.
 type catalogPlanDoc struct {
-	Catalog  string       `yaml:"catalog"`
-	Version  string       `yaml:"version"`
-	Digest   string       `yaml:"digest"`
-	SignedBy string       `yaml:"signedBy"`
-	Entries  []catalogRow `yaml:"entries"`
+	Catalog  string `yaml:"catalog"`
+	Version  string `yaml:"version"`
+	Digest   string `yaml:"digest"`
+	SignedBy string `yaml:"signedBy"`
+	// Publishers is the blocks.publishers entry an installation adds to
+	// accept the copies: the catalog's signer for the interfaces copied
+	// byte for byte, and as the attester of the adapters' conformance
+	// proofs copied onto them. Pacto writes no installation trust itself.
+	Publishers []block.Publisher `yaml:"publishers"`
+	Entries    []catalogRow      `yaml:"entries"`
 }
 
 // catalogRow is one entry of a catalog plan: where it comes from, where it
@@ -71,12 +79,14 @@ type catalogRow struct {
 	Reason string       `yaml:"reason"`
 }
 
-// configurationDoc is a package's install object a person applies.
-type configurationDoc struct {
+// catalogInstallDoc is an install object a person applies: a package's
+// Configuration, or the ImageConfig that points the packages' dependencies
+// on other packages of the pack at their copies.
+type catalogInstallDoc struct {
 	APIVersion string            `yaml:"apiVersion"`
 	Kind       string            `yaml:"kind"`
 	Metadata   map[string]string `yaml:"metadata"`
-	Spec       map[string]string `yaml:"spec"`
+	Spec       map[string]any    `yaml:"spec"`
 }
 
 // catalogDraft is a planned catalog copy: the pack and the target registry
@@ -85,11 +95,14 @@ type catalogDraft struct {
 	pack     catalogpack.Pack
 	registry string
 	rows     []catalogRow
+	// landed is the digest each entry landed at, by path, as the publish
+	// writes them: a rewritten entry's differs from the pack's.
+	landed map[string]string
 }
 
 // Plan reads, verifies and decodes the pack c's catalog start names, and
-// decides each entry: kept when its target repository lists any tag,
-// rewritten when it is a golden path referencing other entries, else
+// decides each entry: kept when its target repository lists its version,
+// rewritten when it is a bundle referencing other entries, else
 // copied. The declarations are the rows and an install object per package
 // copied; the intent digest names them.
 func (pl catalogPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
@@ -114,19 +127,24 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
 	d := catalogDraft{pack: pack, registry: registry}
-	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: packDigest, SignedBy: signedBy}
-	var configs []configurationDoc
+	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: packDigest, SignedBy: signedBy,
+		Publishers: catalogPublishers(BlockCallerOf(ctx).RunTrust)}
+	var copied []catalogpack.Entry
 	for _, e := range pack.Entries {
-		row, err := pl.planEntry(ctx, e, registry)
+		row, err := pl.planEntry(ctx, e, registry, pinsCopies(pack, e))
 		if err != nil {
 			return block.Plan{}, catalogDraft{}, err
 		}
 		doc.Entries = append(doc.Entries, row)
 		if e.Kind == catalogpack.KindPackage && row.Action == catalogCopy {
-			configs = append(configs, configurationDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name},
-				Spec: map[string]string{"package": targetRepo(registry, e) + "@" + e.Digest()}})
+			copied = append(copied, e)
 		}
 	}
+	refused, notes := pl.legacyInUse(ctx, copied)
+	if len(refused) > 0 {
+		return block.Plan{Name: pack.Name, Refusals: refused}, catalogDraft{}, &refused[0]
+	}
+	configs := catalogInstallDocs(pack, registry, copied)
 	if err := pl.skipUnpinnable(ctx, pack, doc.Entries); err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
@@ -138,7 +156,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	for _, cfg := range configs {
 		_ = enc.Encode(cfg)
 	}
-	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes())}, d, nil
+	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes()), Notes: notes}, d, nil
 }
 
 // importEntries judges every entry of pack as an import does: its signer
@@ -262,19 +280,43 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""})), id + " from " + iss, nil
 }
 
-// planEntry decides one entry: kept when its target repository lists a
-// tag (an unreadable listing is refused, never read as empty), rewritten
-// when a golden path references other entries, else copied.
-func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, registry string) (catalogRow, error) {
+// catalogPublishers is the blocks.publishers entry of whoever signs the
+// catalog (src, else the Pacto release signer): trusted for interfaces and
+// to attest adapters. Its publisher is never the adapters' own: the copies
+// of adapters are signed by the organization (MQ6).
+func catalogPublishers(src RunTrust) []block.Publisher {
+	role := block.Publisher{Kinds: []block.Kind{block.KindInterface}, Attests: []block.Kind{block.KindAdapter}}
+	if src.Key == "" {
+		role.Identity, role.Issuer = cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
+		return []block.Publisher{role}
+	}
+	t, err := DeliveryTrust(src.Key)
+	if err != nil || t == nil {
+		return nil // verifier refuses an unreadable trust
+	}
+	var out []block.Publisher
+	for _, k := range t.Keys {
+		p := role
+		p.Key, p.Identity, p.Issuer = k.PublicKey, k.Identity, k.Issuer
+		out = append(out, p)
+	}
+	return out
+}
+
+// planEntry decides one entry: kept when its target repository lists the
+// entry's version (an unreadable listing is refused, never read as empty),
+// so a newer pack lands its new versions beside the ones you hold, rewritten
+// when a bundle (an offering, an adapter or a golden path) references other entries, else copied.
+func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, registry string, rewrite bool) (catalogRow, error) {
 	target := targetRepo(registry, e)
 	row := catalogRow{Name: e.Name, Kind: e.Kind, Source: e.Ref, Target: target + ":" + e.Version, Action: catalogCopy, Origin: block.OriginCatalog}
 	tags, err := pl.s.env().publishRegistry().Tags(ctx, target)
 	switch {
 	case err != nil:
 		return row, refusal.New(refusal.RegistryUnreadable, target, "listing "+target+": "+err.Error())
-	case len(tags) > 0:
+	case slices.Contains(tags, e.Version):
 		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
-	case len(e.References) > 0:
+	case rewrite:
 		row.Action, row.Reason = catalogRewrite, "references rewritten to "+registry+": signed by you on publish"
 	case e.Kind == catalogpack.KindPackage:
 		row.Reason = "package, keeps its signatures"
@@ -284,22 +326,22 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 	return row, nil
 }
 
-// skipUnpinnable turns into skip every golden path that would be rewritten
+// skipUnpinnable turns into skip every bundle that would be rewritten
 // to reference an entry you keep whose repository does not hold the pack's
 // revision of it: pinned there, its reference would name a manifest the
 // publish never writes.
 func (pl catalogPlanner) skipUnpinnable(ctx context.Context, pack catalogpack.Pack, rows []catalogRow) error {
-	byName := map[string]int{}
+	byPath := map[string]int{}
 	for i, e := range pack.Entries {
-		byName[e.Name] = i
+		byPath[e.Path()] = i
 	}
 	for i, e := range pack.Entries {
 		if rows[i].Action != catalogRewrite {
 			continue
 		}
 		for _, name := range e.References {
-			j := byName[name]
-			if rows[j].Action != catalogKeep {
+			j := byPath[name]
+			if rows[j].Action != catalogKeep || !pinsCopy(e, pack.Entries[j]) {
 				continue
 			}
 			repo, _, _ := contract.SplitOCIRef(rows[j].Target)
@@ -316,6 +358,85 @@ func (pl catalogPlanner) skipUnpinnable(ctx context.Context, pack catalogpack.Pa
 		}
 	}
 	return nil
+}
+
+// catalogInstallDocs are the install objects of the packages copied: first an
+// ImageConfig per repository prefix the pack's packages come from, which
+// rewrites a dependency on a package of the pack (an adapter package on
+// its interface package) to its copy under registry, so Crossplane
+// resolves it to the Configuration installed here and never installs a
+// second one owning the same XRD; then a Configuration per package, every
+// interface's package before the adapters' packages that depend on it.
+func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalogpack.Entry) []catalogInstallDoc {
+	if len(copied) == 0 {
+		return nil
+	}
+	var prefixes []string
+	interfaces := map[string]bool{}
+	for _, e := range pack.Entries {
+		interfaces[e.Name] = interfaces[e.Name] || e.Kind == catalogpack.KindInterface
+		// ponytail: a pack whose packages do not end in their path gets no rewrite; Crossplane then resolves their dependencies where the pack names them.
+		if prefix, ok := strings.CutSuffix(e.Repo(), e.Path()); ok && e.Kind == catalogpack.KindPackage && !slices.Contains(prefixes, prefix) {
+			prefixes = append(prefixes, prefix)
+		}
+	}
+	var out []catalogInstallDoc
+	for i, prefix := range prefixes {
+		name := "pacto-catalog-" + pack.Name
+		if i > 0 {
+			name += fmt.Sprintf("-%d", i+1)
+		}
+		out = append(out, catalogInstallDoc{APIVersion: "pkg.crossplane.io/v1beta1", Kind: "ImageConfig", Metadata: map[string]string{"name": name},
+			Spec: map[string]any{"matchImages": []map[string]string{{"type": "Prefix", "prefix": prefix}}, "rewriteImage": map[string]string{"prefix": registry + "/"}}})
+	}
+	slices.SortStableFunc(copied, func(a, b catalogpack.Entry) int {
+		return cmp.Compare(rank(!interfaces[a.Name]), rank(!interfaces[b.Name]))
+	})
+	for _, e := range copied {
+		out = append(out, catalogInstallDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name},
+			Spec: map[string]any{"package": targetRepo(registry, e) + "@" + e.Digest()}})
+	}
+	return out
+}
+
+// legacyInUse is BlockInUse for every package copied whose Configuration,
+// applied over the one the caller's cluster runs under the same name,
+// drops a Composition a composite resource there still names (D21): an
+// interface package keeps its frozen legacy Compositions until each XR
+// moved on its next provision Operation. A cluster read that fails leaves
+// the use unknown, so it refuses too; with no cluster nothing is read and
+// each copied package is a CompositesUnchecked note: its use is unknown,
+// never a pass.
+func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) ([]refusal.Refusal, []block.Note) {
+	dyn := BlockCallerOf(ctx).Declare.Dynamic
+	if dyn == nil {
+		var notes []block.Note
+		for _, e := range copied {
+			notes = append(notes, block.Note{Code: refusal.CompositesUnchecked, Path: e.Path(), Message: "Configuration " + e.Name +
+				": whether it drops a Composition still in use is unknown: no cluster to check composites in use", Next: "plan the catalog again from a context that reaches the cluster"})
+		}
+		return nil, notes
+	}
+	var out []refusal.Refusal
+	for _, e := range copied {
+		xrs, err := pl.s.droppedInUse(ctx, dyn, e.Name, e.Ref)
+		switch {
+		case err != nil:
+			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" is not replaced: the composite resources that may still name its Compositions were not read ("+err.Error()+")"))
+		case len(xrs) > 0:
+			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" at "+e.Version+" drops Compositions still in use: "+strings.Join(xrs, "; ")+
+				"; move each with its next provision Operation, then plan the catalog again"))
+		}
+	}
+	return out, nil
+}
+
+// rank orders false before true.
+func rank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // targetRepo is where e lands: <registry>/<name>, a package under
@@ -336,8 +457,8 @@ type CatalogPublished struct {
 
 // Publish plans p's change again and, when it still has p's intent digest,
 // copies every entry it neither keeps nor skips, rewrites and signs the
-// golden paths that reference other entries, and indexes every bundle it
-// wrote. Without a signer for those golden paths it refuses before anything
+// bundles that reference other entries, and indexes every bundle it
+// wrote. Without a signer for those bundles it refuses before anything
 // is copied. A catalog lands in many repositories, so it returns no ref:
 // the caller's BlockSeen.Catalog has what happened to each entry, also the
 // entries written before a failure.
@@ -358,7 +479,9 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 		}
 	}
 	got := seen(ctx)
-	for i, e := range d.pack.Entries {
+	d.landed = map[string]string{}
+	for _, i := range referencedFirst(d.pack) {
+		e := d.pack.Entries[i]
 		done, err := pl.publishEntry(ctx, d, e, d.rows[i].Action, signer)
 		if err == nil && d.rows[i].Action == catalogCopy {
 			err = pl.recordUnsigned(ctx, d, e, a)
@@ -366,9 +489,37 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 		if err != nil {
 			return block.Ref{}, err
 		}
+		_, d.landed[e.Path()], _ = strings.Cut(done.Target, "@")
 		got.Catalog = append(got.Catalog, done)
 	}
 	return block.Ref{}, nil
+}
+
+// referencedFirst is the indexes of pack's entries in pack order, but each
+// entry after every entry it references: a rewritten entry lands at a new
+// digest, which what references it pins.
+func referencedFirst(pack catalogpack.Pack) []int {
+	byPath, done := map[string]int{}, map[string]bool{}
+	for i, e := range pack.Entries {
+		byPath[e.Path()] = i
+	}
+	var out []int
+	var visit func(i int)
+	visit = func(i int) {
+		e := pack.Entries[i]
+		if done[e.Path()] {
+			return
+		}
+		done[e.Path()] = true // Validate refuses no cycle; marking first ends one
+		for _, r := range e.References {
+			visit(byPath[r])
+		}
+		out = append(out, i)
+	}
+	for i := range pack.Entries {
+		visit(i)
+	}
+	return out
 }
 
 // recordUnsigned attaches a person's acceptance to the copy of e when e is
@@ -390,7 +541,7 @@ func (pl catalogPlanner) recordUnsigned(ctx context.Context, d catalogDraft, e c
 	return pl.s.attachAcceptance(ctx, pl.s.env().publishRegistry(), c, a, acc, target, e.Digest())
 }
 
-// signer is who signs the rewritten golden paths: the publish's signer,
+// signer is who signs the rewritten bundles: the publish's signer,
 // refused (BlockSignatureUnverified) when there is none.
 func (pl catalogPlanner) signer(ctx context.Context, a block.Approval) (*signing.Signer, error) {
 	c, err := pl.s.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, a.Agent)
@@ -398,7 +549,7 @@ func (pl catalogPlanner) signer(ctx context.Context, a block.Approval) (*signing
 		return nil, err
 	}
 	if c.Source == signerNone {
-		return nil, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was copied: the golden paths this catalog rewrites are signed by you on publish, and "+c.Why).
+		return nil, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was copied: the bundles this catalog rewrites (offerings, adapters and golden paths) are signed by you on publish, and "+c.Why).
 			WithCLI(signCatalogCLI)
 	}
 	return &c.Signer, nil
@@ -489,55 +640,71 @@ func copyReferrer(ctx context.Context, src, dst oras.Target, mode capabilities.R
 	return err
 }
 
-// rewriteRefs re-packs the golden path e with every reference to another
-// entry of the pack pinned to that entry's copy, <registry>/<name>:<version>
-// @<digest> (the byte copy keeps the digest the signed pack names), pushes
-// it to target by digest, signs it with signer and only then tags its
+// rewriteRefs re-packs the bundle e (an offering, an adapter or a golden
+// path) with every reference to another entry of the pack, in its
+// pacto.yaml and its producers file, pinned to that entry's copy,
+// <registry>/<name>:<version>@<digest> (the byte copy keeps the digest the
+// signed pack names), pushes it to target by digest, signs it with signer,
+// attaches to it the conformance proofs of e (an adapter's: they name its
+// canonical digest, which the rewrite keeps) and only then tags its
 // version. It returns the new digest.
 func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e catalogpack.Entry, target string, signer signing.Signer) (string, error) {
 	reg := pl.s.env().publishRegistry()
 	b, err := reg.Pull(ctx, e.Ref)
 	if err != nil {
-		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the golden path "+e.Ref+": "+err.Error())
+		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading "+e.Ref+": "+err.Error())
 	}
+	producers, _ := fs.ReadFile(b.FS, producer.OfferingFile)
 	to := map[string]string{}
-	for _, old := range b.Contract.OCIRefs() {
-		if t := packTarget(d, old); t != "" {
+	for _, old := range catalogpack.BundleRefs(b.Contract, producers) {
+		if t := packTarget(d, e, old); t != "" {
 			to[old] = t
 		}
 	}
 	nb, err := oci.RewriteBundleRefs(b, to)
 	if err != nil {
-		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of the golden path "+e.Ref+": "+err.Error())
+		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of "+e.Ref+": "+err.Error())
 	}
-	digest, err := oci.BundleDigest(nb)
-	if err == nil {
-		img, _ := oci.BundleImage(nb) // packed once already for its digest
-		h, _ := v1.NewHash(digest)
-		_, err = reg.Write(ctx, target, pinnedImage{img, h})
+	files := adapterkit.FilesOf(nb.FS) // pacto.yaml and producers.yaml as rewritten
+	var after func(string) error
+	if e.Kind == catalogpack.KindAdapter {
+		after = func(digest string) error {
+			return publish.CopyConformance(ctx, reg, e.Repo(), e.Digest(), target, digest)
+		}
 	}
-	if err == nil {
-		err = publish.SignDigest(ctx, reg, signer, target, digest)
-	}
-	if err == nil {
-		err = reg.Tag(ctx, target, digest, e.Version)
-	}
-	if err != nil {
-		return "", refusal.New(refusal.RegistryUnreadable, target, "publishing the rewritten golden path "+target+": "+err.Error())
-	}
-	return digest, nil
+	return pushSignedBundle(ctx, reg, target, e.Version, files, signer, after)
 }
 
-// packTarget is the copy of the pack entry ref names, "" when ref names a
-// repository no entry of the pack comes from.
-func packTarget(d catalogDraft, ref string) string {
-	repo := contract.OCIRepository(ref)
+// packTarget is the copy of the pack entry ref names, at the digest it
+// landed at (the pack's until it lands), "" when ref names a repository no
+// entry of the pack comes from, or an interface a golden path from
+// references (pinsCopy).
+func packTarget(d catalogDraft, from catalogpack.Entry, ref string) string {
+	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
 	for _, e := range d.pack.Entries {
-		if e.Repo() == repo {
-			return contract.OCIScheme + targetRepo(d.registry, e) + ":" + e.Version + "@" + e.Digest()
+		if e.Repo() == repo && pinsCopy(from, e) {
+			return contract.OCIScheme + targetRepo(d.registry, e) + ":" + e.Version + "@" + cmp.Or(d.landed[e.Path()], e.Digest())
 		}
 	}
 	return ""
+}
+
+// pinsCopy says from's reference to the entry to is rewritten to to's
+// copy: always, but a golden path's reference to an interface, which
+// stays the canonical interface a consumer references (MQ1) and the
+// platform map resolves to the offering of each environment.
+func pinsCopy(from, to catalogpack.Entry) bool {
+	return from.Kind != catalogpack.KindTemplate || to.Kind != catalogpack.KindInterface
+}
+
+// pinsCopies says e references an entry of pack it pins to its copy.
+func pinsCopies(pack catalogpack.Pack, e catalogpack.Entry) bool {
+	for _, to := range pack.Entries {
+		if slices.Contains(e.References, to.Path()) && pinsCopy(e, to) {
+			return true
+		}
+	}
+	return false
 }
 
 // pinnedImage is a bundle image with the digest computed when it was
