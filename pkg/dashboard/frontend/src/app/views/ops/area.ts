@@ -50,8 +50,10 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) return { src: await readSources() };
   if (seg0 === 'sources' && seg1 === 'add-cluster') {
-    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('gitops') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
-    return { src, install: install.t, installErr: install.err };
+    // both installs: "Or declare it with Argo CD or Flux" shows each, as the hub generates it
+    const inst = (from: 'argocd' | 'flux') => readClusterInstall(from).then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }));
+    const [src, argo, flux] = await Promise.all([readSources(), inst('argocd'), inst('flux')]);
+    return { src, install: { argocd: argo.t, flux: flux.t }, installErr: argo.err || flux.err };
   }
   if (seg0 === 'sources' && seg1 === 'connect') return { src: await readSources() };
   if (seg0 === 'sources') {

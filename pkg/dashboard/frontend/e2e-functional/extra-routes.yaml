@@ -51,8 +51,10 @@ routes:
   # object store claimed), asked for a dependency it does not have: the mockup's ledger is no dependency of invoices, so
   # its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
   - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
-  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on Settings
-  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings#breakglass' }
+  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on
+  # Settings, so both open Settings: at #breakglass itself the break-glass row's link to the card would point at the page
+  # it is on, where the mockup's navigates
+  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings' }
   - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, mock: '#/services/shipping-quote-3', dashboard: '#/services/orders-service' }

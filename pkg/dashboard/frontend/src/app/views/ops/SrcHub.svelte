@@ -3,11 +3,14 @@
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
   // Pacto manages, adopts, wraps or observes (TouchedLens).
-  // Approve hands you the command to sign as yourself: the dashboard never signs.
+  // Approve signs the join approval as you (POST fleet-cluster-approve), under the key you checked; a host that signs
+  // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
   import TouchedLens from './TouchedLens.svelte';
   import DelActions from '../offerings/DelActions.svelte';
   import { memberDel } from './ops.ts';
@@ -33,16 +36,25 @@
   const CL = $derived(src.clusters);
   const members = $derived((CL?.clusters ?? []).filter((c) => c.state !== 'removed'));
   const clName = (c: { name?: string; uid: string }) => c.name || c.uid;
-  const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status === 'available' ? 'member · live' : `member · ${c.status || 'Unknown'}`);
+  // a member reads live only while its channel to the hub is up (the fleet's cluster link); a fresh snapshot alone is not
+  const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
+  const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
   const approving = $derived(p.get('approve') ? members.find((c) => clName(c) === p.get('approve') && c.state === 'pending') : undefined);
   const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : byId[x]?.t || x);
   const close = $derived(wq('#/sources', { approve: '' }));
+  let apBusy = $state(false);
+  let apErr = $state<{ code: string; message: string } | null>(null);
+  async function approve(c: NonNullable<typeof approving>) {
+    apBusy = true; apErr = null;
+    try { await api.fleetClusterApprove(c.uid, 'sha256:' + c.keyID); forget(); location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(clName(c)); }
+    catch (e) { const x = e as Error & { code?: string }; apErr = { code: x.code || 'Unknown', message: x.message }; } finally { apBusy = false; }
+  }
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
-  // the touched lens counts what Pacto manages and observes in the hub, the cluster it reads live (the mockup's node sub)
+  // the touched lens (and its tab) counts what Pacto manages and observes in the hub, the cluster it reads live (the mockup's node sub)
   let touchedN = $state<{ m: number; o: number } | null>(null);
-  $effect(() => { if (lens !== 'touched') return; void api.blockList({ touched: true }).then((p) => { const O = p.objects ?? []; touchedN = { m: O.filter((x) => x.relation !== 'observed').length, o: O.filter((x) => x.relation === 'observed').length }; }, () => (touchedN = null)); });
+  $effect(() => { void api.blockList({ touched: true }).then((p) => { const O = p.objects ?? []; touchedN = { m: O.filter((x) => x.relation !== 'observed').length, o: O.filter((x) => x.relation === 'observed').length }; }, () => (touchedN = null)); });
   // a zoomed cluster's Audit log: the events about the services it runs, as its page reads them
   let clAud = $state<Aud | null>(null);
   $effect(() => {
@@ -102,7 +114,7 @@
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the page header as PageHeader draws it, with the mockup's second action group: What Pacto found at install sits on its own line -->
 <div class="ph"><h1>Data sources</h1><span class="n">{conn} of {plural(K.length, 'kind')} connected{#if frame.sources}{' · '}{frame.sources.current} of {frame.sources.total} sources current{/if}</span><span class="asof">{#if asOfText(src.providers.meta.asOf)}{' '}<span class="asoflbl">as of <span class="asof-t">{asOfText(src.providers.meta.asOf)}</span></span>{/if}</span><span class="ph-actions">{@render actions()}</span><span class="ph-actions"><a class="btn" href="#/welcome">What Pacto found at install</a></span></div><p class="purpose">Where this knowledge comes from.</p>
-<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), null, 'touched']]} cur={lens} />
+<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
 <!-- one suggestion, as the mockup draws it: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
@@ -110,5 +122,5 @@
 {#if lens === 'touched'}<TouchedLens {route} />{/if}
 {#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}
 {#if approving}
-  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div><footer><a class="btn primary" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a></footer></div>
+  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you approve, check that the key matches the member's own snapshotKeyID. Or run the command yourself.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div>{#if apErr}<p class="callout err" role="alert"><b class="mono">{apErr.code}</b> {apErr.message}</p>{/if}<footer><button type="button" class="btn primary" disabled={apBusy} onclick={() => approve(approving!)}>Approve and sign</button><a class="btn" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a><AgentPrompt spec={promptOf({ kind: 'cluster join', name: clName(approving), goal: `Prepare the approval of the member cluster ${clName(approving)}`, payoff: 'its workloads and environments show up in Pacto', ev: [`cluster ${approving.uid}`, `key sha256:${approving.keyID}`], cmd: approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || ''), mcp: 'pacto_fleet_clusters', steps: ['Read the pending member with pacto_fleet_clusters.', "Ask the member's admin for its snapshotKeyID and compare it with the key above.", 'Hand the person the approve command; they sign it as themselves.'], person: true, personAct: 'approve the member' })} /></footer></div>
 {/if}

@@ -72,12 +72,16 @@ const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives
 // the starter catalog's offerings by name (an environment's Add… lists those it does not offer yet: the fleet's data)
 const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
 const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by |XRD |no provider declares )/.test(l);
+const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
+  // a Data sources map node reads its kind, then the state, counts and age of what it read: the fleet's data, so one
+  // control per kind ("Argo CD · 2✕Refused: ApplierOverlap▲1 connected" on the mockup, "Argo CD✓1 connected" here)
+  { const m = k === 'button' && !key.includes(' > ') && l.match(SRC_NODE); if (m) return 'button:<source> ' + m[1]; }
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // an offering chip's × names the offering and where it is available or bundled (an environment, a golden path): the
   // fleet's offerings, one class with the dialog it opens

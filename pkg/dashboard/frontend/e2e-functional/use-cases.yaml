@@ -201,7 +201,7 @@ usecases:
     kind: write
     routes: [sources, sources-connect, cluster]
     actions: [Add a cluster, What Pacto found at install, hubcontrol plane]
-    ops: [get-fleet-clusters, get-fleet-clusters-install]
+    ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_cluster_list, pacto_fleet_clusters]
     stories: [510-S5, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S7]
