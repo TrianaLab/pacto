@@ -2,7 +2,7 @@
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, evidenceOf, winsOf } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -70,6 +70,20 @@ describe('the entity data', () => {
     expect(p).toMatchObject({ sev: 'err', dim: 'runtime', src: 'k8s-production', text: 'orders-service the target has confirmed compliance drift against its contract' });
     // two targets reporting the same reason read apart
     expect(toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
+  });
+});
+
+describe('the Code of a page with no declaration of its own', () => {
+  it('a read-only entity exports what Pacto reads of it, titled by its kind', () => {
+    const c = entityCode('domain', 'payments', 'pacto fleet get domain:payments', [['kind', 'Domain'], ['name', 'payments'], ['services', 2], ['teams', ['payments', 'a team']]]);
+    expect([c.title, c.ref, c.files[0].name, c.files[0].kind]).toEqual(['domain payments', 'read-only fleet entity domain/payments', 'payments.yaml', 'fleet entity, read-only']);
+    expect(c.files[0].text).toBe('kind: Domain\nname: payments\nservices: 2\nteams:\n  - payments\n  - "a team"');
+    expect(entityCode('person', 'ana', '', [['teams', []]]).files[0].text).toBe('teams: []');
+  });
+  it("an owner exports its members and approvals as the owner policy reads them, with the text's SHA-256", async () => {
+    const c = await ownerCode('payments', 'team:payments', { members: [{ identity: 'ana', role: 'dri', sources: ['contract-dri', 'owner-policy'], subject: 'ana', issuer: 'https://idp' }], approvals: ['ana may set the owner of any service'] } as never);
+    expect(c.files[0].text).toBe('kind: OwnerPolicy\nteam: payments\nmembers:\n  - identity: ana\n    role: dri\n    issuer: https://idp\n    subject: ana\n    sources: [contract-dri, owner-policy]\napprovals:\n  - "ana may set the owner of any service"');
+    expect(c.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 });
 

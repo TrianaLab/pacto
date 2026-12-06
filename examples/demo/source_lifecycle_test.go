@@ -46,6 +46,30 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	}
 }
 
+// TestDemoOfferingRetire: retiring an offering in use plans its next
+// version, deprecated and sunset, from its current revision: its users keep
+// running, so what uses it never refuses the retire; a publish answers
+// that a person publishes it from the offering's folder.
+func TestDemoOfferingRetire(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Action: block.ActionRetire, Version: "17.0.1"})
+	if err != nil || !strings.Contains(string(p.Declarations), "sunset:") || p.IntentDigest == "" {
+		t.Fatalf("retire: %s %v", p.Declarations, err)
+	}
+	if _, _, err := w.Publish(nil, nil, p); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+		t.Fatalf("publish: %v", err)
+	}
+}
+
 // TestDemoCatalogInUse: removing the catalog postgresql-ha was imported from
 // is refused with CatalogInUse, and no planner is needed to say so; the
 // tab's fleet is read in part, so what uses it is unknown, never "nothing".

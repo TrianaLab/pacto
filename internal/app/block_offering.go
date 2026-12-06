@@ -28,6 +28,9 @@ type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && block.LifecycleChange(c) { // an offering is a service contract: a retire is its next version
+		return planLifecycle(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
 	case "inferred":
 		p, err := planDeclared(ctx, pl.s, offeringRequest(ctx, c))
@@ -48,6 +51,9 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does. A wrapped
 // draft is published from its folder: nothing here writes it.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
+	}
 	switch p.Change.Start.Name() {
 	case "inferred":
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)

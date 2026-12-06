@@ -539,8 +539,9 @@ export function repoRows(r: RepoDetail): RepoRow[] {
   return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 // The README Markdown of one service's plan badge, served by this dashboard at /badge/<service>/ci-plan.svg and linked to
-// the repository page.
-export const badgeLine = (base: string, svc: string, repo: string) => `[![Pacto ci-plan for ${svc.replace(/([[\]\\])/g, '\\$1')}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
+// the repository page. Its alt text is the mockup's "Pacto plan", naming the service only when the repository publishes
+// several (one: the repository's plan is its service's).
+export const badgeLine = (base: string, svc: string, repo: string, one = false) => `[![Pacto plan${one ? '' : ` for ${svc.replace(/([[\]\\])/g, '\\$1')}`}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
 
 // One repository's answer (508-S9): its detail by the key the address writes out, or null when Pacto knows no repository
 // by that name. A read that fails is the page's error.
