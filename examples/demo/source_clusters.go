@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
@@ -161,6 +162,27 @@ func demoClusterInstall(_ context.Context, from string) ([]byte, error) {
 	return delivery.MemberInstallDownload(res), nil
 }
 
+// demoJoinApproval is a person's approval of a pending member made in the
+// browser demo this session, by uid: who signed it, when, and the name it
+// gave. Nothing is signed; it lives until the page reloads.
+type demoJoinApproval struct{ user, at, name string }
+
+var (
+	demoJoinMu        sync.Mutex
+	demoJoinApprovals = map[string]demoJoinApproval{}
+)
+
+// ApproveCluster records the caller's approval of the pending member uid,
+// as the hub counts a signed join approval: the member is approved from the
+// next read. The server checked the key and the state.
+func (d *demoDelivery) ApproveCluster(_ context.Context, uid, keyID, name string) (string, error) {
+	at := stamp(d.now())
+	demoJoinMu.Lock()
+	demoJoinApprovals[uid] = demoJoinApproval{user: d.caller().User, at: at, name: name}
+	demoJoinMu.Unlock()
+	return recordID("join:" + uid + keyID + at), nil
+}
+
 // demoClusterJoins is the hub's join list: what pacto cluster list prints and
 // the Data sources page shows on the hub, with the candidate clusters matched
 // by the UID they state.
@@ -172,7 +194,17 @@ func demoClusterJoins() delivery.ClusterJoinList {
 		st := delivery.ClusterJoinState{UID: m.uid, Name: m.name, NameSource: m.nameSource, KeyID: keyID, PublicKey: pub, State: m.state,
 			Environments: delivery.AdvertisedEnvironments(nil, m.name, m.nameSource),
 			SnapshotAsOf: demoNow().Add(-m.snapshotAge).Format(time.RFC3339), Status: fleet.SourceAvailable}
-		if m.state == delivery.JoinApproved {
+		demoJoinMu.Lock()
+		a, ok := demoJoinApprovals[m.uid]
+		demoJoinMu.Unlock()
+		switch {
+		case ok && m.state == delivery.JoinPending:
+			st.State, st.Approver, st.ApprovedAt, st.Record = delivery.JoinApproved, a.user, a.at, recordID("join:"+m.uid+keyID+a.at)
+			st.ApprovedKeyID, st.ApprovedPublicKey = keyID, pub
+			if a.name != "" {
+				st.Name, st.NameSource = a.name, fleet.ClusterNameFromApproval
+			}
+		case m.state == delivery.JoinApproved:
 			rec := sha256.Sum256([]byte("join " + m.uid))
 			st.Approver, st.ApprovedAt = demoApprover, demoNow().Add(-72*time.Hour).Format(time.RFC3339)
 			st.Record = demoTargetsRepository + "@sha256:" + hex.EncodeToString(rec[:])
@@ -181,7 +213,7 @@ func demoClusterJoins() delivery.ClusterJoinList {
 			// kept to its allow list, or that list when the name hosts none.
 			hosted := delivery.RequestAllowlist{Environments: m.allow}.Hosted(delivery.AdvertisedEnvironments(nil, m.name, m.nameSource))
 			st.Requests = &delivery.JoinRequests{Issuers: []string{demoIssuer}, Environments: hosted}
-		} else {
+		default:
 			st.Reason = "no approval yet"
 		}
 		l.Clusters = append(l.Clusters, st)

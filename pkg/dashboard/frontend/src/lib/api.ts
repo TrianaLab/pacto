@@ -813,6 +813,8 @@ export const api = {
     unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
   deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
     unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
+  fleetClusterApprove: (uid: string, keyID: string, name?: string): Promise<CreatedResponse<'/api/fleet/clusters/{uid}/approval'>> =>
+    unwrap(client.POST('/api/fleet/clusters/{uid}/approval', { params: { path: { uid } }, body: { keyID, ...(name ? { name } : {}) } })),
   deliveryCancel: (namespace: string, name: string): Promise<DeleteResponse<'/api/delivery/operations/{namespace}/{name}'>> =>
     unwrap(client.DELETE('/api/delivery/operations/{namespace}/{name}', {
       params: { path: { namespace, name } },

@@ -169,13 +169,11 @@ test.describe('UC-OFFER-REQUEST', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
     await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
-    await known('D-114', async () => {
-      await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
-      await settled(page);
-      const d = dialog(page);
-      if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: /^Approve/ }).click({ timeout: 3000 });
-      await expect(page.locator('#app'), 'the cluster ends joined').toContainText(/ap-dev[^]*Joined|Joined[^]*ap-dev/, { timeout: 8000 });
-    });
+    await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
+    await settled(page);
+    await dialog(page).getByRole('button', { name: /^Approve/ }).click({ timeout: 3000 });
+    await expect(view(page).locator('.join-st'), 'the cluster ends joined').toContainText(/joined/, { timeout: 8000 });
+    await expect(view(page).locator('.join-life li[aria-current=step]'), 'at the Joined step').toHaveText(/Joined/);
   });
 });
 

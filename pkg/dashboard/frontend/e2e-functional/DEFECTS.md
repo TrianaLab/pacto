@@ -34,7 +34,6 @@ the journeys in `journeys/audit.spec.ts`.
 
 | id | area | defect | found by |
 |----|------|--------|----------|
-| D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-181 | home | The security lens on Home: Both stays pressed under the whole-fleet scope, where the mockup's ?show= carries the scope and the lens at once so none of its lens buttons is pressed and Both navigates (the home-07 finding the real build fixed); the demo's security view lists more than seven services that need someone, so its rows end in "in the full list" where the mockup's do not. [home-13] | asym |
 | D-182 | home | Home under a team scope or the unowned lens: Both stays pressed under a scope, where the mockup's ?show= carries the scope and the lens at once and none of its lens buttons is pressed (home-07); at 390 a click on the team map lands on a service, which opens it, where the mockup's same point lands between services. [home-07, home-01] | asym |

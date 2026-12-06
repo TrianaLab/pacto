@@ -3,11 +3,14 @@
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
   // Pacto manages, adopts, wraps or observes (TouchedLens).
-  // Approve hands you the command to sign as yourself: the dashboard never signs.
+  // Approve signs the join approval as you (POST fleet-cluster-approve), under the key you checked; a host that signs
+  // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
   import TouchedLens from './TouchedLens.svelte';
   import DelActions from '../offerings/DelActions.svelte';
   import { memberDel } from './ops.ts';
@@ -38,6 +41,13 @@
   const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : byId[x]?.t || x);
   const close = $derived(wq('#/sources', { approve: '' }));
+  let apBusy = $state(false);
+  let apErr = $state<{ code: string; message: string } | null>(null);
+  async function approve(c: NonNullable<typeof approving>) {
+    apBusy = true; apErr = null;
+    try { await api.fleetClusterApprove(c.uid, 'sha256:' + c.keyID); forget(); location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(clName(c)); }
+    catch (e) { const x = e as Error & { code?: string }; apErr = { code: x.code || 'Unknown', message: x.message }; } finally { apBusy = false; }
+  }
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
   // the touched lens counts what Pacto manages and observes in the hub, the cluster it reads live (the mockup's node sub)
@@ -110,5 +120,5 @@
 {#if lens === 'touched'}<TouchedLens {route} />{/if}
 {#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}
 {#if approving}
-  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div><footer><a class="btn primary" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a></footer></div>
+  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you approve, check that the key matches the member's own snapshotKeyID. Or run the command yourself.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div>{#if apErr}<p class="callout err" role="alert"><b class="mono">{apErr.code}</b> {apErr.message}</p>{/if}<footer><button type="button" class="btn primary" disabled={apBusy} onclick={() => approve(approving!)}>Approve as you</button><a class="btn" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a><AgentPrompt spec={promptOf({ kind: 'cluster join', name: clName(approving), goal: `Prepare the approval of the member cluster ${clName(approving)}`, payoff: 'its workloads and environments show up in Pacto', ev: [`cluster ${approving.uid}`, `key sha256:${approving.keyID}`], cmd: approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || ''), mcp: 'pacto_fleet_clusters', steps: ['Read the pending member with pacto_fleet_clusters.', "Ask the member's admin for its snapshotKeyID and compare it with the key above.", 'Hand the person the approve command; they sign it as themselves.'], person: true, personAct: 'approve the member' })} /></footer></div>
 {/if}
