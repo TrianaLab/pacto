@@ -189,7 +189,9 @@
   // a new grouping or scope starts on the Groups level, as the mockup's does: a team's scope grouped by team is one group,
   // whose fit alone would land on its services (home-18)
   function regroup() { const b = drawnBounds(); if (focus.L || !b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
-  function fit() { const b = drawnBounds(); if (focus.L) cam.go(focusView(focus.L, vp)); else if (b) cam.go(fitView(b, vp)); request(); }
+  // the Fit the whole fleet button (whole) lands on the Groups level where the fit of what is drawn would land closer, as
+  // the mockup's fit of its layout does: a team's scope grouped by team is one group, whose own fit lands on its services
+  function fit(whole = false) { const b = drawnBounds(); if (focus.L) cam.go(focusView(focus.L, vp)); else if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (animate false), as the mockup's zoomAt does: an animated move restarted
   // by every wheel event from where the last one had got to kept only a sliver of each step, so a burst barely zoomed
   function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk), animate); request(); }
@@ -333,7 +335,7 @@
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
     <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map grouped by {groupBy}. The section under the map lists the same groups worst first. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
-      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if hi}<button type="button" onclick={() => onclearhi?.()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><bdi>{hi.label}: {hi.name}</bdi>{:else if crumbs.length || away}<button type="button" onclick={fit}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
+      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if hi}<button type="button" onclick={() => onclearhi?.()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><bdi>{hi.label}: {hi.name}</bdi>{:else if crumbs.length || away}<button type="button" onclick={() => fit()}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
       <div class="ladder" role="group" aria-label="Level of detail" id="ladder" hidden={!!FL}>
         {#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}
       </div>
@@ -344,7 +346,7 @@
     <div class="zoom">
       <button type="button" id="zin" aria-label="Zoom in" onclick={() => zoomBy(1.5)}>+</button>
       <button type="button" id="zout" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.5)}>&minus;</button>
-      <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={fit}>fit</button>
+      <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={() => fit(true)}>fit</button>
     </div>
     <aside class="panel" id="panel" hidden={!sel} aria-label="Selected service">{#if sel}{@const v = sel.node}{@const nb = neighbours(sel)}{@const st = statusText(v)}<button type="button" class="icon-btn close" aria-label="Close" onclick={() => (sel = null)}>✕</button>
     <h2>{nameOf(v)}</h2>
