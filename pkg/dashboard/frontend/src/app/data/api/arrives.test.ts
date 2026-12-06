@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -50,6 +50,13 @@ describe('the arrives-with routes (M10)', () => {
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
     expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
+  });
+
+  it('splits the offerings repository into each offering\'s own, the first two by name', async () => {
+    const kinds = ['application/vnd.pacto.block.offering.v1'];
+    api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
+    const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }]);
+    expect(out.map((r) => [r.t, r.count, r.obj])).toEqual([['Contracts', 1, undefined], ['Offering bucket', 3, 'bucket'], ['Offering postgresql', 2, 'postgresql']]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {

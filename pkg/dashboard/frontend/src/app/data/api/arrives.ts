@@ -181,7 +181,8 @@ export const readRegistry = (): Promise<RegistryData> => cached('arr:registry', 
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
-export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string };
+// obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>)
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string };
 // what a repository holds, in the mockup's words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
@@ -205,7 +206,17 @@ export function reposOf(kinds: Count[]): Repo[] {
   return [...all.filter((r) => r.k !== 'records'), ...all.filter((r) => r.k === 'records')];
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
-export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, ...(r.obj ? { object: [r.obj] } : {}), limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// Each offering keeps its own repository (the mockup's "Offering postgresql"): the offerings' repository splits into the
+// first two offerings the Audit log names, by name, each counted on its own; unread, it stays one repository
+export async function splitOfferings(repos: Repo[]): Promise<Repo[]> {
+  const o = repos.find((r) => r.k === 'offering'); if (!o) return repos;
+  const a = await soft(api.audit({ kind: o.kinds, limit: 200 }));
+  const objs = [...new Set((a?.events ?? []).map((e) => e.object).filter((x): x is string => !!x))].sort().slice(0, 2);
+  if (!objs.length) return repos;
+  const each = await Promise.all(objs.map(async (obj) => ({ ...o, k: 'offerings/' + obj, t: `Offering ${obj}`, obj, count: (await soft(api.audit({ kind: o.kinds, object: [obj], limit: 1 })))?.total ?? 0 })));
+  return repos.flatMap((r) => (r === o ? each : [r]));
+}
 // One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
@@ -548,7 +559,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'registry') {
     const registry = await readRegistry();
-    const repos = reposOf(registry?.kinds ?? []);
+    const repos = await splitOfferings(reposOf(registry?.kinds ?? []));
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
     const [events, refs, runs, cat] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), readCatalog()]);

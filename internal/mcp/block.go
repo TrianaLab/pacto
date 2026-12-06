@@ -344,7 +344,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + "; a published service takes " + strings.Join(block.ServiceEditPaths, ", ") +
+				strings.Join(block.LadderEditPaths, ", ") + "; a published service takes " + strings.Join(block.ServiceEditPaths, ", ") + "; a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +
 				" (null drops a path or the dependency), drafting its next version from the newest. Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
