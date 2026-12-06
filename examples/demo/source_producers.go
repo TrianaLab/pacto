@@ -122,7 +122,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
 	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
-	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}, block.KindService: demoServicePlanner{q, byRef}, block.KindSource: demoSourcePlanner{},
+	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{demoServicePlanner{q, byRef}}, block.KindService: demoServicePlanner{q, byRef}, block.KindSource: demoSourcePlanner{},
 		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},
 		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement},
 		block.KindGoldenPath: demoGoldenPathPlanner{q}},
