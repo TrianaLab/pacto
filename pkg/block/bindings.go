@@ -83,7 +83,7 @@ func canonicalCore(spec KindSpec, b Block) bool {
 	if spec.Kind == KindInterface {
 		return true
 	}
-	c, re := contractOf(b)
+	c, re := ContractOf(b)
 	return spec.Kind == KindOffering && re == nil && c.Service.Implements != nil && c.Service.Implements.Adapter == ""
 }
 

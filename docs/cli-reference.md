@@ -427,6 +427,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
+  # Plan drafting the platform's XRD behind the inferred offering xpostgres as an adapter of the postgresql interface
+  pacto block plan adapter/acme-xpostgres --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --implements ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:... --registry ghcr.io/acme/adapters --version 0.1.0 --owner team-platform
+
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
@@ -486,7 +489,7 @@ pacto block plan <kind>[/<name>] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for plan
-      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --kind string                      with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -595,7 +598,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for publish
-      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -667,6 +670,18 @@ exits 1.
 it to the block's digest as a referrer. An installation that imports the
 block shows that verdict beside its own and never uses it.
 
+--live runs a published adapter's live leg with your own kube credentials:
+for each class it serves it creates the target composite with the
+interface's core values and the platform values of --binding
+&lt;offering&gt;@&lt;environment&gt; (or --values &lt;file&gt;), in --namespace, waits for it
+to read Ready, checks the connection Secret's key names (never its values),
+the status paths and the composed kinds, and deletes it. For a brownfield
+adapter it records the hashes of the target XRD and of each class
+Composition and the cluster's identity. With --attach the conformance proof
+is signed with your signer and attached to the adapter's digest. The
+dashboard and the shared HTTP /mcp never run it
+(LiveTestNeedsLocalCredentials).
+
 ```
 pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
 ```
@@ -687,6 +702,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 
 
+  # Test a brownfield adapter on your cluster with the staging platform values and attach its conformance proof
+  pacto block test oci://ghcr.io/acme/adapters/acme-xpostgres:0.1.0@sha256:... --live --binding postgresql@staging --registry ghcr.io/acme/offerings --namespace team-shop --attach --sign-key cosign.key
+
   # Test it and publish the signed verdict for the installations that import it
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key
 ```
@@ -701,6 +719,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --attach[=true|false]              sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
       --attached-policy string           a producer's cloud policy you exported from its identity, to check against the generated one
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --binding string                   with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
@@ -718,9 +737,10 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for test
-      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
+      --live[=true|false]                run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins

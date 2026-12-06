@@ -260,6 +260,9 @@ type Options struct {
 	// Sandbox starts a test's sandbox instance; internal/app proposes it as
 	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
+	// Live runs an adapter's live leg with the caller's kube credentials;
+	// nil runs none, so a live test is LiveTestNeedsLocalCredentials.
+	Live func(ctx context.Context, b Block, t LiveTest) (*adapterkit.LiveReport, error)
 	// Inventory lists the objects Pacto touches; nil answers a partial
 	// empty page (unknown, never "touches nothing").
 	Inventory Inventory

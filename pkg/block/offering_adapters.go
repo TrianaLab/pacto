@@ -27,7 +27,7 @@ import (
 // (validation.BindingValueFindings). Each adapter needs a current
 // conformance proof against the core the offering pins (proofsAt).
 func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b producer.Binding, available []string) ([]refusal.Refusal, []Note) {
-	oc, re := contractOf(Block{Files: files})
+	oc, re := ContractOf(Block{Files: files})
 	if re != nil {
 		return []refusal.Refusal{*re}, nil
 	}
@@ -130,7 +130,7 @@ func (k *Kernel) vendoredCore(ctx context.Context, oc *contract.Contract, files 
 		re.Path = "service.implements.ref"
 		return nil, []refusal.Refusal{*re}
 	}
-	ic, re := contractOf(iface)
+	ic, re := ContractOf(iface)
 	if re != nil {
 		return nil, []refusal.Refusal{*re}
 	}
@@ -160,7 +160,7 @@ func (k *Kernel) boundAdapter(ctx context.Context, oc *contract.Contract, r Ref,
 		re.Path = at
 		return validation.OfferingAdapter{}, producer.Binding{}, re
 	}
-	c, re := contractOf(blk)
+	c, re := ContractOf(blk)
 	if re != nil {
 		return validation.OfferingAdapter{}, producer.Binding{}, re
 	}
@@ -186,7 +186,7 @@ func sameInterface(a, b string) bool {
 // carries in files, nil when its core has none (a class-less interface, or
 // a model's class, which is a name).
 func offeringClasses(files map[string][]byte) []string {
-	c, re := contractOf(Block{Files: files})
+	c, re := ContractOf(Block{Files: files})
 	if re != nil {
 		return nil
 	}

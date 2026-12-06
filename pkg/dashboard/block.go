@@ -158,6 +158,7 @@ type BlockTestInput struct {
 	Ref          string            `json:"ref,omitempty" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest; or change and intentDigest"`
 	Change       *BlockChangeInput `json:"change,omitempty" doc:"With intentDigest: the change you planned with POST /api/block/plan, whose draft is tested"`
 	IntentDigest string            `json:"intentDigest,omitempty" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since fails the first check"`
+	Live         bool              `json:"live,omitempty" doc:"An adapter's live leg provisions with the caller's own kube credentials, so the dashboard never runs it: true answers LiveTestNeedsLocalCredentials (run pacto block test --live on your machine)"`
 }
 
 // BlockReport is the conformance suite's verdict on one block.
@@ -400,6 +401,9 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 // of the change in names planned again for the viewer.
 func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInput) (block.Report, error) {
 	switch {
+	case in.Live:
+		r := block.LiveNeedsLocalCredentials()
+		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, r.Code, r.Path, r.Message)
 	case (in.Ref == "") == (in.IntentDigest == ""):
 		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "ref", "name exactly one of ref (a published block) and intentDigest (the draft of a change you planned)")
 	case in.Ref != "":

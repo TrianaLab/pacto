@@ -45,6 +45,18 @@ type Sandbox interface {
 type TestOptions struct {
 	Sandbox  bool
 	Approval Approval
+	// Live runs an adapter's live leg (D15) with the caller's own kube
+	// credentials; nil runs none.
+	Live *LiveTest
+}
+
+// LiveTest is what an adapter's live leg provisions with: the platform
+// values of the binding <offering>@<environment> names, or Values, and the
+// namespace a namespaced composite lands in ("" is default).
+type LiveTest struct {
+	Binding   string
+	Values    map[string]any
+	Namespace string
 }
 
 // SandboxResult is the sandbox instance a test started: its operation and

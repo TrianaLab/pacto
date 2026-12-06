@@ -15,8 +15,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
-// contractOf is the contract b's bundle declares, or why it does not read.
-func contractOf(b Block) (*contract.Contract, *refusal.Refusal) {
+// ContractOf is the contract b's bundle declares, or why it does not read.
+func ContractOf(b Block) (*contract.Contract, *refusal.Refusal) {
 	c, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
 	if err != nil {
 		return nil, refusal.New(refusal.ContractInvalid, "pacto.yaml", err.Error())
@@ -27,7 +27,7 @@ func contractOf(b Block) (*contract.Contract, *refusal.Refusal) {
 // interfaceCoreCheck: the interface's core keeps the rules of a canonical
 // core (validation.InterfaceRefusals) against its embedded XRD.
 func interfaceCoreCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
-	c, re := contractOf(b)
+	c, re := ContractOf(b)
 	if re != nil {
 		return []refusal.Refusal{*re}
 	}
@@ -40,16 +40,19 @@ func interfaceCoreCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal
 // interface that cannot be read leaves the check not run; the served
 // classes, the narrowed domains and a partial coverage are its why.
 func kitCheck(ctx context.Context, k *Kernel, b Block) (string, string, []refusal.Refusal) {
-	c, re := contractOf(b)
+	c, re := ContractOf(b)
 	if re != nil {
 		return "", "", []refusal.Refusal{*re}
+	}
+	if c.Service.Implements == nil {
+		return "", "", []refusal.Refusal{*refusal.New(refusal.AdapterInterfaceMismatch, "service.implements", "the adapter declares no service.implements, so it implements no interface")}
 	}
 	r := ParseRef(c.Service.Implements.Ref)
 	iface, re := k.resolve(ctx, r)
 	if re != nil {
 		return VerdictNotRun, "the interface " + r.String() + " was not read, so the adapter was not checked against it: " + re.Message, nil
 	}
-	ic, re := contractOf(iface)
+	ic, re := ContractOf(iface)
 	if re != nil {
 		return "", "", []refusal.Refusal{*re}
 	}
@@ -84,7 +87,7 @@ func interfaceBindings(_ Block, p string) (string, bool) {
 // adapterBindings is where the extension field p of the adapter b lands:
 // its fields entry (extensions.<key>.<p>), else spec.extensions.<key>.<p>.
 func adapterBindings(b Block, p string) (string, bool) {
-	c, re := contractOf(b)
+	c, re := ContractOf(b)
 	if re != nil || c.Service.Implements == nil {
 		return "", false
 	}

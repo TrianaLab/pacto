@@ -181,8 +181,8 @@ func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
 func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 	rds := kitBlock(t, "aws-rds", Ref{Repo: rdsRepo, Digest: rdsDigest})
 	iface := ifaceBlock(t, "")
-	ic, _ := contractOf(iface)
-	ac, _ := contractOf(rds)
+	ic, _ := ContractOf(iface)
+	ac, _ := ContractOf(rds)
 	rep := adapterkit.Static(adapterkit.Bundle{Ref: iface.Ref.String(), Contract: ic, Files: iface.Files}, adapterkit.Bundle{Ref: rds.Ref.String(), Contract: ac, Files: rds.Files})
 	good := adapterkit.Proof{Interface: rep.Interface, Core: rep.Core, Adapter: rep.Adapter, Kit: "v1"}
 	stale := good

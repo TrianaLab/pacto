@@ -1007,3 +1007,22 @@ func TestBlockSetResetAndAdoptLive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBlockTestLiveFlags: --live reaches the kernel's live leg (an
+// offering has none, so it fails with the leg's refusal), and --binding
+// without --live, or beside --values, is refused before anything runs.
+func TestBlockTestLiveFlags(t *testing.T) {
+	w := &blockWorld{dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	ref := "oci://" + fakeOffering.Ref.String()
+	out, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging")
+	if !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(out, "live: failed") {
+		t.Fatalf("live on an offering: %v %s", err, out)
+	}
+	if _, _, err := w.run(t, "test", ref, "--binding", "pg@staging"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding without --live: %v", err)
+	}
+	values := writeFile(t, "platform.yaml", "team: shop\n")
+	if _, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging", "--values", values); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding beside --values: %v", err)
+	}
+}

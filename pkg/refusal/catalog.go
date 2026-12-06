@@ -173,6 +173,11 @@ const (
 	// conformance proof signed by a trusted attester, or the static leg of
 	// the kit refuses it again at the gate (D14).
 	AdapterNotConformant Code = "AdapterNotConformant"
+	// LiveTestNeedsLocalCredentials: the live leg of the conformance kit
+	// asked of a surface that holds no caller's own kube credentials (the
+	// dashboard HTTP API, the shared HTTP /mcp): it runs only from the CLI
+	// or a stdio MCP server, with the caller's kubeconfig (D15).
+	LiveTestNeedsLocalCredentials Code = "LiveTestNeedsLocalCredentials"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -530,6 +535,7 @@ var catalog = []Entry{
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 	{Code: EnvironmentNeedsPlatform, Family: FamilyProvision, Meaning: "Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned", Next: "environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade <release> --set profile=platform --set scope=cluster)", MCP: "pacto_capabilities"},
 	{Code: AdapterNotConformant, Family: FamilyProvision, Meaning: "Pacto checked the conformance proof of the adapter the offering binds for the change and none holds for it: no proof is attached, its signer is not trusted to attest adapters, it is self-attested with no person's binding, it names another adapter, interface or core, or the brownfield platform it was proven on has changed since", Next: "run pacto block test adapter/<name> and have an identity the trust policy lists with attests: [adapter] sign the proof", MCP: "pacto_block_test"},
+	{Code: LiveTestNeedsLocalCredentials, Family: FamilyProvision, Meaning: "Pacto checked where the live conformance test runs: it provisions with your own kube credentials, so only the CLI and a stdio MCP server on your machine run it", Next: "pacto block test adapter/<name> --live --binding <offering>@<environment>", MCP: "pacto_block_test"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it", MCP: "pacto_check"},

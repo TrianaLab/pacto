@@ -53,6 +53,10 @@ type Identity struct {
 // only the live leg verifies one, through a status echo.
 const GuaranteeAttested = "attested"
 
+// GuaranteeVerified is the status of a guarantee the live leg observed
+// through a status echo.
+const GuaranteeVerified = "verified"
+
 // Guarantee is one guarantee of the interface the adapter honours, and
 // how: attested by the static leg, verified only by the live leg through
 // a status echo.

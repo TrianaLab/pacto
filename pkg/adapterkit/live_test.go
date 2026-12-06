@@ -1,0 +1,118 @@
+package adapterkit
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+)
+
+// fakeLive is a cluster that marks every composite Ready with the status
+// and resourceRefs it is given, and holds one connection Secret.
+type fakeLive struct {
+	xrd       map[string]any
+	refuse    error
+	ready     bool
+	refs      []any
+	keys      []string
+	created   []map[string]any
+	deleted   []string
+	secretReq string
+}
+
+func (f *fakeLive) Identity(context.Context) (string, error) { return "uid-1", nil }
+func (f *fakeLive) Target(context.Context, string, string) (map[string]any, map[string]map[string]any, error) {
+	return f.xrd, map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}, "other": {}}, nil
+}
+func (f *fakeLive) Create(_ context.Context, obj map[string]any) error {
+	f.created = append(f.created, obj)
+	return f.refuse
+}
+func (f *fakeLive) Get(_ context.Context, _, _, _, name string) (map[string]any, error) {
+	obj := cloneValues(f.created[len(f.created)-1])
+	if f.ready {
+		obj["status"] = map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}},
+			"connection": map[string]any{"secretName": name + "-conn"}}
+		obj["spec"].(map[string]any)["resourceRefs"] = f.refs
+	}
+	return obj, nil
+}
+func (f *fakeLive) Delete(_ context.Context, _, _, _, name string) error {
+	f.deleted = append(f.deleted, name)
+	return nil
+}
+func (f *fakeLive) SecretKeys(_ context.Context, ns, name string) ([]string, error) {
+	f.secretReq = ns + "/" + name
+	return f.keys, nil
+}
+
+// liveAdapter is the brownfield draft as a bundle.
+func liveAdapter(t *testing.T) (DraftInput, Bundle) {
+	t.Helper()
+	in := draftIn(t)
+	d := DraftAdapter(in)
+	c, err := contract.Parse(bytes.NewReader(d.Files["pacto.yaml"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in, Bundle{Contract: c, Files: d.Files}
+}
+
+// TestLive: each served class is created as a claim in the namespace with
+// the platform values, judged once Ready and deleted; the brownfield
+// target's hashes cover only the served Compositions. A missing key, a
+// composite the cluster refuses or that never reads Ready (an extension is
+// needed) and a composed kind outside creates fail.
+func TestLive(t *testing.T) {
+	in, ad := liveAdapter(t)
+	var xrd map[string]any
+	if err := yaml.Unmarshal([]byte(brownfieldXRD), &xrd); err != nil {
+		t.Fatal(err)
+	}
+	run := func(f *fakeLive) LiveReport {
+		return Live(t.Context(), f, LiveInput{Interface: in.Interface, Adapter: ad, Platform: map[string]any{"team": "shop"}, Namespace: "team-shop",
+			Poll: time.Millisecond, Timeout: 20 * time.Millisecond})
+	}
+	keys := []string{"host", "port", "username", "password"}
+	secret := []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "x"}}
+	f := &fakeLive{xrd: xrd, ready: true, keys: keys, refs: secret}
+	rep := run(f)
+	if rep.Result != ResultPassed || len(rep.Refusals) > 0 {
+		t.Fatalf("%+v", rep)
+	}
+	c := f.created[0]
+	if c["kind"] != "Postgres" || valueAt(c, []string{"metadata", "namespace"}) != "team-shop" || valueAt(c, []string{"spec", "team"}) != "shop" ||
+		valueAt(c, []string{"spec", "compositionRef", "name"}) != "pg-large" || !slices.Equal(f.deleted, []string{"pacto-live-large", "pacto-live-small"}) {
+		t.Errorf("created %v deleted %v", c, f.deleted)
+	}
+	if rep.Brownfield == nil || rep.Brownfield.Cluster != "uid-1" || len(rep.Brownfield.Compositions) != 1 || rep.Platform == "" {
+		t.Errorf("brownfield %+v", rep)
+	}
+	liveFailures(t, xrd, keys, secret, run)
+}
+
+// liveFailures: a missing key, a composite the cluster refuses or that
+// never reads Ready and a composed kind outside creates fail the leg.
+func liveFailures(t *testing.T, xrd map[string]any, keys []string, secret []any, run func(*fakeLive) LiveReport) {
+	t.Helper()
+	for name, tc := range map[string]struct {
+		f    *fakeLive
+		want string
+	}{
+		"missing key":    {&fakeLive{xrd: xrd, ready: true, keys: []string{"host"}, refs: secret}, "AdapterOutputMissing"},
+		"refused":        {&fakeLive{xrd: xrd, refuse: errors.New("spec.team: Required value")}, "ExtensionRequired"},
+		"never ready":    {&fakeLive{xrd: xrd, keys: keys}, "ExtensionRequired"},
+		"outside create": {&fakeLive{xrd: xrd, ready: true, keys: keys, refs: []any{map[string]any{"apiVersion": "v1", "kind": "ConfigMap"}}}, "ProducerResourceNotAllowed"},
+	} {
+		rep := run(tc.f)
+		if rep.Result != ResultFailed || len(rep.Refusals) == 0 || string(rep.Refusals[0].Code) != tc.want {
+			t.Errorf("%s: %+v", name, rep)
+		}
+	}
+}

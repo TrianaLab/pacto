@@ -124,6 +124,7 @@ StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
 EnvironmentNeedsPlatform
 AdapterNotConformant
+LiveTestNeedsLocalCredentials
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

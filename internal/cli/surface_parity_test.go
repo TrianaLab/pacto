@@ -645,6 +645,7 @@ func blockRows() []surfaceRow {
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
 	const whySchema = "the CLI explains a block's fields with --detail schema, paged; pacto_block_get.detail answers one view per call"
+	const whyLive = "an adapter's live leg provisions with the caller's own kube credentials: the CLI and a stdio MCP server run it; the dashboard takes live only to answer LiveTestNeedsLocalCredentials"
 	const whyTestPlan = "pacto block test names the draft by the plan's own arguments or --plan; pacto_block_test names it by the intent digest of the plan it keeps, and POST /api/block/test by the change and its intent digest"
 	const whySandboxHere = "the dashboard starts no sandbox: pacto block test --sandbox and a stdio pacto_block_test propose it with your own cluster credentials"
 	const whyEdit = "the CLI spells edit's paths --set <path>=<value> and its reset --reset <key>"
@@ -678,6 +679,10 @@ func blockRows() []surfaceRow {
 			{"block test --sandbox", "pacto_block_test.sandbox", "", whySandboxHere},
 			{"block test --stage", "pacto_block_test.stage", "", whySandboxHere},
 			{"block test --class", "pacto_block_test.class", "", whySandboxHere},
+			{"block test --live", "pacto_block_test.live", "POST /api/block/test body.live", whyLive},
+			{"block test --binding", "pacto_block_test.binding", "", whyLive},
+			{"", "pacto_block_test.values", "", whyLive + "; the CLI reads them from --values <file>"},
+			{"", "pacto_block_test.namespace", "", whyLive + "; the CLI takes --namespace"},
 			{"block list --source", "pacto_block_list.source", list + "?source", ""},
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},

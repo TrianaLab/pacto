@@ -60,8 +60,9 @@ var conformanceFacts = map[string]block.Facts{
 // test that pins it there; TestPlannerRefusalReachesMCP pins that a
 // planner's refusal reaches pacto_block_plan as it is.
 var mcpElsewhere = map[string]string{
-	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
-	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"live test needs local credentials": "internal/mcp TestBlockTestLive",
+	"unknown environment":               "internal/app TestEnvironmentNotDeclared",
+	"golden path signature unverified":  "internal/app TestCreateUnverifiedPathHeld",
 	// pacto_block_plan plans a draft offering through Kernel.PlanChange,
 	// which judges its bindings.
 	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",

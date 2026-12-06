@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/producerpkg"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -36,7 +37,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -168,6 +169,10 @@ type BlockCaller struct {
 	Joins *JoinOptions
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
+	// LiveCluster is the cluster an adapter's live leg provisions on, reached
+	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
+	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
+	LiveCluster adapterkit.LiveCluster
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as

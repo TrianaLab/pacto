@@ -1131,3 +1131,14 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: CI9 brownfield-crossplane map_interface"
+  - name: live test needs local credentials
+    kinds: [adapter]
+    fixture: ""
+    input: "pacto_block_test with live: true on the shared HTTP /mcp, or POST /api/block/test with live: true on the dashboard: neither holds the caller's own kube credentials"
+    form: n/a
+    mcp: LiveTestNeedsLocalCredentials
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

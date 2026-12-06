@@ -355,7 +355,7 @@ func TestBlockCheckRoute(t *testing.T) {
 }
 
 // TestBlockTestRoute: the suite's report, by check; a hidden block is not
-// found.
+// found, and a live leg is never run here (LiveTestNeedsLocalCredentials).
 func TestBlockTestRoute(t *testing.T) {
 	base := blockHost(t, true)
 	var rep BlockReport
@@ -364,6 +364,11 @@ func TestBlockTestRoute(t *testing.T) {
 		t.Fatalf("report = %+v", rep)
 	}
 	postJSON(t, base+"/api/block/test", BlockTestInput{Ref: "oci://reg.io/acme/hidden:1.0.0@sha256:d"}, http.StatusNotFound, nil)
+	var refused struct{ Code string }
+	postJSON(t, base+"/api/block/test", BlockTestInput{Ref: seenRef, Live: true}, http.StatusUnprocessableEntity, &refused)
+	if refused.Code != string(refusal.LiveTestNeedsLocalCredentials) {
+		t.Errorf("live over HTTP = %+v", refused)
+	}
 }
 
 // TestBlockErrorStatus: a kernel refusal keeps its code; the registry
