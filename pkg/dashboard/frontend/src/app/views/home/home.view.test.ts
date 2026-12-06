@@ -168,6 +168,11 @@ describe('Home', () => {
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=unowned', { ...full, sec });
     expect(rows()).toEqual(['ledger']);
   });
+  it('offers Accept range only where the server proposes ranges to accept', () => {
+    const it0 = (service: string, verb: string) => ({ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
+    show(mapAnswer(), attention({ items: [it0('orders', 'accept'), it0('hooks', 'edit-contract')] as never }), '#/?show=all', full);
+    expect([...document.querySelectorAll('#ov-needs [data-act]')].map((b) => b.getAttribute('data-act'))).toEqual(['accept:range:orders']);
+  });
   it('suggests services, teams and domains from the server as you type in Find', async () => {
     const { api } = await import('../../../lib/api.ts');
     const { vi } = await import('vitest');
