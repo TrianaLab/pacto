@@ -1129,20 +1129,7 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	// page's artifacts are read.
 	byService, readFrom := publishedDigests(stages, in.Q, in.Service, in.Domain)
 	out.Body.Counts = countPublished(byService)
-	for svc, vs := range byService {
-		if in.Signed != "" {
-			// The figure's three lanes: the service's lane, then only the
-			// versions that put it there.
-			lane, keep := signatureLane(vs), map[string]string{"yes": delivery.SignatureSigned, "no": delivery.SignatureUnsigned, "unknown": delivery.SignatureUnknown}[in.Signed]
-			if lane != keep {
-				clear(vs)
-			}
-			maps.DeleteFunc(vs, func(_ string, v *PublishedVersion) bool { return v.Signature != keep })
-		}
-		if len(vs) == 0 && in.Signed != "" {
-			delete(byService, svc)
-		}
-	}
+	keepSigned(byService, in.Signed)
 	names := slices.SortedFunc(maps.Keys(byService), comparePublished)
 	out.Body.Listing, out.Body.Services = l, []PublishedService{}
 	names, out.Body.Page = pageOf(names, in.Offset, in.Limit, publishedPage)
@@ -1173,6 +1160,25 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 		out.Body.Services = append(out.Body.Services, ps)
 	}
 	return out, nil
+}
+
+// keepSigned keeps, asked for one of the figure's three lanes (signed yes,
+// no or unknown), the services in that lane and only the versions that put
+// them there; an empty signed keeps everything.
+func keepSigned(byService map[publishedKey]map[string]*PublishedVersion, signed string) {
+	if signed == "" {
+		return
+	}
+	keep := map[string]string{"yes": delivery.SignatureSigned, "no": delivery.SignatureUnsigned, "unknown": delivery.SignatureUnknown}[signed]
+	for svc, vs := range byService {
+		if signatureLane(vs) != keep {
+			clear(vs)
+		}
+		maps.DeleteFunc(vs, func(_ string, v *PublishedVersion) bool { return v.Signature != keep })
+		if len(vs) == 0 {
+			delete(byService, svc)
+		}
+	}
 }
 
 // publisherOf is what the first Stage of svc that watches the registry

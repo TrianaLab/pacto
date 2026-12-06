@@ -347,6 +347,36 @@ var ready = delivery.Condition{Type: delivery.ConditionReady, Status: "True", Re
 var pausedWatch = delivery.Condition{Type: delivery.ConditionDeliveryPaused, Status: "True", Reason: delivery.PausedWatchFailed,
 	Message: "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale", LastTransitionTime: "2026-11-25T12:04:00Z"}
 
+// storyStage is svc's Stage on env as the story starts: a stream with its
+// record store on every service but fraud, which pacto init starts on
+// observe, and on test the versions pacto publish published.
+func (d *demoDelivery) storyStage(svc, env string) *delivery.StageObject {
+	s := newStage(svc, env)
+	if svc != "fraud" {
+		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.pacto.demo/story/records@sha256:" + svc + env, RegistryMode: "native"}
+		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+		d.streams[stageKey(env, svc)] = &stream{}
+	} else {
+		// pacto init starts a new Stage on observe. On test, fraud's
+		// team labelled the applyRef and asks for a proposal after one
+		// verified version (the default is 10), so the demo can show one.
+		s.Status.Level = delivery.LevelObserve
+		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionReady, Status: "True", Reason: delivery.ReasonObserving}}
+		if env == story.Test {
+			s.Status.Conditions[0].Reason = delivery.ReasonObservingGuarded
+			s.Spec.Autonomy.ProposeAfter = 1
+		}
+	}
+	if env == story.Test {
+		for _, v := range storyVersions[svc] {
+			if v != "2.4.3" { // refused by the version rule (B4), so never published
+				s.Status.Published = append(s.Status.Published, story.ArtifactDigest(svc, v))
+			}
+		}
+	}
+	return s
+}
+
 // replay builds the world the guided path starts from: every Stage, what
 // pacto publish published, and the story's beats up to B4 played through the
 // same plan and lifecycle as a live change, then the agent beat, the re-checks
@@ -359,30 +389,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 	defer func() { d.at = time.Time{} }()
 	for _, svc := range []string{"checkout", "fraud", "orders", "pay-agent", "payments"} {
 		for _, env := range []string{story.Test, story.Prod} {
-			s := newStage(svc, env)
-			if svc != "fraud" {
-				s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.pacto.demo/story/records@sha256:" + svc + env, RegistryMode: "native"}
-				s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
-				d.streams[stageKey(env, svc)] = &stream{}
-			} else {
-				// pacto init starts a new Stage on observe. On test, fraud's
-				// team labelled the applyRef and asks for a proposal after one
-				// verified version (the default is 10), so the demo can show one.
-				s.Status.Level = delivery.LevelObserve
-				s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionReady, Status: "True", Reason: delivery.ReasonObserving}}
-				if env == story.Test {
-					s.Status.Conditions[0].Reason = delivery.ReasonObservingGuarded
-					s.Spec.Autonomy.ProposeAfter = 1
-				}
-			}
-			if env == story.Test {
-				for _, v := range storyVersions[svc] {
-					if v != "2.4.3" { // refused by the version rule (B4), so never published
-						s.Status.Published = append(s.Status.Published, story.ArtifactDigest(svc, v))
-					}
-				}
-			}
-			d.stages = append(d.stages, s)
+			d.stages = append(d.stages, d.storyStage(svc, env))
 		}
 	}
 	d.ownPaths()
@@ -856,15 +863,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	// plan does, over the Stage as it is now (its floor: an agent only prepares it, a person approves); a restore reads the
 	// revision that runs (the backup it restores is that revision's claim's)
 	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze || spec.Type == delivery.TypeRestore {
-		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
-		if spec.Type == delivery.TypeRestore {
-			in.Running = st.Status.Pointer
-			if in.Spec.Params.To == "" {
-				in.Spec.Params.To = st.Status.Pointer
-			}
-			in.To = d.Describe(context.Background(), st, st.Status.Pointer)
-		}
-		return delivery.PlanFor(context.Background(), in), spec, nil
+		return d.promoterPlan(spec, st, actor), spec, nil
 	}
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
@@ -875,16 +874,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Running: st.Status.Pointer,
 			Class: actor.Class(), Now: d.clock()}), spec, nil
 	}
-	switch b.Type {
-	case delivery.TypePromote:
-		b.Type = ""
-	case delivery.TypeAutonomy: // From and To are levels; Version is what runs
-		running := st.Status.Pointer
-		if r := st.Status.ObservedRevision; running == "" && r != nil {
-			running = r.Digest
-		}
-		b.From, b.To, b.Version = spec.Params.From, spec.Params.To, versionOf(req.Stage, running)
-	}
+	beatOf(&b, spec, st)
 	d.surroundings(&b, req)
 	in, err := b.PlanInput(context.Background())
 	if err != nil {
@@ -899,6 +889,36 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 		in.InspectManifests, in.Manifests = true, func(context.Context) delivery.ManifestInspection { return inspectedWorkload(st) }
 	}
 	return delivery.PlanFor(context.Background(), in), spec, nil
+}
+
+// promoterPlan is the promoter's own plan of a day-2 operation, a pause or a
+// resume, or a restore, over the Stage as it is now; a restore reads the
+// revision that runs.
+func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
+	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
+	if spec.Type == delivery.TypeRestore {
+		in.Running = st.Status.Pointer
+		if in.Spec.Params.To == "" {
+			in.Spec.Params.To = st.Status.Pointer
+		}
+		in.To = d.Describe(context.Background(), st, st.Status.Pointer)
+	}
+	return delivery.PlanFor(context.Background(), in)
+}
+
+// beatOf sets b's type as a story beat reads it: a promote is the beat's
+// default, and an autonomy change moves levels over the version that runs.
+func beatOf(b *story.Beat, spec delivery.OperationSpec, st *delivery.StageObject) {
+	switch b.Type {
+	case delivery.TypePromote:
+		b.Type = ""
+	case delivery.TypeAutonomy: // From and To are levels; Version is what runs
+		running := st.Status.Pointer
+		if r := st.Status.ObservedRevision; running == "" && r != nil {
+			running = r.Digest
+		}
+		b.From, b.To, b.Version = spec.Params.From, spec.Params.To, versionOf(b.Service, running)
+	}
 }
 
 // inspectedStages are the Stages whose promotes the manifest inspector

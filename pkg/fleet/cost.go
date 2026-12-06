@@ -200,10 +200,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 			continue
 		}
 		if s := srcs[r.Source]; s != nil {
-			s.Window = r.Window
-			if !slices.Contains(s.Currencies, r.Currency) {
-				s.Currencies = append(s.Currencies, r.Currency)
-			}
+			s.note(r)
 		}
 		switch {
 		case r.Idle:
@@ -236,6 +233,14 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 		out.Sources = append(out.Sources, *srcs[id])
 	}
 	return out, nil
+}
+
+// note records that the source answered r: its window and currency.
+func (s *CostSource) note(r SpendRecord) {
+	s.Window = r.Window
+	if !slices.Contains(s.Currencies, r.Currency) {
+		s.Currencies = append(s.Currencies, r.Currency)
+	}
 }
 
 // costKey is the key r groups under for by, and whether it is the unknown
