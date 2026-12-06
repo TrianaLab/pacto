@@ -310,9 +310,8 @@ func (im *implementation) withBrownfield(ref string, proofs *adapterkit.Proofs) 
 	if t == nil || proofs.Cluster != nil {
 		return proofs
 	}
-	group, _, _ := strings.Cut(t.APIVersion, "/")
 	judged := *proofs
-	judged.Cluster = im.q.brownfieldNow(group+"/"+t.Kind, proofs)
+	judged.Cluster = im.q.brownfieldNow(t.Key(), proofs)
 	return &judged
 }
 
@@ -335,8 +334,7 @@ func (im *implementation) joinedResources() JoinedResources {
 	types := map[string]bool{}
 	for _, ad := range im.adapters.ByRef {
 		if t := ad.Binding.Target; t != nil {
-			group, _, _ := strings.Cut(t.APIVersion, "/")
-			types[group+"/"+t.Kind] = true
+			types[t.Key()] = true
 		}
 	}
 	var all []ManagedResource

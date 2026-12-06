@@ -436,10 +436,14 @@ func namespacedName(s string) (types.NamespacedName, error) {
 }
 
 // provisionSources sets what a provision plan reads: the offerings'
-// signatures judged by the registry watch, and the provisioning reports of
-// the Evidence Server at evidenceURL (none when it is empty).
+// signatures judged by the registry watch, the adapters' conformance proofs
+// under the trust the operator's detection advertises, and the provisioning
+// reports of the Evidence Server at evidenceURL (none when it is empty).
 func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
 	c.Offerings = pubs.Offerings
+	if c.Linked.Name != "" {
+		c.AdapterProofs = delivery.DetectedAdapterProofs(c.Client, c.Linked, pubs)
+	}
 	if evidenceURL != "" {
 		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	}

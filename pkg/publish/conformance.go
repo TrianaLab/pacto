@@ -5,10 +5,14 @@ import (
 	"fmt"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // Attester is one identity an installation trusts to attest adapters
@@ -17,6 +21,67 @@ import (
 type Attester struct {
 	Name   string
 	Verify BundleVerifier
+}
+
+// Attesters is every publisher of ps listed with attests: [adapter], each
+// verified by its key or, keyless, by its identity and issuer under the
+// trusted root keyless returns (read once, and only when one attester is
+// keyless) and whether signatures need a transparency log entry. A key
+// that does not parse, a keyless publisher missing its identity or issuer,
+// or a root that does not read is an error: who may attest is then unknown.
+func Attesters(ps []block.Publisher, keyless func() (root.TrustedMaterial, bool, error)) ([]Attester, error) {
+	var out []Attester
+	var tm root.TrustedMaterial
+	var tlog bool
+	for _, p := range ps {
+		if !p.AttestsFor(block.KindAdapter) {
+			continue
+		}
+		if p.Key != "" {
+			pol, err := signing.PolicyOf(delivery.TrustedKey{PublicKey: p.Key})
+			if err != nil {
+				return nil, fmt.Errorf("blocks.publishers: %w", err)
+			}
+			out = append(out, Attester{Name: "the key " + signing.Hint(pol.Key), Verify: PolicyVerifier(pol)})
+			continue
+		}
+		if p.Identity == "" || p.Issuer == "" {
+			return nil, fmt.Errorf("blocks.publishers: a keyless attester names an identity and an issuer together")
+		}
+		if tm == nil {
+			var err error
+			if tm, tlog, err = keyless(); err != nil {
+				return nil, fmt.Errorf("the trusted root keyless attesters verify under: %w", err)
+			}
+		}
+		out = append(out, Attester{Name: p.Identity + " from " + p.Issuer,
+			Verify: PolicyVerifier(signing.Policy{Identity: p.Identity, Issuer: p.Issuer, Root: tm, Tlog: tlog})})
+	}
+	return out, nil
+}
+
+// AdapterProofs is what attesters make of the conformance proofs attached
+// to the adapter ref (ConformanceProofs), with the adapter's publisher when
+// an attester signed the adapter bundle itself: its proof is then
+// self-attested, whatever kinds the trust judges that attester for. A read
+// that does not complete is Err, which leaves the adapter's conformance
+// unknown.
+func AdapterProofs(ctx context.Context, reg Registry, ref string, attesters []Attester) adapterkit.Proofs {
+	out := adapterkit.Proofs{Ref: ref}
+	repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	proofs, err := ConformanceProofs(ctx, reg, repo, digest, attesters)
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Proofs = proofs
+	for _, a := range attesters {
+		if VerifyDigest(ctx, reg, a.Verify, repo, digest) == nil {
+			out.Publisher = a.Name
+			break
+		}
+	}
+	return out
 }
 
 // ConformanceProofs reads the conformance proofs attached to the adapter

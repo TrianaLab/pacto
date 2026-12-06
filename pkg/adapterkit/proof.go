@@ -143,14 +143,27 @@ func FilesOf(fsys fs.FS) map[string][]byte {
 // attached to one adapter: Ref as the offering binds it, Publisher the
 // verified signer of the adapter bundle ("" when unknown), each proof with
 // its signer, Cluster the brownfield target as the cluster holds it now
-// (nil when it was not read) and Err why the proofs could not be read,
+// (nil when it was not read), Targets every brownfield target the cluster
+// holds now by <group>/<Kind> (for a reader that reads the cluster but not
+// the adapter's target, see On) and Err why the proofs could not be read,
 // which leaves the adapter's conformance unknown, never proven.
 type Proofs struct {
 	Ref       string
 	Publisher string
 	Proofs    []SignedProof
 	Cluster   *Brownfield
+	Targets   map[string]Brownfield
 	Err       string
+}
+
+// On is a judged for an adapter whose target is the composite kind target
+// (<group>/<Kind>): its Cluster is that target as Targets read it, when a
+// carries no Cluster of its own.
+func (a Proofs) On(target string) Proofs {
+	if b, ok := a.Targets[target]; ok && a.Cluster == nil {
+		a.Cluster = &b
+	}
+	return a
 }
 
 // SignedProof is one conformance proof: the proof, the trusted attester

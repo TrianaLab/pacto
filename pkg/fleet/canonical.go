@@ -255,6 +255,16 @@ type BrownfieldTarget struct {
 	adapterkit.Brownfield
 }
 
+// BrownfieldTargets is bs by target: what adapterkit.Proofs.Targets holds
+// for the cluster bs was read in.
+func BrownfieldTargets(bs []BrownfieldTarget) map[string]adapterkit.Brownfield {
+	out := make(map[string]adapterkit.Brownfield, len(bs))
+	for _, b := range bs {
+		out[b.Target] = b.Brownfield
+	}
+	return out
+}
+
 // brownfieldNow is target as the cluster a proof of p names holds it now,
 // nil when no source read it there: a brownfield proof is then unknown,
 // never held.

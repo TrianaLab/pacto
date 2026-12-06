@@ -159,20 +159,25 @@ func adapterNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRe
 	for _, f := range rep.Refusals {
 		out = append(out, note{Fail, f.Code, next, subject + ": " + f.Path + ": " + f.Message})
 	}
-	return append(out, proofNotes(in, c, r, rep, subject, next)...)
+	return append(out, proofNotes(in, c, r, ad, rep, subject, next)...)
 }
 
 // proofNotes judges the conformance proofs of the adapter change c renders
-// through against rep, what the static leg found now
-// (adapterkit.Proofs.Judge): none that holds is AdapterNotConformant;
+// through, ad, against rep, what the static leg found now
+// (adapterkit.Proofs.Judge), a brownfield proof against ad's target as the
+// cluster holds it now: none that holds is AdapterNotConformant;
 // proofs that were not read, or a brownfield target the cluster was not
 // read for, are Unknown.
-func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef, rep adapterkit.Report, subject, next string) []note {
+func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef, ad validation.OfferingAdapter, rep adapterkit.Report, subject, next string) []note {
 	i := slices.IndexFunc(in.Adapters, func(a AdapterProofs) bool { return sameAdapter(a.Ref, c) })
 	if i < 0 {
 		return []note{{result: Unknown, next: next, msg: subject + ": its conformance proofs were not read"}}
 	}
-	held, unknown, refused := in.Adapters[i].Judge(rep, bindingByPerson(in, r))
+	proofs := in.Adapters[i]
+	if ad.Binding.Target != nil {
+		proofs = proofs.On(ad.Binding.Target.Key())
+	}
+	held, unknown, refused := proofs.Judge(rep, bindingByPerson(in, r))
 	switch {
 	case held:
 		return nil

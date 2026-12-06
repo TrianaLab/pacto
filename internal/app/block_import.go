@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
@@ -329,64 +330,53 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 }
 
 // adapterProofs is the kernel's AdapterProofs: the conformance proofs
-// attached to the adapter ref names, each signed by the first publisher the
-// caller's trust lists with attests: [adapter] whose signature verifies,
-// and the adapter's own publisher: the attester that signed it, else the
-// signer an import names. A trust list not
-// read, or proofs not read whole, leave the adapter's conformance unknown.
+// attached to the adapter ref names, read under the attesters the caller's
+// trust lists (publish.AdapterProofs), and the adapter's own publisher: the
+// attester that signed it, else the signer an import names. A trust list
+// not read, or proofs not read whole, leave the adapter's conformance
+// unknown.
 func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proofs {
 	caller := BlockCallerOf(ctx)
-	out := adapterkit.Proofs{Ref: ref}
 	if !caller.Facts.Read || caller.Facts.Trust == nil {
-		out.Err = "the trust list could not be read, so who may attest adapters is unknown"
-		return out
+		return adapterkit.Proofs{Ref: ref, Err: "the trust list could not be read, so who may attest adapters is unknown"}
 	}
-	var attesters []publish.Attester
-	for _, p := range caller.Facts.Trust.Publishers {
-		if !p.AttestsFor(block.KindAdapter) {
-			continue
-		}
-		name, v, re := publisherVerifier(caller, p)
-		if re != nil {
-			out.Err = re.Message
-			return out
-		}
-		attesters = append(attesters, publish.Attester{Name: name, Verify: v})
-	}
-	r := block.ParseRef(contract.TrimOCIScheme(ref))
-	reg := s.store(caller.Declare)
-	proofs, err := publish.ConformanceProofs(ctx, reg, r.Repo, r.Digest, attesters)
+	rootFile := caller.Declare.Signing.TrustedRoot
+	attesters, err := publish.Attesters(caller.Facts.Trust.Publishers, func() (root.TrustedMaterial, bool, error) {
+		tm, err := declareRoot(rootFile)
+		return tm, rootFile == "", err
+	})
 	if err != nil {
-		out.Err = err.Error()
-		return out
+		return adapterkit.Proofs{Ref: ref, Err: err.Error()}
 	}
-	out.Proofs = proofs
-	// An attester that signed the adapter itself publishes it, whatever
-	// kinds the trust list judges it for: its proof is self-attested.
-	for _, a := range attesters {
-		if publish.VerifyDigest(ctx, reg, a.Verify, r.Repo, r.Digest) == nil {
-			out.Publisher = a.Name
-			return out
-		}
+	out := publish.AdapterProofs(ctx, s.store(caller.Declare), ref, attesters)
+	if out.Err == "" && out.Publisher == "" {
+		out.Publisher, _, _ = s.importSigner(ctx, block.ParseRef(contract.TrimOCIScheme(ref)), block.KindAdapter)
 	}
-	out.Publisher, _, _ = s.importSigner(ctx, r, block.KindAdapter)
 	return out
 }
 
 // DetectedAdapterProofs is Delivery.AdapterProofs for the installation the
 // operator's detection at ref advertises: each adapter's conformance proofs
 // read as the offering plan reads them (adapterProofs), under the trust that
-// installation advertises; nil without ref, so the plan asks a person.
+// installation advertises, with the brownfield targets it detected now (a
+// brownfield proof is judged against them); nil without ref, so the plan
+// asks a person.
 func (s *Service) DetectedAdapterProofs(ref string) func(ctx context.Context, refs []string) []delivery.AdapterProofs {
-	config := s.InstallationConfig(ref)
-	if config == nil {
+	src := s.detectionReader(ref)
+	if src == nil {
 		return nil
 	}
 	return func(ctx context.Context, refs []string) []delivery.AdapterProofs {
-		ctx = WithBlockCaller(ctx, BlockCaller{Facts: InstallationFacts(config(ctx))})
+		res, st := src.Read(ctx)
+		ctx = WithBlockCaller(ctx, BlockCaller{Facts: InstallationFacts(res.Declared(ref), st)})
+		var targets map[string]adapterkit.Brownfield
+		if st.Status == fleet.SourceAvailable {
+			targets = fleet.BrownfieldTargets(res.Brownfield)
+		}
 		out := make([]delivery.AdapterProofs, len(refs))
 		for i, r := range refs {
 			out[i] = s.adapterProofs(ctx, r)
+			out[i].Targets = targets
 		}
 		return out
 	}

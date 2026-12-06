@@ -44,8 +44,10 @@
 #  10. adapter_provision: orders consumes postgres-adapted, an offering that
 #      implements the postgres interface (core storageGi, its XRD the fixture
 #      XRD) through the adapter e2e (target XPostgreSQL, classes small and
-#      large); its provision Operation records the adapter's digest and the
-#      XR is created Ready with compositionRef small;
+#      large); its provision Operation proceeds with no person (the adapter's
+#      conformance proof is attested by an identity blocks.publishers lists
+#      with attests: [adapter]), records the adapter's digest and the XR is
+#      created Ready with compositionRef small;
 #   7. privileges: the adapter's ServiceAccount may create xpostgresqls in
 #      team-billing and nothing of the denied list;
 #   8. forged_intent: an intent on provisions/<uid> signed by a key outside
@@ -76,6 +78,9 @@ PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed
 FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 SOURCE=https://github.com/acme/billing
 CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
+# The CI workflow that tests the adapter e2e and attests its conformance
+# proof: an identity other than the one that publishes it (MQ6).
+ATTESTER_SUBJECT="$SOURCE/.github/workflows/conformance.yml@refs/heads/main"
 CONTROLLERS=(source-controller kustomize-controller helm-controller)
 XR=xpostgresqls.e2e.pacto.run
 ADAPTER=pacto-operator-crossplane-adapter
@@ -310,11 +315,11 @@ C_orders_1_0_0="oci://$REG_HOST/acme/orders@$(bundle "$(USE=postgres-adapted USE
 artifact orders 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_orders_1_0_0" >/dev/null
 KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
-"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" -attester "$ATTESTER_SUBJECT" \
   "acme/apps/invoices@$(d invoices 0.1.0)" "acme/apps/invoices@$(d invoices 0.2.0)" "acme/apps/invoices@$(d invoices 0.3.0)" \
   "acme/xpostgresql@$OFFERING_DIGEST" "acme/postgres-adapted@$ADAPTED_DIGEST" \
-  "acme/interfaces/postgres@$INTERFACE_DIGEST" "acme/adapters/postgres/e2e@$ADAPTER_DIGEST" \
-  || fail "signing the deploy artifacts of invoices, the two offerings, the interface and the adapter failed"
+  "acme/interfaces/postgres@$INTERFACE_DIGEST" "acme/adapters/postgres/e2e@$ADAPTER_DIGEST" "proof:acme/adapters/postgres/e2e@$ADAPTER_DIGEST" \
+  || fail "signing the deploy artifacts of invoices, the two offerings, the interface and the adapter, and attesting the adapter's proof, failed"
 # release VERSION — tag the deploy artifact of invoices VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
 pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0 and orders 1.0.0"
@@ -334,6 +339,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+  --set-json "blocks.publishers=[{\"identity\":\"$ATTESTER_SUBJECT\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"attests\":[\"adapter\"]}]" \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 kubectl apply -f "$FIX/crossplane-rbac.yaml" -f "$FIX/functions.yaml" >/dev/null
@@ -629,7 +635,9 @@ YAML
 orders_evaluated() { [ "$(kubectl -n "$APP_NS" get pacto orders -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "$(digest_of "$C_orders_1_0_0")" ]; }
 eventually 120 orders_evaluated || fail "the orders Pacto Argo CD applied never evaluated orders 1.0.0: $(kubectl -n "$APP_NS" get pacto orders -o jsonpath='{.status}' 2>&1)"
 A1="$(wait_prov orders-staging "$C_orders_1_0_0")"
-conclude_any "$A1"
+# The promoter reads the adapter's proof under the attester the detection
+# advertises (blocks.publishers), so the gate holds it with no person.
+conclude_auto "$A1"
 kubectl -n "$APP_NS" get operation "$A1" -o json | jq -e --arg repo "$ADAPTER_REPO" --arg digest "$ADAPTER_DIGEST" '.status.plan.provision.changes | length == 1
   and (.[0] | .action == "create" and .name == "orders-database-staging" and .class == "small" and .adapter == $repo and .adapterDigest == $digest)' >/dev/null \
   || fail "$A1 does not plan one create of orders-database-staging, class small, through the adapter $ADAPTER_REPO@$ADAPTER_DIGEST: $(plan_of "$A1")"

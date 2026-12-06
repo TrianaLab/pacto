@@ -80,6 +80,13 @@ type AdapterTarget struct {
 	Kind       string `json:"kind" yaml:"kind" doc:"The composite's kind"`
 }
 
+// Key is t as <group>/<Kind>, the key a cluster's brownfield targets and
+// managed resources go by.
+func (t AdapterTarget) Key() string {
+	group, _, _ := strings.Cut(t.APIVersion, "/")
+	return group + "/" + t.Kind
+}
+
 // AdapterField is where one core or extension field lands on the target:
 // its path, and a string template with a single {} when the value is
 // formatted. It reads from a bare path too.

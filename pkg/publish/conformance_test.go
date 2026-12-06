@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -127,5 +129,61 @@ func TestCopyConformance(t *testing.T) {
 	}
 	if refs, _ := reg.Referrers(t.Context(), dst, dd, delivery.BundleMediaType); len(refs) != 1 {
 		t.Errorf("the copy holds %d referrers, want the proof alone", len(refs))
+	}
+}
+
+// TestAdapterProofsUnderAttesters: Attesters keeps only the publishers
+// listed with attests: [adapter], reads the trusted root only for a
+// keyless one and refuses a malformed entry; AdapterProofs reads the
+// proofs under them and names as the adapter's publisher an attester that
+// signed the adapter itself (a self-attestation), none otherwise.
+func TestAdapterProofsUnderAttesters(t *testing.T) {
+	host, reg := testRegistry(t, true)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	pem, _ := kp.GetPublicKeyPem()
+	repo := host + "/acme/adapters/postgresql/acme-xpostgres"
+	b := bundleOf(host, "0.1.0", workloadService)
+	d, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(d)
+	if _, err := reg.Write(t.Context(), repo, streamed{img, h}); err != nil {
+		t.Fatal(err)
+	}
+	s := signing.Keyed(kp, "")
+	if err := AttachConformance(t.Context(), reg, s, repo, d, adapterkit.Proof{Adapter: "sha256:ad", Kit: adapterkit.KitVersion}); err != nil {
+		t.Fatal(err)
+	}
+	noRoot := func() (root.TrustedMaterial, bool, error) {
+		t.Fatal("a key attester read the trusted root")
+		return nil, false, nil
+	}
+	ps := []block.Publisher{{Key: pem, Kinds: []block.Kind{block.KindAdapter}}, {Key: pem, Attests: []block.Kind{block.KindAdapter}}}
+	attesters, err := Attesters(ps, noRoot)
+	if err != nil || len(attesters) != 1 || attesters[0].Name != "the key "+signing.Hint(pub) {
+		t.Fatalf("attesters = %+v, %v; want the attesting key alone", attesters, err)
+	}
+	got := AdapterProofs(t.Context(), reg, "oci://"+repo+"@"+d, attesters)
+	if got.Err != "" || len(got.Proofs) != 1 || !got.Proofs[0].Attests || got.Publisher != "" {
+		t.Fatalf("proofs of an unsigned adapter = %+v", got)
+	}
+	if err := SignDigest(t.Context(), reg, s, repo, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := AdapterProofs(t.Context(), reg, repo+"@"+d, attesters); got.Publisher != attesters[0].Name {
+		t.Fatalf("an attester that signed the adapter is not its publisher: %+v", got)
+	}
+	if got := AdapterProofs(t.Context(), reg, repo+"@nodigest", attesters); got.Err == "" {
+		t.Fatal("an unpinned adapter ref read as a complete answer")
+	}
+	for _, bad := range []block.Publisher{{Key: "not a key"}, {Identity: "carol@acme.io"}} {
+		bad.Attests = []block.Kind{block.KindAdapter}
+		if _, err := Attesters([]block.Publisher{bad}, noRoot); err == nil {
+			t.Errorf("Attesters(%+v) read a malformed entry", bad)
+		}
+	}
+	keyless := []block.Publisher{{Identity: "carol@acme.io", Issuer: "https://issuer", Attests: []block.Kind{block.KindAdapter}}}
+	if _, err := Attesters(keyless, func() (root.TrustedMaterial, bool, error) { return nil, false, errors.New("offline") }); err == nil {
+		t.Error("a keyless attester read with no trusted root")
 	}
 }

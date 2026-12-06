@@ -223,6 +223,7 @@ func TestAdapterProofGate(t *testing.T) {
 	same := *bf.Brownfield
 	edited := adapterkit.Brownfield{XRD: "sha256:x", Compositions: map[string]string{"postgresql-cloudnativepg-small": "sha256:edited"}, Cluster: "c1"}
 	ref := cnpgRepo + "@" + cnpgDigest
+	const target = "catalog.pacto.trianalab.io/PostgreSQL" // the cnpg fixture's target
 	for _, tc := range []struct {
 		name     string
 		proofs   *AdapterProofs // nil: not read
@@ -243,6 +244,9 @@ func TestAdapterProofGate(t *testing.T) {
 		{"brownfield drift", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Cluster: &edited}, false, Fail},
 		{"brownfield cluster not read", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}}, false, Unknown},
 		{"brownfield unchanged", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Cluster: &same}, false, Pass},
+		{"brownfield drift the detection read", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Targets: map[string]adapterkit.Brownfield{target: edited}}, false, Fail},
+		{"brownfield unchanged the detection read", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Targets: map[string]adapterkit.Brownfield{target: same}}, false, Pass},
+		{"brownfield detection read another target", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Targets: map[string]adapterkit.Brownfield{"platform.acme.io/XPostgres": same}}, false, Unknown},
 		{"current and trusted", &AdapterProofs{Ref: ref, Proofs: []SignedProof{{Proof: good, Signer: "mallory@evil"}, signed(good, attester)}}, false, Pass},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

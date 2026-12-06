@@ -66,7 +66,7 @@ func TestRunAttestsAnAdapterProof(t *testing.T) {
 	const subject = "https://github.com/acme/platform/.github/workflows/adapters.yml@refs/heads/main"
 	rootFile := filepath.Join(t.TempDir(), "trusted_root.json")
 	if err := run(t.Context(), testutil.New(t), rootFile, host, subject, "https://token.actions.githubusercontent.com", "https://github.com/acme/platform",
-		"refs/heads/main", true, []string{"acme/adapters/postgresql/cloudnativepg@" + ad}); err != nil {
+		"refs/heads/main", true, "", []string{"acme/adapters/postgresql/cloudnativepg@" + ad}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(rootFile)
@@ -80,7 +80,25 @@ func TestRunAttestsAnAdapterProof(t *testing.T) {
 		t.Fatalf("%+v %v", proofs, err)
 	}
 	unpinned := pushDir(t, host, "acme/adapters/postgresql/unpinned", filepath.Join(starter, "adapters", "postgresql", "cloudnativepg"), "", "")
-	if err := run(t.Context(), testutil.New(t), rootFile, host, subject, "i", "r", "refs/heads/main", true, []string{"acme/adapters/postgresql/unpinned@" + unpinned}); err == nil {
+	if err := run(t.Context(), testutil.New(t), rootFile, host, subject, "i", "r", "refs/heads/main", true, "", []string{"acme/adapters/postgresql/unpinned@" + unpinned}); err == nil {
 		t.Error("an adapter whose implements ref pins no digest got a proof")
+	}
+	// A proof: argument in a signing call is attested by -attester, so the
+	// adapter's signer (-subject) does not attest its own adapter.
+	const attester = "https://github.com/acme/platform/.github/workflows/conformance.yml@refs/heads/main"
+	ss := testutil.New(t)
+	if err := run(t.Context(), ss, rootFile, host, subject, "https://token.actions.githubusercontent.com", "https://github.com/acme/platform",
+		"refs/heads/main", false, attester, []string{"acme/adapters/postgresql/cloudnativepg@" + ad, "proof:acme/adapters/postgresql/cloudnativepg@" + ad}); err != nil {
+		t.Fatal(err)
+	}
+	by := func(id string) publish.Attester {
+		return publish.Attester{Name: id, Verify: publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: "https://token.actions.githubusercontent.com", Root: ss.Root})}
+	}
+	proofs, err = publish.ConformanceProofs(t.Context(), reg, host+"/acme/adapters/postgresql/cloudnativepg", ad, []publish.Attester{by(subject), by(attester)})
+	if err != nil || len(proofs) != 2 || proofs[1].Signer != attester {
+		t.Fatalf("the proof: argument's proof: %+v %v", proofs, err)
+	}
+	if publish.VerifyDigest(t.Context(), reg, by(subject).Verify, host+"/acme/adapters/postgresql/cloudnativepg", ad) != nil {
+		t.Error("the plain argument in the same call was not signed by -subject")
 	}
 }

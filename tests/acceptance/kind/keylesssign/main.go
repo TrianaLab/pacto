@@ -29,7 +29,11 @@
 //
 // With -proof each REPO@DIGEST is an adapter: instead of a signature it gets
 // a conformance proof (the kit's static leg, proof.go) attested by the CI
-// identity, the attester an installation lists with attests: [adapter].
+// identity, the attester an installation lists with attests: [adapter]. A
+// proof:REPO@DIGEST argument gets that proof in a call that signs the
+// others, attested by the -attester identity (by default -subject): one
+// Sigstore then vouches for both, and an attester other than the adapter's
+// publisher keeps the proof from being self-attested.
 package main
 
 import (
@@ -71,6 +75,7 @@ func main() {
 	fulcio := flag.String("fulcio", "", "sign through the served Fulcio at this URL, with the root -root holds")
 	tsa := flag.String("tsa", "", "with -fulcio, the served timestamp authority")
 	proof := flag.Bool("proof", false, "attest each adapter's conformance proof instead of signing it")
+	attester := flag.String("attester", "", "the CI identity that attests the proof:REPO@DIGEST arguments (default -subject)")
 	flag.Parse()
 	if *serveTo != "" {
 		if err := serve(*serveTo, *root, *person); err != nil {
@@ -80,7 +85,7 @@ func main() {
 	}
 	ss, err := sigstore(*root, *fulcio, *tsa)
 	if err == nil {
-		err = run(context.Background(), ss, *root, *host, *subject, *issuer, *repository, *ref, *proof, flag.Args())
+		err = run(context.Background(), ss, *root, *host, *subject, *issuer, *repository, *ref, *proof, *attester, flag.Args())
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -132,28 +137,42 @@ func serve(env, root, person string) error {
 
 // run writes ss's trusted root to root and signs each repo@digest of refs in
 // the registry at host as the CI identity subject; with proof, attests
-// each adapter's conformance proof instead.
-func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer, repository, ref string, proof bool, refs []string) error {
+// each adapter's conformance proof instead. A proof:repo@digest ref gets
+// its proof attested by attester (subject when empty) whatever proof says.
+func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer, repository, ref string, proof bool, attester string, refs []string) error {
 	if root == "" || host == "" || subject == "" || repository == "" || len(refs) == 0 {
 		return errors.New("usage: keylesssign -root FILE -registry HOST:PORT -subject URI -repository URL REPO@DIGEST")
 	}
 	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
 		return err
 	}
-	token := testutil.CIToken(subject, issuer, repository, ref)
-	s, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return token, nil }, ss.Root)
+	signer := func(subject string) (signing.Signer, error) {
+		token := testutil.CIToken(subject, issuer, repository, ref)
+		return signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return token, nil }, ss.Root)
+	}
+	s, err := signer(subject)
 	if err != nil {
 		return err
 	}
+	as := s
+	if attester != "" {
+		if as, err = signer(attester); err != nil {
+			return err
+		}
+	}
 	reg := publish.NewClient(authn.DefaultKeychain, host)
 	for _, r := range refs {
+		r, proved := strings.CutPrefix(r, "proof:")
 		repo, digest, ok := strings.Cut(r, "@")
 		if !ok {
 			return fmt.Errorf("%s: want REPO@DIGEST", r)
 		}
-		if proof {
+		switch {
+		case proved:
+			err = attachProof(ctx, reg, as, host, repo, digest)
+		case proof:
 			err = attachProof(ctx, reg, s, host, repo, digest)
-		} else {
+		default:
 			err = publish.SignDigest(ctx, reg, s, host+"/"+repo, digest)
 		}
 		if err != nil {
