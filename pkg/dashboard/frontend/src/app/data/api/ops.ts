@@ -108,9 +108,8 @@ export const readSources = () =>
     const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities()]);
     return { providers, sources: sources.sources ?? [], clusters, caps };
   });
-// Every revision's evidence state (scanned or why unknown); null when Pacto could not read it.
-// ponytail: an advisory id no scan carries reads it in one summary; an evidence tally on fleet-status when this page grows slow
-export const readEvidence = () => cached('sources:evidence', () => api.fleetAffected('CVE-0000-0000', 1).then((a) => a.summary, () => null));
+// Every revision's evidence state (scanned or why unknown), the overview's tally; null when Pacto could not read it.
+export const readEvidence = () => cached('sources:evidence', () => api.fleetOverview().then((o) => o.evidence, () => null));
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
 // ── Data sources: the mockup's model of the kinds of source and their instances (the Data sources page and the sidebar count) ──

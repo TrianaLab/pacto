@@ -21,3 +21,18 @@ func TestOverviewSecurityNamesTheOpenAdvisories(t *testing.T) {
 		t.Fatal("a fleet with no evidence names a security section")
 	}
 }
+
+// TestOverviewEvidenceTally: the overview counts every revision once by its
+// security summary's state, and a revision no source read evidence for is
+// unknown (noSbom), never scanned.
+func TestOverviewEvidenceTally(t *testing.T) {
+	// payments 1.0.0 and 1.1.0 and checkout carry a signed SBOM and scan;
+	// ledger, web and reports carry none.
+	e := securityFleet(t).Overview().Evidence
+	if e.Revisions != 6 || e.Scanned != 3 || e.Unknown != 3 || len(e.UnknownByReason) != 1 || e.UnknownByReason["noSbom"] != 3 {
+		t.Fatalf("evidence = %+v", e)
+	}
+	if e := buildDomainSnap(t, "oci", &Collection{}).Overview().Evidence; e.Revisions != 0 || e.Scanned != 0 {
+		t.Fatalf("an empty fleet reads %+v", e)
+	}
+}
