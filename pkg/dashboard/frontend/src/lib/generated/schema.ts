@@ -304,6 +304,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/breakglass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open break-glass grants
+         * @description The break-glass elevations on Stages the caller can read that are held for a person or approved and still inside their window, newest first, each with who asked, the role and namespace it elevates in and, when active, when it revokes itself. pacto delivery inbox lists the held ones.
+         */
+        get: operations["delivery-breakglass"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/caller": {
         parameters: {
             query?: never;
@@ -316,6 +336,26 @@ export interface paths {
          * @description The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
          */
         get: operations["delivery-caller"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/delivery/day2-facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far a scale-override can go on a Stage
+         * @description The replicas the Stage's workload runs and the room its namespace's tightest ResourceQuota leaves for pods, read as the caller; max is the scale-override's bound lowered to that room. Unread values are absent, with why.
+         */
+        get: operations["delivery-day2-facts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -398,6 +438,26 @@ export interface paths {
         get: operations["delivery-inflight"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/delivery/ladder/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the installation ladder proposal
+         * @description Records the signed-in person's confirmation of exactly the proposal they read, signed as them. Never served in local mode or to agents; a host without a person's signing refuses with PersonSigningUnavailable and the command that signs it.
+         */
+        post: operations["delivery-ladder-confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2541,6 +2601,44 @@ export interface components {
             count: number;
             kind: string;
         };
+        BreakGlassGrant: {
+            /** @description Who asked for it */
+            asker: string;
+            /** @description The namespace it elevates in */
+            in: string;
+            /** Format: int32 */
+            minutes: number;
+            /** @description The Operation's name */
+            name: string;
+            namespace: string;
+            reason?: string;
+            /** @description The fixed role it elevates to */
+            role: string;
+            stage: string;
+            /**
+             * @description waiting: held for a person; active: approved and inside its window
+             * @enum {string}
+             */
+            state: "waiting" | "active";
+            /** @description With active: when the elevation revokes itself (RFC 3339) */
+            until?: string;
+        };
+        BreakGlassOutputBody: {
+            asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /** @description The open break-glass grants on Stages the caller can read, newest first */
+            grants: components["schemas"]["BreakGlassGrant"][] | null;
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
+            /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
+            unreadable?: string[] | null;
+        };
         BreakInfo: {
             consumers: string[] | null;
             expires?: string;
@@ -3171,6 +3269,37 @@ export interface components {
             referencedBy: components["schemas"]["CrossReference"][] | null;
             references: components["schemas"]["CrossReference"][] | null;
         };
+        Day2FactsOutputBody: {
+            /**
+             * Format: int32
+             * @description The most replicas a scale-override sets here: the operation's bound, lowered to what the pod quota leaves room for
+             */
+            max: number;
+            namespace: string;
+            /**
+             * Format: int64
+             * @description Its hard pod limit
+             */
+            pods?: number;
+            /**
+             * Format: int64
+             * @description The pods it counts as used
+             */
+            podsUsed?: number;
+            /** @description The ResourceQuota that leaves the least room for pods; empty when none limits pods */
+            quota?: string;
+            /**
+             * Format: int32
+             * @description The replicas it runs now; absent when unread
+             */
+            replicas?: number;
+            /** @description The backups a restore in the namespace can name, newest first, at most 20 */
+            snapshots: components["schemas"]["Delivery.Backup"][] | null;
+            /** @description What could not be read */
+            why?: string;
+            /** @description The Stage's workload, as Kind name */
+            workload: string;
+        };
         DecideInputBody: {
             /** @enum {string} */
             decision: "approve" | "reject" | "accept-unknown";
@@ -3517,6 +3646,14 @@ export interface components {
         "Delivery.AutonomyPolicy": {
             /** Format: int64 */
             proposeAfter?: number;
+        };
+        "Delivery.Backup": {
+            /** @enum {string} */
+            kind: "VolumeSnapshot" | "Backup.velero.io" | "Backup.postgresql.cnpg.io";
+            /** @description What a restore names as its snapshot */
+            name: string;
+            /** @description When it completed (RFC 3339); absent when the object does not say */
+            taken?: string;
         };
         "Delivery.Candidate": {
             accepts?: string;
@@ -4391,8 +4528,8 @@ export interface components {
             undoes?: string;
         };
         "Delivery.RestoreParams": {
-            /** @description The consumer configuration whose offering keeps the backup */
-            configuration: string;
+            /** @description The consumer configuration whose offering keeps the backup; empty is the one configuration whose offering keeps a backup */
+            configuration?: string;
             /**
              * Format: date-time
              * @description The moment to restore to (RFC 3339), for an offering that keeps a continuous log
@@ -10354,6 +10491,14 @@ export interface components {
             type: string;
             visibility?: string;
         };
+        LadderConfirmInputBody: {
+            /** @description The digest of the proposal the person read; a proposal that changed since is refused */
+            proposalDigest: string;
+        };
+        LadderConfirmOutputBody: {
+            /** @description The signed ladder record the confirmation was written as */
+            record: string;
+        };
         LadderSegment: {
             from: string;
             /** @description At most one gate per type, in the order check, impact, readiness, person, verify, soak */
@@ -11885,7 +12030,7 @@ export interface components {
             publishes: components["schemas"]["ProductRepositoryPublish"][] | null;
             /** Format: int64 */
             publishesTotal: number;
-            /** @description Its newest CI plans from run records, at most 10 */
+            /** @description Its newest CI plans from run records, at most 20 */
             runs: components["schemas"]["Fleet.CIPlan"][] | null;
             services: components["schemas"]["ProductRef"][] | null;
             /** Format: int64 */
@@ -14502,6 +14647,71 @@ export interface operations {
             };
         };
     };
+    "delivery-breakglass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "delivery-caller": {
         parameters: {
             query?: never;
@@ -14549,6 +14759,83 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-day2-facts": {
+        parameters: {
+            query: {
+                namespace: string;
+                stage: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Day2FactsOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14893,6 +15180,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InflightOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-ladder-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LadderConfirmInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LadderConfirmOutputBody"];
                 };
             };
             /** @description Unauthorized */
@@ -16271,6 +16636,8 @@ export interface operations {
                 by?: "service" | "owner" | "offering" | "environment";
                 /** @description The window the spend was read over (default 7d); figures of two windows are never added */
                 window?: "7d" | "30d" | "90d";
+                /** @description Only the spend of services these teams own; spend that names no service is then left out */
+                owner?: string[] | null;
                 limit?: number;
                 offset?: number;
             };

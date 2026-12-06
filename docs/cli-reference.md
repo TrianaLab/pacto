@@ -1635,8 +1635,10 @@ pacto delivery published [flags]
       --offset int          Where the page starts. Past the end answers the last page
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
+      --scope string        Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers (me, teams, fleet)
       --service string      Keep only the versions of the service with exactly this name; it narrows counts too
       --signed string       yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions (yes, no, unknown)
+      --teams string        With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership
 ```
 
 ### `pacto delivery record`
@@ -2365,6 +2367,7 @@ pacto fleet cost [flags]
       --by string           group by service, owner, offering, environment (default "service")
       --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]   help for cost
+      --owner strings       only the spend of services these teams own (repeat or comma-separate)
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --window string       the window the spend was read over: 7d, 30d, 90d (default "7d")
 ```
