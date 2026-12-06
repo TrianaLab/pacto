@@ -103,7 +103,7 @@ const demoPlatformMapDoc = `environments:
   offerings: [postgresql, redis, messaging, objectstore]
 - name: prod
   upstreams: [test, edge-cluster-staging]
-  offerings: [postgresql, redis, messaging]
+  offerings: [postgresql, redis, messaging, objectstore]
 - name: prod-eu
   upstreams: [test]
   offerings: [postgresql, messaging]
