@@ -41,6 +41,12 @@ Delivery is the `pacto-operator` chart's `delivery` section, off by default. Tur
   their APIs at install or upgrade. Install Flux or Argo CD before Pacto, or
   run `helm upgrade` after; with `helm template`, pass their APIs with
   `--api-versions`. `true` or `false` decide regardless of the API.
+- Pacto supports Flux 2.10.1 or later, the release the chart vendors. Its
+  Kustomization and HelmRelease serve `spec.commonMetadata`, through which Pacto
+  labels what a Stage applies with `delivery.pacto.trianalab.io/environment`.
+  On an older Flux whose HelmRelease lacks it, the environment of a chart
+  Stage's workload reads Unknown, naming the Flux it runs, until you label its
+  Pacto.
 - The promoter moves versions through the manager that already applies each
   workload ([which manager applies a Stage](delivery-reach.md#which-manager-applies-a-stage)).
   The first Stage of a service admits new versions through the promoter's

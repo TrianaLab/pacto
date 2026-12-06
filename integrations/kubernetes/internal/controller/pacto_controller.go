@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/metrics"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -112,6 +113,9 @@ type PactoReconciler struct {
 	// EvidenceURL is the Evidence Server the operator runs, "" while it is off: a required configuration no
 	// binding gives the workload is observed through the signed provisioning reports it serves. Nil reads none.
 	EvidenceURL func() string
+	// HelmCommonMetadata says why the cluster's HelmRelease cannot label what a chart applies with its
+	// environment, "" when it can (HelmCommonMetadata); nil assumes it can.
+	HelmCommonMetadata func(context.Context) string
 }
 
 // +kubebuilder:rbac:groups=pacto.trianalab.io,resources=pactos,verbs=get;list;watch;create;update;patch;delete
@@ -476,10 +480,19 @@ func (r *PactoReconciler) environment(ctx context.Context, pacto *pactov1.Pacto,
 	}
 	var found []string
 	envs := map[string]bool{}
+	chart := false
 	for _, s := range stages.Items {
 		if s.Spec.Service.Name == service {
 			found = append(found, s.Name+" ("+s.Spec.Environment+")")
 			envs[s.Spec.Environment], env = true, s.Spec.Environment
+			chart = chart || s.Spec.ApplyRef.Kind == delivery.ApplierHelmRelease
+		}
+	}
+	// A chart Stage labels its workload through HelmRelease commonMetadata: on a Flux without it, the
+	// fallback would read the environment silently instead of the label that never came.
+	if chart && r.HelmCommonMetadata != nil {
+		if why := r.HelmCommonMetadata(ctx); why != "" {
+			return "", "the environment of Pacto " + pacto.Name + " is unknown: " + why
 		}
 	}
 	if len(envs) > 1 {
