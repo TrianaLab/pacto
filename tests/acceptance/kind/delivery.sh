@@ -89,12 +89,13 @@ NS=pacto-system
 DNS=pacto-delivery
 REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 LOCAL_REG_PORT=5602
-# Pinned with the GitOps shard: spec.ref.digest and lastAttemptedRevision are both there.
-FLUX_VERSION=v2.9.5
 FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 APP_REPO="apps/payments"
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
+# The Flux release the chart vendors (files/flux/VERSION), as the GitOps shard:
+# spec.ref.digest and lastAttemptedRevision are both there.
+FLUX_VERSION="v$(vendored_flux version)"
 # Every section and every wait is timed; the summary prints when the run ends.
 KIND_TIMING="${KIND_TIMING:-$(mktemp)}"
 export KIND_TIMING
@@ -271,17 +272,17 @@ DL_IMG="${DL_REPO}:${VER}"
 DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
 
 # Third-party images the run waits on, pinned and preloaded, so no rollout the
-# run waits on pulls from the internet. Flux's install manifest is pinned by its
-# checksum; only the two controllers the run waits on are preloaded from it. Its
+# run waits on pulls from the internet. Flux's install manifest is pinned by the
+# vendored checksum; only the two controllers the run waits on are preloaded,
+# by the digests files/flux/VERSION pins. Its
 # other controllers (helm, notification, image-reflector, image-automation,
 # source-watcher) are still pulled by the nodes mid-run, and nothing waits on
 # them. zot is pinned by digest too (lib.sh install_registry).
 MIRA_IMG=ghcr.io/trianalab/mira:0.4.5@sha256:f352396a4debb9c5b86ec820412c8071e5d68c86041baba213569eed3e8fce2a
 AGNHOST=registry.k8s.io/e2e-test-images/agnhost:2.53@sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
 PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
-FLUX_INSTALL_SHA256=cc3dcd743af16215838b6937e1fce83745bf24c0dcc6c59737c59df15429caaf
-FLUX_IMAGES=(ghcr.io/fluxcd/source-controller:v1.9.5@sha256:6f20d232d596a758c923d2861f23511718fc303b8a2e36a1434a7c736b9f4268
-  ghcr.io/fluxcd/kustomize-controller:v1.9.5@sha256:a3a955eb2bc432c2eaa94d2d3714e3beae7fdf17586fd23aadf71ab597ac3339)
+FLUX_INSTALL_SHA256="$(vendored_flux sha256)"
+FLUX_IMAGES=("$(vendored_flux_image source-controller)" "$(vendored_flux_image kustomize-controller)")
 
 if [ -n "${DELIVERY_SAVE_IMAGES:-}" ]; then
   timed "build the operator, dashboard and pacto-delivery images" build_images
@@ -308,11 +309,11 @@ else
 fi
 FLUX_INSTALL="$(mktemp)"
 infra "download the Flux $FLUX_VERSION install manifest" \
-  curl -fsSL --retry 2 -o "$FLUX_INSTALL" "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+  curl -fsSL --retry 2 -o "$FLUX_INSTALL" "$(vendored_flux source)"
 [ "$(shasum -a 256 "$FLUX_INSTALL" | cut -d' ' -f1)" = "$FLUX_INSTALL_SHA256" ] \
   || fail "the Flux $FLUX_VERSION install manifest changed upstream: its checksum is not the pinned one"
 # The appliers phase waits on helm-controller too.
-phase_runs appliers && FLUX_IMAGES+=(ghcr.io/fluxcd/helm-controller:v1.6.4@sha256:8ff15409e46d354338045f483d58ca9cb35dffa2f87e4addd1f5eba1e6a9175f)
+phase_runs appliers && FLUX_IMAGES+=("$(vendored_flux_image helm-controller)")
 for img in "${FLUX_IMAGES[@]}" "$PAUSE_IMG"; do pull_pinned "$img"; done
 FLUX_IMAGES=("${FLUX_IMAGES[@]%@*}")
 EXTRA_IMAGES=()

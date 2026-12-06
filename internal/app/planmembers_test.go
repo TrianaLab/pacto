@@ -44,7 +44,7 @@ func TestClientPlanReadsApprovedMembers(t *testing.T) {
 	e.decide(t, m, delivery.JoinApprove)
 	opts := e.opts()
 	d := &Delivery{Members: e.svc.PlanMembers(&opts)}
-	got := planSources{d}.Members(t.Context(), "prod", nil)
+	got := planSources{d: d}.Members(t.Context(), "prod", nil)
 	cols := collected(t, got)
 	member, unread := cols["member-"+memberA], cols[delivery.UnreadClustersSourceID]
 	if got.Home == nil || got.Home.ID != joinHub || len(cols) != 2 || member == nil || unread == nil {
@@ -61,7 +61,7 @@ func TestClientPlanWithoutJoinsHasNoMembers(t *testing.T) {
 	if (&Service{}).PlanMembers(nil) != nil {
 		t.Fatal("no joins, no member reader")
 	}
-	if got := (planSources{&Delivery{}}).Members(t.Context(), "prod", nil); got.Home != nil || got.Sources != nil {
+	if got := (planSources{d: &Delivery{}}).Members(t.Context(), "prod", nil); got.Home != nil || got.Sources != nil {
 		t.Fatalf("%+v", got)
 	}
 	e := newJoinEnv(t, capabilities.ReferrersNative)

@@ -81,7 +81,7 @@ func envStage(ns, name, domain, uid string) *dv1.Stage {
 	s := stageObj(dA)
 	s.Namespace, s.Name, s.UID = ns, name, types.UID(uid)
 	s.Spec.Service.Domain = domain
-	s.Status.Stream.ID = "cid/" + ns + "/" + name
+	s.Status.Stream.ID, s.Status.Cluster.ID = "cid/"+ns+"/"+name, "cid"
 	s.CreationTimestamp = metav1.NewTime(stageCreated)
 	return s
 }
@@ -215,5 +215,28 @@ func TestRecorderSkipsManagedStages(t *testing.T) {
 	case ev := <-got:
 		t.Fatalf("unexpected event %v", ev)
 	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// TestStagePublishesItsCluster: the promoter writes the cluster it runs in
+// to status.cluster.id, where a caller bound in the Stage's namespace reads
+// it to plan the cluster the promoter binds into the plan digest, and
+// rewrites an id that names another cluster.
+func TestStagePublishesItsCluster(t *testing.T) {
+	s := stageObj(dA)
+	s.Status.Cluster.ID = ""
+	e := newEnv(t, s, ociRepo("payments", dA, "latest@"+dA, false), verifiedRepo("payments-candidates", "latest@"+dA))
+	if err := e.reconcileStage("payments-prod"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.getStage().Status.Cluster.ID; got != "cid" {
+		t.Fatalf("status.cluster.id = %q, want cid", got)
+	}
+	e.setStage(func(st *delivery.StageStatus) { st.Cluster.ID = "another" })
+	if err := e.reconcileStage("payments-prod"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.getStage().Status.Cluster.ID; got != "cid" {
+		t.Fatalf("status.cluster.id = %q after another cluster's, want cid", got)
 	}
 }

@@ -803,6 +803,11 @@ func main() {
 		GatewayLogs:                       gatewayLogs(o.egressGatewayLogs, mgr.GetConfig()),
 		Owners:                            owners,
 	}
+	// Whether a chart Stage's HelmRelease can label its workload with its environment, read through
+	// OpenAPI discovery, which needs no grant.
+	if dc, err := discovery.NewDiscoveryClientForConfig(mgr.GetConfig()); err == nil {
+		pactoReconciler.HelmCommonMetadata = controller.HelmCommonMetadata(dc.OpenAPIV3(), mgr.GetAPIReader())
+	}
 	if err := registerControllers(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
 		setupLog.Error(err, "Failed to set up the controllers")
 		os.Exit(1)

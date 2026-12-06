@@ -464,6 +464,13 @@ type AutonomyPolicy struct {
 	ProposeAfter int `json:"proposeAfter,omitempty"`
 }
 
+// StageCluster names the cluster a Stage's promoter runs in.
+type StageCluster struct {
+	// ID is the kube-system namespace uid.
+	// +optional
+	ID string `json:"id,omitempty"`
+}
+
 // Stream numbers a Stage's concluded operations.
 type Stream struct {
 	// ID is <clusterID>/<namespace>/<name>; the cluster id is the kube-system
@@ -665,6 +672,12 @@ type StageStatus struct {
 	RolledBack []string `json:"rolledBack,omitempty"`
 	// +optional
 	Stream Stream `json:"stream,omitzero"`
+	// Cluster is the cluster the promoter runs in, as it names it in every
+	// change it plans. A caller bound in one namespace may not read
+	// kube-system, so a client plans on this id to match the promoter's plan
+	// digest. Written by the promoter only.
+	// +optional
+	Cluster StageCluster `json:"cluster,omitzero"`
 	// Published holds the candidate digests whose signature was verified,
 	// oldest first (cap 50): by Flux on the candidate OCIRepository
 	// (spec.verify naming the publisher's identity), or by the promoter's

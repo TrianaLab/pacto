@@ -26,6 +26,7 @@ import (
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/probe"
 	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -90,6 +91,11 @@ type CollectInput struct {
 	// ConfigRefs holds what each configuration that names its schema by ref resolved to: a bound
 	// ConfigMap of one is validated against the resolved provider schema.
 	ConfigRefs validation.ConfigRefs
+	// Environment is the environment the target runs in: a provisioning report counts only when it names it.
+	Environment string
+	// Provisioned reads the provisioning reports of the Evidence Server (evidenceingest.ProvisionedReader);
+	// nil reads none, so a required configuration no binding gives the workload stays Unsupported.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
 
 	InterfaceBindings   []InterfaceBinding
 	ConfigBindings      []unversioned.ConfigBinding

@@ -636,8 +636,10 @@ route_up() {
 }
 # applied_after_break_glass VERSION DIGEST — bob approves the member's held
 # promote, the member's pointer unsuspends at DIGEST pinning the CI identity
-# against the trusted root, the run drops its spec.verify as break-glass and
-# the hub's member plan (the caller's member_plan and intent) reads payments
+# against the trusted root, the run drops its spec.verify as break-glass, bob
+# approves the provisions of payments' route and tls, both read Compliant in
+# the member's Pacto, the promote concludes Verified with no person and the
+# hub's member plan (the caller's member_plan and intent) reads payments
 # VERSION applied in the member.
 #
 # As in day-one: with a custom trusted root source-controller wants a Rekor
@@ -674,28 +676,37 @@ applied_after_break_glass() {
     -n "$ENV" patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
     || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
   echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
-  # Once applied, the member's verify gates cannot confirm the version:
-  # payments requires route and tls, which give the workload no keys, so its
-  # Pacto observes neither and reads Unknown. The promote is held
-  # VerifyUnknown and bob accepts the unknown on the same intent.
-  applied() {
-    local op reason
-    op="$(member_plan | jq -r --arg u "$M_UID" 'first(.members.members[]? | select(.uid == $u and .state == "held")
-      | .operation) // empty')"
-    if [ -n "$op" ] && [ -z "$ACCEPTED" ]; then
-      reason="$(vc -n "${op%%/*}" get operations.delivery.pacto.trianalab.io "${op#*/}" \
-        -o jsonpath='{.status.reason}' 2>/dev/null || true)"
-      if [ "$reason" = VerifyUnknown ]; then
-        ACCEPTED=1
-        joinsign_person "accept-${version//./}" member approve-intent -email bob@acme.test -intent "$(intent)" \
-          -decision accept-unknown
-      fi
-    fi
-    member_plan | jq -e --arg u "$M_UID" \
-      'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null
+  # Once applied, the member provisions payments' route and tls, bob
+  # approving each provision the member holds for a person. Their offerings
+  # give the workload no keys, so the member's Pacto reads them through the
+  # adapter's signed provisioning reports: Compliant once both are Ready, and
+  # the promote concludes Verified with no person accepting an unknown.
+  promote_json() {
+    vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c --arg d "$digest" \
+      'first(.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.params.to == $d)) // empty'
   }
-  ACCEPTED=
-  eventually 200 applied || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
+  verified() {
+    local id
+    id="$(intent)"
+    if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
+      APPROVED+="$id "
+      member_trust_row
+      joinsign_person "provision-${version//./}-${#APPROVED}" member approve-intent -email bob@acme.test -intent "$id"
+    fi
+    promote_json | jq -e '.status.phase == "Concluded" and .status.outcome == "Succeeded"
+      and .status.verification == "Verified"' >/dev/null
+  }
+  eventually 300 verified || fail "the promote of payments $version in $ENV never concluded Verified:" \
+    "$(promote_json | jq -c '.status | {phase, outcome, verification, reason, message}')"
+  promote_json | jq -e '.status.reason | startswith("Verified")' >/dev/null \
+    || fail "the promote of payments $version concluded on a person's answer: $(promote_json | jq -c .status.reason)"
+  pacto_json() { vc -n "$ENV" get pactos.pacto.trianalab.io payments -o json; }
+  pacto_json | jq -e '[.status.findings[]?
+    | select(.subject == "configuration/route" or .subject == "configuration/tls")] | length == 0' >/dev/null || fail "payments' route and tls do not read Compliant in $ENV:" \
+      "$(pacto_json | jq -c '[.status.findings[]? | select(.subject | startswith("configuration/"))]')"
+  member_plan | jq -e --arg u "$M_UID" \
+    'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null \
+    || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments $version applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" \
     'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
 }

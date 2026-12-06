@@ -183,6 +183,13 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if stage.Status.Stream.ID == "" {
 		return reconcile.Result{RequeueAfter: immediately}, r.seedStream(ctx, stage)
 	}
+	if stage.Status.Cluster.ID != r.ClusterID {
+		// Published where a caller bound in the Stage's namespace reads it:
+		// a client plans on it, so its plan digest names this cluster too.
+		return reconcile.Result{RequeueAfter: immediately}, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+			s.Status.Cluster.ID = r.ClusterID
+		})
+	}
 	if err := r.streamConflict(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}

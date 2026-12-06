@@ -17,7 +17,9 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: the value renders three Flux controllers
+  # Each image is the tag@digest files/flux/VERSION pins (TestFluxImagesRenderPinned beside the
+  # operator compares them to VERSION and refuses a render whose VERSION lacks a digest).
+  - it: the value renders three Flux controllers, each pinned by digest
     template: templates/idp/flux.yaml
     set: &on {profile: platform, platform.flux.install: true}
     asserts:
@@ -26,15 +28,15 @@ tests:
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: helm-controller, namespace: flux-system, any: true}
       - matchRegex:
           path: spec.template.spec.containers[0].image
-          pattern: ^ghcr\.io/fluxcd/source-controller:v\d+\.\d+\.\d+$
+          pattern: ^ghcr\.io/fluxcd/source-controller:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$
         documentSelector: {path: spec.template.spec.serviceAccountName, value: source-controller, skipEmptyTemplates: true}
       - matchRegex:
           path: spec.template.spec.containers[0].image
-          pattern: ^ghcr\.io/fluxcd/kustomize-controller:v\d+\.\d+\.\d+$
+          pattern: ^ghcr\.io/fluxcd/kustomize-controller:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$
         documentSelector: {path: spec.template.spec.serviceAccountName, value: kustomize-controller, skipEmptyTemplates: true}
       - matchRegex:
           path: spec.template.spec.containers[0].image
-          pattern: ^ghcr\.io/fluxcd/helm-controller:v\d+\.\d+\.\d+$
+          pattern: ^ghcr\.io/fluxcd/helm-controller:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$
         documentSelector: {path: spec.template.spec.serviceAccountName, value: helm-controller, skipEmptyTemplates: true}
 
   - it: no other Flux controller renders

@@ -540,6 +540,17 @@ spec:
                 description: Candidate is the newest eligible candidate the stage
                   reconciler saw.
                 type: string
+              cluster:
+                description: |-
+                  Cluster is the cluster the promoter runs in, as it names it in every
+                  change it plans. A caller bound in one namespace may not read
+                  kube-system, so a client plans on this id to match the promoter's plan
+                  digest. Written by the promoter only.
+                properties:
+                  id:
+                    description: ID is the kube-system namespace uid.
+                    type: string
+                type: object
               conditions:
                 description: |-
                   Conditions holds Ready. It is False, naming what is missing, when the
@@ -1704,6 +1715,17 @@ spec:
                 description: Candidate is the newest eligible candidate the stage
                   reconciler saw.
                 type: string
+              cluster:
+                description: |-
+                  Cluster is the cluster the promoter runs in, as it names it in every
+                  change it plans. A caller bound in one namespace may not read
+                  kube-system, so a client plans on this id to match the promoter's plan
+                  digest. Written by the promoter only.
+                properties:
+                  id:
+                    description: ID is the kube-system namespace uid.
+                    type: string
+                type: object
               conditions:
                 description: |-
                   Conditions holds Ready. It is False, naming what is missing, when the

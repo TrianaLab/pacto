@@ -60,10 +60,6 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 STATS_REPO="$REG_HOST/pacto-stats"
 LOCAL_REG_PORT=5602
 MIRA_PORT=5603
-FLUX_VERSION=v2.9.5
-FLUX_INSTALL_SHA256=cc3dcd743af16215838b6937e1fce83745bf24c0dcc6c59737c59df15429caaf
-FLUX_IMAGES=(ghcr.io/fluxcd/source-controller:v1.9.5@sha256:6f20d232d596a758c923d2861f23511718fc303b8a2e36a1434a7c736b9f4268
-  ghcr.io/fluxcd/kustomize-controller:v1.9.5@sha256:a3a955eb2bc432c2eaa94d2d3714e3beae7fdf17586fd23aadf71ab597ac3339)
 MIRA_IMG=ghcr.io/trianalab/mira:0.4.5@sha256:f352396a4debb9c5b86ec820412c8071e5d68c86041baba213569eed3e8fce2a
 PODINFO_IMG=ghcr.io/stefanprodan/podinfo:6.7.1@sha256:862ca45e61b32392f7941a1bdfdbe5ff8b6899070135f1bdca1c287d0057fc94
 PYTHON_IMG=python:3.13-alpine@sha256:bf12ecc0bea3f171d55145dd02c78b5eeb09f30ee2ac9cc2b4c9e4e8f5e30741
@@ -78,6 +74,13 @@ source "$HERE/lib.sh"
 source "$HERE/delivery-identity.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$HERE/delivery-lib.sh"
+# The Flux release the chart vendors (files/flux/VERSION): its install manifest,
+# checked against the vendored checksum, and the source and kustomize
+# controller images its vendored Deployments run, pinned by the digests
+# files/flux/VERSION records.
+FLUX_VERSION="v$(vendored_flux version)"
+FLUX_INSTALL_SHA256="$(vendored_flux sha256)"
+FLUX_IMAGES=("$(vendored_flux_image source-controller)" "$(vendored_flux_image kustomize-controller)")
 # The demo's cluster carries the whole story, so its Operations take longer.
 # shellcheck disable=SC2034  # read by delivery-lib.sh
 DELIVERY_OP_WAIT=120 DELIVERY_CONCLUDE_WAIT=150
@@ -496,7 +499,7 @@ cmd_up() {
   local gobuild=$!
   local flux; flux="$(mktemp)"
   infra "download the Flux $FLUX_VERSION install manifest" \
-    curl -fsSL --retry 2 --max-time 60 -o "$flux" "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+    curl -fsSL --retry 2 --max-time 60 -o "$flux" "$(vendored_flux source)"
   [ "$(shasum -a 256 "$flux" | cut -d' ' -f1)" = "$FLUX_INSTALL_SHA256" ] || fail "the Flux install manifest changed upstream"
   demo_images
   wait "$gobuild" || { cat "$DEMO/go-build.log" >&2; fail "pacto or the login helper did not build"; }

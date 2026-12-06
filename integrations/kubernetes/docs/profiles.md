@@ -118,7 +118,8 @@ source-controller, kustomize-controller and helm-controller in `flux-system`,
 their CRDs and RBAC.
 The chart renders the upstream release manifests vendored under `files/flux/`,
 pinned in `files/flux/VERSION`, and changes only Pacto's labels,
-`helm.sh/resource-policy: keep` and these controller arguments:
+`helm.sh/resource-policy: keep`, each image, pinned by digest, and these
+arguments:
 
 - `--no-cross-namespace-refs=true` and `--default-service-account=default` on
   kustomize-controller and helm-controller: an applier object reads sources

@@ -49,7 +49,7 @@ func seedPerfStage(ctx context.Context, c client.Client, space, name string) (*d
 	s := stageObj(dA)
 	s.Namespace, s.Name, s.Spec.ApplyRef.Name = space, name, name
 	s.Spec.Candidates.OCIRepositoryRef.Name = name + "-candidates"
-	s.Status.Stream.ID = "cid/" + space + "/" + name
+	s.Status.Stream.ID, s.Status.Cluster.ID = "cid/"+space+"/"+name, "cid"
 	st := s.Status
 	if err := c.Create(ctx, s); err != nil {
 		return nil, err

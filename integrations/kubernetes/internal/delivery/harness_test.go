@@ -317,7 +317,8 @@ func stageObj(pointer string) *dv1.Stage {
 			Candidates: delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: "payments-candidates"}}},
 		// Every version the tests ship was published: Flux verified its signature.
 		// The Stage is autonomous: the ladder tests set their own level.
-		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: pointer, Stream: delivery.Stream{ID: "cid/prod/payments-prod"}, Published: []string{dA, dB, dC}}}
+		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: pointer, Stream: delivery.Stream{ID: "cid/prod/payments-prod"},
+			Cluster: delivery.StageCluster{ID: "cid"}, Published: []string{dA, dB, dC}}}
 	if pointer != "" {
 		s.Status.Verified = []string{pointer}
 	}

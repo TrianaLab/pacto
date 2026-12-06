@@ -70,6 +70,9 @@ var components = []operatorComponent{
 	{"evidence gate and provider adapter", func(fs *flag.FlagSet, o *options) { bindAdapterFlags(fs, &o.adapter) },
 		func(w *wiring) (err error) {
 			w.gate, w.adapter, w.evidenceURL, err = evidenceComponents(w.mgr, w.o, w.namespace, w.ident, w.kc)
+			// The controller observes a configuration no binding gives the workload through the provisioning
+			// reports the same Evidence Server serves.
+			w.rec.EvidenceURL = w.evidenceURL
 			return err
 		}},
 	// Detection is built before the publishers, so the inferred publisher reads its last Result in process.

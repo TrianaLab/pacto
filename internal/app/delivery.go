@@ -480,7 +480,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	}
 	// An unreadable policy leaves whether the promoter inspects unknown: the
 	// plan says so, and never plans as if the inspector were off.
-	in, err := delivery.AssemblePlanInput(ctx, planSources{d}, spec, *stage, caller.Class, d.Now(), caller.Policy.ManifestInspector || caller.PolicyErr != "")
+	in, err := delivery.AssemblePlanInput(ctx, planSources{d: d, stage: stage}, spec, *stage, caller.Class, d.Now(), caller.Policy.ManifestInspector || caller.PolicyErr != "")
 	if err != nil {
 		return delivery.PlanAnswer{}, delivery.OperationSpec{}, nil, Caller{}, err
 	}
@@ -532,7 +532,7 @@ func (d *Delivery) Candidates(ctx context.Context, ns, name string) (*delivery.C
 }
 
 func (d *Delivery) candidates(ctx context.Context, stage *delivery.StageObject) (delivery.CandidateVersions, error) {
-	up, why, err := planSources{d}.Upstream(ctx, *stage)
+	up, why, err := planSources{d: d}.Upstream(ctx, *stage)
 	if err != nil {
 		return delivery.CandidateVersions{}, err
 	}
@@ -543,7 +543,12 @@ func (d *Delivery) candidates(ctx context.Context, stage *delivery.StageObject) 
 
 // planSources is delivery.PlanSources over the client's own reads, so a plan
 // gathers its input exactly as the promoter does.
-type planSources struct{ d *Delivery }
+// planSources reads a plan's input through d; stage, when set, is the Stage
+// the plan is for, whose status names the promoter's cluster.
+type planSources struct {
+	d     *Delivery
+	stage *delivery.StageObject
+}
 
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
@@ -725,11 +730,16 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
 }
 
-// Place is the cluster the client reads, by uid, as the server reads it
-// (ClusterID) or else with the caller's token: a client cannot tell the
-// hub it joined nor read the producer inventory, so a control-plane change
-// and every producer's presence read unknown.
+// Place is the cluster the client reads, by uid: the one the Stage's
+// promoter publishes in its status (status.cluster.id), which a caller bound
+// in the Stage's namespace reads, else as the server reads it (ClusterID),
+// else with the caller's token. A client cannot tell the hub it joined nor
+// read the producer inventory, so a control-plane change and every
+// producer's presence read unknown.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.stage != nil && p.stage.Status.Cluster.ID != "" {
+		return delivery.RenderPlace{Cluster: p.stage.Status.Cluster.ID}
+	}
 	if p.d.ClusterID != nil {
 		if id, ok := p.d.ClusterID(ctx); ok {
 			return delivery.RenderPlace{Cluster: id}
@@ -917,7 +927,7 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 	}
 	p, err := d.runningParams(ctx, req, stage)
 	if err == nil && p.From == "" {
-		p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
+		p.From, err = planSources{d: d}.LastProvisioned(ctx, *stage)
 	}
 	return p, err
 }
@@ -928,7 +938,7 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 func (d *Delivery) runningParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
 	p := delivery.Params{From: req.From, To: req.To}
 	if p.To == "" {
-		src := planSources{d}
+		src := planSources{d: d}
 		var pointer delivery.Revision
 		if stage.Status.Pointer != "" {
 			_, pointer = src.Revisions(ctx, *stage, stage.Status.Pointer, stage.Status.Pointer)

@@ -407,7 +407,7 @@ func TestServiceGoneFromIndexRetires(t *testing.T) {
 func (pe *placeEnv) seed(t *testing.T, ns, name string) *dv1.Stage {
 	t.Helper()
 	s := pe.stage(t, ns, name)
-	s.Status.Stream.ID = "cid/" + ns + "/" + name
+	s.Status.Stream.ID, s.Status.Cluster.ID = "cid/"+ns+"/"+name, "cid"
 	if err := pe.c.Update(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
