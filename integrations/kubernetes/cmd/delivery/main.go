@@ -56,6 +56,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -332,7 +333,7 @@ func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceU
 	if j.Repository == "" || evidenceURL == "" {
 		return nil
 	}
-	j.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	j.Provisioned = evidenceingest.ProvisionedReader(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
 	return mgr.Add(j)
 }
@@ -436,7 +437,7 @@ func namespacedName(s string) (types.NamespacedName, error) {
 func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
 	c.Offerings = pubs.Offerings
 	if evidenceURL != "" {
-		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+		c.Provisioned = evidenceingest.ProvisionedReader(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	}
 }
 

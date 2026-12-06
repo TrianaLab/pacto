@@ -527,3 +527,27 @@ func TestBearerTokenSessionSubjectAsksSelfSubjectReview(t *testing.T) {
 	id.options(&o)
 	expect(t, !o.Auth.State(httptest.NewRequest(http.MethodGet, "/", nil)).FleetOnly, "a bearer session is not fleet-only")
 }
+
+// TestDashboardIdentityReadsProvisioningReports: with the operator-wired
+// Evidence Server the dashboard's plans read the provisioning reports the
+// promoter reads, so a wrap switching to managed plans alike; without one
+// they read none.
+func TestDashboardIdentityReadsProvisioningReports(t *testing.T) {
+	if id := identityFor(t, viper.New(), "127.0.0.1", nil); id.provisioned != nil {
+		t.Fatal("no Evidence Server, yet the dashboard reads provisioning reports")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"schemaVersion":"pacto.dev/evidence-source/v6","health":{"status":"ready"},` +
+			`"targets":[],"truncated":false}`))
+	}))
+	defer srv.Close()
+	v := viper.New()
+	v.Set("evidence-source-url", srv.URL)
+	id := identityFor(t, v, "127.0.0.1", nil)
+	if id.provisioned == nil {
+		t.Fatal("the Evidence Server is wired, yet the dashboard reads no provisioning reports")
+	}
+	if raws, why := id.provisioned(t.Context()); raws != nil || why != "" {
+		t.Fatalf("read %+v %q", raws, why)
+	}
+}

@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -40,6 +41,11 @@ type dashboardIdentity struct {
 	// trustedRoot is the Sigstore trusted_root.json offering signatures are
 	// verified with (--trusted-root), as the promoter verifies them.
 	trustedRoot string
+	// provisioned reads the provisioning reports of the operator-wired
+	// Evidence Server (PACTO_EVIDENCE_SOURCE_URL), as the promoter does, so
+	// a provision this dashboard plans (a wrap switching to managed among
+	// them) matches the one the promoter admits; nil reads none.
+	provisioned func(context.Context) ([]fleet.RawProvisioning, string)
 	registry    func(...string) app.DeliveryRegistry
 	records     app.RecordRepo
 	trust       *delivery.TrustConfig
@@ -282,7 +288,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	}
 	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
+		Versions: id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}
