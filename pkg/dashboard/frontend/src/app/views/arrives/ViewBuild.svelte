@@ -18,7 +18,7 @@
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, edLoad, edSave, edNewLadder, edAddGate, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { factsOf, withFacts, type Catalog, type Facts } from '../../data/api/offerings.ts';
+  import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
 
@@ -34,13 +34,10 @@
     ['public-web', 'Public web service', 'a route with TLS and a DNS record', ['route', 'TLS', 'hostname']],
     ['service-db', 'Database for a service', 'a database and an optional cache', ['database', 'cache']],
   ];
-  const declared = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'declared'));
-  // where each offering is available comes from its detail, read after the map draws; only when the catalog read holds
-  // every offering: past one page, what an environment offers is unknown and nothing is read for it
-  const whole = $derived(!!cat && cat.offTotal <= declared.length);
-  let facts = $state<Map<string, Facts | null> | null>(null);
-  $effect(() => { const ks = whole ? declared.map((o) => o.key) : []; facts = null; if (ks.length) void factsOf(ks).then((m) => { if (untrack(() => whole)) facts = m; }); });
-  const offered = $derived(declared.map((o) => withFacts(o, facts?.get(o.key))));
+  const offered = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'declared'));
+  // where each offering is available comes from its detail (catalogWithFacts), read only when the catalog's one page holds
+  // every offering: past it, what an environment offers is unknown
+  const whole = $derived(!!cat && cat.offTotal <= offered.length);
   const found = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'inferred'));
   const golden = $derived(cat?.golden ?? []);
   // the starter catalog's offerings your catalog does not publish yet

@@ -7,7 +7,7 @@ import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
-import { catalog, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
+import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
@@ -469,7 +469,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) {
-    const [map, cat] = await Promise.all([readMap(), readCatalog()]);
+    const [map, cat] = await Promise.all([readMap(), soft(catalogWithFacts())]);
     // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
     if (!map && !cat) await readEnv();
     return { map, cat };

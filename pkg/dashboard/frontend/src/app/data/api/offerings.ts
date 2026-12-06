@@ -239,6 +239,16 @@ export function catalog(): Promise<Catalog> {
   });
 }
 
+// The catalog with every declared offering's facts, when its one page holds them all (the catalog's own fleets); past one
+// page it carries none, and a page reads the facts of the cards it draws.
+export async function catalogWithFacts(): Promise<Catalog> {
+  const c = await catalog();
+  const ds = c.offerings.filter((o) => o.prov === 'declared');
+  if (c.offTotal > ds.length) return c;
+  const f = await factsOf(ds.map((o) => o.key));
+  return { ...c, offerings: c.offerings.map((o) => withFacts(o, f.get(o.key))) };
+}
+
 // The environments a service's current revision declares, each with the values file it names; null when Pacto could not
 // read them (unknown, never none).
 // ponytail: the first page of environments, every one of them: where an offering is available arrives with 515-S13.

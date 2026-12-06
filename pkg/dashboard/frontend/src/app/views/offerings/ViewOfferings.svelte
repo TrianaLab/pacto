@@ -28,8 +28,9 @@
   // a card's users come from its offering's detail, read when the card scrolls into view: never one read per offering
   let facts = $state<Record<string, Facts | null>>({});
   const O = $derived(catalog.offerings.map((o) => withFacts(o, facts[o.key])));
-  function seen(el: HTMLElement, o: { key: string; prov: string }) {
-    if (o.prov !== 'declared' || typeof IntersectionObserver === 'undefined') return;
+  // (a catalog whose one page holds every offering arrives with them: catalogWithFacts)
+  function seen(el: HTMLElement, o: { key: string; prov: string; envs?: string[] }) {
+    if (o.prov !== 'declared' || o.envs || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); void factsOf([o.key]).then((m) => { facts[o.key] = m.get(o.key) ?? null; }); } });
     io.observe(el);
     return { destroy: () => io.disconnect() };

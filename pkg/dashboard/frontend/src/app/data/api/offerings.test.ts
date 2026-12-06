@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts } = await import('./offerings.ts');
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -85,6 +85,18 @@ describe('the catalog read', () => {
     expect(c.inferredOff).toBe(1); // the accepted one is listed once, as declared
     expect(c.golden.map((g) => [g.n, g.prov, g.sig, g.created])).toEqual([['http-service', 'declared', 'signature Unknown', 1], ['springboot', 'inferred', 'signature Unknown', 0]]);
     expect(c.partial).toBe(false);
+  });
+
+  it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
+    const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
+    detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalogWithFacts()).offerings[0]).toMatchObject({ cs: [{ n: 'a', st: 'ok' }], envs: ['prod'] });
+    resetCore(); detail.mockClear();
+    // past one page: no detail read, so a page reads only the facts of the cards it draws
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg], { total: 311 })));
+    expect((await catalogWithFacts()).offerings[0].envs).toBeUndefined();
+    expect(detail).not.toHaveBeenCalled();
   });
 
   it('marks the catalog partial when a list is partial or a read fails: a missing item is then unknown', async () => {
