@@ -21,12 +21,19 @@ type XRD struct {
 	} `yaml:"metadata"`
 	Spec struct {
 		Group string `yaml:"group"`
+		Scope string `yaml:"scope"`
 		Names struct {
 			Kind string `yaml:"kind"`
 		} `yaml:"names"`
-		Versions []struct {
-			Name   string `yaml:"name"`
-			Schema struct {
+		ClaimNames struct {
+			Kind string `yaml:"kind"`
+		} `yaml:"claimNames"`
+		ConnectionSecretKeys []string `yaml:"connectionSecretKeys"`
+		Versions             []struct {
+			Name          string `yaml:"name"`
+			Served        bool   `yaml:"served"`
+			Referenceable bool   `yaml:"referenceable"`
+			Schema        struct {
 				OpenAPIV3Schema map[string]any `yaml:"openAPIV3Schema"`
 			} `yaml:"schema"`
 		} `yaml:"versions"`
@@ -50,12 +57,27 @@ func (x XRD) Schema(version string) (map[string]any, bool) {
 	return nil, false
 }
 
-// Defines reports whether x defines the composite kind of apiVersion
-// (group/version) and kind, at a version it serves.
+// Defines reports whether x defines the composite kind, or the claim
+// kind, of apiVersion (group/version) and kind, at a version it serves.
 func (x XRD) Defines(apiVersion, kind string) bool {
 	group, version, _ := strings.Cut(apiVersion, "/")
 	_, served := x.Schema(version)
-	return x.Spec.Group == group && x.Spec.Names.Kind == kind && served
+	return x.Spec.Group == group && kind != "" && (x.Spec.Names.Kind == kind || x.Spec.ClaimNames.Kind == kind) && served
+}
+
+// Version is the version of x's kinds a target names: the referenceable
+// one, else the first served, "" when none is.
+func (x XRD) Version() string {
+	served := ""
+	for _, v := range x.Spec.Versions {
+		if v.Referenceable {
+			return v.Name
+		}
+		if v.Served && served == "" {
+			served = v.Name
+		}
+	}
+	return served
 }
 
 // composition is the part of a Composition the kit reads.

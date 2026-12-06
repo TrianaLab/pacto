@@ -14,8 +14,8 @@
 # with kubectl, never through platform.crossplane.install; the Functions
 # function-patch-and-transform and function-auto-ready pinned by digest; the
 # XRD xpostgreses.platform.acme.io (v2, namespaced, a bounded storageGi, no
-# Pacto annotation) with the Compositions pg-small and pg-large composing a
-# ConfigMap and the connection Secret <name>-conn (no cloud); Argo CD core
+# Pacto annotation) with the Compositions pg-small and pg-large composing the
+# connection Secret <name>-conn keyed username for user (no cloud); Argo CD core
 # reading Applications in team-billing; and in team-shop the services orders
 # (its pod reads orders-db-conn) and invoices with their XRs orders-db and
 # invoices-db, Ready. The API server logs every write (audit_kind_config).
