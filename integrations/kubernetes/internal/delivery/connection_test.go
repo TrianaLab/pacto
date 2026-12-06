@@ -160,7 +160,7 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	secret := delivery.ResourceName(s.Spec.Service.Domain, "payments", "db", "staging")
 	want, _ := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"app"}, []string{secret})
 	if len(patches) != 1 || !reflect.DeepEqual(patches[0], want) ||
-		!strings.Contains(want["patch"].(string), `"containers":[{"envFrom":[{"secretRef":{"name":"`+secret+`"}}],"name":"app"}]`) {
+		!strings.Contains(want["patch"].(string), `"containers":[{"envFrom":[{"secretRef":{"name":"`+secret+`","optional":true}}],"name":"app"}]`) {
 		t.Fatalf("the one container app takes the Secret: patches %v, want %v", patches, want)
 	}
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest))) // the same revision writes nothing new

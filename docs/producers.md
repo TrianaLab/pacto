@@ -89,8 +89,9 @@ member link.
 
 The connection Secret lands in the service's namespace. In platform mode
 Pacto adds one patch to the Kustomization it created for a managed Stage,
-an `envFrom` entry for that Secret, and mediation accepts no other patch
-there. The entry goes to the workload's only container, whatever its name,
+an optional `envFrom` entry for that Secret, and mediation accepts no other patch
+there. The claims provision with the same promote, so the pod starts before
+the Secret lands and reads it on its next start. The entry goes to the workload's only container, whatever its name,
 at the pod template of its kind (a CronJob's under `jobTemplate`). When the
 workload has several containers it goes to the one named like the service,
 and with none of that name the promote is refused with

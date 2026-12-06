@@ -60,7 +60,10 @@ var podTemplates = map[string]struct {
 // in platform mode on the Kustomization it created for a managed Stage, and
 // the only patch mediation accepts there: a strategic-merge patch adding
 // envFrom secretRef entries for secrets to one container of workload, at the
-// pod template of its kind. Nil when there is no Secret. The patch is JSON,
+// pod template of its kind. Nil when there is no Secret. Each entry is
+// optional: the claims provision with the same promote, so the pod may start
+// before a Secret lands, and an offering whose Composition composes no Secret
+// named like the resource must not keep the workload from starting. The patch is JSON,
 // which is YAML, encoded with sorted keys, so the same input always gives
 // the same bytes.
 //
@@ -98,7 +101,7 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers, secrets [
 	}
 	from := make([]any, len(secrets))
 	for i, s := range secrets {
-		from[i] = map[string]any{"secretRef": map[string]any{"name": s}}
+		from[i] = map[string]any{"secretRef": map[string]any{"name": s, "optional": true}}
 	}
 	var at any = map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": name, "envFrom": from}}}}
 	for i := len(pod.path) - 1; i >= 0; i-- {
