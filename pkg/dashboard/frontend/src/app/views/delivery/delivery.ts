@@ -68,8 +68,14 @@ export const targetGroups = (ts: Target[]) => {
 // The mockup's flipFirst/flipPlay: when the live poll moves a change, its chip glides from where it was (never under
 // reduced motion). First is read before the update lands, play after.
 const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const flipFirst = () => { const m = new Map<string, DOMRect>(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => m.set(el.dataset.tok!, el.getBoundingClientRect())); return m; };
-export const flipPlay = (m: Map<string, DOMRect> | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const a = m.get(el.dataset.tok!); if (!a || typeof el.animate !== 'function') return; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
+// A chip glides only when it changed station: one that merely reflows inside its station (a neighbour came or went, the map
+// laid out again) jumps, so a 1.1 s glide never draws it over the chips beside it.
+const stationOf = (el: Element) => el.closest<HTMLElement>('.mt-st[data-mh]')?.dataset.mh?.split('|')[0] ?? el.closest<HTMLElement>('[data-env]')?.dataset.env ?? '';
+// A change drawn at two stations (one waiting at the gates into both) is one id at both: it glides only to a station it was at
+// nowhere before.
+type Flip = Map<string, { r: DOMRect; at: string[] }>;
+export const flipFirst = (): Flip => { const m: Flip = new Map(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const k = el.dataset.tok!; const f = m.get(k); if (f) f.at.push(stationOf(el)); else m.set(k, { r: el.getBoundingClientRect(), at: [stationOf(el)] }); }); return m; };
+export const flipPlay = (m: Flip | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const f = m.get(el.dataset.tok!); if (!f || f.at.includes(stationOf(el)) || typeof el.animate !== 'function') return; const a = f.r; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
 // The mockup's lmTick on the real poll: every poll that lands re-reads the model and the map redraws in place. Call it
 // before the update lands; the function it returns, after it, glides each moved chip from where it was.
 export const lmTick = () => { const first = flipFirst(); return () => flipPlay(first); };

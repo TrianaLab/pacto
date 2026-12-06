@@ -23,8 +23,11 @@
   const now = $derived(!route.seg[1]);
   const F = $derived(mFocus(route.query.get('focus') || ''));
   // the mockup's lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
+  // Only a live update of the same page glides: a route change (Now to Stages, a new focus) lays the map out afresh, and a
+  // 1.1 s glide across a new layout draws chips over one another.
   let play: (() => void) | null = null;
-  $effect.pre(() => { void M; play = lmTick(); });
+  let at = '';
+  $effect.pre(() => { void M; const here = route.path + '?' + route.query; play = here === at ? lmTick() : null; at = here; });
   $effect(() => { void M; play?.(); play = null; moveFocus(); });
   // after a decision the moved chip takes focus; on phones, where the map is a list, its environment
   function moveFocus() {

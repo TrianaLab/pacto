@@ -150,13 +150,14 @@ describe('the Delivery data layer', () => {
     expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
   });
 
-  it('glides a chip the live poll moved from where it was', () => {
-    document.body.innerHTML = '<div id="app"><span data-tok="a"></span><span data-tok="b"></span></div>';
-    const [a, b] = [...document.querySelectorAll<HTMLElement>('[data-tok]')];
-    for (const el of [a, b]) { el.getBoundingClientRect = () => ({ left: 10, top: 0 }) as DOMRect; el.animate = vi.fn() as never; }
-    flipPlay(new Map([['a', { left: 60, top: 5 } as DOMRect], ['b', { left: 10, top: 0 } as DOMRect]]));
+  it('glides a chip the live poll moved to another station from where it was, and never one that only reflowed', () => {
+    document.body.innerHTML = '<div id="app"><div data-env="prod"><span data-tok="a"></span><span data-tok="b"></span><span data-tok="c"></span></div></div>';
+    const [a, b, c] = [...document.querySelectorAll<HTMLElement>('[data-tok]')];
+    for (const el of [a, b, c]) { el.getBoundingClientRect = () => ({ left: 10, top: 0 }) as DOMRect; el.animate = vi.fn() as never; }
+    flipPlay(new Map([['a', { r: { left: 60, top: 5 } as DOMRect, at: ['staging'] }], ['b', { r: { left: 10, top: 0 } as DOMRect, at: ['staging'] }], ['c', { r: { left: 60, top: 40 } as DOMRect, at: ['staging', 'prod'] }]]));
     expect(a.animate).toHaveBeenCalledWith([{ transform: 'translate(50px, 5px)' }, { transform: 'none' }], expect.objectContaining({ duration: 1100 }));
     expect(b.animate).not.toHaveBeenCalled();
+    expect(c.animate).not.toHaveBeenCalled();
     document.body.innerHTML = '';
   });
 
