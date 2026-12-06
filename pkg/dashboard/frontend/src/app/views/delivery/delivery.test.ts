@@ -8,6 +8,7 @@ import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
 import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
+import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
@@ -501,6 +502,13 @@ describe('grouping targets by a cluster label (D-16.9)', () => {
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['not grouped']);
     localStorage.setItem(TG_KEY, 'place');
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);
+  });
+  it('keeps a caller\'s own grouping (the temporary environments by expiry) whatever the reader chose', () => {
+    const envs = [{ name: 'pr-1', st: 'current', why: '', group: 'expire soon' }, { name: 'pr-2', st: 'current', why: '', group: 'later' }] as never;
+    const c = mount(EnvGrid, { target: document.body, props: { id: 'temporary', envs, own: true } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.envg h4')].map((h) => h.textContent?.replace(/\s+\d+$/, '').trim())).toEqual(['expire soon', 'later']);
+    unmount(c);
   });
   it('reads no labels when the clusters read failed', () => {
     expect(clusterLabels(null)).toBeNull();
