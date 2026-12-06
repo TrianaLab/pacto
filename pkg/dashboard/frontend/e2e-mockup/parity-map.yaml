@@ -1323,8 +1323,9 @@ routes:
       - Hold
       - Approve
       - Confirm perf
-    # the demo's stations and decisions: alice may approve or hold pay-agent and confirm the perf proposal; the demo has
-    # no production placement to confirm, so its Approve stands for the mockup's Confirm placement
+    # the demo's stations and decisions in the mockup's default scope (your team; edge-cluster/staging is drawn only when
+    # Showing everything): alice may approve or hold pay-agent and confirm the perf proposal; the demo has no production
+    # placement to confirm, so its Approve stands for the mockup's Confirm placement
     dashboardActions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -1332,7 +1333,6 @@ routes:
       - prod
       - prod-eu
       - prod-us
-      - edge-cluster/staging
       - Temporary
       - Hold
       - Approve
