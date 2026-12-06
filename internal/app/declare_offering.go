@@ -62,6 +62,9 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, pl.offer)
+	if pl.req.Adapter != nil {
+		return pl.adapterSource(ctx, b)
+	}
 	src := fs.FS(b.FS)
 	if pl.req.Dir != "" {
 		src = os.DirFS(pl.req.Dir)
@@ -119,7 +122,7 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {
 		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
 	}
-	if o := b.Contract.Service.Offering; o != pl.offer {
+	if o := b.Contract.Service.Offering; o != pl.offer && pl.req.Adapter == nil {
 		return nil, refusal.New(refusal.OfferingMismatch, "--from", repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
 			": accept it as offering:"+cmp.Or(o, "<name>"))
 	}
@@ -425,7 +428,7 @@ func (pl *declarePlanner) reoffer(base *contract.Bundle) {
 // checkOfferingBaseline refuses an acceptance whose repository holds a
 // service that offers another name, or none.
 func (pl *declarePlanner) checkOfferingBaseline(base *contract.Bundle) error {
-	if !pl.offering || base.Contract.Service.Offering == pl.offer {
+	if !pl.offering || base.Contract.Service.Offering == pl.offer || pl.req.Adapter != nil && base.Contract.Service.Implements != nil {
 		return nil
 	}
 	svc := base.Contract.Service

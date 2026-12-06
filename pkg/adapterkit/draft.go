@@ -1,6 +1,7 @@
 package adapterkit
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -128,19 +129,12 @@ func (d *drafting) read() bool {
 		d.refuse(refusal.AdapterInterfaceMismatch, "target", "the XRD is annotated "+AnnotationImplements+": "+a+", not the interface "+d.iface)
 		return false
 	}
-	d.targetRef = producer.AdapterTarget{APIVersion: x.Spec.Group + "/" + version, Kind: cmpOr(x.Spec.ClaimNames.Kind, x.Spec.Names.Kind)}
+	d.targetRef = producer.AdapterTarget{APIVersion: x.Spec.Group + "/" + version, Kind: cmp.Or(x.Spec.ClaimNames.Kind, x.Spec.Names.Kind)}
 	d.doc = producer.Binding{Target: &d.targetRef, Fields: map[string]producer.AdapterField{}, Classes: map[string]string{}}
 	d.target, _ = x.Schema(version)
 	spec, _ := node(d.target, []string{"spec"})
 	d.leaves = leavesOf(spec, "spec", true)
 	return true
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // leavesOf is every typed field under n, a spec object at at, shallowest
@@ -398,7 +392,7 @@ func (d *drafting) creates() {
 // guarantees, the producers file, the annotated XRD and the extensions.
 func (d *drafting) files() map[string][]byte {
 	ic := d.in.Interface.Contract
-	svc := map[string]any{"name": d.in.Name, "version": cmpOr(d.in.Version, "0.1.0"), "owner": map[string]any{"team": d.in.Owner},
+	svc := map[string]any{"name": d.in.Name, "version": cmp.Or(d.in.Version, "0.1.0"), "owner": map[string]any{"team": d.in.Owner},
 		"implements": map[string]any{"ref": d.in.ImplementsRef, "adapter": d.in.Key}}
 	c := map[string]any{"pactoVersion": "2.6", "service": svc}
 	if ic.State != nil {
@@ -459,4 +453,41 @@ func annotated(raw map[string]any, slug string) []byte {
 func yamlOf(v any) []byte {
 	out, _ := yaml.Marshal(v) //nolint:errchkjson // plain data always encodes
 	return out
+}
+
+// KeyOf is the adapter key of an adapter named name: its kebab words
+// joined lowerCamelCase (acme-xpostgres: acmeXpostgres), the inverse of
+// catalogpack.Kebab.
+func KeyOf(name string) string {
+	return camelJoin(strings.Split(name, "-"))
+}
+
+// SecretKeysOf is every key the connection Secrets compositions compose
+// carry in their base data or stringData (function-patch-and-transform
+// resources), sorted: the keys a platform writes, as a draft reads them.
+// ponytail: patch-and-transform bases only; a Composition that writes its
+// Secret from another function leaves its keys unread, and the draft
+// refuses the keys it cannot find.
+func SecretKeysOf(compositions []map[string]any) []string {
+	var out []string
+	for _, c := range compositions {
+		spec, _ := c["spec"].(map[string]any)
+		for _, step := range anyList(spec["pipeline"]) {
+			st, _ := step.(map[string]any)
+			input, _ := st["input"].(map[string]any)
+			for _, r := range anyList(input["resources"]) {
+				res, _ := r.(map[string]any)
+				base, _ := res["base"].(map[string]any)
+				if base["kind"] != "Secret" {
+					continue
+				}
+				for _, field := range []string{"data", "stringData"} {
+					m, _ := base[field].(map[string]any)
+					out = append(out, slices.Collect(maps.Keys(m))...)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

@@ -54,8 +54,7 @@ first. After it come the interface XRDs installed in the cluster whose
 required fields the XRD declares by name, at the top of its spec or under
 `spec.parameters`, ranked by how many fields they share. The inferred row
 lists them as `candidates`; start an adapter from the first with
-`--implements`. A person who accepts the XRD as an adapter creates no declared
-offering, and the row says `acceptedAsAdapter`.
+`--implements`.
 
 The mapper leaves `spec.extensions` and `spec.restore` out of the parameters:
 each adapter reads its own extensions there, and the provider adapter writes
@@ -168,6 +167,24 @@ An agent's `pacto_block_plan` with kind `offering`, `name`, start `inferred`
 with `pacto block publish service --start workload:<name>` and `--from-draft`. On the dashboard, the page of an inferred offering offers
 **Accept this offering**, which plans and publishes the same way; on a shared
 dashboard it needs `update` on the source object in its cluster.
+
+## Accept an inferred offering as an adapter
+
+Accept an XRD that implements a [canonical interface](interfaces-and-adapters.md)
+as an adapter of it:
+
+```sh
+pacto block plan adapter/acme-xpostgres \
+  --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xpostgres_0.0.0-inferred.2.0 \
+  --implements ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0@sha256:... \
+  --detected k8s:pacto-system/pacto-operator-detected \
+  --registry ghcr.io/acme/adapters --version 0.1.0 --owner team-platform
+```
+
+[Map your XRD to an interface](any-platform.md#map-your-xrd-to-an-interface)
+describes the draft. The inferred row then reads `acceptedAsAdapter`, and no
+declared offering exists for the XRD. An offering accepted from the same XRD
+before stays until you retire it.
 
 ## Close an open schema
 

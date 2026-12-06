@@ -1,0 +1,110 @@
+package app
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// brownfieldContribution is the inferred offering of a platform's own
+// XRD: its source object and the two Compositions that select it.
+func brownfieldContribution(t *testing.T) map[string]string {
+	t.Helper()
+	xrd, err := os.ReadFile("../../tests/acceptance/kind/fixtures/brownfield/xrd.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := contributionFiles(2, closedOffering)
+	files["source/object.yaml"] = string(xrd)
+	files["source/classes.yaml"] = "compositions:\n  - {apiVersion: apiextensions.crossplane.io/v1, kind: Composition, name: pg-large}\n" +
+		"  - {apiVersion: apiextensions.crossplane.io/v1, kind: Composition, name: pg-small}\n"
+	return files
+}
+
+// publishInterface publishes the kit's postgresql interface fixture and
+// returns its repository@digest.
+func (w *offeringWorld) publishInterface(t *testing.T) string {
+	t.Helper()
+	dir := "../../pkg/adapterkit/testdata/interface"
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		rel, _ := filepath.Rel(dir, p)
+		files[filepath.ToSlash(rel)] = string(raw)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := w.host + "/trianalab/catalog/interfaces/postgresql"
+	return repo + "@" + w.publishBundle(t, repo, "1.0.0", files, nil)
+}
+
+// TestAcceptAsAdapter: an inferred offering accepted as an adapter of a
+// canonical interface drafts the adapter from its source XRD (the
+// platform's key names come from the XRD only without a cluster read, so
+// user stays unmapped) and records the inferred offering it was accepted
+// from; with connectionSecretKeys on the XRD it passes, and an unpinned
+// interface is refused.
+func TestAcceptAsAdapter(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	iface := w.publishInterface(t)
+	files := brownfieldContribution(t)
+	from, _ := w.contribute(t, w.repo, 2, files, w.kp)
+	req := w.offerReq(from)
+	req.Service, req.Registry, req.Adapter = "offering:acme-xpostgres", w.host+"/acme/adapters", &AdapterAcceptance{Implements: iface}
+	req.Dynamic = nil
+	if r := w.planRefusal(t, req); r.Code != refusal.AdapterOutputMissing {
+		t.Fatalf("no key read: %+v", r)
+	}
+	files["source/object.yaml"] = strings.Replace(files["source/object.yaml"], "  scope: Namespaced\n", "  scope: Namespaced\n  connectionSecretKeys: [host, port, dbname, username, password, uri]\n", 1)
+	from, digest := w.contribute(t, w.repo, 3, files, w.kp)
+	req.From = from
+	p, d := w.plan(t, req)
+	if p.InferredFrom != contract.OfferingInferredFrom(offeringProducer, "xbucket", digest) || p.BundleRepo != w.host+"/acme/adapters/acme-xpostgres" {
+		t.Fatalf("%+v", p)
+	}
+	c := d.bundle.Contract
+	if c.Service.Name != "acme-xpostgres" || c.Service.Offering != "" || c.Service.Implements == nil || c.Service.Implements.Adapter != "acmeXpostgres" {
+		t.Fatalf("%s", d.raw)
+	}
+	doc, err := producer.ParseBinding(d.files[adapterkit.AdapterFile].Data)
+	if err != nil || doc.Outputs.KeyMap["user"] != "username" || doc.Classes["small"] != "pg-small" || doc.Target.Kind != "XPostgres" {
+		t.Fatalf("%v %s", err, d.files[adapterkit.AdapterFile].Data)
+	}
+	if _, ok := d.files["source/object.yaml"]; ok {
+		t.Errorf("the source object is in the adapter: %v", d.files)
+	}
+	w.wantAdapterPublished(t, req, p.InferredFrom)
+	req.Adapter = &AdapterAcceptance{Implements: strings.Split(iface, "@")[0]}
+	if r := w.planRefusal(t, req); r.Code != refusal.OfferingRefNotPinned {
+		t.Fatalf("unpinned: %+v", r)
+	}
+}
+
+// wantAdapterPublished: a person's publish of req signs the adapter and
+// its declaration records inferredFrom.
+func (w *offeringWorld) wantAdapterPublished(t *testing.T, req DeclareRequest, inferredFrom string) {
+	t.Helper()
+	w.withOwnerPolicy(t)
+	w.login(personToken("admin@acme.com"))
+	res := w.declare(t, req)
+	b, err := w.reg.Pull(t.Context(), res.Published)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := contract.ReadInferredRecord(b.FS); !res.Signed || rec.Declaration.InferredFrom != inferredFrom || rec.Declaration.Asker.Subject != "admin@acme.com" {
+		t.Fatalf("%+v %s", res, rec.Marshal())
+	}
+}

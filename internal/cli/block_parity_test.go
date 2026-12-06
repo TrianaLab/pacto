@@ -842,3 +842,20 @@ func (pl observedPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	p.Files = map[string][]byte{block.ProducersFile: []byte("observed:\n  name: pg\n  detection: d\n")}
 	return p, err
 }
+
+// TestAdapterDraftParity: a brownfield adapter draft (--start inferred:
+// with --implements) reaches the kernel as the same change, so the same
+// plan and intent digest, from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestAdapterDraftParity(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Planners: map[block.Kind]block.Planner{block.KindAdapter: parityPlanner{}}})
+	iface := "oci://reg.io/acme/interfaces/postgresql:1.0.0@sha256:" + strings.Repeat("a", 64)
+	from := "reg.io/acme/pacto-inferred/idp-x/contributions:g1"
+	cli := s.cli(t, "adapter/acme-xpostgres", "--registry", "reg.io/acme", "--start", "inferred:"+from, "--implements", iface)
+	args := map[string]any{"kind": "adapter", "name": "acme-xpostgres", "registry": "reg.io/acme",
+		"start": map[string]any{"inferred": from}, "edit": map[string]any{"implements": iface}}
+	same(t, "adapter draft", cli, s.mcp(t, args), s.route(t, args))
+	if !strings.Contains(cli.Declarations, `"implements":"`+iface+`"`) {
+		t.Errorf("the plan carries no implements: %s", cli.Declarations)
+	}
+}

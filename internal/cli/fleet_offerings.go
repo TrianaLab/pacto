@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -277,6 +278,14 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 		}
 	}
 	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
+	if len(f.Candidates) > 0 && !f.AcceptedAsAdapter {
+		_, _ = fmt.Fprintf(w, "\tmay implement %s: pacto block plan adapter/<name> --start inferred:%s --implements <%s interface ref>@sha256:<digest> --registry <registry> --version 0.1.0 --owner <team>\n",
+			strings.Join(f.Candidates, ", "), contract.TrimOCIScheme(cmp.Or(o.From, "<contribution>")), f.Candidates[0])
+	}
+	if f.AcceptedAs != nil && f.AcceptedAsAdapter {
+		_, _ = fmt.Fprintf(w, "\taccepted as the adapter %s: no declared offering exists for it\n", f.AcceptedAs.Key)
+		return
+	}
 	if f.AcceptedAs != nil {
 		_, _ = fmt.Fprintf(w, "\taccepted as %s; accept again: %s\n", f.AcceptedAs.Key, accept)
 		return

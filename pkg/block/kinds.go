@@ -151,7 +151,7 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter, Document: doc, Adapter: "crossplane", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: adapterBindings, Suite: []SuiteCheck{{n: 15, name: "conformance kit (static)", judge: kitCheck}},
-			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: AdapterEditPaths,
 			NA: map[string]string{"Writes": "the composite kind is the target the adapter's producers.yaml names", "RBAC": grantsNothing}},
 	}
 }
@@ -169,6 +169,11 @@ var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<en
 // its platform values and its adapter per class.
 var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
 	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
+
+// AdapterEditPaths are the paths a change of an adapter sets: the
+// canonical interface a brownfield adapter drafted from an inferred
+// offering implements (D17).
+var AdapterEditPaths = []string{"implements"}
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.

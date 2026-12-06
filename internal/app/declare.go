@@ -129,6 +129,17 @@ type DeclareRequest struct {
 	// Create creates Service from a golden path: its first version, a
 	// declaration with no workload behind it.
 	Create *CreateFrom
+	// Adapter is set only on an acceptance as an adapter (D17): the
+	// inferred offering From names is drafted as an adapter of the canonical
+	// interface Adapter.Implements pins, under Service's name, and no
+	// declared offering is created for its source.
+	Adapter *AdapterAcceptance
+}
+
+// AdapterAcceptance is how an inferred offering is accepted as an adapter:
+// the canonical interface it implements, pinned by digest.
+type AdapterAcceptance struct {
+	Implements string
 }
 
 // DeclareObserved is a workload as the caller's restricted fleet view shows

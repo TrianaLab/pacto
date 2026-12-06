@@ -664,8 +664,8 @@ func isImportType(artifactType string) bool {
 // canonicalPlanner plans the interface and adapter kinds: a block another
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
-// offering it lists (start catalog).
-// ponytail: a brownfield adapter's inferred start (CI9) joins with its phase.
+// offering it lists (start catalog), and an adapter drafted from an
+// inferred offering (start inferred, adapterPlanner).
 type canonicalPlanner struct{ importPlanner }
 
 // Plan plans c through the engine its start names.
@@ -675,6 +675,10 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 		return pl.importPlanner.Plan(ctx, c)
 	case "catalog":
 		return catalogPlanner{pl.s}.Plan(ctx, c)
+	case "inferred":
+		if c.Kind == block.KindAdapter {
+			return adapterPlanner{pl.s}.Plan(ctx, c)
+		}
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -686,6 +690,10 @@ func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Ap
 		return pl.importPlanner.Publish(ctx, p, a)
 	case "catalog":
 		return catalogPlanner{pl.s}.Publish(ctx, p, a)
+	case "inferred":
+		if p.Change.Kind == block.KindAdapter {
+			return adapterPlanner{pl.s}.Publish(ctx, p, a)
+		}
 	}
 	return block.Ref{}, block.NoStart(p.Change)
 }
