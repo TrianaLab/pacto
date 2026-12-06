@@ -19,4 +19,6 @@ export const SCOPE = {
 const meTeams = () => scope.teams.slice(0, 1);
 export function inScope(v: { team?: string }) { const s = SCOPE.get(); if (s === 'fleet') return true; const ts = s === 'me' ? meTeams() : showParam() ? showParam().split(',').filter((x) => !x.startsWith('inst:')) : scope.teams; return ts.includes(v.team ?? ''); }
 export function showCur() { const sh = showParam(); const mine = scope.teams; const L = sh.split(',').filter(Boolean).map((v) => v.replace(/^inst:/, '')); return sh === 'all' || (!sh && !mine.length) ? 'Everything' : L.length ? (L.length <= 2 ? L.join(', ') : `${L.length} selected`) : `${mine[0]} (your team)`; }
+// the teams Showing names, as its label says: the teams picked, else your team, else none (everything)
+export const showTeams = () => { const sh = showParam(); return sh === 'all' ? [] : sh ? sh.split(',').filter((v) => v && !v.startsWith('inst:')) : scope.teams.slice(0, 1); };
 export const scopeLabel = () => { const s = SCOPE.get(); return s === 'fleet' ? 'Showing everything' : s === 'me' ? `Showing ${meTeams()[0] || 'your team'}` : `Showing ${showCur()}`; };

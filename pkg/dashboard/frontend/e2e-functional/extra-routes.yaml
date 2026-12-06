@@ -9,7 +9,7 @@ routes:
   # Home under a team scope and a lens
   - { id: x-home-scope, uc: UC-HOME, mock: '#/?show=payments-edge', dashboard: '#/?show=payments' }
   - { id: x-home-scope-team, uc: UC-HOME, mock: '#/?show=payments-edge&group=team', dashboard: '#/?show=payments&group=team' }
-  - { id: x-home-inferred, uc: UC-HOME, mock: '#/?show=all&lens=unowned', dashboard: '#/?lens=inferred' }
+  - { id: x-home-inferred, uc: UC-HOME, mock: '#/?show=all&lens=unowned', dashboard: '#/?show=all&lens=unowned' }
   # Build: the inspector on an environment, a ladder and a gate, and the list view
   - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:test' }
   - { id: x-build-ladder, uc: UC-ENVIRONMENTS, mock: '#/build?focus=ladder:web', dashboard: '#/build?focus=ladder:test%3Eprod' }
@@ -39,7 +39,7 @@ routes:
   - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=k8s&step=2', dashboard: '#/sources/connect?kind=k8s&step=2' }
   - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=cloud&step=2', dashboard: '#/sources/connect?kind=cloud&step=2&ep=aws%3A123456789012' }
   - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, mock: '#/sources?focus=src:crossplane', dashboard: '#/sources?focus=src:crossplane' }
-  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:production' }
+  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:eu-prod' }
   - { id: x-sources-touched, uc: UC-ADD-CLUSTER, mock: '#/sources?lens=touched', dashboard: '#/sources?lens=touched' }
   - { id: x-add-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster', dashboard: '#/sources/add-cluster' }
   - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster?how=found&cl=ap-dev&js=2', dashboard: '#/sources/add-cluster?how=found&cl=ap-dev&js=4' }

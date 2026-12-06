@@ -80,6 +80,7 @@ var httpBudgets = []httpBudget{
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
 	{"delivery-inbox", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inbox" }},
 	{"delivery-inflight", 20_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inflight" }},
+	{"delivery-breakglass", 20_000, 300, 900, func(scaleKeys) string { return "/api/delivery/breakglass" }},
 	{"delivery-environments", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/environments" }},
 	{"delivery-autonomy", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/autonomy" }},
 	{"delivery-published", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/published" }},
@@ -123,6 +124,7 @@ var notPageReads = map[string]string{
 	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
 	"agent-tools":                "the fixed list of MCP tool names this version registers, no fleet volume",
 	"delivery-adoptions":         "the GitOps objects that declare a step, read from the cluster: sized by declared objects, never by services",
+	"delivery-day2-facts":        "one Stage's workload, pod quota and backups (at most 20), no fleet volume",
 }
 
 // TestEveryDashboardReadHasABudgetRow: every GET operation of the dashboard

@@ -214,3 +214,8 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   const h = location.hash; const i = h.indexOf('?'); const q = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); q.delete('focus');
   location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));
 }
+
+// The mockup's Remove from the fleet on a member cluster: the kernel plans deleting the cluster-member block; a member
+// with environments placed on it is refused until they move.
+// uses: the environments placed on it, which keep it in the fleet until they move
+export const memberDel = (name: string, envs: string[] = []) => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it' });

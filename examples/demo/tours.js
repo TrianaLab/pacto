@@ -13,7 +13,7 @@
   // legacy-billing's page: the inferred service key, encoded as the services list links it.
   var BILLING = "#/fleet/services/k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%252Fshop%252FDeployment%252Flegacy-billing";
   var STRIPE = "#/fleet/externals/stripe";
-  var XBUCKET = "#/fleet/services/ghcr.io%252Facme%252Fpacto-inferred%252Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fxbucket";
+  var XBUCKET = "#/fleet/services/ghcr.io%252Facme%252Fpacto-inferred%252Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fs3-bucket";
 
   var style = document.createElement("style");
   style.textContent =
@@ -350,7 +350,7 @@
     // The cluster's operator maps each XRD to an inferred offering, listed muted and
     // never consumable until a person accepts it as a declared offering (515-S4).
     title: "Accept an inferred offering",
-    text: "The cluster's operator read xbucket from a Crossplane XRD, so it stays an inferred offering nobody can consume until a person sets its version and owner under Accept this offering and signs the plan.",
+    text: "The cluster's operator read s3-bucket from a Crossplane XRD, so it stays an inferred offering nobody can consume until a person sets its version and owner under Accept this offering and signs the plan.",
     hash: XBUCKET,
     target: '[data-testid="offering-accept"]'
   }, {

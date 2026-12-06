@@ -826,10 +826,10 @@ test.describe('WASM dashboard demo — workflows', () => {
     await next.click();
     await expect(stepNo).toHaveText('27 / 28', { timeout: 20_000 });
 
-    // 27 — xbucket, an inferred offering the cluster's operator read from an XRD (515-S4),
+    // 27 — s3-bucket, an inferred offering the cluster's operator read from an XRD (515-S4),
     // with the Accept fold a person plans its declared offering in. Nothing to observe.
     await expect(page.getByTestId('demo-tour-title')).toHaveText('Accept an inferred offering');
-    await expect(page).toHaveURL((url) => url.hash.includes('xbucket'), { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash.includes('s3-bucket'), { timeout: 20_000 });
     await expect(page.getByTestId('offering-accept')).toBeVisible({ timeout: 20_000 });
     await expect(next).toBeVisible();
     await next.click();

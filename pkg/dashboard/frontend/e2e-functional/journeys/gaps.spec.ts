@@ -16,6 +16,7 @@ test.beforeEach(() => test.setTimeout(240_000));
 
 const SVC = 'payments-service'; // declared, with a postgresql claim and consumers (the mockup's invoices)
 const INF = 'legacy-billing'; // inferred, with saved drafts
+const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
 const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
 const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
@@ -49,23 +50,23 @@ test.describe('UC-DAY2-OP', () => {
       await expect(dlg(page)).toHaveCount(0);
     });
   }
-  test('[UC-DAY2-OP] edge: Scale asks for replicas within the contract, a revert time and a reason', async ({ page }) => {
-    const d = await day2(page, 'Scale');
+  test('[UC-DAY2-OP] edge: Scale asks for replicas within the contract and the namespace quota, a revert time and a reason', async ({ page }) => {
+    const d = await day2(page, 'Scale', STAGED);
     const r = fld(d, /^Replicas/);
     await edits(r, '4');
     await selects(fld(d, /Reverts after/));
     await edits(fld(d, /^Reason/), 'load test e2e');
-    // the field names the promoter's bounds; the plan judges the value (delivery.AdmitDay2: ParameterOutOfRange)
-    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+/);
+    // the field names the bound the namespace ResourceQuota leaves (delivery.NamespaceQuota) inside the promoter's
+    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: the contract allows \d+ to \d+; ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
   });
   test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
     const d = await day2(page, 'Rotate secret');
     await toggles(fld(d, /Restart the .*consumers/));
   });
   test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
-    const d = await day2(page, 'Restore');
+    const d = await day2(page, 'Restore', STAGED);
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
-    await known('D-08.10', async () => selects(fld(d, /^Snapshot/)));
+    await selects(fld(d, /^Snapshot/));
     { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
     await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
   });
@@ -270,7 +271,7 @@ test.describe('UC-SETTINGS', () => {
     await selects(bg.getByRole('combobox', { name: /^For$/ }));
     await edits(fld(bg, /^Reason/), 'incident e2e');
     await expect(btn(bg, /^Request break-glass/), 'Request break-glass').toBeEnabled({ timeout: 3000 });
-    await known('D-20.16', async () => expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 }));
+    await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
 });

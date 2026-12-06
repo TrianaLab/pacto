@@ -102,10 +102,10 @@ test.describe('UC-AUDIT', () => {
     await expect(ghost).toContainText('subject hidden by the filters');
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
-    // an entity's Audit log draws its newest object's chain; a block opens its record in the Audit log
+    // an entity's Audit log draws its newest object's chain; a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-service');
     await view(page).locator('.aud-mchain .ch-blk').first().click();
-    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?.*focus=sha256/);
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?q=sha256/);
     await open(page, '#/audit');
     await pages(page);
   });

@@ -298,9 +298,9 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
 	// 18, the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
-	// sources and one child installation.
-	if len(snap.Sources) != 23 {
-		t.Errorf("sources %d, want 23: the carrier is never listed", len(snap.Sources))
+	// sources, one child installation and acme/billing's CODEOWNERS (source_backstage.go).
+	if len(snap.Sources) != 24 {
+		t.Errorf("sources %d, want 24: the carrier is never listed", len(snap.Sources))
 	}
 }
 

@@ -79,8 +79,9 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('Review the request');
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('[data-cinext]')?.textContent).toBe('I published it');
-    // Publish the request reviews it as the mockup's step 4 does, and an agent may prepare it
+    // Publish the request reviews it as the mockup's step 4 does: its Request hands the change over, and an agent may prepare it
+    expect(document.querySelector('[data-cinext]')).toBeNull();
+    expect(document.querySelector('[data-ci-request]')?.textContent).toBe('Request');
     expect(document.querySelector('.ci-body .kvg')?.textContent).toContain('gifts');
     expect(document.querySelector('.ci-body [data-ap-prev]')).not.toBeNull();
     unmount(app!); app = undefined;

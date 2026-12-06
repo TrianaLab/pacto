@@ -28,9 +28,9 @@ const FLUX_INSTALL_HINT = 'Set platform.flux.install=true on this Pacto release,
 const flat = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /**
- * The demo fleet: 17 available (the service-graph trace backend, the linked
+ * The demo fleet: 18 available (the service-graph trace backend, the linked
  * workloads, the hub's two members, the preview member pr-482 produced, the
- * Backstage catalog, the Evidence Server, the two OpenCost cost sources and the
+ * Backstage catalog, acme/billing's CODEOWNERS, the Evidence Server, the two OpenCost cost sources and the
  * retail child installation among them),
  * 1 partial
  * (registry-mirror), 1 unavailable (edge-cluster), all tallied, plus three advisory
@@ -38,7 +38,7 @@ const flat = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
  * OTLP receiver (otlp-receiver). The inventory lists them, and the tallies leave them
  * out: an advisory source that is not available never counts against the fleet.
  */
-const DEMO_SOURCES_TALLIED = 19;
+const DEMO_SOURCES_TALLIED = 20;
 const DEMO_UNTALLIED = ['detected-jaeger', 'k8s-production-mesh', 'otlp-receiver'];
 const DEMO_SOURCES_LISTED = DEMO_SOURCES_TALLIED + DEMO_UNTALLIED.length;
 
@@ -47,12 +47,12 @@ const DEMO_SOURCES_LISTED = DEMO_SOURCES_TALLIED + DEMO_UNTALLIED.length;
  * data sources, one per source kind. The demo's four egress readers come back as rows
  * of their own with `egress` set, so they never add a pill. The hub's two members
  * and the preview member share one target-snapshot pill, the Evidence Server adds an evidence-http pill and
- * the Backstage catalog a backstage-catalog pill, the two OpenCost sources share one
+ * the Backstage catalog a backstage-catalog pill, acme/billing's CODEOWNERS a repository pill, the two OpenCost sources share one
  * cost pill and the retail child adds a pacto-installation pill. The inferred offerings the cluster's
  * operator contributes (515-S4) and the golden paths the catalog holds (515-S7) come
  * through the existing detection and catalog pills.
  */
-const NAV_PILLS = 15;
+const NAV_PILLS = 16;
 const EGRESS_ROWS = { 'kernel-egress': 'partial', 'istio-egress': 'complete', 'cilium-fqdn': 'unavailable', 'egress-gateway': 'partial' };
 
 async function overviewSources(page: Page) {

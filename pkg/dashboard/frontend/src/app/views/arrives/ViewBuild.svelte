@@ -23,7 +23,7 @@
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
 
-  let { route, map = null, cat = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null } = $props();
+  let { route, map = null, cat = null, ints = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: { name: string; usedFor: string[] }[] | null } = $props();
   const code = $derived(route.query.get('mode') === 'code');
   const list = $derived(route.query.get('list') === '1');
   const impact = $derived(route.query.get('cv') === 'impact');
@@ -144,12 +144,18 @@
   // the mockup's mList(): every block on one list with its kind and what it gives, a found one tagged and opened in its
   // create flow; Find a block filters it and keeps the words in ?lq= (replaceState: typing re-routes nothing)
   type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
+  // the mockup's platformBlocks(): its groups and words. The environments are one block (the map they promote through),
+  // a gate is named by what it asks where the mockup names it, and the integrations are what Pacto detected running.
+  const GATE_N: Record<string, string> = { impact: 'Production gate', readiness: 'Readiness minimum', person: 'Who approves what' };
   const blocks = $derived<Blk[]>(map ? [
-    ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments', gives: `an environment · ${offIn(r)} · ${plural(ladIn(r).length, 'ladder')}`, h: mFHref('env:' + r.id) })),
-    ...map.ladders.map((l) => ({ n: l.name, gt: 'Environments', gives: `a ladder: ${l.path.join(' → ')}`, h: mFHref('ladder:' + l.id) })),
+    { n: 'Environments', gt: 'Environments', gives: `your environments, in promotion order: ${map.ladders.map((l) => `${l.name}: ${l.path.map(nmOf).join(" → ")}`).join("; ") || "no ladder yet"}`, h: '#/build/environments' },
+    { n: 'Temporary environments', gt: 'Environments', gives: 'per pull request environments that expire on their own', h: '#/build/environments' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'found running; not offered yet', h: cfHref('offer', 2) + '&use=' + encodeURIComponent(o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
     ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfHref('golden-path', 2) + '&use=' + encodeURIComponent(g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
-    ...map.gates.map((g) => ({ n: g.type, gt: 'Gates and policies', gives: `${g.label !== g.type ? g.label + ' · ' : ''}holds changes on ${plural(g.steps, 'promotion step')}`, h: mFHref('gb:' + g.type) })),
+    ...map.gates.map((g) => ({ n: GATE_N[g.type] ?? g.type, gt: 'Gates and policies', gives: `${g.label !== g.type ? g.label + ' · ' : ''}holds changes on ${plural(g.steps, 'promotion step')}`, h: mFHref('gb:' + g.type) })),
+    { n: 'Read-only scope', gt: 'Agent access', gives: 'agents read the contract map, impact and checks', h: '#/build/new?goal=agent&step=1' },
+    { n: 'Authoring scope', gt: 'Agent access', gives: 'agents draft contracts and build blocks; people approve and sign', h: '#/build/new?goal=agent&step=1' },
+    ...(ints ?? []).map((x) => ({ n: x.name, gt: 'Integrations', gives: x.usedFor.join(', ') || 'detected at install', h: '#/sources' })),
   ] : []);
   let lq = $state(untrack(() => route.query.get('lq') ?? ''));
   const listed = $derived(blocks.filter((b) => !lq.trim() || `${b.n} ${b.gt} ${b.gives}`.toLowerCase().includes(lq.trim().toLowerCase())));

@@ -27,10 +27,10 @@ export const N = {
   'us-west': 'staging-west',
   'hub': '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11',
   'team-billing': 'prod',
-  // offerings and golden paths: the mockup's inferred kafka-topic is the demo's inferred xbucket (the offering waiting for
+  // offerings and golden paths: the mockup's inferred kafka-topic is the demo's inferred s3-bucket (the offering waiting for
   // review); its declared starter offerings bucket and queue and its second card set are the demo's other declared ones
   'postgresql': 'postgresql',
-  'kafka-topic': 'xbucket',
+  'kafka-topic': 's3-bucket',
   'bucket': 'objectstore',
   'queue': 'redis',
   'opensearch': 'security-scanning',

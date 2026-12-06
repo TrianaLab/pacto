@@ -95,7 +95,7 @@
 {#snippet actions()}<button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
 {#snippet timeSum()}Time: <b>{rangeTxt}</b>{/snippet}
 {#snippet stream()}
-  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : `${fmt(page.total)} events`} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
+  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
     {:else if page.events?.length}{#snippet row(e: AuditEvent)}<AudRow {e} />{/snippet}<PagedList items={page.events} {row} key="ap" per={AUD_PER} total={page.total} label="events" cls="aud-list" />
     {:else}<p class="empty">No event matches these filters.</p>{/if}
