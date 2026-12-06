@@ -1,6 +1,7 @@
 // The entity pages (#600, phase M5): one truth per kind (the strip, the page header and the body read the same statusOf
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
@@ -18,6 +19,7 @@ import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
 import { asOfText } from '../../kit/kit.ts';
+import { removeCommand } from '../../../lib/clusters.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -103,6 +105,14 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelector('.ph .code-btn')).not.toBeNull();
+  });
+
+  it('service: Edit owner starts from the contact routes the current revision declares; none read is unknown, never none', () => {
+    const rev = { entity: { kind: 'revision', key: 'rev' }, revision: { ownership: { contacts: { items: [{ type: 'email', value: 'pay@acme.io', purpose: 'support' }], truncated: false } } } };
+    const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, rev as never);
+    expect([m.contacts, m.contactsTruncated]).toEqual([[{ type: 'email', value: 'pay@acme.io', purpose: 'support' }], false]);
+    // with no revision read, Edit owner sends no contact list, so it never drops the routes the contract declares
+    expect(serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code).contactsTruncated).toBe(true);
   });
 
   it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
@@ -203,7 +213,8 @@ describe('the entity pages', () => {
     expect([...document.querySelectorAll('#c-src .srcv .ln')].map((l) => l.textContent)).toEqual(['1', '2']);
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
     expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no software inventory');
-    expect(text('#c-fields summary .more')).toBe('unknown for this revision');
+    // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
+    expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
   });
 
   it('service: the golden path it was created from reads by name and version, never [object Object]', () => {
@@ -315,6 +326,18 @@ describe('the entity pages', () => {
     expect(evidenceOf(['mesh', 'kubernetes-workloads', 'weird', 'traces', 'weird'])).toEqual(['workloads', 'edges', 'traces', 'weird']);
     expect(document.querySelector('.fold a[href="#/sources/targets-eu"]')).not.toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    // a member with no join read offers no person-signed decision
+    expect(document.querySelector('[data-clact]')).toBeNull();
+    unmount(app);
+    // Re-approve and Remove (M13c2): each hands off a person's signed command, never a write of the dashboard's
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins' } } as never } });
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-clact="remove"]')!.click();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Remove eu-prod' });
+    document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Re-approve eu-prod' });
+    expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
+    ui.dialog = null;
   });
 
   const att = (errors: number, warnings: number) => ({ errors, warnings, info: 0, worst: [] });
@@ -416,7 +439,7 @@ describe('the mockup frame on every entity page', () => {
     expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
   });
 
-  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', () => {
+  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', async () => {
     history.replaceState(null, '', '#/services/legacy-billing?declare=1&drafts=1');
     const d = { meta, entity: { kind: 'service', key: 'k8s:x/shop/Deployment/legacy-billing', label: 'legacy-billing', declaration: 'inferred' }, service: { sources: { items: [] } } };
     const declare = { plan: { version: '0.1.0', intentDigest: 'i', ranges: [], contract: { text: 'service: {}' } }, signing: { mode: 'fresh-login' }, write: { available: true }, drafts: [{ tag: 'draft-3', digest: 'sha256:d', signed: true, state: 'open', asker: { subject: 'bob@acme.io' } }], draftsTotal: 1 };
@@ -425,6 +448,20 @@ describe('the mockup frame on every entity page', () => {
     const b = btns();
     for (const a of ['Declare legacy-billing 0.1.0', 'Save draft', 'Accept', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
     expect(heads()).toContain('Audit log about legacy-billing');
+    unmount(app);
+    // Edit a draft (M13c2): it loads into Declare this service, and Save draft saves a new draft that supersedes it
+    const declared = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ plan: declare.plan } as never);
+    const accepted = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (body) => ((body as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4' } : {}) as never);
+    app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-draftedit="draft-3"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-draftedit="draft-3"]')!.getAttribute('aria-pressed')).toBe('true'));
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Save draft')!.click();
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
+    expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);
+    expect(accepted.mock.calls[1][0]).toMatchObject({ fromDraft: { tag: 'draft-3', digest: 'sha256:d' } });
+    expect(ui.toast).toContain('It supersedes draft-3, now withdrawn.');
+    declared.mockRestore(); accepted.mockRestore();
   });
 
   it('contract: Compare two revisions opens the compare of the two picked; the Audit log is about the revision', () => {

@@ -207,23 +207,25 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 	}
 }
 
-// TestDemoCandidatesMatchByUID: the demo hub's three candidates are read
+// TestDemoCandidatesMatchByUID: the demo hub's four candidates are read
 // through MatchCandidates: eu-prod's Argo CD Secret states eu-prod's UID and
 // matches it, adding prod to its inventory environments with the label named
-// and leaving what eu-prod signed alone; staging-west states no UID and
-// ap-dev-pool, a Cluster API cluster, neither; nothing else gains one.
+// and leaving what eu-prod signed alone; staging-west states no UID, nor does
+// ap-dev's Secret, which stays unmatched beside the pending member of that
+// name (only a UID matches), and ap-dev-pool, a Cluster API cluster, neither;
+// nothing else gains one.
 func TestDemoCandidatesMatchByUID(t *testing.T) {
 	l := demoClusterJoins()
 	var got []string
 	for _, c := range l.Candidates {
 		got = append(got, c.Source+" "+c.Name+" "+c.Match)
 	}
-	want := []string{"argocd eu-prod matched", "argocd staging-west unmatched", "capi ap-dev-pool unmatched"}
+	want := []string{"argocd eu-prod matched", "argocd ap-dev unmatched", "argocd staging-west unmatched", "capi ap-dev-pool unmatched"}
 	if !slices.Equal(got, want) || l.CandidatesCompleteness != fleet.CompletenessComplete || len(l.Limitations) != 0 {
 		t.Fatalf("candidates = %v (%s, %v), want %v", got, l.CandidatesCompleteness, l.Limitations, want)
 	}
-	if m := l.Candidates[0].Member; m == nil || m.Name != "eu-prod" || l.Candidates[1].Reason != "the candidate states no cluster UID" {
-		t.Errorf("eu-prod member = %+v, staging-west reason %q", m, l.Candidates[1].Reason)
+	if m := l.Candidates[0].Member; m == nil || m.Name != "eu-prod" || l.Candidates[2].Reason != "the candidate states no cluster UID" {
+		t.Errorf("eu-prod member = %+v, staging-west reason %q", m, l.Candidates[2].Reason)
 	}
 	for _, c := range l.Clusters {
 		signed := delivery.AdvertisedEnvironments(nil, c.Name, c.NameSource)
@@ -298,9 +300,10 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
 	// 18, the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
-	// sources, one child installation and acme/billing's CODEOWNERS (source_backstage.go).
-	if len(snap.Sources) != 24 {
-		t.Errorf("sources %d, want 24: the carrier is never listed", len(snap.Sources))
+	// sources, one child installation, acme/billing's CODEOWNERS (source_backstage.go) and the five readers eu-prod
+	// answers through its live channel (demoMemberLiveSources).
+	if len(snap.Sources) != 29 {
+		t.Errorf("sources %d, want 29: the carrier is never listed", len(snap.Sources))
 	}
 }
 

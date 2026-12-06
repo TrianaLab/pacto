@@ -20,7 +20,7 @@
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusters, readClusterLabels, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusters, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -96,8 +96,31 @@
   readClusters().then((c) => (clusters = c ?? []));
   readClusterLabels().then((l) => (labels = l));
   const runsOn = (sel: string) => selMatch(sel, clusters, labels);
-  const placements = $derived(d.envs.flatMap((e) => (e.sel ? runsOn(e.sel).map((c) => ({ kind: 'placement', name: slug(`${e.name}-${c}`), values: { environment: slugName(e.name), target: { cluster: c } } })) : [])));
+  // the environment offering each environment runs on (#600 M13c2), from its published placement; null: unknown, not none
+  let offs = $state<Record<string, string> | null>({});
+  readEnvOfferings().then((o) => (offs = o));
+  const offOf = (id: string) => offs?.[map?.rungs.find((r) => r.id === id)?.name ?? id];
+  // a new environment offering plans the placement named after the environment again, with that target
+  const placements = $derived(d.envs.flatMap((e) => [...(e.sel ? runsOn(e.sel).map((c) => ({ kind: 'placement', name: slug(`${e.name}-${c}`), values: { environment: slugName(e.name), target: { cluster: c } as Record<string, string> } })) : []),
+    ...(e.off ? [{ kind: 'placement', name: slugName(e.name), values: { environment: slugName(e.name), target: { offering: e.off } as Record<string, string> } }] : [])]));
   let pPlans = $state<{ c: (typeof placements)[number]; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
+  // An environment the draft deletes (#600 M13c2): the Stages into it retire with it, and where it runs goes once the ladders
+  // publish (a placement is kept while the map lists its environment): each placement Pacto writes for it (its own name,
+  // or <environment>-<cluster> per target) is planned as a delete then, and one never published is not there to remove.
+  const gone = $derived((map?.rungs ?? []).filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
+    stages: Math.max(0, ...(map?.ladders ?? []).flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
+    places: [...new Set([slugName(r.name), ...r.envs.map((t) => slug(`${r.name}-${t.name}`))])], off: offOf(r.id) })));
+  let removed = $state<string[]>([]);
+  async function unplace() {
+    for (const p of gone.flatMap((x) => x.places)) {
+      const c = { kind: 'placement', name: p, action: 'delete' as const };
+      const pl = await api.blockPlan(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
+      const r = pl.refusals?.[0];
+      if (r?.code === 'NotFound') continue;
+      if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
+      await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' }); removed = [...removed, p];
+    }
+  }
   const change = () => { const c = G ? ladderChange(G, d, src) : { code: 'NotFound', message: 'Pacto could not read the platform map.' }; if ('code' in c) throw c; return c; };
   async function preview() {
     busy = true; refused = null; plan = null;
@@ -107,7 +130,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); await unplace(); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
   const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message })),
@@ -135,12 +158,12 @@
   {#snippet nav(next: number, label: string)}<div class="actions flow-nav"><a class="btn" href={step === 2 ? '#/build' : withQ(pathOf(), { step: step - 1 })}>Back</a>{#if next}<a class="btn primary" href={withQ(pathOf(), { step: next })}>{label}</a>{/if}<AgentPrompt {spec} /></div>{/snippet}
   {#if step === 3}
     {@render errBox()}{@render graph()}
-    <section class="sec" aria-labelledby="edi-h"><h2 id="edi-h" class="h4">What changes</h2>{#if diff.length}<ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{/each}</ul>{:else}<p class="more">Nothing yet.</p>{/if}
+    <section class="sec" aria-labelledby="edi-h"><h2 id="edi-h" class="h4">What changes</h2>{#if diff.length}<ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{/each}{#each gone as x (x.r.id)}<li data-edgone={x.r.id}><span class="t1">{x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}</span><span class="s">where it runs goes once the ladders publish: placement {x.places.join(', ')}{#if x.off}, releasing the environment offering <span class="mono">{x.off}</span>{/if}</span></li>{/each}</ul>{:else}<p class="more">Nothing yet.</p>{/if}
       {#if busy}<p class="more">Planning the ladders…</p>{:else if plan && !all.length}<dl class="kv"><dt>declarations</dt><dd><pre class="code cv-snip">{plan.declarations}</pre></dd>{#if plan.needsPerson?.length}<dt>a person clears</dt><dd>{plan.needsPerson.join(', ')}</dd>{/if}</dl>{/if}
       <h3 class="h4">Services per ladder</h3><ul class="rows ed-cnts">{#each G.ladders as l (l.id)}<li><span class="t1">{l.name}</span><span class="r">{l.services}</span></li>{/each}</ul></section>
     {@render nav(4, 'Review and publish')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
   {:else if step === 4 && published}
-    <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {NAME} is published</h2><p>Signed to <span class="mono">{published}</span>; Delivery and every Stage now use it.</p><div class="actions"><a class="btn primary" href="#/delivery">See it in Delivery</a><a class="btn" href={withQ(pathOf(), { step: 2 })}>Edit again</a></div></section><Cli s="pacto block publish ladder/{NAME}" mcp="pacto_block_publish" />
+    <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {NAME} is published</h2><p>Signed to <span class="mono">{published}</span>; Delivery and every Stage now use it.{#if removed.length} Removed {plural(removed.length, 'placement')}: {removed.join(', ')}.{/if}</p>{#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}<div class="actions"><a class="btn primary" href="#/delivery">See it in Delivery</a><a class="btn" href={withQ(pathOf(), { step: 2 })}>Edit again</a></div></section><Cli s="pacto block publish ladder/{NAME}" mcp="pacto_block_publish" />
   {:else if step === 4}
     {@render errBox()}
     <section class="card"><h2>Publish the ladders</h2><ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{:else}<li><span class="t1">No changes</span></li>{/each}</ul><p class="more">Sensitive: a second person approves.</p>{#if plan?.needsPerson?.length}<p class="more">{#each plan.needsPerson as c, i (c)}{#if i}, {/if}<span class="mono">{c}</span>{/each}: only a person clears {plan.needsPerson.length > 1 ? 'these' : 'this'}.</p>{/if}
@@ -167,16 +190,17 @@
         <section class="card lm-n ed-n" data-edk={e.id} aria-label="Environment {e.name}"><h3 class="lm-nh" id="ed-{e.id}">{e.name}{#if !map.rungs.some((x) => x.id === e.id)} <span class="tag acc">new</span>{:else if r?.source === 'inferred'} <span class="tag dash">inferred</span>{/if}</h3>
           <label class="fld"><span>Name</span><input data-led-name={e.id} value={e.name} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.name = slug(ev.currentTarget.value); })}></label>
           <label class="fld"><span>Runs on</span><input data-led-sel={e.id} value={e.sel ?? ''} placeholder={r?.envs.length ? 'unchanged, or region=eu' : 'region=eu'} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.sel = ev.currentTarget.value.trim() || undefined; })}></label>
+          {#if e.off || offOf(e.id)}<label class="fld"><span>Environment offering</span><input data-led-off={e.id} value={e.off ?? offOf(e.id)} placeholder="registry.example.com/offerings/vcluster@sha256:…" autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { const v = ev.currentTarget.value.trim(); x.envs.find((y) => y.id === e.id)!.off = v && v !== offOf(e.id) ? v : undefined; })}><small>The offering that creates each cluster, pinned by digest.</small></label>{/if}
           {#if e.sel}{@const on = runsOn(e.sel)}<p class="ed-pv">{on.length ? `runs on ${plural(on.length, 'cluster')}: ${on.slice(0, 3).join(', ')}${on.length > 3 ? ` +${on.length - 3}` : ''}` : labels ? `no cluster matches ${e.sel}` : 'the cluster labels are unknown: Pacto could not read them'}</p>{/if}
           <p class="ed-pv">{#if r?.envs.length}<span class="lm-ds" aria-hidden="true">{#each r.envs as t (t.name)}<i class="lmd lmd-{t.st}"></i>{/each}</span><span class="ed-cnt">today: {plural(r.envs.length, 'target')}</span> <span class="more ed-names" title={r.envs.map((t) => t.name).join(', ')}>{r.envs.slice(0, 3).map((t) => t.name).join(', ')}{r.envs.length > 3 ? ` +${r.envs.length - 3}` : ''}</span>{:else}<span class="ed-cnt">no target yet</span>{/if}</p>
           <p class="more">{r?.ladders.length ? `On ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'On no ladder'}</p>
           {#if fieldErr['env:' + e.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr['env:' + e.id][0]}</span> {fieldErr['env:' + e.id][1]}</p>{/if}
           <p class="lm-nf"><button type="button" class="linkb" onclick={() => delEnv(e.id)}>Delete</button></p>
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button>{#if proposed}<a class="btn" href={proposed.href}>{proposed.names}: proposed</a>{/if}</div>
-        {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}</section>
+        {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}{#if !offs}<p class="more">Pacto could not read the placements: the environment offering each environment runs on is unknown.</p>{/if}</section>
     {/if}
     <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets by the cluster label</span><select onchange={(e) => setTg(e.currentTarget.value)}><option value="" selected={tg === ''}>not grouped</option><option value="place" selected={tg === 'place'}>cluster or namespace</option>{#each keys as k (k)}<option value="label:{k}" selected={tg === `label:${k}`}>{k}</option>{/each}</select><small>Only your view.{#if keys.length} Labels as your GitOps and cluster managers name them.{/if}</small></label></div></section>
     {@render nav(3, 'Preview the impact')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
-    <KdHist kind="ladder" id={NAME} />
   {/if}
+  <KdHist kind="ladder" id={NAME} />
 {/if}

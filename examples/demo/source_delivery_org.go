@@ -20,6 +20,9 @@ import (
 
 // orgDelivered are the generated services with Stages: all of team payments
 // and one of six other teams.
+// demoOrdersService is the narrative's commerce service with Stages of its own.
+const demoOrdersService = "orders-service"
+
 var orgDelivered = []string{"payments-reconciler", "payments-ledger", "payments-batch", "payments-worker", "payments-webhooks",
 	"payments-router", "refunds-service", "payouts-service", "chargebacks-service", "settlement-reports",
 	"identity-webhooks", "search-query", "notification-router", "reviews-service", "price-engine", "mobile-bff"}
@@ -91,6 +94,16 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 			w.at[env+"/"+n] = -2
 			d.stages = append(d.stages, st)
 		}
+	}
+	// orders-service, the commerce service the narrative publishes, ships
+	// through Flux in test and production too: its Stages have run what its
+	// last publish offered since before the week, so its page names where it
+	// is delivered and its day-2 operations plan on a Stage.
+	for _, env := range []string{story.Test, story.Prod} {
+		st := newStage(demoOrdersService, env)
+		st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+		st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
+		d.stages = append(d.stages, st)
 	}
 	// The week: version -1 six days ago, then production's version over the
 	// last day, then the next version in test for every second service.

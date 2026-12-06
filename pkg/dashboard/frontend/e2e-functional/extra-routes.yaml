@@ -11,7 +11,7 @@ routes:
   - { id: x-home-scope-team, uc: UC-HOME, mock: '#/?show=payments-edge&group=team', dashboard: '#/?show=payments&group=team' }
   - { id: x-home-inferred, uc: UC-HOME, mock: '#/?show=all&lens=unowned', dashboard: '#/?show=all&lens=unowned' }
   # Build: the inspector on an environment, a ladder and a gate, and the list view
-  - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:test' }
+  - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:prod' }
   - { id: x-build-ladder, uc: UC-ENVIRONMENTS, mock: '#/build?focus=ladder:web', dashboard: '#/build?focus=ladder:test%3Eprod' }
   - { id: x-build-gate, uc: UC-ENVIRONMENTS, mock: '#/build?focus=gb:no-critical-vulns', dashboard: '#/build?focus=gb:check' }
   - { id: x-build-list, uc: UC-BUILD-WRITE, mock: '#/build?list=1', dashboard: '#/build?list=1' }
@@ -47,9 +47,14 @@ routes:
   - { id: x-metrics-runs, uc: UC-METRICS, mock: '#/metrics/runs', dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, mock: '#/metrics?lens=cost', dashboard: '#/metrics?lens=cost' }
   - { id: x-delivery-env, uc: UC-PROMOTE, mock: '#/delivery?focus=env:production', dashboard: '#/delivery?focus=env:prod' }
-  - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/orders-service/contract?dep=payments-service' }
-  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on Settings
-  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings#breakglass' }
+  # the Showcase's contract, payments-reconciler, which the demo shapes as the mockup's invoices (no readiness yet, the
+  # object store claimed), asked for a dependency it does not have: the mockup's ledger is no dependency of invoices, so
+  # its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
+  - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
+  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on
+  # Settings, so both open Settings: at #breakglass itself the break-glass row's link to the card would point at the page
+  # it is on, where the mockup's navigates
+  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings' }
   - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, mock: '#/services/shipping-quote-3', dashboard: '#/services/orders-service' }

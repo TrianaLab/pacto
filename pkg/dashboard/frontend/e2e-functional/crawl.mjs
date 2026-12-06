@@ -110,7 +110,10 @@ const PAGE_LIB = () => {
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     fx(tgt) { const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: location.hash !== h0, scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
-    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open])')) { d.open = true; n++; } return n; },
+    // a page's overflow menu (details.ovm) opens too: the mockup's controls were recorded with it open, so its items
+    // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
+    // (details.mt-ovm) stays closed: its button is exercised opening it, as the mockup's was recorded
+    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm)')) { d.open = true; n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
     copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
       for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
@@ -205,9 +208,13 @@ async function crawlRoute(ctx, r, vp) {
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
+  // a bare environment word whose href carries it folds to * like the fleet's names (the Stage links' "test"): the first
+  // of the key stands for it, so the environment words of its other members are kept for asym.mjs to pair (D-76)
+  const ENVW = /^(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|prod-[a-z]+|eu-prod|us-west)$/;
+  for (const c of todo) { const e = ctls.filter((x) => x.key === c.key && ENVW.test(x.label.trim())).map((x) => x.label.trim()); if (e.length) c.envs = [...new Set(e)]; }
   let dirty = false; const endSeen = new Set();
   const exercise = async (c, parent) => {
-    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel };
+    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }

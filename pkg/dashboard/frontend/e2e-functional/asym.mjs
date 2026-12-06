@@ -31,7 +31,12 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
   // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data, as the mockup's rows,
   // whose counts and versions fold them into <data rows>
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
-  ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens });
+  // an entity page's Audit log draws the Chain only when the newest object about it was published or imported (the
+  // mockup's audSection rule, the build's AudMini): the demo's newest object about a service is its publish, the mockup's
+  // fleet's is not, so its blocks are the fleet's data where the mockup's route draws no Chain at all (D-103)
+  // ponytail: presence-only, the Chain's own controls are compared on the routes whose mockup draws one (cluster, source)
+  if (/\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens, envs: x.envs });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
@@ -43,21 +48,51 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 //   environment and ladder names, in the ladder controls ("Gate into edge: waves", "Move dev later", "Open the web
 //                     ladder", a bare "staging" chip), become <env>: the mockup's ladders are not the demo's
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
-const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
-const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
-// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)" and "N parameter(s)" count the fleet's data: the
+const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
+// a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
+const CHAIN = /^[a-z0-9*-]+( → [a-z0-9*/-]+)*(: from [a-z0-9*/-]+)?$/;
+const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || (k === 'link' && CHAIN.test(l) && / → |: from /.test(l)) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
+// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)", "N parameter(s)" and a contract's
+// "N interface(s) · N operation(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
 // a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
 // 80–90"): the fleet's data
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter)s\b/g, "# $1").replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// a Build map station counts its offerings and ladders ("1 offering · 2 ladders"); on a narrow screen it names its
+// ladders instead, the fleet's ("test → prod, edge-cluster/staging → prod"): <ladders>. Its ✕ refusal mark follows the
+// last plan of the draft, the fleet's state, never a control of its own
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
+// template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
+// tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
+// a gate marker on the map names its ladder, the gates on its step and what they would hold. Each folds into one class
+// per route, compared by presence like <data rows>.
+const GATE_RULE = /^(Contracts entering the |No breaking change for |# approvals? from |A person approves|A signed verdict from |Only [A-Z][a-z]{2}|Not on |Waves of |What runs matches the contract|No confirmed |Readiness # or more|Judged over |The Stage's own verify)/;
+const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives.ts'), 'utf8').match(/export const STARTER_SRC[^}]+\}/)[0].matchAll(/: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48)).filter((v) => /[A-Za-z]{3}/.test(v));
+// the starter catalog's offerings by name (an environment's Add… lists those it does not offer yet: the fleet's data)
+const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
+const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by |XRD |no provider declares )/.test(l);
+const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
+  // a Data sources map node reads its kind, then the state, counts and age of what it read: the fleet's data, so one
+  // control per kind ("Argo CD · 2✕Refused: ApplierOverlap▲1 connected" on the mockup, "Argo CD✓1 connected" here)
+  { const m = k === 'button' && !key.includes(' > ') && l.match(SRC_NODE); if (m) return 'button:<source> ' + m[1]; }
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
+  // an offering chip's × names the offering and where it is available or bundled (an environment, a golden path): the
+  // fleet's offerings, one class with the dialog it opens
+  if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
+  if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
+  if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
+  // a chip linking an offering by its catalog name is a row of the fleet's offerings
+  if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
+  // (its ladder is one name or a chain of stations, and it lists gates or what they hold: a template's "a database and an
+  // optional cache: # slots" and a version picker's "*: pick * for *" are copy, never a marker)
+  if (k === 'button' && !key.includes(' > ') && /^[a-z*][a-z0-9*-]*( → [a-z0-9*/-]+)*: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l) && /,| · w|→/.test(l)) return 'button:<gate markers>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
@@ -164,7 +199,7 @@ for (const rk of Object.keys(REAL).sort()) {
   // an environment chip whose word the crawler took for the fleet's data (its own href carries it, ?env=test) is still an
   // environment chip: a bare * whose real label is an environment name pairs with the mockup's <env>
   const ENV1 = new RegExp('^(?:' + ENV.source + ')$');
-  const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && ENV1.test(v.label || ''));
+  const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && [v.label || '', ...(v.envs || [])].some((l) => ENV1.test(l)));
   // the mockup's control whose name the crawler kept (its fleet's bucket, a claim no link of that page names) and whose
   // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
   // the class both draw is compared below
@@ -180,6 +215,13 @@ for (const rk of Object.keys(REAL).sort()) {
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
+    // two promoter gates of the fleet's own types paired by their likeness (the mockup's impact into production, the
+    // demo's soak into prod): each fleet gates its own environments, as an extra gate below
+    const pg = (x) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(x.split(' > ').pop());
+    if (best && pg(k) && pg(best)) { used.add(best); continue; }
+    // a dialog's furniture (Close, Code) under a control the real build lacks: the missing control is reported itself,
+    // and the same button under another dialog is no copy of it
+    if (best && k.includes(' > ') && (label(k) === label(best) || [k, best].every((x) => /^Agent prompt: /.test(label(x)))) && !(pre(k) in r)) { used.add(best); add(route, 'missing', k, w); continue; }
     if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
@@ -195,8 +237,13 @@ for (const rk of Object.keys(REAL).sort()) {
   const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
   const fleetGate = (e) => gated && /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
   // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
-  const blind = (e) => e.includes(' > ') && (MOCK[rk] || {})[pre(e)]?.eff === 'error';
-  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
+  // (the mockup's key may name with * what the real one folds to <env>: "*/*", "<env>/<env>")
+  const star = (x) => x.replace(/<env>/g, '*');
+  const blind = (e) => e.includes(' > ') && Object.entries(MOCK[rk] || {}).some(([mk, v]) => v.eff === 'error' && (mk === pre(e) || star(mk) === star(pre(e))));
+  // a gate block the demo's Stages run that the mockup's fleet does not (a row of the Build list, named by its type),
+  // on a list whose mockup names its own gate blocks
+  const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities)$/.test(e);
+  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !fleetGateRow(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
   for (const k of Object.keys(m)) {
     if (!(k in r)) continue;
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);

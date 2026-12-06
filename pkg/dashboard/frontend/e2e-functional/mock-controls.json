@@ -49112,7 +49112,7 @@
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
-   "eff": "text+tip"
+   "eff": "nav+text+ctl+scroll+tip"
   },
   "link:# critical advisory affects # services, # in *": {
    "kind": "link",

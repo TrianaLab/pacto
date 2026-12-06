@@ -170,9 +170,14 @@ export const targetParts = (key: string, label = '') => { const [cl = '', ns = '
 
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
-export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string };
+// owner and version: the provider's owner and current version (the mockup's svcNode sub), read on the service page only
+export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string; owner?: string; version?: string;
+  // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
+  claim?: components['schemas']['Fleet.DeclaredClaim'] };
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
+  // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
+  contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
   consumers: (Row & { name: string; state: string })[]; hiddenConsumers: number; deps: Dep[];
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
@@ -198,13 +203,16 @@ export type ServiceModel = {
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
   security: Security | null;
 };
-export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string };
+export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
+  // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it
+  findings: { id: string; pkg: string; version: string; sev: string; fix: string }[] };
 // securityOf: the service's worst running revision's security summary, else its newest revision's
 export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   const r = s.security?.running?.[0] ?? s.security?.newest;
   if (!r) return null;
   const x = r.security;
-  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '', sbomRef: x.sbomRef ?? '',
+    findings: (x.findings ?? []).map((f) => ({ id: f.id, pkg: f.package, version: f.version ?? '', sev: f.severity, fix: f.fixedIn ?? '' })) };
 }
 
 // obsUrlOf: the first observability URL the contract declares: the evidence of its observability readiness claim, else
@@ -231,7 +239,11 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
   const o = s.origin;
+  // a service carries no contact routes (only a revision does: fleet OwnershipInfo.Contacts), so Edit owner starts from the
+  // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
+  const cs = rv?.ownership?.contacts ?? s.ownership?.contacts;
   return {
+    contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated,
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
@@ -345,12 +357,32 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
   // several clusters is listed once per cluster), as the delivery read reports them
-  const withStages = withStageFiles(code, name, dlv);
-  return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+  const withStages = await withDrift(withStageFiles(code, name, dlv), d.service.deployments?.items ?? []);
+  // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
+  const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
+  const sm = serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs });
+  sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
+  return { model: { ...sm } };
 }
 
 // the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
 // environment: a Stage placed on several clusters is listed once per cluster), as the delivery read reports them
+// The mockup's Code diff: the contract against what runs, read from the first target of the service that reports a
+// finding (its workload and cluster, what the contract asks at the finding's path and what the cluster reports); a
+// service whose targets all conform has nothing to diff, and a failed read leaves the diff out rather than invent one.
+async function withDrift(code: CodeSpec, deployments: { key: string; label?: string; status?: string }[]): Promise<CodeSpec> {
+  const f0 = code.files[0];
+  if (!f0 || f0.kind !== 'contract') return code;
+  const t = deployments.find((x) => x.status === 'NonCompliant' || x.status === 'Warning');
+  if (!t) return deployments.length ? { ...code, files: [{ ...f0, nodiff: true }, ...code.files.slice(1)] } : code;
+  const d = await detail('target', t.key).catch(() => null);
+  const m = d && isTargetDetail(d) ? targetModel(d) : null;
+  const f = m?.findings[0];
+  if (!m || !f) return code;
+  const diff: [string, string][] = [[' ', `# ${m.tkind}/${m.name} in ${m.cluster}`], ['-', `${f.path || f.code}   # desired by the contract`], ['+', `${f.message}   # live: ${f.code}`]];
+  return { ...code, files: [{ ...f0, diff }, ...code.files.slice(1)] };
+}
+
 function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
   return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
@@ -367,7 +399,7 @@ export type ContractModel = {
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
-  envs: Env[]; envTotal: number; keys: CfgKey[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
+  envs: Env[]; envTotal: number; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
   // the breaks accepted on this bundle; null when no source read its acceptance records (unknown, never none)
   acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
@@ -392,12 +424,34 @@ export type Prov = { source: string; sig: components['schemas']['Fleet.BundleSig
 export type Field = { path: string; prov: 'declared' | 'accepted' | 'attested' | 'inferred'; by: string; asOf: string; value: string };
 const ENV_ST: Record<string, string> = { pass: 'ok', fail: 'err', unverified: 'warn', skip: 'unknown' };
 export const isSecretRef = (v: string) => /^\$\{[^}]+\}$/.test(v);
+// A configuration key as the configuration's schema describes it (the mockup's keys list): its type, schema default,
+// whether it is required and what it is for, with the secret reference its value names (metadata only, never resolved).
+export type CfgProp = { key: string; block: string; type: string; def: string; required: boolean; description: string; secretRef: string };
+export function cfgProps(r: { configurations?: { items?: unknown[] | null } }): CfgProp[] {
+  return (r.configurations?.items ?? []).flatMap((c0) => {
+    const c = c0 as { name?: string; values?: { items?: { key?: string; value?: string }[] | null }; content?: { properties?: { key?: string; value?: string; type?: string; required?: boolean; description?: string }[] | null } };
+    const vals = new Map((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? '']));
+    const props = c.content?.properties ?? [];
+    const ref = (k: string) => (isSecretRef(vals.get(k) ?? '') ? vals.get(k)! : '');
+    return [...props.map((x) => ({ key: x.key ?? '', block: c.name ?? '', type: x.type ?? '', def: x.value && x.value !== '(any)' ? x.value : '', required: !!x.required, description: x.description ?? '', secretRef: ref(x.key ?? '') })),
+      ...[...vals.keys()].filter((k) => !props.some((x) => x.key === k)).map((k) => ({ key: k, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: ref(k) }))];
+  });
+}
 export function fieldsOf(f?: components['schemas']['Fleet.FieldsPreview']): Field[] | null {
   return f ? (f.items ?? []).map((x) => ({ path: x.field, prov: x.provenance, by: x.by || x.source || '', asOf: x.asOf ?? '', value: x.value })) : null;
 }
+// The fields a revision's pacto.yaml itself carries, when Pacto reports no provenance for it (a revision no declaration or
+// inferred record produced, or an earlier one): its owner and each dependency's compatibility are declared there, or
+// accepted where an acceptance record attached to the bundle names the field.
+export function declaredFields(r: RevisionDetail['revision'], revKey: string): Field[] {
+  const acc = new Map((r.provenance?.bundle?.acceptances?.ranges ?? []).flatMap((a) => (a.fields ?? []).map((f) => [f, a.signer ?? ''] as const)));
+  const row = (path: string, value: string): Field => (acc.has(path) ? { path, prov: 'accepted', by: acc.get(path)!, asOf: '', value } : { path, prov: 'declared', by: `pacto.yaml of ${revKey}`, asOf: '', value });
+  return [...(r.ownership?.owner ? [row('service.owner', r.ownership.owner)] : []),
+    ...(r.dependencies?.items ?? []).map((x) => row(`dependencies[${refName(x.to)}].compatibility`, x.declaredClaims?.items?.[0]?.compatibility || 'unknown'))];
+}
 export function contractModel(d: RevisionDetail, name: string, history: HistoryWindow | null, code: CodeSpec, fields?: components['schemas']['Fleet.FieldsPreview'], aud: Aud = { page: null, objs: [name], label: name }): ContractModel {
   const r = d.revision, revKey = d.entity.key;
-  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering }; });
+  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering, claim: c ?? undefined }; });
   const acc = r.provenance?.bundle?.acceptances;
   const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
   return {
@@ -413,6 +467,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired } : null,
     metadata: ((r.metadata?.items ?? []) as { key?: string; value?: string }[]).map((m) => ({ key: m.key ?? '', value: m.value ?? '' })), history, code,
     envs: envsOf(r), envTotal: r.environments?.total ?? 0,
+    props: cfgProps(r as never),
     keys: (r.configurations?.items ?? []).flatMap((c) => (c.values?.items ?? []).map((v) => ({ key: v.key ?? '', block: c.name, value: v.value ?? '', secretRef: isSecretRef(v.value ?? '') }))),
     prov: provOf(r),
     breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks?.hidden ?? 0,
@@ -420,7 +475,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
       ...(acc?.ranges ?? []).flatMap((a) => (a.fields ?? []).map((f) => ({ field: f, signer: a.signer ?? 'unsigned', state: a.state })))],
     acceptedBreaks: acc ? (acc.breaks ?? []).map((a) => ({ provider: lastStep(a.provider ?? ''), version: a.version ?? '', signer: a.signer ?? 'unsigned', state: a.state, reason: a.reason ?? '' })) : null,
     acceptedBreaksHidden: acc?.hiddenBreaks ?? 0, acceptedWhy: acc?.unavailable ?? '',
-    fields: fieldsOf(fields), fieldsHidden: fields?.hidden ?? 0, aud, consumers: 0,
+    fields: fieldsOf(fields) ?? declaredFields(r, revKey), fieldsHidden: fields?.hidden ?? 0, aud, consumers: 0,
     workload: r.workload ?? '', observed: [...new Set((r.exactTargets?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))],
     state: r.state?.type ? { type: r.state.type, scope: r.state.persistenceScope ?? '', durability: r.state.persistenceDurability ?? '', criticality: r.state.dataCriticality ?? '' } : null,
     capabilities: (r.capabilities?.items ?? []).map((c) => ({ type: c.type ?? '', ref: c.ref ?? '', binding: c.binding ? [c.binding.type, c.binding.interface, c.binding.path].filter(Boolean).join(' ') : '', check: c.check?.state ?? '', producer: c.check?.producer ?? '' })),
@@ -457,7 +512,7 @@ export async function loadContract(name: string, version?: string) {
   // the mockup's Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
   const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
-  const code = withStageFiles(code0, name, dlv);
+  const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
@@ -623,7 +678,9 @@ const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', '
 export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
-export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null };
+export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
+  // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
+  join?: { uid: string; keyID: string; repo: string } };
 export async function loadCluster(name: string) {
   const joins = await cached('clusters', () => api.fleetClusters()).catch(() => null);
   name ||= joins?.hub?.name ?? ''; // no name: the hub
@@ -641,6 +698,7 @@ export async function loadCluster(name: string) {
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: stateOf(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
+    ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '' } }),
   };
   return { model };
 }

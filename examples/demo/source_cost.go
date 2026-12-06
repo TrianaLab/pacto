@@ -27,6 +27,9 @@ func demoCostSources() []fleet.Source {
 		spend("postgresql", "production", "postgresql", 318.40, "EUR"),
 		spend("storefront-web", "production", "", 129.95, "EUR"),
 		spend("auth-service", "production", "", 88.20, "EUR"),
+		// the story's payments team (the signed-in alice's): its Cost lens opens on its own spend
+		spend("payments", "production", "", 274.60, "EUR"),
+		spend("pay-agent", "production", "", 61.25, "EUR"),
 		spend("", "", "", 57.30, "EUR"),
 		{Cluster: "eu-prod", Idle: true, Amount: 141.75, Currency: "EUR", Window: "7d", ObservedAt: at},
 	}

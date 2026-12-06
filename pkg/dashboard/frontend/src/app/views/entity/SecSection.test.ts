@@ -3,7 +3,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import SecSection from './SecSection.svelte';
 import { securityOf, type Security } from '../../data/api/entity.ts';
 
-const sec = (over: Partial<Security> = {}): Security => ({ version: '1.4.0', status: 'scanned', reason: '', packages: 3, format: 'SPDX', open: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 }, notAffected: 0, exceptions: 0, lastScan: '2026-11-20T10:00:00Z', scanner: 'grype 0.84.0', ...over });
+const sec = (over: Partial<Security> = {}): Security => ({ version: '1.4.0', status: 'scanned', reason: '', packages: 3, format: 'SPDX', open: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 }, notAffected: 0, exceptions: 0, lastScan: '2026-11-20T10:00:00Z', scanner: 'grype 0.84.0', sbomRef: '', findings: [{ id: 'CVE-2026-0002', pkg: 'lodash', version: '4.17.20', sev: 'critical', fix: '4.17.21' }], ...over });
 let app: Record<string, unknown> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const draw = (props: Record<string, unknown>) => { app = mount(SecSection, { target: document.body, props: { name: 'svc', sbom: null, ...props } }); flushSync(); return document.body.textContent ?? ''; };
@@ -13,6 +13,12 @@ describe('the service Security section (D-15.11)', () => {
     const t = draw({ sec: sec() });
     expect(t).toContain('1 critical');
     expect(t).not.toContain('vulnerabilities unknown');
+    // the mockup's severity strip and the package each open one is in, linking its advisory
+    expect(document.querySelector('.sev-strip')!.getAttribute('aria-label')).toBe('Critical 1, High 0, Medium 0, Low 0');
+    expect(t).toContain('Packages with an advisory');
+  });
+  it('says no package has an open advisory when the scan finds none', () => {
+    expect(draw({ sec: sec({ open: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 }, findings: [] }) })).toContain('No package in the last scan has an open advisory');
   });
   it('reads unknown with its reason, never safe, when the scan is missing', () => {
     const t = draw({ sec: sec({ status: 'unknown', reason: 'notScanned', open: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }) });

@@ -13,15 +13,21 @@ import (
 
 // Day2Facts reads, as the caller, the replicas the Stage's workload runs,
 // the ResourceQuota of its namespace that leaves the least room for pods
-// (Quota) and the backups a restore there can name (Backups). What the
-// caller may not read stays unread, with why.
+// (Quota), the backups a restore there can name (Backups) and how far back
+// a point-in-time restore reaches (PointInTime). With no stage it reads the
+// namespace alone: a service with no Stage still names its backups. What
+// the caller may not read stays unread, with why.
 func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Day2Facts, error) {
-	st, err := d.Stage(ctx, ns, stage)
-	if err != nil {
-		return delivery.Day2Facts{}, err
+	out := delivery.Day2Facts{Namespace: ns}
+	var w delivery.WorkloadRef
+	if stage != "" {
+		st, err := d.Stage(ctx, ns, stage)
+		if err != nil {
+			return delivery.Day2Facts{}, err
+		}
+		w = st.Spec.WorkloadOf()
+		out.Workload = w.Kind + " " + w.Name
 	}
-	w := st.Spec.WorkloadOf()
-	out := delivery.Day2Facts{Namespace: ns, Workload: w.Kind + " " + w.Name}
 	var why []string
 	if gvr, ok := workloadResource(w.Kind); ok {
 		if u, err := d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, w.Name, metav1.GetOptions{}); err != nil {
@@ -41,6 +47,11 @@ func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Da
 		why = append(why, "the backups: "+err.Error())
 	} else {
 		out.Snapshots = b
+	}
+	if n, via, err := d.PointInTime(ctx, ns); err != nil {
+		why = append(why, "the point-in-time window: "+err.Error())
+	} else if n > 0 {
+		out.PointInTimeDays, out.PointInTimeVia = &n, via
 	}
 	out.Why = strings.Join(why, "; ")
 	return out, nil

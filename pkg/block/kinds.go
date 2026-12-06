@@ -98,10 +98,11 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, RetireKeeps: true, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
+			EditPaths: ContractEditPaths,
+			NA:        map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
-			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
+			AuditPredicate: predicateSigned, EditPaths: GoldenPathEditPaths, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateProvision,
@@ -141,10 +142,10 @@ func Kinds() []KindSpec {
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
 		catalogKind(),
 		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
+			Schema: embedded(placementDocument), InUse: usesOf(KindPlacement), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
-			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
+			NA: installationNA("", "")},
 	}
 }
 
@@ -160,10 +161,23 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 	return func(context.Context, *Kernel, Target) ([]byte, string, error) { return doc, "embedded", nil }
 }
 
+// GoldenPathEditPaths are the paths of a published golden path a change
+// sets in its next version: an offering it bundles, dropped (set to null),
+// and its summary and owner (ContractEditPaths).
+var GoldenPathEditPaths = append([]string{"dependencies.<name>"}, ContractEditPaths...)
+
 // ServiceEditPaths are the paths of a published service's contract a
-// change sets in its next version: its lifecycle, and a dependency it drops
-// (set to null).
-var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"}
+// change sets in its next version: its lifecycle, a dependency it drops
+// (set to null), and its owner: the team and dri it is reassigned to and its
+// contact routes (the whole service.owner.contacts list).
+var ServiceEditPaths = append([]string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"},
+	ContractEditPaths...)
+
+// ContractEditPaths are the paths every published contract's next version
+// sets in place (#600 M13c2, Edit): its summary and its owner. An offering
+// and a golden path take only these; their values and parameters change in
+// their folder.
+var ContractEditPaths = []string{"service.summary", "service.owner.team", "service.owner.dri", "service.owner.contacts"}
 
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map, placements) records:

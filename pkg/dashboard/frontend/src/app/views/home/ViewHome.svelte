@@ -44,7 +44,8 @@
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
   const layerGo = (v: string) => ovGo({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
   // show also carries the scope (Showing: everything is show=all), as in the mockup: Both is the pressed choice only on
-  // the default scope, and pressing it there leads back to it
+  // the default scope, and pressing it under another scope leads back to the default, as the mockup does
+  const scoped = $derived(!!p.get('show') && !LENS_SHOW.has(p.get('show') ?? ''));
   const only = $derived(p.get('only') === '1');
   // the mockup's setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
   // not declared and what lacks evidence, on the Both lens, in place (the mockup's S.emph, never the address); a second
@@ -171,7 +172,7 @@
       </span></span>
     <span class="grp"><span class="k" id="lens-k">Show</span>
       <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
-        <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => layerGo('')}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
+        <button type="button" data-v="both" aria-pressed={lens === 'both' && !scoped} title="What contracts declare and what runs, with the differences marked" onclick={() => ovGo({ layer: '', show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
       </span></span>
     <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => { gapsOn = false; ovGo({ only: only ? '' : '1' }); }}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Colour services by their highest open vulnerability; Unknown is hatched" onclick={() => ovGo({ lens: sec ? '' : 'security', only: '' })}>Security</button>
     <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => ovGo({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(T?.inferred ?? 0)})</span></label>
@@ -208,7 +209,7 @@
     <span><span class="ln solid" style="--bd:var(--c-warn)"></span>depended on by</span>
   </div>
   <MapList {map} {group} clusters={extra.clusters} {hash} />
-  <OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} clusters={extra.clusters} />
+  <OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} clusters={extra.clusters} carriers={extra.sec?.carriers} />
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
 </div>
 <RenderDrill {items} />

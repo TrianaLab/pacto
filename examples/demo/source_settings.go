@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -75,6 +77,63 @@ func demoAgentAccess() []block.Block {
 	return out
 }
 
+// demoPlatformMap is the installation's published platform map (ladder
+// document platform-map), as GET /api/block/list?kind=ladder answers it: the
+// offerings each environment of the Stages offers, which the Build map counts
+// on its stations. An environment it does not list stays unknown there.
+func demoPlatformMap() block.Block {
+	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: demoPlatformMapTag, Digest: makerDigest("ladder " + demoPlatformMapTag)},
+		Kind: block.KindLadder, Name: "platform-map", Version: demoPlatformMapTag, Files: map[string][]byte{"ladder.yaml": []byte(demoPlatformMapDoc)},
+		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+}
+
+// demoPlatformMapFacts is the platform map the tab's kernel reads, so a gate
+// it places on a step is in use there (BlockInUse) as an installation's is.
+func demoPlatformMapFacts() *block.PlatformMap {
+	var v map[string]any
+	_ = yaml.Unmarshal([]byte(demoPlatformMapDoc), &v) // the demo's own document decodes
+	m, _ := block.ParsePlatformMap(v)
+	return &m
+}
+
+const demoPlatformMapTag = delivery.LadderTagPrefix + "3"
+
+const demoPlatformMapDoc = `environments:
+- name: test
+  offerings: [postgresql, redis, messaging, objectstore]
+- name: prod
+  upstreams: [test, edge-cluster-staging]
+  offerings: [postgresql, redis, messaging, objectstore]
+- name: prod-eu
+  upstreams: [test]
+  offerings: [postgresql, messaging]
+- name: prod-us
+  upstreams: [prod-eu]
+  offerings: [postgresql]
+- name: edge-cluster-staging
+  offerings: [redis]
+ladders:
+- name: test-prod
+  path: [test, prod]
+  gates:
+    test>prod: [check, impact, readiness, vuln, person]
+- name: test-prod-eu
+  path: [test, prod-eu]
+- name: test-prod-eu-prod-us
+  path: [test, prod-eu, prod-us]
+- name: edge-cluster-staging-prod
+  path: [edge-cluster-staging, prod]
+assignments:
+- ladder: test-prod
+  default: true
+- ladder: test-prod-eu
+  domain: payments
+- ladder: test-prod-eu-prod-us
+  team: payments-team
+- ladder: edge-cluster-staging-prod
+  label: tier=edge
+`
+
 // demoDocumentNoPublish is why the tab publishes no settings or agent access
 // for an agent: an agent's draft needs a person to sign it, and nobody signs
 // in the demo.
@@ -109,13 +168,34 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
+	if p.kind == block.KindLadder {
+		out.Refusals = append(out.Refusals, demoEnvironmentsUsed(p.was(c.Name), c.Edit.Values)...)
+	}
 	return out, nil
+}
+
+// demoEnvironmentsUsed is the installation's EnvironmentInUse for the tab: an
+// environment of the published platform map that the next one drops while
+// it still offers something, which the tab counts as used there (an
+// installation asks who requests each offering in it).
+func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
+	w, _ := block.ParsePlatformMap(was)
+	n, _ := block.ParsePlatformMap(next)
+	var out []refusal.Refusal
+	for _, e := range w.Environments {
+		if len(e.Offerings) == 0 || slices.ContainsFunc(n.Environments, func(x block.MapEnvironment) bool { return x.Name == e.Name }) {
+			continue
+		}
+		out = append(out, *refusal.New(refusal.EnvironmentInUse, "environments."+e.Name,
+			e.Name+" offers "+strings.Join(e.Offerings, ", ")+": move what requests them there first"))
+	}
+	return out
 }
 
 // was is the newest document of the kind named name in the tab's history.
 func (p demoDocumentPlanner) was(name string) map[string]any {
 	var out map[string]any
-	for _, b := range append(demoSettingsHistory(), demoAgentAccess()...) {
+	for _, b := range append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlatformMap()) {
 		if b.Kind == p.kind && (p.kind == block.KindSettings || b.Name == name) {
 			// decoded as the values a plan carries (JSON numbers), so an unchanged number is not a change
 			var doc map[string]any
