@@ -2301,12 +2301,14 @@ fields:
       e2e: []
   dependencies[].identity:
     meaning: Canonical identity of the external system a dependency with no ref calls, when its name is not a catalog
-      alias.
+      alias; on a dependency with a ref, the SPIFFE ID the provider's workload presents (pactoVersion 2.6).
     runtime: static-only
-    evidence: identity only; joins the fleet External node
-    rule: 'schema: identity pattern, pactoVersion 2.5; cross-field: only on an external dependency with no ref, and it
-      must parse as an identity (other-egress is reserved); diff: any change is non-breaking'
-    outcomes: IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5
+    evidence: identity only; joins the fleet External node, and the dashboard shows a SPIFFE ID on the dependency
+    rule: 'schema: identity pattern or a spiffe:// URI, pactoVersion 2.5 (spiffe:// 2.6); cross-field: an identity only
+      on an external dependency with no ref, and it must parse as an identity (other-egress is reserved); a SPIFFE ID
+      only on a dependency with a ref, as spiffe://<trust domain>/<path>; diff: any change is non-breaking'
+    outcomes: IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before
+      2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6
     limitations: Pacto never observes the external system here; the identity only names the node consumers join
     tests:
       unit:
@@ -2315,6 +2317,7 @@ fields:
       - pkg/validation/crossfield_test.go:TestIdentityInvalid
       - pkg/validation/crossfield_test.go:TestIdentityReserved
       - pkg/validation/crossfield_test.go:TestIdentityValid
+      - pkg/validation/crossfield_test.go:TestWorkloadIdentity
       - pkg/validation/structural_test.go:TestIdentityNeeds25
       - pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking
       - pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias
@@ -2322,6 +2325,8 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload-without-ref
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5
       e2e: []
   breaks:

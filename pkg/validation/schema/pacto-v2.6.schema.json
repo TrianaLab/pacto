@@ -701,8 +701,8 @@
           "identity": {
             "type": "string",
             "maxLength": 253,
-            "pattern": "^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?(/[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?){0,4}$",
-            "description": "The canonical identity of an external system this dependency joins (for example stripe, host/corp-legacy.example or aws/rds/123456789012/eu-west-1/orders-db). Only for an external dependency with no ref; needed only when its name is not an alias the external catalog knows."
+            "pattern": "^([a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?(/[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?){0,4}|spiffe://[a-z0-9._-]+(/[A-Za-z0-9._~-]+)+)$",
+            "description": "On an external dependency with no ref, the canonical identity of the external system it joins (for example stripe, host/corp-legacy.example or aws/rds/123456789012/eu-west-1/orders-db), needed only when its name is not an alias the external catalog knows. On a dependency with a ref, the SPIFFE ID the provider's workload presents (pactoVersion 2.6), for example spiffe://acme.io/ns/payments/sa/ledger."
           },
           "requires": {
             "type": "array",

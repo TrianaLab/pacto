@@ -238,11 +238,15 @@ func needs24(result *ValidationResult, data any) any {
 }
 
 // needs26 records a NEEDS_PACTO_2_6 error for each environment of an older
-// contract that names an offering, in place of the older schema's generic
-// "not allowed", and returns data without the key for that schema to check
-// the rest.
+// contract that names an offering, and each dependency whose identity is a
+// spiffe:// workload identity, in place of the older schema's generic error,
+// and returns data without the key for that schema to check the rest.
 func needs26(result *ValidationResult, data any) any {
 	m, _ := data.(map[string]any) // an older pactoVersion was read from it
+	m = needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "dependencies", func(im map[string]any) []needsKey {
+		id, _ := im["identity"].(string)
+		return []needsKey{{"identity", "a spiffe:// identity on a dependency needs ", strings.HasPrefix(id, "spiffe://"), nil}}
+	})
 	return needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "environments", func(map[string]any) []needsKey {
 		return []needsKey{{"offering", "offering on an environment needs ", true, nil}}
 	})

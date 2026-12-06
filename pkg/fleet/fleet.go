@@ -1539,9 +1539,12 @@ type Relationship struct {
 	Compatibility  string `json:"compatibility,omitempty"`
 	Resolved       bool   `json:"resolved"`
 	RequestedRef   string `json:"requestedRef,omitempty"`
-	LockedDigest   string `json:"lockedDigest,omitempty"`
-	LockedVersion  string `json:"lockedVersion,omitempty"`
-	Reason         string `json:"reason,omitempty"`
+	// Identity is the identity a declared dependency names: the external
+	// system's, or the SPIFFE ID the provider's workload presents.
+	Identity      string `json:"identity,omitempty"`
+	LockedDigest  string `json:"lockedDigest,omitempty"`
+	LockedVersion string `json:"lockedVersion,omitempty"`
+	Reason        string `json:"reason,omitempty"`
 	// NameFromRef marks a declared dependency whose name the contract does not
 	// declare: it was derived from the ref, so it resolves only to a service
 	// published at that repository.

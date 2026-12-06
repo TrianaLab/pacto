@@ -123,8 +123,9 @@ Validates semantic references and consistency:
 | A dependency by name gives no `version` | `VERSION_WITHOUT_REF` |
 | An external dependency without `ref` has a `version` | `EXTERNAL_VERSION_REQUIRED` |
 | `compatibility` appears only with `ref`, and `version` only without it | `COMPATIBILITY_WITHOUT_REF`, `VERSION_WITH_REF` |
-| `identity` appears only on an `external` dependency without `ref` | `IDENTITY_WITHOUT_EXTERNAL` |
+| An `identity` other than `spiffe://` appears only on an `external` dependency without `ref` | `IDENTITY_WITHOUT_EXTERNAL` |
 | `identity` and `service.external` are canonical external identities, other than `other-egress` | `INVALID_EXTERNAL_IDENTITY` |
+| A `spiffe://` `identity` appears only on a dependency with `ref` and is a SPIFFE ID | `INVALID_WORKLOAD_IDENTITY` |
 | A dependency with `ref` has a `compatibility` range | `EMPTY_COMPATIBILITY` |
 | Compatibility ranges are valid semver constraints | `INVALID_COMPATIBILITY` |
 | OCI dependency pins a digest | `TAG_NOT_DIGEST` (warning) |
