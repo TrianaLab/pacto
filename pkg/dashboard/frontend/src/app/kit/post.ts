@@ -56,7 +56,8 @@ export function enhanceSelects(root: ParentNode = document) {
     const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
     Object.defineProperty(sel, 'value', { configurable: true, get() { return vd.get!.call(this); }, set(v) { vd.set!.call(this, v); sync(); } });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
-    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const below = vh - r.bottom - 8, above = r.top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
+    // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
+    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
       lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
       if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
@@ -178,7 +179,9 @@ export function eqActions(root: ParentNode = document) {
 export function installPost() {
   let queued = 0;
   const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
-  const mo = new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(run); });
+  // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
+  // native one that is about to hide; the rest waits for the next frame
+  const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
   mo.observe(document.body, { childList: true, subtree: true });
   run();
   // popups whose select is gone

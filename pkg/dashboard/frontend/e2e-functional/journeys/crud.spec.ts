@@ -169,6 +169,14 @@ test.describe('CRUD: settings rows', () => {
     await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
     await view(page).locator('[data-cfstopedit]').click();
   });
+  test('[UC-AGENT] edge: Revoke on an agent access plans it and asks a person to confirm (D-202)', async ({ page }) => {
+    await open(page, '#/settings');
+    await view(page).locator('[data-del="agent-scope:authoring"]').click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
+    await expect(dlg.getByRole('button', { name: 'Request: revoke' }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await dlg.getByRole('button', { name: 'Close' }).click();
+  });
   const badges = async (page: Page, v: string) => {
     await open(page, '#/settings?open=owners');
     const f = view(page).locator('#set-dashboard-badges');

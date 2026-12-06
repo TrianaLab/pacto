@@ -6,10 +6,12 @@
   import ChainOne from './ChainOne.svelte';
   import { chainObjs, type AuditEvent, type ChainObj } from './ops.ts';
   import type { Route } from '../../router.ts';
+  import { AUD_KEYS } from '../../data/api/ops.ts';
   let { events, more, route }: { events: AuditEvent[]; more: boolean; route: Route } = $props();
   const onlyP = $derived(route.query.get('problems') === '1');
   const isP = (e: AuditEvent) => !!e.dangling || e.verdict === 'invalid' || e.verdict === 'untrusted' || (!e.subject && e.verdict === 'unsigned');
   const objs = $derived(chainObjs(events).filter((o) => !onlyP || [...o.subj, ...o.refs].some(isP)));
+  const filtered = $derived(AUD_KEYS.some(([k]) => !!route.query.get(k)) || !!route.query.get('q'));
   const nP = $derived(events.filter(isP).length);
   function jump(key: string) {
     const B = [...document.querySelectorAll<HTMLElement>('#app .ch-prob')];
@@ -23,5 +25,5 @@
 </script>
 
 <svelte:document onkeydown={onkey} />
-{#snippet one(o: ChainObj)}<ChainOne {o} window={more} />{/snippet}
+{#snippet one(o: ChainObj)}<ChainOne {o} window={more} {filtered} />{/snippet}
 <section class="sec ch" aria-labelledby="ch-h"><h2 class="h4" id="ch-h">{plural(objs.length, 'chain')}</h2><p class="more">Each block is addressed by its <Term k="digest" text="digest" /> and points to the <Term k="digest" text="digest" /> it refers to; referrers hang below their subject, and a break says why.{#if more} The log holds more events than this view reads; the oldest are not drawn.{/if}</p><p class="more ch-keys"><a class="btn sm" role="button" aria-pressed={onlyP} href={withQ('#/audit', { problems: onlyP ? '' : '1', cp: '', focus: '' })}>Only problems</a> <button type="button" class="btn sm" data-chjump="j" onclick={() => jump('j')}>Next problem (j)</button> <button type="button" class="btn sm" data-chjump="k" onclick={() => jump('k')}>Previous (k)</button> <span>{plural(nP, 'problem')}: dangling referrers, invalid or untrusted signatures, unsigned artifacts</span></p>{#if objs.length}<PagedList items={objs} row={one} key="cp" per={8} label="chains" tag="div" cls="ch-l" />{:else}<p class="empty">No event matches these filters.</p>{/if}</section>

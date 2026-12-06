@@ -117,6 +117,34 @@ func TestDemoAuditRecordsVulnerabilityEvidence(t *testing.T) {
 	}
 }
 
+// TestDemoAuditHidesASubjectByItsObject: the evidence recorded today on the
+// first object's runtime image is read about that object, while the image,
+// which names no object, is not: an entity page's chain draws it as a
+// referrer whose subject the filters hide, never as dangling.
+func TestDemoAuditHidesASubjectByItsObject(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
+	p, err := rd.Read(auditlog.Filter{Objects: []string{"orders"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]bool{}
+	for _, e := range p.Events {
+		in[e.Digest] = true
+	}
+	n := 0
+	for _, e := range p.Events {
+		if e.Subject != "" && !in[e.Subject] {
+			if e.Dangling {
+				t.Errorf("%s reads dangling; its subject exists", e.Digest)
+			}
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d referrers about orders whose subject the object filter hides, want 1", n)
+	}
+}
+
 // TestDemoAuditNamesNoMadeUpVersion: a referrer is filed under the referrers
 // tag schema, as a registry without the Referrers API holds it, so no event
 // reads object@ref-1.1.0-2 and every event names who wrote it (delivery-26).

@@ -31,6 +31,9 @@ type agentAccessPlanner struct {
 
 // Plan is the document plan of c, judged against the installed grant.
 func (p agentAccessPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		return removalPlan(c), nil // revoking publishes the empty grant: it grants nothing
+	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
@@ -70,7 +73,11 @@ func (p agentAccessPlanner) Publish(ctx context.Context, pl block.Plan, a block.
 	if err != nil {
 		return block.Ref{}, err
 	}
-	return p.s.publishDeclaration(ctx, agentAccessStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	var values map[string]any // a revocation publishes the empty grant
+	if pl.Change.Edit != nil {
+		values = pl.Change.Edit.Values
+	}
+	return p.s.publishDeclaration(ctx, agentAccessStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
 // AgentAccessWidening is each key of the grant next whose effective set is

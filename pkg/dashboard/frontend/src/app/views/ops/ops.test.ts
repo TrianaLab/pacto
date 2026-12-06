@@ -22,7 +22,7 @@ describe('ops helpers', () => {
     const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
-  it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1h ago'));
+  it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1 h ago'));
   it('names a data source event and links it to its source page', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
