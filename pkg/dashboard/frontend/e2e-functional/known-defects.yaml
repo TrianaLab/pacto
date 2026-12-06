@@ -49,8 +49,6 @@ asymmetry:
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
   # so asym folds it into <data rows>; it is this fold, not a record row the page lacks)
-  - { defect: D-181, finding: home-13, match: '^home-security (effect button:What contracts declare and what runs, with the d \(mockup nav\+text\+ctl\+scroll, real current\)|extra link:in the full list)$' }
-  - { defect: D-182, finding: home-07 home-01, match: '^(x-home-inferred|x-home-scope|x-home-scope-team) effect button:What contracts declare and what runs, with the d \(mockup nav\+text\+ctl\+scroll, real current\)$|^x-home-scope-team effect canvas:Fleet map grouped by \*\. The section under the ma \(mockup text\+tip, real nav\+' }
   - { spec: UC-REPO-BADGE, asserts: 'pacto ci init', match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
   - { defect: D-14.3, match: '^repository missing button:(Publish and CI runs|Next page|Previous page)' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
