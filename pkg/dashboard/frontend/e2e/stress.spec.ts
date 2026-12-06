@@ -106,7 +106,7 @@ async function totalProblems(page: Page, served: Served[]): Promise<string[]> {
     if (r.total === undefined || r.total <= PAGE || POLLS.has(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
-    if (!forms.some((f) => text.includes(f))) out.push(`${r.path.split('?')[0]} answers a total of ${n} that the page never states`);
+    if (!forms.some((f) => text.includes(f))) out.push(`${r.path} answers a total of ${n} that the page never states`);
   }
   return [...new Set(out)];
 }

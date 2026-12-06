@@ -114,7 +114,7 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
 // share a label). An owner only an older revision names (team/payments before payments-team) owns nothing to show (metrics-17).
 export const ownsToday = (o: { services?: number }) => (o.services ?? 0) > 0;
 export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter(ownsToday).map((o) => o.label).filter(Boolean))];
-export async function homeExtra(asOf: string): Promise<HomeExtra> {
+export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
@@ -126,7 +126,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     soft(api.deliveryInflight(sq)),
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
     soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
-    soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
+    full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
     soft(cached('home:clusters', () => api.fleetClusters())),
     who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),

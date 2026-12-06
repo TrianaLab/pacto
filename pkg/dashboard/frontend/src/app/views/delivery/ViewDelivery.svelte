@@ -20,7 +20,7 @@
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
     const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
     const H = h ? historyOf(h) : [];
-    return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), stages: h?.page?.total ?? null, teams, passed: passedOn(H, model.asOf) };
+    return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), stages: h?.page?.total ?? null /* changes: Now reads history by change */, teams, passed: passedOn(H, model.asOf) };
   }
 </script>
 
