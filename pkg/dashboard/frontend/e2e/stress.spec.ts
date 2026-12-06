@@ -74,8 +74,10 @@ function recordServed() {
               const t = d?.total ?? d?.meta?.total ?? d?.page?.total;
               // only a read the page holds part of owes its total: one whose answer carries every item draws or tallies them
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((a) => (a as unknown[]).length));
-              // and a read of one item (limit=1) is a probe for the answer's facts, never a list
-              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
+              // and a read of fewer than a page (limit=1 for the answer's facts, limit=8 for a top eight) is a probe or a sample,
+              // never a page of the list
+              const lim = Number(/[?&]limit=(\d+)/.exec(String(a[1]))?.[1] ?? Infinity);
+              if (typeof t === 'number' && t > got && lim >= 25 /* PAGE: this runs in the page */) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
