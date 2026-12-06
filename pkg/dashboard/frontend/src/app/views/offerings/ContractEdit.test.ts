@@ -31,3 +31,12 @@ it('plans the next version of an offering with the summary and owner that change
   flushSync(); q<HTMLButtonElement>('[data-ceplan]').click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': null } });
 });
+
+it('never prefills the owner team with the sentence the list says when several owners claim it', async () => {
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(ContractEdit, { target: g, props: { kind: 'offering', name: 'postgresql', summary: 'Postgres', team: '2 owners claim it' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-ceedit="offering:postgresql"]')!.click(); await settle();
+  expect(document.querySelector<HTMLInputElement>('[role=dialog] [data-cef="team"]')!.value).toBe('');
+});

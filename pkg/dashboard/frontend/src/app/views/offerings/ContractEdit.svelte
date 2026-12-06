@@ -9,6 +9,8 @@
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   let { kind, name, summary = '', team = '' }: { kind: 'offering' | 'golden-path'; name: string; summary?: string; team?: string } = $props();
   const what = $derived(kind === 'offering' ? 'offering' : 'golden path');
+  // the owner the list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
+  const owner = $derived(/^\d+ owners claim it$|^declared by contacts only$/.test(team) ? '' : team);
   let s = $state(''), t = $state('');
   let plan = $state<BlockPlan | null>(null);
   let refused = $state<{ code: string; message: string } | null>(null);
@@ -17,12 +19,12 @@
   const edit = $derived.by(() => {
     const e: Record<string, unknown> = {};
     if (s.trim() !== summary) e['service.summary'] = s.trim() || null;
-    if (t.trim() && t.trim() !== team) e['service.owner.team'] = t.trim();
+    if (t.trim() && t.trim() !== owner) e['service.owner.team'] = t.trim();
     return e;
   });
   const cli = $derived(`pacto block plan ${kind}/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
   function open() {
-    s = summary; t = team; plan = null; refused = null;
+    s = summary; t = owner; plan = null; refused = null;
     openDialog({ kind: 'custom', label: `Edit ${what} ${name}`, body: dlg });
   }
   async function preview() {

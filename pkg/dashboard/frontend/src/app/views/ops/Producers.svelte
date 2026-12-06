@@ -17,7 +17,8 @@
   $effect(() => { api.blockList({ kind: 'producer' }).then((p) => (page = p), (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; }); });
 
   let cur = $state<{ name: string; ref: string } | null>(null);
-  let name = $state(''), values = $state(''), published = $state('');
+  let name = $state(''), values = $state('');
+  let published = $state<string | null>(null);
   let plan = $state<BlockPlan | null>(null);
   let refused = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
@@ -27,7 +28,7 @@
   const change = $derived({ kind: 'producer', name: name.trim(), values: parsed ?? {} });
   const cli = $derived(`pacto block plan producer/${name.trim() || '<name>'} --values values.json`);
   function open(x: { name: string; ref: string } | null) {
-    cur = x; name = x?.name ?? ''; published = ''; plan = null; refused = null; done = null;
+    cur = x; name = x?.name ?? ''; published = null; plan = null; refused = null; done = null;
     values = x ? '{\n  \n}' : '{\n  "type": "provider",\n  "package": ""\n}';
     openDialog({ kind: 'custom', label: x ? `Edit producer ${x.name}` : 'Install a producer', body: dlg });
     if (x?.ref) api.blockGet({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
@@ -49,7 +50,7 @@
   <div class="form">{#if !cur}<label class="fld"><span>Name</span><input data-prf="name" bind:value={name} oninput={() => (plan = null)} placeholder="crossplane-aws" autocomplete="off" spellcheck="false"></label>{/if}
     <label class="fld"><span>Values to set, JSON <span class="more">type, package, dependencies, install, identity or hosted</span></span><textarea class="code" data-prf="values" rows="6" spellcheck="false" autocomplete="off" bind:value={values} oninput={() => { plan = null; refused = null; }} aria-invalid={parsed ? undefined : 'true'}></textarea></label></div>
   {#if !parsed}<p class="more" role="alert">The values are one JSON object.</p>{/if}
-  {#if cur}<details class="md"><summary>As published</summary><pre class="code">{published || 'Pacto is reading the published declaration…'}</pre></details><p class="more">Only the fields you set change; everything else stays as published.</p>{/if}
+  {#if cur}<details class="md"><summary>As published</summary><pre class="code">{published ?? 'Pacto is reading the published declaration…'}{#if published === ''}Pacto could not read the published declaration, so it is unknown here.{/if}</pre></details><p class="more">Only the fields you set change; everything else stays as published.</p>{/if}
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
   {:else if plan}<details class="md" open><summary>The plan{plan.needsPerson?.length ? `: a person clears ${plan.needsPerson.join(', ')}` : ''}</summary><pre class="code">{plan.declarations}</pre></details>{/if}
