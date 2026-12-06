@@ -38113,6 +38113,43 @@
    "kind": "button",
    "eff": "none"
   },
+  "button:Add a step": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
   "button:Agent prompt: Help me build the first blocks of ": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -38146,6 +38183,39 @@
    "editable": true,
    "suggest": false
   },
+  "button:Agent prompt: Rename, Retire, Delete: web": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
   "button:Code": {
    "kind": "button",
    "eff": "text"
@@ -38157,6 +38227,33 @@
   "button:Create▾": {
    "kind": "button",
    "eff": "focus"
+  },
+  "button:Delete": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Delete ladder web",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: delete ladd",
+     "Close"
+    ],
+    "headings": [
+     "Delete ladder web",
+     "Services that follow it #"
+    ]
+   }
+  },
+  "button:Delete > button:Agent prompt: Prepare this deletion: delete ladd": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Delete > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Delete > button:Code": {
+   "kind": "button",
+   "eff": "text"
   },
   "button:Dex": {
    "kind": "button",
@@ -38197,6 +38294,30 @@
   "button:Map": {
    "kind": "button",
    "eff": "current"
+  },
+  "button:Move dev earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move dev later": {
+   "kind": "button",
+   "eff": "text+scroll+focus"
+  },
+  "button:Move production earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move production later": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move staging earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move staging later": {
+   "kind": "button",
+   "eff": "text+focus"
   },
   "button:No breaking change for consumers; an unknown * h": {
    "kind": "button",
@@ -38390,9 +38511,57 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
+  "button:Rename": {
+   "kind": "button",
+   "eff": "focus"
+  },
+  "button:Retire": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Retire ladder web",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: retire ladd",
+     "Close",
+     "Retire ladder"
+    ],
+    "headings": [
+     "Impact #",
+     "Retire ladder web"
+    ]
+   }
+  },
+  "button:Retire > button:Agent prompt: Prepare this deletion: retire ladd": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Retire > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Retire > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Retire > button:Retire ladder": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
   "button:Starter catalog #": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Take dev off web": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Take production off web": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Take staging off web": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Valkey operator": {
    "kind": "button",
@@ -38434,11 +38603,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:+ Add *": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:+ New *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Back to the platform": {
+  "link:Back to the map": {
    "kind": "link",
    "eff": "nav"
   },
@@ -38477,6 +38650,17 @@
   "link:where your platform lives, from GitOps to OCIOps": {
    "kind": "link",
    "eff": "nav"
+  },
+  "select:Add a step": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:NameLowercase, digits and dashes": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   },
   "toggle:Expose the UI off: * only": {
    "kind": "toggle",
@@ -38501,6 +38685,43 @@
    "kind": "button",
    "eff": "none"
   },
+  "button:Add a step": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Build the platform map with me: wh > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
   "button:Agent prompt: Help me build the first blocks of ": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -38534,6 +38755,39 @@
    "editable": true,
    "suggest": false
   },
+  "button:Agent prompt: Rename, Retire, Delete: web": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Rename, Retire, Delete: web > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
   "button:Code": {
    "kind": "button",
    "eff": "text"
@@ -38545,6 +38799,33 @@
   "button:Create▾": {
    "kind": "button",
    "eff": "focus"
+  },
+  "button:Delete": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Delete ladder web",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: delete ladd",
+     "Close"
+    ],
+    "headings": [
+     "Delete ladder web",
+     "Services that follow it #"
+    ]
+   }
+  },
+  "button:Delete > button:Agent prompt: Prepare this deletion: delete ladd": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Delete > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Delete > button:Code": {
+   "kind": "button",
+   "eff": "text"
   },
   "button:Dex": {
    "kind": "button",
@@ -38585,6 +38866,30 @@
   "button:Map": {
    "kind": "button",
    "eff": "current"
+  },
+  "button:Move dev earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move dev later": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Move production earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move production later": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move staging earlier": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Move staging later": {
+   "kind": "button",
+   "eff": "text+focus"
   },
   "button:No breaking change for consumers; an unknown * h": {
    "kind": "button",
@@ -38778,9 +39083,57 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
+  "button:Rename": {
+   "kind": "button",
+   "eff": "focus"
+  },
+  "button:Retire": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Retire ladder web",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: retire ladd",
+     "Close",
+     "Retire ladder"
+    ],
+    "headings": [
+     "Impact #",
+     "Retire ladder web"
+    ]
+   }
+  },
+  "button:Retire > button:Agent prompt: Prepare this deletion: retire ladd": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Retire > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Retire > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Retire > button:Retire ladder": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
   "button:Starter catalog #": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Take dev off web": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Take production off web": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Take staging off web": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   },
   "button:Valkey operator": {
    "kind": "button",
@@ -38822,11 +39175,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:+ Add *": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:+ New *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Back to the platform": {
+  "link:Back to the map": {
    "kind": "link",
    "eff": "nav"
   },
@@ -38865,6 +39222,17 @@
   "link:where your platform lives, from GitOps to OCIOps": {
    "kind": "link",
    "eff": "nav"
+  },
+  "select:Add a step": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:NameLowercase, digits and dashes": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   },
   "toggle:Expose the UI off: * only": {
    "kind": "toggle",

@@ -37,7 +37,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry');
-    await known('D-17.1', async () => { await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 }); });
+    await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
 });
 

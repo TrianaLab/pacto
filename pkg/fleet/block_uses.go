@@ -20,15 +20,25 @@ import (
 // provider of the offering it hides. For a golden path, the services whose
 // service.origin names any revision of it. A fleet read in part for any
 // other reason, or one that holds no such service, is an error: who uses
-// the block is then unknown.
+// the block is then unknown. Read in part, the uses the fleet does show come
+// with the error, so a refusal names what it can see beside what it cannot.
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
+	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		return nil, errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = errors.New("the fleet was read in part (" + gap + ")")
 	}
+	uses, err := blockUses(snap, kind, r)
+	return uses, cmp.Or(err, gapErr)
+}
+
+func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	q, name := NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []ServiceKey{NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
 	if kind == block.KindGoldenPath {
 		return originUses(snap, providers[0], r.Repo), nil
+	}
+	if kind == block.KindCatalog {
+		return importedUses(q, snap, name), nil
 	}
 	if kind == block.KindService && snap.Services[providers[0]] == nil {
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
@@ -52,6 +62,26 @@ func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		out = append(out, block.Use{Hidden: true})
 	}
 	return out, nil
+}
+
+// importedUses is, for an imported catalog, each block imported from it (the
+// current revision's import record names the catalog) that something uses:
+// a consumer, a caller or a dependent the view hides. The use names the
+// block, never its users: removing the catalog strands the block itself.
+func importedUses(q *Query, snap *FleetSnapshot, catalog string) []block.Use {
+	var out []block.Use
+	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
+		svc := snap.Services[k]
+		r := newestReadable(q.revisionsOf(svc))
+		if r == nil || r.Provenance == nil || r.Provenance.Import == nil || r.Provenance.Import.Catalog != catalog {
+			continue
+		}
+		p := []ServiceKey{k}
+		if len(blockConsumers(q, snap, p, false, ""))+len(blockCallers(snap, p))+q.HiddenDependentsOf(p) > 0 {
+			out = append(out, block.Use{Service: svc.Name})
+		}
+	}
+	return out
 }
 
 // blockConsumers is the consumers of providers by name, sorted; with
@@ -92,15 +122,34 @@ func blockCallers(snap *FleetSnapshot, providers []ServiceKey) []string {
 		if rec := snap.Services[rel.FromService]; rec != nil {
 			name = rec.Name
 		}
-		names = append(names, name)
+		names = append(names, readableCaller(name))
 	}
 	for _, c := range snap.UncontractedCallers {
 		if slices.Contains(providers, c.ToService) {
-			names = append(names, c.Caller)
+			names = append(names, callerName(snap, c))
 		}
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+// callerName is how a person reads an uncontracted caller: the inferred
+// service it is, else its workload's name and namespace, never the escaped
+// cluster id of its identity.
+func callerName(snap *FleetSnapshot, c UncontractedCaller) string {
+	if rec := snap.Services[c.Entity]; c.Entity != "" && rec != nil {
+		return readableCaller(rec.Name)
+	}
+	return readableCaller(c.Caller)
+}
+
+// readableCaller is a workload's [K8sCaller] identity as its name, kind and
+// namespace; any other name as it is.
+func readableCaller(name string) string {
+	if _, ns, kind, n, ok := ParseK8sCaller(name); ok {
+		return n + " (" + kind + " in " + ns + ")"
+	}
+	return name
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only

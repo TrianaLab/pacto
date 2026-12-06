@@ -125,9 +125,25 @@ func TestRestoreRefusedBeforeGates(t *testing.T) {
 		}
 	}
 	in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{})
-	in.Spec.Params.Restore.Configuration = ""
+	in.Spec.Params.Restore = nil
 	if p := planOf(in); p.Predicted != PredictRejected || !strings.HasPrefix(p.Conflicts[0], "NoRestore") {
-		t.Errorf("no configuration: plan = %+v", p)
+		t.Errorf("no restore: plan = %+v", p)
+	}
+}
+
+// TestRestoreNamesNoConfiguration: a restore that names no configuration
+// restores the one whose offering keeps a backup; with none, it is refused.
+func TestRestoreNamesNoConfiguration(t *testing.T) {
+	in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.Spec.Params.Restore.Configuration = ""
+	p := planOf(in)
+	if v := verdictOf(t, p, GateRestore); v.Result != Pass || p.Provision == nil || p.Provision.Changes[0].Configuration != "database" {
+		t.Fatalf("restore = %+v, plan %+v", v, p.Provision)
+	}
+	in = restoreIn(pgSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.Spec.Params.Restore.Configuration = ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.RestoreNotAllowed) {
+		t.Fatalf("no backup kept: restore = %+v", v)
 	}
 }
 

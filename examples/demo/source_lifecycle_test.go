@@ -45,3 +45,28 @@ func TestDemoServiceLifecycle(t *testing.T) {
 		t.Fatal("a service the fleet does not show planned")
 	}
 }
+
+// TestDemoCatalogInUse: removing the catalog postgresql-ha was imported from
+// is refused with CatalogInUse, and no planner is needed to say so; the
+// tab's fleet is read in part, so what uses it is unknown, never "nothing".
+func TestDemoCatalogInUse(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	_, _, err = w.Plan(nil, nil, block.Change{Kind: block.KindCatalog, Name: demoImportCatalog, Action: block.ActionDelete})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.CatalogInUse {
+		t.Fatalf("want CatalogInUse: %v", err)
+	}
+	snap.Completeness, snap.Limitations = fleet.CompletenessComplete, nil
+	uses, err := fleet.BlockUses(snap, block.KindCatalog, block.Ref{Repo: demoImportCatalog})
+	if err != nil || len(uses) == 0 || uses[0].Service != demoKeySigned {
+		t.Fatalf("uses: %+v %v", uses, err)
+	}
+}

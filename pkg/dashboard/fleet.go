@@ -461,10 +461,11 @@ type fleetProvidersOutput struct {
 }
 
 type fleetCostInput struct {
-	By     string `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
-	Window string `query:"window" enum:"7d,30d,90d" doc:"The window the spend was read over (default 7d); figures of two windows are never added"`
-	Limit  int    `query:"limit"`
-	Offset int    `query:"offset"`
+	By     string   `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
+	Window string   `query:"window" enum:"7d,30d,90d" doc:"The window the spend was read over (default 7d); figures of two windows are never added"`
+	Owner  []string `query:"owner" doc:"Only the spend of services these teams own; spend that names no service is then left out"`
+	Limit  int      `query:"limit"`
+	Offset int      `query:"offset"`
 }
 
 type fleetCostOutput struct {
@@ -476,7 +477,7 @@ func (s *Server) fleetCost(ctx context.Context, in *fleetCostInput) (*fleetCostO
 	if err != nil {
 		return nil, err
 	}
-	res, _ := q.Cost(fleet.CostQuery{By: in.By, Window: in.Window, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
+	res, _ := q.Cost(fleet.CostQuery{By: in.By, Window: in.Window, Owners: in.Owner, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
 	return &fleetCostOutput{Body: res}, nil
 }
 

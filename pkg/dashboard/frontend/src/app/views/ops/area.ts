@@ -6,7 +6,7 @@ import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, a
 import { readTeams } from '../../data/api/home.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
-import { scope } from '../../kit/scope.ts';
+import { scope, showTeams } from '../../kit/scope.ts';
 
 export default OpsPage;
 
@@ -29,7 +29,12 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (seg0 === 'metrics') {
     // the Cost lens reads fleet-cost over the address's window, grouped as its ?by= asks; an unread cost is unknown
-    if (p.get('lens') === 'cost') return { cost: await readCost(costBy(p.get('by'), scope.teams.length)[1], costWindow(p.get('window'))).catch(() => null) };
+    if (p.get('lens') === 'cost') {
+      // the Showing filter narrows the spend to its teams
+      const owners = showTeams();
+      const [cost, teams] = await Promise.all([readCost(costBy(p.get('by'), scope.teams.length)[1], costWindow(p.get('window')), owners).catch(() => null), readTeams()]);
+      return { cost, teams };
+    }
     if (!statsOn()) return { stats: null };
     const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams()]);
     return { stats, teams };
@@ -45,7 +50,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) return { src: await readSources() };
   if (seg0 === 'sources' && seg1 === 'add-cluster') {
-    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
+    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('gitops') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
     return { src, install: install.t, installErr: install.err };
   }
   if (seg0 === 'sources' && seg1 === 'connect') return { src: await readSources() };

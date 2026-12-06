@@ -125,7 +125,7 @@ describe('the Delivery data layer', () => {
     expect(ladderNeed({ ...(l as object), canConfirm: false } as never)).toBeNull();
     expect(ladderNeed(l)).toMatchObject({ title: 'perf: confirm the new environment', acts: [['ladder:sha256:p', 'Confirm perf']] });
     modelOf(ENV, { ...INBOX, ladder: l } as never);
-    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm: add the perf environment', signed: false });
+    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm: add the perf environment', signed: true, done: 'Confirmed perf' });
     expect(ladderPlan('ladder:sha256:other')).toBeNull();
   });
 
@@ -488,6 +488,11 @@ describe('grouping targets by a cluster label (D-16.9)', () => {
   it('reads no labels when the clusters read failed', () => {
     expect(clusterLabels(null)).toBeNull();
     expect(graphOf(ENV, null).rungs.find((r) => r.id === 'prod')!.envs.every((t) => !t.labels)).toBe(true);
+  });
+  it('names the hub as the target of a Stage on the dashboard\'s own cluster, so its why opens that cluster', () => {
+    const own = { ...ENV, environments: [{ service: 's', environment: 'dev', namespace: 'team-s', stage: 's-dev', level: 'autonomous' }] } as never;
+    expect(graphOf(own, null, 'production').rungs.find((r) => r.id === 'dev')!.envs.map((t) => [t.name, t.group])).toEqual([['production', 'cluster production']]);
+    expect(graphOf(own, null).rungs.find((r) => r.id === 'dev')!.envs.map((t) => t.group)).toEqual(['namespace team-s']);
   });
 });
 

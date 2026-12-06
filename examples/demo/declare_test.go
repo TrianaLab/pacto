@@ -596,7 +596,7 @@ func TestDemoDeclareProposesCatalogFields(t *testing.T) {
 	who := "ana@acme.io"
 	h := declareDemo(t, &who)
 	a := plan(t, h, dashboard.DeclareInput{})
-	want := []dashboard.DeclareField{{Field: "service.owner", Value: "team:billing-ops", Source: "backstage-catalog component:default/legacy-billing"},
+	want := []dashboard.DeclareField{{Field: "service.owner", Value: "team:billing-ops", Source: "acme-billing-codeowners line 7 in acme/billing"},
 		{Field: "service.domain", Value: "billing", Source: "backstage-catalog component:default/legacy-billing"}}
 	if a.Plan == nil || !reflect.DeepEqual(a.Plan.Fields, want) || strings.Contains(a.Plan.Contract.Text, "owner") {
 		t.Fatalf("%+v", a.Plan)

@@ -319,6 +319,7 @@ where it lives.
 | Which tools can an agent call? | - | `tools/list`, `pacto_capabilities` | `GET /api/agent-tools` | Every MCP tool this version registers: the names an agent-access grant binds to |
 | Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
 | What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
+| Which break-glass grants are open? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/breakglass` | The inbox lists the grants held for a person; Settings also names the approved ones still inside their window |
 | Which environments run which version? | `pacto delivery environments` | `pacto_delivery_environments` | `GET /api/delivery/environments` | |
 | How far is each Stage from autonomy? | `pacto delivery autonomy` | `pacto_delivery_autonomy` | `GET /api/delivery/autonomy` | |
 | Which versions do the Stages know, and are they signed? | `pacto delivery published` | `pacto_delivery_published` | `GET /api/delivery/published` | |
@@ -336,11 +337,13 @@ where it lives.
 | How would I undo this operation? | `pacto delivery undo` | `pacto_delivery_undo_plan` | `GET /api/delivery/undo` | |
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
 | Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| How far can a scale-override go, and which backups can a restore name? | - | `pacto_delivery_operation_plan` | `GET /api/delivery/day2-facts` | The Stage's replicas, the pod room its namespace's ResourceQuota leaves and the backups there; an agent plans the operation and reads its verdicts |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
 | Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
 | Cancel this operation | `pacto delivery cancel` | `pacto_delivery_cancel` | `DELETE /api/delivery/operations/{namespace}/{name}` | |
 | Answer this operation | `pacto delivery approve` | - | `POST /api/delivery/operations/{namespace}/{name}/decision` | People answer; MCP has no approve tool |
+| Confirm the installation ladder | `pacto delivery ladder confirm` | - | `POST /api/delivery/ladder/confirmation` | A person signs it; MCP has no ladder tool |
 | Create a contract | `pacto init` | `pacto_block_plan` with kind `service` and start `scratch` | - | The tool writes nothing and returns the files; the dashboard writes no contract files |
 | Edit a contract | - | `pacto_edit` | - | People edit `pacto.yaml` and run `pacto validate` |
 | Is this contract valid? | `pacto validate` | `pacto_check` | - | The dashboard validates nothing |

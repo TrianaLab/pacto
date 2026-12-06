@@ -1274,3 +1274,78 @@ func TestOrgStagesRideTheLadders(t *testing.T) {
 		t.Fatalf("large with the org: %v", slices.Collect(maps.Keys(large)))
 	}
 }
+
+// TestDemoConfirmLadder: an agent may not confirm the ladder proposal; a
+// person confirms exactly the proposal they read, its rungs become
+// confirmed and the proposal closes; a stale digest is refused.
+func TestDemoConfirmLadder(t *testing.T) {
+	d, h := demoServer(t)
+	var in struct {
+		Ladder *dashboard.InboxLadder `json:"ladder"`
+	}
+	if call(t, h, "GET", "/api/delivery/inbox", "", &in); in.Ladder == nil || len(in.Ladder.Proposal) == 0 {
+		t.Fatalf("no open proposal: %+v", in.Ladder)
+	}
+	body := `{"proposalDigest":"` + in.Ladder.ProposalDigest + `"}`
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, nil); code != 403 {
+		t.Fatalf("an agent confirmed the ladder: %d", code)
+	}
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	stale := `{"proposalDigest":"sha256:` + strings.Repeat("0", 64) + `"}`
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", stale, nil); code != 409 {
+		t.Fatalf("a stale proposal: %d", code)
+	}
+	var out struct {
+		Record string `json:"record"`
+	}
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, &out); code != 201 || out.Record == "" {
+		t.Fatalf("alice: %d %+v", code, out)
+	}
+	v, _, _, _ := d.Environments(t.Context())
+	if v.ProposalDigest != "" || v.ConfirmedBy != story.Alice.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
+		t.Fatalf("after the confirmation: %+v", v)
+	}
+}
+
+// TestDemoDay2Facts: a Stage's scale-override is bounded by the room its
+// namespace's pod quota leaves.
+func TestDemoDay2Facts(t *testing.T) {
+	_, h := demoServer(t)
+	var r struct {
+		delivery.Day2Facts
+		Max int32 `json:"max"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/day2-facts?namespace="+story.Prod+"&stage=payments", "", &r); code != 200 || r.Replicas == nil || r.Pods == nil ||
+		r.Max != *r.Replicas+int32(*r.Pods-*r.PodsUsed) || r.Quota == "" || len(r.Snapshots) != 3 || r.Snapshots[0].Taken <= r.Snapshots[1].Taken {
+		t.Fatalf("%d %+v", code, r)
+	}
+}
+
+// TestDemoOrgReadinessHold: the organization holds one change for its
+// readiness, as the mockup's production does: payments-batch's next version
+// verified in test and prod refuses it, missing its runbook claim, while
+// its prod Stage earned the next step up.
+func TestDemoOrgReadinessHold(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.orgDelivery(time.Now())
+	var opts dashboard.Options
+	d.wire(&opts)
+	h := demoHandler(opts)
+	var p struct {
+		Reasons []struct{ Code, Message string } `json:"reasons"`
+	}
+	call(t, h, "GET", "/api/delivery/progress?namespace="+story.Prod+"&stage=payments-batch", "", &p)
+	if !slices.ContainsFunc(p.Reasons, func(r struct{ Code, Message string }) bool {
+		return r.Code == "PlanRejected" && strings.Contains(r.Message, "readiness") && strings.Contains(r.Message, "runbook")
+	}) {
+		t.Fatalf("reasons %+v", p.Reasons)
+	}
+	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != delivery.LevelAutoNonBreaking {
+		t.Fatalf("proposal %+v", st.Status.Proposal)
+	}
+}

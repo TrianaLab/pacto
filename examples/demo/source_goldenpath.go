@@ -16,7 +16,8 @@ import (
 // from a template the tab's catalog lists (start inferred, the template's
 // <namespace>/<name>), as the app's planner does through the declare
 // engine: a release version, a template the read names, and the contract
-// the golden path holds (demoTemplatePlan's). It signs nothing.
+// the golden path holds (demoTemplatePlan's), and retires one by marking it
+// deprecated. It signs nothing.
 type demoGoldenPathPlanner struct{ q func() *fleet.Query }
 
 func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -29,6 +30,10 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		return refuse(refusal.VersionRequired, "set the version the golden path is published at")
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+	case c.Action == block.ActionRetire:
+		// a retire marks the golden path deprecated: its services keep running and new ones no longer start from it
+		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  lifecycle:\n    status: deprecated\n", c.Name, c.Version)
+		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path retire\n" + text)}, nil
 	case c.Start == nil || c.Start.Inferred == nil:
 		return refuse(refusal.TemplateNotFound, "the demo plans only a golden path from a template your catalog holds: pick one under Found in your catalog")
 	}

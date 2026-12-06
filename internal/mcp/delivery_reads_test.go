@@ -152,7 +152,7 @@ func TestDeliveryReadParams(t *testing.T) {
 	for _, p := range params {
 		names = append(names, p.Name)
 	}
-	if !ok || !strings.HasPrefix(desc, "Per service") || strings.Join(names, ",") != "domain,limit,offset,q,service,signed" || params[5].Enum[0] != "yes" {
+	if !ok || !strings.HasPrefix(desc, "Per service") || strings.Join(names, ",") != "domain,limit,offset,q,scope,service,signed,teams" || params[6].Enum[0] != "yes" {
 		t.Errorf("published: %v %q %v", ok, desc, params)
 	}
 	if _, _, ok := DeliveryReadParams("history"); ok {

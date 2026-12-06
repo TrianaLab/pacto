@@ -255,6 +255,10 @@ type RawServiceFact struct {
 	Entity string
 	// Owner is the owner the source reports; only its canonical key is kept.
 	Owner contract.Owner
+	// OwnerFile marks an Owner read from an owner file such as CODEOWNERS:
+	// it outranks the owner a catalog reports for the same service, as an
+	// inferred record's ownerFile class does.
+	OwnerFile bool
 	// BusinessDomain is the business domain the source reports; a value that
 	// is no valid service.domain slug is dropped.
 	BusinessDomain string

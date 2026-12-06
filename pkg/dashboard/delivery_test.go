@@ -1492,8 +1492,9 @@ func TestDescribedKeepsContractWithoutVersion(t *testing.T) {
 }
 
 // TestDeliveryRoutesAreReadsExceptExisting: every delivery route that is not
-// a GET is one of the four writes that existed before offers: offers only
-// describe, and nothing new can change what runs.
+// a GET is one of the four writes that existed before offers or the ladder
+// confirmation, a person's signed confirmation of the installation ladder:
+// offers only describe, and nothing else new can change what runs.
 func TestDeliveryRoutesAreReadsExceptExisting(t *testing.T) {
 	base := startDelivery(t, sampleCluster(), (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, doc := call(t, http.MethodGet, base+"/openapi.json", nil)
@@ -1509,7 +1510,7 @@ func TestDeliveryRoutesAreReadsExceptExisting(t *testing.T) {
 		}
 	}
 	slices.Sort(writes)
-	if strings.Join(writes, ",") != "delivery-cancel,delivery-decide,delivery-plan,delivery-propose" {
+	if strings.Join(writes, ",") != "delivery-cancel,delivery-decide,delivery-ladder-confirm,delivery-plan,delivery-propose" {
 		t.Fatalf("delivery writes: %v", writes)
 	}
 }

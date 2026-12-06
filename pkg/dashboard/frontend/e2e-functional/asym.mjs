@@ -14,6 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
+import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUTD = path.join(HERE, '.out');
@@ -44,21 +45,26 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
 const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
-// "N change(s) · N target(s)" (the narrow layout's environment rows) and "the N consumer(s)" count the fleet's data: the
+// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)" and "N parameter(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
 // a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
 // 80–90"): the fleet's data
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer)s\b/g, '# $1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter)s\b/g, "# $1").replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
+  if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
+  // a link that opens with a state mark and reads no sentence is a row of a list (a service card, a Stage chip): its name
+  // is the fleet's data ("✓ 12 changes went through the gate" reads a sentence and stays itself)
+  if (k === 'link' && /^[✓▲✕?]\S/.test(l) && !/\b[a-z]{3,} [a-z]{3,}\b/.test(l)) return 'link:<data rows>';
   // a chain ghost names the digest of the subject the filters hide, a few hex letters or none (before <data rows>)
   if (k === 'button' && /^subject hidden by the filters/.test(l)) return 'button:subject hidden by the filters';
   // a digest of digits only folds to sha#, with no hex letter left to say it is one
@@ -95,9 +101,10 @@ const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 // the same copy once the fleet's data is set aside: word by word, a * on either side is a word the crawler took for the
 // fleet's data, a count's noun follows its count (# consumer, # consumers), and the shorter label may stop inside a word
 // (labels are cut at 60 characters before the data words fold, then at 48)
-// a label the crawler could have cut: long enough to reach the cut, or shortened by a name or a number folded to * or #
-// (a short label with neither was drawn whole, so a shorter word in it is different copy: "Delete claim", "Delete claims")
-const cutOk = (x) => x.length >= 40 || /[*#]/.test(x);
+// a label the crawler could have cut: long enough to reach the cut, or shortened by a name folded to * (a number folded
+// to # loses a few characters at most, so a short label with no * was drawn whole and a shorter word in it is different
+// copy: "Delete claim", "Delete claims")
+const cutOk = (x) => x.length >= 40 || x.includes('*');
 const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(' '); if (b.length > a.length) return sameCopy0(r, m);
   const short = b.join(' ');
   const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x === '*' || (cutOk(short) && (x.startsWith(y) || y.startsWith(x)))); // only a cut label is shorter
@@ -125,9 +132,11 @@ const same = (a, b) => {
   // other lower-case name in it, never its first word
   const x = A.split(' '), y = B.split(' '), d = x.map((w, i) => (w === y[i] ? -1 : i)).filter((i) => i >= 0);
   // the product's own nouns are copy, never a fleet's name: "Open the cluster" and "Open the stage" differ
-  const name = (w) => /^[a-z][a-z0-9-]*$/.test(w) && !VOCAB.test(w);
+  // nor a state or a verb ("held", "failed", "running"): those are copy that says something else
+  const name = (w) => /^[a-z][a-z0-9-]*$/.test(w) && !VOCAB.test(w) && !/(ed|ing)$/.test(w);
   return x.length === y.length && d.length === 1 && d[0] > 0 && name(x[d[0]]) && name(y[d[0]]);
 };
+dropNotInChart(MOCK);
 const items = new Map(); // line -> Set(widths)
 const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
 const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();
@@ -171,7 +180,9 @@ for (const rk of Object.keys(REAL).sort()) {
   // a pager is drawn when the fleet's list outgrows a page (the mockup's pagedList, the same page sizes): the demo's longer
   // list pages where the mockup's shorter one did not
   const pager = (e) => /^button:(Next page|Previous page|Page #)$/.test(e);
-  const fleetGate = (e) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
+  // only on a route where the mockup draws gates too: a gate on a page whose mockup draws none is a real extra
+  const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
+  const fleetGate = (e) => gated && /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
   // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
   const blind = (e) => e.includes(' > ') && (MOCK[rk] || {})[pre(e)]?.eff === 'error';
   for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);

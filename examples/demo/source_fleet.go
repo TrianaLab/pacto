@@ -335,7 +335,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
 		append(traceSources, append(append(demoMemberSources(), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(demoCostSources(), demoFederationSources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
@@ -674,10 +674,11 @@ func demoCorroboratedTargets() []fleet.RawTarget {
 	}
 }
 
-// demoInferredServices are four workloads the demo cluster runs with no
+// demoInferredServices are seven workloads the demo cluster runs with no
 // contract: a Deployment pinned by digest and a second Deployment of the same
 // Argo CD Application, a CronJob a plain Helm release installs and a
-// DaemonSet a Flux HelmRelease installs in another namespace. The groups and
+// DaemonSet a Flux HelmRelease installs in another namespace, and three units
+// installed by hand that no GitOps object declares. The groups and
 // repositories are what a live read with Argo CD, Flux and Helm would give.
 func demoInferredServices() []fleet.RawInferredService {
 	at := demoNow().Add(-15 * time.Minute)
@@ -719,6 +720,29 @@ func demoInferredServices() []fleet.RawInferredService {
 				From: "labels helm.toolkit.fluxcd.io/name and namespace"},
 			Repositories: []fleet.InferredRepository{{URL: "https://github.com/example/platform",
 				From: "GitRepository flux-system/platform spec.url", Namespace: "flux-system", Kind: "GitRepository"}},
+		},
+		// Three units installed by hand that no GitOps object declares: two
+		// plain Helm releases and a labelled group of objects. Create an
+		// offering lists them under Found in your clusters, to wrap as they run.
+		{
+			Namespace: "data-ns", Kind: "StatefulSet", Name: "postgres-legacy", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "registry-1.docker.io/bitnami/postgresql:15.4.0", From: pod + "postgresql].image"},
+			Ports: []fleet.InferredPort{{Port: 5432, Name: "tcp-postgresql", Protocol: "TCP", From: pod + "postgresql].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: workloadmanager.Helm, Namespace: "data-ns", Name: "postgres-legacy",
+				From: "annotations meta.helm.sh/release-name and release-namespace"},
+		},
+		{
+			Namespace: "reports", Kind: "Deployment", Name: "reports-api", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "ghcr.io/acme/reports-api:2.4.1", From: pod + "reports-api].image"},
+			Ports: []fleet.InferredPort{{Port: 8080, Name: "http", Protocol: "TCP", From: pod + "reports-api].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: "instance", Namespace: "reports", Name: "reports-api", From: "label app.kubernetes.io/instance"},
+		},
+		{
+			Namespace: "cache-ns", Kind: "StatefulSet", Name: "redis-master", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "registry-1.docker.io/bitnami/redis:7.2.4", From: pod + "redis].image"},
+			Ports: []fleet.InferredPort{{Port: 6379, Name: "tcp-redis", Protocol: "TCP", From: pod + "redis].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: workloadmanager.Helm, Namespace: "cache-ns", Name: "redis",
+				From: "annotations meta.helm.sh/release-name and release-namespace"},
 		},
 	}
 }
