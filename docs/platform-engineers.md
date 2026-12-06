@@ -142,13 +142,18 @@ pacto block plan offering/postgresql --registry registry.acme.io/catalog \
 
 The plan refuses an adapter with no current conformance proof and a
 platform value the adapter requires and the binding omits. It lists the
-consumers in that environment, whose resources keep their adapter until a
-person moves them. A person publishes a binding that changes an environment
-hosting production or binds an adapter that writes a new composite kind
-(`BindingNeedsPerson`); an agent's plan stays a draft. Add
-`--implements <interface ref>` to plan a second offering of the same
-interface. See
+consumers in that environment, whose resources keep their adapter until
+their next provision. A person publishes a binding that changes an
+environment hosting production, binds a new composite kind or moves the live
+resources of a stateful offering (`BindingNeedsPerson`); an agent's plan
+stays a draft. Add `--implements <interface ref>` to plan a second offering
+of the same interface. See
 [Interfaces and adapters](interfaces-and-adapters.md).
+
+A catalog plan refuses with `BlockInUse` to replace a Crossplane package
+whose new version drops a Composition a resource still names, and the
+operator holds that update too. Move each resource with its next provision,
+then plan again.
 
 ---
 
