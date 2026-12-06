@@ -177,6 +177,6 @@
     {/if}
     <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets by the cluster label</span><select onchange={(e) => setTg(e.currentTarget.value)}><option value="" selected={tg === ''}>not grouped</option><option value="place" selected={tg === 'place'}>cluster or namespace</option>{#each keys as k (k)}<option value="label:{k}" selected={tg === `label:${k}`}>{k}</option>{/each}</select><small>Only your view.{#if keys.length} Labels as your GitOps and cluster managers name them.{/if}</small></label></div></section>
     {@render nav(3, 'Preview the impact')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
-    <KdHist kind="ladder" id={NAME} />
   {/if}
+  <KdHist kind="ladder" id={NAME} />
 {/if}

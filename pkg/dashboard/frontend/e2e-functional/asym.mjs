@@ -68,7 +68,7 @@ const fold = (key0) => {
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
-  if (k === 'button' && !key.includes(' > ') && /^[a-z][^:]{0,39}: [*a-z0-9#, -]+( · would hold #)?$/.test(l)) return 'button:<gate markers>';
+  if (k === 'button' && !key.includes(' > ') && /^[a-z*][^:]{0,39}: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l)) return 'button:<gate markers>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
@@ -180,6 +180,10 @@ for (const rk of Object.keys(REAL).sort()) {
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
+    // two promoter gates of the fleet's own types paired by their likeness (the mockup's impact into production, the
+    // demo's soak into prod): each fleet gates its own environments, as an extra gate below
+    const pg = (x) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(x.split(' > ').pop());
+    if (best && pg(k) && pg(best)) { used.add(best); continue; }
     if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
