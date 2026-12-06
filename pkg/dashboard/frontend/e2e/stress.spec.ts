@@ -1,0 +1,259 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+// @ts-expect-error js-yaml ships no type declarations
+import { load } from 'js-yaml';
+import { loaded } from './layoutGate';
+
+// The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
+// (e2e-functional/use-cases.yaml, opened at its e2e-mockup/parity-map.yaml address, the story's own names) at 1440 and
+// 390, on the WASM demo grown by its one multiplier (?scale=, examples/demo/source_scale.go) at x1, x10, x100 and x1000.
+// Per route and width:
+//   - nothing overlaps, no text is clipped without an ellipsis and its full value on hover or focus, and the page never
+//     scrolls sideways: the approved mockup's own detectors (e2e-mockup/vqa-detect.js, the parity suite's), their
+//     overlap, overflow and truncation families;
+//   - no list draws more than MAX_ITEMS at once (it pages, groups or virtualises), and no read is asked twice;
+//   - every paged read's true total is stated on the page;
+//   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
+//   - no console error and no page error.
+// One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
+// at 400 and 3000 generated services (the former fleet-map-scale.spec.ts) run here too, on the same multiplier.
+// STRESS_LEVELS=1,10 narrows the levels locally.
+
+const FULL = !!process.env.PACTO_LAYOUT_FULL;
+const ASSERT = FULL || process.env.PW_LEG === 'scale';
+const LEVELS = (process.env.STRESS_LEVELS || '1,10,100,1000').split(',').map(Number);
+const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+// First meaningful paint after a route change, in ms, asserted at x100 and below.
+const ROUTE_BUDGET = 2500;
+// The largest list a page may draw at once; past it, it pages, groups or virtualises.
+const MAX_ITEMS = 200;
+// A read's total is checked only past one page: below it every item is drawn.
+const PAGE = 25;
+// The mockup detector families that cardinality breaks: boxes on boxes, sideways scroll, clipped text, content spilling
+// out of its card or cut by its scroller.
+const VQA = new Set(['overlap', 'hscroll', 'xscroll', 'trunc-no-title', 'outside-card', 'scroll-cut']);
+const DETECT = readFileSync(join(process.cwd(), 'e2e-mockup', 'vqa-detect.js'), 'utf8');
+
+interface RouteEntry { id: string; dashboard: string }
+const PARITY = load(readFileSync(join(process.cwd(), 'e2e-mockup', 'parity-map.yaml'), 'utf8')) as { routes: RouteEntry[] };
+const CATALOG = load(readFileSync(join(process.cwd(), 'e2e-functional', 'use-cases.yaml'), 'utf8')) as { usecases: { routes?: string[] }[] };
+const USED = new Set(CATALOG.usecases.flatMap((u) => u.routes ?? []));
+const ROUTES = PARITY.routes.filter((r) => USED.has(r.id));
+
+test('every route of the use-case catalog has an address to open', () => {
+  const known = new Set(PARITY.routes.map((r) => r.id));
+  expect([...USED].filter((id) => !known.has(id))).toEqual([]);
+});
+
+// The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
+const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh']);
+type Served = { path: string; start: number; end: number; total?: number };
+type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
+
+/** Records every API path the app asks where boot.js routes it (Playwright never sees a wasm-served fetch), with the
+ *  total a paged read states. */
+function recordServed() {
+  const w = window as unknown as Win & { __pactoServe?: unknown };
+  type Res = { status: number; body: string };
+  type Serve = (...a: unknown[]) => Promise<Res>;
+  let real: Serve | null = null;
+  w.__served = [];
+  window.addEventListener('pacto:refresh', () => { const at = performance.now(); w.__served!.push({ path: 'EVENT pacto:refresh', start: at, end: at }); });
+  Object.defineProperty(window, '__pactoServe', {
+    configurable: true,
+    get() {
+      if (!real) return undefined;
+      return (...a: unknown[]) => {
+        const rec: Served = { path: `${String(a[0])} ${String(a[1])}`, start: performance.now(), end: 0 };
+        w.__served!.push(rec);
+        return Promise.resolve(real!(...a)).then((res) => {
+          if (/[?&](limit|cursor)=/.test(String(a[1])) && res?.status === 200) {
+            try {
+              const d = JSON.parse(res.body);
+              const t = d?.total ?? d?.meta?.total ?? d?.page?.total;
+              if (typeof t === 'number') rec.total = t;
+            } catch { /* not JSON */ }
+          }
+          return res;
+        }).finally(() => { rec.end = performance.now(); });
+      };
+    },
+    set(v: Serve) { real = v; },
+  });
+}
+
+/** listProblems names every list in the view that draws more than MAX_ITEMS items at once. */
+async function listProblems(page: Page): Promise<string[]> {
+  return page.evaluate((max) => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll('main .view.on ul, main .view.on ol, main .view.on [role="list"], main .view.on [role="grid"], main .view.on tbody, main .view.on svg g')) {
+      const n = [...el.children].filter((c) => (c as HTMLElement).offsetParent !== null || c instanceof SVGElement).length;
+      if (n > max) out.push(`<${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.className}> draws ${n} items at once`);
+    }
+    return out;
+  }, MAX_ITEMS);
+}
+
+/** totalProblems: every paged read of the route past one page states its true total somewhere on the page. */
+async function totalProblems(page: Page, served: Served[]): Promise<string[]> {
+  const text = await page.evaluate(() => document.body.innerText);
+  const out: string[] = [];
+  for (const r of served) {
+    if (r.total === undefined || r.total <= PAGE || POLLS.has(r.path)) continue;
+    const n = r.total;
+    const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
+    if (!forms.some((f) => text.includes(f))) out.push(`${r.path.split('?')[0]} answers a total of ${n} that the page never states`);
+  }
+  return [...new Set(out)];
+}
+
+/** quiet waits until every read has answered and the app asks nothing new for half a second. */
+async function quiet(page: Page): Promise<void> {
+  const count = () => page.evaluate(() => {
+    const all = (window as unknown as Win).__served!;
+    return all.some((r) => !r.end) ? -all.length : all.length;
+  });
+  let last = await count();
+  for (let held = 0, i = 0; held < 2 && i < 40; i++) {
+    await page.waitForTimeout(250); // the sampling interval, not a guess at an end
+    const now = await count();
+    held = now === last && now >= 0 ? held + 1 : 0;
+    last = now;
+  }
+}
+
+/** readProblems: no read asked twice in one route change, until the first poll empties the cache. */
+function readProblems(served: Served[]): string[] {
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  for (const { path: p } of served) {
+    if (POLLS.has(p)) break;
+    if (!p.startsWith('GET ')) continue;
+    if (seen.has(p)) out.add(`${p} asked twice`);
+    seen.add(p);
+  }
+  return [...out];
+}
+
+/** geometryProblems: the mockup detectors' cardinality families and the list bound, at the current width. */
+async function geometryProblems(page: Page, width: number): Promise<string[]> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const vqa = await page.evaluate(() => (window as unknown as Win).__vqa?.() ?? []);
+  return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`)];
+}
+
+const TIMEOUT: Record<number, number> = { 1: 1_200_000, 10: 1_200_000, 100: 1_800_000, 1000: 3_600_000 };
+
+for (const level of LEVELS) {
+  test(`every use-case route holds at x${level}`, async ({ page }) => {
+    test.setTimeout(TIMEOUT[level] ?? 3_600_000);
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize(WIDTHS[0]);
+    await page.addInitScript(recordServed);
+    await page.addInitScript(DETECT);
+    const t0 = Date.now();
+    await page.goto(`/next.html?live=0&scale=${level}#/`);
+    await page.evaluate(() => (window as unknown as Win).__pactoReady);
+    const boot = Date.now() - t0;
+    await loaded(page);
+    const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
+    const failures: string[] = [];
+    for (const e of ROUTES) {
+      await test.step(e.id, async () => {
+        const mark = await page.evaluate(() => (window as unknown as Win).__served!.length);
+        const errMark = errors.length;
+        const start = Date.now();
+        await page.evaluate((h) => { location.hash = h; }, e.dashboard);
+        let drawn = -1;
+        try {
+          await loaded(page);
+          drawn = Date.now() - start;
+        } catch {
+          failures.push(`${e.id} (${e.dashboard}): never finished drawing`);
+        }
+        await quiet(page);
+        const served = await page.evaluate((m) => (window as unknown as Win).__served!.slice(m), mark);
+        const problems = [
+          ...(await geometryProblems(page, WIDTHS[0].width)),
+          ...(await totalProblems(page, served)),
+          ...readProblems(served),
+        ];
+        if (ASSERT && level <= 100 && drawn > ROUTE_BUDGET) problems.push(`drew in ${drawn} ms, budget ${ROUTE_BUDGET} ms`);
+        await page.setViewportSize(WIDTHS[1]);
+        problems.push(...(await geometryProblems(page, WIDTHS[1].width)));
+        await page.setViewportSize(WIDTHS[0]);
+        problems.push(...errors.slice(errMark).map((m) => `console error: ${m.slice(0, 200)}`));
+        report.push(`${e.id}: drawn in ${drawn} ms, ${served.length} reads`);
+        for (const p of problems) failures.push(`${e.id} (${e.dashboard}): ${p}`);
+      });
+    }
+    const timing = report.join('\n');
+    console.log(timing);
+    test.info().annotations.push({ type: 'timing', description: timing });
+    expect(failures, failures.join('\n')).toEqual([]);
+  });
+}
+
+// The fleet map at real sizes (509-S12, AC12; #600 M11): the story grown by N generated services (?scale=services:N)
+// and the full-screen map (#/graph) draws it: no refusal, the Groups level asks for no node page and the map paints.
+// The first paint after ready and the p95 frame while zooming are asserted within their budgets where the spec runs
+// alone; PACTO_LAYOUT_FULL=1 adds 10000. The engine's snapshot build in wasm is logged, never asserted.
+// Past the multiplier's cap (5000) the map opens the generated fleet alone (?fleet=10000), the documented large mode.
+const MAP_SIZES = FULL ? [400, 3000, 10000] : [400, 3000];
+// First paint after ready and p95 frame while zooming, in ms.
+const MAP_BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 20 }, 10000: { paint: 3000, frame: 33 } };
+type Stat = { n: number; p50: number; p95: number; max: number } | null;
+type Hooks = { bench: (frames?: number) => { all: Stat; byLevel: Stat[] } | null };
+type MapWin = Win & { __mock?: Hooks };
+
+for (const n of MAP_SIZES) {
+  test(`the map draws the story grown by ${n} generated services`, async ({ page }) => {
+    test.setTimeout(900_000);
+    await page.addInitScript(recordServed);
+    const t0 = Date.now();
+    await page.goto(`/next.html?${n > 5000 ? `fleet=${n}` : `scale=services:${n}`}#/graph`);
+    await page.evaluate(() => (window as unknown as Win).__pactoReady);
+    const ready = Date.now();
+    await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
+    const paint = Date.now() - ready;
+    // Where the first paint went: the engine's answer to the map read, the read and parse in the page, the first draw.
+    const where = await page.evaluate(() => {
+      const w = window as unknown as Win;
+      const m = (name: string) => performance.getEntriesByName(name, 'measure')[0]?.duration ?? -1;
+      const map = w.__served!.find((s) => s.path.startsWith('GET /api/fleet/map?') || s.path === 'GET /api/fleet/map');
+      const before = map ? w.__served!.filter((s) => s.start < map.start && s.end > map.start).map((s) => `${s.path.split('?')[0]} ${Math.round(s.end - s.start)} ms`) : [];
+      return { serve: map ? Math.round(map.end - map.start) : -1, fetch: Math.round(m('fleetmap:fetch')), draw: Math.round(m('fleetmap:first-draw')), queued: before };
+    });
+    const wrap = page.locator('#mapwrap');
+    await expect(wrap.getByRole('alert'), 'the map never refuses a fleet').toHaveCount(0);
+    await expect(wrap.locator('canvas#cv')).toBeVisible();
+    const lvl = async () => Number(await wrap.locator('#ladder [aria-current="step"]').getAttribute('data-l'));
+    const nodePages = () => page.evaluate(() => (window as unknown as Win).__served!.filter((s) => s.path.startsWith('GET /api/fleet/map/nodes')).length);
+    const fit = await lvl();
+    if (n >= 3000) expect(fit, `${n} services fit at the Groups level`).toBe(0);
+    if (fit === 0) expect(await nodePages(), 'the Groups level asks for no node page').toBe(0);
+    // Zoom in about the centre, through Services and Names, the way a reader does.
+    await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
+    const box = (await wrap.locator('canvas#cv').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(0, -120);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    }
+    await expect.poll(lvl, { message: 'zooming in leaves the Groups level' }).toBeGreaterThan(0);
+    await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
+    const b = await page.evaluate(() => (window as unknown as MapWin).__mock!.bench(48));
+    const p95 = b?.all?.p95 ?? 0;
+    const timing = `services:${n}: snapshot build and boot ${ready - t0} ms, first map paint ${paint} ms after ready (map serve ${where.serve} ms, read and parse ${where.fetch} ms, first draw ${where.draw} ms, in flight before it: ${where.queued.join(', ') || 'none'}), zoom p95 frame ${p95.toFixed(1)} ms`;
+    console.log(timing);
+    test.info().annotations.push({ type: 'timing', description: timing });
+    const budget = MAP_BUDGET[n];
+    if (ASSERT && budget) {
+      expect(paint, `first map paint at ${n} services`).toBeLessThanOrEqual(budget.paint);
+      expect(p95, `p95 frame while zooming at ${n} services`).toBeLessThanOrEqual(budget.frame);
+    }
+  });
+}
