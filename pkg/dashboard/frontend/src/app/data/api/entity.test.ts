@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -49,6 +49,15 @@ const code = arrivesCode('payments-service', 'pacto fleet get service:payments-s
 const text = (sel: string) => document.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 describe('the entity data', () => {
+  it("serviceCode: the contract, the Pacto resource the operator reconciles, then the Stages (the mockup's codeFor)", async () => {
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (kind) => (kind === 'service' ? svcDetail : { meta, entity: { kind: 'revision', key: 'payments-service@sha256:acc9' }, revision: { identity: { requestedRef: 'oci://demo.pacto.local/payments-service:2.1.0' } } }) as never);
+    vi.spyOn(api, 'fleetRevisionDocument').mockResolvedValue({ revision: { label: 'payments-service 2.1.0' }, document: { path: 'pacto.yaml', content: 'service: {}' } } as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    const c = (await serviceCode('payments-service', 'payments-service-code-test'))!;
+    expect(c.files.map((f) => f.name)).toEqual(['pacto.yaml', 'service.yaml']);
+    expect(c.files[1].text).toContain('kind: Pacto\nmetadata:\n  name: payments-service\n  namespace: prod\nspec:\n  contractRef:\n    oci: demo.pacto.local/payments-service:2.1.0\n  target:\n    workloadRef:\n      kind: Deployment\n      name: payments-service');
+    vi.restoreAllMocks();
+  });
   it('folds readiness into Contract valid and names the worst dimension, one answer for the whole page', () => {
     const s = statusOf(es as never)!;
     expect(s.dims.contract.s).toBe('warn');
@@ -251,11 +260,11 @@ describe('the entity pages', () => {
     expect(seen).toEqual([{ label: 'Workload', sub: 'Deployment shop/legacy-billing', src: 'cluster-detection', how: 'observed' }, { label: 'CODEOWNERS', sub: 'line 7 in acme/billing', src: 'acme-billing-codeowners', how: 'inferred' }, { label: 'Backstage', sub: 'system billing', src: 'backstage-catalog', how: 'inferred' }]);
     // the calls seen, one node per source that saw them, a workload end by its name
     const edge = (from: string, to: string, count: number) => ({ from: { label: from, key: from }, to: { label: to, key: to }, observed: false, inferred: true, observationSources: { items: [{ source: 'k8s-production-mesh', count }] } });
-    const im = inferredModel({ ...d, entity: { ...d.entity, key: 'k8s:uid/shop/Deployment/legacy-billing' }, service: { ...d.service, dependents: { total: 0 }, relationships: { items: [edge('k8s:uid/shop/Deployment/billing-worker', 'k8s:uid/shop/Deployment/legacy-billing', 42), edge('k8s:uid/shop/Deployment/legacy-billing', 'auth-service', 3)] } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code);
+    const im = inferredModel({ ...d, entity: { ...d.entity, key: 'k8s:uid/shop/Deployment/legacy-billing' }, service: { ...d.service, dependents: { total: 0 }, relationships: { items: [edge('k8s:uid/shop/Deployment/billing-worker', 'k8s:uid/shop/Deployment/legacy-billing', 42), edge('k8s:uid/shop/Deployment/legacy-billing', 'auth-service', 3)] } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code, undefined, new Map([['k8s-production-mesh', 'Istio']]));
     const calls = im.seen;
     // no contract declares a consumer of it: the callers Pacto saw are its consumers (Rotate secret restarts them)
     expect(im.consumers).toBe(1);
-    expect(calls.find((x) => x.src === 'k8s-production-mesh')).toEqual({ label: 'k8s-production-mesh', sub: 'billing-worker → legacy-billing · 42 calls and 1 more edge', src: 'k8s-production-mesh', how: 'inferred' });
+    expect(calls.find((x) => x.src === 'k8s-production-mesh')).toEqual({ label: 'Istio', sub: 'billing-worker → legacy-billing and 1 more edge', src: 'k8s-production-mesh', how: 'inferred' });
     app = mount(ViewInferred, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing');

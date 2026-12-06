@@ -279,10 +279,11 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
 // a catalog source's id names its tool (backstage-catalog), an owner file's its file (acme-billing-codeowners): the
 // figure names the tool or the file, as the mockup does
 const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : /codeowners$/i.test(id) ? 'CODEOWNERS' : id);
-function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string): InferredModel['seen'] {
+function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string, tools: Map<string, string>): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
-  // each observed call, by the source that saw it (the mockup's "Istio caller → service", "Traces ... calls it")
+  // each observed call, by the tool that saw it (the mockup's "Istio caller → service", "Traces ... calls it"): the
+  // source's provider row that reads observed edges, else the source's own name
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
   // an edge to or from a workload no contract describes is inferred from what was seen, so it draws dashed; one node per
   // source (the mockup's one Istio and one Traces node), naming its first call and how many more it saw
@@ -290,9 +291,9 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
   const by = new Map<string, { first: string; n: number; observed: boolean }>();
   for (const e of s.relationships?.items ?? []) if (e.observed || e.inferred) for (const o of e.observationSources?.items ?? []) {
     const g = by.get(o.source);
-    if (g) { g.n++; g.observed ||= e.observed; } else by.set(o.source, { first: `${end(e.from)} → ${end(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, n: 1, observed: e.observed });
+    if (g) { g.n++; g.observed ||= e.observed; } else by.set(o.source, { first: `${end(e.from)} → ${end(e.to)}`, n: 1, observed: e.observed });
   }
-  for (const [src, g] of by) out.push({ label: lab.get(src) ?? src, sub: g.n > 1 ? `${g.first} and ${plural(g.n - 1, 'more edge')}` : g.first, src, how: g.observed ? 'observed' : 'inferred' });
+  for (const [src, g] of by) out.push({ label: tools.get(src) ?? lab.get(src) ?? src, sub: g.n > 1 ? `${g.first} and ${plural(g.n - 1, 'more edge')}` : g.first, src, how: g.observed ? 'observed' : 'inferred' });
   // the owner a source outside every contract reports, by the source that read it (the mockup's "CODEOWNERS line 7"),
   // then the business domain a catalog reports
   const o = s.ownership?.inferred;
@@ -301,13 +302,13 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
   if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
   return out;
 }
-export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
+export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }, tools = new Map<string, string>()): InferredModel {
   const s = d.service;
   const w = s.workload as { kind?: string; image?: string } | undefined;
   return {
     kind: 'inferred', name, key: d.entity.key, label: d.entity.label, scope: ref?.scope ?? '', workload: w?.kind ?? ref?.secondary ?? '', image: w?.image ?? ref?.image ?? '', meta: metaOf(d.meta),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })),
-    seen: seenOf(s, name, ref, w?.kind ?? ref?.secondary ?? ''),
+    seen: seenOf(s, name, ref, w?.kind ?? ref?.secondary ?? '', tools),
     // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
     // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
     // figure's cap never hides its mark
@@ -342,11 +343,14 @@ export async function loadService(name: string) {
     const declare = await cached(`declare:${d.entity.key}`, () => api.fleetDeclare({ serviceKey: d.entity.key })).catch(() => null);
     const cmd = declare?.command || `pacto block plan service --start workload:${name}`;
     const code: CodeSpec = declare?.plan ? { title: `service ${name}`, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
-    return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name)) };
+    // the tool each source reads observed calls with (Istio for the mesh source), by its provider row
+    const prov = await cached('providers', () => api.fleetProviders()).catch(() => null);
+    const tools = new Map((prov?.providers ?? []).filter((p) => p.usedFor?.includes('observed-edges')).map((p) => [p.source, p.name]));
+    return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name), tools) };
   }
   const cur = d.service.currentRevision?.key;
   const pre = serviceModel(d, r.ref, { list: [], total: 0 }, arrivesCode(name, ''));
-  const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), codeFor(name, cur, `pacto fleet get service:${name}`).catch(() => arrivesCode(name, `pacto fleet get service:${name}`)), cur ? detail('revision', cur).catch(() => null) : null,
+  const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), serviceCode(name, r.key), cur ? detail('revision', cur).catch(() => null) : null,
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
@@ -355,14 +359,35 @@ export async function loadService(name: string) {
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
-  // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
-  // several clusters is listed once per cluster), as the delivery read reports them
-  const withStages = await withDrift(withStageFiles(code, name, dlv), d.service.deployments?.items ?? []);
   // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, ladders, runs });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: { ...sm } };
+}
+
+// The service's Code as its page and its Changes page show it (the mockup's codeFor(['services', name]) on both): the
+// current revision's contract with its drift, then its Stages. null for a key that is not a declared service.
+export async function serviceCode(name: string, key: string): Promise<CodeSpec | null> {
+  const d = await detail('service', key).catch(() => null);
+  if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
+  const cmd = `pacto fleet get service:${name}`;
+  const cur = d.service.currentRevision?.key;
+  const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
+  const deployments = d.service.deployments?.items ?? [];
+  const id = rev && isRevisionDetail(rev) ? (rev.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
+  return withDrift(withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
+}
+
+// The mockup's service.yaml: the Pacto resource the operator reconciles for the service, its contract by the reference
+// Pacto read it from and its first workload as the target (none: a reference-only contract). A contract read from no
+// reference has no resource to show.
+function withPactoCR(code: CodeSpec, name: string, ref: string, target?: string): CodeSpec {
+  const f0 = code.files[0];
+  if (!ref || !f0 || f0.kind !== 'contract') return code;
+  const t = target ? targetParts(target) : null;
+  const text = `apiVersion: pacto.trianalab.io/v1alpha1\nkind: Pacto\nmetadata:\n  name: ${name}${t?.ns ? `\n  namespace: ${t.ns}` : ''}\nspec:\n  contractRef:\n    oci: ${ref.replace(/^oci:\/\//, "")}${t?.name ? `\n  target:\n    workloadRef:\n      kind: ${t.kind}\n      name: ${t.name}` : ''}`;
+  return { ...code, files: [f0, { name: 'service.yaml', kind: 'Pacto CR', text }, ...code.files.slice(1)] };
 }
 
 // the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
