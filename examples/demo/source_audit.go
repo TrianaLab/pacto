@@ -162,6 +162,9 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 			}
 			for k, ref := range refs {
 				d := auditDemoDesc(o.path, fmt.Sprintf("%s-%d", version, k), ref.kind, ref.action, ref.actor, o.name, pub.Digest, at(oi, r, time.Duration(k+1)*17*time.Minute))
+				if o.kind == auditContract {
+					auditDemoEnv(d, ref.action)
+				}
 				reg.refer(o.path, pub.Digest, d)
 				verdicts[d.Digest] = auditlog.VerdictVerified
 			}
@@ -207,6 +210,7 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 		last := o.version(o.revisions - 1)
 		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
 			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
+		d.Annotations[ociindex.AnnEnvironment] = story.Prod // today's decisions are about production
 		reg.refer(o.path, d.Subject, d)
 		verdicts[d.Digest] = auditlog.VerdictVerified
 	}
@@ -262,6 +266,18 @@ func auditVulnEvidence(reg demoAuditRegistry, verdicts map[string]string, at fun
 			verdicts[d.Digest] = auditlog.VerdictVerified
 		}
 		verdicts[img.Digest] = auditlog.VerdictVerified
+	}
+}
+
+// auditDemoEnv names the environment a service's Stage decision is about, as
+// the promoter annotates it: an approval lets a revision into test, a
+// promotion moves it into production.
+func auditDemoEnv(d ociindex.Descriptor, action string) {
+	switch action {
+	case "approved":
+		d.Annotations[ociindex.AnnEnvironment] = story.Test
+	case "promoted":
+		d.Annotations[ociindex.AnnEnvironment] = story.Prod
 	}
 }
 
