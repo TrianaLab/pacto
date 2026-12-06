@@ -31,6 +31,7 @@
   import AudMini from './AudMini.svelte';
   import SecSection from './SecSection.svelte';
   import DelMenu, { svcDelItems } from './DelMenu.svelte';
+  import OwnerEdit from './OwnerEdit.svelte';
   import { G, STL, plural, detailHref, q, withQ, asOfText } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
@@ -53,7 +54,7 @@
   const depNode = (d: ServiceModel['deps'][number]): FocusNode => d.unresolved
     ? { label: d.name, sub: 'unresolved', tone: 'err', edge: { label: 'unresolved', style: 'dash', tone: 'err' } }
     : d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, href: detailHref('ext', d.name), edge: { label: d.required ? 'calls out' : 'optional', style: d.required ? 'solid' : 'dash' } }
-    : { label: d.name, sub: STL[d.status ? TT(d.status) : 'unknown'] ?? 'Unknown', tone: d.status ? TT(d.status) : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? (d.recon === 'declared' ? 'dash' : d.recon === 'observed' ? 'dot' : 'solid') : 'dash', tone: d.rangeStatus === 'out-of-range' || d.recon === 'observed' ? 'warn' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : d.recon === 'observed' ? `undecl:${m.name}:${d.name}` : undefined } };
+    : { label: d.name, sub: d.owner != null ? `${d.owner || 'no owner'} · ${d.version || 'no version'}` : STL[d.status ? TT(d.status) : 'unknown'] ?? 'Unknown', tone: d.status ? TT(d.status) : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? (d.recon === 'declared' ? 'dash' : d.recon === 'observed' ? 'dot' : 'solid') : 'dash', tone: d.rangeStatus === 'out-of-range' || d.recon === 'observed' ? 'warn' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : d.recon === 'observed' ? `undecl:${m.name}:${d.name}` : undefined } };
   const spec = $derived({
     center: { label: m.name, sub: `contract v${m.version || '?'} · ${STL[m.state] ?? 'Unknown'}`, tone: m.state, ent: 'svc:' + m.name },
     lt: `Calls ${m.name}`, rt: `${m.name} calls`,
@@ -67,7 +68,7 @@
 
 <Crumb parts={[[m.name]]} />
 <div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
-  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <Infra claims={m.claims} />
 <Strip4 name={m.name} status={m.status} />
@@ -105,4 +106,4 @@
 <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 <CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one." />
-<OpsGroup svc={m.name} consumers={m.consumers.length} claims={[...new Set(m.claims.map((c) => c.offering))]} />
+<OpsGroup svc={m.name} consumers={m.consumers.length} claims={[...new Set(m.claims.map((c) => c.offering))]} ns={m.targets[0]?.ns ?? ''} />

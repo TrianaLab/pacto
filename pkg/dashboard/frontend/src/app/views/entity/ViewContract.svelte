@@ -21,6 +21,7 @@
   import Copyable from './Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import CodeBtn from './CodeBtn.svelte';
+  import Drawer from './Drawer.svelte';
   import AsOf from './AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AudMini from './AudMini.svelte';
@@ -54,6 +55,9 @@
   });
   const answer = $derived(`${plural(m.ifaces.length, 'interface')}${m.ifaces.length ? ` (${[...new Set(m.ifaces.map((i) => i.type))].join(', ')})` : ''} with ${fmt(nOps)} known ${nOps === 1 ? 'operation' : 'operations'}; ${plural(svcDeps.length, 'dependency', 'dependencies')}, ${svcDeps.filter((d) => !d.required).length} optional${m.hiddenDeps ? `, ${m.hiddenDeps} hidden by your permissions` : ''}.`);
   const dpf = $derived(p.get('dpf') || '');
+  // the mockup's dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
+  const dsel = $derived(m.deps.find((d) => d.name === p.get('dep')) ?? null);
+  const dclose = $derived(withQ(pathOf(), { dep: '' }));
   const cnt = (f: (d: ContractModel['deps'][number]) => boolean) => m.deps.filter(f).length;
   const mq = $derived((p.get('mdq') || '').toLowerCase());
   const errs = $derived(m.findings.filter((f) => f.severity === 'error'));
@@ -64,6 +68,9 @@
   const secName = (k: string) => (k === 'runtime' ? 'workload' : k);
   const sigTone = $derived(m.prov.sig?.status === 'verified' ? 'ok' : m.prov.sig?.status === 'unverified' ? 'err' : 'unknown');
   const nSecret = $derived(m.keys.filter((k) => k.secretRef).length);
+  // the mockup's keys list: a search over the key names and the required or secret-ref filter
+  const cfq = $derived((p.get('cfq') || '').toLowerCase()), cff = $derived(p.get('cff') || '');
+  const keysF = $derived(m.props.filter((k) => (!cfq || k.key.toLowerCase().includes(cfq)) && (!cff || (cff === 'required' ? k.required : cff === 'secret' ? !!k.secretRef : true))));
   const envf = $derived(p.get('envf') || '');
   const envsF = $derived(m.envs.filter((e) => !envf || (envf === 'expired' ? e.expired : e.lifetime === envf)));
   const mk = $derived(Math.max(1, +(p.get('mkp') || 1))), me = $derived(Math.max(1, +(p.get('mep') || 1)));
@@ -102,8 +109,10 @@
     {#if m.hiddenDeps}<p class="more">{m.hiddenDeps} more dependencies are hidden by your permissions.</p>{/if}
     <PagedList items={m.deps.filter((d) => !dpf || (dpf === 'optional' ? !d.required : dpf === 'unresolved' ? d.unresolved : d.rangeStatus === dpf))} key="dpfp" per={12} label="dependencies">{#snippet row(d)}<li class="dep {d.name === p.get('dep') ? 'hl' : ''}" data-dep={d.name} aria-current={d.name === p.get('dep') ? 'true' : undefined}><span class="k"><a href={detailHref(d.ext ? 'ext' : 'svc', d.name)} data-ent="{d.ext ? 'ext' : 'svc'}:{d.name}">{d.name}</a> <Pmk prov={d.recon === 'observed' ? 'observed' : 'declared'} tip={d.recon === 'observed' ? 'Observed, not declared' : d.recon === 'both' ? 'Declared and observed' : 'Declared, not observed'} /></span><span>{d.compatibility ? `accepts ${d.compatibility}` : ''}</span><span><Sw status={d.rangeStatus} word={d.rangeStatus.replace(/-/g, ' ')} /></span><span>{d.required ? 'required' : 'optional'}</span><span class="sub"><a href={withQ(pathOf(), { dep: d.name })}>Details</a></span></li>{/snippet}</PagedList>
   </Sec>
-  <Sec id="c-config" title="Configuration and policies" summary="{plural(m.configs.length, 'block')} · {plural(m.keys.length, 'key')} · {plural(nSecret, 'secret ref')} · {plural(m.policies.length, 'policy', 'policies')}">
+  <Sec id="c-config" title="Configuration and policies" summary="{plural(m.configs.length, 'block')} · {plural(m.keys.length, 'key')} · {plural(nSecret, 'secret ref')} · {plural(m.policies.length, 'policy', 'policies')}" open={anyQ('cfp', 'cfq', 'cff')}>
     <div class="cards">{#each m.configs as c (c.name)}<div class="dcard"><h3>{c.name} <Pmk prov="declared" /></h3><dl class="kvg"><dt>required</dt><dd>{c.required ? 'required' : 'optional'}</dd>{#if c.schema}<dt>schema</dt><dd><Copyable full={c.schema} /></dd>{/if}{#if c.ref}<dt>ref</dt><dd><Copyable full={c.ref} /></dd>{/if}</dl></div>{/each}</div>
+    {#if m.props.length}<div class="bar"><Filt key="cfq" ph="Search {fmt(m.props.length)} keys" /><Fsegs key="cff" opts={[['required', 'required', m.props.filter((k) => k.required).length], ['secret', '🔒 secret refs', m.props.filter((k) => k.secretRef).length]]} /></div>
+    <PagedList items={keysF} key="cfp" per={50} label="configuration keys">{#snippet row(k)}<li><span class="k"><Copyable full={k.key} shown={k.key.length > 48 ? k.key.slice(0, 46) + '…' : k.key} /></span><span>{k.type || 'untyped'}{k.def ? ` · default ${k.def}` : ''}</span><span>{k.required ? 'required' : 'optional'}</span><span class="more">{k.block}</span>{#if k.secretRef || k.description}<span class="sub">{#if k.secretRef}🔒 secret ref (metadata only) <Copyable full={k.secretRef} shown={k.secretRef.length > 50 ? k.secretRef.slice(0, 48) + '…' : k.secretRef} />{/if}{k.description ? ' ' + k.description : ''}</span>{/if}</li>{/snippet}</PagedList>{/if}
     {#if !m.configs.length && !m.policies.length}<p class="more">The contract declares no configuration and no policy.</p>{/if}
     {#if m.policies.length}<h3 class="h4">Policies <span class="more">{m.policies.length}</span></h3><ul class="rows">{#each m.policies as x (x.name)}<li><span class="t1">{x.name} <Pmk prov="declared" /></span><span class="r">{#if x.ref}<Copyable full={x.ref} />{/if}</span></li>{/each}</ul>{/if}
   </Sec>
@@ -164,6 +173,11 @@
     <pre class="code srcv">{#each lines.slice((slp - 1) * SL, slp * SL) as l, i (i)}{#if i}{'\n'}{/if}<span class="ln">{(slp - 1) * SL + i + 1}</span>{l}{/each}</pre>{#if lines.length > SL}<div class="pager" data-key="slp"><span>lines {(slp - 1) * SL + 1}–{Math.min(lines.length, slp * SL)} of {lines.length}</span><span class="sp"><button type="button" data-page={slp - 1} disabled={slp === 1} aria-label="Previous lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp - 1 }))}>‹</button><button type="button" data-page={slp + 1} disabled={slp * SL >= lines.length} aria-label="Next lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp + 1 }))}>›</button></span></div>{/if}<p class="more">The {srcFile?.name ?? 'pacto.yaml'} of this revision, read from the bundle ({plural(lines.length, 'line')}).</p>
   </Sec>
 </div>
+{#if dsel}{@const c = dsel.claim}<Drawer title="Dependency {dsel.name}" closeHref={dclose}>{#snippet foot()}<a class="btn" href={dclose}>Close</a>{/snippet}
+  <dl class="kvg"><dt>ref</dt><dd><Copyable full={c?.requestedRef || dsel.name} /></dd><dt>required</dt><dd>{dsel.required ? 'required' : 'optional'}</dd><dt>compatibility</dt><dd>{dsel.compatibility || '—'} <Sw status={dsel.rangeStatus} word={dsel.rangeStatus.replace(/-/g, ' ')} /></dd>{#if c?.lockedDigest}<dt>pacto.lock</dt><dd>{c.lockedVersion ?? ''} <Copyable full={c.lockedDigest} /></dd>{/if}<dt>reconciliation</dt><dd>{dsel.recon}</dd></dl>
+  <h3 class="h4">Behavioural requirements against the provider's guarantees</h3>{#if c?.requires?.length}<ul class="rows">{#each c.requires as rq, i (i)}{#each Object.entries(rq).filter(([k]) => k !== 'interface') as [k, v] (k)}{@const miss = (c.unmet ?? []).find((u) => u.interface === rq.interface && u.guarantee === k)}<li><span class="t1">{rq.interface} · {k}</span><span class="r"><Sw status={miss ? 'err' : c.guaranteeStatus === 'unknown' ? 'unknown' : 'ok'} word={miss ? `requires ${v}, provider guarantees ${miss.offered || 'nothing'}` : `requires ${v}`} /></span></li>{/each}{/each}</ul>{:else}<p class="more">This dependency declares no requirements.</p>{/if}
+  {#if !dsel.unresolved}<p><a class="btn" href={detailHref(dsel.ext ? 'ext' : 'svc', dsel.name)}>Open {dsel.name}</a></p>{/if}
+</Drawer>{/if}
 <Tv n={m.ifaces.length + m.deps.length}><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
 <Cli s="pacto fleet get revision:{m.name}@{m.version}" mcp="pacto_fleet_get" />
 <AudMini aud={m.aud} ref="service/{m.name}@{m.version}" />

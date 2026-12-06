@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // registerClusterOperations registers the member cluster list when this
@@ -29,6 +31,14 @@ func (s *Server) registerClusterOperations(api huma.API) {
 		Tags:   []string{"Fleet"},
 		Errors: []int{http.StatusBadGateway},
 	}, s.getClusters)
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-cluster-approve", Method: http.MethodPost, Path: "/api/fleet/clusters/{uid}/approval",
+		DefaultStatus: http.StatusCreated, Summary: "Approve a pending member cluster",
+		Description: "Records the signed-in person's approval of the pending member uid under exactly the key they checked, signed as them, " +
+			"as pacto cluster approve does. Never served in local mode or to agents; a snapshot that names another key by then is refused " +
+			"with PlanStale, and a host without a person's signing refuses with PersonSigningUnavailable and the command that signs it.",
+		Tags: []string{"Fleet"}, Errors: []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusNotImplemented, http.StatusBadGateway},
+	}, s.approveCluster)
 	if s.opts.ClusterInstall == nil {
 		return
 	}
@@ -87,6 +97,87 @@ type HubReadError struct{ Err error }
 
 func (e HubReadError) Error() string { return e.Err.Error() }
 func (e HubReadError) Unwrap() error { return e.Err }
+
+// ClusterApprover is a DeliveryAPI that records a person's approval of the
+// pending member uid under the key keyID, signed as them, with the display
+// name name ("" keeps the member's), and answers the record it wrote. A host
+// with no person's signing does not implement it: the person runs
+// pacto cluster approve instead.
+type ClusterApprover interface {
+	ApproveCluster(ctx context.Context, uid, keyID, name string) (record string, err error)
+}
+
+type clusterApproveInput struct {
+	UID  string `path:"uid" maxLength:"128" doc:"The pending member's cluster UID"`
+	Body struct {
+		KeyID string `json:"keyID" pattern:"^sha256:[0-9a-f]{64}$" doc:"The key the person checked against the member's own snapshotKeyID"`
+		Name  string `json:"name,omitempty" pattern:"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" doc:"The display name to approve it as; empty keeps the member's"`
+	}
+}
+
+type clusterApproveOutput struct {
+	Body struct {
+		Record string `json:"record" doc:"The signed join approval the approval was written as"`
+	}
+}
+
+// approveCluster signs a person's approval of a pending member: the same
+// session rule as a decision, never an agent, only a reader the hub lets
+// approve clusterjoins, and only under the key the member's snapshot names.
+func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*clusterApproveOutput, error) {
+	l, err := s.opts.ClusterJoins(ctx)
+	if err != nil {
+		return nil, huma.Error502BadGateway("the member clusters could not be read from the registry: " + err.Error())
+	}
+	var m *delivery.ClusterJoinState
+	for i := range l.Clusters {
+		if l.Clusters[i].UID == in.UID {
+			m = &l.Clusters[i]
+		}
+	}
+	cmd := "pacto cluster approve " + in.UID + " --key " + in.Body.KeyID
+	if in.Body.Name != "" {
+		cmd += " --name " + in.Body.Name
+	}
+	if l.Repository != "" {
+		cmd += " --registry " + strings.TrimSuffix(l.Repository, "/"+delivery.TargetSnapshotRepository)
+	}
+	if err := s.decisionSession(ctx, cmd); err != nil {
+		return nil, err
+	}
+	switch {
+	case !l.CanApprove:
+		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "the hub does not allow you to approve clusterjoins")
+	case m == nil:
+		return nil, huma.Error404NotFound("the hub reads no cluster " + in.UID)
+	case m.State != delivery.JoinPending:
+		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "cluster "+in.UID+" is "+string(m.State)+", not pending: read it again")
+	case "sha256:"+m.KeyID != in.Body.KeyID:
+		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "the member's snapshot names another key than the one you checked: read it again")
+	}
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	caller, err := api.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !caller.Policy.IsHuman(caller.Identity) {
+		return nil, Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot approve a member cluster: the apiserver says "+caller.User+" is an agent")
+	}
+	a, ok := api.(ClusterApprover)
+	if !ok {
+		return nil, Refuse(http.StatusNotImplemented, refusal.PersonSigningUnavailable, "this dashboard signs no join approval as you: run "+cmd)
+	}
+	rec, err := a.ApproveCluster(ctx, in.UID, in.Body.KeyID, in.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	out := &clusterApproveOutput{}
+	out.Body.Record = rec
+	return out, nil
+}
 
 type clustersOutput struct {
 	Body delivery.ClusterJoinList

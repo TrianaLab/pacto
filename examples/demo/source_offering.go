@@ -288,11 +288,15 @@ func offeringRecord(inferredFrom string) []byte {
 // offers, a closed schema, a version above the declared one, an owner the
 // first time), with the tab's inferred offerings as the source.
 // TestDemoAcceptMatchesApp pins its codes and their order to the app's
-// planner. It signs nothing.
-type demoOfferingPlanner struct{}
+// planner. It signs nothing. A retire is the offering's next version,
+// drafted from the fleet's current revision as a service's (svc).
+type demoOfferingPlanner struct{ svc demoServicePlanner }
 
 // Plan is the declared offering c accepts, or the first check it fails.
-func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && block.LifecycleChange(c) {
+		return o.svc.Plan(ctx, c)
+	}
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
@@ -341,8 +345,12 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 		Files: map[string][]byte{block.ProducersFile: producers}}, nil
 }
 
-// Publish writes nothing: the tab signs nothing.
-func (demoOfferingPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+// Publish writes nothing: the tab signs nothing, and a retire is published
+// from the offering's folder.
+func (o demoOfferingPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
+		return o.svc.Publish(ctx, p, a)
+	}
 	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoOfferingNoDraft)
 }
 

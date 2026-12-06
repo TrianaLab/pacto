@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -213,6 +214,75 @@ func TestKernelServiceLifecycle(t *testing.T) {
 	c.Edit.Set = map[string]any{"service.owner": "x"}
 	if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
 		t.Fatal(err)
+	}
+}
+
+// TestKernelGoldenPathDropsBundle: the next version of a published golden
+// path that drops an offering it bundles is planned as a service's, from
+// the newest version its repository holds, and published from its folder.
+func TestKernelGoldenPathDropsBundle(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	ctx, k := kernelCtx(t.Context(), claimBase(e)), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	p, _ := k.PlanChange(ctx, claimChange(e))
+	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindGoldenPath, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": nil}}}
+	if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal("a golden path took a path its kind does not list:", err)
+	}
+	// the contract's own dependencies are what it can drop: a name it does not declare is refused by the lifecycle draft
+	c.Edit.Set = map[string]any{"dependencies.billing": nil}
+	if _, err := k.PlanChange(ctx, c); err == nil || !strings.Contains(err.Error(), "declares no dependency named billing") {
+		t.Fatal(err)
+	}
+	p.Change, p.Change.Edit = c, c.Edit
+	if _, err := (goldenPathPlanner{e.svc}).Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal(err)
+	}
+}
+
+// TestKernelContractEdit: the next version of a published offering or
+// golden path sets its summary or owner (Edit), planned from the newest
+// version its repository holds and published from its folder; any other
+// path is refused before any read.
+func TestKernelContractEdit(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	ctx, k := kernelCtx(t.Context(), claimBase(e)), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	p, _ := k.PlanChange(ctx, claimChange(e))
+	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	// the published postgresql offering keeps its producers: only its contract changes
+	ie := newImportEnv(t)
+	dir := t.TempDir()
+	for _, f := range []string{"pacto.yaml", "schema.json"} {
+		data, _ := os.ReadFile(filepath.Join(conformanceDir, "conformance", "pg", f))
+		_ = os.WriteFile(filepath.Join(dir, f), data, 0o600)
+	}
+	_ = os.WriteFile(filepath.Join(dir, block.ProducersFile), observedProducer("postgresql", "acme/cnpg"), 0o600)
+	ie.pushDir(t, ie.host+"/acme/postgresql", "16.1.0", dir, ie.vendor)
+	offering := block.Change{Kind: block.KindOffering, Registry: ie.host + "/acme", Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
+	if p := ie.plan(t, ie.ctx(t), offering); len(p.Files) < 2 || !strings.Contains(string(p.Declarations), "summary: Card payments") {
+		t.Fatalf("offering: %v\n%s", slices.Collect(maps.Keys(p.Files)), p.Declarations)
+	}
+	for _, kind := range []block.Kind{block.KindGoldenPath} {
+		c := block.Change{Kind: kind, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
+		p, err := k.PlanChange(ctx, c)
+		if err != nil || !strings.Contains(string(p.Declarations), "summary: Card payments") || !strings.Contains(string(p.Declarations), "team: team-billing") || p.IntentDigest == "" {
+			t.Fatalf("%s: %s %v", kind, p.Declarations, err)
+		}
+		if _, err := k.Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		c.Edit.Set = map[string]any{"service.lifecycle.deprecated": "2026-12-03"}
+		if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+			t.Fatalf("%s: %v", kind, err)
+		}
 	}
 }
 

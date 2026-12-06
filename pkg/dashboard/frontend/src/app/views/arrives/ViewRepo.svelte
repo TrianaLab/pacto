@@ -60,7 +60,7 @@
     <Sec id="r-badges" title="Badges" summary={on ? 'shown in the README' : 'off'} open={q().has('badges')}>
       <p><a class="btn {on ? '' : 'primary'}" href={withQ(pathOf(), { badges: on ? 'off' : 'on' })}>{on ? 'Turn badges off' : 'Turn badges on'}</a> <span class="more">Shows the README badges here; which services may show them is the installation's <code>dashboard.badges</code> setting.</span></p>
       {#if on}
-        {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span><span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
+        {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span><span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
         {:else}<p class="more">The installation serves no badges for its services. A platform admin turns them on by adding the owner to <code>dashboard.badges</code>.</p>{/if}
       {/if}
     </Sec>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DAY2 } from '../entity/OpsGroup.svelte';
   // The mockup's viewDecision (its decision-page wrapper): where the change sits on its ladder, the facts it rests on,
   // then the action, the facts right above the buttons. Approve, Hold and Withdraw go through the kit's confirm and
   // undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it for a person.
@@ -25,12 +26,15 @@
   const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
   const G2: Record<string, [string, string]> = { waiting: ['acc', 'wait'], done: ['ok', 'ok'], failed: ['err', 'err'], moving: ['acc', 'run'] };
   const GL: Record<string, string> = { wait: '⧗', ok: '✓', err: '✕', run: '→' };
+  // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
+  // dialog of the same type opens for the new request, which supersedes the withdrawn one
+  const again = $derived(D?.svc && D.op ? (DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] ?? '') && `#/services/${encodeURIComponent(D.svc)}?op=${DAY2.find((o) => o[3] === D.op!.spec.type)![0]}` : '');
 </script>
 
 {#if !D}<div class="empty"><b>No decision {id}</b><a href="#/delivery">Back to Delivery</a></div>{:else}
 <Crumb parts={[['Delivery', '#/delivery'], ['Needs you', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code}>{#snippet actions()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} onclick={() => openDialog({ kind: 'custom', label: `Withdraw request ${D.name}`, body: withdrawDlg })}>Withdraw request</button>{/if}{/snippet}</PageHeader>
-{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}</p>{/if}
+{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
 <p class="purpose">One decision and what it does.</p>
 <p class="headline hl-{G2[D.st][0]}"><span class="g g-{G2[D.st][1]}" aria-hidden="true">{GL[G2[D.st][1]]}</span> {D.status}</p>
 <Fig question="Where is it now?" answer={D.why} key={false}><div class="flow">{#each D.where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div></Fig>

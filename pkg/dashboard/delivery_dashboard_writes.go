@@ -88,7 +88,7 @@ type Day2FactsReader interface {
 
 type day2FactsInput struct {
 	Namespace string `query:"namespace" required:"true"`
-	Stage     string `query:"stage" required:"true"`
+	Stage     string `query:"stage" doc:"The Stage; empty reads the namespace alone (its quota, backups and point-in-time window)"`
 }
 
 type day2FactsOutput struct {

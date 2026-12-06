@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -82,4 +84,45 @@ func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
 		return "", false
 	}
 	return keys[0], true
+}
+
+// demoContractEdits routes the next version of a published offering or
+// golden path that sets its summary or owner, or drops a dependency a golden
+// path bundles (edit paths, no start), to the
+// tab's lifecycle planner, as the app's planners do (editsContract), and
+// every other change of the kind to its own planner. Like the app it keeps
+// every other file the block holds in the tab's registry (an offering's
+// producers): only its contract changes.
+type demoContractEdits struct {
+	block.Planner
+	edits demoServicePlanner
+	held  producerBlocks
+}
+
+func editsContract(c block.Change) bool {
+	return c.Start == nil && c.Action == "" && c.Edit != nil && len(c.Edit.Set) > 0
+}
+
+func (p demoContractEdits) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if !editsContract(c) {
+		return p.Planner.Plan(ctx, c)
+	}
+	pl, err := p.edits.Plan(ctx, c)
+	if i := slices.IndexFunc(p.held, func(b block.Block) bool { return b.Kind == c.Kind && b.Name == c.Name }); err == nil && i >= 0 {
+		files := maps.Clone(p.held[i].Files)
+		maps.Copy(files, pl.Files)
+		var all strings.Builder
+		for _, k := range slices.Sorted(maps.Keys(files)) {
+			all.WriteString(k + "\n" + string(files[k]) + "\n")
+		}
+		pl.Files, pl.IntentDigest = files, digestOf(all.String())
+	}
+	return pl, err
+}
+
+func (p demoContractEdits) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	if editsContract(pl.Change) {
+		return p.edits.Publish(ctx, pl, a)
+	}
+	return p.Planner.Publish(ctx, pl, a)
 }

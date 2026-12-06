@@ -30,12 +30,16 @@
   }));
   const pct = (x: number, all: number) => (all ? Math.round((x / all) * 100) + '%' : 'Unknown');
   const each = (f: (g: (typeof G)[number]) => string) => G.map(f).join(' · ');
-  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : k.replace(/^(team|dri|service):/, ''));
+  // a service key names its namespace before the name (registry.pacto.demo%2Fstory/payments): the row reads the name
+  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : by === 'service' ? k.replace(/^service:/, '').split('/').pop()! : k.replace(/^(team|dri|service):/, ''));
   const apiBy = $derived(COST_BY.find(([m]) => m === by)![1]);
 </script>
 
-{#if !cost || !curs.length}
+{#if !cost || !(cost.sources ?? []).length}
   <div class="empty" role="status"><b>Cost is unknown</b>This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports. <a href="#/sources/connect?step=1">Connect a data source</a></div>
+{:else if !curs.length}
+  <!-- the sources answered and report no spend for the teams shown: none read, which is not unknown -->
+  <div class="empty" role="status"><b>No spend reported for {own.join(', ') || 'what you show'}</b>The OpenCost sources Pacto reads ({(cost.sources ?? []).map((s) => s.id.replace(/^opencost:/, '')).join(' and ')}) report no spend for {own.join(', ') || 'it'} over the last {win}. <a href={withQ(pathOf(), { show: 'all' })}>Show everything</a></div>
 {:else}
   <div class="kpis">
     <div class="kpi"><div class="l">Allocated in the clusters</div><div class="v cost-v">{#each G as g, i (g.cur)}{#if i}<br />{/if}<span data-cur={g.cur}>{money(g.tot, g.cur)}</span>{/each}</div><div class="s">last {win} · {G.length > 1 ? 'one figure per currency, never summed · ' : ''}from OpenCost · as of {asOf}</div></div>

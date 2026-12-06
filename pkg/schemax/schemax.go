@@ -219,6 +219,11 @@ func SensitiveKey(name string) bool {
 // ponytail: mailto:user@example.com matches the scheme-less form, which only masks it.
 var credRE = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://[^@/]*:[^@]+|[^@/:\s]+:[^@/\s]+)@`)
 
+// identitySchemes are the subject forms Pacto writes for a person or an
+// agent (oidc:alice@example.com, agent:claude@example.com): an identity,
+// never a user:password@host credential.
+var identitySchemes = map[string]bool{"oidc": true, "agent": true}
+
 // SensitiveValue reports whether a value is a URL that carries a credential:
 // a non-empty password in its userinfo, or a query parameter with a sensitive
 // name. A value url.Parse rejects, or reads as an opaque scheme:rest, is read
@@ -226,6 +231,9 @@ var credRE = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://[^@/]*:[^@]+|[^@/
 // the value.
 func SensitiveValue(v string) bool {
 	u, err := url.Parse(v)
+	if err == nil && u.Opaque != "" && identitySchemes[strings.ToLower(u.Scheme)] {
+		return false
+	}
 	if err != nil || u.Opaque != "" {
 		return credRE.MatchString(v)
 	}

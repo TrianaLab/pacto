@@ -192,7 +192,7 @@ type policyPlanner struct {
 // step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
-		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
+		return removalPlan(c), nil
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	if err != nil || len(out.Refusals) > 0 {
@@ -213,6 +213,12 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		out.Detail = d
 	}
 	return out, nil
+}
+
+// removalPlan is the plan of a document kind's delete or retire: the empty
+// declaration that removes block c, which its Publish writes.
+func removalPlan(c block.Change) block.Plan {
+	return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}
 }
 
 // references is NotFound for what gate c names that the newest settings
