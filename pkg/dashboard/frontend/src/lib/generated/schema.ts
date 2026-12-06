@@ -828,6 +828,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/clusters/{uid}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a pending member cluster
+         * @description Records the signed-in person's approval of the pending member uid under exactly the key they checked, signed as them, as pacto cluster approve does. Never served in local mode or to agents; a snapshot that names another key by then is refused with PlanStale, and a host without a person's signing refuses with PersonSigningUnavailable and the command that signs it.
+         */
+        post: operations["fleet-cluster-approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/compare": {
         parameters: {
             query?: never;
@@ -1922,6 +1942,8 @@ export interface components {
             dangling?: boolean;
             /** @description The whole manifest digest */
             digest: string;
+            /** @description The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none */
+            environment?: string;
             /** @description Artifact type, or media type when there is none */
             kind: string;
             /** @description The service or block it is about (io.pacto.object) */
@@ -2385,7 +2407,7 @@ export interface components {
             suite?: components["schemas"]["Contract.Check"][] | null;
             /** @description With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import */
             trust?: string;
-            /** @description A settings declaration's values, in the settings history */
+            /** @description The document's values: a settings declaration's in the settings history, an agent access document's, a placement's environment and target (a cluster, a namespace or an environment offering pinned by digest) in a placement listing, or a platform map's (kind ladder): its environments with the offerings each offers, and its ladders */
             values?: {
                 [key: string]: unknown;
             };
@@ -2449,6 +2471,8 @@ export interface components {
              * @enum {string}
              */
             grade?: "BREAKING" | "POTENTIAL_BREAKING" | "NON_BREAKING";
+            /** @description What a refused delete or retire counts: each use it is refused for, as the refusal names it */
+            impact?: string[] | null;
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
             kind: string;
@@ -2585,7 +2609,7 @@ export interface components {
             signer?: string;
             /** @description With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import */
             trust?: string;
-            /** @description A settings declaration's values, in the settings history */
+            /** @description The document's values: a settings declaration's in the settings history, an agent access document's, a placement's environment and target (a cluster, a namespace or an environment offering pinned by digest) in a placement listing, or a platform map's (kind ladder): its environments with the offerings each offers, and its ladders */
             values?: {
                 [key: string]: unknown;
             };
@@ -2713,6 +2737,16 @@ export interface components {
             name: string;
             path: string;
             summary?: string;
+        };
+        ClusterApproveInputBody: {
+            /** @description The key the person checked against the member's own snapshotKeyID */
+            keyID: string;
+            /** @description The display name to approve it as; empty keeps the member's */
+            name?: string;
+        };
+        ClusterApproveOutputBody: {
+            /** @description The signed join approval the approval was written as */
+            record: string;
         };
         ComplianceInfo: {
             status: string;
@@ -3286,6 +3320,13 @@ export interface components {
              * @description The pods it counts as used
              */
             podsUsed?: number;
+            /**
+             * Format: int32
+             * @description How many days back a point-in-time restore reaches: the retention policy of the namespace's CloudNativePG cluster; absent when none keeps a continuous archive
+             */
+            pointInTimeDays?: number;
+            /** @description What keeps that window, as Kind name and its retention policy */
+            pointInTimeVia?: string;
             /** @description The ResourceQuota that leaves the least room for pods; empty when none limits pods */
             quota?: string;
             /**
@@ -8182,6 +8223,8 @@ export interface components {
         "Fleet.OverviewSecurity": {
             /** @description The open advisories a running revision carries, critical first, at most 3 */
             advisories: components["schemas"]["Fleet.OverviewAdvisory"][] | null;
+            /** @description The services whose running revision carries an open advisory, by name, at most 500: the security lens lists them */
+            carriers: string[] | null;
             /**
              * Format: int64
              * @description The open advisories of critical severity
@@ -13863,6 +13906,13 @@ export interface components {
             /** Format: int64 */
             unknown: number;
         };
+        "Vuln.OpenFinding": {
+            fixedIn?: string;
+            id: string;
+            package: string;
+            severity: string;
+            version?: string;
+        };
         "Vuln.Package": {
             ecosystem?: string;
             name: string;
@@ -13872,6 +13922,8 @@ export interface components {
         "Vuln.Summary": {
             /** Format: int64 */
             exceptions: number;
+            /** @description The open vulnerabilities, most severe first, at most 20: the package each one is in and the version that fixes it */
+            findings?: components["schemas"]["Vuln.OpenFinding"][] | null;
             /** Format: date-time */
             lastScan?: string;
             open: components["schemas"]["Vuln.Counts"];
@@ -13884,6 +13936,8 @@ export interface components {
             reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge" | "indexIncomplete";
             /** @enum {string} */
             sbomFormat?: "spdx" | "cyclonedx";
+            /** @description Where the SBOM is attached, as oci://<repository>@<digest>; empty for the bundle's own sbom/ file */
+            sbomRef?: string;
             /** @description The specification version the SBOM declares (SPDX 2.3, CycloneDX 1.5), empty when it declares none */
             sbomVersion?: string;
             scanner?: string;
@@ -14011,6 +14065,8 @@ export interface operations {
                 object?: string[] | null;
                 /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
                 verdict?: string[] | null;
+                /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
+                environment?: string[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -14074,6 +14130,8 @@ export interface operations {
                 object?: string[] | null;
                 /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
                 verdict?: string[] | null;
+                /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
+                environment?: string[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -14233,7 +14291,7 @@ export interface operations {
     "block-list": {
         parameters: {
             query?: {
-                /** @description List only blocks of this kind */
+                /** @description List only blocks of this kind; placement lists each placement's newest declaration with its values */
                 kind?: string;
                 /** @description The registry whose organization index is listed, as host/path; the dashboard's when empty */
                 registry?: string;
@@ -14781,7 +14839,8 @@ export interface operations {
         parameters: {
             query: {
                 namespace: string;
-                stage: string;
+                /** @description The Stage; empty reads the namespace alone (its quota, backups and point-in-time window) */
+                stage?: string;
             };
             header?: never;
             path?: never;
@@ -16575,6 +16634,96 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-cluster-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pending member's cluster UID */
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterApproveInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterApproveOutputBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

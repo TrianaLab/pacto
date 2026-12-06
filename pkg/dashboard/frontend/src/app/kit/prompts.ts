@@ -13,7 +13,8 @@ export type Svc = { name: string; team?: string; version?: string; consumers?: n
 export type Payoff = { text: string; origin?: string; score: number };
 // One problem: its key (pk: range:a:b, undecl:a:b, held:a, gap:a, checks:a:dim), the reason in words (starting with the
 // service name), its severity and dimension; ref is the other service of a range, src the source that is not answering,
-export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: string; payoff?: Payoff; ref?: Svc; src?: string };
+// accept is false when the server names another next step than accepting proposed ranges (nothing is proposed)
+export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: string; payoff?: Payoff; ref?: Svc; src?: string; accept?: boolean };
 export type Item = { sev: string; kind: string; name: string; why: string; cmd: string; pay?: string; person?: boolean };
 export type Spec = {
   kind: string; name: string; goal: string; cmd: string; mcp?: string; ev?: (string | null | undefined | false)[]; codes?: string[]; steps?: string[] | null;
@@ -61,8 +62,9 @@ export function probSpec(p: Problem): Spec {
   const v = p.v, n = v.name, [kind, a, b] = p.pk.split(':'), why = p.text.slice(n.length + 1);
   const po = p.payoff; const payoff = po ? po.text + (po.origin ? ` (${po.origin})` : '') : undefined;
   const base = { kind: 'service', name: n, ev: [why.replace(/^./, (c) => c.toUpperCase()), `Owned by ${apTeam(v)}${callers(v)}`], codes: apCodes(p.text), payoff };
-  if (kind === 'range') { const B = p.ref; return { ...base, goal: `Make ${a}'s dependency on ${b} fit the version that runs`, cmd: `pacto fleet explain range:${a}:${b}`, mcp: 'pacto_fleet_explain, then pacto_impact, pacto_edit and pacto_check',
-    steps: [`Read why ${a} rejects ${b} ${B?.version || ''} with pacto_fleet_explain.`, `Run pacto_impact on ${b} to confirm ${B?.version || 'the running version'} keeps every operation ${a} calls.`, `If it does, widen dependencies.${b}.compatibility in ${a}'s pacto.yaml with pacto_edit; if not, stop and report what breaks.`, `Verify with pacto_check and open a pull request for ${apTeam(v)} to review. Accepting the range signs a record: leave that to a person.`] }; }
+  // the attention list's range key names the service only (range:<service>): the dependency is then the one out of range
+  if (kind === 'range') { const B = p.ref, d = b || 'the dependency out of range'; return { ...base, goal: b ? `Make ${a}'s dependency on ${b} fit the version that runs` : `Make ${a}'s dependency out of range fit the version that runs`, cmd: b ? `pacto fleet explain range:${a}:${b}` : `pacto fleet get service:${a}`, mcp: 'pacto_fleet_explain, then pacto_impact, pacto_edit and pacto_check',
+    steps: [`Read why ${a} rejects ${d} ${B?.version || ''} with pacto_fleet_explain.`, `Run pacto_impact on ${d} to confirm ${B?.version || 'the running version'} keeps every operation ${a} calls.`, `If it does, widen dependencies.${b || '<dependency>'}.compatibility in ${a}'s pacto.yaml with pacto_edit; if not, stop and report what breaks.`, `Verify with pacto_check and open a pull request for ${apTeam(v)} to review. Accepting the range signs a record: leave that to a person.`] }; }
   if (kind === 'undecl') return { ...base, goal: `Declare the call from ${a} to ${b} in ${a}'s contract`, cmd: `pacto fleet get service:${a}`, mcp: 'pacto_fleet_get, then pacto_edit and pacto_check',
     steps: [`Confirm the observed edge ${a} → ${b} with pacto_fleet_get and note its source.`, `Add ${b} under dependencies with the range of the version that runs, using pacto_edit.`, 'Verify with pacto_check and open a pull request.'] };
   if (kind === 'held') { const maj = nextMajor(v); return { ...base, codes: ['BREAKING_CHANGE'], goal: `Unblock ${n} ${maj} to production without bypassing the hold`, cmd: `pacto impact ${n}@${v.version || '<running>'}..${maj}`, mcp: 'pacto_impact',

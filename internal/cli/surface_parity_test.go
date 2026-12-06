@@ -84,7 +84,7 @@ const (
 	whySearchRoute      = "GET /api/fleet/services takes text, owner, scope, source, status and template only; the dashboard's Services page narrows with /api/fleet/entities"
 	whyNoApprove        = "person only: MCP has no approve tool: people answer an operation, an agent never does"
 	whyDay2Facts        = "covered by pacto_delivery_operation_plan: the replicas, pod quota and snapshots the day-2 dialog shows before a person plans; an agent plans the operation and reads its verdicts"
-	whyHistoryShowing   = "covered by pacto_delivery_history with service and stage: Delivery's Showing filter narrows the changes to the Stages of who is looking, an agent names the service"
+	whyHistoryShowing   = "covered by pacto_delivery_history: an agent names the service and stage, where Delivery's Showing filter narrows the changes to the Stages of who is looking, an agent names the service"
 	whyNoLadder         = "person only: a person signs the installation ladder, keyless from a terminal or as themselves on a dashboard that signs for a person; MCP has no ladder tool"
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
@@ -560,8 +560,9 @@ func auditRows() []surfaceRow {
 	filters := []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "since", "until", "match"}
 	return slices.Concat(
 		alike("fleet audit", "pacto_fleet_audit", "GET /api/audit", "", append(filters, "limit", "cursor")...),
-		[]surfaceRow{{"", "pacto_fleet_audit.page_size", "", "covered by pacto_fleet_audit: agents read it by cursor and page_size; the CLI and dashboard take limit"}},
-		alike("", "", "GET /api/audit/export", whyExport, filters...),
+		[]surfaceRow{{"", "pacto_fleet_audit.page_size", "", "covered by pacto_fleet_audit: agents read it by cursor and page_size; the CLI and dashboard take limit"},
+			{"fleet audit --env", "pacto_fleet_audit.env", "GET /api/audit?environment", "the events about an environment: the mockup's short env, the API's spelled-out parameter"}},
+		alike("", "", "GET /api/audit/export", whyExport, append(filters, "environment")...),
 		[]surfaceRow{
 			{"fleet audit --format", "", "GET /api/audit/export?format", whyExport},
 			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
@@ -945,6 +946,7 @@ var excludedFromSurfaces = map[string]string{
 const whyOfflineRoute = "browser only: answered only by the offline static export pacto doc --format html builds for one bundle; a live dashboard serves /api/fleet/*, which the rows map"
 
 var excludedRoutes = map[string]string{
+	"POST /api/fleet/clusters/{uid}/approval": "person only: the dashboard signs a member's join as the person its login names, as pacto cluster approve does; agents never approve (#452)",
 	"GET /api/diff":                               whyOfflineRoute,
 	"GET /api/graph":                              whyOfflineRoute,
 	"GET /api/services":                           whyOfflineRoute,

@@ -349,3 +349,18 @@ func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 		t.Fatalf("findings = %+v", got)
 	}
 }
+
+func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
+	into := func(d ociindex.Descriptor, env string) ociindex.Descriptor { d.Annotations[ociindex.AnnEnvironment] = env; return d }
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {
+		"1.0.0": desc("a1", "contract", "published", "ci", "payments", "", now.Add(-3*time.Hour)),
+		"r1":    into(desc("r1", "decision", "approved", "alice", "payments", dig("a1"), now.Add(-2*time.Hour)), "test"),
+		"r2":    into(desc("r2", "decision", "promoted", "ana", "payments", dig("a1"), now.Add(-time.Hour)), "prod"),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/payments"})
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}.Read(Filter{Environments: []string{"prod"}}, nil)
+	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
+		t.Fatalf("environment prod = %v total %d", got, p.Total)
+	}
+}

@@ -53,7 +53,7 @@
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
   const sinceArg = $derived(q2.since ? ` --since ${q2.since.slice(0, 16)}` : '');
   const untilArg = $derived(q2.until ? ` --until ${q2.until.slice(0, 16)}` : '');
-  const cmd = $derived(`pacto fleet audit${ags('reg', 'registry')}${ags('type', 'kind')}${ags('act', 'action')}${ags('actor', 'actor')}${ags('obj', 'object')}${ags('sig', 'verdict')}${sinceArg}${untilArg}${p.get('q') ? ` --match ${p.get('q')}` : ''} --format ndjson`);
+  const cmd = $derived(`pacto fleet audit${ags('reg', 'registry')}${ags('type', 'kind')}${ags('act', 'action')}${ags('actor', 'actor')}${ags('obj', 'object')}${ags('env', 'env')}${ags('sig', 'verdict')}${sinceArg}${untilArg}${p.get('q') ? ` --match ${p.get('q')}` : ''} --format ndjson`);
   const spec = promptOf({ kind: 'audit query', name: 'production promotions', goal: 'List every production promotion approved by an agent last week', payoff: 'an auditor sees who promoted what, on whose behalf, with the signature that proves it', ev: ['the audit log of every connected registry', 'referrers: decision and signature per promotion'], codes: [], cmd: 'pacto fleet audit --action promoted --actor agent:* --since 7d --format ndjson', mcp: 'pacto_fleet_audit', steps: ['Search the audit log with pacto_fleet_audit: action promoted, actor agent, last 7 days.', 'For each event, read its decision referrer: who approved it and on whose behalf.', 'Report name@version, digest, approver and signature status; say Unknown for unreachable registries.'] });
 
   // saved views live in this browser
@@ -63,10 +63,13 @@
   function save() {
     const R = AUD_RANGES.find((r) => r[0] === range);
     const n = [...sel('act'), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
-    saved = [{ n, h: withQ('#/audit', { focus: '', ap: '' }) }].concat(saved.filter((v) => v.n !== n)).slice(0, 6);
-    localStorage.setItem(SAVE, JSON.stringify(saved));
-    toast(`Saved the view "${n}"`);
+    const had = saved.some((v) => v.n === n);
+    keep([{ n, h: withQ('#/audit', { focus: '', ap: '' }) }].concat(saved.filter((v) => v.n !== n)).slice(0, 6));
+    toast(had ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`);
   }
+  const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
+  const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
+  const unsave = (n: string) => { keep(saved.filter((v) => v.n !== n)); toast(`Removed the saved view "${n}"`); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
     try {
@@ -104,7 +107,7 @@
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} />
+<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <div class="aud-f" role="search" aria-label="Filter the audit log">
@@ -116,6 +119,6 @@
   <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />
   <Lbx id="af-time" key="range" label="Time" all="All" ph="Find a range" sel={range ? [range] : []} sum={timeSum} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
   {#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}
-  <label class="fld aud-q"><span><Term k="digest" /> or name@version</span><input type="search" data-f="q" value={p.get('q') || ''} placeholder="sha256:…" autocomplete="off" spellcheck="false" onchange={(e) => setF('q', e.currentTarget.value.trim())}></label></div><LbxChips items={[['reg', 'registry'], ['type', 'object', kindWord], ['act', 'action'], ['actor', 'actor'], ['obj', 'service or block'], ['sig', 'signature']]} />
+  <label class="fld aud-q"><span><Term k="digest" /> or name@version</span><input type="search" data-f="q" value={p.get('q') || ''} placeholder="sha256:…" autocomplete="off" spellcheck="false" onchange={(e) => setF('q', e.currentTarget.value.trim())}></label></div><LbxChips items={[['reg', 'registry'], ['type', 'object', kindWord], ['act', 'action'], ['actor', 'actor'], ['obj', 'service or block'], ['sig', 'signature'], ['env', 'environment']]} />
 <div class="aud-x"><span class="aud-xb"><b>Export {unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters above. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div><nav class="tabs aud-v" aria-label="Show the events as"><a href={wq('#/audit', { view: '', focus: '', cp: '' })} aria-current={chainV ? undefined : 'page'}>Stream</a><a href={wq('#/audit', { view: 'chain', focus: '', ap: '' })} aria-current={chainV ? 'page' : undefined}>Chain</a></nav>{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

@@ -52,16 +52,17 @@ func (s *Server) registerAuditOperations(api huma.API) {
 // AuditFilterParams are the Audit log filters, shared by the page and the
 // export (exported so huma reads the embedded fields).
 type AuditFilterParams struct {
-	Registry   []string `query:"registry" doc:"Registry hosts, comma-separated; empty is every registry"`
-	Repository []string `query:"repository" doc:"Repositories inside the registries, comma-separated"`
-	Kind       []string `query:"kind" doc:"Artifact types, comma-separated"`
-	Action     []string `query:"action" doc:"Actions (io.pacto.action), comma-separated"`
-	Actor      []string `query:"actor" doc:"Actors (io.pacto.actor), comma-separated"`
-	Object     []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
-	Verdict    []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone"`
-	Since      string   `query:"since" doc:"RFC 3339 time, inclusive"`
-	Until      string   `query:"until" doc:"RFC 3339 time, exclusive"`
-	Match      string   `query:"match" doc:"A digest, or name@version, the events contain"`
+	Registry    []string `query:"registry" doc:"Registry hosts, comma-separated; empty is every registry"`
+	Repository  []string `query:"repository" doc:"Repositories inside the registries, comma-separated"`
+	Kind        []string `query:"kind" doc:"Artifact types, comma-separated"`
+	Action      []string `query:"action" doc:"Actions (io.pacto.action), comma-separated"`
+	Actor       []string `query:"actor" doc:"Actors (io.pacto.actor), comma-separated"`
+	Object      []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
+	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone"`
+	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
+	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
+	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
+	Match       string   `query:"match" doc:"A digest, or name@version, the events contain"`
 }
 
 type auditInput struct {
@@ -106,7 +107,7 @@ type auditVerifyOutput struct {
 
 func (in AuditFilterParams) filter() (auditlog.Filter, error) {
 	f := auditlog.Filter{Registries: in.Registry, Repositories: in.Repository, Kinds: in.Kind, Actions: in.Action, Actors: in.Actor,
-		Objects: in.Object, Verdicts: in.Verdict, Match: in.Match}
+		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Match: in.Match}
 	var err error
 	if in.Since != "" {
 		if f.Since, err = time.Parse(time.RFC3339, in.Since); err != nil {

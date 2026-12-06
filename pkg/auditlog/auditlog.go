@@ -64,18 +64,19 @@ var ErrBadCursor = errors.New("the cursor is not one the audit log issued")
 
 // Event is one artifact or referrer.
 type Event struct {
-	Time       time.Time `json:"time" doc:"When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing"`
-	Registry   string    `json:"registry" doc:"Registry host"`
-	Repository string    `json:"repository" doc:"Repository inside the registry"`
-	Digest     string    `json:"digest" doc:"The whole manifest digest"`
-	Subject    string    `json:"subject,omitempty" doc:"The digest this referrer refers to; empty for an artifact"`
-	Dangling   bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
-	Kind       string    `json:"kind" doc:"Artifact type, or media type when there is none"`
-	Action     string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
-	Actor      string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
-	Object     string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
-	Verdict    string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
-	Tags       []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
+	Time        time.Time `json:"time" doc:"When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing"`
+	Registry    string    `json:"registry" doc:"Registry host"`
+	Repository  string    `json:"repository" doc:"Repository inside the registry"`
+	Digest      string    `json:"digest" doc:"The whole manifest digest"`
+	Subject     string    `json:"subject,omitempty" doc:"The digest this referrer refers to; empty for an artifact"`
+	Dangling    bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
+	Kind        string    `json:"kind" doc:"Artifact type, or media type when there is none"`
+	Action      string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
+	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
+	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
+	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
+	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
+	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
 }
 
 // Filter selects events. An empty list matches every value; Since is
@@ -89,6 +90,9 @@ type Filter struct {
 	Actors       []string
 	Objects      []string
 	Verdicts     []string
+	// Environments keeps the events about these environments
+	// (io.pacto.environment); an event that names none never passes it.
+	Environments []string
 	Since, Until time.Time
 	Match        string
 	Limit        int
@@ -308,10 +312,10 @@ func (f Filter) sets() [nFilters]map[string]bool {
 	return out
 }
 
-// fails is the bit set of the filters e does not pass. Match and the
-// repository list are not facets: an event they refuse fails every bit.
+// fails is the bit set of the filters e does not pass. Match, the
+// repository list and the environment list are not facets: an event they refuse fails every bit.
 func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, dangling bool) int {
-	if !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) {
+	if !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) {
 		return 1<<nFilters - 1
 	}
 	mask := 0
@@ -358,7 +362,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
 	}
 }
 

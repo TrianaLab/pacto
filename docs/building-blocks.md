@@ -119,7 +119,9 @@ with `OfferingWithoutProducer`; [Producers](producers.md) describes the file.
 A change that deletes or retires a block always needs a person
 (`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
 refuses the change with the kind's in-use code, such as `VersionInUse` for a
-service version or `OfferingInUse` for an offering. The refusal names up to
+service version or `OfferingInUse` for an offering. Retiring an offering or a
+golden path is never refused in use: teams can no longer start new requests,
+and what already uses it keeps running. The refusal names up to
 ten places and counts the places you may not see, without naming them. When
 the uses cannot be read, or a kind cannot tell yet, the change is refused
 too: an unknown answer never counts as "not in use".

@@ -4,18 +4,21 @@
   // that fails is unknown, never "nothing touched"; a partial page says a missing object is unknown.
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
+  import Adopt from './Adopt.svelte';
   import { api, type BlockList } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
 
   let { route }: { route: Route } = $props();
+  // the declared objects an adoption plans (pkg/block adoptionDocument): an observed one is adopted, an adopted one changes step or is released
+  const ADOPTS = ['Application', 'Kustomization', 'HelmRelease'];
   const REL: [string, string, string][] = [['managed', 'Managed', 'Pacto created it and writes its labels'], ['adopted', 'Adopted', 'Pacto took ownership; labels written at adoption'], ['wrapped', 'Wrapped', 'rendered through a Composition; labels written when Pacto takes ownership'], ['observed', 'Observed', 'Pacto only reads it; never written']];
   let page = $state<BlockList | null | undefined>(undefined);
   let err = $state('');
   $effect(() => { api.blockList({ touched: true }).then((p) => (page = p), (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; }); });
   const rel = $derived(route.query.get('rel') || '');
   let qv = $state(untrack(() => route.query.get('q') || ''));
-  const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
+  const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, ns: o.namespace ?? '', where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
   const n = $derived(Object.fromEntries(REL.map(([k]) => [k, O.filter((o) => o.rel === k).length])));
   const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
 </script>
@@ -29,5 +32,5 @@
   </Fig>
   {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{plural(shown.length, 'object')}{qv.trim() ? ` match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>
-    <div id="tb-res">{#each REL.filter(([k]) => shown.some((o) => o.rel === k)) as [k, l] (k)}{@const L = shown.filter((o) => o.rel === k)}<section class="tb-g r-{k}" aria-labelledby="tbg-{k}"><h3 class="h4" id="tbg-{k}">{l} <span class="more">{fmt(L.length)}</span></h3><ul class="pe-chips">{#each L.slice(0, 30) as o, i (i)}<li class="pe-chip tb-o" title={o.via}><span><span class="mono">{o.kind}/{o.name}</span> <span class="more">{o.where}</span></span></li>{/each}</ul>{#if L.length > 30}<p class="more">{fmt(L.length - 30)} more; narrow the search</p>{/if}</section>{:else}<p class="more">{O.length ? 'No object matches.' : 'Pacto touches no object yet.'}</p>{/each}</div></section>
+    <div id="tb-res">{#each REL.filter(([k]) => shown.some((o) => o.rel === k)) as [k, l] (k)}{@const L = shown.filter((o) => o.rel === k)}<section class="tb-g r-{k}" aria-labelledby="tbg-{k}"><h3 class="h4" id="tbg-{k}">{l} <span class="more">{fmt(L.length)}</span></h3><ul class="pe-chips">{#each L.slice(0, 30) as o, i (i)}<li class="pe-chip tb-o" title={o.via}><span><span class="mono">{o.kind}/{o.name}</span> <span class="more">{o.where}</span></span>{#if ADOPTS.includes(o.kind) && (o.rel === 'observed' || o.rel === 'adopted')}<Adopt kind={o.kind} name={o.name} namespace={o.ns} adopted={o.rel === 'adopted'} />{/if}</li>{/each}</ul>{#if L.length > 30}<p class="more">{fmt(L.length - 30)} more; narrow the search</p>{/if}</section>{:else}<p class="more">{O.length ? 'No object matches.' : 'Pacto touches no object yet.'}</p>{/each}</div></section>
 {/if}

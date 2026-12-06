@@ -8,6 +8,8 @@
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   let { X, g, r, from }: { X: MapX; g: Gate; r: Rung; from: string } = $props();
   const nm = (id: string) => X.rungs.find((x) => x.id === id)?.name || id;
@@ -17,7 +19,30 @@
   const sev = $derived(g.rule.match(/at or above (\w+)/)?.[1] ?? 'unknown');
   const age = $derived(g.rule.match(/no older than (\S+)/)?.[1] ?? '168h');
   const vSpec = $derived(promptOf({ kind: 'gate', name: `vulnerabilities into ${r.name}`, goal: `Explain why each change waits at the vulnerability gate into ${r.name}`, payoff: 'owners know whether to upgrade, record a VEX statement or ask for an exception', ev: [g.rule, ...here.map((t) => `${t.svc} ${t.ver}: waits at the gate`)], codes: ['VulnerabilityBlocksPromotion', 'VulnerabilityUnknown', 'ScanTooOld'], cmd: 'pacto delivery explain', mcp: 'pacto_delivery_explain, then pacto_fleet_affected', steps: ['Read each verdict with pacto_delivery_explain.', 'For a block, name the advisory and the fixed version with pacto_fleet_affected.', 'Report per change: upgrade, VEX statement or exception, and who decides.'] }));
+  // Edit and Remove (#600 M13c2): a step names its gate blocks by type (the platform map mapDoc writes), so Edit opens the
+  // create-a-gate form prefilled with this gate's rule and replans that block; Remove plans the platform map without the
+  // gate on this step, then deletes the gate block once no step names it. The helpers load with the Build chunk on open.
+  // A gate no block sets says where it is changed instead.
+  const lad = $derived(X.ladders.find((l) => l.path.some((x, i) => i && x === r.id && (!from || l.path[i - 1] === from) && l.gates[`${l.path[i - 1]}>${x}`]?.some((y) => y.type === g.type)))?.id ?? '');
+  let blk = $state<{ edit: { name: string; rule: object }; href: string; dels: DelItem[] } | null>(null);
+  $effect(() => {
+    const [gt, rule, rid, f, label, rn] = [g.type, g.rule, r.id, from, g.label, r.name];
+    void import('../../data/api/arrives.ts').then((A) => {
+      const e = A.gateEdit(gt, rule); if (!e) { blk = null; return; }
+      const rm = A.gateRemoval(X, rid, f, gt);
+      blk = { edit: e, href: A.cfHref('gate', 2), dels: rm.steps.length ? [{ key: `gate:${rid}|${gt}|${f}`, label: 'Remove gate', verb: 'Remove', kind: 'gate', name: `${label} into ${rn}`, usesLabel: 'Impact', sensitive: true, change: rm.change,
+        uses: [...rm.steps.map((x) => `it leaves ${x}`), rm.stillUsed ? `the gate block ${e.name} stays: another step names it` : `the gate block ${e.name} is deleted once no step names it`],
+        ...(rm.stillUsed ? {} : { then: { kind: 'policy', name: e.name, action: 'delete' } }) }] : [] };
+    });
+  });
+  function edit() {
+    if (!blk) return;
+    try { sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: blk.edit.name, edit: blk.edit.name, seg: r.id, segLad: lad, rules: [blk.edit.rule] })); } catch { /* storage off: the form opens empty */ }
+    closeDialog(); location.hash = blk.href;
+  }
+  const fixed = $derived(g.type === 'check' ? 'Every promotion runs the contract check; no gate block sets it, so there is nothing to edit or remove.'
+    : g.type === 'verify' || g.type === 'soak' ? 'Each Stage sets its own verify gates and the window they judge: change them in the service\'s delivery declaration.' : '');
   const per = $derived(from ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 
-<h2 tabindex="-1" class="lm-dh"><Gico k={g.type} /> {from && g.type !== 'readiness' ? g.type : g.label} <span class="more">{from ? `${nm(from)} → ` : 'into '}{r.name}</span></h2><ul class="rows"><li><span class="t1">{g.rule || g.label}</span></li></ul><dl class="kvg"><dt>Set in</dt><dd>{g.stages ? `the ${plural(g.stages, 'Stage')} into ${r.name}` : `the Stages into ${r.name}`}</dd>{#if g.type === 'vuln'}<dt>Scans</dt><dd>Judged on the signed SBOM, scan and VEX statements attached to each image: a refusal is <span class="mono">VulnerabilityBlocksPromotion</span>; an image with no SBOM or a scan too old waits for a person (<span class="mono">VulnerabilityUnknown</span>, <span class="mono">ScanTooOld</span>). <a href="#/settings?open=security">Vulnerability settings</a></dd>{/if}{#if per.length}<dt>Per ladder</dt><dd>{#each per as l, i (l.id)}{#if i}<br>{/if}{l.name}: {edgeGate(X, r, from, l).map((x) => x.label).join(', ') || 'no gate'}{/each}</dd>{/if}<dt>Here now</dt><dd>{here.length ? here.map((t) => `${t.svc} ${t.ver}`).join(', ') : 'nothing'}</dd></dl>{#if g.type === 'vuln'}<h3 class="h4">Verdicts <span class="more">severity {sev}, scans within {age}</span></h3><ul class="rows vg-rows">{#each here as t (t.id)}<li><span class="t1"><a href="#/services/{encodeURIComponent(t.svc)}">{t.svc}</a> {t.ver}</span><span class="s">{t.why}</span></li>{:else}<li class="more">Nothing waits at this gate.</li>{/each}</ul>{/if}<div class="actions">{#if g.type === 'vuln'}<a class="btn" href="#/vulnerabilities">Open vulnerabilities</a><AgentPrompt spec={vSpec} />{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
+<h2 tabindex="-1" class="lm-dh"><Gico k={g.type} /> {from && g.type !== 'readiness' ? g.type : g.label} <span class="more">{from ? `${nm(from)} → ` : 'into '}{r.name}</span></h2><ul class="rows"><li><span class="t1">{g.rule || g.label}</span></li></ul><dl class="kvg"><dt>Set in</dt><dd>{g.stages ? `the ${plural(g.stages, 'Stage')} into ${r.name}` : `the Stages into ${r.name}`}</dd>{#if g.type === 'vuln'}<dt>Scans</dt><dd>Judged on the signed SBOM, scan and VEX statements attached to each image: a refusal is <span class="mono">VulnerabilityBlocksPromotion</span>; an image with no SBOM or a scan too old waits for a person (<span class="mono">VulnerabilityUnknown</span>, <span class="mono">ScanTooOld</span>). <a href="#/settings?open=security">Vulnerability settings</a></dd>{/if}{#if per.length}<dt>Per ladder</dt><dd>{#each per as l, i (l.id)}{#if i}<br>{/if}{l.name}: {edgeGate(X, r, from, l).map((x) => x.label).join(', ') || 'no gate'}{/each}</dd>{/if}{#if fixed}<dt>Change it</dt><dd>{fixed}</dd>{/if}<dt>Here now</dt><dd>{here.length ? here.map((t) => `${t.svc} ${t.ver}`).join(', ') : 'nothing'}</dd></dl>{#if g.type === 'vuln'}<h3 class="h4">Verdicts <span class="more">severity {sev}, scans within {age}</span></h3><ul class="rows vg-rows">{#each here as t (t.id)}<li><span class="t1"><a href="#/services/{encodeURIComponent(t.svc)}">{t.svc}</a> {t.ver}</span><span class="s">{t.why}</span></li>{:else}<li class="more">Nothing waits at this gate.</li>{/each}</ul>{/if}<div class="actions">{#if blk}<button type="button" class="btn" data-gedit="{r.id}|{g.type}|{from}" onclick={edit}>Edit gate</button><DelMenu items={blk.dels} />{/if}{#if g.type === 'vuln'}<a class="btn" href="#/settings?open=security">Edit threshold</a><a class="btn" href="#/vulnerabilities">Open vulnerabilities</a><AgentPrompt spec={vSpec} />{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>

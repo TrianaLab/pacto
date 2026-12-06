@@ -2,7 +2,7 @@
   // The mockup's srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
-  // Pacto manages, adopts, wraps or observes (TouchedLens).
+  // Pacto manages, adopts, wraps or observes (TouchedLens). The Provisioning card lists the producers Pacto installs (Producers).
   // Approve signs the join approval as you (POST fleet-cluster-approve), under the key you checked; a host that signs
   // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
@@ -16,6 +16,7 @@
   import { memberDel } from './ops.ts';
   import AudMini from '../entity/AudMini.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
+  import Producers from './Producers.svelte';
   import { frame } from '../../data/frame.svelte.ts';
   import { withQ, detailHref, plural, asOfText, fmt } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
@@ -107,6 +108,7 @@
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
         {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
+        {#if k.id === 'crossplane'}<Producers />{/if}
     {/if}
   </section>
 {/snippet}
