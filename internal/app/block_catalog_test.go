@@ -244,9 +244,26 @@ func TestCatalogPublishCopiesReferrers(t *testing.T) {
 	}
 }
 
+// TestCatalogImportsANewerVersion: a re-import of a newer pack copies the
+// versions your registry does not hold beside the ones it does, so an
+// upgrade lands (D21 BlockInUse guards what it drops).
+func TestCatalogImportsANewerVersion(t *testing.T) {
+	e := newCatEnv(t, false)
+	old := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	for _, r := range rows(t, e.plan(t)).Entries {
+		if r.Action == catalogKeep || r.Action == catalogSkip {
+			t.Fatalf("%+v", r)
+		}
+	}
+	e.publish(t)
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != old {
+		t.Fatalf("%+v", h)
+	}
+}
+
 func TestCatalogKeepsExistingName(t *testing.T) {
 	e := newCatEnv(t, false)
-	mine := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	mine := e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	p := e.plan(t)
 	if r := rows(t, p).Entries[0]; r.Action != catalogKeep || !strings.Contains(r.Reason, "never overwritten") {
 		t.Fatalf("%+v", r)
@@ -257,7 +274,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	e.publish(t)
-	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h != nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != mine {
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != mine {
 		t.Fatalf("%+v", h)
 	}
 	if tags := e.tags(t, e.registry+"/go-http"); len(tags) != 0 {
@@ -756,7 +773,7 @@ func (h catalogHeadFails) Head(ctx context.Context, ref string) (*publish.Remote
 // the pack's revision is read, never assumed: an unreadable answer refuses.
 func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 	e := newCatEnv(t, false)
-	e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	e.svc.sys.publishRegistry = func() publish.Registry { return catalogHeadFails{e.reg.(*publish.Client), "/acme/postgresql@"} }
 	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change()); !isRefusal(err, refusal.RegistryUnreadable) {
 		t.Fatal(err)

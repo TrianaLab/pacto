@@ -100,7 +100,7 @@ type catalogDraft struct {
 }
 
 // Plan reads, verifies and decodes the pack c's catalog start names, and
-// decides each entry: kept when its target repository lists any tag,
+// decides each entry: kept when its target repository lists its version,
 // rewritten when it is a bundle referencing other entries, else
 // copied. The declarations are the rows and an install object per package
 // copied; the intent digest names them.
@@ -298,8 +298,9 @@ func catalogPublishers(src RunTrust) []block.Publisher {
 	return out
 }
 
-// planEntry decides one entry: kept when its target repository lists a
-// tag (an unreadable listing is refused, never read as empty), rewritten
+// planEntry decides one entry: kept when its target repository lists the
+// entry's version (an unreadable listing is refused, never read as empty),
+// so a newer pack lands its new versions beside the ones you hold, rewritten
 // when a bundle (an offering, an adapter or a golden path) references other entries, else copied.
 func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, registry string, rewrite bool) (catalogRow, error) {
 	target := targetRepo(registry, e)
@@ -308,7 +309,7 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 	switch {
 	case err != nil:
 		return row, refusal.New(refusal.RegistryUnreadable, target, "listing "+target+": "+err.Error())
-	case len(tags) > 0:
+	case slices.Contains(tags, e.Version):
 		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
 	case rewrite:
 		row.Action, row.Reason = catalogRewrite, "references rewritten to "+registry+": signed by you on publish"

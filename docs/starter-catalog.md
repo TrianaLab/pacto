@@ -97,8 +97,10 @@ plan lists one row per entry:
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
   copy still reads as signed by TrianaLab.
-- `keep`: the repository already holds a tag, so it is yours and the copy
-  never overwrites it.
+- `keep`: the repository already holds the entry's version, so the copy
+  never overwrites it. A newer catalog copies its new versions beside the
+  ones you hold, and the plan refuses with `BlockInUse` to drop a Composition
+  a composite resource still names.
 - `rewrite`: a golden path whose references name other entries of the same
   catalog. Pacto points them at your copies, pinned by digest, and signs the
   rewritten golden path as you on publish, with your login or `--sign-key`.
@@ -152,10 +154,10 @@ your organization as publisher.
 
 ## Replace or remove an entry
 
-Names decide which offering is yours. To replace a copied entry, remove it,
-then push your own under the same name. An offering you push before the copy
-is never touched, and copying the catalog again reads `keep` for it:
-"exists (yours)".
+Versions decide which offering is yours. To replace a copied entry, remove
+it, then push your own under the same name and version. An offering you push before the copy
+is never touched, and copying the catalog again reads `keep` for each version
+it already holds: "exists (yours)".
 
 To remove an entry, delete it from the registry and the cluster: every tag of
 its repository, the organization index tags (`<registry>/pacto-index`) whose
