@@ -74,7 +74,8 @@ function recordServed() {
               const t = d?.total ?? d?.meta?.total ?? d?.page?.total;
               // only a read the page holds part of owes its total: one whose answer carries every item draws or tallies them
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((a) => (a as unknown[]).length));
-              if (typeof t === 'number' && t > got) rec.total = t;
+              // and a read of one item (limit=1) is a probe for the answer's facts, never a list
+              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
