@@ -2329,6 +2329,7 @@ pacto fleet audit [flags]
       --action strings       keep only these action values, comma-separated or repeated
       --actor strings        keep only these actor values, comma-separated or repeated
       --cursor string        the next cursor of the previous page
+      --env strings          keep only the events about these environments (a Stage decision into one), comma-separated or repeated
       --format string        write every event the filters select, past every page, as ndjson or csv
   -h, --help[=true|false]    help for audit
       --kind strings         keep only these kind values, comma-separated or repeated
