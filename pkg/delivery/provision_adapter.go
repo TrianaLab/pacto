@@ -208,7 +208,7 @@ func adapterValueNotes(r validation.ResolvedConfigRef, defaults, given map[strin
 	values, _ := validation.EffectiveValues(defaults, given).(map[string]any)
 	info := refusal.CodesOf(refusal.FamilyInfo)
 	var out []note
-	for _, f := range validation.ExtensionValueFindings(*r.Adapters, env, "values", values) {
+	for _, f := range validation.ExtensionValueFindings(*r.Adapters, env, "values", values, nil) {
 		code, _ := refusal.Parse(string(f.Code)) // every value finding is a catalog code
 		if slices.Contains(info, code) {
 			continue

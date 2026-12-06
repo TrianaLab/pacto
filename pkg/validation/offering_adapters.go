@@ -83,8 +83,11 @@ func (a OfferingAdapters) keysIn(env string) map[string][]OfferingAdapter {
 // under the key: a platform-owned field is ExtensionOwnerMismatch and any
 // other value outside the schema carries the parameter code. A class the
 // adapter env binds for it does not serve is ClassNotOffered. Messages
-// name fields, never values.
-func ExtensionValueFindings(a OfferingAdapters, env, prefix string, values map[string]any) []OfferingValueRefusal {
+// name fields, never values. refs are the consumer's configurations,
+// resolved: an extension slot that names another of them
+// (x-pacto-dependency, an openbao ui route) is judged as a core slot is;
+// nil leaves each slot unchecked.
+func ExtensionValueFindings(a OfferingAdapters, env, prefix string, values map[string]any, refs ConfigRefs) []OfferingValueRefusal {
 	out := classDomain(a, env, prefix, values)
 	ext, _ := values[schemax.ExtensionsProperty].(map[string]any)
 	here, all := a.keysIn(env), a.keysIn("")
@@ -102,7 +105,7 @@ func ExtensionValueFindings(a OfferingAdapters, env, prefix string, values map[s
 				Message: at + " sets extensions of adapter " + key + ", which " + env + " does not bind: they are dropped there"})
 		default:
 			for _, ad := range here[key] {
-				out = append(out, consumerExtension(ad.Ext, at, set)...)
+				out = append(out, consumerExtension(ad.Ext, at, set, refs)...)
 			}
 		}
 	}
@@ -130,8 +133,8 @@ func classDomain(a OfferingAdapters, env, prefix string, values map[string]any) 
 }
 
 // consumerExtension judges the extension values set for one adapter whose
-// extensions schema is ext, at at.
-func consumerExtension(ext map[string]any, at string, set map[string]any) []OfferingValueRefusal {
+// extensions schema is ext, at at, its dependency slots against refs.
+func consumerExtension(ext map[string]any, at string, set map[string]any, refs ConfigRefs) []OfferingValueRefusal {
 	var out []OfferingValueRefusal
 	mine := map[string]any{}
 	for _, r := range ExtensionOwnerFindings(ext, set, schemax.OwnerConsumer, at) {
@@ -142,7 +145,7 @@ func consumerExtension(ext map[string]any, at string, set map[string]any) []Offe
 			mine[k] = v
 		}
 	}
-	return append(out, rebase(BlockFindings(ownedView(ext, schemax.OwnerConsumer), mine, nil, nil, nil), under(at))...)
+	return append(out, rebase(BlockFindings(ownedView(ext, schemax.OwnerConsumer), mine, nil, refs, nil), under(at))...)
 }
 
 // BindingValueFindings is the same check of an implementing offering's
@@ -338,7 +341,7 @@ func ReadOfferingAdapter(c *contract.Contract, fsys fs.FS) (OfferingAdapter, pro
 // against the adapters the offering binds (ExtensionValueFindings).
 // ponytail: inline values only; an environment file's values join when the
 // stage reads them.
-func checkAdapterValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, r ResolvedConfigRef) {
+func checkAdapterValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, r ResolvedConfigRef, refs ConfigRefs) {
 	if p := r.Provider; p != nil && p.Service.Implements != nil && p.Service.Implements.Adapter == "" {
 		res.AddWarning(at+".ref", string(finding.CodeOfferingNotPortable), "configuration "+cfg.Name+" references the offering "+p.Service.Name+
 			", which implements "+p.Service.Implements.Ref+": it only works where that offering is available; reference the interface to stay portable")
@@ -348,13 +351,13 @@ func checkAdapterValues(res *ValidationResult, c *contract.Contract, at string, 
 			" references the interface "+r.Provider.Service.Name+", which takes core fields only: reference an offering to set extensions")
 	}
 	if r.Adapters != nil && len(cfg.Values) > 0 {
-		checkBoundValues(res, c, at, cfg, *r.Adapters)
+		checkBoundValues(res, c, at, cfg, *r.Adapters, refs)
 	}
 }
 
 // checkBoundValues judges cfg's inline values per environment of c (none:
-// every bound digest) against the adapters a.
-func checkBoundValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, a OfferingAdapters) {
+// every bound digest) against the adapters a, its slots against refs.
+func checkBoundValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, a OfferingAdapters, refs ConfigRefs) {
 	envs := []string{""}
 	if len(c.Environments) > 0 {
 		envs = envs[:0]
@@ -367,7 +370,7 @@ func checkBoundValues(res *ValidationResult, c *contract.Contract, at string, cf
 		res.AddWarning(at+"."+f.Field, string(f.Code), "configuration "+cfg.Name+": "+f.Message)
 	}
 	for _, env := range envs {
-		for _, f := range ExtensionValueFindings(a, env, "values", values) {
+		for _, f := range ExtensionValueFindings(a, env, "values", values, refs) {
 			msg := "configuration " + cfg.Name + ": " + f.Message
 			if env != "" {
 				msg = "environment " + env + ": " + msg

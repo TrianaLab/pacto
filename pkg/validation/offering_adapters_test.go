@@ -81,7 +81,7 @@ func TestExtensionValueFindings(t *testing.T) {
 		"no environment refuses an unknown key": {"", ext("azure", map[string]any{}), []fieldCode{{"values.extensions.azure", finding.CodeParameterNotDeclared}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := fieldCodes(ExtensionValueFindings(a, tc.env, "values", tc.values)); !slices.Equal(got, tc.want) {
+			if got := fieldCodes(ExtensionValueFindings(a, tc.env, "values", tc.values, nil)); !slices.Equal(got, tc.want) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
@@ -175,7 +175,7 @@ func TestCoreOnlyValuesValidEverywhere(t *testing.T) {
 			t.Fatalf("%v: %v", values, fieldCodes(got))
 		}
 		for _, env := range []string{"", "staging", "production"} {
-			if got := ExtensionValueFindings(a, env, "values", values); len(got) != 0 {
+			if got := ExtensionValueFindings(a, env, "values", values, nil); len(got) != 0 {
 				t.Fatalf("%v in %q: %v", values, env, fieldCodes(got))
 			}
 		}
@@ -297,7 +297,7 @@ func TestResolveImplementingOfferingPartly(t *testing.T) {
 		if got.Adapters == nil || !got.Adapters.Partial || len(got.Adapters.ByRef) != 1 {
 			t.Fatalf("%s: %+v", name, got.Adapters)
 		}
-		if f := ExtensionValueFindings(*got.Adapters, "", "values", map[string]any{"extensions": map[string]any{"awsRds": map[string]any{}}}); f != nil {
+		if f := ExtensionValueFindings(*got.Adapters, "", "values", map[string]any{"extensions": map[string]any{"awsRds": map[string]any{}}}, nil); f != nil {
 			t.Fatalf("%s: a key the unread adapter may declare is refused: %+v", name, f)
 		}
 	}
@@ -357,8 +357,38 @@ func TestBindingValueFindingsOncePerField(t *testing.T) {
 // TestUnknownKeyNamesTheBoundKeys: an extension key an offering that binds
 // no adapter does not know names none as bound.
 func TestUnknownKeyNamesTheBoundKeys(t *testing.T) {
-	f := ExtensionValueFindings(OfferingAdapters{ByRef: map[string]OfferingAdapter{}}, "staging", "values", map[string]any{"extensions": map[string]any{"azure": map[string]any{}}})
+	f := ExtensionValueFindings(OfferingAdapters{ByRef: map[string]OfferingAdapter{}}, "staging", "values", map[string]any{"extensions": map[string]any{"azure": map[string]any{}}}, nil)
 	if len(f) != 1 || f[0].Code != finding.CodeParameterNotDeclared || !strings.HasSuffix(f[0].Message, "bound keys are none") {
 		t.Fatalf("%+v", f)
+	}
+}
+
+// TestExtensionDependencySlots: a slot of an adapter's extensions that
+// names another configuration of the consumer (an openbao ui route) is
+// judged against the consumer's configurations as a core slot is: one that
+// provides the slot's offering passes, another is out of range, and with
+// no configurations read the slot is unchecked.
+func TestExtensionDependencySlots(t *testing.T) {
+	const baoRef = "reg.io/catalog/adapters/secrets-store/openbao@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+	a := OfferingAdapters{Binding: producer.Binding{Adapter: baoRef}, ByRef: map[string]OfferingAdapter{baoRef: {Key: "openbao", Ext: extSchema(map[string]any{
+		"ui": map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "properties": map[string]any{
+			"expose": map[string]any{"type": "boolean"},
+			"route":  map[string]any{"type": "string", "x-pacto-dependency": "http-route"}}}})}}}
+	offering := func(slug string) ResolvedConfigRef {
+		return ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Offering: slug}}}
+	}
+	refs := ConfigRefs{"web": offering("http-route"), "db": offering("postgresql")}
+	values := func(route string) map[string]any {
+		return map[string]any{"extensions": map[string]any{"openbao": map[string]any{"ui": map[string]any{"expose": true, "route": route}}}}
+	}
+	at := "values.extensions.openbao.ui.route"
+	if got := fieldCodes(ExtensionValueFindings(a, "staging", "values", values("web"), refs)); len(got) != 0 {
+		t.Errorf("a route slot naming the http-route configuration: %v", got)
+	}
+	if got := fieldCodes(ExtensionValueFindings(a, "staging", "values", values("db"), refs)); !slices.Equal(got, []fieldCode{{at, finding.Code(refusal.ParameterOutOfRange)}}) {
+		t.Errorf("a route slot naming the postgresql configuration: %v", got)
+	}
+	if got := fieldCodes(ExtensionValueFindings(a, "staging", "values", values("web"), nil)); !slices.Equal(got, []fieldCode{{at, finding.Code(refusal.DependencyOfferingUnchecked)}}) {
+		t.Errorf("a route slot with no configurations read: %v", got)
 	}
 }

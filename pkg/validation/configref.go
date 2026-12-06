@@ -374,7 +374,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, "configuration "+cfg.Name, cfg, r, refs)
 		}
-		checkAdapterValues(&res, c, at, cfg, r)
+		checkAdapterValues(&res, c, at, cfg, r, refs)
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
 			res.Warnings = append(res.Warnings, DependencyServiceWarnings(at, r.Provider, opts.Now)...)

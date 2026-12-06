@@ -176,8 +176,42 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 				slots[i] = uiSlots(data, path)
 			}
 		}
+		if slots[i] == nil && cfg.Name == contract.CoreConfiguration {
+			slots[i] = adapterUISlots(snap, rev)
+		}
 	}
 	return entries, skeletons, slots
+}
+
+// adapterUISlots are the ui slots of the first adapter, by binding path,
+// the implementing offering rev binds whose extensions declare a ui block
+// (the openbao ui, a consumer-owned extension), each under that adapter's
+// key; nil when none does.
+func adapterUISlots(snap *FleetSnapshot, rev *ContractRevision) []uiSlot {
+	b, err := bindingOf(rev)
+	if err != nil || !b.Implementing() {
+		return nil
+	}
+	q, refs := NewQuery(snap), b.AdapterRefs()
+	for _, at := range slices.Sorted(maps.Keys(refs)) {
+		ad := q.revisionAt(refs[at])
+		if ad == nil || ad.Contract.Service.Implements == nil {
+			continue
+		}
+		for _, cfg := range ad.Contract.Configurations {
+			if cfg.Name != contract.ExtensionsConfiguration {
+				continue
+			}
+			data, reason := readBundleFile(ad, cfg.Schema, maxSchemaBytes)
+			if s := uiSlots(data, cfg.Schema); reason == "" && s != nil {
+				for i := range s {
+					s[i].key = ad.Contract.Service.Implements.Adapter
+				}
+				return s
+			}
+		}
+	}
+	return nil
 }
 
 // writeConfigurationRefs writes the configurations block of a consume snippet
@@ -343,8 +377,9 @@ func majorRange(version string) string {
 }
 
 // uiSlot is one slot of a web UI exposure: a property of the schema's ui
-// block that names another configuration of the consumer providing offering.
-type uiSlot struct{ name, offering, description string }
+// block that names another configuration of the consumer providing offering;
+// key is the adapter whose extensions hold the block, "" for the core.
+type uiSlot struct{ name, offering, description, key string }
 
 // uiSlots are the slots of the ui block a provider's schema declares for its
 // web UI (26e): an object with an expose switch and properties typed by
@@ -362,7 +397,7 @@ func uiSlots(schema []byte, path string) []uiSlot {
 		prop, _ := inner[name].(map[string]any)
 		if offering, _ := prop["x-pacto-dependency"].(string); offering != "" {
 			desc, _ := prop["description"].(string)
-			out = append(out, uiSlot{name, offering, desc})
+			out = append(out, uiSlot{name: name, offering: offering, description: desc})
 		}
 	}
 	return out
@@ -408,7 +443,11 @@ func uiExposure(snap *FleetSnapshot, head string, entries []ConsumeConfiguration
 		ui = append(ui, slot.name+": "+s.Configuration)
 	}
 	skel := strings.Replace(cmp.Or(skels[i], "    values:\n"), "    values: {}\n", "    values:\n", 1)
-	skels[i] = skel + "      ui: {" + strings.Join(ui, ", ") + "}\n"
+	block := "ui: {" + strings.Join(ui, ", ") + "}"
+	if key := slots[i][0].key; key != "" {
+		block = "extensions: {" + key + ": {" + block + "}}"
+	}
+	skels[i] = skel + "      " + block + "\n"
 	var b strings.Builder
 	b.WriteString(head)
 	writeConfigurationRefs(&b, all, skels, pinned)
