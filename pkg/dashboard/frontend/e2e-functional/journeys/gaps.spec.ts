@@ -284,7 +284,10 @@ test.describe('UC-REPO-BADGE', () => {
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
     // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
     await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
-    await known('D-14.3', async () => { await expect(btn(view(page), /^Publish and CI runs/)).toBeVisible({ timeout: 3000 }); await expect(view(page).locator('button[aria-label="Next page"]').first()).toBeVisible(); });
+    // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
+    await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
+    await view(page).locator('#r-runs button[aria-label="Next page"]').click({ timeout: 3000 });
+    await expect(view(page).locator('#r-runs .pager')).toContainText('page 2 of');
     // the Badges fold opens closed, as the mockup's does; the demo opts payments-team's services in, so it reads on
     await view(page).locator('#r-badges summary').click();
     await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible();
