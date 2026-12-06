@@ -401,13 +401,14 @@ func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalog
 // interface package keeps its frozen legacy Compositions until each XR
 // moved on its next provision Operation. A cluster read that fails leaves
 // the use unknown, so it refuses too; with no cluster nothing is read and
-// each copied package is a note: its use is unknown, never a pass.
+// each copied package is a CompositesUnchecked note: its use is unknown,
+// never a pass.
 func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) ([]refusal.Refusal, []block.Note) {
 	dyn := BlockCallerOf(ctx).Declare.Dynamic
 	if dyn == nil {
 		var notes []block.Note
 		for _, e := range copied {
-			notes = append(notes, block.Note{Code: refusal.BlockInUse, Path: e.Path(), Message: "Configuration " + e.Name +
+			notes = append(notes, block.Note{Code: refusal.CompositesUnchecked, Path: e.Path(), Message: "Configuration " + e.Name +
 				": whether it drops a Composition still in use is unknown: no cluster to check composites in use", Next: "plan the catalog again from a context that reaches the cluster"})
 		}
 		return nil, notes

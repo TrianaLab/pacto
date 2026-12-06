@@ -586,7 +586,7 @@ func TestCatalogPlanWithNoClusterNotesUnknownUse(t *testing.T) {
 	e := newCatEnv(t, false)
 	noCluster := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
 	p, err := e.svc.BlockKernel().PlanChange(noCluster, e.change())
-	if err != nil || len(p.Notes) != 1 || p.Notes[0].Code != refusal.BlockInUse || p.Notes[0].Path != "crossplane/pkg-postgresql" ||
+	if err != nil || len(p.Notes) != 1 || p.Notes[0].Code != refusal.CompositesUnchecked || p.Notes[0].Path != "crossplane/pkg-postgresql" ||
 		!strings.Contains(p.Notes[0].Message, "no cluster to check composites in use") {
 		t.Fatalf("%+v %v", p.Notes, err)
 	}

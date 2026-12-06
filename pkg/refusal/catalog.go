@@ -377,6 +377,7 @@ const (
 	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
 	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
 	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
+	CompositesUnchecked         Code = "COMPOSITES_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -700,4 +701,5 @@ var catalog = []Entry{
 	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
 	{Code: ExtensionNotApplied, Family: FamilyInfo, Meaning: "Pacto checked the consumer's extension values against the adapter bound in the environment and they name an adapter bound only elsewhere, so they are dropped there", Next: "keep them for the environments that bind that adapter, or drop values.extensions.<adapterKey> to stay portable", MCP: "pacto_check"},
 	{Code: OfferingNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the configuration's reference and it names an offering that implements a canonical interface instead of the interface, so it only works where that offering is available and is no longer portable", Next: "reference the interface and a version range to stay portable, or keep the offering when the service needs it", MCP: "pacto_check"},
+	{Code: CompositesUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read the composite resources a catalog package's Compositions serve and had none, so whether the package drops a Composition still in use is unknown", Next: "plan the catalog again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 }

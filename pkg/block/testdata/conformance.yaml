@@ -475,6 +475,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: composites unchecked
+    kinds: [catalog]
+    fixture: ""
+    input: "planning a catalog import that replaces a Configuration with no cluster to read the composite resources its Compositions serve"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: COMPOSITES_UNCHECKED
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: block in use
     kinds: [producer]
     fixture: ""

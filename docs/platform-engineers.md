@@ -153,7 +153,8 @@ of the same interface. See
 A catalog plan refuses with `BlockInUse` to replace a Crossplane package
 whose new version drops a Composition a resource still names, and the
 operator holds that update too. Move each resource with its next provision,
-then plan again.
+then plan again. With no cluster to read, the plan notes
+`COMPOSITES_UNCHECKED`: whether a resource still names it is unknown.
 
 ---
 
