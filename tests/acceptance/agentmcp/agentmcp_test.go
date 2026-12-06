@@ -48,6 +48,8 @@ type fixture struct {
 	mu     sync.Mutex
 	auth   []string
 	client string
+	// ended are the session ids the server ended: it answers 404.
+	ended map[string]bool
 }
 
 func (f *fixture) seen() ([]string, string) {
@@ -109,7 +111,12 @@ func newFixture(t *testing.T) *fixture {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		gone := f.ended[r.Header.Get("Mcp-Session-Id")]
 		f.mu.Unlock()
+		if gone {
+			http.Error(w, "this session is gone: initialize again", http.StatusNotFound)
+			return
+		}
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -148,6 +155,26 @@ func TestDialSendsBearerAndClientName(t *testing.T) {
 	}
 	if client != "pacto-e2e-agent" {
 		t.Fatalf("client name %q", client)
+	}
+}
+
+// A server that ends the session (Pacto at its bounded lifetime) answers
+// 404; the agent initializes again and the call runs on the new session.
+func TestCallInitializesAgainWhenTheServerEndsTheSession(t *testing.T) {
+	f := newFixture(t)
+	s := dial(t, f)
+	if _, err := s.Call(t.Context(), "small", nil); err != nil {
+		t.Fatal(err)
+	}
+	old := s.cs.ID()
+	f.mu.Lock()
+	f.ended = map[string]bool{old: true}
+	f.mu.Unlock()
+	if _, err := s.Call(t.Context(), "small", nil); err != nil {
+		t.Fatalf("call after the server ended the session: %v", err)
+	}
+	if s.cs.ID() == old || len(s.Calls) != 2 {
+		t.Fatalf("session %q (was %q), %d calls", s.cs.ID(), old, len(s.Calls))
 	}
 }
 

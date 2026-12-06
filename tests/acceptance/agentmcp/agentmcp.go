@@ -28,7 +28,9 @@ import (
 
 // Session is one agent connection.
 type Session struct {
-	cs      *mcpsdk.ClientSession
+	cs *mcpsdk.ClientSession
+	// open initializes a new session with the same client and token.
+	open    func(context.Context) (*mcpsdk.ClientSession, error)
 	budgets Budgets
 	// Calls is every tool call, in order.
 	Calls    []Call
@@ -74,12 +76,39 @@ func Dial(ctx context.Context, url, token, client string, b Budgets) (*Session, 
 	// A live Pacto server follows an agent only within a session, which the
 	// 2025-11-25 protocol opens; a 2026-07-28 client discovers the server
 	// statelessly and is never notified.
-	cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc}, &mcpsdk.ClientSessionOptions{ProtocolVersion: sessionProtocol})
+	s.open = func(ctx context.Context) (*mcpsdk.ClientSession, error) {
+		cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc},
+			&mcpsdk.ClientSessionOptions{ProtocolVersion: sessionProtocol})
+		if err != nil {
+			return nil, fmt.Errorf("dialing %s: %w", url, err)
+		}
+		return cs, nil
+	}
+	cs, err := s.open(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("dialing %s: %w", url, err)
+		return nil, err
 	}
 	s.cs = cs
 	return s, nil
+}
+
+// onSession runs rpc on the session. A server ends a session when it likes
+// (Pacto at a bounded lifetime, so the caller is reviewed again) and answers
+// 404 before running the request; the protocol then has the client
+// initialize again, so rpc runs once more on a new session. Subscriptions
+// do not carry over: WaitUpdated subscribes on each call.
+func onSession[T any](ctx context.Context, s *Session, rpc func(*mcpsdk.ClientSession) (T, error)) (T, error) {
+	v, err := rpc(s.cs)
+	if !errors.Is(err, mcpsdk.ErrSessionMissing) {
+		return v, err
+	}
+	_ = s.cs.Close()
+	cs, oerr := s.open(ctx)
+	if oerr != nil {
+		return v, fmt.Errorf("%w; initializing again: %w", err, oerr)
+	}
+	s.cs = cs
+	return rpc(cs)
 }
 
 // sessionProtocol is the protocol version Dial speaks.
@@ -93,12 +122,19 @@ func (s *Session) Close() error { return s.cs.Close() }
 func (s *Session) Tools(ctx context.Context) ([]string, error) {
 	var names []string
 	ro := map[string]bool{}
-	for t, err := range s.cs.Tools(ctx, nil) {
-		if err != nil {
-			return nil, err
+	_, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
+		names, ro = nil, map[string]bool{}
+		for t, err := range cs.Tools(ctx, nil) {
+			if err != nil {
+				return struct{}{}, err
+			}
+			names = append(names, t.Name)
+			ro[t.Name] = t.Annotations != nil && t.Annotations.ReadOnlyHint
 		}
-		names = append(names, t.Name)
-		ro[t.Name] = t.Annotations != nil && t.Annotations.ReadOnlyHint
+		return struct{}{}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	s.readOnly = ro
 	return names, nil
@@ -112,7 +148,9 @@ func (s *Session) Call(ctx context.Context, tool string, args any) (Answer, erro
 			return Answer{}, err
 		}
 	}
-	res, err := s.cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
+	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.CallToolResult, error) {
+		return cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
+	})
 	if err != nil {
 		return Answer{}, fmt.Errorf("%s: %w", tool, err)
 	}
@@ -163,7 +201,9 @@ var toolName = regexp.MustCompile(`(does not serve )?\bpacto_[a-z_]+[a-z]`)
 // messages name, in order and once each, leaving out the ones it says this
 // server does not serve.
 func (s *Session) Prompt(ctx context.Context, name string, args map[string]string) ([]string, error) {
-	res, err := s.cs.GetPrompt(ctx, &mcpsdk.GetPromptParams{Name: name, Arguments: args})
+	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.GetPromptResult, error) {
+		return cs.GetPrompt(ctx, &mcpsdk.GetPromptParams{Name: name, Arguments: args})
+	})
 	if err != nil {
 		return nil, fmt.Errorf("prompt %s: %w", name, err)
 	}
@@ -192,7 +232,9 @@ var errNoUpdate = errors.New("no matching resource update")
 // changes name match, as their operation or their correlation id, and
 // returns that update's _meta. Updates naming anything else are dropped.
 func (s *Session) WaitUpdated(ctx context.Context, uri, match string, timeout time.Duration) (json.RawMessage, error) {
-	if err := s.cs.Subscribe(ctx, &mcpsdk.SubscribeParams{URI: uri}); err != nil {
+	if _, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
+		return struct{}{}, cs.Subscribe(ctx, &mcpsdk.SubscribeParams{URI: uri})
+	}); err != nil {
 		return nil, fmt.Errorf("subscribing to %s: %w", uri, err)
 	}
 	deadline := time.NewTimer(timeout)
