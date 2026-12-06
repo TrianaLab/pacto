@@ -75,6 +75,35 @@ func demoAgentAccess() []block.Block {
 	return out
 }
 
+// demoPlatformMap is the installation's published platform map (ladder
+// document platform-map), as GET /api/block/list?kind=ladder answers it: the
+// offerings each environment of the Stages offers, which the Build map counts
+// on its stations. An environment it does not list stays unknown there.
+func demoPlatformMap() block.Block {
+	const doc = `environments:
+- name: test
+  offerings: [postgresql, redis, messaging, objectstore]
+- name: prod
+  upstreams: [test]
+  offerings: [postgresql, redis, messaging]
+- name: prod-eu
+  upstreams: [test]
+  offerings: [postgresql, messaging]
+- name: prod-us
+  upstreams: [test]
+  offerings: [postgresql]
+- name: edge-cluster-staging
+  offerings: [redis]
+ladders:
+- name: test-prod
+  path: [test, prod]
+`
+	tag := delivery.LadderTagPrefix + "3"
+	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: tag, Digest: makerDigest("ladder " + tag)},
+		Kind: block.KindLadder, Name: "platform-map", Version: tag, Files: map[string][]byte{"ladder.yaml": []byte(doc)},
+		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+}
+
 // demoDocumentNoPublish is why the tab publishes no settings or agent access
 // for an agent: an agent's draft needs a person to sign it, and nobody signs
 // in the demo.
@@ -115,7 +144,7 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 // was is the newest document of the kind named name in the tab's history.
 func (p demoDocumentPlanner) was(name string) map[string]any {
 	var out map[string]any
-	for _, b := range append(demoSettingsHistory(), demoAgentAccess()...) {
+	for _, b := range append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlatformMap()) {
 		if b.Kind == p.kind && (p.kind == block.KindSettings || b.Name == name) {
 			// decoded as the values a plan carries (JSON numbers), so an unchanged number is not a change
 			var doc map[string]any

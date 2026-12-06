@@ -114,7 +114,7 @@ func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
 // producers' packages, eu-prod none.
 func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(demoSettingsHistory(), demoAgentAccess()...)...)}
+	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlatformMap())...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}

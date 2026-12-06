@@ -566,6 +566,12 @@ func TestBlockSettingsReads(t *testing.T) {
 	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["identities"], []any{"agent:claude"}) {
 		t.Fatalf("agent access = %+v", l)
 	}
+	pmap := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/pacto-ladders", Version: "platform-map-1", Digest: "sha256:l"}, Kind: block.KindLadder,
+		Files: map[string][]byte{"ladder.yaml": []byte("environments: [{name: prod, offerings: [postgresql]}]\nladders: []\n")}}}}
+	getJSON(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: pmap})})+"/api/block/list?kind=ladder", http.StatusOK, &l)
+	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["environments"], []any{map[string]any{"name": "prod", "offerings": []any{"postgresql"}}}) {
+		t.Fatalf("platform map = %+v", l)
+	}
 	w := &fakeBlockWriter{}
 	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
 	var p BlockPlan

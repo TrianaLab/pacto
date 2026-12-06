@@ -120,14 +120,15 @@
   $effect(() => { if (impact && map && !plan && !refused && !busy) void preview(); });
   const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 
-  // the mockup's "N offerings" on a station: the declared offerings available in that environment, by its label; unknown
-  // when Pacto did not read the catalog or one offering's availability is unknown somewhere (then a missing one is unknown)
-  // ponytail: matches availability's environment label to the station's id or name; an aggregate per-environment read
-  // when the labels and the Stage environments differ
-  const offIn = (r: Rung) => (!cat || offered.some((o) => !o.envs || o.envsPartial) ? 'offerings unknown' : plural(offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).length, 'offering'));
-  // the offerings available in an environment as the catalog reads them and the draft adds; null when one offering's
-  // availability is unknown, so nothing can be added there without dropping what Pacto could not see
-  const availIn = (r: Rung): string[] | null => d.avail?.[r.id] ?? (offIn(r) === 'offerings unknown' ? null : offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).map((o) => o.n));
+  // the offerings available in an environment (the mockup's d.avail): the draft's list, else what the published platform
+  // map lists for it, else the declared offerings the catalog reports available there by its label; null when neither
+  // knows (no map lists it, and the catalog was not read or one offering's availability is unknown), so nothing can be
+  // added there without dropping what Pacto could not see
+  // ponytail: matches availability's environment label to the station's id or name
+  const catIn = (r: Rung): string[] | null => (!cat || offered.some((o) => !o.envs || o.envsPartial) ? null : offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).map((o) => o.n));
+  const availIn = (r: Rung): string[] | null => d.avail?.[r.id] ?? map?.avail?.[slugName(r.name)] ?? catIn(r);
+  // the mockup's "N offerings" on a station
+  const offIn = (r: Rung) => { const a = availIn(r); return a ? plural(a.length, 'offering') : 'offerings unknown'; };
   let addMsg = $state('');
   // the mockup's mDrop(env:<id>): the offering joins that environment's offerings in the draft; Preview the impact plans it
   const addTo = (r: Rung, name: string) => {

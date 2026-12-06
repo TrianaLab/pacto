@@ -261,7 +261,9 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
   }
   return g.rule ? `${g.rule}.` : g.label;
 }
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string } | null;
+// avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
+// document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]> } | null;
 export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env);
   const gates = new Map<string, MapGate>();
@@ -274,7 +276,14 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
 }
 const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', () => readEnv().then(mapOf)));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 })))]); return { ...mapOf(env), avail: availOf(pm?.blocks ?? null) }; }));
+// The offerings each environment offers, from the newest platform map the registry holds (the ladder document named
+// platform-map, newest first in the list); undefined when none was read, so every environment stays unknown
+export function availOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string[]> | undefined {
+  const envs = blocks?.find((b) => b.name === 'platform-map')?.values?.environments;
+  if (!Array.isArray(envs)) return undefined;
+  return Object.fromEntries(envs.filter((e) => e && typeof e.name === 'string' && Array.isArray(e.offerings)).map((e) => [e.name as string, (e.offerings as unknown[]).map(String)]));
+}
 // Where each version runs, the mockup's "in prod, staging": the environments whose Stage runs a digest, by digest: the
 // deploy artifact (EnvironmentRow.pointer) and the digest-pinned contract it names (contractRef); partial when the Stages
 // read is, so a version with no environment may still run somewhere
@@ -300,7 +309,7 @@ export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string,
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   return {
-    environments: m.rungs.map((r) => ({ name: slugName(r.name), ...(d?.avail?.[r.id]?.length ? { offerings: d.avail[r.id] } : {}) })),
+    environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}) }; }),
     ladders: m.ladders.map((l) => {
       const g = Object.entries(l.gates).filter(([, v]) => v.length);
       return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), [...new Set(v.map((x) => slugName(x.type)))]])) } : {}) };

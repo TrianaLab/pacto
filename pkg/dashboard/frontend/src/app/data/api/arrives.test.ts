@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -50,6 +50,16 @@ describe('the arrives-with routes (M10)', () => {
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
     expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
+  });
+
+  it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
+    api.blockList.mockResolvedValue({ blocks: [{ kind: 'ladder', name: 'platform-map', ref: 'r', values: { environments: [{ name: 'prod', offerings: ['postgres'] }], ladders: [] } }], hidden: 0, pinned: false });
+    const m = (await load(at('#/build'))).map as NonNullable<PlatformMap>;
+    expect(m.avail).toEqual({ prod: ['postgres'] }); // dev is not listed: unknown, never none
+    expect(mapDoc(m).environments).toEqual([{ name: 'dev' }, { name: 'prod', offerings: ['postgres'] }]);
+    expect(availOf(null)).toBeUndefined();
   });
 
   it('leaves a read that fails unknown instead of failing the page', async () => {
