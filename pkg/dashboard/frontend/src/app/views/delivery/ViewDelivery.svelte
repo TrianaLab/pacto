@@ -20,7 +20,7 @@
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
     const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
     const H = h ? historyOf(h) : [];
-    return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), teams, passed: passedOn(H, model.asOf) };
+    return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), stages: h?.page?.total ?? null, teams, passed: passedOn(H, model.asOf) };
   }
 </script>
 
@@ -32,4 +32,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} passed={props.passed} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} stages={props.stages} route={props.route} teams={props.teams} passed={props.passed} />{/if}
