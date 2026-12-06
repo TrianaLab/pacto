@@ -29,7 +29,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/util/csaupgrade"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -478,8 +481,30 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	}
 	// ponytail: a replace is applied like an update (Crossplane recomposes on
 	// a new Composition); delete and create it if a provider ever needs that.
+	if err := upgradeManager(ctx, ri, existing); err != nil {
+		return "", err
+	}
 	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	if apierrors.IsConflict(err) {
+		// Another field manager changed what the intent sets: it is not
+		// overwritten, and the API server's message names the manager and
+		// the fields.
+		return "another field manager owns what the intent changes, so it is not overwritten: " + err.Error(), nil
+	}
 	return "", err
+}
+
+// upgradeManager moves the fields the create recorded under FieldManager as
+// an Update manager to FieldManager's Apply manager, once: the API server
+// counts the two apart, so an apply would conflict with the adapter's own
+// create on every field it changes.
+func upgradeManager(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured) error {
+	patch, err := csaupgrade.UpgradeManagedFieldsPatch(existing, sets.New(FieldManager), FieldManager)
+	if err != nil || patch == nil {
+		return err
+	}
+	_, err = ri.Patch(ctx, existing.GetName(), types.JSONPatchType, patch, metav1.PatchOptions{})
+	return err
 }
 
 // existingObject is u's content, nil for no object.
