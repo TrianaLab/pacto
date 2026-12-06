@@ -420,7 +420,7 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
-		return Plan{}, err
+		return k.unplannedInUse(ctx, c, err)
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
 	switch {
@@ -465,6 +465,24 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// unplannedInUse is the answer to a change no planner plans (err): a removal
+// of a block whose row reads its uses is still refused while anything uses
+// it, with the uses as the impact, since what uses it is the first thing a
+// person must move whoever plans the removal; anything else is err.
+func (k *Kernel) unplannedInUse(ctx context.Context, c Change, err error) (Plan, error) {
+	if !removes(c) {
+		return Plan{}, err
+	}
+	for _, s := range Kinds() {
+		if s.Kind == c.Kind && s.InUse != nil {
+			if r, uses := k.inUse(ctx, s, c); r != nil {
+				return Plan{Kind: c.Kind, Name: c.Name, Change: c, Refusals: []refusal.Refusal{*r}, Impact: uses}, r
+			}
+		}
+	}
+	return Plan{}, err
 }
 
 // strayOverlay says c carries an overlay without importing a block.
