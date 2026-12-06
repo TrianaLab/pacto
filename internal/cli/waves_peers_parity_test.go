@@ -106,7 +106,7 @@ func TestClientPlansReadPeerStagesAsThePromoter(t *testing.T) {
 	expect(t, err == nil, "delivery: %v", err)
 	dash, err := api.(dashDelivery).act.PeerStages(t.Context(), svc, "prod")
 	expect(t, err == nil && reflect.DeepEqual(dash, want), "dashboard reads %+v %v", dash, err)
-	mcp, err := deliveryClientsFor(id.trust, id.policyNS, "", nil, id.planPeers, d)(e.hub()).PeerStages(t.Context(), svc, "prod")
+	mcp, err := deliveryClientsFor(id.trust, id.policyNS, "", nil, id.planPeers, nil, d)(e.hub()).PeerStages(t.Context(), svc, "prod")
 	expect(t, err == nil && reflect.DeepEqual(mcp, want), "mcp reads %+v %v", mcp, err)
 
 	mcpCmd := newMCPCommand(s, "test", d)

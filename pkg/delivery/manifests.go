@@ -1024,6 +1024,20 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 	return InspectArtifact(mediaType, layer, target, scope)
 }
 
+// connectionRefusal is why the connection patch Pacto writes on a managed
+// Stage's Kustomization cannot name a container of the workload the version
+// renders (ConnectionPatchOf): ambiguous, or its containers or Secrets
+// unread. Nil when it can, gives
+// no Secret, or Pacto writes none: a chart is applied by a HelmRelease,
+// which takes no patch.
+func connectionRefusal(in PlanInput, ins ManifestInspection) *refusal.Refusal {
+	if !in.Managed || ins.Artifact == "chart" {
+		return nil
+	}
+	_, r := ConnectionPatchOf(in.Stage.Service, in.Stage.WorkloadOf(), in.To, in.Stage.Environment, func() ManifestInspection { return ins })
+	return r
+}
+
 // manifestsGate judges pacto.manifests with in.Manifests, which it calls only
 // here, after pacto.published did not fail and pacto.applier passed. A Fail
 // rejects. An Unknown with an unknown publication asks one question naming
@@ -1035,7 +1049,21 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 func manifestsGate(ctx context.Context, in PlanInput, p *Plan, pub Verdict) (ManifestInspection, bool, string) {
 	ins := in.Manifests(ctx)
 	ins.RefuseInfra = in.RefuseRawInfra
+	// Containers Pacto cannot read are unread like any other part of the
+	// version: the verdict is Unknown, for a person, never a patch left out.
+	r := connectionRefusal(in, ins)
+	if r != nil && r.Code == refusal.ConnectionContainersUnread {
+		ins.Unread = append(ins.Unread, r.Message)
+	}
 	v := ins.Verdict()
+	switch {
+	case r == nil || v.Result == Fail:
+	case r.Code == refusal.ConnectionContainerAmbiguous:
+		v.Result, v.Message = Fail, r.Message
+		v.Citation["refused"], v.Citation["code"], v.Citation["next"] = r.Message, string(r.Code), r.CLI
+	case v.Citation["code"] == "":
+		v.Citation["code"], v.Citation["next"] = string(r.Code), r.CLI
+	}
 	p.Verdicts = append(p.Verdicts, v)
 	switch v.Result {
 	case Fail:

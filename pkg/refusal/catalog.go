@@ -113,6 +113,14 @@ const (
 	// A block whose adapter renders its fixture values unlike the golden
 	// render committed beside it (pacto block test check 9).
 	RenderDiffers Code = "RenderDiffers"
+	// ConnectionContainerAmbiguous: the workload a managed Stage's
+	// connection patch targets has several containers and none is named
+	// like the service, so Pacto cannot tell which one takes the Secrets.
+	ConnectionContainerAmbiguous Code = "ConnectionContainerAmbiguous"
+	// ConnectionContainersUnread: Pacto cannot read the containers of that
+	// workload from the version, or the connection Secrets the version gives,
+	// so pacto.manifests is Unknown for a person and the patch stays.
+	ConnectionContainersUnread Code = "ConnectionContainersUnread"
 
 	// Provision family: the provision gate.
 	OfferingNotAccepted        Code = "OfferingNotAccepted"
@@ -141,6 +149,10 @@ const (
 	// installation at scope namespace (formerly profile hardened), which runs
 	// no promoter, Crossplane adapter or composition installer.
 	EnvironmentNeedsPlatform Code = "EnvironmentNeedsPlatform"
+	// WrapValuesUnobservable: a wrapped Helm release adopted read-only,
+	// whose provider reports no values, so Pacto cannot tell whether
+	// managing it would change what runs; a person decides.
+	WrapValuesUnobservable Code = "WrapValuesUnobservable"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -346,6 +358,10 @@ const (
 	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
 	AvailabilityUnchecked       Code = "AVAILABILITY_UNCHECKED"
 	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
+	// ConnectionOutputsUndeclared: a consumer's configuration names an
+	// offering whose outputs declare nothing a claim gives the workload, so
+	// Pacto wires no connection for it.
+	ConnectionOutputsUndeclared Code = "ConnectionOutputsUndeclared"
 	WavesMismatch               Code = "WAVES_MISMATCH"
 )
 
@@ -473,6 +489,8 @@ var catalog = []Entry{
 	{Code: OtherEnvironmentValues, Family: FamilyApply, Meaning: "Pacto checked the values the applier renders and they belong to another environment", Next: "publish the version with values for this environment", MCP: explain},
 	{Code: ObjectNotLabeled, Family: FamilyApply, Meaning: "Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing", Next: "add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto", MCP: explain},
 	{Code: RenderDiffers, Family: FamilyApply, Meaning: "Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ", Next: "fix the render, or commit the new golden render when the change is meant", MCP: "pacto_block_test"},
+	{Code: ConnectionContainerAmbiguous, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service", Next: "rename the container that takes the connection Secrets to the service name and publish again", MCP: explain},
+	{Code: ConnectionContainersUnread, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers, or the Secrets, from the version", Next: "make the version and its offerings readable, with the workload as a plain manifest, or accept the unknown as a person", MCP: explain},
 
 	// provision
 	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
@@ -492,6 +510,7 @@ var catalog = []Entry{
 	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in platform.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 	{Code: EnvironmentNeedsPlatform, Family: FamilyProvision, Meaning: "Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned", Next: "environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade <release> --set profile=platform --set scope=cluster)", MCP: "pacto_capabilities"},
+	{Code: WrapValuesUnobservable, Family: FamilyProvision, Meaning: "Pacto checked the wrapped Helm release and its provider reports no values while it is observe-only, so whether managing it would change what runs is unknown; Pacto shows how the values the wrap renders differ from the ones captured when the draft was made, as evidence only", Next: "a person confirms the release runs the values the wrap renders and approves; where they differ from the values captured at draft, re-capture the draft from what runs now (pacto block plan offering/<name> --start wrap:<source>) or edit the wrap's values to match, and the switch is offered", MCP: explain, Person: true},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
@@ -658,5 +677,6 @@ var catalog = []Entry{
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
+	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the offering's producers.yaml", MCP: "pacto_check"},
 	{Code: WavesMismatch, Family: FamilyInfo, Meaning: "Pacto checked the waves the Stages of the service in the environment declare and they differ, so each Stage splits the rollout its own way and the waves do not hold across them", Next: "declare the same gates.waves on every Stage of the service in the environment, or declare the waves once with a progressive gate block on the ladder step", MCP: "pacto_delivery_operation_plan"},
 }

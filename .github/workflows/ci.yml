@@ -692,33 +692,34 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      # One step per scenario slot (tests/ciselect maxGroup). 50 minutes each:
+      # One step per scenario slot (tests/ciselect maxGroup). 60 minutes each:
       # idp waits on the operator's five-minute evidence gate and detection
-      # rounds several times over.
+      # rounds several times over, and environment-offerings-retire waits out
+      # a 35-minute expiry after a five-minute verify window.
       - name: ${{ matrix.scenarios[0] }}
         if: ${{ !cancelled() && matrix.scenarios[0] }}
-        timeout-minutes: 50
+        timeout-minutes: 60
         env:
           SCENARIO: ${{ matrix.scenarios[0] }}
           KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[1] }}
         if: ${{ !cancelled() && matrix.scenarios[1] }}
-        timeout-minutes: 50
+        timeout-minutes: 60
         env:
           SCENARIO: ${{ matrix.scenarios[1] }}
           KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[2] }}
         if: ${{ !cancelled() && matrix.scenarios[2] }}
-        timeout-minutes: 50
+        timeout-minutes: 60
         env:
           SCENARIO: ${{ matrix.scenarios[2] }}
           KIND_GROUP: ${{ matrix.name }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[3] }}
         if: ${{ !cancelled() && matrix.scenarios[3] }}
-        timeout-minutes: 50
+        timeout-minutes: 60
         env:
           SCENARIO: ${{ matrix.scenarios[3] }}
           KIND_GROUP: ${{ matrix.name }}

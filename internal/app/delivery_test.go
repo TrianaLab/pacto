@@ -1002,6 +1002,23 @@ func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
 	}
 }
 
+// TestDeliveryPlanPlaceReadsTheServersClusterID: a caller whose token may
+// not read kube-system (an agent bound in one namespace) plans on the uid
+// the server reads, the one the promoter binds into the plan digest; a
+// server that cannot read it leaves the caller's read.
+func TestDeliveryPlanPlaceReadsTheServersClusterID(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "agent", nil, nil)
+	d.ClusterID = func(context.Context) (string, bool) { return "uid-server", true }
+	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-server" {
+		t.Fatalf("got %+v", got)
+	}
+	d, _, _ = deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	d.ClusterID = func(context.Context) (string, bool) { return "", false }
+	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-kube-system" {
+		t.Fatalf("server read none: got %+v", got)
+	}
+}
+
 // TestDeliveryDay2ParamsAreTheRequests: a day-2 operation takes the
 // parameters its request names, and break-glass elevates only in the
 // Stage's namespace unless the request names one.

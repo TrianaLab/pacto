@@ -16,13 +16,14 @@ import (
 // a producers file holds, name a producer for the Stage's environment, and
 // the cluster c renders on must report it installed. A cluster Pacto cannot
 // tell, or whose inventory was not read, is Unknown, never installed. An
-// offering with no producers file, or one that adopts what already runs (a
+// offering whose producers file names no producer (none, or one declaring
+// only outputs), or one that adopts what already runs (a
 // producer a detection observed, or a wrapped workload whose draft carries
 // its own XRD and Composition, which the platform team applies): Pacto
 // installs no producer for it, so none is judged here.
 func producerNotes(in PlanInput, c ProvisionChange, offeringFS fs.FS) []note {
 	b, _ := offeringBinding(offeringFS) // PlanProvision read it: an unreadable file made the plan Unknown
-	if b == nil || b.Adopted() {
+	if !b.NamesProducer() || b.Adopted() {
 		return nil
 	}
 	subject := "offering " + c.Offering + " of configuration " + c.Configuration

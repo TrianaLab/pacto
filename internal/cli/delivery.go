@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -22,9 +24,10 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -62,6 +65,8 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
 	cmd.PersistentFlags().String("detected", "", "what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, "+
 		"or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too")
+	cmd.PersistentFlags().StringArray("evidence-url", nil, "base URL of an Evidence Server a provision's plan reads the provisioning reports of, "+
+		"as the promoter does (repeatable; default $"+evidenceSourceEnv+")")
 	cmd.AddCommand(
 		newDeliveryTypesCommand(v),
 		newDeliveryDescribeCommand(v),
@@ -119,7 +124,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings()
+		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
 	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
 		svc := app.NewService(nil, nil)
 		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)
@@ -128,6 +133,27 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 		c.Vulnerabilities = d.revisionEvidence
 	}
 	return c, ns, nil
+}
+
+// evidenceSourceEnv names the Evidence Server a plan reads provisioning
+// reports from when no --evidence-url does: the one the operator wires.
+const evidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+
+// provisionedReader reads the provisioning reports of every Evidence Server
+// --evidence-url names, as the promoter reads them, so a client plans the
+// provision the promoter plans.
+func provisionedReader(cmd *cobra.Command) func(context.Context) ([]fleet.RawProvisioning, string) {
+	urls, _ := cmd.Flags().GetStringArray("evidence-url") //nolint:errcheck // a command without the flag names none
+	return provisionedFrom(urls...)
+}
+
+// provisionedFrom reads the provisioning reports of the Evidence Servers at
+// urls, else of the one $PACTO_EVIDENCE_SOURCE_URL names; nil for none.
+func provisionedFrom(urls ...string) func(context.Context) ([]fleet.RawProvisioning, string) {
+	if u := os.Getenv(evidenceSourceEnv); len(urls) == 0 && u != "" {
+		urls = []string{u}
+	}
+	return evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, urls...)
 }
 
 // promoteJoins resolves, for each promote, the hub dyn reaches from the
@@ -550,19 +576,30 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	for _, u := range p.Unknown {
 		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "provision: note: %s: %s. Next: %s\n", n.Code, n.Message, n.Next)
+	}
 }
 
-// printConnectionSnippet prints, for a resource the plan creates on the
-// workload's cluster, what the workload adds to read its connection Secret.
-// Pacto writes that patch itself only on a Kustomization it created in
-// platform mode; anywhere else the plan prints it. An offering that gives an
-// identity output writes no Secret to read.
+// printConnectionSnippet prints, for a resource the plan creates whose
+// offering's outputs declare a connection, what the workload adds to read
+// it: an envFrom entry for the Secret, or an env entry per key its keyMap
+// renames. Pacto writes that patch itself only on a Kustomization it
+// created in platform mode; anywhere else the plan prints it.
 func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
-	if c.Action != delivery.ProvisionCreate || c.RendersOn == producer.RendersOnControlPlane {
+	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s}}] on the workload's container in %s, unless the offering gives an identity output "+
-		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", c.Name, c.Namespace)
+	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
+	if c.Connection.Keys != nil {
+		env := make([]string, len(c.Connection.Keys))
+		for i, k := range c.Connection.Keys {
+			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
+		}
+		wire = "env: [" + strings.Join(env, ", ") + "]"
+	}
+	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened

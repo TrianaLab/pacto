@@ -242,7 +242,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // refusal codes on every tool and its note on the plan tool. The merge of
 // release C security raised it by 5 KB: its refusal codes (post-quantum
 // among them) in the refusal schema every tool repeats.
-const toolsListCeiling = 460_000
+// ConnectionContainerAmbiguous and ConnectionContainersUnread raised it by
+// 5 KB, the same refusal schema repeated on every tool.
+const toolsListCeiling = 465_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

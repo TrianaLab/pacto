@@ -12,6 +12,9 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -319,6 +322,9 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, "configuration "+cfg.Name, cfg, r, refs)
 		}
+		if r.Offering != nil {
+			connectionNote(&res, at+".ref", cfg.Name, r)
+		}
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
 			res.Warnings = append(res.Warnings, DependencyServiceWarnings(at, r.Provider, opts.Now)...)
@@ -341,6 +347,21 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		st.Status, st.Reason = StageSkip, "could not verify: "+strings.Join(unverified, ", ")
 	}
 	return st
+}
+
+// connectionNote warns ConnectionOutputsUndeclared when the offering r
+// resolved configuration name to declares nothing a claim gives the
+// workload, so no connection is wired for it. A producers file that does not
+// read is left to the provision plan, which says why.
+func connectionNote(res *ValidationResult, path, name string, r ResolvedConfigRef) {
+	b, err := producer.ReadBinding(r.OfferingFS)
+	if err != nil {
+		return
+	}
+	if msg := b.UndeclaredOutputsNote(name, r.Offering.Service.Name); msg != "" {
+		e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+		res.AddWarning(path, string(finding.CodeConnectionOutputsUndeclared), msg+". Next: "+e.Next)
+	}
 }
 
 // checkRefValues reports each violation of r's schema by the inline values

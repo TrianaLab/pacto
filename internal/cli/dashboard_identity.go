@@ -59,6 +59,9 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	}
 	id := baseDashboardIdentity(cluster, d, trust, v.GetString("dashboard.delivery-namespace"))
 	id.loginName, id.trustedRoot = v.GetString("dashboard.oidc-display-name"), v.GetString("dashboard.trusted-root")
+	if url := v.GetString("evidence-source-url"); url != "" {
+		id.provisioned = provisionedFrom(url)
+	}
 	id.entries = memoEntries(entries)
 	life := authn.Lifetime{Idle: v.GetDuration("dashboard.session-idle-timeout"), Max: v.GetDuration("dashboard.session-max-age")}
 	// nil: no cluster to ask who a token is. bearer names an ID token and
@@ -68,18 +71,9 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	if cluster != nil {
 		bearer = authn.SelfSubjectReview(cluster, d.dynamicFor)
 	}
-	var o *authn.OIDC
-	if issuer := v.GetString("dashboard.oidc-issuer-url"); issuer != "" {
-		client, cerr := authn.IssuerClient(issuer, v.GetString("dashboard.oidc-internal-issuer-url"), v.GetString("dashboard.oidc-ca-file"))
-		if cerr != nil {
-			return nil, cerr
-		}
-		if o, err = authn.NewOIDC(authn.Config{IssuerURL: issuer, HTTPClient: client, ClientID: v.GetString("dashboard.oidc-client-id"),
-			ClientSecret: v.GetString("dashboard.oidc-client-secret"), RedirectURL: v.GetString("dashboard.oidc-redirect-url"),
-			ExtraScopes: splitList(v.GetStringSlice("dashboard.oidc-extra-scopes")), Lifetime: life, Review: bearer,
-			Claims: claimsFlags(func(name string) string { return v.GetString("dashboard." + name) })}); err != nil {
-			return nil, err
-		}
+	o, err := dashboardOIDC(v, life, bearer)
+	if err != nil {
+		return nil, err
 	}
 	if id.signing, err = newDashboardSigning(v, o); err != nil {
 		return nil, err
@@ -112,6 +106,24 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 		return nil, errOpenNeedsAllowAnonymous
 	}
 	return id, nil
+}
+
+// dashboardOIDC is the OIDC sign-in the flags configure, nil without an issuer.
+func dashboardOIDC(v *viper.Viper, life authn.Lifetime, bearer authn.TokenReview) (*authn.OIDC, error) {
+	issuer := v.GetString("dashboard.oidc-issuer-url")
+	if issuer == "" {
+		return nil, nil
+	}
+	client, err := authn.IssuerClient(issuer, v.GetString("dashboard.oidc-internal-issuer-url"),
+		v.GetString("dashboard.oidc-ca-file"))
+	if err != nil {
+		return nil, err
+	}
+	return authn.NewOIDC(authn.Config{IssuerURL: issuer, HTTPClient: client,
+		ClientID: v.GetString("dashboard.oidc-client-id"), ClientSecret: v.GetString("dashboard.oidc-client-secret"),
+		RedirectURL: v.GetString("dashboard.oidc-redirect-url"),
+		ExtraScopes: splitList(v.GetStringSlice("dashboard.oidc-extra-scopes")), Lifetime: life, Review: bearer,
+		Claims: claimsFlags(func(name string) string { return v.GetString("dashboard." + name) })})
 }
 
 // baseDashboardIdentity is an identity with everything delivery reads need

@@ -9,23 +9,15 @@ package delivery
 
 import (
 	"context"
-	"fmt"
-	"io"
-	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
-
-// maxTargetsBody bounds one read of the Evidence Server's targets
-// projection.
-const maxTargetsBody = 16 << 20
 
 // Offerings is Cluster.Offerings: who signed the offering each reference
 // names, judged as NewestAccepted judges a version (the rule or the verified
@@ -65,44 +57,4 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 		out = append(out, o)
 	}
 	return out
-}
-
-// EvidenceProvisioned is a Cluster.Provisioned reading the provisioning
-// reports of the Evidence Server at url from its targets projection. A
-// server it cannot read, or one that reads in part, says why: the reports
-// are then unread or partial, never a complete empty answer.
-func EvidenceProvisioned(url string, c *http.Client) func(ctx context.Context) ([]fleet.RawProvisioning, string) {
-	return func(ctx context.Context) ([]fleet.RawProvisioning, string) {
-		data, err := getTargets(ctx, c, strings.TrimRight(url, "/")+evidenceingest.TargetsPath)
-		if err != nil {
-			return nil, "the Evidence Server " + url + " could not be read (" + err.Error() + ")"
-		}
-		col, err := evidenceingest.TargetsCollection("evidence", data)
-		if err != nil {
-			return nil, "the Evidence Server " + url + " answered what Pacto cannot read (" + err.Error() + ")"
-		}
-		why := make([]string, 0, len(col.Limitations))
-		for _, l := range col.Limitations {
-			why = append(why, l.Message)
-		}
-		return col.Provisioning, strings.Join(why, "; ")
-	}
-}
-
-// getTargets GETs u and returns its body, bounded; any status but 200 is an
-// error.
-func getTargets(ctx context.Context, c *http.Client, u string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, maxTargetsBody))
 }

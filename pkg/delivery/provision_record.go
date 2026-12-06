@@ -196,8 +196,8 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
-			if givesKeys(r.binding) {
-				ic.ConnectionSecret = ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment)
+			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment)); conn != nil {
+				ic.ConnectionSecret = conn.Secret
 			}
 		}
 		p.Changes = append(p.Changes, ic)

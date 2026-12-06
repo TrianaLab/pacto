@@ -186,11 +186,12 @@ assignments:
   - {ladder: data, default: true}
 YAML
 # The promoter names a cluster no node label names by its kube-system UID's
-# first 8 characters (pkg/kubecluster Identify).
+# first 8 characters (pkg/kubecluster Identify). Quoted in YAML: a hex prefix
+# such as 12345678 or 1234e567 would otherwise parse as a number.
 CNAME="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}' | cut -c1-8)"
 [ -n "$CNAME" ] || fail "the kube-system namespace has no UID"
 mkdir -p "$WORK/placements"
-printf 'environment: sandbox\ntarget: {cluster: %s, namespace: team-a}\n' "$CNAME" > "$WORK/placements/sandbox.yaml"
+printf 'environment: sandbox\ntarget: {cluster: "%s", namespace: team-a}\n' "$CNAME" > "$WORK/placements/sandbox.yaml"
 out="$(reg "$LADDER_BIN" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -placement "$WORK/placements/sandbox.yaml" \
   -registry "$REG_HOST/acme" -email alice@acme.test -issuer "$MAP_ISSUER" 2>&1)" \
   || { echo "$out" >&2; fail "laddersign could not publish the platform map and the placement"; }

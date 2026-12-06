@@ -205,9 +205,10 @@ sed -i.bak 's/kube-config/kube-secret/g; s/One ConfigMap/One connection Secret/'
 SCHEMA="$WORK/offering/configuration/provisioning.schema.json"
 jq '.properties.class = {type: "string", enum: ["kube-secret"]}' "$SCHEMA" >"$SCHEMA.new" && mv "$SCHEMA.new" "$SCHEMA"
 # offering_producer DIGEST — the offering's producers.yaml naming kube-secret
-# at DIGEST for staging, with its connection key.
+# at DIGEST for staging, with its connection key and the Secret, named like
+# the resource, it lands in.
 offering_producer() {
-  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n' "$KS_REPO" "$1" \
+  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n  secret: "{name}"\n' "$KS_REPO" "$1" \
     >"$WORK/offering/producers.yaml"
 }
 # The producer is published first and installed nowhere: it names the member,

@@ -1,0 +1,57 @@
+# Connection Secrets
+
+A claim gives the consuming workload what its offering's `outputs` declare
+in `producers.yaml`: connection keys in a Secret, an identity binding or a
+secrets-store. Pacto wires a connection only for declared keys and their
+Secret.
+
+## Declare the outputs
+
+```yaml
+outputs:
+  keys: [host, port, username, password]
+  secret: "{name}-conn"     # {name} is the claim's resource name
+  keyMap: {username: user}  # optional: username is read from the Secret's key user
+```
+
+- `keys` names the connection keys the Secret holds.
+- `secret` names the Secret the producer writes them to in the service's
+  namespace. `{name}` stands for the claim's resource name, the composite's
+  `metadata.name`.
+- `keyMap` names the Secret key each connection key is read from when they
+  differ.
+
+A file that declares only `outputs` names no producer: a catalog package the
+platform team installs makes the offering. The starter `postgresql`,
+`oidc-auth` and `cache` offerings declare `<resource>-app`,
+`<resource>-oidc-client` and `<resource>-valkey-auth`. A hosted producer
+composes the Secret named from the composite's `metadata.name`, so its
+offering declares `secret: "{name}"`.
+
+A configuration whose offering declares no keys and Secret, no identity and
+no secrets-store gets no connection. `pacto check`, `pacto validate` and the
+provision plan of `pacto delivery plan` note it with
+`ConnectionOutputsUndeclared`, an info code that names the configuration and
+how to declare the outputs. The starter `http-route` and `certificate`
+offerings declare none.
+
+## How Pacto wires a connection
+
+In platform mode Pacto adds one patch to the Kustomization it created for a
+managed Stage, and mediation accepts no other patch there. The patch gives
+an `envFrom` entry for each Secret read whole, or an `env` entry per key when
+a `keyMap` renames keys.
+
+The patch goes to the workload's only container, whatever its name, at the
+pod template of its kind (a CronJob's under `jobTemplate`). When the workload
+has several containers it goes to the one named like the service. With none
+of that name the promote is refused with `ConnectionContainerAmbiguous`.
+
+When Pacto cannot read the containers, or the Secrets the version gives, the
+promote holds for a person with `ConnectionContainersUnread` and the existing
+patch stays. Pacto removes the patch only for a version that gives no
+connection Secret.
+
+Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
+reads `wired: yes`, `no` or `unknown` from whether the workload references
+the Secret.

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -247,6 +249,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	}
 	in.StatusValues, in.Provisioned = StatusValues(pactos), raws
 	sides := []Revision{in.From, in.To}
+	sides = append(sides, offeringSides(sides...)...)
 	if in.Spec.Params.Sandbox != nil {
 		sides = nil // a sandbox's revision is no service's
 	}
@@ -286,6 +289,29 @@ func assembleRunning(ctx context.Context, src PlanSources, in *PlanInput, stage 
 		}
 	}
 	return nil
+}
+
+// offeringSides are the providers the configuration references of revs
+// resolved to, as revisions of the snapshot, sorted and once each: a
+// provider's report about a configuration matches only a use whose provider
+// the snapshot holds, so without them every such report would be dropped.
+func offeringSides(revs ...Revision) []Revision {
+	byRef := map[string]Revision{}
+	for _, rev := range revs {
+		for _, r := range rev.ConfigRefs {
+			repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(r.Ref))
+			if r.Provider == nil || r.Err != nil || digest == "" {
+				continue
+			}
+			ref := "oci://" + repo + "@" + digest
+			byRef[ref] = Revision{ContractRef: ref, Digest: digest, Bundle: &contract.Bundle{Contract: r.Provider, FS: r.ProviderFS}}
+		}
+	}
+	out := make([]Revision, 0, len(byRef))
+	for _, ref := range slices.Sorted(maps.Keys(byRef)) {
+		out = append(out, byRef[ref])
+	}
+	return out
 }
 
 // offeringRefs is every configuration reference of the revisions that

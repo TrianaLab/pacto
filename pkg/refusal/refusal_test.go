@@ -232,7 +232,8 @@ func TestCodesOf(t *testing.T) {
 	if !slices.Contains(params, PublicRouteWithoutTLS) || slices.Contains(params, AllowedListUnchecked) || params[0] != ParameterNotDeclared {
 		t.Fatalf("parameters %v", params)
 	}
-	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, WavesMismatch}) {
+	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
+		WavesMismatch}) {
 		t.Fatalf("info %v", got)
 	}
 }

@@ -143,7 +143,8 @@ spec:
 
 // TestCheckHostedAllowsOnlyTheDeclaredConnectionSecret: the Secret the
 // offering's outputs declare (named from the composite, holding exactly
-// outputs.keys) is allowed; an undeclared one stays refused.
+// outputs.keys) is allowed; an undeclared one, or one outputs.secret names
+// otherwise, stays refused.
 func TestCheckHostedAllowsOnlyTheDeclaredConnectionSecret(t *testing.T) {
 	compose := func(name, keys string) map[string][]byte {
 		return map[string][]byte{"c.yaml": []byte(`apiVersion: apiextensions.crossplane.io/v1
@@ -167,18 +168,22 @@ spec:
 `)}
 	}
 	declared := Outputs{Keys: []string{"endpoint"}}
-	if r := CheckHosted(BaseOwn, compose("metadata.name", "{endpoint: x}"), nil, starterLabels, declared); len(r) != 0 {
-		t.Fatalf("the declared connection Secret was refused: %+v", r)
+	for _, secret := range []string{"", SecretNamePlaceholder} {
+		declared.Secret = secret
+		if r := CheckHosted(BaseOwn, compose("metadata.name", "{endpoint: x}"), nil, starterLabels, declared); len(r) != 0 {
+			t.Fatalf("the declared connection Secret was refused (%q): %+v", secret, r)
+		}
 	}
 	for name, c := range map[string]struct {
 		files   map[string][]byte
 		outputs Outputs
 	}{
-		"no outputs":   {compose("metadata.name", "{endpoint: x}"), Outputs{}},
-		"other key":    {compose("metadata.name", "{password: x}"), declared},
-		"extra key":    {compose("metadata.name", "{endpoint: x, password: y}"), declared},
-		"other name":   {compose("spec.secretName", "{endpoint: x}"), declared},
-		"keys missing": {compose("metadata.name", "{}"), Outputs{Keys: []string{"endpoint", "password"}}},
+		"no outputs":         {compose("metadata.name", "{endpoint: x}"), Outputs{}},
+		"other key":          {compose("metadata.name", "{password: x}"), declared},
+		"extra key":          {compose("metadata.name", "{endpoint: x, password: y}"), declared},
+		"other name":         {compose("spec.secretName", "{endpoint: x}"), declared},
+		"keys missing":       {compose("metadata.name", "{}"), Outputs{Keys: []string{"endpoint", "password"}}},
+		"declared elsewhere": {compose("metadata.name", "{endpoint: x}"), Outputs{Keys: []string{"endpoint"}, Secret: "{name}-app"}},
 	} {
 		r := CheckHosted(BaseOwn, c.files, nil, starterLabels, c.outputs)
 		if len(r) != 1 || r[0].Code != refusal.ProducerResourceNotAllowed || !strings.Contains(r[0].Message, "outputs.keys") {

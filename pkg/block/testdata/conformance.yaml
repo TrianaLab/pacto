@@ -843,17 +843,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S14 P8"
-  - name: wrapped workload would change
+  - name: wrapped Helm release values unobservable
     kinds: [offering]
     fixture: ""
-    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while the release runs 2"
+    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while its draft captured 2, and provider-helm reports no values"
     form: n/a
     mcp: n/a
     check: n/a
     plan: n/a
     admission: n/a
     after_apply: n/a
-    kind: WrapWouldChangeWorkload
+    kind: WrapValuesUnobservable
   - name: adoption target ambiguous
     kinds: [adoption]
     fixture: ""

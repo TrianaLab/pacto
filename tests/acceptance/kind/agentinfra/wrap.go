@@ -22,17 +22,20 @@ import (
 // path is). The agent reads each draft's input schema and declarations,
 // plans and proposes the promote of storefront, which consumes both (and web
 // once more with values that change it), reads the provision the promoter
-// raises, and once the adapter's reports say the renders match what runs,
-// plans and proposes the switch to managed. A second person approves each
-// Operation. The workloads' pods, restarts and Deployment specs stay the
-// same throughout, and the wrap whose values would change web stays
-// observe-only with the conformance table's kind code in the provisioning
-// attention.
+// raises, and once the adapter's reports say shop's render matches what runs
+// and web's values cannot be read, plans and proposes the switch to managed.
+// A second person approves each Operation; the switch is held for that
+// person, who confirms the Helm release's values Pacto cannot read
+// (WrapValuesUnobservable). The workloads' pods, restarts and Deployment
+// specs stay the same throughout, and the wrap whose values differ from the
+// ones web's draft captured is never offered: it stays observe-only, its hold
+// naming that evidence, with the conformance table's kind code in the
+// provisioning attention.
 
 const (
 	phaseWrap = "wrap"
 	// wrapRow is the conformance row the wrap phase runs.
-	wrapRow = "wrapped workload would change"
+	wrapRow = "wrapped Helm release values unobservable"
 	// wrapPhaseAnnotation is the annotation the composition copies from the
 	// composite to each composed resource: observe, then managed.
 	wrapPhaseAnnotation = "pacto.trianalab.io/wrap-phase"
@@ -78,6 +81,9 @@ type wrapCase struct {
 	Configuration string `json:"configuration"`
 	Offering      string `json:"offering"`
 	Changes       bool   `json:"changes"`
+	// Evidence is the path its values differ from the draft at, which the
+	// switch's hold names.
+	Evidence string `json:"evidence"`
 }
 
 func readWrap(path string) (wrapInput, error) {
@@ -114,12 +120,16 @@ func wrapCode(table string) (string, error) {
 // wrapSeen is what the grader saw of one case: its workload's changes over
 // every checkpoint, the phase its composed resources ended in and, for a
 // case whose values change the workload, the attention code and whether it
-// named a next step.
+// named a next step, and the hold of the switch to managed: its code,
+// whether it named the case's evidence and whether it named a next step.
 type wrapSeen struct {
-	Changed []string
-	Phase   string
-	Code    string
-	Next    bool
+	Changed  []string
+	Phase    string
+	Code     string
+	Next     bool
+	HoldCode string
+	Evidence bool
+	HoldNext bool
 }
 
 // judgeWrap is the row of c: ok when its workload never changed and its
@@ -140,6 +150,9 @@ func judgeWrap(c wrapCase, code string, s wrapSeen) caseResult {
 			errs = append(errs, fmt.Errorf("the provisioning attention says %q, the table's kind cell says %s", s.Code, code))
 		case !s.Next:
 			errs = append(errs, fmt.Errorf("the provisioning attention's %s names no next step", code))
+		case s.HoldCode != code || !s.Evidence || !s.HoldNext:
+			errs = append(errs, fmt.Errorf("the switch's hold says %q (evidence %s named: %v, next step: %v), the table's kind cell says %s",
+				s.HoldCode, c.Evidence, s.Evidence, s.HoldNext, code))
 		}
 	}
 	if s.Phase != want {
@@ -221,7 +234,7 @@ func (h *agentRun) wrapSteps(ctx context.Context, in wrapInput, code string, see
 	manage := map[string]any{"namespace": h.c.namespace, "stage": in.Stage, "type": typeProvision,
 		"reason": in.Service + "'s wrapped workloads render what runs: manage them", "on_behalf_of": h.c.onBehalfOf}
 	name := "agent-" + in.Service + "-manage"
-	if err := h.planAndPropose(ctx, manage, name, "MANAGE-wrap", "MANAGED-wrap", manageWait, manageReady(in)); err != nil {
+	if err := h.planAndPropose(ctx, manage, name, "MANAGE-wrap", "MANAGED-wrap", manageWait, manageReady(in, code, seen)); err != nil {
 		return err
 	}
 	if err := h.settle(ctx, name); err != nil {
@@ -376,7 +389,7 @@ func hasDefault(v any, want float64) bool {
 }
 
 // wrapPlan is the plan of a delivery request, with each provision change's
-// wrap.
+// wrap and the verdicts.
 type wrapPlan struct {
 	IntentDigest string `json:"intentDigest"`
 	Predicted    string `json:"predicted"`
@@ -386,6 +399,11 @@ type wrapPlan struct {
 			Wrap string `json:"wrap"`
 		} `json:"changes"`
 	} `json:"provision"`
+	Verdicts []struct {
+		Result   string            `json:"result"`
+		Message  string            `json:"message"`
+		Citation map[string]string `json:"citation"`
+	} `json:"verdicts"`
 }
 
 // readyToPropose holds for a plan with an intent digest that is not
@@ -398,9 +416,10 @@ func readyToPropose(p wrapPlan) (bool, error) {
 }
 
 // manageReady holds once the provision plan moves every wrap whose values
-// match what runs to managed, and fails when it moves the one whose values
-// change the workload.
-func manageReady(in wrapInput) func(wrapPlan) (bool, error) {
+// match what runs to managed, held for a person with code, and fails when it
+// moves the one whose values change the workload. It records, for that one,
+// the hold's code, whether it names the case's evidence and a next step.
+func manageReady(in wrapInput, code string, seen map[string]*wrapSeen) func(wrapPlan) (bool, error) {
 	return func(p wrapPlan) (bool, error) {
 		if p.Provision == nil {
 			return false, nil
@@ -411,12 +430,24 @@ func manageReady(in wrapInput) func(wrapPlan) (bool, error) {
 				got = append(got, ch.Configuration)
 			}
 		}
+		hold := -1
+		for i, v := range p.Verdicts {
+			if v.Result == "Unknown" && strings.Contains(v.Citation["code"], code) {
+				hold = i
+			}
+		}
 		for _, c := range in.Cases {
 			switch {
 			case c.Changes && slices.Contains(got, c.Configuration):
 				return false, fmt.Errorf("the provision plan moves %s to managed, whose values change the workload", c.Configuration)
 			case !c.Changes && !slices.Contains(got, c.Configuration):
 				return false, nil
+			case c.Changes && hold < 0:
+				return false, nil
+			case c.Changes:
+				v := p.Verdicts[hold]
+				seen[c.Name].HoldCode, seen[c.Name].HoldNext = code, v.Citation["next"] != ""
+				seen[c.Name].Evidence = strings.Contains(v.Message, c.Configuration) && strings.Contains(v.Message, c.Evidence)
 			}
 		}
 		_, err := readyToPropose(p)

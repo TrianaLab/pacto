@@ -147,6 +147,18 @@ annotates the composite and the composition moves each resource to
 and the adapter deletes a wrapped composite with an orphaning delete, so the
 workload outlives its offering (`deletionPolicy: Orphan`).
 
+### Adopt a wrapped Helm release
+
+provider-helm reports no values, and an observe-only `Release` reads synced
+whatever they are. Its report says `values-unobservable` and never
+`ready-to-manage`. Its paths are where the values the wrap renders differ from
+the ones the draft captured from what ran: evidence from when the draft was
+made. With no such path, the plan offers the switch to managed as unknown
+(`WrapValuesUnobservable`): a person confirms that the release runs these
+values and approves. With a path, the plan does not offer the switch, and the
+hold names the way forward: capture the draft again from what runs now, or
+edit the wrap's values to match. The switch is then offered for a person.
+
 ## Replace it
 
 Set `crossplane.adapter.enabled=false` to remove the Deployment. Every XR and

@@ -97,7 +97,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.
 	rm.delivery = deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, viewedMembers(id.viewer, id.planMembers, personFrom),
-		viewedPeerStages(id.viewer, id.planPeers, personFrom), d)
+		viewedPeerStages(id.viewer, id.planPeers, personFrom), id.provisioned, d)
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
 	rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	rm.id = id

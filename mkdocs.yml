@@ -230,6 +230,7 @@ nav:
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
       - Producers: producers.md
+      - Connection Secrets: connection-secrets.md
       - Export services to Backstage: backstage.md
       - Sit on top of any platform: any-platform.md
       - Export from the registry offline: backstage-registry.md

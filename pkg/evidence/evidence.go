@@ -195,7 +195,10 @@ type ProvisionedObservation struct {
 	// Wrap is set on a report about a wrapped workload the provider adopted
 	// read-only: WrapObserve while its render differs from what runs
 	// (Mismatches holds the paths) or has matched fewer times than the
-	// provider needs, WrapReadyToManage once it matched every time.
+	// provider needs, WrapReadyToManage once it matched every time, and
+	// WrapValuesUnobservable for a Helm release whose values its provider
+	// does not report (Mismatches then holds where the render differs from
+	// the values captured at draft).
 	Wrap string `json:"wrap,omitempty"`
 	// ConnectionSecret is the name of the Secret the provider writes the
 	// resource's connection keys to in the consumer's namespace, set only when
@@ -254,9 +257,14 @@ func (c ProducedCluster) Validate() error {
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
+// WrapValuesUnobservable is a wrapped Helm release, whose provider reports
+// no values while it is observe-only: it never reads ready-to-manage, and
+// its mismatches are where the values the wrap renders differ from the
+// ones captured when the draft was made, evidence only.
 const (
-	WrapObserve       = "observe"
-	WrapReadyToManage = "ready-to-manage"
+	WrapObserve            = "observe"
+	WrapReadyToManage      = "ready-to-manage"
+	WrapValuesUnobservable = "values-unobservable"
 )
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
@@ -337,7 +345,7 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("unknown phase %q", p.Phase)
 	case len(p.Mismatches) > MaxProvisionMismatches:
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
-	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
+	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage && p.Wrap != WrapValuesUnobservable:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)

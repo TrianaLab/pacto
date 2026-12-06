@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -30,7 +31,7 @@ import (
 //	    -requester oidc:alice@acme.test -email alice@acme.test -issuer URL \
 //	    -service billing -environment production -digest sha256:HEX [-reason TEXT] [-ready FILE]
 //	joinsign approve-intent -root FILE -registry HOST:PORT/acme -context HUB \
-//	    -email bob@acme.test -issuer URL -intent REF [-ready FILE]
+//	    -email bob@acme.test -issuer URL -intent REF [-decision D] [-ready FILE]
 //
 // request signs one member request as the person, through the same
 // (*app.Service).WriteOperationRequests `pacto delivery propose --confirm`
@@ -52,7 +53,7 @@ const (
 // memberCmd is a member subcommand as its flags name it.
 type memberCmd struct {
 	root, registry, kubeContext, cluster, requester, email, issuer, ready string
-	service, environment, digest, reason, intent                          string
+	service, environment, digest, reason, intent, decision                string
 }
 
 // hubFunc gives the options the hub's members are read with, for the
@@ -76,6 +77,8 @@ func parseMember(cmd string, args []string) (memberCmd, error) {
 	fs.StringVar(&m.digest, "digest", "", "request: the sha256: digest to promote")
 	fs.StringVar(&m.reason, "reason", "", "request: why, for the record")
 	fs.StringVar(&m.intent, "intent", "", "approve-intent: the intent record, <repository>:<tag> or <repository>@<digest>")
+	fs.StringVar(&m.decision, "decision", string(delivery.Approve),
+		"approve-intent: approve, accept-unknown (a verify hold after the version applied) or reject")
 	return m, fs.Parse(args)
 }
 
@@ -192,11 +195,13 @@ func approveIntent(ctx context.Context, s delivery.Signer, root string, m member
 	if err != nil {
 		return err
 	}
-	r, err := d.ApproveIntent(ctx, in, delivery.Approve, "approved from the hub", s, m.issuer, m.email)
+	decision := delivery.Decision(cmp.Or(m.decision, string(delivery.Approve)))
+	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", s, m.issuer, m.email)
 	if err != nil {
 		return err
 	}
 	op := in.Predicate.Intent
-	_, err = fmt.Fprintf(out, "approved %s/%s as %s; recorded %s\n", op.Stage.Namespace, op.Name, m.email, r.Ref)
+	_, err = fmt.Fprintf(out, "decided %s on %s/%s as %s; recorded %s\n",
+		decision, op.Stage.Namespace, op.Name, m.email, r.Ref)
 	return err
 }

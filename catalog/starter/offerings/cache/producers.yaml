@@ -1,0 +1,7 @@
+# What a cache claim gives the consuming workload: the password the
+# Composition generates in <resource>-valkey-auth for the ACL user default.
+# The Composition comes from the cache package of this catalog, which the
+# platform team installs, so the file names no producer.
+outputs:
+  keys: [password]
+  secret: "{name}-valkey-auth"

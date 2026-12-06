@@ -265,7 +265,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].class` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
-| `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` |  |
+| `status.plan.provision.changes[].connection` | `object` | no |  |  | Connection is what the change gives the consumer's workload: the Secret its offering's outputs declare and the keys read from it; nil when they declare none, for a delete and for a restore. |
+| `status.plan.provision.changes[].connection.keys` | `[]object` | no |  |  |  |
+| `status.plan.provision.changes[].connection.keys[].key` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].connection.keys[].name` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].connection.secret` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` | DeletionPolicy is Orphan for a stateful offering, whose data outlives a delete, and for an offering that adopts a workload that already runs (a wrapped workload or an observed producer), whatever its state type: a removal never deletes what Pacto adopted. Delete otherwise. |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
 | `status.plan.provision.changes[].expires` | `string` | no |  |  | Expires is when a sandbox instance's resource is deleted (RFC 3339); empty for every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
@@ -277,7 +282,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].produces` | `string` | no |  | `cluster` | Produces is cluster on the change of an environment, whose offering produces a cluster; empty for every other change. |
 | `status.plan.provision.changes[].reason` | `string` | no |  |  | Reason says why the change happens when the action alone does not: expired temporary environment on the delete of an expired one. |
-| `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering that ships no producers file, so the plan digests of those are unchanged. |
+| `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering whose producers file names no producer (producer.Binding.NamesProducer), so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].replaces` | `[]string` | no |  |  | Replaces lists, on a restore, the objects in the target namespace the restore would replace. |
 | `status.plan.provision.changes[].restore` | `object` | no |  |  | Restore is what a restore change brings back; nil on every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
@@ -287,6 +292,11 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].stateful` | `boolean` | no |  |  |  |
 | `status.plan.provision.changes[].wrap` | `string` | no |  | `manage` | Wrap is manage on the update that moves a wrapped workload from observe-only to managed, planned only once the provider's newest verified report says its render matches what runs. |
 | `status.plan.provision.environment` | `string` | yes |  |  |  |
+| `status.plan.provision.notes` | `[]object` | no |  |  | Notes are what the plan says beside the changes, never a refusal: each changed configuration whose offering declares nothing it gives the workload (ConnectionOutputsUndeclared). |
+| `status.plan.provision.notes[].code` | `string` | yes |  |  |  |
+| `status.plan.provision.notes[].configuration` | `string` | yes |  |  |  |
+| `status.plan.provision.notes[].message` | `string` | yes |  |  |  |
+| `status.plan.provision.notes[].next` | `string` | no |  |  |  |
 | `status.plan.provision.revision` | `string` | no |  |  | Revision is the consumer contract reference the changes render. |
 | `status.plan.provision.unknown` | `[]string` | no |  |  | Unknown says why the changes may be incomplete. |
 | `status.plan.question` | `string` | no |  |  | Question is the one question a human would be asked. |

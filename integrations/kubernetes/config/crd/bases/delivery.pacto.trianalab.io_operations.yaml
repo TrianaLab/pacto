@@ -984,7 +984,38 @@ spec:
                               type: string
                             configuration:
                               type: string
+                            connection:
+                              description: |-
+                                Connection is what the change gives the consumer's workload: the
+                                Secret its offering's outputs declare and the keys read from it; nil
+                                when they declare none, for a delete and for a restore.
+                              properties:
+                                keys:
+                                  items:
+                                    description: |-
+                                      ConnectionKey is one key the workload reads, named as the offering's
+                                      outputs.keys names it, and the key of the Secret it is read from.
+                                    properties:
+                                      key:
+                                        type: string
+                                      name:
+                                        type: string
+                                    required:
+                                    - key
+                                    - name
+                                    type: object
+                                  type: array
+                                secret:
+                                  type: string
+                              required:
+                              - secret
+                              type: object
                             deletionPolicy:
+                              description: |-
+                                DeletionPolicy is Orphan for a stateful offering, whose data outlives
+                                a delete, and for an offering that adopts a workload that already
+                                runs (a wrapped workload or an observed producer), whatever its state
+                                type: a removal never deletes what Pacto adopted. Delete otherwise.
                               enum:
                               - Orphan
                               - Delete
@@ -1031,8 +1062,9 @@ spec:
                               description: |-
                                 RendersOn is where the offering's claims render, from its producers
                                 file: workload (the cluster of the consumer's Stage) or control-plane
-                                (the hub). Empty for an offering that ships no producers file, so the
-                                plan digests of those are unchanged.
+                                (the hub). Empty for an offering whose producers file names no
+                                producer (producer.Binding.NamesProducer), so the plan digests of
+                                those are unchanged.
                               enum:
                               - workload
                               - control-plane
@@ -1095,6 +1127,31 @@ spec:
                         type: array
                       environment:
                         type: string
+                      notes:
+                        description: |-
+                          Notes are what the plan says beside the changes, never a refusal:
+                          each changed configuration whose offering declares nothing it gives
+                          the workload (ConnectionOutputsUndeclared).
+                        items:
+                          description: |-
+                            ProvisionNote is one note of a provision plan: a catalog code of family
+                            info, the configuration it is about, what it says and the next step.
+                          properties:
+                            code:
+                              type: string
+                            configuration:
+                              type: string
+                            message:
+                              type: string
+                            next:
+                              type: string
+                          required:
+                          - code
+                          - configuration
+                          - message
+                          type: object
+                        maxItems: 20
+                        type: array
                       revision:
                         description: Revision is the consumer contract reference the
                           changes render.
@@ -2736,7 +2793,38 @@ spec:
                               type: string
                             configuration:
                               type: string
+                            connection:
+                              description: |-
+                                Connection is what the change gives the consumer's workload: the
+                                Secret its offering's outputs declare and the keys read from it; nil
+                                when they declare none, for a delete and for a restore.
+                              properties:
+                                keys:
+                                  items:
+                                    description: |-
+                                      ConnectionKey is one key the workload reads, named as the offering's
+                                      outputs.keys names it, and the key of the Secret it is read from.
+                                    properties:
+                                      key:
+                                        type: string
+                                      name:
+                                        type: string
+                                    required:
+                                    - key
+                                    - name
+                                    type: object
+                                  type: array
+                                secret:
+                                  type: string
+                              required:
+                              - secret
+                              type: object
                             deletionPolicy:
+                              description: |-
+                                DeletionPolicy is Orphan for a stateful offering, whose data outlives
+                                a delete, and for an offering that adopts a workload that already
+                                runs (a wrapped workload or an observed producer), whatever its state
+                                type: a removal never deletes what Pacto adopted. Delete otherwise.
                               enum:
                               - Orphan
                               - Delete
@@ -2783,8 +2871,9 @@ spec:
                               description: |-
                                 RendersOn is where the offering's claims render, from its producers
                                 file: workload (the cluster of the consumer's Stage) or control-plane
-                                (the hub). Empty for an offering that ships no producers file, so the
-                                plan digests of those are unchanged.
+                                (the hub). Empty for an offering whose producers file names no
+                                producer (producer.Binding.NamesProducer), so the plan digests of
+                                those are unchanged.
                               enum:
                               - workload
                               - control-plane
@@ -2847,6 +2936,31 @@ spec:
                         type: array
                       environment:
                         type: string
+                      notes:
+                        description: |-
+                          Notes are what the plan says beside the changes, never a refusal:
+                          each changed configuration whose offering declares nothing it gives
+                          the workload (ConnectionOutputsUndeclared).
+                        items:
+                          description: |-
+                            ProvisionNote is one note of a provision plan: a catalog code of family
+                            info, the configuration it is about, what it says and the next step.
+                          properties:
+                            code:
+                              type: string
+                            configuration:
+                              type: string
+                            message:
+                              type: string
+                            next:
+                              type: string
+                          required:
+                          - code
+                          - configuration
+                          - message
+                          type: object
+                        maxItems: 20
+                        type: array
                       revision:
                         description: Revision is the consumer contract reference the
                           changes render.

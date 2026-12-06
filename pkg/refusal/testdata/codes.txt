@@ -94,6 +94,8 @@ RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
 RenderDiffers
+ConnectionContainerAmbiguous
+ConnectionContainersUnread
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -111,6 +113,7 @@ ProviderConfigMissing
 StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
 EnvironmentNeedsPlatform
+WrapValuesUnobservable
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -266,4 +269,5 @@ DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED
 AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
+ConnectionOutputsUndeclared
 WAVES_MISMATCH

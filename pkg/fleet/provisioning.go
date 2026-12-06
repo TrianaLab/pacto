@@ -54,7 +54,7 @@ type ProvisioningStatus struct {
 	Conformance   string     `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
 	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
 	Wired         string     `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
-	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource"`
+	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage,values-unobservable" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched, values-unobservable for a Helm release whose values its provider does not report (mismatches lists where its render differs from the values captured at draft, evidence only); empty for any other resource"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
 	// usageNotReportedBy is the producer of the current signed report when it
 	// states it reports no usage; never serialized.
@@ -782,7 +782,9 @@ func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
 		return
 	}
 	st.Mismatches, st.Wrap = slices.Clone(rec.Mismatches), rec.Wrap
-	if len(st.Mismatches) > 0 {
+	// A Helm release's mismatches are evidence captured at draft, never a
+	// difference found in what runs.
+	if len(st.Mismatches) > 0 && st.Wrap != evidence.WrapValuesUnobservable {
 		st.Conformance = conformanceMismatch
 	}
 	if rec.UsageNotReported {

@@ -100,7 +100,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -151,6 +151,11 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 	for _, u := range plan.Unknown {
 		if strings.HasPrefix(u, string(refusal.ProvisionTooLarge)) {
 			notes = append(notes, note{Fail, refusal.ProvisionTooLarge, "ask a person to split the contract's configurations", u})
+			continue
+		}
+		if msg, ok := strings.CutPrefix(u, string(refusal.WrapValuesUnobservable)+": "); ok {
+			e, _ := refusal.Lookup(refusal.WrapValuesUnobservable)
+			notes = append(notes, note{Unknown, refusal.WrapValuesUnobservable, e.Next, msg})
 			continue
 		}
 		notes = append(notes, note{result: Unknown, msg: u})

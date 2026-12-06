@@ -125,6 +125,12 @@ type Delivery struct {
 	// part; nil reads none, so the plan cannot tell who else uses a
 	// resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// ClusterID reads the uid of the cluster Dynamic reads with the server's
+	// own credentials, for a caller whose token may not read kube-system: the
+	// promoter names that cluster in every change it plans, so a client plan
+	// without it would never match the digest. nil, or not ok, reads it with
+	// the caller's token.
+	ClusterID func(ctx context.Context) (string, bool)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -478,6 +484,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	if err != nil {
 		return delivery.PlanAnswer{}, delivery.OperationSpec{}, nil, Caller{}, err
 	}
+	in.Managed = stage.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
 	if caller.PolicyErr != "" && in.Manifests != nil {
 		in.Manifests = func(context.Context) delivery.ManifestInspection {
 			return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace,
@@ -718,10 +725,16 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
 }
 
-// Place is the cluster the client reads, by uid: a client cannot tell the
+// Place is the cluster the client reads, by uid, as the server reads it
+// (ClusterID) or else with the caller's token: a client cannot tell the
 // hub it joined nor read the producer inventory, so a control-plane change
 // and every producer's presence read unknown.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.d.ClusterID != nil {
+		if id, ok := p.d.ClusterID(ctx); ok {
+			return delivery.RenderPlace{Cluster: id}
+		}
+	}
 	if p.d.Dynamic == nil {
 		return delivery.RenderPlace{}
 	}

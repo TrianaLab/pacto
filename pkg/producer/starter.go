@@ -203,11 +203,13 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 // composite's metadata.name (the resource name Pacto gives the use, which
 // the workload reads) in the composite's namespace (left unset, or patched
 // from the composite's metadata.name's namespace as is), whose keys are
-// exactly outputs.keys. Anything Pacto cannot read for certain (a patch set,
+// exactly outputs.keys, when outputs.secret names it so ({name}) or names
+// none. Anything Pacto cannot read for certain (a patch set,
 // a combine or transform on the name or the namespace, a whole data map
 // patched) is not it.
 func ConnectionSecret(f Found, outputs Outputs) bool {
-	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || anypath.Get(f.Object, "metadata", "namespace") != nil {
+	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || anypath.Get(f.Object, "metadata", "namespace") != nil ||
+		outputs.Secret != "" && outputs.Secret != SecretNamePlaceholder {
 		return false
 	}
 	keys, named := patchedSecret(f)

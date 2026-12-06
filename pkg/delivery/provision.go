@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -104,11 +103,12 @@ type ProvisionChange struct {
 	Expires string `json:"expires,omitempty" format:"date-time" doc:"When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire"`
 	// RendersOn is where the offering's claims render, from its producers
 	// file: workload (the cluster of the consumer's Stage) or control-plane
-	// (the hub). Empty for an offering that ships no producers file, so the
-	// plan digests of those are unchanged.
+	// (the hub). Empty for an offering whose producers file names no
+	// producer (producer.Binding.NamesProducer), so the plan digests of
+	// those are unchanged.
 	// +optional
 	// +kubebuilder:validation:Enum=workload;control-plane
-	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering whose producers file names no producer"`
 	// Cluster is the uid of the cluster the change renders on; empty when
 	// the offering ships no producers file or Pacto cannot tell the hub.
 	// +optional
@@ -117,6 +117,11 @@ type ProvisionChange struct {
 	// change, so their plan digests are unchanged.
 	// +optional
 	Restore *RestoreParams `json:"restore,omitempty" doc:"What a restore change brings back and where; absent on every other change"`
+	// Connection is what the change gives the consumer's workload: the
+	// Secret its offering's outputs declare and the keys read from it; nil
+	// when they declare none, for a delete and for a restore.
+	// +optional
+	Connection *Connection `json:"connection,omitempty" doc:"The Secret the offering's outputs declare and the keys the workload reads from it; absent when they declare none"`
 	// Replaces lists, on a restore, the objects in the target namespace
 	// the restore would replace.
 	// +optional
@@ -137,6 +142,21 @@ type ProvisionPlan struct {
 	// Unknown says why the changes may be incomplete.
 	// +optional
 	Unknown []string `json:"unknown,omitempty" doc:"Why the changes may be incomplete; empty when Pacto read both revisions"`
+	// Notes are what the plan says beside the changes, never a refusal:
+	// each changed configuration whose offering declares nothing it gives
+	// the workload (ConnectionOutputsUndeclared).
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Notes []ProvisionNote `json:"notes,omitempty" doc:"What the plan says beside the changes, never a refusal"`
+}
+
+// ProvisionNote is one note of a provision plan: a catalog code of family
+// info, the configuration it is about, what it says and the next step.
+type ProvisionNote struct {
+	Code          string `json:"code" doc:"The catalog code, of family info"`
+	Configuration string `json:"configuration" doc:"The consumer configuration the note is about"`
+	Message       string `json:"message" doc:"What the note says"`
+	Next          string `json:"next,omitempty" doc:"The next step"`
 }
 
 // ProvisionInput is what PlanProvision reads: the consumer revision that ran
@@ -148,6 +168,10 @@ type ProvisionInput struct {
 	Service                ServiceRef
 	From, To               Revision
 	Snapshot               *fleet.FleetSnapshot
+	// ReportsUnread is why the provisioning reports were not read in whole
+	// ("" when they were): a wrapped workload's switch to managed is then
+	// unknown, never silently left out.
+	ReportsUnread string
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
 }
@@ -287,16 +311,27 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		c, changed := classifyChange(old, cur)
 		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
-		if !changed && wrapReady(in.Snapshot, in.Service.Name, c.Namespace+"/"+c.Name) {
-			c.Action, c.Wrap, changed = ProvisionUpdate, WrapManage, true
+		if !changed {
+			var hold string
+			changed, hold = planWrap(in, &c, cmp.Or(cur, old))
+			if hold != "" {
+				p.Unknown = append(p.Unknown, hold)
+			}
 		}
 		if !changed {
 			continue
 		}
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
-		if b := side.binding; b != nil {
+		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
+		}
+		if cur != nil {
+			c.Connection = connectionOf(cur.binding, c.Name)
+			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
+				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
+			}
 		}
 		p.Changes = append(p.Changes, c)
 	}
@@ -396,21 +431,11 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 // offeringBinding is the producers file an offering bundle ships, nil when
 // it ships none, and why when it cannot be read.
 func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
-	if fsys == nil {
-		return nil, ""
-	}
-	data, err := fs.ReadFile(fsys, producer.OfferingFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
-	}
-	if err != nil {
-		return nil, "cannot read " + producer.OfferingFile + ": " + err.Error()
-	}
-	b, err := producer.ParseBinding(data)
+	b, err := producer.ReadBinding(fsys)
 	if err != nil {
 		return nil, err.Error()
 	}
-	return &b, ""
+	return b, ""
 }
 
 // deletionPolicy is Orphan for a request whose data outlives a delete (a
@@ -573,13 +598,47 @@ func leaf(m map[string]any, path string) any {
 	return v
 }
 
-// wrapReady reports whether the newest verified, current report of service
-// about object says the wrapped workload there is ready to manage: its
-// render matched what runs. A report about any other use, or a newer one
-// that says nothing of the wrap (the switch ran), plans nothing.
-func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
+// planWrap moves c, a configuration r asks for unchanged, to managed when
+// it is a wrapped workload the newest verified, current report of the
+// service about it says may move, and says why the plan holds for a person
+// (hold): an observe-only Helm release reads no values, so its switch is
+// offered only as unknown, and only while its render matches the values the
+// draft captured; where it differs, that evidence keeps it observe-only and
+// the hold names the way forward. Evidence only ever holds more: it never
+// clears a switch. A report about any other use, or a newer one that says
+// nothing of the wrap (the switch ran), plans nothing; with the reports
+// unread, a wrapped workload's switch is unknown.
+func planWrap(in ProvisionInput, c *ProvisionChange, r *request) (changed bool, hold string) {
+	object := c.Namespace + "/" + c.Name
+	rep := wrapReport(in.Snapshot, in.Service.Name, object)
+	const evidenceOnly = " (evidence captured when the draft was made, not a verdict)"
+	what := "the wrapped Helm release " + object + " of configuration " + c.Configuration
+	switch {
+	case rep == nil && in.ReportsUnread != "" && r.binding.Adopted():
+		return false, "Pacto cannot tell whether the wrapped workload " + object + " is ready to manage: " + in.ReportsUnread
+	case rep == nil:
+		return false, ""
+	case rep.Wrap == evidence.WrapReadyToManage:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, ""
+	case rep.Wrap == evidence.WrapValuesUnobservable && len(rep.Mismatches) == 0:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, string(refusal.WrapValuesUnobservable) + ": " + what + " reports no values Pacto can read, so whether managing it " +
+			"changes what runs is unknown; its render matches the values captured at draft" + evidenceOnly +
+			"; approve once a person confirms the release runs these values"
+	case rep.Wrap == evidence.WrapValuesUnobservable:
+		return false, string(refusal.WrapValuesUnobservable) + ": " + what + " stays observe-only: its render differs from the values captured at draft at " +
+			strings.Join(rep.Mismatches, ", ") + evidenceOnly + "; re-capture the draft from what runs now, or edit the wrap's values to match, " +
+			"and the switch is offered for a person"
+	}
+	return false, ""
+}
+
+// wrapReport is the newest verified, current report of service about
+// object, nil for none.
+func wrapReport(snap *fleet.FleetSnapshot, service, object string) *fleet.ProvisioningRecord {
 	if snap == nil {
-		return false
+		return nil
 	}
 	var newest *fleet.ProvisioningRecord
 	for _, r := range currentReports(snap, object) {
@@ -587,7 +646,7 @@ func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
 			newest = &r
 		}
 	}
-	return newest != nil && newest.Wrap == evidence.WrapReadyToManage
+	return newest
 }
 
 // changeKind is the kind the newest verified, current Observed report from
