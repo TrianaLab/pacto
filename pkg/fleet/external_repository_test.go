@@ -414,3 +414,23 @@ func TestRepositoryRecordWithoutTheSnapshotOrgCatalog(t *testing.T) {
 		t.Error("a record with no catalog inputs was compared")
 	}
 }
+
+func TestNewestRevisionOrdersByVersionThenKey(t *testing.T) {
+	c := &contract.Contract{}
+	snap := &FleetSnapshot{Revisions: map[RevisionKey]*ContractRevision{
+		"r9":  {Key: "r9", Version: "1.9.0", Contract: c},
+		"r10": {Key: "r10", Version: "1.10.0", Contract: c},
+		"rb":  {Key: "rb", Version: "1.10.0", Contract: c},
+		"rx":  {Key: "rx", Version: "2.0.0"},
+	}}
+	s := &ServiceRecord{Revisions: []RevisionKey{"rx", "r10", "r9", "rb", "gone"}}
+	if r := NewestRevision(snap, s); r == nil || r.Key != "rb" {
+		t.Fatalf("newest with a contract = %+v, want rb (version order, then key)", r)
+	}
+	if r := NewestRevisionAny(snap, s); r == nil || r.Key != "rx" {
+		t.Fatalf("newest of any = %+v, want the contract-less rx", r)
+	}
+	if NewestRevisionAny(snap, nil) != nil || NewestRevision(snap, &ServiceRecord{}) != nil {
+		t.Fatal("no service or no revisions is nil")
+	}
+}

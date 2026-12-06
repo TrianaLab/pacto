@@ -188,7 +188,7 @@ func (s *Service) upgradeOne(ctx context.Context, snap *fleet.FleetSnapshot, svc
 // the revision it records and of theirs, and its own published files;
 // false when a bundle cannot be read or no longer offers its skeleton.
 func (s *Service) upgradeSides(ctx context.Context, snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord, theirs fs.FS) (b, t, ours map[string][]byte, ok bool) {
-	own, from := newestRevision(snap, svc), snap.Revisions[svc.Origin.Revision]
+	own, from := fleet.NewestRevisionAny(snap, svc), snap.Revisions[svc.Origin.Revision]
 	if own == nil || own.ResolvedRef == "" || from.ResolvedRef == "" || s.BundleStore == nil {
 		return nil, nil, nil, false
 	}
@@ -220,18 +220,6 @@ func changedFiles(b, t map[string][]byte) []string {
 	for n := range b {
 		if _, ok := t[n]; !ok {
 			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// newestRevision is svc's revision with the highest version in snap, nil
-// when it has none.
-func newestRevision(snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord) *fleet.ContractRevision {
-	var out *fleet.ContractRevision
-	for _, k := range svc.Revisions {
-		if r := snap.Revisions[k]; r != nil && (out == nil || compareVersions(r.Version, out.Version) > 0) {
-			out = r
 		}
 	}
 	return out

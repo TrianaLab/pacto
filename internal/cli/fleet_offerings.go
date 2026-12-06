@@ -135,17 +135,6 @@ func offeringsAnswer(snap *fleet.FleetSnapshot, res *fleet.EntityList) *fleetOff
 	return out
 }
 
-// newestRevision is s's newest readable revision; nil for none.
-func newestRevision(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) *fleet.ContractRevision {
-	var newest *fleet.ContractRevision
-	for _, rk := range s.Revisions {
-		if r := snap.Revisions[rk]; r != nil && (newest == nil || fleet.LessRevisionChrono(newest, r)) {
-			newest = r
-		}
-	}
-	return newest
-}
-
 // providerFacts are, for the declared offering, its first provider by key
 // with its newest version and when that was read, and the drift of every
 // provider accepted from an inferred offering.
@@ -171,7 +160,7 @@ func providerFacts(snap *fleet.FleetSnapshot, offering string) (string, *time.Ti
 // newestVersion is "<key> <version>" of s's newest revision and when it
 // was read.
 func newestVersion(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) (string, *time.Time) {
-	newest := newestRevision(snap, s)
+	newest := fleet.NewestRevisionAny(snap, s)
 	if newest == nil {
 		return string(s.Key), nil
 	}

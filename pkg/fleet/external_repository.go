@@ -67,9 +67,22 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 // NewestRevision is the newest revision of s that carries a contract, in
 // revision chronology; nil when none does.
 func NewestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
+	return newestRevision(snap, s, true)
+}
+
+// NewestRevisionAny is the newest revision of s in revision chronology, with
+// or without a contract; nil when s is nil or has none.
+func NewestRevisionAny(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
+	return newestRevision(snap, s, false)
+}
+
+func newestRevision(snap *FleetSnapshot, s *ServiceRecord, withContract bool) *ContractRevision {
+	if s == nil {
+		return nil
+	}
 	var newest *ContractRevision
 	for _, rk := range s.Revisions {
-		if r := snap.Revisions[rk]; r != nil && r.Contract != nil && (newest == nil || LessRevisionChrono(newest, r)) {
+		if r := snap.Revisions[rk]; r != nil && (!withContract || r.Contract != nil) && (newest == nil || LessRevisionChrono(newest, r)) {
 			newest = r
 		}
 	}

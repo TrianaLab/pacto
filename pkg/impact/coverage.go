@@ -151,7 +151,7 @@ func rangeAccepted(accs func(fleet.ServiceKey) ([]Acceptance, bool), consumer fl
 // proposedRange is the range consumer's newest revision's record proposes
 // for field, "" when none.
 func proposedRange(snap *fleet.FleetSnapshot, consumer fleet.ServiceKey, field string) string {
-	if rev := newestRevision(snap, consumer); rev != nil {
+	if rev := fleet.NewestRevisionAny(snap, snap.Services[consumer]); rev != nil {
 		return rev.Record.Proposed(field)
 	}
 	return ""

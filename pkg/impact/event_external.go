@@ -236,7 +236,7 @@ func finishExternalConsumer(snap *fleet.FleetSnapshot, key fleet.ExternalKey, c 
 		}
 	}
 	if c.Client == nil {
-		if rev := newestRevision(snap, svc); rev != nil {
+		if rev := fleet.NewestRevisionAny(snap, snap.Services[svc]); rev != nil {
 			c.Client = fleet.ExternalClientOf(snap, rev.Key, key)
 		}
 	}
