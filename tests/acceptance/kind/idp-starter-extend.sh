@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Kind acceptance for extending platform mode (#609): the organization's own
-# offerings appear and work exactly like the copied starter ones, a starter
-# offering is replaced or removed with registry and cluster operations only,
+# offerings appear and work exactly like the copied starter ones, its own
+# adapter of a starter interface is bound in one environment, a starter
+# offering is removed with registry and cluster operations only,
 # one contract consumes the organization's own offering beside the starter
 # exposure offerings on Envoy Gateway, and platform mode works with no catalog at
 # all. The operator image and the chart stay the
@@ -37,10 +38,16 @@
 #      both listed with the organization as publisher beside the starter
 #      offerings; orders consumes redis-cache and staging
 #      provisions it Ready;
-#   4. replace: the copied postgresql is deleted (repository, index entries,
-#      Configuration) and the organization's own pushed; it is listed with
-#      the organization's publisher, and a second catalog copy keeps every
-#      row, postgresql "exists (yours)";
+#   4. adapt: the organization adds its own postgresql adapter,
+#      acme-postgres (adapter key acmePostgres), to the copied canonical
+#      interface; its CI attests the adapter's conformance proof as an
+#      identity the installation lists with attests: [adapter]; pacto block
+#      plan offering/postgresql --set adapters.staging.ref binds it in
+#      staging with no person (partial coverage noted) and the organization
+#      publishes the binding; reports, which sets a cloudnativepg
+#      extension, provisions in staging through acme-postgres-small with
+#      the extension dropped (EXTENSION_NOT_APPLIED) and reads Ready; a
+#      second catalog copy keeps every row and the binding;
 #   5. remove: queue's Configuration, repositories and index entries are
 #      deleted, and it leaves the declared and the inferred lists;
 #   6. expose: invoices consumes the starter http-route, certificate and
@@ -277,7 +284,7 @@ record="$(cat "$WORK/redis-cache/pacto.inferred.yaml" 2>/dev/null || true)"
 { grep -q "state: declared" <<<"$record" && grep -q "$PERSON" <<<"$record"; } || fail "redis-cache 1.0.0 is not declared by carol: $record"
 pass "redis-cache: planned with intent $INTENT and declared 1.0.0 by carol after her own login, signed as her"
 # ref NAME — the copied offering NAME, pinned by digest (idp-catalog-lib.sh);
-# own REPO VERSION — an offering under acme/offerings, pinned by digest.
+# own NAME VERSION — an offering under acme/offerings, pinned by digest.
 own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$1" "$2")"; }
 contract "$WORK/orders-0.1.0" orders "  - {name: cache, ref: \"$(own redis-cache 1.0.0)\", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}"
 contract "$WORK/invoices-0.1.0" invoices "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
@@ -308,26 +315,98 @@ cache_ready() { kubectl -n "$APP_NS" get rediscaches.cache.acme.io orders-cache-
 eventually 200 cache_ready || fail "the RedisCache orders-cache-staging never read Ready: $(kubectl -n "$APP_NS" get rediscaches.cache.acme.io orders-cache-staging -o jsonpath='{.status}' 2>&1)"
 pass "$P_ORDERS provisioned orders-cache-staging from the user-authored redis-cache offering: Ready"
 
-section "STEP 4 (replace): the organization's own postgresql replaces the copy"
-TIMING_PHASE=replace
-cfg="$(configuration_of postgresql)"
-[ -n "$cfg" ] || fail "no Configuration installs the copied postgresql package"
-kubectl delete configurations.pkg.crossplane.io "$cfg" --wait=false >/dev/null
-drop acme/postgresql
-eventually 120 xrd_gone "postgresqls.$GROUP" || fail "the copied postgresql XRD outlived its Configuration"
-reg "$PACTO" push "oci://$REG_HOST/acme/postgresql:2.0.0" -p "$FIX/own-postgresql" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
-  || fail "pushing the organization's own postgresql failed"
-kubectl apply -f "$FIX/own-postgresql/xrd.yaml" >/dev/null || fail "the organization's postgresql XRD was refused"
-own_pg() { [ "$(declared_label postgresql)" = "$ORG_KEY_LABEL" ]; }
-eventually 60 own_pg || fail "postgresql is not listed with the organization's publisher $ORG_KEY_LABEL: $(declared_label postgresql)"
-pass "the copied postgresql is gone and the organization's own postgresql 2.0.0 is listed with publisher $ORG_KEY_LABEL"
+section "STEP 4 (adapt): the organization's own postgresql adapter, bound in staging"
+TIMING_PHASE=adapt
+# acme-postgres implements the copied canonical postgresql interface under
+# its own adapter key, acmePostgres, so it never clashes with the starter
+# cloudnativepg key. It serves small only, through its own Composition (the
+# starter's small one, renamed and reading extensions.acmePostgres).
+IFACE_VERSION="$(entry_version interface postgresql)"
+IFACE_REF="oci://$REG_HOST/acme/interfaces/postgresql:$IFACE_VERSION@$(digest_at acme/interfaces/postgresql "$IFACE_VERSION")"
+CNPG="$_PACTO_ROOT/catalog/starter/adapters/postgresql/cloudnativepg"
+AD="$WORK/acme-postgres"
+mkdir -p "$AD/configuration" "$AD/crossplane"
+cp "$CNPG/configuration/extensions.schema.json" "$AD/configuration/"
+sed -e 's/postgresql-cloudnativepg-small/acme-postgres-small/' -e 's/"extensions" "cloudnativepg"/"extensions" "acmePostgres"/' \
+  "$CNPG/crossplane/composition-postgresql-cloudnativepg-small.yaml" >"$AD/crossplane/composition-acme-postgres-small.yaml"
+cat >"$AD/pacto.yaml" <<YAML
+pactoVersion: "2.6"
+service:
+  name: acme-postgres
+  version: 1.0.0
+  summary: PostgreSQL on the platform team's own CloudNativePG Composition
+  owner: {team: team-platform}
+  implements: {ref: "$IFACE_REF", adapter: acmePostgres}
+state:
+  type: stateful
+  persistence: {scope: shared, durability: persistent}
+  dataCriticality: high
+configurations:
+  - {name: extensions, schema: configuration/extensions.schema.json, required: false}
+YAML
+cat >"$AD/producers.yaml" <<YAML
+target: {apiVersion: $GROUP/v1, kind: PostgreSQL}
+classes: {small: acme-postgres-small}
+creates:
+  - {group: postgresql.cnpg.io, kind: Cluster}
+  - {group: postgresql.cnpg.io, kind: ScheduledBackup}
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+YAML
+kubectl apply -f "$AD/crossplane/composition-acme-postgres-small.yaml" >/dev/null || fail "the acme-postgres-small Composition was refused"
+reg "$PACTO" push "oci://$REG_HOST/acme/adapters/postgresql/acme-postgres:1.0.0" -p "$AD" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+  || fail "pushing the acme-postgres adapter failed: $(reg "$PACTO" push "oci://$REG_HOST/acme/adapters/postgresql/acme-postgres:1.0.0" -p "$AD" --sign-key "$KEYS/org.key" 2>&1)"
+ACME_REF="oci://$REG_HOST/acme/adapters/postgresql/acme-postgres:1.0.0@$(digest_at acme/adapters/postgresql/acme-postgres 1.0.0)"
+# The organization's CI tests the adapter and attests its conformance proof
+# as its own workflow identity; the installation lists that identity with
+# attests: [adapter] beside the catalog's signer, so the proof is attested
+# by an identity other than the adapter's publisher (the organization key).
+"$SIGN_BIN" -proof -root "$KEYS/trusted_root.json" -fulcio "$FULCIO_URL" -tsa "$TSA_URL" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+  "acme/adapters/postgresql/acme-postgres@$(digest_at acme/adapters/postgresql/acme-postgres 1.0.0)" || fail "attesting the acme-postgres conformance proof as $CI_SUBJECT failed"
+jq -n --rawfile up "$KEYS/upstream.pub" --arg ci "$CI_SUBJECT" \
+  '{blocks: {publishers: [{key: $up, kinds: ["interface", "adapter"], attests: ["adapter"]},
+    {identity: $ci, issuer: "https://token.actions.githubusercontent.com", attests: ["adapter"]}]}}' >"$WORK/attester-values.yaml"
+helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values -f "$WORK/attester-values.yaml" --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade listing the organization's CI as an adapter attester did not roll out"
+# The binding: staging takes acme-postgres, every other environment keeps
+# the starter default. Staging hosts no production and the adapter writes
+# the interface's own composite kind, so no person is needed (D16).
+BIND=(block plan offering/postgresql --registry "$REG_HOST/acme" --set "adapters.staging.ref=$ACME_REF" --detected "k8s:$NS/$DETECTED"
+  --trusted-root "$KEYS/trusted_root.json" --delivery-trust "$WORK/targets-trust.yaml")
+bind_planned() { bind="$(reg "$PACTO" "${BIND[@]}" -o json 2>&1)" && jq -e '.intentDigest | startswith("sha256:")' <<<"$bind" >/dev/null; }
+eventually 40 bind_planned || fail "pacto block plan offering/postgresql --set adapters.staging.ref did not plan: $bind"
+jq -e '[.needsPerson[]?] | index("BindingNeedsPerson") | not' <<<"$bind" >/dev/null || fail "binding staging to an adapter of the interface's own kind needs a person: $bind"
+jq -e '[.notes[]? | .code] | index("ADAPTER_PARTIAL_COVERAGE")' <<<"$bind" >/dev/null || fail "the binding plan does not note that acme-postgres serves small only: $bind"
+out="$(reg "$PACTO" block publish "${BIND[@]:2}" --intent "$(jq -r .intentDigest <<<"$bind")" --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" \
+  || fail "publishing the postgresql binding failed: $out"
+PG_REF="$(jq -r '.ref // empty' <<<"$out")"
+PG_BOUND="$(sed -n 's|^oci://[^@]*:\([0-9][0-9.]*\)@sha256:.*|\1|p' <<<"$PG_REF")"
+[ -n "$PG_BOUND" ] || fail "the binding publish names no version: $out"
+pass "acme-postgres is attested by $CI_SUBJECT and bound in staging: postgresql $PG_BOUND (partial coverage noted, no person needed)"
+# reports sets a cloudnativepg extension: in staging, where acme-postgres
+# is bound, the provision renders without it (EXTENSION_NOT_APPLIED) and
+# the composite picks the organization's Composition.
+contract "$WORK/reports-0.1.0" reports "  - {name: database, ref: \"$PG_REF\", configuration: provisioning, required: true, values: {class: small, version: \"17\", extensions: {cloudnativepg: {instances: 2}}}}"
+svc=reports
+printf -v "C_${svc}_0_1_0" '%s' "oci://$REG_HOST/acme/$svc@$(bundle "$WORK/$svc-0.1.0/$svc" "$svc:0.1.0")"
+printf -v "D_${svc}_0_1_0" '%s' "$(artifact "$svc" 0.1.0 "$(c "$svc" 0.1.0)")"
+"$SIGN_BIN" -root "$KEYS/trusted_root.json" -fulcio "$FULCIO_URL" -tsa "$TSA_URL" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+  "acme/apps/reports@$(d reports 0.1.0)" || fail "signing the reports deploy artifact as $CI_SUBJECT failed"
+flux reports
+deliver reports 0.1.0
+P_REPORTS="$(provisioned reports 0.1.0)"
+kubectl -n "$APP_NS" get operation "$P_REPORTS" -o json | jq -e '.status.plan.provision.changes | any(.name == "reports-database-staging" and ((.droppedExtensions // []) | index("cloudnativepg")))' >/dev/null \
+  || fail "the provision of reports-database-staging does not drop the cloudnativepg extension: $(plan_of "$P_REPORTS")"
+eventually 60 xr postgresqls reports-database-staging >/dev/null || fail "the PostgreSQL reports-database-staging was never created"
+xr postgresqls reports-database-staging | jq -e '.spec.crossplane.compositionRef.name == "acme-postgres-small" and ((.spec.extensions // {}) | has("cloudnativepg") | not)' >/dev/null \
+  || fail "reports-database-staging does not pick acme-postgres-small without the cloudnativepg extension: $(xr postgresqls reports-database-staging | jq -c .spec)"
+eventually 200 xr_ready postgresqls reports-database-staging || fail "the PostgreSQL reports-database-staging never read Ready: $(xr postgresqls reports-database-staging | jq -c .status)"
+pass "$P_REPORTS: reports-database-staging renders through acme-postgres-small without the cloudnativepg extension (EXTENSION_NOT_APPLIED) and reads Ready"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
 rows="$(jq -r .declarations "$WORK/catalog-plan.json" | awk '/^---$/ { exit } { print }')"
 ! grep -Eq 'action: (copy|rewrite)' <<<"$rows" || fail "the second catalog copy wrote a row: $rows"
-grep -q 'exists (yours)' <<<"$rows" || fail "the second catalog copy did not keep the organization's postgresql as its own: $rows"
-[ "$(repo_tags acme/postgresql)" = '["2.0.0"]' ] || fail "the second catalog copy changed acme/postgresql: $(repo_tags acme/postgresql)"
-own_pg || fail "after the second copy postgresql reads publisher $(declared_label postgresql)"
-pass "a second catalog copy keeps every row; postgresql exists (yours) and stays 2.0.0"
+jq -e --arg v "$PG_BOUND" 'index($v)' <<<"$(repo_tags acme/postgresql)" >/dev/null || fail "the second catalog copy lost the binding $PG_BOUND: $(repo_tags acme/postgresql)"
+pass "a second catalog copy keeps every row and the binding postgresql $PG_BOUND"
 
 section "STEP 5 (remove): queue leaves the catalog"
 TIMING_PHASE=remove

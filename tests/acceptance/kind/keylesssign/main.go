@@ -26,6 +26,10 @@
 // shell assignments to the -serve FILE. -fulcio URL -tsa URL then sign the
 // digests as the CI identity through that running Sigstore, whose root -root
 // already holds.
+//
+// With -proof each REPO@DIGEST is an adapter: instead of a signature it gets
+// a conformance proof (the kit's static leg, proof.go) attested by the CI
+// identity, the attester an installation lists with attests: [adapter].
 package main
 
 import (
@@ -66,6 +70,7 @@ func main() {
 	person := flag.String("person", "", "with -serve, the test person as EMAIL:PASSWORD; without it the Fulcio checks no token signature")
 	fulcio := flag.String("fulcio", "", "sign through the served Fulcio at this URL, with the root -root holds")
 	tsa := flag.String("tsa", "", "with -fulcio, the served timestamp authority")
+	proof := flag.Bool("proof", false, "attest each adapter's conformance proof instead of signing it")
 	flag.Parse()
 	if *serveTo != "" {
 		if err := serve(*serveTo, *root, *person); err != nil {
@@ -75,7 +80,7 @@ func main() {
 	}
 	ss, err := sigstore(*root, *fulcio, *tsa)
 	if err == nil {
-		err = run(context.Background(), ss, *root, *host, *subject, *issuer, *repository, *ref, flag.Args())
+		err = run(context.Background(), ss, *root, *host, *subject, *issuer, *repository, *ref, *proof, flag.Args())
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -126,8 +131,9 @@ func serve(env, root, person string) error {
 }
 
 // run writes ss's trusted root to root and signs each repo@digest of refs in
-// the registry at host as the CI identity subject.
-func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer, repository, ref string, refs []string) error {
+// the registry at host as the CI identity subject; with proof, attests
+// each adapter's conformance proof instead.
+func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer, repository, ref string, proof bool, refs []string) error {
 	if root == "" || host == "" || subject == "" || repository == "" || len(refs) == 0 {
 		return errors.New("usage: keylesssign -root FILE -registry HOST:PORT -subject URI -repository URL REPO@DIGEST")
 	}
@@ -145,7 +151,12 @@ func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer
 		if !ok {
 			return fmt.Errorf("%s: want REPO@DIGEST", r)
 		}
-		if err := publish.SignDigest(ctx, reg, s, host+"/"+repo, digest); err != nil {
+		if proof {
+			err = attachProof(ctx, reg, s, host, repo, digest)
+		} else {
+			err = publish.SignDigest(ctx, reg, s, host+"/"+repo, digest)
+		}
+		if err != nil {
 			return fmt.Errorf("signing %s: %w", r, err)
 		}
 	}
