@@ -13,10 +13,10 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
@@ -38,8 +38,13 @@
   const starters = $derived(cfStarters(k));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
   $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
-  const taken = (n: string) => !!cat && (k === 'offer' ? cat.offerings : cat.golden).some((o) => o.prov === 'declared' && o.n === n);
-  const errs = $derived(builds ? cfErrs(d, k === 'offer' && !!cat && !taken(d.name)) : []);
+  // whether the name is already declared, read for the name alone (never the whole catalog); null until it answers or
+  // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess
+  let taken = $state<boolean | null>(null);
+  let tseq = 0;
+  $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
+  // a new offering's first publish names its owner
+  const errs = $derived(builds ? cfErrs(d, k === 'offer' && taken === false) : []);
   const shows = (e: { f: string; step: number }) => touched[e.f] || tried[e.step];
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
 
@@ -121,7 +126,7 @@
   {:else if at === 1}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">{k === 'offer' ? 'Pick what Pacto found running, a starter or point to your own.' : 'Pick a template Pacto found, a starter or point to your own.'}</p>
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
-      <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') ? '' : taken(d.name) ? `a new version of ${d.name}` : '✓ free in the catalog'}</small></label>{@render ferr('name')}</section>{/if}
+      <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') ? '' : taken == null ? '' : taken ? `a new version of ${d.name}` : '✓ free in the catalog'}</small></label>{@render ferr('name')}</section>{/if}
     <div class="cf-tabs" role="tablist" aria-label="Start from">
       <button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button><button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">{starters.length}</span></button><button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>
     </div>

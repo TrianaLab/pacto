@@ -9,8 +9,10 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (seg0 === 'golden-paths') return { gp: await (sub === 'create' ? goldenPath(n) : goldenPathPage(n)) };
   if (!n) { const c = await catalog(); return { catalog: c, audit: await auditOf(catalogObjects(c)) }; }
   if (sub === 'create') {
-    const c = await catalog();
-    return { catalog: c, off: await withEntries(c.offerings.find((o) => o.n === n && o.prov === 'declared') ?? (await offering(n))) };
+    // only step 0 lists the catalog to pick from; a later step reads its one offering
+    const pick = !(+(r.query.get('step') ?? '') > 0);
+    const [c, off] = await Promise.all([pick ? catalog() : null, offering(n).then(withEntries)]);
+    return { catalog: c, off };
   }
   return { page: await offeringPage(n) };
 }

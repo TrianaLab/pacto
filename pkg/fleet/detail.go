@@ -2008,7 +2008,8 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 		})
 	}
 	var lims []Limitation
-	idx, uidx, hint := q.provisioningIndex(), q.usageIndex(), q.provisioningHint()
+	ix := q.useIdx()
+	idx, uidx, hint := ix.prov, ix.usage, ix.hint
 	for j, k := range keys {
 		q.fillSuccessorRanges(&uses[j])
 		if provisioning && k.via != RelationshipPolicyRef {
@@ -2022,6 +2023,17 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 		return cmp.Or(cmp.Compare(a.Consumer.Key, b.Consumer.Key), cmp.Compare(a.Provider.Key, b.Provider.Key), cmp.Compare(a.Via, b.Via))
 	})
 	return uses, lims
+}
+
+// useIndexes are what every offering use joins, read only once built.
+type useIndexes struct {
+	prov  map[provisioningKey][]*ProvisioningRecord
+	usage map[provisioningKey][]*UsageRecord
+	hint  provisioningHint
+}
+
+func (q *Query) buildUseIndexes() useIndexes {
+	return useIndexes{q.provisioningIndex(), q.usageIndex(), q.provisioningHint()}
 }
 
 // mergeUse folds another revision's relationship into a use row: a range

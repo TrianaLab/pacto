@@ -16,7 +16,7 @@
 </script>
 
 {#if seg0 === 'offerings' && !n && catalog}<ViewOfferings {catalog} {audit} {route} />
-{:else if seg0 === 'offerings' && sub === 'create' && catalog}<ViewCreateInfra {off} offerings={catalog.offerings} name={n} {route} />
+{:else if seg0 === 'offerings' && sub === 'create'}<ViewCreateInfra {off} offerings={catalog?.offerings ?? []} name={n} {route} />
 {:else if seg0 === 'offerings'}<ViewOffering {page} name={n} {route} />
 {:else if sub === 'create'}<ViewCreateService gp={gp as GoldenPath | null} name={n} {route} />
 {:else}<ViewGoldenPath gp={gp as GoldenPathPage | InferredGoldenPath | null} name={n} />{/if}

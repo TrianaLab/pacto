@@ -38,9 +38,10 @@
   });
   // Review: the mockup's adoption gap, the repositories of this scope with a pacto.yaml but no CI run (the Repositories
   // fold's ▲ No CI run segment); a read that fails leaves the item out, never a zero
+  // gapN is the read's true total: the read holds at most its first page of names
   let gap = $state<string[] | null>(null);
-  $effect(() => { let gone = false; reposOf('', 'gap').then((r) => { if (!gone) gap = r.rows.map((x) => x.k); }, () => { if (!gone) gap = null; }); return () => { gone = true; }; });
-  const gapN = $derived(gap?.length ?? 0);
+  let gapN = $state(0);
+  $effect(() => { let gone = false; reposOf('', 'gap').then((r) => { if (!gone) { gap = r.rows.map((x) => x.k); gapN = r.total; } }, () => { if (!gone) { gap = null; gapN = 0; } }); return () => { gone = true; }; });
   const gapSpec = $derived(promptOf({ kind: 'repositories', name: (gap ?? []).slice(0, 5).join(', ') + (gapN > 5 ? ` and ${gapN - 5} more` : ''), goal: `Connect Pacto CI in ${plural(gapN, 'repository', 'repositories')} that have a contract but no CI run`,
     ev: (gap ?? []).slice(0, 8).map((k) => `${k}: pacto.yaml present, no CI run`), cmd: 'pacto fleet search --kind repository', mcp: 'pacto_fleet_search, pacto_check',
     steps: ['For each repository, add the five-line CI step trianalab/pacto-actions/.github/workflows/pacto.yml@v2 in a pull request.', 'Verify with pacto_check that the contract passes before the pull request merges.'] }));

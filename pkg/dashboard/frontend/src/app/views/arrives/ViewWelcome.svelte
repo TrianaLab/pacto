@@ -16,9 +16,9 @@
   import { promptOf } from '../../kit/prompts.ts';
   import CreateMenu from './CreateMenu.svelte';
   import { cfHref, type Found, type Breaks, type Adopt } from '../../data/api/arrives.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import type { FoundCatalog } from '../../data/api/offerings.ts';
 
-  let { found = null, breaks = null, cat = null, adopt = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null; adopt?: Adopt } = $props();
+  let { found = null, breaks = null, cat = null, adopt = null }: { found?: Found; breaks?: Breaks; cat?: FoundCatalog | null; adopt?: Adopt } = $props();
   // Move your Argo CD and Flux objects to OCI: the mockup's adoptBlock() over the declared adoptions
   const AK: Record<string, string> = { Application: 'Argo CD Application', ApplicationSet: 'Argo CD ApplicationSet', Kustomization: 'Flux Kustomization', HelmRelease: 'Flux HelmRelease' };
   const adoptRows = $derived(adopt?.adoptions ?? []);

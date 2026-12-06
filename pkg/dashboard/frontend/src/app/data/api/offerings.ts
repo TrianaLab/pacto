@@ -39,18 +39,27 @@ export type Catalog = {
 export const LIMIT = 100;
 export const USERS_SHOWN = 48;
 
-// The services that use an offering, once each, in their state: its detail's consumer preview. Not read: undefined.
+// The services that use an offering, once each, in their state: its detail's consumer preview, read again now. Not
+// read: undefined.
 export async function usersOf(key: string): Promise<{ n: string; st: string }[] | undefined> {
-  return (await factsOf(key))?.cs;
+  return (await readFacts(key))?.cs;
 }
 // What an offering's detail says beyond the list: its users and the environments where it is available (its
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
-async function factsOf(key: string): Promise<{ cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean } | null> {
-  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).catch(() => null);
+export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean };
+const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then(factsFrom, () => null);
+// The facts of some offerings by key, each read once per snapshot: a page asks only for the cards it draws (the catalog
+// list carries none, so a catalog of hundreds never costs a detail read per offering).
+export async function factsOf(keys: readonly string[]): Promise<Map<string, Facts | null>> {
+  return new Map(await Promise.all(keys.map(async (k) => [k, await cached(`offerings:facts:${k}`, () => readFacts(k))] as const)));
+}
+// An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
+export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, cs: o.consumers ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
+function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
   const seen = new Map<string, string>();
-  for (const u of o.consumers.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
+  for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
   const by = o.availability?.byEnvironment ?? [];
   const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
   const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
@@ -196,25 +205,27 @@ export function auditOf(objs: string[]): Promise<AuditPage | null> {
 // The catalog's own history: the catalog artifact and every offering and golden path in it, by name.
 export const catalogObjects = (c: Catalog) => [...new Set(['platform-catalog', ...c.offerings.map((o) => o.n), ...c.golden.map((g) => g.n)])];
 
-// The catalog both tabs of Offerings read: one answer per snapshot.
+// The inferred offerings Pacto found, as the catalog and Build's pages read them: one answer per snapshot.
+const inferredList = () => cached('offerings:inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: LIMIT }));
+// an inferred offering a person already accepted is the declared one: listed once, as declared
+const waitingOf = (inf: ProductEntityList | null) => (inf?.entities ?? []).filter((r) => !r.inferredOffering?.acceptedAs).map(inferredOf);
+// What Pacto found and nobody accepted yet, for the pages that start from it (Build's New offering, Welcome) without
+// reading the whole catalog. null: Pacto could not read it, so it is unknown, never none.
+export type FoundCatalog = Pick<Catalog, 'offerings' | 'golden'>;
+export const foundOfferings = (): Promise<FoundCatalog | null> => inferredList().then((inf) => ({ offerings: waitingOf(inf), golden: [] }), () => null);
+
+// The catalog both tabs of Offerings read: one answer per snapshot. Its offerings carry no detail facts (factsOf).
 export function catalog(): Promise<Catalog> {
   return cached('offerings:catalog', async () => {
     const [all, cons, inf, gps] = await Promise.all([
       api.fleetEntities({ kinds: ['offering'], limit: LIMIT }),
       api.fleetEntities({ kinds: ['offering'], consumable: true, limit: LIMIT }).catch(() => null),
-      api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: LIMIT }).catch(() => null),
+      inferredList().catch(() => null),
       api.fleetEntities({ kinds: ['service'], template: 'only', limit: LIMIT }),
     ]);
     const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
-    // an inferred offering a person already accepted is the declared one: listed once, as declared
-    const waiting = (inf?.entities ?? []).filter((r) => !r.inferredOffering?.acceptedAs).map(inferredOf);
-    const declared = await Promise.all((all.entities ?? []).map(async (r) => {
-      const o = offOf(r, byKey.get(r.key));
-      // ponytail: one detail read per declared offering (at most LIMIT); an aggregate availability read when catalogs grow
-      const f = await factsOf(o.key);
-      return f ? { ...o, cs: o.consumers ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o;
-    }));
-    const offerings = declared.concat(waiting);
+    const waiting = waitingOf(inf);
+    const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
     const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
     const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
     return {
@@ -243,6 +254,10 @@ export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
   }).catch(() => null);
 }
 
+// Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
+export const isDeclared = (goal: string, name: string): Promise<boolean> =>
+  goal === 'offer' ? offering(name).then((o) => o?.prov === 'declared') : keyOf('service', name, { template: 'only' }).then((k) => !!k);
+
 // A name in the address resolves to its key: a segment with ':' is a key, otherwise an exact name.
 async function keyOf(kind: 'offering' | 'service', name: string, extra: Record<string, unknown> = {}): Promise<string | null> {
   if (name.includes(':')) return name;
@@ -265,27 +280,34 @@ export function goldenPath(name: string): Promise<GoldenPath | null> {
   });
 }
 
-// A declared offering for the request preview: its shape from the providers the viewer may consume, or null.
+// One offering by name or key, as its catalog card: a declared one with its shape from the providers the viewer may
+// consume, else an inferred one nobody accepted yet, or null. It reads the matches of the name, never the whole catalog.
 export function offering(name: string): Promise<Off | null> {
   return cached(`offerings:off:${name}`, async () => {
-    const [all, cons] = await Promise.all([
-      api.fleetEntities({ kinds: ['offering'], text: name, limit: 20 }),
-      api.fleetEntities({ kinds: ['offering'], text: name, consumable: true, limit: 20 }).catch(() => null),
+    const q = { kinds: ['offering' as const], text: name, limit: 20 };
+    const [all, cons, inf] = await Promise.all([
+      api.fleetEntities(q),
+      api.fleetEntities({ ...q, consumable: true }).catch(() => null),
+      api.fleetEntities({ ...q, declaration: 'inferred' }).catch(() => null),
     ]);
-    const r = (all.entities ?? []).find((x) => x.label === name || x.key === name);
-    return r ? offOf(r, (cons?.entities ?? []).find((x) => x.key === r.key)) : null;
+    const is = (x: ProductEntityRef) => x.label === name || x.key === name;
+    const r = (all.entities ?? []).find(is);
+    if (r) return offOf(r, (cons?.entities ?? []).find((x) => x.key === r.key));
+    return waitingOf(inf).find((o) => o.n === name || o.key === name) ?? null;
   });
 }
 
-// The request form's offering with its consume entries: a consumable list row carries the snippet's yaml only, so the
-// entries come from the offering's detail, from the provider whose snippet pins the same reference. A failed read keeps
-// the offering without them: the form then checks one configuration, as for a snippet with none.
+// The request form's offering with its consume entries and its facts: a consumable list row carries the snippet's yaml
+// only, so the entries come from the offering's detail, from the provider whose snippet pins the same reference. A failed
+// read keeps the offering without them: the form then checks one configuration, as for a snippet with none.
 export async function withEntries(o: Off | null): Promise<Off | null> {
-  if (!o?.snippet) return o;
+  if (!o || o.prov === 'inferred') return o;
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
-  const ps = d?.entity.kind === 'offering' ? ((d as OfferingEntityDetail).offering.providers.items ?? []) : [];
-  const c = ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
-  return c ? { ...o, snippet: { ...o.snippet, entries: c.entries } } : o;
+  if (d?.entity.kind !== 'offering') return o;
+  const ps = (d as OfferingEntityDetail).offering.providers?.items ?? [];
+  const c = o.snippet && ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
+  const f = withFacts(o, factsFrom(d));
+  return c ? { ...f, snippet: { ...f.snippet!, entries: c.entries } } : f;
 }
 
 // What provisions an offering's resources: the provisioning engines the clusters run (Crossplane, a producer), as the
@@ -303,7 +325,7 @@ export function engines(): Promise<Engine[] | null> {
 // where its resources run, its providers), the engines that provision it and its Audit log. null when no offering in the
 // catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; engines: Engine[] | null; audit: AuditPage | null };
 async function inferredRecord(key: string): Promise<string | undefined> {
   const d = await api.fleetEntityDetail('service', key).catch(() => null);
   const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
@@ -311,8 +333,7 @@ async function inferredRecord(key: string): Promise<string | undefined> {
 }
 export function offeringPage(name: string): Promise<OfferingPage | null> {
   return cached(`offerings:page:${name}`, async () => {
-    const c = await catalog();
-    const o = c.offerings.find((x) => x.n === name && x.prov === 'declared') ?? c.offerings.find((x) => x.n === name || x.key === name);
+    const o = await offering(name);
     if (!o) return null;
     const [d, record, en, audit] = await Promise.all([
       o.prov === 'declared' ? api.fleetEntityDetail('offering', o.key).then((x) => (x.entity.kind === 'offering' ? (x as OfferingEntityDetail) : null)) : Promise.resolve(null),
@@ -320,7 +341,7 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
       engines(),
       auditOf([o.n]),
     ]);
-    return { o, d, record, engines: en, audit, catalog: c };
+    return { o, d, record, engines: en, audit };
   });
 }
 
