@@ -452,33 +452,43 @@ func (r *PactoReconciler) provisionedSource(ctx context.Context, pacto *pactov1.
 	if url == "" {
 		return "", nil
 	}
-	read := evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, url)
-	return r.environment(ctx, pacto, service), read
+	env, why := r.environment(ctx, pacto, service)
+	if why != "" {
+		// Guessing would let one environment's report speak for another's: no report counts.
+		return "", func(context.Context) ([]fleet.RawProvisioning, string) { return nil, why }
+	}
+	return env, evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, url)
 }
 
-// environment is the environment pacto's workload runs in: its environment label, else the one environment
-// the Stages of service in its namespace deliver to (the Stages whose verify gate judges this Pacto), else
-// the default environment "". Stages it cannot list place it nowhere either.
+// environment is the environment pacto's workload runs in: its environment label, which Pacto stamps on
+// what it applies (delivery.FluxApplierObjects), else, for a workload applied by hand, the environment the
+// Stages of service in its namespace deliver to (the Stages whose verify gate judges this Pacto), else the
+// default environment "". Stages it cannot list place it nowhere either. why names the Stages when they
+// deliver to several environments: then the environment is unknown.
 // ponytail: one uncached Stage list per reconcile while the Evidence Server runs; a cached read if it costs.
-func (r *PactoReconciler) environment(ctx context.Context, pacto *pactov1.Pacto, service string) string {
+func (r *PactoReconciler) environment(ctx context.Context, pacto *pactov1.Pacto, service string) (env, why string) {
 	if env := pacto.Labels[fleet.TargetEnvironmentLabel]; env != "" {
-		return env
+		return env, ""
 	}
 	var stages dv1.StageList
 	if err := r.APIReader.List(ctx, &stages, client.InNamespace(pacto.Namespace)); err != nil {
-		return ""
+		return "", ""
 	}
-	env := ""
+	var found []string
+	envs := map[string]bool{}
 	for _, s := range stages.Items {
-		if s.Spec.Service.Name != service {
-			continue
+		if s.Spec.Service.Name == service {
+			found = append(found, s.Name+" ("+s.Spec.Environment+")")
+			envs[s.Spec.Environment], env = true, s.Spec.Environment
 		}
-		if env != "" && env != s.Spec.Environment {
-			return ""
-		}
-		env = s.Spec.Environment
 	}
-	return env
+	if len(envs) > 1 {
+		slices.Sort(found)
+		return "", "the environment of Pacto " + pacto.Name + " is unknown: Stages " + strings.Join(found, ", ") +
+			" of " + service + " in " + pacto.Namespace + " deliver to several environments; label it " +
+			fleet.TargetEnvironmentLabel
+	}
+	return env, ""
 }
 
 // buildCollectInput maps the resolved target, its bindings and the persisted observation windows onto the

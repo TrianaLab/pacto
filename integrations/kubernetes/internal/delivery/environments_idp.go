@@ -423,7 +423,8 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 // now points at: none when that revision gives no Secret, and an error,
 // leaving the patches as they are, when Pacto cannot read the Secrets it
 // gives or its workload's containers, or the workload has several and none
-// named like the service. A failed read never removes a patch.
+// named like the service. A failed read never removes a patch. A write also
+// sets its commonMetadata to the Stage's environment label.
 // Only a Kustomization whose UID the private state records is written, so a
 // hand-written one is never touched, and outside platform mode Pacto created
 // none: there the plan prints the patch instead.
@@ -451,14 +452,17 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 			return refused
 		}
 		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
-		if onlyPatch(u, patch) || patch == nil && empty(cur) {
+		env, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
+		if env == stage.Spec.Environment && (onlyPatch(u, patch) || patch == nil && empty(cur)) {
 			continue
 		}
 		var patches any
 		if patch != nil {
 			patches = []any{patch}
 		}
-		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"patches": patches}}); err != nil {
+		// A Kustomization created before Pacto stamped the environment gets it here.
+		spec := map[string]any{"patches": patches, "commonMetadata": delivery.EnvironmentMetadata(stage.Spec.Environment)}
+		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": spec}); err != nil {
 			return err
 		}
 	}

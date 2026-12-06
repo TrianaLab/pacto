@@ -329,3 +329,31 @@ func TestPromoterRefusesAmbiguousConnectionContainer(t *testing.T) {
 		}
 	}
 }
+
+// TestManagedKustomizationStampsTheEnvironment: the Kustomization Pacto
+// creates for a managed Stage labels every object it applies, the workload's
+// Pacto included, with the Stage's environment; one created before that, or
+// whose label someone changed, gets it on the next wiring, with no patch to
+// write.
+func TestManagedKustomizationStampsTheEnvironment(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	s := pe.stage(t, "staging", "payments-staging")
+	env := func() string {
+		v, _, _ := unstructured.NestedString(pe.flux(t, "Kustomization", "staging", "payments-staging").Object,
+			"spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
+		return v
+	}
+	if got := env(); got != "staging" {
+		t.Fatalf("created with environment %q, want staging", got)
+	}
+	k := pe.flux(t, "Kustomization", "staging", "payments-staging")
+	unstructured.RemoveNestedField(k.Object, "spec", "commonMetadata")
+	must(t, pe.c.Update(t.Context(), k))
+	ptr := pe.flux(t, "OCIRepository", "staging", "payments-staging")
+	src := fluxApplier{&source{obj: ptr, repo: "reg.example/apps/payments"}}
+	must(t, pe.r.wireConnections(t.Context(), s, src))
+	if got := env(); got != "staging" {
+		t.Fatalf("rewired with environment %q, want staging", got)
+	}
+}

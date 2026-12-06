@@ -545,11 +545,20 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 		kind, api = "HelmRelease", fluxHelmAPI
 	} else {
 		applier["sourceRef"], applier["path"], applier["prune"], applier["deletionPolicy"] = source, "./", true, "Orphan"
+		applier["commonMetadata"] = EnvironmentMetadata(in.Environment)
 	}
 	return []map[string]any{
 		{"apiVersion": fluxSourceAPI, "kind": "OCIRepository", "metadata": meta(), "spec": pointer},
 		{"apiVersion": api, "kind": kind, "metadata": meta(), "spec": applier},
 	}
+}
+
+// EnvironmentMetadata is the commonMetadata of a Kustomization Pacto applies
+// a Stage's versions through: every object it applies, the workload's Pacto
+// included, carries EnvironmentLabel naming the Stage's environment, so the
+// operator matches its provisioning reports to that environment alone.
+func EnvironmentMetadata(environment string) map[string]any {
+	return map[string]any{"labels": map[string]any{EnvironmentLabel: environment}}
 }
 
 // DeployerObjects are the account the Flux objects of service apply each

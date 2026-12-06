@@ -8,6 +8,10 @@ Under `profile: platform` with Flux (`platform.flux.install`), a service no appl
 yet gets, in each placed environment, an `OCIRepository` and a Kustomization
 or HelmRelease named `<service>-<environment>`. They are created suspended,
 and the pointer has no `spec.ref`, so nothing applies before a person.
+The Kustomization labels every object it applies, the service's Pacto
+included, with `delivery.pacto.trianalab.io/environment` through
+`spec.commonMetadata`, so the operator matches provisioning reports to that
+environment.
 
 The first promote waits for a person, and its question starts with the
 placement, such as "deploy payments to namespace staging?". Approving it

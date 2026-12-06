@@ -38,6 +38,10 @@ func TestFluxApplierObjectsManifests(t *testing.T) {
 		!reflect.DeepEqual(dig(k, "spec", "sourceRef"), map[string]any{"kind": "OCIRepository", "name": "payments-staging"}) {
 		t.Fatalf("kustomization %v", k)
 	}
+	// Every object it applies, the workload's Pacto included, names the environment.
+	if dig(k, "spec", "commonMetadata", "labels", EnvironmentLabel) != "staging" {
+		t.Fatalf("kustomization commonMetadata %v", dig(k, "spec", "commonMetadata"))
+	}
 }
 
 // checkSuspendedManaged checks each object is name in namespace name,

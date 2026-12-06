@@ -215,3 +215,16 @@ func TestProvisionedNeedsReaderAndResolvedRef(t *testing.T) {
 		}
 	}
 }
+
+// A workload with no environment label whose Stages deliver to several environments reads Unknown, with the
+// reason naming them: no report, whatever its environment, counts.
+func TestProvisionedUnknownEnvironmentReadsUnknown(t *testing.T) {
+	why := "the environment of Pacto payments is unknown: Stages a (pr-482), b (qa) of payments in pr-482 " +
+		"deliver to several environments; label it " + fleet.TargetEnvironmentLabel
+	in := provInput([]fleet.RawProvisioning{routeReport()}, why)
+	in.Environment, in.Provisioned = "", func(context.Context) ([]fleet.RawProvisioning, string) { return nil, why }
+	status, msg := operatorStatus(t, in)
+	if status != "Unknown" || !strings.Contains(msg, "Stages a (pr-482), b (qa)") {
+		t.Fatalf("status %s, finding %q", status, msg)
+	}
+}

@@ -10,6 +10,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -49,29 +50,35 @@ func TestProvisionedSourceNeedsTheEvidenceServer(t *testing.T) {
 	}
 }
 
-// The environment is the Pacto's label, else the one environment the Stages of its service in its namespace
-// deliver to, else the default.
+// The environment is the Pacto's label, which Pacto stamps on what it applies, else the one environment the
+// Stages of its service in its namespace deliver to, else the default; Stages that deliver to several make it
+// unknown, naming them.
 func TestPactoEnvironment(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = dv1.AddToScheme(scheme)
 	p := &pactov1.Pacto{ObjectMeta: metav1.ObjectMeta{Namespace: "pr-482", Name: "payments"}}
+	labelled := p.DeepCopy()
+	labelled.Labels = map[string]string{fleet.TargetEnvironmentLabel: "pr-482"}
+	two := []client.Object{stageOf("pr-482", "a", "payments", "pr-482"), stageOf("pr-482", "b", "payments", "qa")}
 	cases := []struct {
-		name   string
-		stages []client.Object
-		want   string
+		name      string
+		pacto     *pactov1.Pacto
+		stages    []client.Object
+		want, why string
 	}{
-		{"one Stage", []client.Object{stageOf("pr-482", "payments", "payments", "pr-482"),
-			stageOf("pr-482", "other", "ledger", "qa"), stageOf("prod", "payments", "payments", "production")}, "pr-482"},
-		{"two Stages agree", []client.Object{stageOf("pr-482", "a", "payments", "pr-482"),
-			stageOf("pr-482", "b", "payments", "pr-482")}, "pr-482"},
-		{"two Stages disagree", []client.Object{stageOf("pr-482", "a", "payments", "pr-482"),
-			stageOf("pr-482", "b", "payments", "qa")}, ""},
-		{"no Stage", nil, ""},
+		{"a labelled member workload", labelled, two, "pr-482", ""},
+		{"one Stage", p, []client.Object{stageOf("pr-482", "payments", "payments", "pr-482"),
+			stageOf("pr-482", "other", "ledger", "qa"), stageOf("prod", "payments", "payments", "production")}, "pr-482", ""},
+		{"two Stages agree", p, []client.Object{stageOf("pr-482", "a", "payments", "pr-482"),
+			stageOf("pr-482", "b", "payments", "pr-482")}, "pr-482", ""},
+		{"two Stages disagree", p, two, "", "the environment of Pacto payments is unknown: Stages a (pr-482), b (qa) " +
+			"of payments in pr-482 deliver to several environments; label it " + fleet.TargetEnvironmentLabel},
+		{"no Stage", p, nil, "", ""},
 	}
 	for _, tc := range cases {
 		r := &PactoReconciler{APIReader: fake.NewClientBuilder().WithScheme(scheme).WithObjects(tc.stages...).Build()}
-		if got := r.environment(context.Background(), p, "payments"); got != tc.want {
-			t.Errorf("%s: environment %q, want %q", tc.name, got, tc.want)
+		if got, why := r.environment(context.Background(), tc.pacto, "payments"); got != tc.want || why != tc.why {
+			t.Errorf("%s: environment %q (%q), want %q (%q)", tc.name, got, why, tc.want, tc.why)
 		}
 	}
 	refuse := func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
@@ -79,7 +86,22 @@ func TestPactoEnvironment(t *testing.T) {
 	}
 	failing := fake.NewClientBuilder().WithScheme(scheme).WithObjects(stageOf("pr-482", "payments", "payments", "pr-482")).
 		WithInterceptorFuncs(interceptor.Funcs{List: refuse}).Build()
-	if got := (&PactoReconciler{APIReader: failing}).environment(context.Background(), p, "payments"); got != "" {
-		t.Errorf("Stages it cannot list place it in %q", got)
+	if got, why := (&PactoReconciler{APIReader: failing}).environment(context.Background(), p, "payments"); got != "" || why != "" {
+		t.Errorf("Stages it cannot list place it in %q (%q)", got, why)
+	}
+}
+
+// With several Stages and no label no report counts: the reader says why, naming the Stages.
+func TestProvisionedSourceUnknownEnvironment(t *testing.T) {
+	scheme := runtime.NewScheme()
+	_ = dv1.AddToScheme(scheme)
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(stageOf("pr-482", "a", "payments", "pr-482"),
+		stageOf("pr-482", "b", "payments", "qa")).Build()
+	r := &PactoReconciler{APIReader: c, EvidenceURL: func() string { return "http://127.0.0.1:1" }}
+	p := &pactov1.Pacto{ObjectMeta: metav1.ObjectMeta{Namespace: "pr-482", Name: "payments"}}
+	env, read := r.provisionedSource(context.Background(), p, "payments")
+	raws, why := read(context.Background())
+	if env != "" || raws != nil || !strings.Contains(why, "Stages a (pr-482), b (qa)") {
+		t.Fatalf("environment %q, reports %v, why %q", env, raws, why)
 	}
 }
