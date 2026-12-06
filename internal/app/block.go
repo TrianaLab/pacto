@@ -344,7 +344,8 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // so a kind filter answers a short page with Next rather than pulling the
 // whole index. An index read in part, or a listed bundle that cannot be
 // read, makes the page partial. The settings kind lists the settings
-// history instead (settingsHistory).
+// history instead (settingsHistory), the placement kind each placement's
+// newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
 // the caller may consume in the fleet the registry publishes.
@@ -352,11 +353,8 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
 	}
-	if q.Kind == block.KindSource {
-		return g.s.listSources(ctx, q)
-	}
-	if q.Kind == block.KindSettings {
-		return g.s.settingsHistory(ctx, q)
+	if list, ok := kindLists[q.Kind]; ok {
+		return list(g.s, ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
@@ -395,6 +393,13 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		}
 	}
 	return page, nil
+}
+
+// kindLists lists the kinds whose page is not read from the index.
+var kindLists = map[block.Kind]func(*Service, context.Context, block.ListQuery) (block.ListPage, error){
+	block.KindSource:    (*Service).listSources,
+	block.KindSettings:  (*Service).settingsHistory,
+	block.KindPlacement: (*Service).listPlacements,
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among

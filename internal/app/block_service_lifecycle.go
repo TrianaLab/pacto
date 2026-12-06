@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"path"
 	"time"
 
@@ -9,8 +10,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// planLifecycle drafts the next version of the service c names from the
-// newest version its repository holds (LifecycleDraft).
+// planLifecycle drafts the next version of the service, offering or golden
+// path c names from the newest version its repository holds (LifecycleDraft).
 func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
 	g, repo := blockRegistry{s}, path.Join(c.Registry, c.Name)
 	head, err := g.Head(ctx, repo)
@@ -24,5 +25,20 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+head+": "+err.Error())
 	}
-	return block.LifecycleDraft(b.Files[DefaultContractPath], c, time.Now())
+	p, err := block.LifecycleDraft(b.Files[DefaultContractPath], c, time.Now())
+	if err != nil || c.Kind == block.KindService {
+		return p, err
+	}
+	// an offering or a golden path keeps every other file of its bundle (its
+	// producers, schemas and templates): only its contract changes
+	files := maps.Clone(b.Files)
+	maps.Copy(files, p.Files)
+	p.Files, p.IntentDigest = files, filesDigest(files)
+	return p, nil
+}
+
+// editsContract says c is an Edit of a published offering or golden path
+// with no start: a path its kind lists set (EditPaths).
+func editsContract(c block.Change) bool {
+	return c.Start == nil && c.Action == "" && c.Edit != nil && len(c.Edit.Set) > 0
 }

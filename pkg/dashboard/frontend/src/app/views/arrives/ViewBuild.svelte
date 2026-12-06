@@ -20,7 +20,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp, ladRule } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edTryPath, edGraph, edDiff, slugName, readClusters, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readClusters, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -78,6 +78,12 @@
     if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; gSel = ''; plan = null; refused = null; }
     // the step's card opens either way: it names what is on the step now, or the refusal at its + Add gate
     if (location.hash !== mFHref(`env:${b}/gate:${lid}:${seg}`)) location.hash = mFHref(`env:${b}/gate:${lid}:${seg}`);
+  };
+  // Remove on the step card takes a gate off the step in the draft (#600 M13c2); Preview the impact plans the platform map
+  // without it, and the gate panel on Delivery deletes the gate block once no step names it
+  const detach = (type: string, lid: string, seg: string) => {
+    const x = $state.snapshot(d) as EdDraft; const bad = edDropGate(x, lid, seg, type);
+    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; plan = null; refused = null; }
   };
   // a line is its wide hit path or the drawn segment over it (which takes the pointer where the two overlap)
   const lineAt = (e: Event) => { const t = e.target as Element; const h = t.closest?.<SVGElement>('[data-gdrop]'); if (h) return h.dataset.gdrop!.split('|'); const p = t.closest?.<SVGElement>('.mt-p[data-seg]'); const lid = p?.closest<SVGElement>('.mt-l[data-mhl]')?.dataset.mhl; return p && lid ? [lid, p.dataset.seg!] : undefined; };
@@ -193,9 +199,12 @@
   const ladDel = (l: Ladder): DelItem => ({ key: 'mladder:' + l.id, label: 'Delete ladder', verb: 'Delete', kind: 'ladder', name: slugName(l.name), uses: l.services ? [`${plural(l.services, 'service')} follow it`] : [], usesLabel: 'Services that follow it', change: { kind: 'ladder', name: slugName(l.name), action: 'delete' } });
   // ponytail: the kernel's ladder delete, refused with LadderInUse while it cannot tell which services follow the ladder; the
   // map-document delete (dropping it from platform-map) returns once that in-use rule reads the assignments
-  // Remove gate from this step (the mockup's gateon:<ladder>:<step>:<gate>): the ladder document planned without it
+  // Remove gate from this step (the mockup's gateon:<ladder>:<step>:<gate>): the dialog previews the ladder document planned
+  // without it
   const gateOffDel = (l: Ladder, a: string, b: string, type: string): DelItem => ({ key: `gateon:${l.id}:${a}>${b}:${type}`, label: 'Remove gate from this step', verb: 'Remove', kind: 'gate', name: `${type} on ${l.name} ${nmOf(a)} → ${nmOf(b)}`, uses: [`changes from ${nmOf(a)} to ${nmOf(b)} stop waiting for ${type}`], usesLabel: 'Impact',
-    change: planG((g) => { const x = g.ladders.find((y) => y.id === l.id); if (x) x.gates = { ...x.gates, [`${a}>${b}`]: (x.gates[`${a}>${b}`] ?? []).filter((y) => y.type !== type) }; }) });
+    change: planG((g) => { const x = g.ladders.find((y) => y.id === l.id); if (x) x.gates = { ...x.gates, [`${a}>${b}`]: (x.gates[`${a}>${b}`] ?? []).filter((y) => y.type !== type) }; }),
+    // confirmed, the gate leaves the step in the draft (edDropGate): the map is planned and published without it with the rest of the draft
+    act: async () => { detach(type, l.id, `${a}>${b}`); return ladErr || `${type} leaves ${nmOf(a)} → ${nmOf(b)} in the draft`; } });
   // Delete a gate (the mockup's gateblock:<gate>): the kernel's delete of the gate block, refused with BlockInUse while a
   // ladder step of the platform map holds it
   const gateDel = (type: string): DelItem => ({ key: 'gateblock:' + type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: type, uses: gateUses(type).map((u) => `on the way into ${nmOf(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used',
@@ -276,7 +285,7 @@
         {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
           {#if gseg}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Gates on the way into {gseg.b} <span class="more">{gseg.l?.name ?? gseg.lid} · {gseg.a} → {gseg.b}</span></h3>
-            <ul class="rows mt-gl">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{gateWords(g)}</span></span><span class="s"><span class="more">would hold {gateHeld(g, gseg.l!, gseg.a, gseg.b)}</span> <button type="button" class="btn sm" onclick={() => dm?.open(gateOffDel(gseg.l!, gseg.a, gseg.b, g.type))}>Remove</button></span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
+            <ul class="rows mt-gl">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{gateWords(g)}</span></span><span class="s"><span class="more">would hold {gateHeld(g, gseg.l!, gseg.a, gseg.b)}</span> <button type="button" class="btn sm" data-gdel="{gseg.lid}|{gseg.a}>{gseg.b}|{g.type}" onclick={() => dm?.open(gateOffDel(gseg.l!, gseg.a, gseg.b, g.type))}>Remove</button></span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
             {@const here = gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : []}{@const other = (map?.gates ?? []).filter((g) => !here.some((x) => x.type === g.type))}{@const key = `${gseg.lid}|${gseg.a}>${gseg.b}`}
             <div class="mt-add"><label class="fld"><span>Add a gate</span><select data-gsel={key} value={gSel || other[0]?.type || (map?.gates ?? [])[0]?.type || ''} onchange={(e) => (gSel = e.currentTarget.value)}>{#each map?.gates ?? [] as g (g.type)}{@const ex = here.some((x) => x.type === g.type)}<option value={g.type}>{g.type}{g.label !== g.type ? ` · ${g.label}` : ''}{ex ? ' (already on this step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-gadd={key} onclick={() => attach(gSel || other[0]?.type || (map?.gates ?? [])[0]?.type, gseg.lid, `${gseg.a}>${gseg.b}`)}>+ Add gate</button><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>{#if here.length}<p class="more mt-onstep">One gate per type on each step: {here.map((x) => x.type).join(', ')} {here.length === 1 ? 'is' : 'are'} already here.</p>{/if}<p class="mp-ref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
           {:else if gb}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">◆ {gb.type} <span class="more">gate · {gb.label}</span></h3><p>{gateWords(gb)}</p>

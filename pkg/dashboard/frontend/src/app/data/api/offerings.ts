@@ -19,6 +19,8 @@ export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
   // an inferred offering's producer and summary, as the fleet read them
   producer?: string; summary?: string;
+  // a declared offering's owner team (Edit starts from it and its summary)
+  owner?: string;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
@@ -173,6 +175,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
+    summary: r.summary || undefined, owner: r.owner || undefined,
   };
 }
 

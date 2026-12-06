@@ -64,6 +64,10 @@
       toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
     }
   }
+  // Edit a draft (#600 M13c2): a saved draft is immutable, so Edit loads it into Declare this service and Save draft saves
+  // the change as a new draft, then withdraws the one it supersedes
+  let editing = $state<{ tag: string; digest: string } | null>(null);
+  async function editDraft(d: { tag: string; digest: string }) { await load(d); if (loaded?.tag === d.tag) editing = d; }
   // the declaration plans then signs (two reads): the buttons say so while it runs, and a second click waits
   let busy = $state<'' | 'sign' | 'draft'>('');
   async function declare(mode: 'sign' | 'draft') {
@@ -79,10 +83,15 @@
       const intentDigest = d.plan.intentDigest;
       const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode, accept, ...(fromDraft ? { fromDraft } : {}) });
       if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
+      let superseded = '';
+      if (mode === 'draft' && editing) {
+        const w = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode: 'withdraw', fromDraft: editing });
+        superseded = w.refusal ? ` ${editing.tag} stays open: ${w.refusal.message || w.refusal.code}` : ` It supersedes ${editing.tag}, now withdrawn.`;
+      }
       forget();
-      loaded = null;
+      loaded = null; editing = null;
       window.dispatchEvent(new Event('pacto:refresh'));
-      toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
+      toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.${superseded}` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
     } finally {
@@ -104,7 +113,7 @@
   {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
 </Fold>
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
-  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => load({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button></div></div>{/each}</div>
+  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => load({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />

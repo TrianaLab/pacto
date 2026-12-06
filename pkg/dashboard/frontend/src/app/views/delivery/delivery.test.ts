@@ -328,6 +328,12 @@ describe('a decision and a Stage', () => {
     expect(S.hist).toEqual([{ ver: '1.5.0', outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
+    // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null).targets[0];
+    expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
+    expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
+    expect(lv('observe').down).toBe('');
+    expect(lv()).toMatchObject({ level: '', up: '', down: '' });
   });
 
   it('reads the running artifact lifecycle on a Stage in words, and nothing when it is not read', () => {
@@ -435,6 +441,10 @@ describe('Delivery pages', () => {
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
     expect(document.querySelector('.ph-del')).toBeNull();
+    // a withdrawn day-2 request asks again with changes through the service's dialog of the same type (M13c2)
+    const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D0, withdrawn: true, op: { ...D0.op!, spec: { ...D0.op!.spec, type: 'delivery.pacto.trianalab.io/restart' } } }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-askagain]')?.getAttribute('href')).toBe(`#/services/${encodeURIComponent(D0.svc)}?op=restart`);
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: null, id: 'nope' } }); await settle();
     expect(document.querySelector('.empty b')!.textContent).toBe('No decision nope');
   });
