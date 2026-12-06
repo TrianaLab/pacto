@@ -18,7 +18,7 @@
   import BuiltBy from './BuiltBy.svelte';
   import SchemaForm, { valuesOf } from '../../kit/SchemaForm.svelte';
   import Lbx from '../../kit/Lbx.svelte';
-  import { withQ, pathOf, detailHref, GLOSS, lbxSummary } from '../../kit/kit.ts';
+  import { withQ, pathOf, detailHref, GLOSS, lbxSummary, fmt } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import Sw from './Sw.svelte';
   import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
@@ -45,7 +45,7 @@
 
   // The service field's suggestions, read again as the person types; a late answer for an older prefix is dropped. When
   // the answer lands on a focused field, the popup opens again on it (enhanceDatalists reads the datalist on focus).
-  let svcs = $state<SvcChoice[]>([]);
+  let svcs = $state<SvcChoice[] & { total?: number }>([]);
   let svcIn = $state<HTMLInputElement>();
   let sseq = 0;
   async function suggest(text: string) {
@@ -137,7 +137,7 @@
       {:else if s >= 1 && off && !off.requestable}
         <div class="callout warn" role="alert"><b>You cannot request {off.n}.</b> {off.prov === 'inferred' ? 'It was found running and is not accepted yet: the platform team reviews it first.' : 'It is not accepted for you, or its providers declare no closed parameters.'} <a href="#/offerings/{encodeURIComponent(off.n)}">Open {off.n}</a></div>
       {:else if s === 1 && off}
-        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label>{#if svc && envs?.length}<div class="fld ci-envs"><span>Environments</span><Lbx id="ci-env" key="env" label="Environments" multi ph="Find an environment" all="Every environment ({envs.length})" allV="all" sel={envQ === 'all' ? ['all'] : picked.map((e) => e.name)} groups={[['', envs.map((e) => [e.name, e.name])]]}>{#snippet sum()}Environments: <b>{picked.length ? lbxSummary(picked.map((e) => e.name)) : 'none picked'}</b>{/snippet}</Lbx><small>The values below apply in every environment of {svc}; pick one to give it its own values, written to its environment file</small></div>
+        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted{#if (svcs.total ?? 0) > svcs.length}. Showing {svcs.length} of {fmt(svcs.total!)}: type to narrow{/if}</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label>{#if svc && envs?.length}<div class="fld ci-envs"><span>Environments</span><Lbx id="ci-env" key="env" label="Environments" multi ph="Find an environment" all="Every environment ({envs.length})" allV="all" sel={envQ === 'all' ? ['all'] : picked.map((e) => e.name)} groups={[['', envs.map((e) => [e.name, e.name])]]}>{#snippet sum()}Environments: <b>{picked.length ? lbxSummary(picked.map((e) => e.name)) : 'none picked'}</b>{/snippet}</Lbx><small>The values below apply in every environment of {svc}; pick one to give it its own values, written to its environment file</small></div>
           {:else}<p class="more" role="status">{!svc || envs?.length === 0 ? 'The values below apply wherever the service runs.' : envs === null ? `Pacto could not read ${svc}'s environments, so the values below apply wherever it runs.` : `Pacto is reading ${svc}'s environments…`}</p>{/if}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}
           {#each picked as e (e.name)}{#if ev[e.name]}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} env={e.name} bind:vals={ev[e.name]} check={envChecker(c, e.name)} name={(k) => ek(e.name, k)} onset={(k, v) => setEnvVal(e.name, k, v)} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}{/if}{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}

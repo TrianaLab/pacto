@@ -145,13 +145,14 @@ export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
 // The services a person may request an offering for, as they type: their own teams' first, then any other declared
 // service they may change, prefix matches before the rest. A failed read of their own is only a shorter list.
 export type SvcChoice = { n: string; team: string; mine: boolean };
-export async function serviceChoices(text: string): Promise<SvcChoice[]> {
+// total: how many services match in all, so a field that lists the first ones says how many it holds back.
+export async function serviceChoices(text: string): Promise<SvcChoice[] & { total?: number }> {
   const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, text: text.trim() || undefined, limit: 20 };
   const [me, all] = await Promise.all([api.fleetEntities({ ...q, viewScope: 'me' }).catch(() => null), api.fleetEntities({ ...q, viewScope: 'fleet' })]);
   const t = text.trim().toLowerCase(), seen = new Set<string>(), out: SvcChoice[] = [];
   for (const [l, mine] of [[me, true], [all, false]] as const) for (const r of l?.entities ?? []) if (!seen.has(r.label)) { seen.add(r.label); out.push({ n: r.label, team: r.owner ?? '', mine }); }
   const rank = (c: SvcChoice) => (c.mine ? 0 : 2) + (c.n.toLowerCase().startsWith(t) ? 0 : 1);
-  return out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n));
+  return Object.assign(out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)), { total: all.total });
 }
 
 // The signature of a golden path in the mockup's words: only a verified one is signed; anything else is not fine.

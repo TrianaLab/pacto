@@ -109,7 +109,8 @@ export function releaseOf(label: string): Release | null {
   const b = label.split('/');
   return b.length === 3 ? { cluster: 'unknown', ns: b[0], name: b[2] } : null;
 }
-export const readReleases = (): Promise<Release[] | null> => cached('arr:releases', () => soft(api.fleetEntities({ kinds: ['target'], limit: 200 }).then((l) => (l.entities ?? []).map((e) => releaseOf(e.label)).filter((r): r is Release => !!r))));
+// total: how many targets Pacto reads in all, so the picker says when it holds only the first 200
+export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => cached('arr:releases', () => soft(api.fleetEntities({ kinds: ['target'], limit: 200 }).then((l) => Object.assign((l.entities ?? []).map((e) => releaseOf(e.label)).filter((r): r is Release => !!r), { total: (l.total ?? 0) > (l.entities ?? []).length ? l.total : undefined }))));
 export const readTeams = (): Promise<string[] | null> => cached('arr:teams', () => soft(api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).filter(ownsToday).map((e) => e.label))])));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
