@@ -350,6 +350,7 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
     await view(page).getByRole('button', { name: 'Discard' }).click();
   });
   // deleting staging on the edge cluster: its ladder moves to a new environment (a ladder keeps two), then it is deleted
+  // (the kernel refuses its publish while it offers redis, EnvironmentInUse, so step 4 offers no Discard: the draft ends with the page)
   const deleteStaging = async (page: Page) => {
     await open(page, '#/build/environments');
     await view(page).locator('[data-led-add]').click();
@@ -365,20 +366,14 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
   test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {
     const gone = await deleteStaging(page);
     await expect(gone, 'the Stages into it retire with it').toContainText(/Retires (\d+ Stages?|the Stages) into edge-cluster\/staging/);
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
   });
   test('[UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish', async ({ page }) => {
     const gone = await deleteStaging(page);
     await expect(gone, 'its placements go once the ladders publish').toContainText('where it runs goes once the ladders publish: placement edge-cluster-staging');
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
   });
   test('[UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering', async ({ page }) => {
     const gone = await deleteStaging(page);
     await expect(gone, 'it releases the environment offering').toContainText(/releasing the environment offering demo\.pacto\.local\/offerings\/vcluster@sha256:/);
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
   });
   test('[UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering', async ({ page }) => {
     await open(page, '#/build/new?goal=environment&step=1');

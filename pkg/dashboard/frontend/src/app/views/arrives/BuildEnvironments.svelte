@@ -56,6 +56,9 @@
   const dropStep = (lid: string, i: number) => path(lid, d.ladders.find((l) => l.id === lid)!.path.filter((_, k) => k !== i), `[data-ld-add="${lid}"]`);
   const addStep = (lid: string, id: string) => { if (id) path(lid, [...d.ladders.find((l) => l.id === lid)!.path, id]); };
   const slug = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  // Runs on takes a cluster selector (region=eu) or an environment offering by reference (registry/path@sha256:…; one
+  // not pinned by digest is refused at the field)
+  const isRef = (v: string) => /^[a-z0-9.-]+(:\d+)?\/[^\s=]+$/i.test(v);
   // Delete ladder, the mockup's data-ld-del: a ladder services follow is refused at its card with the kernel's LadderInUse;
   // one nobody follows leaves the draft (Preview the impact plans the change)
   function delLadder(lid: string) {
@@ -186,11 +189,11 @@
           <p class="ed-pv"><b>{plural(o?.services ?? 0, 'service')}</b> <span class="more">follow it · {o?.provenance ?? 'new'}{o?.source ? ` from ${o.source}` : ''}</span></p>
           <p class="lm-nf"><button type="button" class="linkb" data-ld-del={l.id} onclick={() => delLadder(l.id)}>Delete ladder</button></p>
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
-      <section class="sec" id="ed-order" aria-labelledby="ede-h"><h2 id="ede-h" class="h4">Environments</h2><div class="ed-grid">{#each d.envs as e (e.id)}{@const r = G.rungs.find((x) => x.id === e.id)}
+      <section class="sec" id="ed-order" aria-labelledby="ede-h"><h2 id="ede-h" class="h4">Environments</h2><div class="ed-grid">{#each d.envs as e (e.id)}{@const r = G.rungs.find((x) => x.id === e.id)}{@const off = e.sel ? undefined : e.off ?? offOf(e.id)}
         <section class="card lm-n ed-n" data-edk={e.id} aria-label="Environment {e.name}"><h3 class="lm-nh" id="ed-{e.id}">{e.name}{#if !map.rungs.some((x) => x.id === e.id)} <span class="tag acc">new</span>{:else if r?.source === 'inferred'} <span class="tag dash">inferred</span>{/if}</h3>
           <label class="fld"><span>Name</span><input data-led-name={e.id} value={e.name} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.name = slug(ev.currentTarget.value); })}></label>
-          <label class="fld"><span>Runs on</span><input data-led-sel={e.id} value={e.sel ?? ''} placeholder={r?.envs.length ? 'unchanged, or region=eu' : 'region=eu'} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { x.envs.find((y) => y.id === e.id)!.sel = ev.currentTarget.value.trim() || undefined; })}></label>
-          {#if e.off || offOf(e.id)}<label class="fld"><span>Environment offering</span><input data-led-off={e.id} value={e.off ?? offOf(e.id)} placeholder="registry.example.com/offerings/vcluster@sha256:…" autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { const v = ev.currentTarget.value.trim(); x.envs.find((y) => y.id === e.id)!.off = v && v !== offOf(e.id) ? v : undefined; })}><small>The offering that creates each cluster, pinned by digest.</small></label>{/if}
+          <label class="fld"><span>Runs on</span><input data-led-sel={e.id} data-led-off={off ? e.id : undefined} value={e.sel ?? off ?? ''} placeholder={r?.envs.length ? 'unchanged, or region=eu' : 'region=eu'} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => { const v = ev.currentTarget.value.trim(), y = x.envs.find((z) => z.id === e.id)!; if (isRef(v)) { y.sel = undefined; y.off = v !== offOf(e.id) ? v : undefined; } else { y.sel = v || undefined; y.off = undefined; } })}></label>
+          {#if off}<p class="ed-pv">each cluster the environment offering creates, pinned by digest</p>{/if}
           {#if e.sel}{@const on = runsOn(e.sel)}<p class="ed-pv">{on.length ? `runs on ${plural(on.length, 'cluster')}: ${on.slice(0, 3).join(', ')}${on.length > 3 ? ` +${on.length - 3}` : ''}` : labels ? `no cluster matches ${e.sel}` : 'the cluster labels are unknown: Pacto could not read them'}</p>{/if}
           <p class="ed-pv">{#if r?.envs.length}<span class="lm-ds" aria-hidden="true">{#each r.envs as t (t.name)}<i class="lmd lmd-{t.st}"></i>{/each}</span><span class="ed-cnt">today: {plural(r.envs.length, 'target')}</span> <span class="more ed-names" title={r.envs.map((t) => t.name).join(', ')}>{r.envs.slice(0, 3).map((t) => t.name).join(', ')}{r.envs.length > 3 ? ` +${r.envs.length - 3}` : ''}</span>{:else}<span class="ed-cnt">no target yet</span>{/if}</p>
           <p class="more">{r?.ladders.length ? `On ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'On no ladder'}</p>
