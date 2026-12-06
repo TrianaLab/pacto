@@ -369,12 +369,12 @@ func TestNewestAccepted(t *testing.T) {
 	w.p.listings = nil
 	w.reg.tagsErr = errors.New("503")
 	// A read that fails is an error, never an untrusted publisher.
-	if v, why, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || why != "" || err == nil || !strings.Contains(err.Error(), "cannot be listed") {
+	if v, why, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || why != "" || !errContains(err, "cannot be listed") {
 		t.Fatalf("listing %+v %q %v", v, why, err)
 	}
 	w.p.Root = func() (root.TrustedMaterial, error) { return nil, errors.New("tuf") }
 	w.p.tm, w.p.rootNext = nil, time.Time{}
-	if v, _, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || err == nil || !strings.Contains(err.Error(), "trusted root") {
+	if v, _, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || !errContains(err, "trusted root") {
 		t.Fatalf("root %+v %v", v, err)
 	}
 }
@@ -400,12 +400,12 @@ func TestAdoptPassReadsCandidateByExactVersion(t *testing.T) {
 	}
 	w.p.listings = nil
 	w.reg.tagsErr = errors.New("503")
-	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || err == nil || !strings.Contains(err.Error(), "cannot be listed") {
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || !errContains(err, "cannot be listed") {
 		t.Fatalf("listing %+v %v", c, err)
 	}
 	w.p.Root = func() (root.TrustedMaterial, error) { return nil, errors.New("tuf") }
 	w.p.tm, w.p.rootNext = nil, time.Time{}
-	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || err == nil || !strings.Contains(err.Error(), "trusted root") {
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || !errContains(err, "trusted root") {
 		t.Fatalf("root %+v %v", c, err)
 	}
 }

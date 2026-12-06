@@ -170,25 +170,8 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 		return reconcile.Result{}, client.IgnoreNotFound(err)
 	}
 	r.observe(stage)
-	if stage.Status.Level == "" {
-		// The one level write not done through an operation. A Stage whose
-		// status was lost seeds back to its startLevel, which an admin chose
-		// when creating it.
-		return reconcile.Result{RequeueAfter: immediately}, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
-			if s.Status.Level == "" {
-				s.Status.Level = delivery.CurrentLevel(s.Spec, s.Status)
-			}
-		})
-	}
-	if stage.Status.Stream.ID == "" {
-		return reconcile.Result{RequeueAfter: immediately}, r.seedStream(ctx, stage)
-	}
-	if stage.Status.Cluster.ID != r.ClusterID {
-		// Published where a caller bound in the Stage's namespace reads it:
-		// a client plans on it, so its plan digest names this cluster too.
-		return reconcile.Result{RequeueAfter: immediately}, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
-			s.Status.Cluster.ID = r.ClusterID
-		})
+	if seeded, err := r.seedStatus(ctx, stage); seeded {
+		return reconcile.Result{RequeueAfter: immediately}, err
 	}
 	if err := r.streamConflict(ctx, stage); err != nil {
 		return reconcile.Result{}, err
@@ -220,6 +203,31 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 		return reconcile.Result{}, err
 	}
 	return reconcile.Result{RequeueAfter: r.resyncBy(stage, expires)}, nil
+}
+
+// seedStatus writes the first missing one of the Stage's level, stream and
+// cluster in its status; false when none is missing.
+func (r *StageReconciler) seedStatus(ctx context.Context, stage *dv1.Stage) (bool, error) {
+	switch {
+	case stage.Status.Level == "":
+		// The one level write not done through an operation. A Stage whose
+		// status was lost seeds back to its startLevel, which an admin chose
+		// when creating it.
+		return true, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+			if s.Status.Level == "" {
+				s.Status.Level = delivery.CurrentLevel(s.Spec, s.Status)
+			}
+		})
+	case stage.Status.Stream.ID == "":
+		return true, r.seedStream(ctx, stage)
+	case stage.Status.Cluster.ID != r.ClusterID:
+		// Published where a caller bound in the Stage's namespace reads it:
+		// a client plans on it, so its plan digest names this cluster too.
+		return true, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+			s.Status.Cluster.ID = r.ClusterID
+		})
+	}
+	return false, nil
 }
 
 // witnessAndRevert witnesses edits made outside Pacto and reverts a

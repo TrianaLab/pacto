@@ -110,13 +110,41 @@ func adoptedCond(s *dv1.Stage) *delivery.Condition {
 	return &s.Status.Conditions[i]
 }
 
-func TestAdoptPassRaisesOneOperationWithThePlan(t *testing.T) {
-	ae := newAdoptEnv(t, nil)
+// app reads the Application payments in namespace.
+func (ae *adoptEnv) app(t *testing.T, namespace string) *unstructured.Unstructured {
+	t.Helper()
 	app := &unstructured.Unstructured{}
 	app.SetGroupVersionKind(gvkApplication)
-	if err := ae.c.Get(t.Context(), client.ObjectKey{Namespace: "payments-staging", Name: "payments"}, app); err != nil {
+	if err := ae.c.Get(t.Context(), client.ObjectKey{Namespace: namespace, Name: "payments"}, app); err != nil {
 		t.Fatal(err)
 	}
+	return app
+}
+
+// wantAdoptOperation: op is the adopt the controller raised on stage, its
+// name keyed by the intent, carrying the source switch want.
+func wantAdoptOperation(t *testing.T, op dv1.Operation, stage *dv1.Stage, want *delivery.SourceSwitch) {
+	t.Helper()
+	if !strings.HasPrefix(op.Name, "payments-staging-adopt-") || len(op.Name) != len("payments-staging-adopt-")+10 ||
+		op.Spec.Type != delivery.TypeAdopt || op.Spec.Facet != delivery.FacetSource || op.Spec.Stage != "payments-staging" ||
+		op.Spec.Params.To != dB || op.Spec.Actor.User != adoptController || op.Labels[StageLabel] != "payments-staging" ||
+		op.Spec.IntentDigest != delivery.IntentDigest(op.Spec, stage.Spec) || op.Spec.Source == nil || *op.Spec.Source != *want {
+		t.Fatalf("operation %s %+v", op.Name, op.Spec)
+	}
+}
+
+// wantAdoptPlan: the plan shows the switch want and the objects the pass
+// read, and asks one person to approve.
+func wantAdoptPlan(t *testing.T, p delivery.Plan, want *delivery.SourceSwitch) {
+	t.Helper()
+	if p.Source == nil || *p.Source != *want || p.Objects == nil || !p.Floor.Human || p.Floor.Decision != delivery.Approve {
+		t.Fatalf("plan %+v", p)
+	}
+}
+
+func TestAdoptPassRaisesOneOperationWithThePlan(t *testing.T) {
+	ae := newAdoptEnv(t, nil)
+	app := ae.app(t, "payments-staging")
 	ae.pass(t)
 	ops := ae.ops(t)
 	if len(ops) != 1 {
@@ -126,12 +154,7 @@ func TestAdoptPassRaisesOneOperationWithThePlan(t *testing.T) {
 	stage := ae.stage(t, "payments-staging", "payments-staging")
 	want := &delivery.SourceSwitch{From: delivery.SourceRef{Kind: "git", URL: adoptGit, Revision: "main", Path: "deploy"},
 		To: delivery.SourceRef{Kind: "oci", URL: "oci://" + ae.root + "/payments-deploy", Revision: dB, Path: "."}}
-	if !strings.HasPrefix(op.Name, "payments-staging-adopt-") || len(op.Name) != len("payments-staging-adopt-")+10 ||
-		op.Spec.Type != delivery.TypeAdopt || op.Spec.Facet != delivery.FacetSource || op.Spec.Stage != "payments-staging" ||
-		op.Spec.Params.To != dB || op.Spec.Actor.User != adoptController || op.Labels[StageLabel] != "payments-staging" ||
-		op.Spec.IntentDigest != delivery.IntentDigest(op.Spec, stage.Spec) || op.Spec.Source == nil || *op.Spec.Source != *want {
-		t.Fatalf("operation %s %+v", op.Name, op.Spec)
-	}
+	wantAdoptOperation(t, op, stage, want)
 	if !slices.Equal(ae.asked, []string{ae.root + "/payments-deploy:1.0.0"}) {
 		t.Fatalf("asked %v", ae.asked)
 	}
@@ -139,10 +162,7 @@ func TestAdoptPassRaisesOneOperationWithThePlan(t *testing.T) {
 	// read, and asks one person.
 	in := delivery.PlanInput{Spec: op.Spec, Stage: stage.Spec, Class: delivery.ClassController,
 		AdoptionObjects: ae.r.AdoptionObjects(client.ObjectKeyFromObject(stage))}
-	p := delivery.PlanFor(t.Context(), in)
-	if p.Source == nil || *p.Source != *want || p.Objects == nil || !p.Floor.Human || p.Floor.Decision != delivery.Approve {
-		t.Fatalf("plan %+v", p)
-	}
+	wantAdoptPlan(t, delivery.PlanFor(t.Context(), in), want)
 	if c := adoptedCond(stage); c == nil || c.Status != statusFalse || c.Reason != reasonAdoptWaiting || !strings.Contains(c.Message, op.Name) {
 		t.Fatalf("condition %+v", c)
 	}
@@ -150,12 +170,7 @@ func TestAdoptPassRaisesOneOperationWithThePlan(t *testing.T) {
 		t.Fatalf("adoptions %+v", a)
 	}
 	// Nothing in the pass writes to the declared Application.
-	after := &unstructured.Unstructured{}
-	after.SetGroupVersionKind(gvkApplication)
-	if err := ae.c.Get(t.Context(), client.ObjectKey{Namespace: "payments-staging", Name: "payments"}, after); err != nil {
-		t.Fatal(err)
-	}
-	if after.GetResourceVersion() != app.GetResourceVersion() {
+	if after := ae.app(t, "payments-staging"); after.GetResourceVersion() != app.GetResourceVersion() {
 		t.Fatalf("the Application was written: %s then %s", app.GetResourceVersion(), after.GetResourceVersion())
 	}
 }
@@ -368,7 +383,7 @@ func TestAdoptPassRespectsOff(t *testing.T) {
 	}
 }
 
-func TestAdoptPassReadsFluxAndUnreadKinds(t *testing.T) {
+func TestAdoptPassReadsFluxPointer(t *testing.T) {
 	// A Flux Kustomization applying from Git that declares the switch gets
 	// a Stage on the pointer the switch creates.
 	st := &placementState{declared: map[delivery.DeclaredObject]*unstructured.Unstructured{
@@ -380,6 +395,9 @@ func TestAdoptPassReadsFluxAndUnreadKinds(t *testing.T) {
 	if _, ok := st.adoptsFlux(placedEnv{manager: workloadmanager.Manager{Name: workloadmanager.ArgoCD, OwnerNamespace: "staging", OwnerName: "payments"}}, "payments-staging"); ok {
 		t.Fatal("an Application takes no pointer")
 	}
+}
+
+func TestAdoptPassReadsFluxAndUnreadKinds(t *testing.T) {
 	// Its live objects come from the inventory; a HelmRelease lists none.
 	ae := newAdoptEnv(t, nil)
 	k := &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"inventory": map[string]any{"entries": []any{
@@ -401,6 +419,10 @@ func TestAdoptPassReadsFluxAndUnreadKinds(t *testing.T) {
 	if objs, _, unread := ae.r.liveObjects(t.Context(), delivery.KindApplication, &unstructured.Unstructured{Object: map[string]any{}}); len(objs) != 0 || len(unread) != 1 {
 		t.Fatalf("empty %v %v", objs, unread)
 	}
+}
+
+func TestAdoptPassReadsFluxGitSource(t *testing.T) {
+	ae := newAdoptEnv(t, nil)
 	// The Git source a Kustomization or HelmRelease names is read; none for
 	// an Application or a missing one.
 	repo := &unstructured.Unstructured{}
