@@ -1043,14 +1043,15 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 
 // connectionRefusal is why the connection patch Pacto writes on a managed
 // Stage's Kustomization cannot name a container of the workload the version
-// renders (ConnectionPatchOf): ambiguous, or unread. Nil when it can, gives
+// renders (ConnectionPatchOf): ambiguous, or its containers or Secrets
+// unread. Nil when it can, gives
 // no Secret, or Pacto writes none: a chart is applied by a HelmRelease,
 // which takes no patch.
 func connectionRefusal(in PlanInput, ins ManifestInspection) *refusal.Refusal {
 	if !in.Managed || ins.Artifact == "chart" {
 		return nil
 	}
-	_, r := ConnectionPatchOf(in.Stage.Service, in.Stage.WorkloadOf(), ins, ConnectionSecrets(in.Stage.Service, in.To, in.Stage.Environment))
+	_, r := ConnectionPatchOf(in.Stage.Service, in.Stage.WorkloadOf(), in.To, in.Stage.Environment, func() ManifestInspection { return ins })
 	return r
 }
 

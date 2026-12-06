@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -15,18 +16,19 @@ import (
 // offering, in the Stage's namespace and named like the resource
 // (ResourceName). An offering whose producers file gives an identity output
 // and no keys gives none, and neither does a control-plane offering, whose
-// keys land in its secrets-store. A revision that cannot be read gives none.
-func ConnectionSecrets(svc ServiceRef, rev Revision, env string) []string {
-	reqs, _ := provisionRequests(rev, env)
-	var out []string
+// keys land in its secrets-store. unread says why Pacto cannot tell them all,
+// "" when it read every claim: a revision or an offering that cannot be read
+// never reads as one that gives no Secret.
+func ConnectionSecrets(svc ServiceRef, rev Revision, env string) (secrets []string, unread string) {
+	reqs, unknown := provisionRequests(rev, env)
 	for name, r := range reqs {
 		if r == nil || !givesKeys(r.binding) {
 			continue
 		}
-		out = append(out, ResourceName(svc.Domain, svc.Name, name, env))
+		secrets = append(secrets, ResourceName(svc.Domain, svc.Name, name, env))
 	}
-	slices.Sort(out)
-	return out
+	slices.Sort(secrets)
+	return secrets, strings.Join(unknown, ", ")
 }
 
 // givesKeys reports whether an offering with the producers file b (nil for
@@ -149,14 +151,23 @@ func WorkloadContainers(in ManifestInspection, workload WorkloadRef) ([]string, 
 	return out, nil
 }
 
-// ConnectionPatchOf is ConnectionPatch for the workload of the version ins
-// inspected: nil with no Secret, else the patch on the container it reads,
-// or why it reads none.
-func ConnectionPatchOf(svc ServiceRef, workload WorkloadRef, ins ManifestInspection, secrets []string) (map[string]any, *refusal.Refusal) {
+// ConnectionPatchOf is the connection patch of rev in env: nil when it
+// gives no Secret, else ConnectionPatch on the container its workload has in
+// the inspection inspect reads, called only then. A revision whose Secrets
+// Pacto cannot tell is ConnectionContainersUnread, so a connection patch is
+// never dropped because a read failed.
+func ConnectionPatchOf(svc ServiceRef, workload WorkloadRef, rev Revision, env string,
+	inspect func() ManifestInspection) (map[string]any, *refusal.Refusal) {
+	secrets, unread := ConnectionSecrets(svc, rev, env)
+	if unread != "" {
+		return nil, refusal.New(refusal.ConnectionContainersUnread, "configurations", "Pacto cannot tell the connection Secrets "+
+			short(cmp.Or(rev.Digest, rev.ContractRef))+" gives "+workload.Kind+" "+workload.Name+": "+unread).
+			WithSubject(workload.Kind + " " + workload.Name)
+	}
 	if len(secrets) == 0 {
 		return nil, nil
 	}
-	containers, r := WorkloadContainers(ins, workload)
+	containers, r := WorkloadContainers(inspect(), workload)
 	if r != nil {
 		return nil, r
 	}

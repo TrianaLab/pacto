@@ -124,6 +124,14 @@ func TestMediationAcceptsOnlyPactoConnectionPatch(t *testing.T) {
 		!strings.Contains(m.Message, "Deployment payments has containers app, proxy and none is named payments") {
 		t.Fatalf("an ambiguous container: %+v", m)
 	}
+	// A revision Pacto cannot read says so: the patch is neither accepted
+	// nor read as no Secret.
+	e.reg.annErr = errors.New("the registry did not answer")
+	if m, _ := (Cluster{Client: e.c, Registry: e.op.Cluster.Registry}).mediated(t.Context(), ns, paymentsSpec, a); m.Reason != string(refusal.ConnectionContainersUnread) ||
+		!strings.Contains(m.Message, "Pacto cannot tell the connection Secrets") || !strings.Contains(m.Message, "the registry did not answer") {
+		t.Fatalf("an unreadable revision: %+v", m)
+	}
+	e.reg.annErr = nil
 	delete(e.reg.layers, wiredDigest)
 	if m, _ := (Cluster{Client: e.c, Registry: e.op.Cluster.Registry}).mediated(t.Context(), ns, paymentsSpec, a); m.Reason != string(refusal.ConnectionContainersUnread) ||
 		!strings.Contains(m.Message, "Pacto cannot read the containers of Deployment payments") {
@@ -184,10 +192,10 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	}
 }
 
-// TestConnectionPatchFollowsRunningRevision: a revision whose offering
-// gives an identity output removes the patch; one that cannot be read
-// removes it too; a Stage Pacto does not manage, or a Kustomization that is
-// not the one it created, is never patched.
+// TestConnectionPatchFollowsRunningRevision: a revision Pacto cannot read
+// keeps the patch and says why; one whose offering gives an identity output,
+// and so positively no Secret, removes it; a Stage Pacto does not manage, or
+// a Kustomization that is not the one it created, is never patched.
 func TestConnectionPatchFollowsRunningRevision(t *testing.T) {
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
 	pe.pass(t)
@@ -204,6 +212,14 @@ func TestConnectionPatchFollowsRunningRevision(t *testing.T) {
 	if len(patches()) != 1 {
 		t.Fatal("not wired")
 	}
+	wired := patches()
+	pe.bundles.annErr = errors.New("the registry did not answer")
+	err := pe.r.wireConnections(t.Context(), s, src(wiredDigest))
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ConnectionContainersUnread || !strings.Contains(r.Message, "the registry did not answer") ||
+		!reflect.DeepEqual(patches(), wired) {
+		t.Fatalf("an unreadable revision keeps the patch: %v %v", err, patches())
+	}
+	pe.bundles.annErr = nil
 	wiredBundles(pe.bundles, "producers: {staging: oci://reg.example/platform/producers/p:1.0.0@"+c1+"}\noutputs: {identity: {serviceAccountField: sa}}\n")
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	if len(patches()) != 0 {

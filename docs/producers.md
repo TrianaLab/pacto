@@ -94,9 +94,10 @@ there. The entry goes to the workload's only container, whatever its name,
 at the pod template of its kind (a CronJob's under `jobTemplate`). When the
 workload has several containers it goes to the one named like the service,
 and with none of that name the promote is refused with
-`ConnectionContainerAmbiguous`. When Pacto cannot read the containers, the
-promote holds for a person with `ConnectionContainersUnread` and the
-existing patch stays. Anywhere else `pacto delivery plan` prints the snippet to add, and
+`ConnectionContainerAmbiguous`. When Pacto cannot read the containers, or
+the Secrets the version gives, the promote holds for a person with
+`ConnectionContainersUnread` and the existing patch stays. Pacto removes the
+patch only for a version that gives no connection Secret. Anywhere else `pacto delivery plan` prints the snippet to add, and
 Resources reads `wired: yes`, `no` or `unknown` from whether the workload
 references the Secret. An `identity` output sets the bound claim field to
 the workload's ServiceAccount. Once a claim is Ready the adapter compares

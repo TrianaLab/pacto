@@ -35,20 +35,20 @@ func placed(t *testing.T, to Revision) OperationObject {
 // TestConnectionSecretInServiceNamespace: a claim's connection Secret is
 // named like its resource and lives in the Stage's namespace, beside the
 // resource the plan creates; an identity output or a control-plane offering
-// gives none in it, and an unreadable revision gives none.
+// gives none in it, and an unreadable revision gives none and says why.
 func TestConnectionSecretInServiceNamespace(t *testing.T) {
 	svc := ServiceRef{Name: "invoices"}
 	rev := consumer(c2, "", offeringRef(c3, pgSchema, false))
 	want := ResourceName("", "invoices", "database", "staging")
-	if got := ConnectionSecrets(svc, rev, "staging"); !slices.Equal(got, []string{want}) {
-		t.Fatalf("got %v, want %s", got, want)
+	if got, unread := ConnectionSecrets(svc, rev, "staging"); !slices.Equal(got, []string{want}) || unread != "" {
+		t.Fatalf("got %v %q, want %s", got, unread, want)
 	}
 	c := planProvision(Revision{}, rev, nil).Changes[0]
 	if c.Namespace != "team-billing" || c.Name != want {
 		t.Fatalf("the resource %s/%s is not where its Secret is", c.Namespace, c.Name)
 	}
 	keys := withProducers(offeringRef(c3, pgSchema, false), "producers: {staging: "+pgProducer+"}\noutputs: {keys: [host]}\n")
-	if got := ConnectionSecrets(svc, consumer(c2, "", keys), "staging"); !slices.Equal(got, []string{want}) {
+	if got, _ := ConnectionSecrets(svc, consumer(c2, "", keys), "staging"); !slices.Equal(got, []string{want}) {
 		t.Fatalf("keys output: got %v", got)
 	}
 	for _, file := range []string{
@@ -56,12 +56,13 @@ func TestConnectionSecretInServiceNamespace(t *testing.T) {
 		"producers: {staging: " + pgProducer + "}\nrendersOn: control-plane\noutputs: {keys: [host], secretStore: oci://reg.example/offerings/vault@" + c1 + "}\n",
 	} {
 		r := withProducers(offeringRef(c3, pgSchema, false), file)
-		if got := ConnectionSecrets(svc, consumer(c2, "", r), "staging"); len(got) != 0 {
-			t.Errorf("%q: got %v", file, got)
+		if got, unread := ConnectionSecrets(svc, consumer(c2, "", r), "staging"); len(got) != 0 || unread != "" {
+			t.Errorf("%q: got %v %q", file, got, unread)
 		}
 	}
-	if got := ConnectionSecrets(svc, Revision{Digest: c1Digest, Err: "unreadable"}, "staging"); got != nil {
-		t.Fatalf("unreadable: got %v", got)
+	if got, unread := ConnectionSecrets(svc, Revision{Digest: c1Digest, Err: "unreadable"}, "staging"); got != nil ||
+		!strings.Contains(unread, "could not be read: unreadable") {
+		t.Fatalf("unreadable: got %v %q", got, unread)
 	}
 }
 
@@ -198,8 +199,27 @@ func TestWorkloadContainers(t *testing.T) {
 			t.Errorf("%v: got %v %+v", tc.w, got, r)
 		}
 	}
-	if p, r := ConnectionPatchOf(ServiceRef{Name: "payments"}, payments, unreadable, nil); p != nil || r != nil {
-		t.Errorf("no Secret reads nothing: %v %v", p, r)
+}
+
+// TestConnectionPatchOfNeverDropsOnAFailedRead: a revision that gives no
+// Secret gives no patch and reads no inspection; one Pacto cannot read is
+// ConnectionContainersUnread naming the revision and why, never no patch.
+func TestConnectionPatchOfNeverDropsOnAFailedRead(t *testing.T) {
+	svc, w := ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}
+	inspect := func() ManifestInspection { t.Fatal("no Secret reads no inspection"); return ManifestInspection{} }
+	if p, r := ConnectionPatchOf(svc, w, consumer(c2, ""), "staging", inspect); p != nil || r != nil {
+		t.Errorf("no Secret: %v %v", p, r)
+	}
+	p, r := ConnectionPatchOf(svc, w, Revision{Digest: c1Digest, Err: "the registry did not answer"}, "staging", inspect)
+	if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread ||
+		!strings.HasPrefix(r.Message, "Pacto cannot tell the connection Secrets sha256:") ||
+		!strings.HasSuffix(r.Message, " gives Deployment invoices: the revision sha256:"+c1Digest[7:19]+" could not be read: the registry did not answer") {
+		t.Errorf("unreadable: %v %+v", p, r)
+	}
+	ins := inspectFlux(t, map[string]string{"deploy.yaml": strings.ReplaceAll(twoContainers, "payments", "invoices")})
+	if p, r := ConnectionPatchOf(svc, w, consumer(c2, "", offeringRef(c3, pgSchema, false)), "staging", func() ManifestInspection { return ins }); r == nil ||
+		r.Code != refusal.ConnectionContainerAmbiguous || p != nil {
+		t.Errorf("Secrets and containers read: %v %+v", p, r)
 	}
 }
 
@@ -240,7 +260,10 @@ func TestIntentCarriesAllowlist(t *testing.T) {
 func TestIdentityOutputBindsServiceAccount(t *testing.T) {
 	to := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), "producers: {staging: "+pgProducer+"}\noutputs: {identity: {serviceAccountField: spec.sa}}\n"))
 	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, placed(t, to), to, "invoices")
-	if err != nil || p.Changes[0].ServiceAccount != "invoices" || p.Changes[0].ConnectionSecret != "" || ConnectionSecrets(ServiceRef{Name: "invoices"}, to, "staging") != nil {
+	if err != nil || p.Changes[0].ServiceAccount != "invoices" || p.Changes[0].ConnectionSecret != "" {
+		t.Fatalf("got %+v %v", p, err)
+	}
+	if got, unread := ConnectionSecrets(ServiceRef{Name: "invoices"}, to, "staging"); got != nil || unread != "" {
 		t.Fatalf("got %+v %v", p, err)
 	}
 }

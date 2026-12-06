@@ -185,23 +185,20 @@ func onlyPatch(k *unstructured.Unstructured, accepted map[string]any) bool {
 
 // connectionPatch is the connection patch of the revision the applier a
 // points at, the one Pacto writes for the Stage of spec in ns in platform
-// mode, nil when it gives no Secret or cannot be read: an unread revision
-// accepts no patch. The workload's containers are read from the version's
-// deploy artifact as the plan reads them, only when there is a Secret; a
-// workload whose containers name none for the patch, or that Pacto cannot
-// read them from, is refused, never left without its Secrets in silence.
+// mode: nil when the pointer names nothing or the revision gives no Secret.
+// The workload's containers are read from the version's deploy artifact as
+// the plan reads them, only when there is a Secret. A revision whose Secrets
+// Pacto cannot read, or a workload whose containers name none for the patch
+// or cannot be read, is refused: never a patch dropped in silence.
 func (c Cluster) connectionPatch(ctx context.Context, a applier, ns string, spec delivery.StageSpec) (map[string]any, *refusal.Refusal) {
 	src := a.src()
 	if src.digest == "" {
 		return nil, nil
 	}
 	rev := delivery.ResolveRevision(ctx, c.registryFor(src), src.repo, src.digest)
-	secrets := delivery.ConnectionSecrets(spec.Service, rev, spec.Environment)
-	if len(secrets) == 0 {
-		return nil, nil
-	}
-	ins := c.inspect(ctx, delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: ns}, Spec: spec}, a, src.digest)
-	return delivery.ConnectionPatchOf(spec.Service, spec.WorkloadOf(), ins, secrets)
+	return delivery.ConnectionPatchOf(spec.Service, spec.WorkloadOf(), rev, spec.Environment, func() delivery.ManifestInspection {
+		return c.inspect(ctx, delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: ns}, Spec: spec}, a, src.digest)
+	})
 }
 
 // setPaths names the paths under base that obj sets to something non-empty.

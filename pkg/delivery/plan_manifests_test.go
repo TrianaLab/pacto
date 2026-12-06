@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -267,7 +268,7 @@ func wiredManaged(t *testing.T, deploy string) PlanInput {
 	in.To.Bundle.Contract.Configurations = []contract.Configuration{{Name: db.Name, Ref: db.Ref,
 		Values: map[string]any{"class": "small", "storageGi": 10, "version": "16"}}}
 	in.To.ConfigRefs = validation.ConfigRefs{db.Name: db}
-	if len(ConnectionSecrets(in.Stage.Service, in.To, in.Stage.Environment)) == 0 {
+	if secrets, _ := ConnectionSecrets(in.Stage.Service, in.To, in.Stage.Environment); len(secrets) == 0 {
 		t.Fatal("the version gives no connection Secret")
 	}
 	return in
@@ -310,6 +311,19 @@ func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
 		!strings.Contains(v.Citation["unread"], "Pacto cannot read the containers of Deployment payments") ||
 		!strings.Contains(p.Question, "the version does not apply it in prod") {
 		t.Fatalf("unread containers hold for a person: %+v %+v", v, p)
+	}
+	// An offering Pacto cannot read leaves the Secrets unknown: it holds the
+	// same way, never a pass with no patch.
+	offering := wiredManaged(t, twoContainers)
+	db := offering.To.ConfigRefs["database"]
+	db.Err = errors.New("the registry did not answer")
+	offering.To.ConfigRefs["database"] = db
+	p = PlanFor(context.Background(), offering)
+	v = verdict(t, p, GateManifests)
+	if p.Predicted != PredictHeld || v.Result != Unknown || v.Citation["code"] != string(refusal.ConnectionContainersUnread) ||
+		!strings.Contains(v.Citation["unread"], "Pacto cannot tell the connection Secrets sha256:") ||
+		!strings.Contains(v.Citation["unread"], "the registry did not answer") {
+		t.Fatalf("unread Secrets hold for a person: %+v %+v", v, p)
 	}
 	// An inspection already Unknown keeps its own code; one that fails
 	// keeps its refusal.
