@@ -172,6 +172,12 @@ describe('the Delivery data layer', () => {
     expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
   });
 
+  it('counts the changes waiting at each step of a ladder: what its gates would hold now', () => {
+    const [main, data] = graphOf(ENV).ladders;
+    expect(main.held).toEqual({ 'staging>prod': 1 }); // the verifying change waits at no gate
+    expect(data.held).toEqual({});
+  });
+
   it('orders the graph in columns by depth, one gate per type into each environment', () => {
     const M = modelOf(ENV, INBOX);
     expect(lgCols(M.rungs).map((c) => c.map((i) => M.rungs[i].id))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
