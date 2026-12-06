@@ -16,7 +16,8 @@
   const xs = (at?: string) => (at ? x(Date.parse(at)) : null);
   const day = (iso?: string) => (iso || '').slice(0, 10);
   const mx = $derived(Math.max(1, ...bins.map((c) => c.revisions)));
-  const brkKeys = $derived(new Set((full.marks ?? []).filter((m) => m.class === 'breaking').map((m) => m.key)));
+  // a major's line starts under its revision's ✕ or ▲, so the mark never sits on the line
+  const brkKeys = $derived(new Set((full.marks ?? []).filter((m) => m.class === 'breaking' || m.class === 'held').map((m) => m.key)));
   const shown = $derived.by(() => {
     let lastQ = -99;
     return (full.marks ?? []).filter((m) => { const X = xs(m.at); if (X == null) return false; if (m.class === 'unknown' || m.class === 'potential') { if (X - lastQ < 12) return false; lastQ = X; } return true; });
