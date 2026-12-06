@@ -487,14 +487,18 @@ func (w *wrap) secret(r *resource, path []string, rel int) {
 	from := "spec." + secretsProperty + "." + id + ".secretKeyRef."
 	i := strconv.Itoa(len(r.refs))
 	if w.src.Kind == KindHelm {
+		// A namespaced Release (helm.m.crossplane.io) reads the Secret from its
+		// own namespace: its secretKeyRef declares no namespace field.
 		r.refs = append(r.refs, map[string]any{"name": helmPath(to),
-			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "namespace": r.ns, "key": key}}})
+			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "key": key}}})
 		r.secrets = append(r.secrets, patch(from+"name", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.name"),
 			patch(from+"key", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.key"))
 		return
 	}
 	// ponytail: a value outside a Secret arrives as the Secret's base64 data;
 	// the render-versus-running compare reports it before anything is managed.
+	// Unlike the Release's secretKeyRef, a namespaced Object's patchesFrom
+	// declares namespace (provider-kubernetes v1.4.1, see testdata/crds).
 	r.refs = append(r.refs, map[string]any{"toFieldPath": fieldPath(to),
 		"patchesFrom": map[string]any{"apiVersion": "v1", "kind": "Secret", "name": name, "namespace": r.ns, "fieldPath": fieldPath([]string{"data", key})}})
 	keyPatch := patch(from+"key", "spec.references["+i+"].patchesFrom.fieldPath")

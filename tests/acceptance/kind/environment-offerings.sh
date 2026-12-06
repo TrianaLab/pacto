@@ -634,6 +634,54 @@ route_up() {
   eventually 100 matched || fail "GET https://$PAY_HOST/ through the member's gateway $svc does not match the route: $(member_https)"
   pass "GET https://$PAY_HOST/ through the member's gateway $svc, trusting only the run's CA, answers $(member_https)"
 }
+# applied_after_break_glass VERSION DIGEST — bob approves the member's held
+# promote, the member's pointer unsuspends at DIGEST pinning the CI identity
+# against the trusted root, the run drops its spec.verify as break-glass and
+# the hub's member plan (the caller's member_plan and intent) reads payments
+# VERSION applied in the member.
+#
+# As in day-one: with a custom trusted root source-controller wants a Rekor
+# log in it, and the private Sigstore keylesssign runs has only a timestamp
+# authority. The member's promoter checked the same signature against this
+# root (pacto.published) before it placed payments. It is the one harness
+# write to the pointer.
+applied_after_break_glass() {
+  local version="$1" digest="$2" ptr="payments-$ENV" whoami
+  has_intent() { [ -n "$(intent)" ]; }
+  APPROVED=" "
+  if eventually 60 has_intent; then
+    APPROVED+="$(intent) "
+    member_trust_row
+    joinsign_person "approve-${version//./}" member approve-intent -email bob@acme.test -intent "$(intent)"
+  fi
+  ptr_json() { vc -n "$ENV" get ocirepository "$ptr" -o json 2>/dev/null; }
+  unsuspended() { ptr_json | jq -e --arg d "$digest" '.spec.suspend != true and .spec.ref.digest == $d' >/dev/null; }
+  eventually 200 unsuspended || {
+    member_diag || true
+    fail "the member never unsuspended $ENV/$ptr at $digest:" \
+      "$(ptr_json | jq -c '{suspend: .spec.suspend, ref: .spec.ref}')"
+  }
+  ptr_json | jq -e --arg s "$CI_SUBJECT" '.spec.verify.provider == "cosign"
+    and .spec.verify.trustedRootSecretRef.name != null
+    and any(.spec.verify.matchOIDCIdentity[]?; .subject as $re | $s | test($re))' >/dev/null \
+    || fail "the member's pointer $ENV/$ptr does not pin $CI_SUBJECT against a trusted root:" \
+      "$(ptr_json | jq -c .spec.verify)"
+  whoami="$(vc auth whoami -o json)"
+  local admin_groups=()
+  while IFS= read -r g; do admin_groups+=(--as-group "$g"); done \
+    < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$whoami")
+  vc --as "$(jq -r .status.userInfo.username <<<"$whoami")" --as-group pacto:break-glass "${admin_groups[@]}" \
+    -n "$ENV" patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+    || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
+  echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
+  applied() {
+    member_plan | jq -e --arg u "$M_UID" \
+      'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null
+  }
+  eventually 200 applied || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
+  pass "payments $version applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" \
+    'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
+}
 
 phase_retire() {
   eo_setup
@@ -671,16 +719,7 @@ phase_retire() {
   joinsign_person req-090 both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test \
     -service payments -environment "$ENV" -digest "$DEPLOY_0_9_0" -reason "preview payments 0.9.0 in $ENV"
   intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
-  has_intent() { [ -n "$(intent)" ]; }
-  APPROVED=" "
-  if eventually 60 has_intent; then
-    APPROVED+="$(intent) "
-    member_trust_row
-    joinsign_person approve-090 member approve-intent -email bob@acme.test -intent "$(intent)"
-  fi
-  applied() { member_plan | jq -e --arg u "$M_UID" 'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null; }
-  eventually 200 applied || fail "payments 0.9.0 was never applied in $ENV: $(member_plan | jq -c .members)"
-  pass "payments 0.9.0 applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" 'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
+  applied_after_break_glass 0.9.0 "$DEPLOY_0_9_0"
 
   section "RETIRE (route): the member provisions payments' route and certificate, served over HTTPS"
   TIMING_PHASE=route
@@ -855,7 +894,7 @@ phase_ci() {
       --registry "$REG_HOST/acme" --output-format json 2>/dev/null) || true
   }
   intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
-  APPROVED=" "
+  applied_after_break_glass 0.9.0 "$DEPLOY_0_9_0"
   route_up
 }
 
