@@ -225,9 +225,18 @@ export type FoundCatalog = Pick<Catalog, 'offerings' | 'golden'>;
 export const foundOfferings = (): Promise<FoundCatalog | null> => inferredList().then((inf) => ({ offerings: waitingOf(inf), golden: [] }), () => null);
 
 // The consumable rows that mark an offering requestable, for the catalog and the picker's pages: one read per snapshot.
-// ponytail: the server's largest page (500); an offering past it reads not requestable and the catalog says it is partial
+// Read in the server's largest pages (500) until the total is read, so an offering past the first page is requestable too.
 const CONS_LIMIT = 500;
-const consumableList = () => cached('offerings:consumable', () => api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT }));
+const consumableList = () => cached('offerings:consumable', async () => {
+  const first = await api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT });
+  const rows = [...(first.entities ?? [])];
+  while (rows.length < first.total) {
+    const next = await api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT, offset: rows.length });
+    if (!next.entities?.length) break;
+    rows.push(...next.entities);
+  }
+  return { ...first, entities: rows };
+});
 
 // One page of Use an offering's picker: the catalog's own offerings on page 1 (with what Pacto found), the declared
 // offerings at that page's offset after it, with the catalog's total so the picker states it and pages.

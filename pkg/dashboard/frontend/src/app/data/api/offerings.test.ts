@@ -103,6 +103,18 @@ describe('the catalog read', () => {
     expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })]]);
   });
 
+  it('marks an offering past the first 500 consumable rows requestable, paging the consumable read to its total', async () => {
+    const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
+    const row = (k: string) => ({ ...redis, key: k, label: k, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } });
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.consumable) return p.offset ? list([row('redis')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
+      if (p.template || p.declaration) return list([]);
+      return list(p.offset ? [redis] : [pg], { total: 250 });
+    });
+    expect((await pickPage(3)).offerings.map((o) => [o.n, o.requestable])).toEqual([['redis', true]]);
+    expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
+  });
+
   it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
     const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
     detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });

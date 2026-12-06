@@ -19,7 +19,8 @@
   import { toast } from '../../ui.svelte.ts';
   import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import { catalogObjects, factsOf, withFacts, type Catalog, type Facts, type Gp } from '../../data/api/offerings.ts';
+  import Pager from '../delivery/Pager.svelte';
+  import { catalogObjects, factsOf, withFacts, LIMIT, type Catalog, type Facts, type Gp } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
   let { catalog, audit = null, route }: { catalog: Catalog; audit?: AuditPage | null; route: Route } = $props();
@@ -37,6 +38,8 @@
   }
   const G = $derived(catalog.golden);
   const page = $derived(+(q().get('page') ?? '') || 1);
+  // the server's page of declared offerings this tab shows (?pk=), when the catalog declares more than one page holds
+  const pk = $derived(+(route.query.get('pk') ?? '') || 1);
   // a catalog template Pacto may accept, for a person who may accept it: the drawer plans the declaration (fleet-declare,
   // serviceKey template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
   const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: g.key }) : '');
@@ -85,6 +88,7 @@
     {:else}<div class="cards offcards">{#each O as o (o.prov + o.key)}<article class="dcard {o.prov === 'inferred' ? 'muted' : ''}" data-ent="off:{o.n}" use:seen={o}><h3><a href={detailHref('off', o.n)}>{o.n}</a> <span class="more">{o.v}</span>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3><p><PubChip {o} /> <span class="more">{#if o.xrd}<Term k="xrd" /> <span class="mono">{o.src}</span>{:else}{o.src}{/if}</span></p><Shape {o} />
       <div class="users"><span class="more">{#if o.prov === 'inferred'}not consumable until accepted{:else}{plural(o.consumers, 'service')} {o.consumers === 1 ? 'uses' : 'use'} it{#if o.hidden}, {fmt(o.hidden)} more you cannot see{/if}{/if}</span><span class="tkids">{#each o.cs ?? [] as v (v.n)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{v.st}" data-href={detailHref('svc', v.n)} data-ent="svc:{v.n}" title={v.n} aria-hidden="true" onclick={() => navTo(detailHref('svc', v.n))}></span>{/each}{#if o.cs && o.consumers > o.cs.length}<span class="more">+{fmt(o.consumers - o.cs.length)}</span>{/if}</span></div>
       <div class="actions"><a class="btn" href="#/offerings/{encodeURIComponent(o.n)}" aria-label="Details of {o.n}">Details</a>{#if o.prov === 'inferred'}<a class="btn primary" href="#/offerings/{encodeURIComponent(o.n)}?accept=1">Review and accept</a>{:else}<a class="btn" href="#/offerings/{encodeURIComponent(o.n)}/create?step=1">Request (preview)</a>{/if}</div></article>{/each}</div>{/if}
+    <Pager k="pk" n={catalog.offTotal} per={LIMIT} p={pk} label="Offerings" unit="declared offerings" />
   </Fig>
   <Tv n={O.length}><Table label="Offerings" {page} rows={O} cols={[{ l: 'Offering', w: '25%', v: (o) => o.n }, { l: 'Publisher', w: '20%', v: (o) => o.pub || 'inferred' }, { l: 'Source', w: '35%', v: (o) => o.src }, { l: 'Consumers', w: '9rem', num: true, v: (o) => fmt(o.consumers) }]} /></Tv>
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
