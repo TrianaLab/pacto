@@ -372,6 +372,7 @@ func (h *agentRun) draft(ctx context.Context, entry configuration) (string, erro
 // pendingDraft is one draft as pacto_block_drafts lists it.
 type pendingDraft struct {
 	ID         string `json:"id"`
+	Name       string `json:"name"`
 	Author     string `json:"author"`
 	ActorClass string `json:"actorClass"`
 }
@@ -390,18 +391,20 @@ func (p pendingDrafts) has(id string) bool {
 // pending drafts that publish nothing; the agent lists both, withdraws one,
 // and a person publishes the other with their own signature (PENDING,
 // answered PUBLISHED with what was written), after which it is no longer
-// pending.
+// pending. Both claim an external system, which a person publishes as
+// planned; a new contract from scratch, which only its folder publishes, is
+// refused at plan time with no draft stored.
 func (h *agentRun) pending(ctx context.Context) error {
-	keep, err := h.pendingPlan(ctx, "ledger")
+	keep, err := h.pendingPlan(ctx, "ledger", "ledger.acme.test")
 	if err != nil {
 		return err
 	}
-	drop, err := h.pendingPlan(ctx, "ledger-scratch")
+	drop, err := h.pendingPlan(ctx, "ledger-old", "ledger-old.acme.test")
 	if err != nil {
 		return err
 	}
-	var list pendingDrafts
-	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+	list, err := h.scratchRefused(ctx)
+	if err != nil {
 		return err
 	}
 	if !list.has(keep) || !list.has(drop) {
@@ -430,9 +433,30 @@ func (h *agentRun) pending(ctx context.Context) error {
 	return nil
 }
 
-// pendingPlan plans the new contract name over /mcp and answers the id of
-// the pending draft the dashboard stored.
-func (h *agentRun) pendingPlan(ctx context.Context, name string) (string, error) {
+// scratchRefused plans a new contract from scratch over /mcp, which only
+// its folder publishes: it is refused ArgumentInvalid at start and stores no
+// pending draft. It answers the pending drafts listed after it.
+func (h *agentRun) scratchRefused(ctx context.Context) (pendingDrafts, error) {
+	var list pendingDrafts
+	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger-scratch",
+		"owner": h.c.namespace, "registry": h.c.registry, "start": map[string]any{"scratch": map[string]any{}},
+		"on_behalf_of": h.c.onBehalfOf})
+	if err != nil || a.Refusal == nil || a.Refusal.Code != "ArgumentInvalid" || a.Refusal.Path != "start" {
+		return list, fmt.Errorf("a scratch plan over /mcp was not refused ArgumentInvalid at start: %v %s", err, describe(a))
+	}
+	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+		return list, err
+	}
+	if slices.ContainsFunc(list.Drafts, func(d pendingDraft) bool { return d.Name == "ledger-scratch" }) {
+		return list, fmt.Errorf("the refused scratch plan left a pending draft: %+v", list)
+	}
+	return list, nil
+}
+
+// pendingPlan plans the new contract name, claiming the external system
+// identity, over /mcp and answers the id of the pending draft the dashboard
+// stored.
+func (h *agentRun) pendingPlan(ctx context.Context, name, identity string) (string, error) {
 	var plan struct {
 		Draft *struct {
 			ID         string `json:"id"`
@@ -441,7 +465,7 @@ func (h *agentRun) pendingPlan(ctx context.Context, name string) (string, error)
 		} `json:"draft"`
 	}
 	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": name, "owner": h.c.namespace, "registry": h.c.registry,
-		"start": map[string]any{"scratch": map[string]any{}}, "on_behalf_of": h.c.onBehalfOf}, &plan)
+		"start": map[string]any{"external": map[string]any{"identity": identity}}, "on_behalf_of": h.c.onBehalfOf}, &plan)
 	switch {
 	case err != nil:
 		return "", err

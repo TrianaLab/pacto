@@ -27,8 +27,10 @@
 #     dashboard's /mcp answers as the agent's draft that waits for a person, so
 #     PERSON_B creates invoices 0.1.0 from the golden path with the agent's
 #     values and the Stage invoices-staging starts at advise; the agent plans
-#     two new contracts over /mcp, which the dashboard stores as pending
-#     drafts in <registry>/pacto-drafts, lists them with pacto_block_drafts
+#     two external claims over /mcp, which the dashboard stores as pending
+#     drafts in <registry>/pacto-drafts (a new contract from scratch, which
+#     only its folder publishes, is refused at plan time and stores none),
+#     lists them with pacto_block_drafts
 #     and withdraws one with pacto_block_withdraw; PERSON_B lists the other
 #     with pacto block drafts and publishes it with their own signature with
 #     pacto block publish --pending, after which it is no longer pending
