@@ -8,6 +8,8 @@
 package block
 
 import (
+	"slices"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -145,6 +147,16 @@ func (b Block) Values() map[string]any {
 		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v) // the kernel wrote it from decoded values
 	}
 	return v
+}
+
+// Declarations is the block's declarations as published: the document of a
+// kind declared whole (settings, agent access, a placement...), a
+// producer's declaration, its contract otherwise.
+func (b Block) Declarations() []byte {
+	if slices.Contains(WholeDocumentKinds, b.Kind) {
+		return b.Files[string(b.Kind)+".yaml"]
+	}
+	return b.Files[declarationsFile(b.Kind)]
 }
 
 // Output is one thing a block produces: an interface, a capability or a

@@ -190,3 +190,14 @@ func TestBlockValuesOfAPlacementListing(t *testing.T) {
 		t.Fatalf("an offering: %v", v)
 	}
 }
+
+// TestBlockDeclarations: a block's declarations as published are its whole
+// document, its producer declaration or its contract, by kind.
+func TestBlockDeclarations(t *testing.T) {
+	files := map[string][]byte{"placement.yaml": []byte("environment: preview\n"), "producer.yaml": []byte("kind: Producer\n"), "pacto.yaml": []byte("service: pg\n")}
+	for kind, want := range map[Kind]string{KindPlacement: "environment: preview\n", KindProducer: "kind: Producer\n", KindOffering: "service: pg\n"} {
+		if got := string((Block{Kind: kind, Files: files}).Declarations()); got != want {
+			t.Errorf("%s: %q, want %q", kind, got, want)
+		}
+	}
+}

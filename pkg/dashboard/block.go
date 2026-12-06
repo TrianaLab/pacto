@@ -607,7 +607,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		}
 		out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
 	case "code":
-		out.Declarations = string(b.Files["pacto.yaml"])
+		out.Declarations = string(b.Declarations())
 	case "suite":
 		out.Suite = b.Suite
 	case "":
