@@ -32,7 +32,8 @@
   const ladders = $derived(map?.ladders ?? []);
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
   $effect(() => { if (!d.cluster && clusters?.length) d.cluster = clusters[0]; });
-  $effect(() => { if (goal === 'gate' && !d.seg && ladders[0]?.path.length > 1) { d.segLad = ladders[0].id; d.seg = ladders[0].path.at(-1)!; } });
+  // the mockup's default promotion, into production: the last step of the longest ladder (the deepest promotion)
+  $effect(() => { const l = ladders.reduce<typeof ladders[number] | undefined>((a, x) => (!a || x.path.length > a.path.length ? x : a), undefined); if (goal === 'gate' && !d.seg && l && l.path.length > 1) { d.segLad = l.id; d.seg = l.path.at(-1)!; } });
   const segLadder = $derived(ladders.find((l) => l.id === d.segLad));
   const segFrom = $derived(segLadder ? segLadder.path[segLadder.path.indexOf(d.seg) - 1] ?? '' : '');
 

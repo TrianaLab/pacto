@@ -12,7 +12,7 @@ import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
 import { ownsToday } from './home.ts';
-import type { RepositoryEntityDetail } from '../../../lib/api.ts';
+import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
@@ -181,7 +181,9 @@ export const readRegistry = (): Promise<RegistryData> => cached('arr:registry', 
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
-export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string };
+// obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>);
+// rest: the objects split out of it into their own
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string; rest?: string[] };
 // what a repository holds, in the mockup's words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
@@ -205,7 +207,22 @@ export function reposOf(kinds: Count[]): Repo[] {
   return [...all.filter((r) => r.k !== 'records'), ...all.filter((r) => r.k === 'records')];
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
-export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// ponytail: the offerings' own repository (rest) still lists the split-out offerings' events too; the Audit log reads no
+// object exclusion yet
+export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, ...(r.obj ? { object: [r.obj] } : {}), limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// Each declared offering keeps its own repository (the mockup's "Offering postgresql"): the first two the catalog
+// declares that the Audit log names, each counted on its own, and the offerings' other artifacts stay together;
+// unread, it stays one repository
+export async function splitOfferings(repos: Repo[], declared: string[]): Promise<Repo[]> {
+  const o = repos.find((r) => r.k === 'offering'); if (!o) return repos;
+  const a = await soft(api.audit({ kind: o.kinds, limit: 200 }));
+  const seen = new Set((a?.events ?? []).map((e) => e.object).filter((x): x is string => !!x));
+  const objs = declared.filter((n) => seen.has(n)).slice(0, 2);
+  if (!objs.length) return repos;
+  const each = await Promise.all(objs.map(async (obj) => ({ ...o, k: 'offerings/' + obj, t: `Offering ${obj}`, obj, count: (await soft(api.audit({ kind: o.kinds, object: [obj], limit: 1 })))?.total ?? 0 })));
+  const left = o.count - each.reduce((n, r) => n + r.count, 0);
+  return repos.flatMap((r) => (r === o ? [...each, ...(left > 0 && seen.size > objs.length ? [{ ...o, count: left, rest: objs }] : [])] : [r]));
+}
 // One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
@@ -261,9 +278,12 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
   }
   return g.rule ? `${g.rule}.` : g.label;
 }
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string } | null;
-export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformMap> {
-  const { rungs, ladders } = graphOf(env);
+// avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
+// document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
+// rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule> } | null;
+export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
+  const { rungs, ladders } = graphOf(env, null, hub);
   const gates = new Map<string, MapGate>();
   for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
     const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0, rule: g.rule };
@@ -274,7 +294,24 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
 }
 const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', () => readEnv().then(mapOf)));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters())))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null) }; }));
+// The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
+// or a label), by ladder name; undefined when none was read
+export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
+  const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
+  if (!Array.isArray(as)) return undefined;
+  const out: Record<string, EdRule> = {};
+  for (const a of as as Record<string, unknown>[]) { if (typeof a?.ladder !== 'string' || out[a.ladder]) continue;
+    if (a.default === true) out[a.ladder] = { k: 'default' }; else for (const k of ['domain', 'team', 'label'] as const) if (typeof a[k] === 'string') { out[a.ladder] = { k, v: a[k] as string }; break; } }
+  return out;
+}
+// The offerings each environment offers, from the newest platform map the registry holds (the ladder document named
+// platform-map, newest first in the list); undefined when none was read, so every environment stays unknown
+export function availOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string[]> | undefined {
+  const envs = blocks?.find((b) => b.name === 'platform-map')?.values?.environments;
+  if (!Array.isArray(envs)) return undefined;
+  return Object.fromEntries(envs.filter((e) => e && typeof e.name === 'string' && Array.isArray(e.offerings)).map((e) => [e.name as string, (e.offerings as unknown[]).map(String)]));
+}
 // Where each version runs, the mockup's "in prod, staging": the environments whose Stage runs a digest, by digest: the
 // deploy artifact (EnvironmentRow.pointer) and the digest-pinned contract it names (contractRef); partial when the Stages
 // read is, so a version with no environment may still run somewhere
@@ -290,6 +327,18 @@ export const readClusters = (): Promise<string[] | null> => cached('arr:clusters
 // the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
 export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
+// What a golden path bundles (the mockup's d.gp): the offerings its current revision's dependencies request, each with
+// the dependency that requests it (the path its next version drops); null when Pacto could not read the revision.
+export type Bundle = { offering: string; dep: string };
+export function readBundles(key: string): Promise<Bundle[] | null> {
+  return cached(`arr:bundles:${key}`, () => soft((async () => {
+    const d = await api.fleetEntityDetail('service', key);
+    const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
+    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+    if (r?.entity.kind !== 'revision') return null;
+    return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
+  })()));
+}
 
 // The platform map as the ladder document takes it (ladder.schema.json): the environments, the named ladders over them
 // with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the
@@ -300,7 +349,7 @@ export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string,
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   return {
-    environments: m.rungs.map((r) => ({ name: slugName(r.name), ...(d?.avail?.[r.id]?.length ? { offerings: d.avail[r.id] } : {}) })),
+    environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}) }; }),
     ladders: m.ladders.map((l) => {
       const g = Object.entries(l.gates).filter(([, v]) => v.length);
       return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), [...new Set(v.map((x) => slugName(x.type)))]])) } : {}) };
@@ -348,7 +397,7 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 export type EdDraft = { envs: { id: string; name: string; sel?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
-export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
+export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
 export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
   try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
   return edFrom(m);
@@ -407,7 +456,8 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
-    if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
+    const was = o ? m.rules?.[slugName(o.name)] : undefined;
+    if (l.rule && (l.rule.k !== was?.k || (l.rule.v ?? '') !== (was?.v ?? ''))) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
@@ -505,13 +555,15 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) {
-    const [map, cat, prov] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders()))]);
+    const [map, cat, prov, caps] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
     // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
     if (!map && !cat) await readEnv();
     // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
     // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
     // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
-    const ints = prov ? [...new Map((prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => [x.name, { name: x.name, usedFor: x.usedFor ?? [] }])).values()] : null;
+    // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
+    const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
+    const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal].map((x) => [x.name.toLowerCase(), x])).values()] : null;
     return { map, cat, ints };
   }
   if (a === 'build' && b === 'new') {
@@ -527,10 +579,11 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'registry') {
     const registry = await readRegistry();
-    const repos = reposOf(registry?.kinds ?? []);
+    const cat = await readCatalog();
+    const repos = await splitOfferings(reposOf(registry?.kinds ?? []), (cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n));
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
-    const [events, refs, runs, cat] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), readCatalog()]);
+    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
     return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat };
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }

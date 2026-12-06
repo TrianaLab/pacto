@@ -25,8 +25,10 @@ export type Gate = { type: string; label: string; state: string; rule: string; s
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
 export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
-export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[] };
-export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string };
+// places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
+// held: the changes waiting at each step's gates now, by <from>><to> (the mockup's "would hold N"); unset when none waits
+export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number> };
 // One change on the map (the mockup's token): where it is (k: its environment, at: n inside it, c at the gate into it).
 export type Tok = {
   id: string; svc: string; ver: string; st: 'moving' | 'running' | 'waiting' | 'held'; why: string; k: number; at: 'n' | 'c';
@@ -92,6 +94,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
     gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages }))])),
+    held: (env.moving ?? []).filter((m) => m.ladder === l.id && m.state === 'waiting').reduce<Record<string, number>>((o, m) => { const i = (l.stations ?? []).indexOf(m.environment); if (i > 0) { const k = `${l.stations![i - 1]}>${m.environment}`; o[k] = (o[k] ?? 0) + 1; } return o; }, {}),
   }));
   const ids: string[] = [];
   const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };
@@ -116,6 +119,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
       id, name: id, source: first?.provenance ?? 'declared', prov: first?.source ?? 'declared by the Stages that run in it',
       ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
       envs: [...byName.values()], ladders: on.map((l) => l.id),
+      places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'this cluster'}/${x.namespace}`))].sort(),
     };
   });
   return { rungs, ladders };

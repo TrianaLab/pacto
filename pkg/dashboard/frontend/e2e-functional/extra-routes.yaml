@@ -11,7 +11,7 @@ routes:
   - { id: x-home-scope-team, uc: UC-HOME, mock: '#/?show=payments-edge&group=team', dashboard: '#/?show=payments&group=team' }
   - { id: x-home-inferred, uc: UC-HOME, mock: '#/?show=all&lens=unowned', dashboard: '#/?show=all&lens=unowned' }
   # Build: the inspector on an environment, a ladder and a gate, and the list view
-  - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:test' }
+  - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:prod' }
   - { id: x-build-ladder, uc: UC-ENVIRONMENTS, mock: '#/build?focus=ladder:web', dashboard: '#/build?focus=ladder:test%3Eprod' }
   - { id: x-build-gate, uc: UC-ENVIRONMENTS, mock: '#/build?focus=gb:no-critical-vulns', dashboard: '#/build?focus=gb:check' }
   - { id: x-build-list, uc: UC-BUILD-WRITE, mock: '#/build?list=1', dashboard: '#/build?list=1' }
