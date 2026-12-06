@@ -151,8 +151,9 @@ test.describe('UC-CONTRACT', () => {
     await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
     const t = await dialog(page).innerText();
     const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
-    // uses Pacto could not read are unknown: the dialog then claims no count
-    if (/could not be read/.test(t)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
+    // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
+    // read are counted even when the rest of the fleet was read in part
+    if (/could not be read/.test(t) && Number.isNaN(refused)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
     else expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed);
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
