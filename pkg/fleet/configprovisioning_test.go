@@ -41,29 +41,41 @@ func TestConfigurationsProvisionedMatchesTheFleet(t *testing.T) {
 				got[0].Outcome != tc.outcome || got[0].Detail != tc.detail {
 				t.Fatalf("observation = %+v", got)
 			}
-			snap := provisioningSnap(t, 0, ordersFleet(), tc.reports)
-			u, _ := use(t, NewQuery(snap), "orders", "postgresql", RelationshipConfigRef)
-			fleet := StatusUnknown
-			reason := ""
-			for _, st := range u.Provisioning {
-				if st.Environment == "production" {
-					fleet, reason = st.Phase, st.Reason
-				}
-			}
-			p, err := got[0].GetProvisionedObservation()
+			fleet, reason := fleetProvisioning(t, tc.reports, "production")
 			if tc.outcome != evidence.Observed {
 				if fleet != StatusUnknown {
 					t.Errorf("fleet reads %s, the operator Unknown", fleet)
 				}
 				return
 			}
-			if err != nil || p.Phase != tc.phase || string(p.Phase) != fleet || p.Reason != reason ||
-				p.Environment != "production" {
-				t.Errorf("payload %+v (%v), fleet %s %q", p, err, fleet, reason)
-			}
-			if got[0].Provenance.Collector != "adapter" || !got[0].Provenance.DetectedAt.Equal(fixedNow().Add(-time.Hour)) {
-				t.Errorf("provenance %+v, want the report's producer and time", got[0].Provenance)
-			}
+			sameAsFleet(t, got[0], tc.phase, fleet, reason)
 		})
+	}
+}
+
+// fleetProvisioning is the phase and reason the fleet's offering use of
+// orders on postgresql reads in env from reports, StatusUnknown for none.
+func fleetProvisioning(t *testing.T, reports []RawProvisioning, env string) (phase, reason string) {
+	t.Helper()
+	u, _ := use(t, NewQuery(provisioningSnap(t, 0, ordersFleet(), reports)), "orders", "postgresql", RelationshipConfigRef)
+	phase = StatusUnknown
+	for _, st := range u.Provisioning {
+		if st.Environment == env {
+			phase, reason = st.Phase, st.Reason
+		}
+	}
+	return phase, reason
+}
+
+// sameAsFleet checks an observed configuration carries the phase and reason
+// the fleet reads in production, and the report's producer and time.
+func sameAsFleet(t *testing.T, o evidence.Observation, phase evidence.ProvisionPhase, fleet, reason string) {
+	t.Helper()
+	p, err := o.GetProvisionedObservation()
+	if err != nil || p.Phase != phase || string(p.Phase) != fleet || p.Reason != reason || p.Environment != "production" {
+		t.Errorf("payload %+v (%v), fleet %s %q", p, err, fleet, reason)
+	}
+	if o.Provenance.Collector != "adapter" || !o.Provenance.DetectedAt.Equal(fixedNow().Add(-time.Hour)) {
+		t.Errorf("provenance %+v, want the report's producer and time", o.Provenance)
 	}
 }

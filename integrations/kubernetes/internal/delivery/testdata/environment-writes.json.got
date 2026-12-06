@@ -113,6 +113,7 @@
     "create Kustomization staging/payments-staging",
     "create OCIRepository production/payments-production",
     "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
     "patch:application/merge-patch+json Kustomization staging/payments-staging"
   ],
   "TestApprovalOfAnotherQuestionNeverConfirmsPlacement": [
@@ -540,6 +541,28 @@
     "create *v1.SubjectAccessReview /",
     "create *v1.SubjectAccessReview /",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestManagedHelmReleaseStampsTheEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create HelmRelease production/payments-production",
+    "create HelmRelease staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json HelmRelease staging/payments-staging"
+  ],
+  "TestManagedKustomizationStampsTheEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging"
   ],
   "TestManagedStageCreatedOnAdoptedApplier": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
