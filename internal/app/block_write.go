@@ -141,7 +141,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 	if err != nil {
 		return err
 	}
-	got, _, err := signing.VerifyKeyless(bundle, c.Signer.Root)
+	got, signedAt, err := signing.VerifyKeyless(bundle, c.Signer.Root)
 	if err == nil {
 		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
 	}
@@ -153,7 +153,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 		return err
 	}
 	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now(), s.env().now())
+	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, signedAt, s.env().now()) // judged as readers judge it: from the signer's timestamp
 	return nil
 }
 

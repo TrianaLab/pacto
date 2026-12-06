@@ -135,7 +135,7 @@ ahead; an exception signed with a later date covers nothing:
 
 ```bash
 pacto block plan service/oci://ghcr.io/acme/reports \
-  --accept-vulnerability CVE-2026-0001 --until 2026-12-15 --reason 'not reachable'
+  --accept-vulnerability CVE-2026-0001 --until YYYY-MM-DD --reason 'not reachable'
 ```
 
 On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.
