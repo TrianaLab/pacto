@@ -17,7 +17,7 @@
   // the break-glass windows of the mockup, in minutes (a break-glass asks for minutes, at most the installation's window)
   export const BG_MIN: Record<string, number> = { '15 min': 15, '1 hour': 60, '4 hours': 240 };
   const KIND: Record<string, string> = { VolumeSnapshot: 'VolumeSnapshot', 'Backup.velero.io': 'Velero backup', 'Backup.postgresql.cnpg.io': 'CNPG backup' };
-  // the mockup's "today 06:00 (VolumeSnapshot invoices-data-0600)": the day relative to now, the time and what it is
+  // the mockup's "today 06:00 (VolumeSnapshot <service>-data-0600)": the day relative to now, the time and what it is
   export const backupLabel = (b: { name: string; kind: string; taken?: string }, now = new Date()) => {
     const t = b.taken ? new Date(b.taken) : null;
     const days = t ? Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5) : -1;

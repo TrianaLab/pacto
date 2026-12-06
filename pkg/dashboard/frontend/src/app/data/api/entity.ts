@@ -201,7 +201,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
 }
 
 // obsUrlOf: the first observability URL the contract declares: the evidence of its observability readiness claim, else
-// a metadata entry named observability (acme.io/observability), when it is an http(s) URL
+// a metadata entry whose key names observability, when it is an http(s) URL
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
     ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';

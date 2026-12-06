@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
-import OpsGroup from './OpsGroup.svelte';
+import OpsGroup, { backupLabel } from './OpsGroup.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
@@ -99,5 +99,15 @@ describe('the day-2 operations dialog', () => {
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
+  });
+});
+
+describe('backupLabel', () => {
+  it("names a backup as the mockup's Snapshot options do", () => {
+    const now = new Date(2026, 11, 6, 9, 0);
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (VolumeSnapshot p-data-0600)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
+    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
   });
 });
