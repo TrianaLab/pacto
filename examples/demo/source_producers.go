@@ -127,7 +127,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement},
 		block.KindGoldenPath: demoGoldenPathPlanner{q}},
 		Uses:  demoUses(q),
-		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory, Map: demoPlatformMapFacts()} }})
 }
 
 // tabBlocks reads the producer registry first, then the fleet's bundles by

@@ -80,7 +80,23 @@ func demoAgentAccess() []block.Block {
 // offerings each environment of the Stages offers, which the Build map counts
 // on its stations. An environment it does not list stays unknown there.
 func demoPlatformMap() block.Block {
-	const doc = `environments:
+	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: demoPlatformMapTag, Digest: makerDigest("ladder " + demoPlatformMapTag)},
+		Kind: block.KindLadder, Name: "platform-map", Version: demoPlatformMapTag, Files: map[string][]byte{"ladder.yaml": []byte(demoPlatformMapDoc)},
+		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+}
+
+// demoPlatformMapFacts is the platform map the tab's kernel reads, so a gate
+// it places on a step is in use there (BlockInUse) as an installation's is.
+func demoPlatformMapFacts() *block.PlatformMap {
+	var v map[string]any
+	_ = yaml.Unmarshal([]byte(demoPlatformMapDoc), &v) // the demo's own document decodes
+	m, _ := block.ParsePlatformMap(v)
+	return &m
+}
+
+const demoPlatformMapTag = delivery.LadderTagPrefix + "3"
+
+const demoPlatformMapDoc = `environments:
 - name: test
   offerings: [postgresql, redis, messaging, objectstore]
 - name: prod
@@ -97,12 +113,9 @@ func demoPlatformMap() block.Block {
 ladders:
 - name: test-prod
   path: [test, prod]
+  gates:
+    test>prod: [check, impact, readiness, vuln, person]
 `
-	tag := delivery.LadderTagPrefix + "3"
-	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: tag, Digest: makerDigest("ladder " + tag)},
-		Kind: block.KindLadder, Name: "platform-map", Version: tag, Files: map[string][]byte{"ladder.yaml": []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
-}
 
 // demoDocumentNoPublish is why the tab publishes no settings or agent access
 // for an agent: an agent's draft needs a person to sign it, and nobody signs

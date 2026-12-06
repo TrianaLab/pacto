@@ -194,6 +194,26 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 		reg.refer(setPath, pub.Digest, sig)
 		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
+	// The platform map's environments and gates, each published as its own signed declaration (a placement per
+	// environment, a gate document per gate type) six times, so the Build map's environment and gate cards have Audit
+	// log events about them, newest five shown.
+	for _, x := range []struct {
+		repo  string
+		names []string
+	}{
+		{oci.PlacementsRepository, []string{"test", "prod", "prod-eu", "prod-us"}},
+		{oci.GatesRepository, []string{"check", "impact", "readiness", "vuln", "person", "verify", "soak"}},
+	} {
+		docPath := demoProducerRegistry + "/" + x.repo
+		reg.tags[docPath] = map[string]ociindex.Descriptor{}
+		for ni, n := range x.names {
+			for r := range 6 {
+				d := auditDemoDesc(docPath, fmt.Sprintf("%s-%d", n, r+1), delivery.SettingsArtifactType, "published", actors[(ni+r)%len(actors)], n, "", at(len(objects)+ni, min(r, 4), time.Duration(r)*3*time.Hour))
+				reg.tags[docPath][fmt.Sprintf("%s-%d", n, r+1)] = d
+				verdicts[d.Digest] = auditlog.VerdictVerified
+			}
+		}
+	}
 	auditVulnEvidence(reg, verdicts, func(i int) time.Time { return at(len(objects)+1+i, 0, 0) })
 	// What each persona the demo signs in as did today (Home's Done today
 	// fold reads the Audit log by actor since midnight): alice, the default,
