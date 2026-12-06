@@ -94,3 +94,31 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	out.Carriers, _, _ = boundSlice(out.Carriers, MaxOverviewCarriers)
 	return out
 }
+
+// EvidenceTally counts the revisions in view by their evidence state, as
+// each revision's security summary reads it: no evidence is unknown (noSbom),
+// never scanned.
+type EvidenceTally struct {
+	Revisions       int            `json:"revisions"`
+	Scanned         int            `json:"scanned" doc:"Revisions whose every image has a trusted SBOM and a trusted fresh scan, or that deploy no image"`
+	Unknown         int            `json:"unknown"`
+	UnknownByReason map[string]int `json:"unknownByReason,omitempty" doc:"Unknown revisions by reason: noSbom, notScanned, scanTooOld, evidenceUnsigned, evidenceUnreadable, sbomTooLarge or indexIncomplete"`
+}
+
+// evidenceTally is [EvidenceTally] over every revision the viewer may see.
+func (q *Query) evidenceTally() EvidenceTally {
+	out := EvidenceTally{Revisions: len(q.snap.Revisions)}
+	for _, rev := range q.snap.Revisions {
+		s := q.revisionSecurity(rev).Security
+		if s.Status != vuln.SecurityUnknown {
+			out.Scanned++
+			continue
+		}
+		out.Unknown++
+		if out.UnknownByReason == nil {
+			out.UnknownByReason = map[string]int{}
+		}
+		out.UnknownByReason[s.Reason]++
+	}
+	return out
+}

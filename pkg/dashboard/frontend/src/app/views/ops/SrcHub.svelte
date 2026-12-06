@@ -23,10 +23,10 @@
   import { approveCommand } from '../../../lib/clusters.ts';
   import { forget } from '../../data/core.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import type { readSources } from '../../data/api/ops.ts';
+  import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
-  let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
+  let { src, route }: { src: Awaited<ReturnType<typeof readSources>> & { evidence?: Awaited<ReturnType<typeof readEvidence>> }; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');
@@ -120,7 +120,7 @@
 <!-- one suggestion, as the mockup draws it: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
-{#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev ? ev.affected + ev.notAffected + ev.underInvestigation + ev.notFound + ev.unknown : 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{n - ev.unknown} of {n}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{Object.entries(ev.unknownByReason ?? {}).map(([r, k]) => `${k} ${r}`).join(', ') || 'none'}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}
+{#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev?.revisions ?? 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{fmt(ev.scanned)} of {fmt(n)}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{Object.entries(ev.unknownByReason ?? {}).map(([r, k]) => `${k} ${r}`).join(', ') || 'none'}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}
 {#if lens === 'touched'}<TouchedLens {route} />{/if}
 {#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}
 {#if approving}

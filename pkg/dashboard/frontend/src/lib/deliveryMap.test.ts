@@ -6,26 +6,27 @@ const env = (byEnvironment: object[]) => ({ counts: { byEnvironment } }) as unkn
 const inbox = (o: object) => o as unknown as DeliveryInbox;
 
 describe('deliveryMap', () => {
-  it('draws the ladder as one line, proposals as muted lines and the held count on the segment into its environment', () => {
-    const m = deliveryMap(env([{ environment: 'dev', stages: 2 }, { environment: 'staging', stages: 3, upstream: ['dev'] }, { environment: 'prod', stages: 1, upstream: ['dev', 'staging'] }]), inbox({
+  it('orders the ladder, proposals and the held count by promotion order', () => {
+    const m = deliveryMap(env([{ environment: 'prod', stages: 1, upstream: ['dev', 'staging'] }, { environment: 'staging', stages: 3, upstream: ['dev'] }, { environment: 'dev', stages: 2 }]), inbox({
       ladder: { declared: [{ name: 'dev', source: 'chart' }, { name: 'staging', upstream: 'dev', source: 'chart' }, { name: 'prod', upstream: 'staging', source: 'chart' }], proposal: [{ name: 'perf', upstream: 'staging', source: 'namespaces *-perf' }] },
       byEnvironment: [{ environment: 'prod', held: 2, upstream: ['staging', 'dev'] }],
     }));
-    expect(m.lines.map((l) => [l.id, l.path, !!l.inferred])).toEqual([['ladder', ['dev', 'staging', 'prod'], false], ['proposed:perf', ['staging', 'perf'], true]]);
+    // the ladder names prod and perf after staging, and staging after dev: one step keeps the reads' order
+    expect(m.stations.map((s) => s.id)).toEqual(['dev', 'staging', 'prod', 'perf']);
     expect(m.stations.find((s) => s.id === 'perf')).toMatchObject({ inferred: true, source: 'proposed from namespaces *-perf' });
     // prod's upstream names dev through staging: only staging feeds it directly.
-    expect(m.stations.find((s) => s.id === 'prod')!.ups).toEqual(['staging']);
-    expect(m.markers).toEqual([{ id: 'wait:prod', line: 'ladder', from: 'staging', to: 'prod', env: 'prod', n: 2 }]);
+    expect(m.stations.find((s) => s.id === 'prod')).toMatchObject({ ups: ['staging'], held: 2 });
   });
 
-  it('without a ladder, draws every chain of direct upstream links and leaves an entry\'s waits on its station', () => {
-    const m = deliveryMap(env([{ environment: 'a' }, { environment: 'b', upstream: ['a'] }, { environment: 'c', upstream: ['a', 'b'] }]), inbox({ byEnvironment: [{ environment: 'a', held: 1 }] }));
-    expect(m.lines).toEqual([{ id: 'path:0', name: 'a to c', path: ['a', 'b', 'c'] }]);
-    expect(m.markers).toEqual([]);
-    expect(m.stations.find((s) => s.id === 'a')!.held).toBe(1);
+  it('without a ladder, orders by the upstream links and survives a cycle', () => {
+    const m = deliveryMap(env([{ environment: 'c', upstream: ['a', 'b'] }, { environment: 'b', upstream: ['a'] }, { environment: 'a' }]), inbox({ byEnvironment: [{ environment: 'a', held: 1 }] }));
+    expect(m.stations.map((s) => s.id)).toEqual(['a', 'b', 'c']);
+    expect(m.stations[0].held).toBe(1);
+    const cyc = deliveryMap(env([{ environment: 'loop', upstream: ['loop2'] }, { environment: 'loop2', upstream: ['loop'] }]), null);
+    expect(cyc.stations.map((s) => s.id).sort()).toEqual(['loop', 'loop2']);
   });
 
   it('draws nothing from nothing', () => {
-    expect(deliveryMap(null, null)).toEqual({ stations: [], lines: [], markers: [] });
+    expect(deliveryMap(null, null)).toEqual({ stations: [] });
   });
 });

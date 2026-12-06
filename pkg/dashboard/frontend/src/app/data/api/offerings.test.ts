@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries } = await import('./offerings.ts');
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -66,19 +66,53 @@ describe('the catalog read', () => {
     const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
     detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] }, availability: { byEnvironment: [{ environment: 'staging', state: 'available' }, { environment: 'production', state: 'degraded' }, { environment: 'dev', state: 'unknown' }, { environment: '', state: 'available' }] } } } : Promise.reject(new Error('404'))));
     const c = await catalog();
+    // the catalog reads no detail: a page asks for the facts of the cards it draws
+    expect(detail).not.toHaveBeenCalled();
+    const f = await factsOf(['postgresql', 'redis']);
+    await factsOf(['postgresql']);
+    expect(detail).toHaveBeenCalledTimes(2); // each offering's detail once per snapshot
+    const [pgF, redis] = [withFacts(c.offerings[0], f.get('postgresql')), withFacts(c.offerings[1], f.get('redis'))];
     // the card's squares: each service once, in its state; a detail Pacto could not read draws none
-    expect(c.offerings[0].cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
-    expect(c.offerings[1].cs).toBeUndefined();
+    expect(pgF.cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
+    expect(redis.cs).toBeUndefined();
     // where each is available: environments whose state is available or degraded; an unread detail stays unknown
-    expect(c.offerings[0].envs).toEqual(['staging', 'production']);
-    expect(c.offerings[0].envsPartial).toBe(true); // dev is unknown, and so is the unlabelled environment
-    expect(c.offerings[1].envs).toBeUndefined();
+    expect(pgF.envs).toEqual(['staging', 'production']);
+    expect(pgF.envsPartial).toBe(true); // dev is unknown, and so is the unlabelled environment
+    expect(redis.envs).toBeUndefined();
     expect(c.offerings.map((o) => [o.n, o.prov, o.requestable, o.pub])).toEqual([['postgresql', 'declared', true, 'ci@acme'], ['redis', 'declared', false, 'infra'], ['xbucket', 'inferred', false, 'crossplane']]);
     expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
     expect(c.offerings[2]).toMatchObject({ xrd: true, src: 'xbuckets.acme.io', _muted: true, tune: [{ k: 'class', kind: 'enum', vals: ['small'] }] });
     expect(c.inferredOff).toBe(1); // the accepted one is listed once, as declared
     expect(c.golden.map((g) => [g.n, g.prov, g.sig, g.created])).toEqual([['http-service', 'declared', 'signature Unknown', 1], ['springboot', 'inferred', 'signature Unknown', 0]]);
     expect(c.partial).toBe(false);
+  });
+
+  it('pages the picker past 100 declared offerings, each page marked requestable from one consumable read', async () => {
+    const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.consumable) return list([{ ...redis, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } }]);
+      if (p.template || p.declaration) return list([]);
+      return list(p.offset ? [redis] : [pg], { total: 250 });
+    });
+    const one = await pickPage(1);
+    expect([one.page, one.total, one.offerings.map((o) => o.n)]).toEqual([1, 250, ['postgresql']]);
+    const three = await pickPage(3);
+    expect([three.page, three.total, three.offerings.map((o) => [o.n, o.requestable])]).toEqual([3, 250, [['redis', true]]]);
+    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ offset: 200, limit: 100 }));
+    // the consumable rows are read once per snapshot, at the server's largest page
+    expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })]]);
+  });
+
+  it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
+    const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
+    detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalogWithFacts()).offerings[0]).toMatchObject({ cs: [{ n: 'a', st: 'ok' }], envs: ['prod'] });
+    resetCore(); detail.mockClear();
+    // past one page: no detail read, so a page reads only the facts of the cards it draws
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg], { total: 311 })));
+    expect((await catalogWithFacts()).offerings[0].envs).toBeUndefined();
+    expect(detail).not.toHaveBeenCalled();
   });
 
   it('marks the catalog partial when a list is partial or a read fails: a missing item is then unknown', async () => {

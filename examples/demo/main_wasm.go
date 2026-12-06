@@ -75,10 +75,13 @@ func main() {
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
 	// prove the full product story in the browser with no server and no OCI.
 	// ?fleet=N (engine.js hands it over as __pactoFleet) swaps the narrative
-	// fleet for a generated one of N services, to see the map at real sizes.
+	// fleet for a generated one of N services: the legacy specs' form of
+	// ?scale=services:N, which keeps the story.
 	var snap *fleet.FleetSnapshot
 	var byRef map[string]*contract.Bundle
 	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab refolds it
+	// ?scale= grows the story's collections (source_scale.go).
+	scale = parseScale(js.Global().Get("__pactoScale").String())
 	if n := demoFleetSize(js.Global().Get("__pactoFleet").String()); n > 0 {
 		snap, err = buildGeneratedFleet(n)
 	} else {
@@ -102,7 +105,7 @@ func main() {
 			panic(err)
 		}
 		// The Audit log: a seeded history of the services it shows.
-		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), auditVersions(q), orgAudit(q)...)
+		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
 	}
@@ -123,6 +126,7 @@ func main() {
 	d.orgDelivery(time.Now()).live(9*time.Second, refresh)
 	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
 	d.useOrg(js.Global().Get("__pactoOrg").String())
+	d.useScale(scale)
 	// search-indexer keeps moving region by region (source_delivery_rollout.go).
 	// Its steps ask for pacto:moved, which the page reads only while Live is on.
 	d.rollout(func(f func()) {

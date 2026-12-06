@@ -155,8 +155,8 @@ test.describe('WCAG A/AA axe gate over product states', () => {
 
 // Every route of the layout matrix (#600 P35), on the scale fixture, in both themes at
 // 1440x900: axe with every WCAG 2.2 A and AA rule and the mockup's static detector rules
-// (no raw uid, encoded lines at 3:1, centred labels, matching sibling buttons, distinct
-// labels, metro markers on their line). In the dark theme it also runs the interactive
+// (no raw uid, encoded lines at 3:1, centred labels, matching sibling buttons and distinct
+// labels). In the dark theme it also runs the interactive
 // rules: nothing paints over the top bar when scrolled, each popover, listbox, menu,
 // dialog and disclosure opened in turn passes axe and the detectors and moves nothing
 // (the open-state sweep), a live tick remounts nothing the reader has open

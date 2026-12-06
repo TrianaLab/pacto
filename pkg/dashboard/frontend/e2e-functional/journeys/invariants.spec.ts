@@ -241,6 +241,8 @@ test.describe('UC-BUILD-WRITE', () => {
     // the Owner hint says a block published for the first time needs an owner: s3-bucket is new, so an empty owner is
     // refused at the Owner field with the kernel's OwnerRequired before Review, never by Review and publish
     await offerTo(page, 3);
+    // the owner check rests on whether the name is declared: wait for that answer, never race it
+    await expect(view(page).locator('.cf-form'), 'Pacto answered that xbucket is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
     await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);

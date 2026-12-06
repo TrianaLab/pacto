@@ -78,18 +78,23 @@ export type HomeExtra = {
   sec?: NonNullable<ProductOverview['security']> | null;
 };
 
-// readBlocks counts what Build draws (its own reads, loaded with Build's chunk): environments, ladders, gates, offerings
-// and golden paths; found are the ones Pacto inferred and nobody declared yet. A read that fails leaves its kinds out.
+// readBlocks counts what Build draws: environments, ladders and gates from Build's map read; offerings and golden paths
+// from the server's totals (limit=1 reads), never one detail read per offering; found are the ones Pacto inferred and
+// nobody declared yet. A read that fails leaves its kinds out.
 async function readBlocks(): Promise<HomeExtra['blocks']> {
-  const { readMap, readCatalog } = await import('./arrives.ts');
-  const [m, c] = await Promise.all([readMap(), readCatalog()]);
-  if (!m && !c) return null;
+  const { readMap } = await import('./arrives.ts');
+  const [m, off, inf, gp] = await Promise.all([
+    readMap(),
+    soft(cached('home:offerings', () => api.fleetEntities({ kinds: ['offering'], limit: 1 }))),
+    // an inferred offering a person accepted is the declared one: the server counts them over the whole list
+    soft(cached('home:offerings-inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: 1 }))),
+    soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
+  ]);
+  if (!m && !off && !gp) return null;
   const B: { t: string; built: number; found: number }[] = [];
   if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
-  if (c) {
-    const n = <T extends { prov: string }>(xs: T[], p: string) => xs.filter((x) => x.prov === p).length;
-    B.push({ t: 'Offerings', built: n(c.offerings, 'declared'), found: n(c.offerings, 'inferred') }, { t: 'Golden paths', built: n(c.golden, 'declared'), found: n(c.golden, 'inferred') });
-  }
+  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
+  if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
   return B;
 }
 
@@ -114,7 +119,7 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
 // share a label). An owner only an older revision names (team/payments before payments-team) owns nothing to show (metrics-17).
 export const ownsToday = (o: { services?: number }) => (o.services ?? 0) > 0;
 export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter(ownsToday).map((o) => o.label).filter(Boolean))];
-export async function homeExtra(asOf: string): Promise<HomeExtra> {
+export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
@@ -124,13 +129,14 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
     soft(api.deliveryInflight(sq)),
-    soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
-    soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
-    soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
+    // the full-screen map draws no lead, no Now strip and no queue: their wins, feed, audit and blocks are not read there
+    full ? Promise.resolve(null) : soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
+    full ? Promise.resolve(null) : soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
+    full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
     soft(cached('home:clusters', () => api.fleetClusters())),
-    who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
-    fleetWide ? soft(readBlocks()) : Promise.resolve(null),
+    who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
+    fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
   ]);

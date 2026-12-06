@@ -263,8 +263,8 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 			t.Errorf("make test-browser-layout-full does not run %s, so the light theme's layout geometry is gated nowhere", spec)
 		}
 	}
-	if !strings.Contains(recipe, "e2e/fleet-map-scale.spec.ts") {
-		t.Error("make test-browser-layout-full does not run e2e/fleet-map-scale.spec.ts, so the fleet map at 10000 services is proved nowhere")
+	if !strings.Contains(recipe, "e2e/stress.spec.ts") {
+		t.Error("make test-browser-layout-full does not run e2e/stress.spec.ts, so the fleet map at 10000 services is proved nowhere")
 	}
 
 	jobs := workflowJobs(t, repoRoot(t), "ci.yml")

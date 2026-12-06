@@ -599,19 +599,9 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	case "input_schema":
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
 	case "setup":
-		out.Setup = idx.Providers
-		if in.Provider == "" {
-			break
+		if err := readSetup(b, idx.Providers, in.Provider, &out); err != nil {
+			return nil, err
 		}
-		if !slices.Contains(idx.Providers, in.Provider) {
-			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
-		}
-		// the kernel's one setup loader, the same text pacto block get --setup and the MCP block tools print
-		doc, err := block.Setup(b, in.Provider)
-		if err != nil {
-			return nil, blockError(err)
-		}
-		out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
 	case "code":
 		out.Declarations = string(b.Declarations())
 	case "suite":
@@ -620,6 +610,25 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Setup = idx.Providers
 	}
 	return &blockGetOutput{Body: out}, nil
+}
+
+// readSetup fills out with the providers the block has setup steps for and,
+// asked for one, its steps.
+func readSetup(b block.Block, providers []string, provider string, out *BlockDetail) error {
+	out.Setup = providers
+	if provider == "" {
+		return nil
+	}
+	if !slices.Contains(providers, provider) {
+		return Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+provider+"; it has them for: "+strings.Join(providers, ", "))
+	}
+	// the kernel's one setup loader, the same text pacto block get --setup and the MCP block tools print
+	doc, err := block.Setup(b, provider)
+	if err != nil {
+		return blockError(err)
+	}
+	out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
+	return nil
 }
 
 // readDetail fills out with the field details (detail schema, beside the

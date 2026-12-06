@@ -66,6 +66,11 @@ type Query struct {
 	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
 	// aggregate and owner answer walks it for each service.
 	claimsBySvc func() map[ServiceKey]ownerClaimSet
+	// availNames memoizes the declared dependency edges by provider every
+	// availIndex reads, and useIdx the indexes every offering use joins
+	// (offeringUsesIn): an offering detail read builds neither again.
+	availNames func() map[ServiceKey]map[ServiceKey]map[string]bool
+	useIdx     func() useIndexes
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
@@ -82,6 +87,8 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
+	q.availNames = sync.OnceValue(q.buildAvailNames)
+	q.useIdx = sync.OnceValue(q.buildUseIndexes)
 	return q
 }
 

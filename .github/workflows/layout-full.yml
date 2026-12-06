@@ -61,16 +61,6 @@ jobs:
       - name: Full resolution matrix over the built WASM demo
         timeout-minutes: 100
         run: make test-browser-layout-full PW_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
-      # Every view at 10000 services, one screenshot per route (scale-views.spec.ts, shard 1).
-      - name: Upload the 10000-service screenshots
-        if: always() && matrix.shard == 1
-        timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: scale-views-10000
-          path: pkg/dashboard/frontend/test-results/scale-views
-          if-no-files-found: ignore
-          retention-days: 14
       - name: Upload browser traces
         if: failure()
         timeout-minutes: 5

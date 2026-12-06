@@ -76,7 +76,7 @@ privileged: a parameter that exposes it waits for a person
 (`ParameterPrivileged`).
 
 A claim names an offering in `configurations[]` and sets its values in the
-file each environment names, the same shape on every path that reads one.
+file each environment names, in one shape on every path.
 
 A provision records where each change renders, the Stage's cluster or the
 hub for `control-plane`, and waits for that cluster to hold the

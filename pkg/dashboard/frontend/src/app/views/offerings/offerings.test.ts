@@ -63,10 +63,16 @@ describe('the catalog pages', () => {
 
   it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
     entities.mockResolvedValue({ entities: [] });
-    show('#/offerings/postgresql/create?step=0&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    show('#/offerings/postgresql/create?step=0&svc=gifts', { picker: { offerings: cat.offerings, total: 1, page: 1 }, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
     expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
     expect(document.querySelector('.pk-i.no .pk-why')?.textContent).toContain('not accepted yet');
+    expect(document.querySelector('.pk .pager')).toBeNull(); // one page holds the catalog
+    unmount(app!); app = undefined;
+    // past one page of declared offerings the picker states the catalog's total and pages
+    show('#/offerings/postgresql/create?step=0&svc=gifts&pk=2', { picker: { offerings: [cat.offerings[0]], total: 250, page: 2 }, off: cat.offerings[0] });
+    expect(document.querySelector('#pk-n')?.textContent).toContain('1 offering on this page of 250 declared in the catalog');
+    expect(document.querySelector('.pk .pager')?.textContent).toContain('101–200 of 250 declared offerings');
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use postgresql in a service');

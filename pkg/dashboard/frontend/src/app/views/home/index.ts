@@ -20,11 +20,13 @@ export async function load(r: Route) {
   const g = r.query.get('group');
   const groupBy: GroupBy = g === 'team' || g === 'cluster' ? g : g === 'env' ? 'environment' : 'domain';
   const sq = scopeQuery();
+  // the full-screen map (#/graph) draws no fold and no rail: it asks the attention tally alone (one item) and no externals
+  const full = r.seg[0] === 'graph';
   const [map, attention, extra] = await Promise.all([
     cached(mapKey({ groupBy, ...sq }), () => api.fleetMap({ groupBy, ...sq })),
     // ponytail: the rail reads the first 500 items; the severities and categories are the server's whole tally
-    cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 500 })),
-    homeExtra(live.asOf),
+    cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}:${full}`, () => api.fleetAttention({ ...sq, limit: full ? 1 : 500 })),
+    homeExtra(live.asOf, full),
   ]);
   return { store, map, attention, extra };
 }

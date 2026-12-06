@@ -316,7 +316,7 @@ jobs:
     checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
     routes: [audit, build]
     globals: [gatesAt, mGet]
-    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per step, each one the read serves for its step, and a gate opens its rule'
+    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per ladder on a step, each one the read serves for its step, and a gate opens its rule'
     arrives:
       - owner: 'Build, with the building-block API (510-S10)'
         checks: 'gate blocks with a closed schema in the create flow; the Build palette, drop and reuse; BlockInUse on delete'
@@ -453,12 +453,13 @@ jobs:
     class: generic
     checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
     routes: [delivery]
-    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the pre-fix self-check runs only where PRE exists'
-  - job: gate-overlap
-    file: gate-overlap.mjs
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
+  - job: dlv-gate-layout
+    file: dlv-gate-layout.mjs
     class: data-bound
-    checks: 'no two gate chips intersect on any Delivery route and ladder variant, at five widths'
+    checks: 'nothing overlaps on the Delivery map (gates, folded gate chips, counters, environment cards, legend) and every marker sits on its own ladder line: 1, 4 and 40 ladders at 1440 and 390, on first load, after a change moves, is held and a ladder is added, after a reload and after Back and Forward; every org and ladder variant at five widths'
     routes: [delivery]
+    real: 'REAL=1: the ladders and the changes come through the engine serve seam (the environments read rewritten, __liveTick(true) re-reads it), plus 4 crossing ladders (the former e2e/gate-stacks.spec.ts); one org, no variants'
   - job: offcard-layout
     file: offcard-layout.mjs
     class: generic

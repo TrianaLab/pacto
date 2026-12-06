@@ -151,7 +151,7 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 			items = append(items, q.affectedItem(rev, ts, vq, o))
 		}
 	}
-	slices.SortFunc(items, compareAffected)
+	sortAffected(items)
 	out := AffectedAnswer{
 		Query: strings.TrimSpace(aq.Query), Kind: vq.Kind, AsOf: q.snap.GeneratedAt,
 		Completeness: CompletenessComplete, Summary: affectedSummary(items), Items: []AffectedItem{},
@@ -218,6 +218,29 @@ func (q *Query) serviceOwner(k ServiceKey) string {
 	return ""
 }
 
+// sortAffected orders items by compareAffected. Each service's revisions are
+// ranked newest first once, so the sort's last tie-break compares two ranks
+// and never parses a version: a fleet of thousands of revisions sorts in
+// milliseconds.
+func sortAffected(items []AffectedItem) {
+	by := map[ServiceKey][]*ContractRevision{}
+	for _, it := range items {
+		by[it.ServiceKey] = append(by[it.ServiceKey], it.rev)
+	}
+	newest := make(map[*ContractRevision]int, len(items))
+	for _, revs := range by {
+		slices.SortFunc(revs, newerRevisionFirst)
+		for i, r := range revs {
+			newest[r] = i
+		}
+	}
+	slices.SortFunc(items, func(a, b AffectedItem) int {
+		return cmp.Or(compareAffected(a, b), cmp.Compare(newest[a.rev], newest[b.rev]))
+	})
+}
+
+// compareAffected orders two items by everything but their revision: two
+// revisions of one service compare equal (sortAffected ranks them).
 func compareAffected(a, b AffectedItem) int {
 	return cmp.Or(
 		cmp.Compare(vuln.StatusRank(a.Status), vuln.StatusRank(b.Status)),
@@ -225,7 +248,6 @@ func compareAffected(a, b AffectedItem) int {
 		cmp.Compare(vuln.SeverityRank(b.Severity), vuln.SeverityRank(a.Severity)),
 		cmp.Compare(a.Service, b.Service),
 		cmp.Compare(a.ServiceKey, b.ServiceKey),
-		newerRevisionFirst(a.rev, b.rev),
 	)
 }
 

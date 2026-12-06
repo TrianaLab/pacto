@@ -9,9 +9,9 @@ test('Data sources counts the revisions with signed evidence and the Unknown one
   const errs = await openPort(page, '#/sources');
   const s = view(page).locator('#src-evidence');
   await expect(s).toContainText('SBOMs and scans');
-  const a = await api(page, '/api/fleet/affected?query=CVE-0000-0000&pageSize=1');
-  const n = a.summary.affected + a.summary.notAffected + a.summary.underInvestigation + a.summary.notFound + a.summary.unknown;
-  await expect(s).toContainText(`${(n - a.summary.unknown).toLocaleString('en-US')} of ${n.toLocaleString('en-US')}`);
-  await expect(s).toContainText(`${a.summary.unknownByReason.noSbom} noSbom`);
+  // the overview's evidence tally, read once per snapshot: no per-advisory probe over every revision
+  const { evidence: e } = await api(page, '/api/fleet/overview');
+  await expect(s).toContainText(`${e.scanned.toLocaleString('en-US')} of ${e.revisions.toLocaleString('en-US')}`);
+  await expect(s).toContainText(`${e.unknownByReason.noSbom} noSbom`);
   noErrors(errs);
 });

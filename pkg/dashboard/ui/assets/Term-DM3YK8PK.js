@@ -1,0 +1,1 @@
+import{Bt as e,Et as t,F as n,ct as r,it as i,ot as a,yt as o,zt as s}from"./preload-helper-BVQX5n_a.js";import{nn as c}from"./next-BMuXYBSW.js";var l=r(`<dfn class="term" tabindex="0"> </dfn>`);function u(r,u){e(u,!0);var d=l(),f=t(d,!0);o(()=>{n(d,`data-term`,u.k),i(f,u.text||c[u.k][0])}),a(r,d),s()}export{u as t};

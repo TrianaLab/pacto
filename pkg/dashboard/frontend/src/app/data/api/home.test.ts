@@ -72,6 +72,31 @@ describe('home data: sections', () => {
     expect(feed).toHaveBeenCalledTimes(2);
   });
 
+  it('reads for the full-screen map only what it draws: no wins, feed, audit or blocks', async () => {
+    const asked = (['stats', 'fleetFeed', 'audit'] as const).map((k) => vi.spyOn(api, k).mockResolvedValue({} as never));
+    for (const k of ['deliveryInflight', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    const ex = await homeExtra('2026-11-22T09:40:00Z', true);
+    for (const s of asked) expect(s).not.toHaveBeenCalled();
+    expect(ex).toMatchObject({ wins: null, now: null, done: null, blocks: null, externals: null });
+  });
+
+  it('counts Build\'s offerings and golden paths from the server\'s totals, with no offering detail read', async () => {
+    location.hash = '#/?show=all';
+    const detail = vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('not asked'));
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => {
+      const r = q as { kinds?: string[]; declaration?: string; template?: string };
+      if (r.template === 'only') return { entities: [{}], total: 200, inferredTemplates: { items: [], total: 7, completeness: 'complete' } } as never;
+      // 150 inferred, 40 of them accepted: past one page of 100, the server's tally is the count
+      if (r.kinds?.[0] === 'offering' && r.declaration === 'inferred') return { entities: [{ inferredOffering: {} }], total: 150, aggregate: { acceptedOfferings: 40 } } as never;
+      if (r.kinds?.[0] === 'offering') return { entities: [{}], total: 300 } as never;
+      return { entities: [], total: 0 } as never;
+    });
+    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetClusters', 'fleetOverview', 'fleetStatus', 'deliveryEnvironments'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    const ex = await homeExtra('2026-11-22T09:40:00Z');
+    expect(detail).not.toHaveBeenCalled();
+    expect(ex.blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', built: 300, found: 110 }, { t: 'Golden paths', built: 200, found: 7 }]);
+  });
+
   it('labels a decision by its operation type, never by how a change ended', () => {
     expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
     expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');

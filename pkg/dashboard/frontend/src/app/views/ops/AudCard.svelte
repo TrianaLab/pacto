@@ -32,9 +32,12 @@
   const retire = $derived(audRetireOf(e));
   const newer = $derived(audSupersededBy(e, wide));
   // the zoom opens where the reader is: the card's heading takes focus and comes into view (the mockup's postRender)
+  // only a new event moves the reader: a live refresh hands the same event in a new object, and the page stays where it is
   let h: HTMLElement;
+  let shown = '';
   $effect(() => {
-    void e.digest;
+    if (e.digest === shown) return;
+    shown = e.digest;
     h.focus({ preventScroll: true });
     const card = h.closest('.mt-card')!;
     const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom || 56) + 12;

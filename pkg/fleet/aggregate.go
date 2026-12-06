@@ -419,6 +419,9 @@ type EntityAggregate struct {
 	Offerings     []TypeCount `json:"offerings,omitempty"`
 	OfferingTypes int         `json:"offeringTypes,omitempty"`
 	OfferingCount int         `json:"offeringCount"`
+	// AcceptedOfferings counts, on the inferred offering list, the matched
+	// rows a person accepted as a declared offering.
+	AcceptedOfferings int `json:"acceptedOfferings,omitempty" doc:"On the inferred offering list: the matched offerings a person accepted as a declared one"`
 	// OfferingPhases counts the provisioning statuses of every use of the
 	// matched offerings by phase, the sum of each offering's Consumers.Phases;
 	// Unknown is the requests no provider reported a phase for.
@@ -644,6 +647,7 @@ func (q *Query) aggregate(refs []EntityRef, offerings map[string]*offeringFacts)
 	capabilities, provided := map[string]int{}, map[string]int{}
 	byPath := map[string]*OriginCount{}
 	for _, r := range refs {
+		agg.AcceptedOfferings += b2i(r.InferredOffering != nil && r.InferredOffering.AcceptedAs != nil)
 		switch r.Kind {
 		case KindService:
 			if r.Declaration == DeclarationInferred {

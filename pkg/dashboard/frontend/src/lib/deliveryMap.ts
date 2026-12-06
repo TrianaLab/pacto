@@ -1,18 +1,21 @@
 /**
- * Delivery's live metro map (#600 P29, amendments 26h, 2026-11-25d): the environments the
- * delivery reads name become stations, the installation ladder (or, without one, every
- * chain of upstream links) becomes the lines, and the held changes waiting to enter an
- * environment become a marker on the segment into it. Only what the reads serve: the
- * per-segment gate rules and the moving changes have no read yet, so the map draws none.
+ * Delivery's environments in promotion order (#600 P29, amendments 26h, 2026-11-25d): the
+ * environments the delivery reads name become stations, ordered by the longest chain of
+ * upstream links into each, with their counts and the held changes waiting to enter them.
+ * The map with ladders and gates on their lines is the port's (src/app/views/delivery,
+ * MetroCore and mtPlace, #600 M13b1): this page draws the stations as a list, so no second
+ * gate layout exists.
  */
 import type { DeliveryEnvironments, DeliveryInbox } from './api.ts';
-import { metroPaths, type MarkerAsk, type MetroLine, type MetroStation } from './metro.ts';
 
 type Count = NonNullable<NonNullable<DeliveryEnvironments['counts']>['byEnvironment']>[number];
 type Rung = NonNullable<NonNullable<DeliveryInbox['ladder']>['declared']>[number];
 
-export interface DeliveryStation extends MetroStation {
+export interface DeliveryStation {
+  id: string;
   name: string;
+  /** The stations that promote into this one. */
+  ups: string[];
   /** Proposed by Pacto (an inferred ladder rung nobody confirmed). */
   inferred: boolean;
   /** Where the environment comes from, in words: the ladder rung's source. */
@@ -24,26 +27,31 @@ export interface DeliveryStation extends MetroStation {
 }
 
 export interface DeliveryMap {
+  /** In promotion order: by the longest chain of stations promoting into each, then as the reads name them. */
   stations: DeliveryStation[];
-  lines: MetroLine[];
-  markers: (MarkerAsk & { env: string; n: number })[];
+}
+
+/** levels is each station's step: the longest chain of stations promoting into it. A cycle stops counting. */
+function levels(stations: DeliveryStation[]): Map<string, number> {
+  const by = new Map(stations.map((s) => [s.id, s]));
+  const level = new Map<string, number>();
+  const visit = (id: string, seen: Set<string>): number => {
+    const known = level.get(id);
+    if (known !== undefined) return known;
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const ups = (by.get(id)?.ups ?? []).filter((u) => by.has(u));
+    const v = ups.length ? 1 + Math.max(...ups.map((u) => visit(u, seen))) : 0;
+    level.set(id, v);
+    return v;
+  };
+  for (const s of stations) visit(s.id, new Set());
+  return level;
 }
 
 /** direct keeps the upstream environments no other upstream of the same station already feeds. */
 function direct(ups: string[], all: Map<string, string[]>): string[] {
   return ups.filter((u) => !ups.some((v) => v !== u && (all.get(v) ?? []).includes(u)));
-}
-
-/** ladderPath orders the declared and confirmed rungs by their upstream links, from the one nothing feeds. */
-function ladderPath(rungs: Rung[]): string[] {
-  const names = new Set(rungs.map((r) => r.name));
-  const path: string[] = [];
-  let cur = rungs.find((r) => !r.upstream || !names.has(r.upstream));
-  while (cur && !path.includes(cur.name)) {
-    path.push(cur.name);
-    cur = rungs.find((r) => r.upstream === cur!.name);
-  }
-  return path;
 }
 
 export function deliveryMap(env: DeliveryEnvironments | null, inbox: DeliveryInbox | null): DeliveryMap {
@@ -76,16 +84,7 @@ export function deliveryMap(env: DeliveryEnvironments | null, inbox: DeliveryInb
     };
   });
 
-  const path = ladderPath(rungs);
-  const lines: MetroLine[] = path.length > 1
-    ? [{ id: 'ladder', name: 'Installation ladder', path }, ...proposal.filter((r) => r.upstream).map((r) => ({ id: `proposed:${r.name}`, name: `${r.name} (proposed)`, path: [r.upstream!, r.name], inferred: true }))]
-    : metroPaths(stations).map((p, i) => ({ id: `path:${i}`, name: `${p[0]} to ${p.at(-1)}`, path: p }));
-
-  const markers = stations.filter((s) => s.held > 0).flatMap((s) => {
-    const l = lines.find((x) => x.path.indexOf(s.id) > 0);
-    if (!l) return [];
-    const from = l.path[l.path.indexOf(s.id) - 1];
-    return [{ id: `wait:${s.id}`, line: l.id, from, to: s.id, env: s.id, n: s.held }];
-  });
-  return { stations, lines, markers };
+  const lv = levels(stations);
+  // sort is stable: one step keeps the order the reads name its stations in
+  return { stations: stations.sort((a, b) => (lv.get(a.id) ?? 0) - (lv.get(b.id) ?? 0)) };
 }

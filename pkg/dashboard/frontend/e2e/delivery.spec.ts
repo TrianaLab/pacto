@@ -59,11 +59,9 @@ test.describe('Delivery views', () => {
     await expect(page.getByTestId('identity')).toContainText('Signed in as carol');
     await expect(page.getByTestId('identity')).not.toContainText('https://idp#carol');
     await expect(page.getByTestId('identity').locator('.copyable')).toHaveAttribute('title', 'https://idp#carol');
-    // The live map over every page: test promotes to prod, and the held change waits ON
-    // that segment, a link that zooms into prod.
-    const wait = page.getByTestId('metro-map').locator('[data-marker="wait:prod"]');
-    await expect(wait).toHaveText('⧗ 1');
-    await expect(wait).toHaveAttribute('href', /focus=env%3Aprod/);
+    // The live stations over every page: test promotes to prod, and the held change waits
+    // to enter prod, on prod's station.
+    await expect(page.getByTestId('delivery-stations').locator('[data-marker="wait:prod"]')).toHaveText('⧗ 1 waiting');
     await audit(page, 'inbox');
     // Primary actions change the route: the station zooms (focus in the URL), Esc zooms out.
     await page.getByRole('link', { name: 'prod: zoom in' }).click();
@@ -71,7 +69,7 @@ test.describe('Delivery views', () => {
     await expect(page.getByTestId('delivery-zoom').getByRole('heading', { name: 'prod' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page).not.toHaveURL(/focus=/);
-    await expect(page.getByTestId('metro-map')).toBeVisible();
+    await expect(page.getByTestId('delivery-stations')).toBeVisible();
 
     const link = held.getByRole('link', { name: /^Promote on prod\/payments-prod/ });
     await link.focus();
@@ -94,7 +92,7 @@ test.describe('Delivery views', () => {
       await page.setViewportSize({ width, height });
       await page.goto('/#/delivery/inbox');
       const live = page.locator('[data-live="delivery-map"]');
-      await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
+      await expect(page.getByTestId('delivery-stations')).toBeVisible({ timeout: T });
       const top = await live.evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
       expect(top, `the live map starts at ${top}px at ${width}x${height}`).toBeLessThan(height);
     }

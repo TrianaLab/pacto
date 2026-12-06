@@ -103,6 +103,9 @@ type Profile struct {
 	// domain to the longest the schema and Kubernetes accept (63, 63 and
 	// 254).
 	LongNames bool
+	// ClusterPrefix starts every cluster's display name, so a fleet added
+	// beside another never reuses its cluster names.
+	ClusterPrefix string
 }
 
 // ProfileFor is the profile of a fleet of n services: 400 has 3 domains, 16
@@ -169,8 +172,12 @@ func CollectionWith(p Profile, seed uint64, now time.Time) *fleet.Collection {
 	inferred := p.Services * p.InferredPct / 100
 	g := &gen{p: p, r: rand.New(rand.NewPCG(seed, uint64(p.Services))), now: now, declared: p.Services - inferred}
 	for c := range p.Clusters {
+		name := p.ClusterPrefix + clusterNames[c%len(clusterNames)]
+		if c >= len(clusterNames) { // past the named clusters each name takes its round
+			name += fmt.Sprintf("-%d", c/len(clusterNames))
+		}
 		g.clusters = append(g.clusters, &fleet.Cluster{ID: fmt.Sprintf("0a5e1c00-0000-4000-8000-%012x", 0xe001+c),
-			Name: clusterNames[c%len(clusterNames)], NameSource: fleet.ClusterNameFromContext})
+			Name: name, NameSource: fleet.ClusterNameFromContext})
 	}
 	g.col = &fleet.Collection{Cluster: g.clusters[0]}
 	g.hubs = max(g.declared/50, 2)

@@ -11263,6 +11263,18 @@
   }
  },
  "delivery@1440": {
+  "button:# gates into *, # changes waiting": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:# gates into production": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:# gates into production, # changes waiting": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:*": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"

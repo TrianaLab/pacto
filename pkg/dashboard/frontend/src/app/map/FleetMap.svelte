@@ -145,7 +145,7 @@
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
     const t0 = performance.now();
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
-    // the first paint of the fleet, for the scale spec (fleet-map-scale.spec.ts reads the measure)
+    // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
     const [mx, my] = toWorld(cam.view, vp.w / 2, vp.h / 2);
@@ -274,7 +274,7 @@
     void store.load(groupBy, '', untrack(() => scope)).then(() => {
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted
-      // Groups level never draws (fleet-map-scale.spec.ts: the Groups level asks for no node page)
+      // Groups level never draws (stress.spec.ts: the Groups level asks for no node page)
       if (fitted !== k) { if (!fitted && store.answer?.bounds && !focus.L) { cam.set(fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });

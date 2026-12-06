@@ -417,8 +417,9 @@ jobs:
   #
   # Sharded by weight: the layout matrix is most of the browser minutes, so
   # it gets their own leg on 6 shards and the rest of the suite runs on 3; the
-  # fleet map at 400 and 3000 services runs alone in the scale leg, where its
-  # first-paint and frame budgets are asserted (PW_LEG in playwright.config.ts;
+  # cardinality stress harness (stress.spec.ts: every use-case route at x1, x10,
+  # x100 and x1000, and the fleet map at 400 and 3000 services) runs alone in the
+  # scale leg on 4 shards, where its time budgets are asserted (PW_LEG in playwright.config.ts;
   # the legs partition the suite, so every spec runs once). Sharding the whole suite by test count left slow layout tests
   # bunched on a few shards. Each shard builds the demo once and runs its
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
@@ -428,7 +429,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90 # the x1000 stress shard boots the story grown to 5000 services
     strategy:
       fail-fast: false
       matrix:
@@ -442,7 +443,10 @@ jobs:
           - { leg: rest, shard: 1, of: 3 }
           - { leg: rest, shard: 2, of: 3 }
           - { leg: rest, shard: 3, of: 3 }
-          - { leg: scale, shard: 1, of: 1 }
+          - { leg: scale, shard: 1, of: 4 }
+          - { leg: scale, shard: 2, of: 4 }
+          - { leg: scale, shard: 3, of: 4 }
+          - { leg: scale, shard: 4, of: 4 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -456,7 +460,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Deterministic browser acceptance over the built WASM demo
-        timeout-minutes: 35
+        timeout-minutes: 80
         run: make test-browser PW_LEG=${{ matrix.leg }} PW_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload browser traces
         if: failure()

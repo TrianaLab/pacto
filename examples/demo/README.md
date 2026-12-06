@@ -87,15 +87,22 @@ scratch dir and copies it into `dist/`; it never modifies the committed
 
 ## Large fleets
 
-`?fleet=N` in the page address, with N one of 40, 400, 3000 or 10000, swaps
-the demo contracts for a generated fleet of that size, read as one Kubernetes
-source. The fleet map and the browser scale suite are proved at these sizes.
-The generated contracts live in memory, so no demo bundle changes, and the
-delivery story and change analysis stay with the default demo:
+`?scale=` keeps the demo story and grows its collections beside it. The fleet
+map, the browser scale suite and the stress harness (`e2e/stress.spec.ts`) are
+proved with it. The generated contracts live in memory, so no demo bundle
+changes:
 
 ```bash
-make serve                 # then open http://localhost:8088/?fleet=3000
+make serve                 # then open http://localhost:8088/?scale=services:3000
 ```
+
+`?scale=100` multiplies every collection by 100, up to its cap.
+`?scale=services:5000,ladders:40` sets each named collection to that count.
+The collections are `services` (up to 10000), `clusters`, `versions`, `names`,
+`ladders`, `envs`, `audit`, `drafts`, `sources`, `members`, `offerings`,
+`goldenPaths`, `vex`, `targets` and `findings` (`source_scale.go` lists their
+bases and caps). `?fleet=N` is an older form, kept for the legacy browser
+specs: it swaps the demo story for a generated fleet of N services.
 
 ## Explore the contracts on the CLI
 

@@ -544,9 +544,7 @@ func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
 
 // TestBlockSettingsReads: the settings kind's own input schema is read
 // with no registry, even on a shared dashboard; the settings history
-// carries each declaration's values; a settings plan says the keys it
-// changes, those a person changes and who owns the release; the
-// capabilities let only a local dashboard with block writes edit settings.
+// carries each declaration's values.
 func TestBlockSettingsReads(t *testing.T) {
 	var d BlockDetail
 	getJSON(t, blockHost(t, true)+"/api/block/get?ref=settings&detail=input_schema", http.StatusOK, &d)
@@ -572,6 +570,12 @@ func TestBlockSettingsReads(t *testing.T) {
 	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["environments"], []any{map[string]any{"name": "prod", "offerings": []any{"postgresql"}}}) {
 		t.Fatalf("platform map = %+v", l)
 	}
+}
+
+// TestBlockSettingsPlan: a settings plan says the keys it changes, those a
+// person changes and who owns the release; the capabilities let only a local
+// dashboard with block writes edit settings.
+func TestBlockSettingsPlan(t *testing.T) {
 	w := &fakeBlockWriter{}
 	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
 	var p BlockPlan

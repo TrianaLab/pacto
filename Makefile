@@ -251,16 +251,15 @@ e2e-dashboard-wasm: test-browser
 # PW_SHARD=i/n runs one Playwright slice, as in test-browser. The matrix carries the G1
 # gate too, and here both run in both themes: PRs gate geometry in dark only, so this is
 # where the light theme's geometry is gated. It also runs the fleet map at 400, 3000
-# and 10000 generated services (fleet-map-scale.spec.ts), with its time budgets asserted,
-# and every view at 3000 and 10000 (scale-views.spec.ts), which saves a screenshot of each
-# route at 10000 under test-results/scale-views.
+# and 10000 generated services (the map tests of stress.spec.ts), with its time budgets
+# asserted. Every view at every scale level runs on each PR, in the scale leg.
 # The budgets are wall-clock, so that spec runs alone on one worker in the first slice:
 # beside a layout-matrix worker the same build painted 10000 services in 2.5 s or 4.8 s.
 test-browser-layout-full:
 	$(MAKE) -C examples/demo build
 	$(MAKE) -C examples/demo doc-export
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && PACTO_LAYOUT_FULL=1 npx playwright test e2e/layout-matrix.spec.ts --project=desktop$(if $(PW_SHARD), --shard=$(PW_SHARD))
-	$(if $(filter-out 1/%,$(PW_SHARD)),,cd pkg/dashboard/frontend && PACTO_LAYOUT_FULL=1 npx playwright test e2e/fleet-map-scale.spec.ts e2e/scale-views.spec.ts --project=desktop --workers=1)
+	$(if $(filter-out 1/%,$(PW_SHARD)),,cd pkg/dashboard/frontend && PACTO_LAYOUT_FULL=1 npx playwright test e2e/stress.spec.ts -g "the map draws" --project=desktop --workers=1)
 
 # The mockup detector suite (pkg/dashboard/frontend/e2e-mockup, #600) against the real
 # build: the demo's next.html, data-bound jobs on demo names (REAL=1). Not in CI yet.

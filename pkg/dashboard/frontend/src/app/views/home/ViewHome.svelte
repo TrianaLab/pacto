@@ -209,7 +209,7 @@
     <span><span class="ln solid" style="--bd:var(--c-warn)"></span>depended on by</span>
   </div>
   <MapList {map} {group} clusters={extra.clusters} {hash} />
-  <OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} clusters={extra.clusters} carriers={extra.sec?.carriers} />
+  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} clusters={extra.clusters} carriers={extra.sec?.carriers} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
 </div>
 <RenderDrill {items} />

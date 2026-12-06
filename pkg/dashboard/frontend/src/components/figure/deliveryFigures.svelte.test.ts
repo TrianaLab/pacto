@@ -2,8 +2,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import ChangeFigure from './ChangeFigure.svelte';
-import MetroMap from './MetroMap.svelte';
-import { createRawSnippet } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import Station from './Station.svelte';
 // @ts-expect-error — Svelte component has no declaration file
@@ -64,28 +62,6 @@ describe('ChangeFigure', () => {
     flushSync();
     expect(stage(b.target)).toBe(stage(a.target));
     unmount(a.c); unmount(b.c);
-  });
-});
-
-describe('MetroMap', () => {
-  it('draws each station once, a legend that highlights one line, and every marker as a link', async () => {
-    // jsdom has no layout: every box is empty, so no track or marker is placed; the lines
-    // and the marker geometry are pinned in lib/metro.test.ts (gateOnLine).
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const station = createRawSnippet((id: () => string) => ({ render: () => `<b>${id()}</b>` }));
-    const { target, c } = render(MetroMap, {
-      label: 'Environments', station,
-      stations: [{ id: 'dev', ups: [] }, { id: 'staging', ups: ['dev'] }, { id: 'perf', ups: ['staging'] }],
-      lines: [{ id: 'ladder', name: 'Installation ladder', path: ['dev', 'staging'] }, { id: 'p', name: 'perf (proposed)', path: ['staging', 'perf'], inferred: true }],
-      markers: [],
-    }, false);
-    await settle();
-    expect([...target.querySelectorAll('[data-station]')].map((e) => e.textContent)).toEqual(['dev', 'staging', 'perf']);
-    const lg = [...target.querySelectorAll<HTMLButtonElement>('.mm-lg')];
-    expect(lg.map((b) => b.textContent!.trim())).toEqual(['Installation ladder', 'perf (proposed)']);
-    lg[0].click(); flushSync();
-    expect(lg[0].getAttribute('aria-pressed')).toBe('true');
-    unmount(c);
   });
 });
 

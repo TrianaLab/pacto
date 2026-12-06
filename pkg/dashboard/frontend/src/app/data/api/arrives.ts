@@ -7,7 +7,7 @@ import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
-import { catalog, type Catalog } from './offerings.ts';
+import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
@@ -69,7 +69,7 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 export const srcWord = (id: string) => { const k = srcKind(id); return k === id ? id : `found by ${k}`; };
 // An inferred offering's card says what it gives (its summary) and where its producer found it, the mockup's
 // "Crossplane · <cluster>"; where names the cluster each producer reads, by producer.
-export function cfFound(goal: string, cat: Catalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
+export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
   if (!cat) return [];
   const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
   if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
@@ -131,8 +131,9 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
   return [...by.values()];
 }
 // ponytail: every group is named after the hub; read the member from the group key's cluster id once members run them
-export const readReleases = (): Promise<Release[] | null> => cached('arr:releases', () => soft(Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(cached('clusters', () => api.fleetClusters()))])
-  .then(([l, j]) => releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster'))));
+// total: how many inferred services Pacto reads in all, so the picker says when it holds only the first 500
+export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => cached('arr:releases', () => soft(Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(cached('clusters', () => api.fleetClusters()))])
+  .then(([l, j]) => Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster'), { total: (l.total ?? 0) > (l.entities ?? []).length ? l.total : undefined }))));
 export const readTeams = (): Promise<string[] | null> => cached('arr:teams', () => soft(api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).filter(ownsToday).map((e) => e.label))])));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
@@ -599,7 +600,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) {
-    const [map, cat, prov, caps] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
+    const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
     // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
     if (!map && !cat) await readEnv();
     // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
@@ -615,7 +616,8 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (a === 'build' && b === 'new') {
     if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }
     const offer = r.query.get('goal') === 'offer';
-    const [cat, releases, teams, reg, prov, joins] = await Promise.all([readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
+    // New offering starts from what Pacto found: it reads that, never the whole catalog
+    const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
       offer ? soft(cached('clusters', () => api.fleetClusters())) : null]);
     // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
     const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
@@ -633,7 +635,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat };
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
-  if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), readCatalog(), readAdopt()]); return { found, breaks, cat, adopt }; }
+  if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }
   if (a === 'settings') { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
   // the mockup's audSection of the advisory: the Audit log about the services that carry it
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], b); return { adv, gates, aud }; }

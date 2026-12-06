@@ -73,7 +73,10 @@ describe('a service\'s Changes', () => {
     const inc = body.querySelector('.vlane.vl-err')!;
     expect(inc.querySelector('.vh b')!.textContent).toBe('1');
     expect(inc.querySelector('a.chipl')!.getAttribute('title')).toBe('eu-prod / checkout, owner team-checkout, confidence contractual');
-    expect(body.querySelector('.sankey')!.textContent).toContain('✕ removes interfaces.api.PUT /orders/{id}/cancel');
+    // a label longer than its column ends in an ellipsis and keeps its full text in the title (#600 M13b3)
+    const lane = [...body.querySelectorAll('.sankey text')].find((t) => t.textContent!.startsWith('✕ removes'))!;
+    expect(lane.textContent).toBe('✕ removes interfaces.api.PUT …removes interfaces.api.PUT /orders/{id}/cancel');
+    expect(lane.querySelector('title')!.textContent).toBe('removes interfaces.api.PUT /orders/{id}/cancel');
   });
 
   it('counts a consumer on a cluster Pacto cannot see as unknown, never as compatible', () => {

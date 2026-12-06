@@ -356,13 +356,7 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			continue
 		}
 		if t == GateTypeReadiness && lo >= 0 {
-			g.Rule = readinessRule + " of " + strconv.Itoa(lo)
-			if hi != lo {
-				g.Rule += " to " + strconv.Itoa(hi) + ", by Stage"
-			}
-			if undeclared > 0 {
-				g.Rule += "; unknown on the " + strconv.Itoa(undeclared) + " whose contract declares no readiness"
-			}
+			g.Rule = readinessRuleOf(lo, hi, undeclared)
 		}
 		switch {
 		case g.Stages < len(into):
@@ -374,6 +368,19 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		seg.Gates = append(seg.Gates, *g)
 	}
 	return seg
+}
+
+// readinessRuleOf is the readiness gate's rule: the minimum its Stages'
+// contracts declare, or the range they span, and how many declare none.
+func readinessRuleOf(lo, hi, undeclared int) string {
+	rule := readinessRule + " of " + strconv.Itoa(lo)
+	if hi != lo {
+		rule += " to " + strconv.Itoa(hi) + ", by Stage"
+	}
+	if undeclared > 0 {
+		rule += "; unknown on the " + strconv.Itoa(undeclared) + " whose contract declares no readiness"
+	}
+	return rule
 }
 
 // judge marks in states, by gate type, what o's verdicts say: a Fail holds,

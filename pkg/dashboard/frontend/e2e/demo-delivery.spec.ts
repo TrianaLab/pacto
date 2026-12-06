@@ -292,7 +292,7 @@ test.describe('Browser demo: the delivery story', () => {
   // primary links navigate: Now's map opens Stages and Autonomy, a card opens its page.
   test('the delivery tabs show no table by default and their primary links change the route', async ({ page }) => {
     await ready(page, '#/delivery/inbox');
-    await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('delivery-stations')).toBeVisible({ timeout: T });
     await expect(page.getByRole('navigation', { name: 'Delivery' }).getByRole('link')).toHaveText(['Now', 'History', 'Published']);
     const links = page.getByTestId('delivery-map-links');
     await links.getByRole('link', { name: 'Each service along its path' }).click();

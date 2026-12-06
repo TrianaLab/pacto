@@ -11,17 +11,14 @@ import { LAYOUT_COHESION_PENDING } from '../src/lib/cohesionAllowlist';
 // Static (detectorProblems, in the page, no click):
 //  - noUidLabels (Decision 5): no visible text outside a code or copy element shows a raw
 //    uid (8-4-4 hex) or a sha256 digest of 12 hex or more;
-//  - contrast: every encoded line (a figure wire, a metro track) reaches 3:1 against the
+//  - contrast: every encoded line (a figure wire) reaches 3:1 against the
 //    background behind it, its opacity included;
 //  - centredLabel: a single-line button label sits within 2px of its box's centre;
 //  - siblingButtonsMatch: in one action group every non-primary button shares border,
 //    radius, height and font size;
 //  - degenerateLabels: three or more siblings of one list, option or choice group never
 //    read the same, and no option of a choice group is one character (a digit excepted);
-//  - gateOnLine: a metro marker sits within 2px of its own line's segment;
-//  - gateStacksDoNotOverlap: no two metro markers (gate stacks and waiting counts) intersect,
-//    whatever their line or segment (maintainer report 2026-11-29: the stacks before
-//    production collided).
+//  (gateOnLine and gateStacksDoNotOverlap on the Delivery map are e2e-mockup/dlv-gate-layout.mjs.)
 // Interactive (one route at a time, the page as the route opened it):
 //  - nothingOverTopbar: scrolled, nothing of the page paints over the top bar;
 //  - openStateProblems: each popover, listbox, menu, dialog and disclosure opened in
@@ -80,10 +77,10 @@ export async function detectorProblems(page: Page): Promise<string[]> {
       }
       return rgb(getComputedStyle(document.body).backgroundColor);
     };
-    for (const line of root.querySelectorAll('svg .wire path.w, svg line.mm-t')) {
+    for (const line of root.querySelectorAll('svg .wire path.w')) {
       if (!shown(line)) continue;
       const cs = getComputedStyle(line);
-      if (cs.stroke === 'none' || cs.display === 'none' || line.closest('.mm-dim, .wire.off')) continue;
+      if (cs.stroke === 'none' || cs.display === 'none' || line.closest('.wire.off')) continue;
       let alpha = rgb(cs.stroke).a * parseFloat(cs.strokeOpacity || '1');
       for (let p: Element | null = line; p && p !== root; p = p.parentElement) alpha *= parseFloat(getComputedStyle(p).opacity || '1');
       const bg = behind(line), fg = rgb(cs.stroke);
@@ -161,33 +158,6 @@ export async function detectorProblems(page: Page): Promise<string[]> {
       }
     }
 
-    // gateOnLine: each metro marker on its own line's segment. gateStacksDoNotOverlap: no
-    // two markers intersect, on one segment or across segments and lines.
-    for (const mm of root.querySelectorAll('[data-testid="metro-map"]')) {
-      const tracks = [...mm.querySelectorAll('line[data-track]')].map((l) => {
-        const svg = (l as SVGLineElement).ownerSVGElement!.getBoundingClientRect();
-        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((a) => parseFloat(l.getAttribute(a) ?? '0'));
-        return { track: l.getAttribute('data-track') ?? '', a: [svg.left + x1, svg.top + y1], b: [svg.left + x2, svg.top + y2] };
-      });
-      const dist = (p: number[], a: number[], b: number[]) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1]; const len = dx * dx + dy * dy;
-        const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
-        return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-      };
-      const marks = [...mm.querySelectorAll('[data-marker]')].filter(shown);
-      const boxes = marks.map((m) => m.getBoundingClientRect());
-      marks.forEach((m, i) => {
-        const r = boxes[i]; const c = [r.left + r.width / 2, r.top + r.height / 2];
-        const own = `${m.getAttribute('data-line')}|${m.getAttribute('data-edge')}`;
-        const mine = tracks.find((t) => t.track === own);
-        if (!mine) out.push(`gateOnLine: the marker ${say(m)} has no track ${own}`);
-        else if (dist(c, mine.a, mine.b) > 2) out.push(`gateOnLine: the marker ${say(m)} sits off its segment ${own}`);
-        for (let j = i + 1; j < marks.length; j++) {
-          const o = boxes[j];
-          if (r.left < o.right - 1 && o.left < r.right - 1 && r.top < o.bottom - 1 && o.top < r.bottom - 1) out.push(`gateStacksDoNotOverlap: the markers ${say(m)} (${own}) and ${say(marks[j])} (${marks[j].getAttribute('data-line')}|${marks[j].getAttribute('data-edge')}) overlap`);
-        }
-      });
-    }
     return [...new Set(out)];
   }, [OVERLAY, LAYOUT_COHESION_PENDING.noUidLabels] as const).catch((e: Error) => [`detectors: ${e.message}`]);
 }
@@ -216,7 +186,7 @@ export async function topbarProblems(page: Page): Promise<string[]> {
 
 // What the reader is looking at: open disclosures and overlays, zooms, drawers and
 // drills, the selected item, the figures and the live regions.
-const WATCHED = ':is([aria-expanded="true"], details[open], dialog[open], [role=dialog], [popover], [data-testid$="zoom"], [data-testid*="drawer"], [data-testid="drill"], main [aria-pressed="true"], main [aria-selected="true"], main [aria-current]:not([aria-current="page"]), figure[data-fig], [data-live], [data-testid="metro-map"], main canvas)';
+const WATCHED = ':is([aria-expanded="true"], details[open], dialog[open], [role=dialog], [popover], [data-testid$="zoom"], [data-testid*="drawer"], [data-testid="drill"], main [aria-pressed="true"], main [aria-selected="true"], main [aria-current]:not([aria-current="page"]), figure[data-fig], [data-live], main canvas)';
 
 /** One live tick: the app polls as the reader's Apply asks, and the page settles. */
 async function liveTick(page: Page, change: boolean): Promise<void> {

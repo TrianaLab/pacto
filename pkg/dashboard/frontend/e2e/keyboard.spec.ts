@@ -121,19 +121,19 @@ test.describe('keyboard operability', () => {
 // through a problem list, and a live update never drops focus to the page body.
 test.describe('keyboard parity on the redesigned pages', () => {
   // The figure pages: a mark is a link or a button inside a figure, never a mouse-only shape.
-  // The fleet map is a canvas with its own keyboard model (fleet-map.spec.ts); Delivery's metro map draws its marks as links.
+  // The fleet map is a canvas with its own keyboard model (fleet-map.spec.ts); Delivery's stations are links.
   for (const [name, hash] of [['service page', '#/fleet/services/payments-service'], ['Delivery', '#/delivery/inbox'], ['Offerings', '#/fleet/offerings']] as const) {
     test(`every mark of the ${name} figures is in the tab order and opens with Enter`, async ({ page }) => {
       await appReady(page);
       await page.goto(`/${hash}`);
       await loaded(page);
-      const marks = page.locator('main :is([data-fig], [data-testid="metro-map"]) :is(a[href], button):visible');
+      const marks = page.locator('main :is([data-fig], [data-testid="delivery-stations"]) :is(a[href], button):visible');
       await expect(marks.first()).toBeVisible({ timeout: 20_000 });
       const unreachable = await marks.evaluateAll((L) => L.filter((x) => (x as HTMLElement).tabIndex < 0 || x.closest('[aria-hidden="true"], [inert]'))
         .map((x) => (x.getAttribute('aria-label') || x.textContent || '').trim().slice(0, 40)));
       expect(unreachable, `${name}: figure marks out of the tab order`).toEqual([]);
       // Operable: the first link mark answers Enter like a click.
-      const link = page.locator('main :is([data-fig], [data-testid="metro-map"]) a[href^="#/"]:visible').first();
+      const link = page.locator('main :is([data-fig], [data-testid="delivery-stations"]) a[href^="#/"]:visible').first();
       if (await link.count()) {
         const href = (await link.getAttribute('href'))!;
         await link.focus();

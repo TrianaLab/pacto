@@ -5887,6 +5887,8 @@ export interface components {
             guaranteeReason?: string;
             /** @enum {string} */
             guaranteeStatus?: "met" | "unmet" | "unknown";
+            /** @description The identity the dependency names: the external system's, or the SPIFFE ID the provider's workload presents (pactoVersion 2.6) */
+            identity?: string;
             lockedDigest?: string;
             lockedVersion?: string;
             nameFromRef?: boolean;
@@ -6022,6 +6024,11 @@ export interface components {
             out: components["schemas"]["Fleet.Impact"];
         };
         "Fleet.EntityAggregate": {
+            /**
+             * Format: int64
+             * @description On the inferred offering list: the matched offerings a person accepted as a declared one
+             */
+            acceptedOfferings?: number;
             /** Format: int64 */
             beyondRanking?: number;
             byOwner?: components["schemas"]["Fleet.OwnerCount"][] | null;
@@ -6398,6 +6405,21 @@ export interface components {
              * @description Assertions required, summed over the targets that report coverage
              */
             required: number;
+        };
+        "Fleet.EvidenceTally": {
+            /** Format: int64 */
+            revisions: number;
+            /**
+             * Format: int64
+             * @description Revisions whose every image has a trusted SBOM and a trusted fresh scan, or that deploy no image
+             */
+            scanned: number;
+            /** Format: int64 */
+            unknown: number;
+            /** @description Unknown revisions by reason: noSbom, notScanned, scanTooOld, evidenceUnsigned, evidenceUnreadable, sbomTooLarge or indexIncomplete */
+            unknownByReason?: {
+                [key: string]: number;
+            };
         };
         "Fleet.EvidenceWindow": {
             /** Format: date-time */
@@ -8831,6 +8853,7 @@ export interface components {
             /** @enum {string} */
             guaranteeStatus?: "met" | "unmet" | "unknown";
             hidden?: boolean;
+            identity?: string;
             /** @description Where each source recognized this external system or service in the caller's configuration or inferred record; set only on an inferred edge */
             inferredSources?: components["schemas"]["Fleet.InferredSource"][] | null;
             /** Format: date-time */
@@ -11785,6 +11808,8 @@ export interface components {
         ProductOverview: {
             attention: components["schemas"]["ProductAttentionPreview"];
             entryPoints: components["schemas"]["ProductEntryPoint"][] | null;
+            /** @description Every revision's evidence state: scanned (a trusted SBOM and a trusted fresh scan) or unknown, and why */
+            evidence: components["schemas"]["Fleet.EvidenceTally"];
             firstRisks: components["schemas"]["ProductFirstRisks"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             recentEvidence: components["schemas"]["ProductEvidencePreview"];

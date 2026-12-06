@@ -18,14 +18,16 @@ await go('#/');
 if (ENV.REAL) {
   await go("#/delivery");
   const G = await p.evaluate(() => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(l.gates)) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
-    const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => e.dataset.gate.split('|')); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
+    const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
   const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln'];
   ok(G.model && G.drawn.length > 0, `the Delivery map draws the read's gates (${G.drawn.length} markers)`);
   ok(G.drawn.every(([, t]) => CLOSED.includes(t)), `every gate is one closed type (${[...new Set(G.drawn.map((x) => x[1]))].join(', ')})`);
-  const steps = {}; for (const [to, t, from] of G.drawn) if (from) (steps[`${from}>${to}`] ||= []).push(t);
-  ok(Object.values(steps).every((ts) => new Set(ts).size === ts.length), 'one gate per type on every step');
+  // each ladder draws its own gates on a step (#600 M13b1): one per type per ladder per step, so a marker, a step chip's ladder row or a station holds each type once
+  const steps = {}, per = {}; for (const [to, t, from, o] of G.drawn) if (from) { (steps[`${from}>${to}`] ||= []).push(t); (per[o] ||= []).push(t); }
+  ok(Object.values(per).every((ts) => new Set(ts).size === ts.length), 'one gate per type on every step of each ladder');
   ok(Object.entries(steps).every(([k, ts]) => ts.every((t) => (G.read[k] || []).includes(t))), 'each gate on a step is one the read serves for it');
-  await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /State/.test(dg), 'a gate opens its rule, where it is set and its state'); await p.keyboard.press('Escape');
+  await p.evaluate(() => { if (![...document.querySelectorAll('#lm-host [data-gate]')].some((e) => e.checkVisibility())) document.querySelector('#lm-host .mt-mk:not([hidden]) details')?.setAttribute('open', ''); }); // every gate folded: open one chip
+  await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /Here now/.test(dg), 'a gate opens its rule, where it is set and what waits at it now'); // the mockup's gate panel: Set in, Here now await p.keyboard.press('Escape');
   for (const w of ['every gate kind is a block with a closed schema (create flow step 2, valid and invalid values)', 'the Build palette, a drop onto a segment and one block on two ladders', 'delete refused with BlockInUse naming the places']) ENV.arrives('Build, with the building-block API (510-S10)', w);
   ENV.arrives('Audit log, with the Metrics and sources port (M9)', 'gate verdicts as referrers in the Audit log, Run again');
   ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));

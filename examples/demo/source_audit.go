@@ -119,23 +119,7 @@ func (o auditDemoObject) second() string { return o.version(min(1, o.revisions-1
 func demoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
-	var objects []auditDemoObject
-	for i, s := range services[:min(len(services), 12)] {
-		objects = append(objects, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 2 + i%4})
-	}
-	// one repository per offering (oci://<registry>/platform/offerings/<name>), so each keeps its own versions
-	for _, o := range []string{"postgresql", "bucket", "queue"} {
-		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings/" + o, name: o, kind: auditOffering, revisions: 3})
-	}
-	// the golden path the catalog offers: its template contract
-	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
-	objects = append(objects, extra...) // the organization's objects (source_org.go)
-	for i, o := range objects {
-		if vs := versions[o.name]; o.kind == auditContract && len(vs) > 0 {
-			objects[i].revisions = min(o.revisions, len(vs))
-			objects[i].versions = vs[len(vs)-objects[i].revisions:]
-		}
-	}
+	objects := auditDemoObjects(services, versions, extra)
 	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
 	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
@@ -278,6 +262,29 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 	}
 }
 
+// auditDemoObjects is what the demo's Audit log is about: the first twelve
+// services, one repository per offering (oci://<registry>/platform/offerings/<name>,
+// so each keeps its own versions), the golden path's template contract and the
+// organization's objects, each contract with the newest versions the fleet holds.
+func auditDemoObjects(services []string, versions map[string][]string, extra []auditDemoObject) []auditDemoObject {
+	var objects []auditDemoObject
+	for i, s := range services[:min(len(services), 12)] {
+		objects = append(objects, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 2 + i%4})
+	}
+	for _, o := range []string{"postgresql", "bucket", "queue"} {
+		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings/" + o, name: o, kind: auditOffering, revisions: 3})
+	}
+	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
+	objects = append(objects, extra...) // the organization's objects (source_org.go)
+	for i, o := range objects {
+		if vs := versions[o.name]; o.kind == auditContract && len(vs) > 0 {
+			objects[i].revisions = min(o.revisions, len(vs))
+			objects[i].versions = vs[len(vs)-objects[i].revisions:]
+		}
+	}
+	return objects
+}
+
 // auditVulnEvidence records, on the image of each service the demo attaches
 // vulnerability evidence to (source_vulnerabilities.go), the CI identity
 // attaching its SBOM and scan and, for payments-ledger, its owner's VEX
@@ -331,7 +338,7 @@ func auditDemoDesc(path, id, kind, action, actor, object, subject string, at tim
 func auditServices(q *fleet.Query) []string {
 	var out []string
 	for _, s := range q.SnapshotForSerialization().Services {
-		if !s.Inferred() {
+		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
 		}
 	}

@@ -10,7 +10,10 @@
   import { readAudit, type AuditPage } from '../../data/api/delivery.ts';
   let { object = '', ref = object, label = object, env = '', fold = false }: { object?: string; ref?: string; label?: string; env?: string; fold?: boolean } = $props();
   let page = $state<AuditPage | null | undefined>(undefined);
-  $effect(() => { const o = object, v = env; page = undefined; readAudit(o, v).then((p) => { if (o === object && v === env) page = p; }); });
+  // a live refresh reads it again and keeps the answer on screen until the new one lands: only another object or
+  // environment starts empty
+  let last = '';
+  $effect(() => { const o = object, v = env, k = `${o}\n${v}`; if (k !== last) page = undefined; last = k; readAudit(o, v).then((p) => { if (o === object && v === env) page = p; }); });
   const vis = $derived(page?.events ?? []);
   const n = $derived(page?.total ?? vis.length);
   const L = $derived(vis.slice(0, 5));

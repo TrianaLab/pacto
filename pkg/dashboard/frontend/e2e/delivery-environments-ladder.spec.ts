@@ -19,7 +19,7 @@ async function switchTo(page: Page, who: 'pay-agent' | 'alice' | 'carol') {
 async function inbox(page: Page) {
   await page.goto('/#/delivery/inbox');
   await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
-  await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
+  await expect(page.getByTestId('delivery-stations')).toBeVisible({ timeout: T });
 }
 
 async function audit(page: Page, what: string) {

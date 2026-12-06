@@ -17,12 +17,12 @@ const DOC_DIST = '../../../examples/demo/.doc-export';
 // PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): the layout
 // matrix (with the G1 gate it carries) is about 80% of the browser minutes, so sharding
 // by test count put slow layout tests next to fast ones and left the shards unbalanced.
-// `layout` runs only the layout matrix, `scale` only the fleet map at real sizes with its time
+// `layout` runs only the layout matrix, `scale` only the cardinality stress harness (stress.spec.ts) with its time
 // budgets asserted, alone on one worker (wall-clock budgets do not survive a neighbour), and
 // `rest` runs everything else; unset runs the whole suite.
 // The three legs partition the suite, so every spec runs exactly once.
 const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
-const SCALE = /[\\/](fleet-map-scale|scale-views)\.spec\.ts$/;
+const SCALE = /[\\/]stress\.spec\.ts$/;
 const MOBILE = /mobile\.spec\.ts/;
 // The WebKit demo run: the engine has to boot in Safari's smaller worker stack and the
 // main pages have to work by touch, on a phone (webkit) and a tablet (webkit-tablet, which
