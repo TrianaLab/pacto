@@ -16,7 +16,6 @@
   import Pager from '../components/Pager.svelte';
   import ListFilter from '../components/ListFilter.svelte';
   import CappedList from '../components/CappedList.svelte';
-  import MetroMap from '../components/figure/MetroMap.svelte';
   import DeliveryServiceFilter from '../components/DeliveryServiceFilter.svelte';
   import ProposePanel from '../components/ProposePanel.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
@@ -36,8 +35,8 @@
   import { formatCount, countOf } from '../lib/format.ts';
 
   // Delivery now (#600 P29, amendments 26h and 2026-11-25d): where every change is, live,
-  // then what needs me. The live part leads: one metro map of the environments (the
-  // shared MetroMap), with the held changes waiting at the segment into each. A station
+  // then what needs me. The live part leads: the environments in promotion order,
+  // each with the held changes waiting to enter it. A station
   // zooms in place (`focus=env:<name>`, kept in the URL so Back, the "Map" button, Esc,
   // a click outside and a pinch all zoom out) to its Stages and what may be done there.
   // Below it, "Needs you": held changes whose question names one of my teams, each
@@ -202,12 +201,11 @@
   }
   function closeDecide() { deciding = null; loader.refresh(); }
 
-  // The map: stations, lines and the held changes waiting on the segment into each.
+  // The stations in promotion order, with the held changes waiting to enter each.
   const map = $derived(deliveryMap(envLoader.data, inbox));
   const stationOf = (id) => map.stations.find((x) => x.id === id);
   const focusHref = (env) => deliveryInboxUrl({ ...keep, q: q || undefined, focus: env ? `env:${env}` : undefined, showing });
   const mapHref = $derived(focusHref(''));
-  const markers = $derived(map.markers.map((m) => ({ ...m, text: `⧗ ${formatCount(m.n)}`, label: `${countOf(m.n, 'change')} ${m.n === 1 ? 'waits' : 'wait'} to enter ${m.env}: open ${m.env}`, href: focusHref(m.env) })));
   // Zoom out: the Map button and Back are links; Esc, a click outside the zoomed panel and a
   // pinch (a trackpad pinch is a wheel event with ctrlKey) go to the same URL.
   let zoomHeading = $state(null);
@@ -296,15 +294,15 @@
   </div>
 {/snippet}
 
-{#snippet stationBox(id)}
-  {@const st = stationOf(id)}
+{#snippet stationBox(st)}
+  {@const id = st.id}
   {@const c = st.count}
   <div class="dl-st" class:dl-inf={st.inferred} data-testid="delivery-station" title={st.source || undefined}>
     <a class="dl-st-name" href={focusHref(id)} aria-label={`${id}: zoom in`} title={id}><bdi>{id}</bdi></a>
     <span class="t-meta">{#if st.inferred}proposed · {/if}{c ? countOf(c.stages ?? 0, 'Stage') : 'no Stage you can read'}</span>
     <span class="dl-st-parts">
       {#if st.errored || c?.failed}<span><span class="g g-err" aria-hidden="true">✕</span> {formatCount(Math.max(st.errored, c?.failed ?? 0))} failed</span>{/if}
-      {#if st.held}<span><span class="g g-wait" aria-hidden="true">⧗</span> {formatCount(st.held)} waiting</span>{/if}
+      {#if st.held}<span data-marker="wait:{id}"><span class="g g-wait" aria-hidden="true">⧗</span> {formatCount(st.held)} waiting</span>{/if}
       {#if st.frozen || c?.frozen}<span><span class="g g-warn" aria-hidden="true">▲</span> {formatCount(Math.max(st.frozen, c?.frozen ?? 0))} frozen</span>{/if}
       {#if c?.unverified}<span><span class="g g-unknown" aria-hidden="true">?</span> {formatCount(c.unverified)} unverified</span>{/if}
       {#if c?.verified}<span><span class="g g-ok" aria-hidden="true">✓</span> {formatCount(c.verified)} verified</span>{/if}
@@ -391,7 +389,9 @@
       {:else if map.stations.length}
         <h2 id="dl-map-h" class="t-section-title">Environments in promotion order</h2>
         <p class="lm-key t-meta" aria-label="Key"><span><span class="g g-wait" aria-hidden="true">⧗</span> waits for a person</span><span><span class="g g-warn" aria-hidden="true">▲</span> frozen</span><span><span class="g g-err" aria-hidden="true">✕</span> failed</span><span><span class="g g-unknown" aria-hidden="true">?</span> unverified</span><span>dashed: proposed by Pacto</span></p>
-        <MetroMap stations={map.stations} lines={map.lines} {markers} label="Environments in promotion order" station={stationBox} />
+        <ol class="dl-stations" data-testid="delivery-stations" aria-label="Environments in promotion order">
+          {#each map.stations as st (st.id)}<li>{@render stationBox(st)}</li>{/each}
+        </ol>
         <!-- Stages and autonomy live on this map (amendment 2026-11-25d): their pages open from here. -->
         <p class="t-body-2 dl-links" data-testid="delivery-map-links"><a href={deliveryEnvironmentsUrl(keep)}>Each service along its path</a><a href={deliveryAutonomyUrl(keep)}>How much runs on its own</a></p>
         {#if envLoader.data?.completeness === 'partial' || inbox.completeness === 'partial'}<p class="t-meta">Some Stages could not be read, so an environment may be missing; a missing one is unknown.</p>{/if}
@@ -538,6 +538,7 @@
   .dl-live h2 { margin: 0; }
   .dl-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; }
   .lm-key { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; }
+  .dl-stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
   .dl-st { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); min-inline-size: 0; overflow-wrap: anywhere; }
   .dl-st.dl-inf { border-style: dashed; color: var(--c-text-3); }
   /* One line: a long environment name ends in an ellipsis, whole in its title. */
