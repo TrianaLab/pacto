@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       # Go + Python: the version command also regenerates the version-derived
@@ -107,7 +107,7 @@ jobs:
         with:
           fetch-depth: 2
           ref: ${{ github.event.inputs.source_sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - name: Decide release / recovery from the transaction
@@ -1226,7 +1226,7 @@ jobs:
       # after the tag is pushed. Same reason as the `release` job.
       - name: Warm the module cache (retried)
         run: bash release/scripts/retry.sh go mod download
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       # The same target docs.yml runs: build the demo, smoke its engine (this job
