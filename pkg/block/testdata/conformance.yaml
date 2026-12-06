@@ -992,7 +992,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "a consumer sets values.extensions.awsRds.region, a field the adapter marks x-pacto-owner: platform"
-    form: "pending: CI3 bindings"
+    form: "pending: #600"
     mcp: n/a
     check: n/a
     plan: ExtensionOwnerMismatch
@@ -1012,11 +1012,11 @@ rows:
     kind: n/a
   - name: extension not portable
     kinds: [service]
-    fixture: ""
-    input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning)"
-    form: "pending: CI3 bindings"
+    fixture: extension-not-portable
+    input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning of pacto check)"
+    form: "pending: #600"
     mcp: n/a
-    check: n/a
+    check: EXTENSION_NOT_PORTABLE
     plan: n/a
     admission: n/a
     after_apply: n/a
@@ -1111,12 +1111,12 @@ rows:
     kind: n/a
   - name: offering not portable
     kinds: [service, offering]
-    fixture: ""
+    fixture: offering-not-portable
     input: "a configuration whose ref names the postgresql offering, which implements the postgresql interface, instead of the interface (a warning of pacto check)"
     form: n/a
     mcp: n/a
-    check: n/a
-    plan: "pending: CI8 interface references resolve at plan"
+    check: OFFERING_NOT_PORTABLE
+    plan: n/a
     admission: n/a
     after_apply: n/a
     kind: n/a
