@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { resetCore } from '../core.ts';
@@ -46,7 +46,7 @@ describe('the arrives-with routes (M10)', () => {
     const m = p.map as NonNullable<PlatformMap>;
     expect(m.rungs.map((r) => r.id)).toEqual(['dev', 'prod']);
     expect(m.ladders[0]).toMatchObject({ id: 'web', path: ['dev', 'prod'] });
-    expect(m.gates).toEqual([{ type: 'approval', label: expect.any(String), steps: 1 }]);
+    expect(m.gates).toEqual([{ type: 'approval', label: expect.any(String), steps: 1, rule: '1 approval' }]);
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
     expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
@@ -354,20 +354,31 @@ describe('the arrives-with routes (M10)', () => {
     // a found offering says what it gives and where its producer found it (D-91)
     const x = { offerings: [{ ...(CAT as { offerings: object[] }).offerings.find((o) => (o as { n: string }).n === 'xbucket'), producer: 'crossplane-1', pub: 'crossplane', summary: 'S3 bucket' }], golden: [] };
     expect(cfFound('offer', x as never, { 'crossplane-1': 'production' })).toMatchObject([{ says: 'S3 bucket', tag: 'Crossplane · production' }]);
-    expect(releaseOf('hub / shop / redis')).toEqual({ cluster: 'hub', ns: 'shop', name: 'redis' });
-    expect(releaseOf('shop/Deployment/redis')).toEqual({ cluster: 'unknown', ns: 'shop', name: 'redis' });
-    expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid', 'NameInvalid']);
+    // a plain Helm release or a labelled group that serves is found; a GitOps group, a batch job or a lone workload is only Not listed
+    const rel = releasesOf([
+      { label: 'redis-master', scope: 'cache-ns', secondary: 'StatefulSet', group: { rule: 'helm', namespace: 'cache-ns', name: 'redis', key: 'helm/cache-ns/redis' } },
+      { label: 'reports-api', scope: 'reports', secondary: 'Deployment', group: { rule: 'instance', namespace: 'reports', name: 'reports-api', key: 'instance/reports/reports-api' } },
+      { label: 'nightly-export', scope: 'shop', secondary: 'CronJob', group: { rule: 'helm', namespace: 'shop', name: 'exporter', key: 'helm/shop/exporter' } },
+      { label: 'billing', scope: 'shop', secondary: 'Deployment', group: { rule: 'argocd', namespace: 'shop', name: 'shop', key: 'argocd/shop/shop' } },
+      { label: 'k8s:x/shop/Deployment/lone', scope: 'shop', secondary: 'Deployment' },
+    ], () => 'hub');
+    expect(rel.map((r) => [r.name, r.kind, r.found])).toEqual([['redis', 'helm', true], ['reports-api', 'objects', true], ['exporter', 'helm', false], ['shop', 'objects', false], ['lone', 'objects', false]]);
+    expect(cfFound('offer', CAT as never, {}, rel).slice(1).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
+      ['redis', 'running · Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
+      ['reports-api', 'running · Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
+    expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
+    expect(cfErrs({ ...cfNew('offer'), pick: cfFound('offer', CAT as never)[0] }).map((e) => e.code)).toEqual(['NameInvalid']);
   });
 
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
-    api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'target' ? [{ label: 'hub / shop / redis', key: 't' }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o', services: 1 }, { label: 'team/payments', key: 'old' }] : [], count: 0, total: 0, meta }));
+    api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ label: 'redis-master', key: 't', scope: 'shop', secondary: 'StatefulSet', group: { rule: 'helm', namespace: 'shop', name: 'redis', key: 'helm/shop/redis' } }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o', services: 1 }, { label: 'team/payments', key: 'old' }] : [], count: 0, total: 0, meta }));
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/acme', state: 'read', events: 1 }], facets: { kinds: [] }, total: 1, hidden: 0, ...meta });
     api.fleetProviders.mockResolvedValue({ providers: [{ name: 'crossplane-1', cluster: 'production' }, { name: 'crossplane-2', cluster: 'hub' }], ...meta });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     const p = await load(at('#/build/new?goal=offer&step=1'));
     expect(p.registry).toBe('ghcr.io/acme');
     expect(p.where).toEqual({ 'crossplane-1': 'production', 'crossplane-2': 'control plane' });
-    expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
+    expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis', kind: 'helm', found: true }]);
     expect(p.teams).toEqual(['payments']);
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [{ name: 'eu-prod', uid: 'e' }], ...meta });

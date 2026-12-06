@@ -93,7 +93,8 @@ export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'en
 export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
 // the grouping the address asks; with none, by service when the scope covers one team and by team otherwise (the mockup's)
 export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
-export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d') => cached(`cost:${by}:${window}`, () => api.fleetCost({ by, window, limit: 100 }));
+// owners: the teams the Showing filter names (none: the whole fleet you can read)
+export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d', owners: string[] = []) => cached(`cost:${by}:${window}:${owners.join(',')}`, () => api.fleetCost({ by, window, limit: 100, ...(owners.length ? { owner: owners } : {}) }));
 
 // Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
 // status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;

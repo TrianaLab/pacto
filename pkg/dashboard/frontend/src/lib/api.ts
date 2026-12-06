@@ -150,6 +150,7 @@ export type MeAnswer = GetResponse<'/api/me'>;
 export type DeliveryCaller = GetResponse<'/api/delivery/caller'>;
 export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
 export type DeliveryInflight = GetResponse<'/api/delivery/inflight'>;
+export type DeliveryBreakGlass = GetResponse<'/api/delivery/breakglass'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type ProductAffected = components['schemas']['ProductAffected'];
 export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
@@ -765,6 +766,7 @@ export const api = {
   // kubeconfig user of a local dashboard. The apiserver decides. ──
   /** Who delivery classifies the caller as, and the published team rule. */
   deliveryCaller: (): Promise<DeliveryCaller> => unwrap(client.GET('/api/delivery/caller')),
+  deliveryBreakGlass: (): Promise<DeliveryBreakGlass> => unwrap(client.GET('/api/delivery/breakglass')),
   // Home's Now strip: what moves through delivery now (#600 P37b).
   deliveryInflight: (query: DeliveryQuery<'/api/delivery/inflight'> = {}): Promise<DeliveryInflight> => unwrap(client.GET('/api/delivery/inflight', { params: { query } })),
   deliveryInbox: (query: DeliveryQuery<'/api/delivery/inbox'> = {}): Promise<DeliveryInbox> =>

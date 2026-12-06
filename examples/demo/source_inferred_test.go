@@ -22,6 +22,9 @@ func TestDemoHasInferredServices(t *testing.T) {
 		"k8s:" + prodClusterID + "/shop/Deployment/billing-worker":      "shop",
 		"k8s:" + prodClusterID + "/shop/CronJob/nightly-export":         "shop",
 		"k8s:" + prodClusterID + "/observability/DaemonSet/log-shipper": "observability",
+		"k8s:" + prodClusterID + "/data-ns/StatefulSet/postgres-legacy": "data-ns",
+		"k8s:" + prodClusterID + "/reports/Deployment/reports-api":      "reports",
+		"k8s:" + prodClusterID + "/cache-ns/StatefulSet/redis-master":   "cache-ns",
 	}
 	inferred := 0
 	for _, s := range snap.Services {

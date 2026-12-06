@@ -208,6 +208,10 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 			"is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; " +
 			"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 			"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them."}), s.deliveryInbox)
+	huma.Register(api, reg(huma.Operation{OperationID: "delivery-breakglass", Method: http.MethodGet, Path: "/api/delivery/breakglass",
+		Summary: "Open break-glass grants",
+		Description: "The break-glass elevations on Stages the caller can read that are held for a person or approved and still inside their window, " +
+			"newest first, each with who asked, the role and namespace it elevates in and, when active, when it revokes itself. pacto delivery inbox lists the held ones."}), s.deliveryBreakGlass)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-inflight", Method: http.MethodGet, Path: "/api/delivery/inflight",
 		Summary: "What moves now",
 		Description: "Across every Stage the caller can read: how many changes are moving, held at a gate for a person and waiting on the caller, " +

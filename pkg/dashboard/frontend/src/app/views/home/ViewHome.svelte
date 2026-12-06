@@ -22,6 +22,7 @@
   import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
+  import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { problemsOf, itemPk, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
@@ -45,6 +46,15 @@
   // show also carries the scope (Showing: everything is show=all), as in the mockup: Both is the pressed choice only on
   // the default scope, and pressing it there leads back to it
   const only = $derived(p.get('only') === '1');
+  // the mockup's setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
+  // not declared and what lacks evidence, on the Both lens, in place (the mockup's S.emph, never the address); a second
+  // press clears it, and Only problems replaces it
+  let gapsOn = $state(false);
+  // the gap kinds the mode bar's chips keep (the mockup's S.gapKinds): the last one stays, so the mode always shows something
+  let gapKinds = $state<Set<GapKind>>(new Set(GAP_KINDS));
+  const gaps = $derived(gapsOn && lens === 'both' && !only);
+  const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
+  function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
   const inf = $derived(p.get('inf') !== '0');
   const ovGo = (o: Record<string, string>) => (location.hash = withQ('#' + (fs ? '/graph' : '/'), o));
@@ -104,6 +114,9 @@
   const fi = $derived(focus.item);
 </script>
 
+<!-- Esc leaves Gaps only, as the mockup's mode bar says -->
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) gapsOn = false; }} />
+
 <div class="page">
   <div class="ph">
     <h1 id="title">{fs ? 'Fleet map' : 'Home'}</h1>
@@ -119,11 +132,12 @@
   {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead {extra} />{/if}
   {#snippet answerTiles()}
-  <p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
+  <!-- the mockup's setLayout('graph') hides the answer and the tiles: full screen is the map -->
+  <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
   {/snippet}
   {#snippet tilesBlock()}
-  <section class="tiles" id="tiles" aria-label="Headline figures">
-    <button type="button" class="tile" id="kpi" aria-pressed="false" aria-describedby="kpi-sub">
+  <section class="tiles" id="tiles" aria-label="Headline figures" hidden={fs}>
+    <button type="button" class="tile" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}>
       <span class="tile-label">Declared ↔ observed match</span>
       <span class="tile-value" id="kpi-v">{#if M?.percent != null}{M.percent}%<small>of what Pacto can observe</small>{:else}Unknown<small>Pacto observes nothing it can match yet</small>{/if}</span>
       <span class="tile-fig" id="kpi-spark"><svg width="120" height="40" aria-hidden="true"></svg></span>
@@ -146,7 +160,7 @@
     </div>
   </section>
   {/snippet}
-  {#if fleet}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><details class="fold" id="ov-cov"><summary><b>Coverage and match</b><span class="more">what runs vs its contract</span></summary><div class="fold-b">{@render answerTiles()}{@render tilesBlock()}</div></details>
+  {#if fleet || fs}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><details class="fold" id="ov-cov"><summary><b>Coverage and match</b><span class="more">what runs vs its contract</span></summary><div class="fold-b">{@render answerTiles()}{@render tilesBlock()}</div></details>
   {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
 
   <div class="bar" role="toolbar" aria-label="Map controls">
@@ -159,19 +173,19 @@
       <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
         <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => layerGo('')}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
       </span></span>
-    <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => ovGo({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Colour services by their highest open vulnerability; Unknown is hatched" onclick={() => ovGo({ lens: sec ? '' : 'security', only: '' })}>Security</button>
+    <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => { gapsOn = false; ovGo({ only: only ? '' : '1' }); }}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Colour services by their highest open vulnerability; Unknown is hatched" onclick={() => ovGo({ lens: sec ? '' : 'security', only: '' })}>Security</button>
     <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => ovGo({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(T?.inferred ?? 0)})</span></label>
   </div>
 
   <OvChip {hash} />
-  <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1}{' · '}one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid}{' · '}{fmt(hid)} not shown{/if}
+  <div class="modebar" id="modebar" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1}{' · '}one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid}{' · '}{fmt(hid)} not shown{/if}
       <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The map does not colour services by vulnerability yet: each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The map does not colour services by vulnerability yet: each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
 
   <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>
 
-  <FleetMap {store} {groupBy} pick={p.get(group) ?? ''} scope={sq} {lens} problems={only} security={sec} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} pick={p.get(group) ?? ''} scope={sq} {lens} problems={only} gaps={gaps ? gapKinds : null} security={sec} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>

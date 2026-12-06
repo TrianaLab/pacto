@@ -6,12 +6,14 @@
   // hidden by the filters, or outside the view when the read stopped before the oldest events (window).
   import { plural, withQ } from '../../kit/kit.ts';
   import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord } from './ops.ts';
-  let { o, max = 8, window = false }: { o: ChainObj; max?: number; window?: boolean } = $props();
+  // mini: inside an entity's Audit log section, as the mockup's audSection turns every data-ev into data-aev there, a block
+  // or referrer opens the Audit log listing exactly that event (by its digest); in the Chain view it zooms the chain
+  let { o, max = 8, window = false, mini = false }: { o: ChainObj; max?: number; window?: boolean; mini?: boolean } = $props();
   const ROW = 4;
   const short = (d?: string) => (d || '').replace('sha256:', '').slice(0, 12);
   const ver = (x: AuditEvent) => x.tags?.[0] ?? short(x.digest);
   const of = (r: AuditEvent) => (r.dangling ? null : o.subj.find((x) => x.digest === r.subject) ?? null);
-  const zoom = (e: AuditEvent) => withQ('#/audit', { view: 'chain', focus: e.digest });
+  const zoom = (e: AuditEvent) => (mini ? withQ('#/audit', { q: e.digest }) : withQ('#/audit', { view: 'chain', focus: e.digest }));
   const R = $derived.by(() => { const shown = o.subj.slice(-max); const rows: AuditEvent[][] = []; for (let i = 0; i < shown.length; i += ROW) rows.push(shown.slice(i, i + ROW)); return { shown, off: o.subj.length - shown.length, rows }; });
   const orphans = $derived(o.refs.filter((r) => !of(r)));
 </script>

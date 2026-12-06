@@ -104,5 +104,6 @@ describe('agents and scope', () => {
     expect(contactLink({ type: 'slack', value: 'https://x.slack.com/archives/C1', purpose: '#pay' })).toEqual({ href: 'https://x.slack.com/archives/C1', label: 'Slack #pay' });
     expect(contactLink({ type: 'slack', value: '#pay' })).toEqual({ href: undefined, label: 'Slack #pay' });
     expect(contactLink({ type: 'docs', value: 'javascript:alert(1)' }).href).toBeUndefined();
+    expect(contactLink({ type: 'url', value: 'https://status.x.io', purpose: 'oncall' })).toEqual({ href: 'https://status.x.io', label: 'Docs' });
   });
 });

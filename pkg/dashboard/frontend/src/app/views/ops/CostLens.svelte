@@ -8,10 +8,11 @@
   import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText } from '../../kit/kit.ts';
   import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
-  import { scope } from '../../kit/scope.ts';
+  import { scope, showTeams } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
 
   let { cost, route }: { cost: Cost | null; route: Route } = $props();
+  const own = $derived((void route, showTeams()));
   const by = $derived(costBy(route.query.get('by'), scope.teams.length)[0]);
   const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   const read = $derived((cost?.sources ?? []).filter((s) => s.status === 'available' || s.asOf));
@@ -53,6 +54,6 @@
       </Fig>
     </div>
   {/each}
-  <Cli s="pacto fleet cost --by {apiBy} --window {cost.window}" mcp="pacto_fleet_cost" />
-  <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${by}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy} --window ${cost.window}`, `pacto_fleet_cost {by: ${apiBy}, window: ${cost.window}}`))} /></div>
+  <Cli s="pacto fleet cost --by {apiBy} --window {cost.window}{own.map((o) => ' --owner ' + o).join('')}" mcp="pacto_fleet_cost" />
+  <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${by}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy} --window ${cost.window}${own.map((o) => ' --owner ' + o).join('')}`, `pacto_fleet_cost {by: ${apiBy}, window: ${cost.window}${own.length ? `, owner: ${JSON.stringify(own)}` : ''}}`))} /></div>
 {/if}

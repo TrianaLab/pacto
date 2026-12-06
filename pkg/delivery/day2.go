@@ -197,29 +197,18 @@ func RotationOf(p Params, service string) string {
 	return "every secrets-store secret of " + service
 }
 
-// MaxReplicas is the most replicas a scale-override sets.
-const MaxReplicas = 1000
-
 // Day2Facts is what a day-2 operation on a Stage reads first: how far a
 // scale-override can go (the replicas its workload runs and the room the
 // tightest ResourceQuota of its namespace leaves for pods) and the
 // snapshots a restore can bring back. A nil field is unread, and Why says
 // why.
 type Day2Facts struct {
-	Namespace string           `json:"namespace"`
-	Workload  string           `json:"workload" doc:"The Stage's workload, as Kind name"`
-	Replicas  *int32           `json:"replicas,omitempty" doc:"The replicas it runs now; absent when unread"`
-	Quota     string           `json:"quota,omitempty" doc:"The ResourceQuota that leaves the least room for pods; empty when none limits pods"`
-	Pods      *int64           `json:"pods,omitempty" doc:"Its hard pod limit"`
-	PodsUsed  *int64           `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
-	Snapshots []BackupSnapshot `json:"snapshots" doc:"The snapshots of the namespace a restore can name, newest first"`
-	Why       string           `json:"why,omitempty" doc:"What could not be read"`
-}
-
-// BackupSnapshot is one backup a restore can name: a VolumeSnapshot of the
-// Stage's namespace and when it was taken.
-type BackupSnapshot struct {
-	Name   string `json:"name"`
-	Source string `json:"source" doc:"The kind that keeps it, such as VolumeSnapshot"`
-	At     string `json:"at" doc:"When it was taken (RFC 3339)"`
+	Namespace string   `json:"namespace"`
+	Workload  string   `json:"workload" doc:"The Stage's workload, as Kind name"`
+	Replicas  *int32   `json:"replicas,omitempty" doc:"The replicas it runs now; absent when unread"`
+	Quota     string   `json:"quota,omitempty" doc:"The ResourceQuota that leaves the least room for pods; empty when none limits pods"`
+	Pods      *int64   `json:"pods,omitempty" doc:"Its hard pod limit"`
+	PodsUsed  *int64   `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
+	Snapshots []Backup `json:"snapshots" doc:"The backups a restore in the namespace can name, newest first, at most 20"`
+	Why       string   `json:"why,omitempty" doc:"What could not be read"`
 }

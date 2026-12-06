@@ -27,6 +27,7 @@ delivery-decide: {person-only: AgentsMayNotApprove}
 delivery-environments: {tool: pacto_delivery_environments}
 delivery-history: {tool: pacto_delivery_history}
 delivery-inbox: {tool: pacto_delivery_inbox}
+delivery-breakglass: {tool: pacto_delivery_inbox} # Settings' Open grants: the inbox lists the held ones
 delivery-inflight: {tool: pacto_delivery_environments} # Home's Now strip counts what the environments and inbox list in full
 delivery-ladder-confirm: {person-only: AgentsMayNotApprove}
 delivery-lifecycle: {tool: pacto_delivery_lifecycle}

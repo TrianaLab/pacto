@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
-import OpsGroup from './OpsGroup.svelte';
+import OpsGroup, { backupLabel } from './OpsGroup.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
@@ -78,7 +78,7 @@ describe('the day-2 operations dialog', () => {
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
-    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', source: 'VolumeSnapshot', at: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
     const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
     const g = frame();
     await settle();
@@ -99,5 +99,15 @@ describe('the day-2 operations dialog', () => {
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
+  });
+});
+
+describe('backupLabel', () => {
+  it("names a backup as the mockup's Snapshot options do", () => {
+    const now = new Date(2026, 11, 6, 9, 0);
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (VolumeSnapshot p-data-0600)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
+    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
   });
 });

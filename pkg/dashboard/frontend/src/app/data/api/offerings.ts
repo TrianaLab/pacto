@@ -7,6 +7,7 @@ import { AUD_CHAIN } from './ops.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind } from '../../kit/kit.ts';
 import { stateOf } from './entity.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
@@ -19,8 +20,12 @@ export type Off = {
   // an inferred offering's producer and summary, as the fleet read them
   producer?: string; summary?: string;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
+  // the catalogs its providers' current revisions were imported from
+  from?: string[];
   // what a service adds to its contract to consume it, as the server writes it
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
+  // its own pacto.yaml, as its provider's current revision publishes it (read with its detail, for Code)
+  decl?: { text: string; digest?: string };
   // the services that use it, each in its state, as the card's squares draw them (a preview: at most USERS_SHOWN)
   cs?: { n: string; st: string }[];
   // the environment labels where it is available, from its detail; undefined when Pacto did not read it. envsPartial:
@@ -165,7 +170,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
-    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined,
+    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
   };
 }
 
@@ -251,7 +256,8 @@ async function keyOf(kind: 'offering' | 'service', name: string, extra: Record<s
 
 // A declared golden path for Create service: its detail (template, requirements, signature) and its own pacto.yaml when
 // the revision serves it, or null when no golden path has the name.
-export type GoldenPath = { d: ServiceEntityDetail; contract: string };
+// files are the bundle's other documents (its docs) and digest the one its revision key pins, for Code.
+export type GoldenPath = { d: ServiceEntityDetail; contract: string; files?: CodeFile[]; digest?: string };
 export function goldenPath(name: string): Promise<GoldenPath | null> {
   return cached(`offerings:gp:${name}`, async () => {
     const key = await keyOf('service', name, { template: 'only' });
@@ -259,8 +265,11 @@ export function goldenPath(name: string): Promise<GoldenPath | null> {
     const d = await api.fleetEntityDetail('service', key);
     if (d.entity.kind !== 'service' || !d.entity.template) return null;
     const rev = (d as ServiceEntityDetail).service.currentRevision?.key;
-    const doc = rev ? await api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null) : null;
-    return { d: d as ServiceEntityDetail, contract: doc?.document.content ?? '' };
+    const [doc, rd] = rev ? await Promise.all([api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null), api.fleetEntityDetail('revision', rev).catch(() => null)]) : [null, null];
+    // the bundle's documents the revision lists (the only files beside pacto.yaml the fleet serves), for Code
+    const refs = rd?.entity.kind === 'revision' ? (((rd as RevisionEntityDetail).revision as { docs?: { items?: { path: string }[] } }).docs?.items ?? []).map((x) => x.path) : [];
+    const files = (await Promise.all(refs.map((path) => api.fleetRevisionDocument(rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'document', text: x.document.content }] : []));
+    return { d: d as ServiceEntityDetail, contract: doc?.document.content ?? '', files, digest: rev?.includes('@') ? rev.slice(rev.indexOf('@') + 1) : undefined };
   });
 }
 
@@ -284,7 +293,15 @@ export async function withEntries(o: Off | null): Promise<Off | null> {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
   const ps = d?.entity.kind === 'offering' ? ((d as OfferingEntityDetail).offering.providers.items ?? []) : [];
   const c = ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
-  return c ? { ...o, snippet: { ...o.snippet, entries: c.entries } } : o;
+  const decl = await offeringDecl(d?.entity.kind === 'offering' ? (d as OfferingEntityDetail) : null);
+  return c || decl ? { ...o, ...(c ? { snippet: { ...o.snippet, entries: c.entries } } : {}), ...(decl ? { decl } : {}) } : o;
+}
+
+// The Code view of an offering (the mockup's codeFor offerings): its own declaration and what a service adds to its
+// contract to request it, the snippet the server writes. Either one alone when the other is not read.
+export function offeringCode(o: Off, decl: Off['decl'], cmd: string, mcp: string): CodeSpec | null {
+  const files: CodeFile[] = [...(decl ? [{ name: 'offering.yaml', kind: 'the offering, as its provider publishes it', text: decl.text }] : []), ...(o.snippet ? [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] : [])];
+  return files.length ? { title: o.n, ref: o.snippet?.ref ?? o.ref ?? o.n, digest: o.snippet?.digest ?? decl?.digest, cmd, mcp, files } : null;
 }
 
 // What provisions an offering's resources: the provisioning engines the clusters run (Crossplane, a producer), as the
@@ -302,7 +319,14 @@ export function engines(): Promise<Engine[] | null> {
 // where its resources run, its providers), the engines that provision it and its Audit log. null when no offering in the
 // catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+// decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+// The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
+export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
+  const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
+  const doc = rev ? await api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null) : null;
+  return doc ? { text: doc.document.content, digest: rev!.includes('@') ? rev!.slice(rev!.indexOf('@') + 1) : undefined } : undefined;
+}
 async function inferredRecord(key: string): Promise<string | undefined> {
   const d = await api.fleetEntityDetail('service', key).catch(() => null);
   const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
@@ -319,7 +343,7 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
       engines(),
       auditOf([o.n]),
     ]);
-    return { o, d, record, engines: en, audit, catalog: c };
+    return { o, d, record, decl: await offeringDecl(d), engines: en, audit, catalog: c };
   });
 }
 

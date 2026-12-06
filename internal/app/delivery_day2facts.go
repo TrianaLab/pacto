@@ -1,13 +1,9 @@
 package app
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"strings"
-	"time"
 
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -15,14 +11,10 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
-var (
-	gvrResourceQuota  = schema.GroupVersionResource{Version: "v1", Resource: "resourcequotas"}
-	gvrVolumeSnapshot = schema.GroupVersionResource{Group: "snapshot.storage.k8s.io", Version: "v1", Resource: "volumesnapshots"}
-)
-
-// Day2Facts reads, as the caller, the replicas the Stage's workload runs and
-// the ResourceQuota of its namespace that leaves the least room for pods.
-// What the caller may not read stays unread, with why.
+// Day2Facts reads, as the caller, the replicas the Stage's workload runs,
+// the ResourceQuota of its namespace that leaves the least room for pods
+// (Quota) and the backups a restore there can name (Backups). What the
+// caller may not read stays unread, with why.
 func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Day2Facts, error) {
 	st, err := d.Stage(ctx, ns, stage)
 	if err != nil {
@@ -39,32 +31,16 @@ func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Da
 			out.Replicas = &r
 		}
 	}
-	l, err := d.Dynamic.Resource(gvrResourceQuota).Namespace(ns).List(ctx, metav1.ListOptions{})
-	if err != nil {
+	if q, err := d.Quota(ctx, ns, delivery.WorkloadRef{}); err != nil {
 		why = append(why, "the ResourceQuotas: "+err.Error())
-	} else {
-		least := int64(-1)
-		for _, q := range l.Items {
-			hard, _, _ := unstructured.NestedString(q.Object, "status", "hard", "pods")
-			used, _, _ := unstructured.NestedString(q.Object, "status", "used", "pods")
-			h, err1 := resource.ParseQuantity(hard)
-			u, err2 := resource.ParseQuantity(cmp.Or(used, "0"))
-			if hard == "" || err1 != nil || err2 != nil {
-				continue
-			}
-			if room := h.Value() - u.Value(); least < 0 || room < least {
-				hv, uv := h.Value(), u.Value()
-				least, out.Quota, out.Pods, out.PodsUsed = room, q.GetName(), &hv, &uv
-			}
-		}
+	} else if q != nil {
+		pods, used := int64(q.Pods), int64(q.Used)
+		out.Quota, out.Pods, out.PodsUsed = q.Name, &pods, &used
 	}
-	if s, err := d.Dynamic.Resource(gvrVolumeSnapshot).Namespace(ns).List(ctx, metav1.ListOptions{}); err != nil {
-		why = append(why, "the VolumeSnapshots: "+err.Error())
+	if b, err := d.Backups(ctx, ns); err != nil {
+		why = append(why, "the backups: "+err.Error())
 	} else {
-		for _, v := range s.Items {
-			out.Snapshots = append(out.Snapshots, delivery.BackupSnapshot{Name: v.GetName(), Source: "VolumeSnapshot", At: v.GetCreationTimestamp().UTC().Format(time.RFC3339)})
-		}
-		slices.SortFunc(out.Snapshots, func(a, b delivery.BackupSnapshot) int { return strings.Compare(b.At, a.At) })
+		out.Snapshots = b
 	}
 	out.Why = strings.Join(why, "; ")
 	return out, nil

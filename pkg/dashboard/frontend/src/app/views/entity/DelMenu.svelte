@@ -39,7 +39,8 @@
     if (e instanceof ApiError && e.impact.length && x) x = { ...x, uses: e.impact };
     return e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' };
   };
-  async function open(i: DelItem) {
+  // open is also the page's own trigger (a × on a chip, a map node's ⋯ item): bind:this and call it
+  export async function open(i: DelItem) {
     x = i; plan = null; refused = null;
     openDialog({ kind: 'custom', label: `${i.label} ${i.name}`, body: dlg });
     if (!i.change) return;
