@@ -65,7 +65,9 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // last plan of the draft, the fleet's state, never a control of its own
 // a list of names the crawler took for the fleet's data ("apply to eu-prod and us-west", the demo's one "apply to prod-eu")
 // is one name: how many clusters a placement spans is the fleet's data
-const counts = (k) => k.replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// a folded gate chip on a Delivery step adds ", N changes waiting" only when changes wait at that step (MetroCore's fold,
+// as the working mockup's): whether any wait is the fleet's state, so the chip is one control with or without it
+const counts = (k) => k.replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -258,7 +260,11 @@ for (const rk of Object.keys(REAL).sort()) {
   // a gate block the demo's Stages run that the mockup's fleet does not (a row of the Build list, named by its type),
   // on a list whose mockup names its own gate blocks
   const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities)$/.test(e);
-  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !fleetGateRow(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
+  // a Delivery step folds its gates into one chip ("N gates into <env>") only when its ladders' gates do not fit beside the
+  // stations (mtPlace, the working mockup's): how many ladders share a step is the fleet's, so on a route whose mockup draws
+  // gates the chip may be drawn by one side only; its gates are compared one by one wherever they are drawn unfolded
+  const stepChip = (e) => gated && /^button:# gates into [^>]+$/.test(e);
+  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !fleetGateRow(e) && !blind(e) && !pager(e) && !stepChip(e)) add(route, 'extra', e, w);
   for (const k of Object.keys(m)) {
     if (!(k in r)) continue;
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);
