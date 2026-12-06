@@ -86,14 +86,14 @@ async function readBlocks(): Promise<HomeExtra['blocks']> {
   const [m, off, inf, gp] = await Promise.all([
     readMap(),
     soft(cached('home:offerings', () => api.fleetEntities({ kinds: ['offering'], limit: 1 }))),
-    // an inferred offering a person accepted is the declared one; the accepted ones are read off the page the catalog reads
-    soft(cached('home:offerings-inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: 100 }))),
+    // an inferred offering a person accepted is the declared one: the server counts them over the whole list
+    soft(cached('home:offerings-inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: 1 }))),
     soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
   ]);
   if (!m && !off && !gp) return null;
   const B: { t: string; built: number; found: number }[] = [];
   if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
-  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.entities ?? []).filter((r) => r.inferredOffering?.acceptedAs).length : 0 });
+  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
   if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
   return B;
 }

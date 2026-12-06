@@ -86,14 +86,15 @@ describe('home data: sections', () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => {
       const r = q as { kinds?: string[]; declaration?: string; template?: string };
       if (r.template === 'only') return { entities: [{}], total: 200, inferredTemplates: { items: [], total: 7, completeness: 'complete' } } as never;
-      if (r.kinds?.[0] === 'offering' && r.declaration === 'inferred') return { entities: [{ inferredOffering: {} }, { inferredOffering: { acceptedAs: {} } }], total: 2 } as never;
+      // 150 inferred, 40 of them accepted: past one page of 100, the server's tally is the count
+      if (r.kinds?.[0] === 'offering' && r.declaration === 'inferred') return { entities: [{ inferredOffering: {} }], total: 150, aggregate: { acceptedOfferings: 40 } } as never;
       if (r.kinds?.[0] === 'offering') return { entities: [{}], total: 300 } as never;
       return { entities: [], total: 0 } as never;
     });
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetClusters', 'fleetOverview', 'fleetStatus', 'deliveryEnvironments'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     const ex = await homeExtra('2026-11-22T09:40:00Z');
     expect(detail).not.toHaveBeenCalled();
-    expect(ex.blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', built: 300, found: 1 }, { t: 'Golden paths', built: 200, found: 7 }]);
+    expect(ex.blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', built: 300, found: 110 }, { t: 'Golden paths', built: 200, found: 7 }]);
   });
 
   it('labels a decision by its operation type, never by how a change ended', () => {
