@@ -56,7 +56,7 @@ func TestLifecycleDraft(t *testing.T) {
 // TestLifecycleDraftOwner: a published service's next version reassigns its
 // owner (team, dri) and adds, changes or removes its contact routes
 // (service.owner.contacts, the whole list), null dropping a field and an
-// owner left with none dropped whole; any other shape is ArgumentInvalid.
+// owner left with none dropped whole.
 func TestLifecycleDraftOwner(t *testing.T) {
 	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	draft := func(set map[string]any) (string, error) {
@@ -82,10 +82,16 @@ func TestLifecycleDraftOwner(t *testing.T) {
 	if got := string(p.Declarations); err != nil || strings.Contains(got, "owner") {
 		t.Fatalf("an owner with no field left goes:\n%s %v", got, err)
 	}
+}
+
+// TestLifecycleDraftOwnerRefusals: an owner or summary edit of any other
+// shape is ArgumentInvalid.
+func TestLifecycleDraftOwnerRefusals(t *testing.T) {
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	for _, set := range []map[string]any{{"service.owner.team": 3}, {"service.owner.contacts": "x"}, {"service.owner.contacts": []any{}},
 		{"service.owner.contacts": []any{map[string]any{"type": "chat"}}}, {"service.owner.contacts": []any{map[string]any{"type": "chat", "value": "x", "extra": "y"}}}, {"service.owner.name": "x"},
 		{"service.summary": 3}, {"service.summary": ""}} {
-		if _, err := draft(set); !isCode(err, refusal.ArgumentInvalid) {
+		if _, err := LifecycleDraft([]byte(lifecycleContract), Change{Name: "pay", Edit: &Edit{Set: set}}, day); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: want ArgumentInvalid, got %v", set, err)
 		}
 	}
