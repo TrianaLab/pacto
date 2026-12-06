@@ -39,7 +39,8 @@
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
   $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
   // whether the name is already declared, read for the name alone (never the whole catalog); null until it answers or
-  // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess
+  // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
+  // says the answer once it lands, so a check that depends on it waits for it)
   let taken = $state<boolean | null>(null);
   let tseq = 0;
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
@@ -113,7 +114,7 @@
 
 <Crumb parts={[['Your platform', '#/build'], [label]]} /><PageHeader title={label} {code} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
-<div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at}>
+<div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}
   <section class="peak" aria-labelledby="cf-h"><h2 id="cf-h" tabindex="-1"><span class="g g-ok" aria-hidden="true">✓</span> {nm} {d.version} {published.draft ? 'waits for a person to accept it' : k === 'offer' ? "is in your teams' catalog" : 'is published'}</h2><p>Written to <code class="mono">{published.ref}</code>.</p>
     <div class="cf-done"><section><h3 class="h4">Recreate this with an agent</h3><p class="more">The whole draft and the next tool call, for any agent with the Pacto tools.</p><AgentPrompt {spec} /></section><section><h3 class="h4">CLI</h3><pre class="code cf-cli">pacto block publish {kind}/{nm} --intent {plan?.intentDigest}</pre></section><section><h3 class="h4">Code</h3><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{cfYaml(d, plan?.declarations)}</pre></section></div>
