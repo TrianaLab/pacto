@@ -68,7 +68,10 @@
 #      ParameterNotDeclared, ledger provisions through postgresql and the
 #      platform's pg-small with the offering gate passing, the XRD and the
 #      Compositions unchanged; after the platform team edits pg-small the
-#      next provision is refused with AdapterNotConformant and the drift;
+#      next provision is refused with AdapterNotConformant and the drift,
+#      and once the trust names dave, not carol, as the attester, carol's
+#      proof is signed by an untrusted identity and the next provision is
+#      refused with AdapterNotConformant;
 #   7. leave_clean: helm uninstall; Crossplane, the XRD, both Compositions
 #      and the four XRs (the two Pacto provisioned too) are there and Ready
 #      with the uid and generation they had, and the audit log holds no write
@@ -686,6 +689,26 @@ kubectl patch compositions.apiextensions.crossplane.io pg-small --type json \
   -p '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "app"}]' >/dev/null \
   || fail "restoring pg-small failed"
 BEFORE="$(fingerprint)" # the platform team's own edit bumped pg-small's generation
+# The organization moves the attestation of adapters from carol to dave:
+# carol's proof is now signed by an identity the trust does not list with
+# attests: [adapter], and the next provision is refused for it.
+jq -n --rawfile org "$KEYS/org.pub" --arg iss "$OIDC_ISSUER" \
+  '{blocks: {publishers: [{key: $org, kinds: ["interface", "adapter"]}, {identity: "carol@example.com", issuer: $iss, kinds: ["adapter"]},
+    {identity: "dave@example.com", issuer: $iss, kinds: ["adapter"], attests: ["adapter"]}]}}' >"$WORK/untrusted-values.yaml"
+helm upgrade "$REL" "$CHART" -n "$NS" --reuse-values -f "$WORK/untrusted-values.yaml" --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade moving attests: [adapter] from carol to dave did not roll out"
+redetect
+carol_untrusted() {
+  detected_json | jq -e '[.installation.blocks.publishers[]? | select((.attests // []) | index("adapter")) | .identity] == ["dave@example.com"]' >/dev/null 2>&1
+}
+eventually 60 carol_untrusted || fail "the detection does not advertise dave alone as the attester of adapters: $(detected_json | jq -c .installation.blocks)"
+P4="$(wait_prov ledger-staging "$(ship_ledger 0.3.0)")"
+untrusted_refused() {
+  kubectl -n "$APP_NS" get operation "$P4" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant"))
+    and (.message | contains("attests: [adapter]")) and (.message | contains("drifted") | not))] | length > 0' >/dev/null 2>&1
+}
+eventually 60 untrusted_refused || fail "$P4 was not refused with AdapterNotConformant for carol's proof once she is no attester: $(plan_of "$P4")"
+pass "with dave the only attester, $P4 is refused with AdapterNotConformant: $(kubectl -n "$APP_NS" get operation "$P4" -o json | jq -r '[.status.plan.verdicts[] | select(.result == "Fail") | .message][0]')"
 
 section "STEP 7 (leave_clean): helm uninstall leaves Crossplane and every XR"
 TIMING_PHASE=leave_clean
