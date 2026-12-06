@@ -278,8 +278,7 @@ func wiredManaged(t *testing.T, deploy string) PlanInput {
 // a version whose workload has several containers and none named like the
 // service is refused with ConnectionContainerAmbiguous, which the apply
 // refusal record carries. One container of any name, or several with one of
-// that name, passes; so does a Stage Pacto does not manage, or a chart, on
-// which Pacto writes no patch.
+// that name, passes.
 func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
 	in := wiredManaged(t, twoContainers)
 	p := PlanFor(context.Background(), in)
@@ -301,29 +300,21 @@ func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
 			t.Errorf("%s: %+v", name, v)
 		}
 	}
-	// A workload Pacto cannot read the containers of holds for a person,
-	// naming it and why: never a pass with the patch left out.
+}
+
+// TestManifestsGateHoldsUnreadConnectionContainers: a workload Pacto cannot
+// read the containers of holds for a person, naming it and why: never a pass
+// with the patch left out. An inspection already Unknown keeps that code; one
+// that fails keeps its refusal.
+func TestManifestsGateHoldsUnreadConnectionContainers(t *testing.T) {
 	unread := wiredManaged(t, strings.Replace(twoContainers, "name: payments", "name: other", 1))
-	p = PlanFor(context.Background(), unread)
-	v = verdict(t, p, GateManifests)
+	p := PlanFor(context.Background(), unread)
+	v := verdict(t, p, GateManifests)
 	if p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown || v.Result != Unknown ||
 		v.Citation["code"] != string(refusal.ConnectionContainersUnread) || v.Citation["next"] == "" ||
 		!strings.Contains(v.Citation["unread"], "Pacto cannot read the containers of Deployment payments") ||
 		!strings.Contains(p.Question, "the version does not apply it in prod") {
 		t.Fatalf("unread containers hold for a person: %+v %+v", v, p)
-	}
-	// An offering Pacto cannot read leaves the Secrets unknown: it holds the
-	// same way, never a pass with no patch.
-	offering := wiredManaged(t, twoContainers)
-	db := offering.To.ConfigRefs["database"]
-	db.Err = errors.New("the registry did not answer")
-	offering.To.ConfigRefs["database"] = db
-	p = PlanFor(context.Background(), offering)
-	v = verdict(t, p, GateManifests)
-	if p.Predicted != PredictHeld || v.Result != Unknown || v.Citation["code"] != string(refusal.ConnectionContainersUnread) ||
-		!strings.Contains(v.Citation["unread"], "Pacto cannot tell the connection Secrets sha256:") ||
-		!strings.Contains(v.Citation["unread"], "the registry did not answer") {
-		t.Fatalf("unread Secrets hold for a person: %+v %+v", v, p)
 	}
 	// An inspection already Unknown keeps its own code; one that fails
 	// keeps its refusal.
@@ -334,8 +325,27 @@ func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
 		t.Fatalf("unread beside other unread: %+v", v)
 	}
 	unread.RefuseRawInfra = true
-	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Fail ||
+		v.Citation["code"] != string(refusal.RawInfraInArtifact) {
 		t.Fatalf("a refusal keeps its code: %+v", v)
+	}
+}
+
+// TestManifestsGateHoldsUnreadConnectionSecrets: an offering Pacto cannot read
+// leaves the Secrets unknown: it holds the same way, never a pass with no
+// patch. A Stage Pacto does not manage, or a chart, gets no patch and passes.
+func TestManifestsGateHoldsUnreadConnectionSecrets(t *testing.T) {
+	offering := wiredManaged(t, twoContainers)
+	db := offering.To.ConfigRefs["database"]
+	db.Err = errors.New("the registry did not answer")
+	offering.To.ConfigRefs["database"] = db
+	p := PlanFor(context.Background(), offering)
+	v := verdict(t, p, GateManifests)
+	if p.Predicted != PredictHeld || v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) ||
+		!strings.Contains(v.Citation["unread"], "Pacto cannot tell the connection Secrets sha256:") ||
+		!strings.Contains(v.Citation["unread"], "the registry did not answer") {
+		t.Fatalf("unread Secrets hold for a person: %+v %+v", v, p)
 	}
 	unmanaged := wiredManaged(t, twoContainers)
 	unmanaged.Managed = false

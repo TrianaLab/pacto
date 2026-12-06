@@ -621,9 +621,7 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 
 // TestWrapHelmValuesUnobservable: an observe-only Helm release reads no
 // values, so its switch is offered only as unknown, for a person, while its
-// render matches the values captured at draft; where it differs, the switch
-// is not offered and the hold names the way forward; once a re-capture or a
-// value edit makes them match, it is offered again.
+// render matches the values captured at draft.
 func TestWrapHelmValuesUnobservable(t *testing.T) {
 	p := planOf(wrapIn(evidence.WrapValuesUnobservable))
 	if p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Wrap != WrapManage {
@@ -637,13 +635,20 @@ func TestWrapHelmValuesUnobservable(t *testing.T) {
 	if !p.Floor.Human || p.Floor.Decision != AcceptUnknown || p.Predicted != PredictHeld || !strings.Contains(p.Question, "captured at draft") {
 		t.Fatalf("captured values: not held for a person: %+v %s %q", p.Floor, p.Predicted, p.Question)
 	}
+}
+
+// TestWrapHelmValuesDifferFromDraft: where an observe-only Helm release's
+// render differs from the values captured at draft, the switch is not offered
+// and the hold names the way forward; once a re-capture or a value edit makes
+// them match, it is offered again.
+func TestWrapHelmValuesDifferFromDraft(t *testing.T) {
 	in := wrapIn(evidence.WrapValuesUnobservable)
 	in.Snapshot.Provisioning[0].Mismatches = []string{"replicaCount"}
-	p = planOf(in)
+	p := planOf(in)
 	if len(p.Provision.Changes) != 0 {
 		t.Fatalf("differs from the draft: offered %+v", p.Provision.Changes)
 	}
-	v = verdictOf(t, p, GateProvisionTarget)
+	v := verdictOf(t, p, GateProvisionTarget)
 	if v.Result != Unknown || v.Citation["code"] != string(refusal.WrapValuesUnobservable) || !strings.Contains(v.Message, "at replicaCount") ||
 		!strings.Contains(v.Message, "re-capture the draft from what runs now, or edit the wrap's values to match") ||
 		!strings.Contains(v.Citation["next"], "re-capture the draft") || !p.Floor.Human {

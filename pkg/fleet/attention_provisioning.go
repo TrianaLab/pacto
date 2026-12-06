@@ -122,7 +122,7 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 			" stays observe-only: its render differs from the values captured at draft at " + strings.Join(st.Mismatches, ", ") +
 				" (evidence captured when the draft was made, not a verdict); re-capture the draft from what runs now, " +
 				"or edit the wrap's values to match, and the switch is offered for a person"
-	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
+	case st.Stale && reportsRevision(st, current):
 		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):
 		return severityError, codeProvisioningExpiring, "Resource expired", " expired " + st.ExpiresAt.UTC().Format(time.RFC3339)
@@ -142,6 +142,12 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 			" is Ready, and no workload of " + consumer + " references its connection Secret"
 	}
 	return "", "", "", ""
+}
+
+// reportsRevision reports whether st reports on current, the consumer's
+// current revision; false when either is unknown.
+func reportsRevision(st ProvisioningStatus, current *ContractRevision) bool {
+	return current != nil && st.Revision != nil && st.Revision.Key == string(current.Key)
 }
 
 // mismatchItemKind is provisioningItemKind for a resource that differs from

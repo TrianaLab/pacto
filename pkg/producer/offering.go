@@ -187,14 +187,28 @@ func (b Binding) valid() error {
 	case b.Observed != nil && (b.Observed.Name == "" || b.Observed.Detection == "" || len(b.Producers) > 0):
 		return fmt.Errorf("%s: an observed producer names its name and detection, and the file names no producer by ref beside it", OfferingFile)
 	}
-	if b.Outputs.Secret != "" && strings.Count(b.Outputs.Secret, SecretNamePlaceholder) != 1 {
-		return fmt.Errorf("%s: outputs.secret %q names the claim's resource as %s exactly once", OfferingFile, b.Outputs.Secret, SecretNamePlaceholder)
+	if err := b.Outputs.valid(); err != nil {
+		return err
 	}
-	for k, from := range b.Outputs.KeyMap {
-		if from == "" || !slices.Contains(b.Outputs.Keys, k) {
+	return b.validEntries()
+}
+
+// valid is what the decoder cannot say about o.
+func (o Outputs) valid() error {
+	if o.Secret != "" && strings.Count(o.Secret, SecretNamePlaceholder) != 1 {
+		return fmt.Errorf("%s: outputs.secret %q names the claim's resource as %s exactly once",
+			OfferingFile, o.Secret, SecretNamePlaceholder)
+	}
+	for k, from := range o.KeyMap {
+		if from == "" || !slices.Contains(o.Keys, k) {
 			return fmt.Errorf("%s: outputs.keyMap maps %s, which is no key of outputs.keys, or from no Secret key", OfferingFile, k)
 		}
 	}
+	return nil
+}
+
+// validEntries is what the decoder cannot say about b's producers and creates.
+func (b Binding) validEntries() error {
 	for env, ref := range b.Producers {
 		if env == "" || ref == "" {
 			return fmt.Errorf("%s: producers maps each environment to a producer ref", OfferingFile)
