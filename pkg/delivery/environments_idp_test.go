@@ -77,7 +77,7 @@ func TestFluxApplierObjectsChart(t *testing.T) {
 	}
 	if h["kind"] != "HelmRelease" || h["apiVersion"] != "helm.toolkit.fluxcd.io/v2" || dig(h, "spec", "suspend") != true ||
 		dig(h, "spec", "serviceAccountName") != "payments-deployer" || dig(h, "spec", "chartRef", "name") != "payments-production" ||
-		dig(h, "spec", "sourceRef") != nil {
+		dig(h, "spec", "sourceRef") != nil || dig(h, "spec", "commonMetadata", "labels", EnvironmentLabel) != "production" {
 		t.Fatalf("helmrelease %v", h)
 	}
 }

@@ -357,3 +357,51 @@ func TestManagedKustomizationStampsTheEnvironment(t *testing.T) {
 		t.Fatalf("rewired with environment %q, want staging", got)
 	}
 }
+
+// TestManagedHelmReleaseStampsTheEnvironment: the HelmRelease Pacto creates
+// for a chart labels every object it renders with the Stage's environment;
+// one created before that, or whose label someone changed, gets it on the
+// next wiring, which leaves it alone once it names the environment, surfaces
+// a refused write and refuses one that is not the HelmRelease it created.
+func TestManagedHelmReleaseStampsTheEnvironment(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactChart, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	s := pe.stage(t, "staging", "payments-staging")
+	env := func() string {
+		v, _, _ := unstructured.NestedString(pe.flux(t, "HelmRelease", "staging", "payments-staging").Object,
+			"spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
+		return v
+	}
+	if got := env(); got != "staging" {
+		t.Fatalf("created with environment %q, want staging", got)
+	}
+	src := fluxApplier{&source{obj: pe.flux(t, "OCIRepository", "staging", "payments-staging"), repo: "reg.example/apps/payments"}}
+	must(t, pe.r.wireConnections(t.Context(), s, src)) // already labelled: nothing to write
+	h := pe.flux(t, "HelmRelease", "staging", "payments-staging")
+	must(t, unstructured.SetNestedField(h.Object, "qa", "spec", "commonMetadata", "labels", delivery.EnvironmentLabel))
+	must(t, pe.c.Update(t.Context(), h))
+	must(t, pe.r.wireConnections(t.Context(), s, src))
+	if got := env(); got != "staging" {
+		t.Fatalf("rewired with environment %q, want staging", got)
+	}
+	h = pe.flux(t, "HelmRelease", "staging", "payments-staging")
+	must(t, unstructured.SetNestedField(h.Object, "qa", "spec", "commonMetadata", "labels", delivery.EnvironmentLabel))
+	must(t, pe.c.Update(t.Context(), h))
+	plain := pe.r.Client
+	pe.r.Client = interceptor.NewClient(pe.c, interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return errors.New("refused")
+		}})
+	if err := pe.r.wireConnections(t.Context(), s, src); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Fatalf("a refused label write must surface: %v", err)
+	}
+	pe.r.Client = plain
+	h = pe.flux(t, "HelmRelease", "staging", "payments-staging")
+	must(t, pe.c.Delete(t.Context(), h))
+	h.SetResourceVersion("")
+	h.SetUID("")
+	must(t, pe.c.Create(t.Context(), h))
+	if err := pe.r.wireConnections(t.Context(), s, src); err == nil || !strings.Contains(err.Error(), "HelmRelease payments-staging") {
+		t.Fatalf("a HelmRelease Pacto did not create is refused: %v", err)
+	}
+}

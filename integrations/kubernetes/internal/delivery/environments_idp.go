@@ -424,7 +424,8 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 // leaving the patches as they are, when Pacto cannot read the Secrets it
 // gives or its workload's containers, or the workload has several and none
 // named like the service. A failed read never removes a patch. A write also
-// sets its commonMetadata to the Stage's environment label.
+// sets its commonMetadata to the Stage's environment label, as it does on a
+// HelmRelease Pacto created, which takes no connection patch.
 // Only a Kustomization whose UID the private state records is written, so a
 // hand-written one is never touched, and outside platform mode Pacto created
 // none: there the plan prints the patch instead.
@@ -439,13 +440,20 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 		return err
 	}
 	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
-		if o.Kind != "Kustomization" {
+		if o.Kind == delivery.ApplierFlux {
 			continue
 		}
 		u := &unstructured.Unstructured{}
 		u.SetGroupVersionKind(fluxGVK(o.Kind))
 		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u); err != nil || u.GetUID() != o.UID {
-			return fmt.Errorf("the Kustomization %s in %s Pacto created could not be read as created: %v", o.Name, o.Namespace, err)
+			return fmt.Errorf("the %s %s in %s Pacto created could not be read as created: %v", o.Kind, o.Name, o.Namespace, err)
+		}
+		if o.Kind == delivery.ApplierHelmRelease {
+			// A chart takes no connection patch: only the environment label is written.
+			if err := r.stampEnvironment(ctx, u, stage.Spec.Environment); err != nil {
+				return err
+			}
+			continue
 		}
 		patch, refused := r.Cluster.connectionPatch(ctx, a, stage.Namespace, stage.Spec)
 		if refused != nil {
@@ -467,6 +475,15 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 		}
 	}
 	return nil
+}
+
+// stampEnvironment sets the commonMetadata of u, a HelmRelease Pacto created,
+// to the environment label, unless it already names env.
+func (r *EnvironmentReconciler) stampEnvironment(ctx context.Context, u *unstructured.Unstructured, env string) error {
+	if cur, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel); cur == env {
+		return nil
+	}
+	return mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"commonMetadata": delivery.EnvironmentMetadata(env)}})
 }
 
 // unlock creates the deployer identity of the managed Stage's service and
