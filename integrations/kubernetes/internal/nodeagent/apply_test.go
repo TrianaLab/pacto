@@ -17,8 +17,7 @@ import (
 )
 
 func TestDaemonSetAC_PodShapeAndPrivileges(t *testing.T) {
-	ds := daemonSetAC(enabledCfg())
-	pod := ds.Spec.Template.Spec
+	pod := daemonSetAC(enabledCfg()).Spec.Template.Spec
 	c := pod.Containers[0]
 
 	if *c.Image != "ghcr.io/trianalab/pacto/dashboard:3.5.0" || !slices.Equal(c.Command, []string{"pacto"}) {
@@ -34,6 +33,11 @@ func TestDaemonSetAC_PodShapeAndPrivileges(t *testing.T) {
 	if env["NODE_NAME"] != "spec.nodeName" || env["POD_NAMESPACE"] != "metadata.namespace" {
 		t.Errorf("env: %v", env)
 	}
+}
+
+func TestDaemonSetAC_Privileges(t *testing.T) {
+	pod := daemonSetAC(enabledCfg()).Spec.Template.Spec
+	c := pod.Containers[0]
 
 	// Exactly the measured privileges: hostPID, root, three capabilities.
 	if !*pod.HostPID || *pod.SecurityContext.RunAsUser != 0 || *pod.SecurityContext.RunAsNonRoot {
@@ -53,6 +57,12 @@ func TestDaemonSetAC_PodShapeAndPrivileges(t *testing.T) {
 	if pod.HostNetwork != nil || len(c.Ports) > 0 {
 		t.Error("no host network and no ports")
 	}
+}
+
+func TestDaemonSetAC_CgroupVolumeNoProbes(t *testing.T) {
+	pod := daemonSetAC(enabledCfg()).Spec.Template.Spec
+	c := pod.Containers[0]
+
 	// One volume: the node's cgroup hierarchy, read-only, beside the runtime's
 	// own /sys/fs/cgroup.
 	if len(pod.Volumes) != 1 || *pod.Volumes[0].HostPath.Path != "/sys/fs/cgroup" ||
@@ -64,6 +74,11 @@ func TestDaemonSetAC_PodShapeAndPrivileges(t *testing.T) {
 	if c.LivenessProbe != nil || c.ReadinessProbe != nil || c.StartupProbe != nil {
 		t.Error("the agent opens no port, so it carries no probe")
 	}
+}
+
+func TestDaemonSetAC_Scheduling(t *testing.T) {
+	ds := daemonSetAC(enabledCfg())
+	pod := ds.Spec.Template.Spec
 
 	if *pod.ServiceAccountName != Name || !*pod.AutomountServiceAccountToken {
 		t.Error("pod must run as the agent ServiceAccount with its token")

@@ -158,6 +158,11 @@ func TestMemberBaselineNamesProvisioningSecrets(t *testing.T) {
 	}
 }
 
+// hasDetail reports whether a detail of r's adapter row contains sub.
+func hasDetail(r *rig, sub string) bool {
+	return slices.ContainsFunc(r.Adapter.Entry().Details, func(d string) bool { return strings.Contains(d, sub) })
+}
+
 // A baseline someone else wrote is left alone, and a failure is a note
 // on the row, never a failed sync.
 func TestMemberBaselineLeavesOthersAndNotesFailures(t *testing.T) {
@@ -171,10 +176,14 @@ func TestMemberBaselineLeavesOthersAndNotesFailures(t *testing.T) {
 	if u := baseline(t, r); len(u.GetLabels()) != 0 {
 		t.Errorf("a foreign baseline was overwritten: %+v", u)
 	}
-	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "not written by Pacto") }) {
-		t.Errorf("row = %+v", e)
+	if !hasDetail(r, "not written by Pacto") {
+		t.Errorf("row = %+v", r.Adapter.Entry())
 	}
-	isBaseline := func(obj client.Object) bool { return obj.GetName() == MemberBaselineName }
+}
+
+// A failed get, apply or discovery of the baseline is a note on the row,
+// never a failed sync.
+func TestMemberBaselineSyncFailuresAreNotes(t *testing.T) {
 	boom := errors.New("boom")
 	for name, funcs := range map[string]interceptor.Funcs{
 		"get": {Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
@@ -194,22 +203,28 @@ func TestMemberBaselineLeavesOthersAndNotesFailures(t *testing.T) {
 		if err := r.Sync(context.Background()); err != nil {
 			t.Fatalf("%s: a baseline failure failed the sync: %v", name, err)
 		}
-		if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "could not be synced") }) {
-			t.Errorf("%s: row = %+v", name, e)
+		if !hasDetail(r, "could not be synced") {
+			t.Errorf("%s: row = %+v", name, r.Adapter.Entry())
 		}
 	}
-	r = baselineReconciler(t, interceptor.Funcs{})
+	r := baselineReconciler(t, interceptor.Funcs{})
 	r.Adapter.Served = func(gv string) (bool, error) {
 		if gv == EnvironmentConfigGVK.GroupVersion().String() {
 			return false, boom
 		}
 		return gv == CrossplaneAPI, nil
 	}
-	if err := r.Sync(context.Background()); err != nil || !slices.ContainsFunc(r.Adapter.Entry().Details, func(d string) bool { return strings.Contains(d, "could not be synced") }) {
+	if err := r.Sync(context.Background()); err != nil || !hasDetail(r, "could not be synced") {
 		t.Fatalf("discovery failure: %v %+v", err, r.Adapter.Entry())
 	}
-	// A failed delete with the adapter off is logged, and the sync goes on.
-	del := baselineReconciler(t, interceptor.Funcs{Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+}
+
+// A failed delete with the adapter off is logged, and the sync goes on.
+func TestMemberBaselineDeleteFailureIsLogged(t *testing.T) {
+	boom := errors.New("boom")
+	isBaseline := func(obj client.Object) bool { return obj.GetName() == MemberBaselineName }
+	del := baselineReconciler(t, interceptor.Funcs{Delete: func(ctx context.Context, c client.WithWatch, obj client.Object,
+		opts ...client.DeleteOption) error {
 		if isBaseline(obj) {
 			return boom
 		}
@@ -233,10 +248,10 @@ func toJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-// The baseline carries the public half of the member recorder's key the
-// organization provisions, so a produced member advertises the key its
-// intent records verify under; the private key never leaves its Secret.
-func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
+// recorderKeyRig is a baseline reconciler synced once with the member
+// recorder's Ed25519 key in the Secret member-recorder-key.
+func recorderKeyRig(t *testing.T) (*rig, ed25519.PublicKey) {
+	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -250,6 +265,14 @@ func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	return r, pub
+}
+
+// The baseline carries the public half of the member recorder's key the
+// organization provisions, so a produced member advertises the key its
+// intent records verify under; the private key never leaves its Secret.
+func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
+	r, pub := recorderKeyRig(t)
 	data, _, _ := unstructured.NestedMap(baseline(t, r).Object, "data")
 	ref, _ := data["recorderKeyRef"].(map[string]any)
 	got, _ := ref["publicKey"].(string)
@@ -263,18 +286,22 @@ func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
 	if strings.Contains(toJSON(t, data), "PRIVATE") {
 		t.Fatalf("the baseline carries the private key: %v", data)
 	}
-	// A Secret that is missing or holds no Ed25519 key names the Secret, carries
-	// no public key and says why on the row.
+}
+
+// A Secret that is missing or holds no Ed25519 key names the Secret, carries
+// no public key and says why on the row.
+func TestMemberBaselineUnusableRecorderKey(t *testing.T) {
+	r, _ := recorderKeyRig(t)
 	r.Adapter.Baseline.RecorderKeySecret = "absent"
 	if err := r.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	data, _, _ = unstructured.NestedMap(baseline(t, r).Object, "data")
+	data, _, _ := unstructured.NestedMap(baseline(t, r).Object, "data")
 	if ref, _ := data["recorderKeyRef"].(map[string]any); ref["publicKey"] != nil || ref["secret"] != "absent" {
 		t.Fatalf("absent secret: %v", ref)
 	}
-	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "advertises no recorder key") }) {
-		t.Errorf("row = %+v", e)
+	if !hasDetail(r, "advertises no recorder key") {
+		t.Errorf("row = %+v", r.Adapter.Entry())
 	}
 	// A Secret whose key.pem is no key says so on the row too.
 	notKey := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: pdelivery.EnvironmentNamespace, Name: "not-a-key"},
@@ -286,16 +313,20 @@ func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if e := r.Adapter.Entry(); !slices.ContainsFunc(e.Details, func(d string) bool { return strings.Contains(d, "not-a-key: key.pem holds no PEM block") }) {
-		t.Errorf("row = %+v", e)
+	if !hasDetail(r, "not-a-key: key.pem holds no PEM block") {
+		t.Errorf("row = %+v", r.Adapter.Entry())
 	}
+}
+
+func TestEd25519PublicPEMRejectsOtherKeys(t *testing.T) {
 	for _, bad := range [][]byte{nil, []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")} {
 		if _, err := ed25519PublicPEM(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
 	}
 	rsaDER, _ := x509.MarshalPKCS8PrivateKey(mustRSA(t))
-	if _, err := ed25519PublicPEM(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaDER})); err == nil || !strings.Contains(err.Error(), "want Ed25519") {
+	_, err := ed25519PublicPEM(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaDER}))
+	if err == nil || !strings.Contains(err.Error(), "want Ed25519") {
 		t.Errorf("an RSA key: %v", err)
 	}
 }
