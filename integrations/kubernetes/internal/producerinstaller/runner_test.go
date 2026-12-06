@@ -125,7 +125,7 @@ func newEnv(t *testing.T, decl string, objs ...runtime.Object) *env {
 // create and server-side applies as far as the installer needs.
 func fakeCluster(t *testing.T, objs ...runtime.Object) *dynfake.FakeDynamicClient {
 	t.Helper()
-	kinds := map[schema.GroupVersionResource]string{}
+	kinds := map[schema.GroupVersionResource]string{pgComposites: "PostgreSQLList"}
 	for k, gvr := range resources {
 		kinds[gvr] = k + "List"
 	}
@@ -246,6 +246,46 @@ spec:
     - member: hub
       identity: ` + ourID + `
 `
+
+// pgComposites is the interface postgresql's composite resource.
+var pgComposites = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "postgresqls"}
+
+// TestInstallerHoldsAConfigurationThatDropsACompositionInUse: an update of
+// the postgresql Configuration whose package no longer ships a Composition
+// an XR still names is held with BlockInUse (D21) while the rest installs;
+// a package that keeps it is applied; a package not read is an error, so
+// the update waits.
+func TestInstallerHoldsAConfigurationThatDropsACompositionInUse(t *testing.T) {
+	comp := object("Composition", "postgresql-large", map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL"}})
+	comp.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "pkg.crossplane.io/v1", Kind: "ConfigurationRevision", Name: "postgresql-0123456789ab", UID: "u"}})
+	xrd := object("CompositeResourceDefinition", "postgresqls.catalog.pacto.trianalab.io",
+		map[string]any{"group": "catalog.pacto.trianalab.io", "names": map[string]any{"kind": "PostgreSQL", "plural": "postgresqls"}})
+	xr := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL",
+		"metadata": map[string]any{"name": "orders-db", "namespace": "team-a"}, "spec": map[string]any{"compositionRef": map[string]any{"name": "postgresql-large"}}}}
+	installed := func(kept func(context.Context, string) ([]string, error)) (*env, error) {
+		e := newEnv(t, adapterYAML, ours("Configuration", "postgresql", "postgresql-aws-rds", repoAWS+"@sha256:old"), comp.DeepCopy(), xrd.DeepCopy(), xr.DeepCopy())
+		e.r.Kept = kept
+		return e, e.r.Tick(t.Context())
+	}
+	pkgOf := func(e *env) string {
+		p, _, _ := unstructured.NestedString(e.get("Configuration", "postgresql").Object, "spec", "package")
+		return p
+	}
+	e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-small"}, nil })
+	if err != nil || pkgOf(e) != "old" || !e.logged(string(refusal.BlockInUse)) || !e.logged("PostgreSQL team-a/orders-db uses Composition postgresql-large") ||
+		e.get("Configuration", "postgresql-aws-rds") == nil {
+		t.Fatalf("a dropped Composition in use: tick %v, package %q, logs %v", err, pkgOf(e), e.logs)
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-large"}, nil }); err != nil || pkgOf(e) == "old" {
+		t.Fatalf("a package that keeps it: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return nil, errors.New("pull down") }); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("a package not read: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(nil); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("no registry: tick %v, package %q", err, pkgOf(e))
+	}
+}
 
 // TestInstallerInstallsAdapterDependenciesFirst: an adapter's declared
 // interface package, provider and function install, under producer-kind

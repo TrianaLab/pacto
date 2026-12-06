@@ -10,8 +10,13 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 )
 
-// pgComposite is the interface postgresql's composite kind.
-var pgComposite = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "postgresqls"}
+// The resources the cluster serves: Crossplane's Compositions and XRDs,
+// and the interface postgresql's composite kind.
+var (
+	compositionsGVR = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositions"}
+	xrdsGVR         = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}
+	pgComposite     = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "postgresqls"}
+)
 
 // droppedClient is a cluster holding objs, listing Compositions, XRDs and
 // postgresql composites.

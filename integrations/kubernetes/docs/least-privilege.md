@@ -133,6 +133,9 @@ Crossplane packages, and it grants:
   `providers`, `functions`, `configurations` and `deploymentruntimeconfigs`
   of `pkg.crossplane.io` and the `compositeresourcedefinitions` and
   `compositions` of `apiextensions.crossplane.io`;
+- read of composite resources, aggregated from Crossplane's per-XRD
+  `aggregate-to-browse` roles: it holds a Configuration update that drops a
+  Composition a composite resource still names;
 - `get` by name on the accepted ConfigMap the operator writes.
 
 Two admission policies bound it. `<fullname>-producer-installer-accepted`
