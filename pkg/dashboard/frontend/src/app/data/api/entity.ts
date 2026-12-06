@@ -224,8 +224,11 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
   const o = s.origin;
+  // a service carries no contact routes (only a revision does: fleet OwnershipInfo.Contacts), so Edit owner starts from the
+  // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
+  const cs = rv?.ownership?.contacts ?? s.ownership?.contacts;
   return {
-    contacts: (s.ownership?.contacts?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !!s.ownership?.contacts?.truncated,
+    contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated,
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),

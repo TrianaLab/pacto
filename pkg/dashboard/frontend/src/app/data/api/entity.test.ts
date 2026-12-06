@@ -93,6 +93,14 @@ describe('the entity pages', () => {
     expect(document.querySelector('.ph .code-btn')).not.toBeNull();
   });
 
+  it('service: Edit owner starts from the contact routes the current revision declares; none read is unknown, never none', () => {
+    const rev = { entity: { kind: 'revision', key: 'rev' }, revision: { ownership: { contacts: { items: [{ type: 'email', value: 'pay@acme.io', purpose: 'support' }], truncated: false } } } };
+    const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, rev as never);
+    expect([m.contacts, m.contactsTruncated]).toEqual([[{ type: 'email', value: 'pay@acme.io', purpose: 'support' }], false]);
+    // with no revision read, Edit owner sends no contact list, so it never drops the routes the contract declares
+    expect(serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code).contactsTruncated).toBe(true);
+  });
+
   it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
