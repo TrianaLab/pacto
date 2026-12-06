@@ -30,7 +30,7 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 	var out []sourcedUse
 	for _, sk := range slices.Sorted(maps.Keys(snap.Services)) {
 		svc := snap.Services[sk]
-		rev := newestRevision(snap, svc)
+		rev := NewestRevision(snap, svc)
 		if svc.Template || rev == nil || rev.Record == nil {
 			continue
 		}
@@ -67,11 +67,6 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 // NewestRevision is the newest revision of s that carries a contract, in
 // revision chronology; nil when none does.
 func NewestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
-	return newestRevision(snap, s)
-}
-
-// newestRevision is NewestRevision inside the package.
-func newestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
 	var newest *ContractRevision
 	for _, rk := range s.Revisions {
 		if r := snap.Revisions[rk]; r != nil && r.Contract != nil && (newest == nil || LessRevisionChrono(newest, r)) {
