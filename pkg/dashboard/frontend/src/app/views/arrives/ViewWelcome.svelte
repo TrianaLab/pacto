@@ -56,9 +56,9 @@
 </script>
 
 <PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><CodeBtn {code} />{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
-<Fig question="What can you build from?" answer="Found at install, before any contract.">
+<!-- a partial read says so in the figure's answer line, so the figure keeps the mockup's height above the fold -->
+<Fig question="What can you build from?" answer={found && found.completeness !== 'complete' ? 'Found at install, before any contract. Partial: what Pacto did not read is unknown, not absent.' : 'Found at install, before any contract.'}>
   {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
-    {#if found.completeness !== 'complete'}<p class="more">Partial: what Pacto did not read is unknown, not absent.</p>{/if}
   {:else}<p class="more">Pacto could not read what runs: unknown, not empty.</p>{/if}
 </Fig>
 <section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><div class="actions"><CreateMenu /></div></section>
