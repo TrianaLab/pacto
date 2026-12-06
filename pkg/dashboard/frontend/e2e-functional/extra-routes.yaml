@@ -47,7 +47,10 @@ routes:
   - { id: x-metrics-runs, uc: UC-METRICS, mock: '#/metrics/runs', dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, mock: '#/metrics?lens=cost', dashboard: '#/metrics?lens=cost' }
   - { id: x-delivery-env, uc: UC-PROMOTE, mock: '#/delivery?focus=env:production', dashboard: '#/delivery?focus=env:prod' }
-  - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/orders-service/contract?dep=payments-service' }
+  # the Showcase's contract, payments-reconciler, which the demo shapes as the mockup's invoices (no readiness yet, the
+  # object store claimed), asked for a dependency it does not have: the mockup's ledger is no dependency of invoices, so
+  # its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
+  - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
   # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on Settings
   - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings#breakglass' }
   - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
