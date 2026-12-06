@@ -96,21 +96,7 @@ func buildContract(s contractSpec) string {
 			b.WriteString("  - name: " + i.name + "\n    type: " + typ + "\n    ref: " + i.name + ".spec\n")
 		}
 	}
-	if len(s.caps) > 0 {
-		b.WriteString("capabilities:\n")
-		for _, c := range s.caps {
-			b.WriteString("  - type: " + c.typ + "\n")
-			if c.ref != "" {
-				b.WriteString("    ref: " + c.ref + "\n")
-			}
-			if c.iface != "" {
-				b.WriteString("    binding:\n      type: http\n      interface: " + c.iface + "\n")
-				if c.path != "" {
-					b.WriteString("      path: '" + c.path + "'\n")
-				}
-			}
-		}
-	}
+	writeCapabilities(&b, s.caps)
 	if len(s.deps) > 0 {
 		b.WriteString("dependencies:\n")
 		for _, d := range s.deps {
@@ -127,6 +113,26 @@ func buildContract(s contractSpec) string {
 		}
 	}
 	return b.String()
+}
+
+// writeCapabilities renders the capabilities section, or nothing when there are none.
+func writeCapabilities(b *strings.Builder, caps []capSpec) {
+	if len(caps) == 0 {
+		return
+	}
+	b.WriteString("capabilities:\n")
+	for _, c := range caps {
+		b.WriteString("  - type: " + c.typ + "\n")
+		if c.ref != "" {
+			b.WriteString("    ref: " + c.ref + "\n")
+		}
+		if c.iface != "" {
+			b.WriteString("    binding:\n      type: http\n      interface: " + c.iface + "\n")
+			if c.path != "" {
+				b.WriteString("      path: '" + c.path + "'\n")
+			}
+		}
+	}
 }
 
 // apiBinding is the standard interface->port binding used across cases.

@@ -51,37 +51,53 @@ func TestIdpInstallsRBACIsNarrow(t *testing.T) {
 		t.Fatalf("helm template: %v", err)
 	}
 	seen := map[string]bool{}
-	dec := yaml.NewDecoder(bytes.NewReader(out))
-	for {
-		var r renderedRole
-		err := dec.Decode(&r)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, r := range decodeRenderedRoles(t, out) {
 		if (r.Kind != "Role" && r.Kind != "ClusterRole") || !strings.Contains(r.Metadata.Name, "-idp-install") &&
 			!strings.HasSuffix(r.Metadata.Name, "-idp-gatewayclasses") {
 			continue
 		}
 		seen[r.Metadata.Name] = true
-		for _, rule := range r.Rules {
-			for _, list := range [][]string{rule.APIGroups, rule.Resources, rule.Verbs} {
-				if slices.Contains(list, "*") {
-					t.Errorf("%s %s has a wildcard: %+v", r.Kind, r.Metadata.Name, rule)
-				}
-			}
-			if slices.Contains(rule.Resources, "gatewayclasses") && !slices.Equal(rule.Verbs, []string{"create"}) &&
-				!slices.Equal(rule.ResourceNames, []string{"pacto", "pacto-internal"}) {
-				t.Errorf("%s patches GatewayClasses beyond pacto and pacto-internal: %+v", r.Metadata.Name, rule)
-			}
-		}
+		checkIdpRoleRules(t, r)
 	}
 	for _, want := range []string{"pacto-pacto-operator-idp-installer", "pacto-pacto-operator-idp-installs",
 		"pacto-pacto-operator-idp-gatewayclasses"} {
 		if !seen[want] {
 			t.Errorf("no role %s rendered", want)
+		}
+	}
+}
+
+// decodeRenderedRoles decodes every document of a helm render as a renderedRole.
+func decodeRenderedRoles(t *testing.T, out []byte) []renderedRole {
+	t.Helper()
+	var roles []renderedRole
+	dec := yaml.NewDecoder(bytes.NewReader(out))
+	for {
+		var r renderedRole
+		err := dec.Decode(&r)
+		if errors.Is(err, io.EOF) {
+			return roles
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		roles = append(roles, r)
+	}
+}
+
+// checkIdpRoleRules fails on a wildcard in any rule of r and on a GatewayClasses patch beyond
+// pacto and pacto-internal.
+func checkIdpRoleRules(t *testing.T, r renderedRole) {
+	t.Helper()
+	for _, rule := range r.Rules {
+		for _, list := range [][]string{rule.APIGroups, rule.Resources, rule.Verbs} {
+			if slices.Contains(list, "*") {
+				t.Errorf("%s %s has a wildcard: %+v", r.Kind, r.Metadata.Name, rule)
+			}
+		}
+		if slices.Contains(rule.Resources, "gatewayclasses") && !slices.Equal(rule.Verbs, []string{"create"}) &&
+			!slices.Equal(rule.ResourceNames, []string{"pacto", "pacto-internal"}) {
+			t.Errorf("%s patches GatewayClasses beyond pacto and pacto-internal: %+v", r.Metadata.Name, rule)
 		}
 	}
 }
