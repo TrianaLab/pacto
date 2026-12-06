@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -151,7 +153,28 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
+	if p.kind == block.KindLadder {
+		out.Refusals = append(out.Refusals, demoEnvironmentsUsed(p.was(c.Name), c.Edit.Values)...)
+	}
 	return out, nil
+}
+
+// demoEnvironmentsUsed is the installation's EnvironmentInUse for the tab: an
+// environment of the published platform map that the next one drops while
+// it still offers something, which the tab counts as used there (an
+// installation asks who requests each offering in it).
+func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
+	w, _ := block.ParsePlatformMap(was)
+	n, _ := block.ParsePlatformMap(next)
+	var out []refusal.Refusal
+	for _, e := range w.Environments {
+		if len(e.Offerings) == 0 || slices.ContainsFunc(n.Environments, func(x block.MapEnvironment) bool { return x.Name == e.Name }) {
+			continue
+		}
+		out = append(out, *refusal.New(refusal.EnvironmentInUse, "environments."+e.Name,
+			e.Name+" offers "+strings.Join(e.Offerings, ", ")+": move what requests them there first"))
+	}
+	return out
 }
 
 // was is the newest document of the kind named name in the tab's history.

@@ -264,8 +264,8 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
 export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]> } | null;
-export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformMap> {
-  const { rungs, ladders } = graphOf(env);
+export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
+  const { rungs, ladders } = graphOf(env, null, hub);
   const gates = new Map<string, MapGate>();
   for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
     const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0, rule: g.rule };
@@ -276,7 +276,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
 }
 const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 })))]); return { ...mapOf(env), avail: availOf(pm?.blocks ?? null) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters())))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null) }; }));
 // The offerings each environment offers, from the newest platform map the registry holds (the ladder document named
 // platform-map, newest first in the list); undefined when none was read, so every environment stays unknown
 export function availOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string[]> | undefined {

@@ -184,13 +184,15 @@
     ? { key: 'retire-station:' + r.id, label: 'Retire environment', verb: 'Retire', kind: 'environment', name: r.name, uses: ['nothing new promotes into it', 'what already runs there keeps running'], usesLabel: 'Impact', change: planOf((x) => offLadders(x, r.id)) }
     : { key: 'station:' + r.id, label: 'Delete environment', verb: 'Delete', kind: 'environment', name: r.name, uses: [...ladsOf(r.id).map((l) => `ladder ${l.name}`), ...((availIn(r) ?? []).length ? [`${plural(availIn(r)!.length, 'offering')} available here`] : [])], usesLabel: 'What uses it',
       change: planOf((x) => { offLadders(x, r.id); x.envs = x.envs.filter((e) => e.id !== r.id); }) };
-  const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: `Services that request it in ${r.name}`,
+  const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: 'Impact',
     change: planOf((x) => { x.avail = { ...(x.avail ?? {}), [r.id]: (availIn(r) ?? []).filter((o) => o !== n) }; }) });
   // Retire ladder: the kernel's retire of that ladder block; services keep promoting until they get another ladder
   // Retire ladder (the mockup's retire-ladder): the platform map without the rule that assigns services to it, so no new
   // service follows it; dialogs name a ladder as the platform map does (its slug: "test → prod" is test-prod)
   const ladRetire = (l: Ladder): DelItem => ({ key: 'retire-ladder:' + l.id, label: 'Retire ladder', verb: 'Retire', kind: 'ladder', name: slugName(l.name), uses: ['no service is assigned to it any more', 'promotions already on it finish'], usesLabel: 'Impact', change: planOf((x) => { const y = x.ladders.find((z) => z.id === l.id); if (y) delete y.rule; }) });
-  const ladDel = (l: Ladder): DelItem => ({ key: 'mladder:' + l.id, label: 'Delete ladder', verb: 'Delete', kind: 'ladder', name: slugName(l.name), uses: l.services ? [`${plural(l.services, 'service')} follow it`] : [], usesLabel: 'Services that follow it', change: planOf((x) => { x.ladders = x.ladders.filter((y) => y.id !== l.id); }) });
+  const ladDel = (l: Ladder): DelItem => ({ key: 'mladder:' + l.id, label: 'Delete ladder', verb: 'Delete', kind: 'ladder', name: slugName(l.name), uses: l.services ? [`${plural(l.services, 'service')} follow it`] : [], usesLabel: 'Services that follow it', change: { kind: 'ladder', name: slugName(l.name), action: 'delete' } });
+  // ponytail: the kernel's ladder delete, refused with LadderInUse while it cannot tell which services follow the ladder; the
+  // map-document delete (dropping it from platform-map) returns once that in-use rule reads the assignments
   // Remove gate from this step (the mockup's gateon:<ladder>:<step>:<gate>): the ladder document planned without it
   const gateOffDel = (l: Ladder, a: string, b: string, type: string): DelItem => ({ key: `gateon:${l.id}:${a}>${b}:${type}`, label: 'Remove gate from this step', verb: 'Remove', kind: 'gate', name: `${type} on ${l.name} ${nmOf(a)} → ${nmOf(b)}`, uses: [`changes from ${nmOf(a)} to ${nmOf(b)} stop waiting for ${type}`], usesLabel: 'Impact',
     change: planG((g) => { const x = g.ladders.find((y) => y.id === l.id); if (x) x.gates = { ...x.gates, [`${a}>${b}`]: (x.gates[`${a}>${b}`] ?? []).filter((y) => y.type !== type) }; }) });

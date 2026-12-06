@@ -50,7 +50,10 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
 // a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
 // 80–90"): the fleet's data
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter)s\b/g, "# $1").replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// a Build map station counts its offerings and ladders ("1 offering · 2 ladders"); on a narrow screen it names its
+// ladders instead, the fleet's ("test → prod, edge-cluster/staging → prod"): <ladders>. Its ✕ refusal mark follows the
+// last plan of the draft, the fleet's state, never a control of its own
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
