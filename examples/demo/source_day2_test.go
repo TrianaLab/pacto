@@ -48,7 +48,7 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 }
 
 // The service page's Scale reads the pod quota of the Stage's namespace and its Restore the backups there: the board
-// read with a service carries both.
+// read of delivery-day2-facts carries both.
 func TestDay2ScaleReadsTheNamespaceQuota(t *testing.T) {
 	d, err := newDemoDelivery(time.Now, func(func()) {})
 	if err != nil {

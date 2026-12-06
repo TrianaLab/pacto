@@ -5,7 +5,7 @@
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
-import { toast, openDialog, copyRaw, type CodeSpec } from '../../ui.svelte.ts';
+import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
@@ -78,16 +78,17 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
   for (const c of j.candidates ?? []) if (c.member) { m.set(c.member.uid, c.labels ?? {}); if (c.member.name) m.set(c.member.name, c.labels ?? {}); }
   return m;
 }
-// targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown.
-function targetOf(r: Row, L: ClusterLabels = null): Target {
+// targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown. A row of the
+// dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
+function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
   const why = r.frozen ? `held: ${r.frozenReason || 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
-  const pl = r.placement; const labels = r.cluster ? L?.get(r.cluster) : undefined;
-  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
+  const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
+  return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
-export function graphOf(env: Env, L: ClusterLabels = null): { rungs: Rung[]; ladders: Ladder[] } {
+export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
     gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages }))])),
@@ -108,7 +109,7 @@ export function graphOf(env: Env, L: ClusterLabels = null): { rungs: Rung[]; lad
     // one target per place, its worst state
     const byName = new Map<string, Target>();
     for (const r of rows.filter((x) => x.environment === id)) {
-      const t = targetOf(r, L); const o = byName.get(t.name);
+      const t = targetOf(r, L, hub); const o = byName.get(t.name);
       if (!o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st)) byName.set(t.name, t);
     }
     return {
@@ -308,7 +309,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; all?: Row[] } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
-  const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null));
+  const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '');
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
   ladderProposal = inbox?.ladder ?? undefined;
@@ -799,25 +800,35 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   } };
 }
 
-// Confirm the installation ladder's proposal: the dashboard signs nothing here, so confirming copies the command that signs
-// exactly this proposal as the person who runs it.
+// Confirm the installation ladder's proposal: the server signs one confirmation of exactly this proposal as you
+// (delivery-ladder-confirm); a host with no signing for a person refuses with PersonSigningUnavailable, and then confirming
+// copies the command that signs it as whoever runs it.
 export function ladderPlan(id: string): ActionPlan | null {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
   const names = (l.proposal ?? []).map((r) => r.name).join(', ');
-  // the mockup's approve:ladder-perf: Consumers, Gate and Signer; the Confirm button copies the command that signs it
-  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Copy the command that signs one confirmation of exactly this proposal as you, and run it'], impact: `No service moves now; ${names} becomes an environment Stages can promote to.`, why: 'You may confirm the installation ladder; the apiserver checks the record when it is applied.', signed: false, done: 'Copied the command',
-    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, keyless, when you run the command`]] };
+  // the mockup's approve:ladder-perf: Consumers, Gate and Signer
+  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment Stages can promote to.`, why: 'You may confirm the installation ladder; the promoter counts the signed record.', signed: true, done: `Confirmed ${names}`,
+    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, as yourself`]] };
 }
 async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
-  // the dashboard signs nothing: the confirmation is signed by whoever runs the command, so a copy that failed says so
-  if (!(await copyRaw(l.command))) throw new Error('Copy failed: open the Agent prompt and copy the command from there');
-  return { receipt: 'Copied the command that signs the confirmation; run it to add the environment.' };
+  // as a decision: written after the undo window, Undo inside it writes nothing
+  let undone = false;
+  const t = setTimeout(() => {
+    if (undone) return;
+    api.deliveryLadderConfirm(l.proposalDigest).then((r) => { forget(); void loadInbox(); lmRefresh(); toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}: ladder record ${r.record.slice(0, 19)}`, 6000); },
+      // a host with no signing for a person: the command signs it, as whoever runs it
+      (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000));
+  }, WINDOW);
+  return { undo: async () => { undone = true; clearTimeout(t); } };
 }
 
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.
 // del:withdraw:<ns>/<name> is the Withdraw of the delete-lifecycle dialog on a decision page: the same withdraw.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
 const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
-actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
+// a decision opened from a page that did not read Delivery (a team's Waiting on this team) reads the held changes and the
+// caller first, so it plans as on Delivery
+const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
 actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };

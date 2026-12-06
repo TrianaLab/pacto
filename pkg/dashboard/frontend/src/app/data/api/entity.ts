@@ -201,7 +201,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
 }
 
 // obsUrlOf: the first observability URL the contract declares: the evidence of its observability readiness claim, else
-// a metadata entry named observability (acme.io/observability), when it is an http(s) URL
+// a metadata entry whose key names observability, when it is an http(s) URL
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
     ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';
@@ -338,8 +338,14 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
   // several clusters is listed once per cluster), as the delivery read reports them
-  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
+  const withStages = withStageFiles(code, name, dlv);
   return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+}
+
+// the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
+// environment: a Stage placed on several clusters is listed once per cluster), as the delivery read reports them
+function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
+  return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -443,7 +449,8 @@ export async function loadContract(name: string, version?: string) {
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   // the mockup's Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
-  const code = await codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs);
+  const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const code = withStageFiles(code0, name, dlv);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
@@ -510,6 +517,8 @@ export type OwnerModel = {
   stages: { svc: string; env: string }[] | null;
   // the repositories that publish its contracts (the repository kind); null when the read did not answer
   repos: string[] | null;
+  // the environment each Stage delivers to, by namespace/stage: what a held placement applies to
+  stageEnv?: Record<string, string>;
 };
 export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
@@ -533,7 +542,8 @@ export async function loadOwner(name: string) {
   const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
   const N = new Set(names), seen = new Set<string>();
   const stages = dlv ? (dlv.environments ?? []).filter((e) => N.has(e.service) && !seen.has(e.service + '/' + e.environment) && seen.add(e.service + '/' + e.environment)).map((e) => ({ svc: e.service, env: e.environment })) : null;
-  return { model: ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null) };
+  const stageEnv = Object.fromEntries((dlv?.environments ?? []).map((e) => [`${e.namespace}/${e.stage}`, e.environment]));
+  return { model: { ...ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv } };
 }
 // probs: each team's worst open problem (the mockup's problemFor on a team), by owner key; a team whose read fails has none
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };

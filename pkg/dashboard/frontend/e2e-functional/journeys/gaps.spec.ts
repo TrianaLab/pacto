@@ -271,7 +271,7 @@ test.describe('UC-SETTINGS', () => {
     await selects(bg.getByRole('combobox', { name: /^For$/ }));
     await edits(fld(bg, /^Reason/), 'incident e2e');
     await expect(btn(bg, /^Request break-glass/), 'Request break-glass').toBeEnabled({ timeout: 3000 });
-    await known('D-20.16', async () => expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 }));
+    await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
 });
@@ -411,9 +411,9 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page)).toContainText('What does your registry hold?');
-    await known('D-17.1', async () => { await btn(view(page), 'Remove imported catalog').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); });
-    await known('D-17.2', async () => expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 }));
-    await known('D-17.3', async () => expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 3000 }));
+    await btn(view(page), 'Remove imported catalog').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
+    await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
   });
 });
 test.describe('UC-WELCOME', () => {

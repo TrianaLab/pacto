@@ -9,9 +9,13 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, type PlatformMap } from '../../data/api/arrives.ts';
+  import { toYaml } from '../../data/api/delivery.ts';
+  import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
-  type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null };
-  let { goal, kind, step, map = null, clusters = null }: Props = $props();
+  // What the page's rail and Code show for this draft (the mockup's cfRail and codeFor): CfView draws them beside the steps.
+  export type CfOtherRail = { code: CodeSpec; sum: string; sees: string; creates: string[]; createsHead: string; avail: string; checks: [string, boolean][]; errs: { step: number; f: string; msg: string }[]; spec: PromptSpec };
+  type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null; rail?: CfOtherRail | null };
+  let { goal, kind, step, map = null, clusters = null, rail = $bindable(null) }: Props = $props();
 
   type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string; temp: boolean; days: number;
@@ -124,6 +128,31 @@
     : goal === 'gate' ? `Promotions into ${d.seg || '<environment>'} pass ${plural(d.rules.length, 'rule')}: ${d.rules.map((r) => ruleWords(r)).join('; ') || 'none yet'}. Publishing needs a second person to approve.`
     : `Agents with ${d.name || '<name>'} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
+  // the rail: what teams see, what Pacto creates, where it is available and the checks, as the mockup's cfRail words them
+  const kw = $derived(goal === 'agent' ? 'agent access' : goal);
+  const checks = $derived<[string, boolean][]>(goal === 'gate' ? [['At least one rule', d.rules.length > 0], ['Every rule is complete', !errs.some((e) => /^r\d/.test(e.f))], ['Targets a promotion segment', !!d.seg], ['A second person approves publishing', true]]
+    : goal === 'environment' ? [['Name is free', !errs.some((e) => e.f === 'name')], ['Cluster is one Pacto reads', !errs.some((e) => e.f === 'cluster')], ["Limits inside the cluster's range", true], ['Ladders it joins come from the platform map', true]]
+    : [['Scope chosen', true], ['Widening needs a second person', true]]);
+  const bad = $derived(checks.filter((c) => !c[1]).length);
+  const draftYaml = $derived(changes.map((c) => `# ${c.kind} ${c.name}\n${toYaml({ kind: c.kind, name: c.name, values: c.values })}`).join('\n---\n') || `# the ${kw} draft: nothing planned yet`);
+  const railSpec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
+    ev: [`Context: step ${step} of 4 (${CF_STEPS[step - 1] ?? 'Done'})`, `Draft:\n${draftYaml.split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan, then pacto_block_publish',
+    steps: ['Run pacto_block_plan with the draft and fix every refusal at its field.', 'Stop before pacto_block_publish: a person reviews.'] }));
+  $effect(() => {
+    rail = {
+      code: { title: `${kw} ${d.name || 'draft'}`, ref: `pacto block plan ${kind}`, cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${d.name || 'draft'}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
+      sum: `${d.name || kw} · ${bad ? `${bad} to do` : `✓ ${plural(checks.length, 'check')}`}`,
+      sees: goal === 'gate' ? `A change into ${d.seg || '<environment>'} waits for: ${d.rules.length ? d.rules.map(ruleWords).join('; ') : 'no rule yet'}.`
+        : goal === 'environment' ? `${Object.keys(d.joins).length ? ladders.filter((l) => d.joins[l.id]).map((l) => l.name).join(' · ') : 'On no ladder'}${d.where === 'namespace' ? ` · namespace ${d.ns || d.name || 'named after it'} on ${d.cluster || 'a cluster'}` : d.where === 'cluster' ? ` · cluster ${d.cluster || 'to pick'}` : ' · a virtual cluster per request'}`
+        : `Agents can ${d.mode === 'read' ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
+      createsHead: goal === 'gate' ? 'Right now' : 'Pacto creates',
+      creates: goal === 'gate' ? ['Changes already on their way keep their place; the gate holds the next ones.']
+        : goal === 'environment' ? (d.where === 'vcluster' ? ['vcluster per request', 'NetworkPolicy default-deny'] : d.where === 'cluster' ? ['Cluster registration', 'IngressClass default'] : [`Namespace ${d.ns || d.name || '(named after it)'}`, 'ResourceQuota', 'LimitRange', ...(d.deny ? ['NetworkPolicy default-deny'] : [])])
+        : [`AgentAccess ${d.name}, expires in ${d.expDays} days`, `Acts in ${d.envs.join(', ') || 'no environment'}`, 'Role, read-only on workloads'],
+      avail: goal === 'gate' ? `Promotions ${segFrom || '<environment>'} → ${d.seg || '<environment>'}` : goal === 'environment' ? `${d.cluster || 'No cluster yet'}${d.temp ? ` · deleted after ${plural(d.days, 'day')}` : ''}` : (d.envs.join(', ') || 'No environment yet'),
+      checks, errs: errs.filter((e) => tried[e.step] || touched[e.f]), spec: railSpec,
+    };
+  });
   const spec = $derived(promptOf({ kind, name: d.name || kind, goal: `Plan a new ${kind}`, cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan',
     steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Fix every refusal code the plan answers.', 'Stop before publishing: a person publishes it.'] }));
 </script>

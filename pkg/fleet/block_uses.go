@@ -37,6 +37,9 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	if kind == block.KindGoldenPath {
 		return originUses(snap, providers[0], r.Repo), nil
 	}
+	if kind == block.KindCatalog {
+		return importedUses(q, snap, name), nil
+	}
 	if kind == block.KindService && snap.Services[providers[0]] == nil {
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
@@ -59,6 +62,26 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		out = append(out, block.Use{Hidden: true})
 	}
 	return out, nil
+}
+
+// importedUses is, for an imported catalog, each block imported from it (the
+// current revision's import record names the catalog) that something uses:
+// a consumer, a caller or a dependent the view hides. The use names the
+// block, never its users: removing the catalog strands the block itself.
+func importedUses(q *Query, snap *FleetSnapshot, catalog string) []block.Use {
+	var out []block.Use
+	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
+		svc := snap.Services[k]
+		r := newestReadable(q.revisionsOf(svc))
+		if r == nil || r.Provenance == nil || r.Provenance.Import == nil || r.Provenance.Import.Catalog != catalog {
+			continue
+		}
+		p := []ServiceKey{k}
+		if len(blockConsumers(q, snap, p, false, ""))+len(blockCallers(snap, p))+q.HiddenDependentsOf(p) > 0 {
+			out = append(out, block.Use{Service: svc.Name})
+		}
+	}
+	return out
 }
 
 // blockConsumers is the consumers of providers by name, sorted; with

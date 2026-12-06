@@ -42,8 +42,8 @@ func restoreRefusal(spec OperationSpec) string {
 	switch {
 	case spec.Type != TypeRestore:
 		return ""
-	case r == nil || r.Configuration == "":
-		return "NoRestore: a restore names the configuration whose backup it restores"
+	case r == nil:
+		return "NoRestore: a restore names what it restores (params.restore)"
 	case r.Snapshot != "" && r.PointInTime != "":
 		return "NoRestore: a restore takes a snapshot or a point in time, not both"
 	case r.TargetNamespace != "" && !dnsLabelRE.MatchString(r.TargetNamespace):
@@ -96,7 +96,11 @@ func planRestoreOp(in PlanInput, p *Plan) {
 				"the restore differs from the one this operation was raised and approved for (" + short(want) + ")"})
 		}
 	}
-	p.Verdicts = append(p.Verdicts, gateVerdict(GateRestore, "the backup of "+in.Spec.Params.Restore.Configuration+" may be restored as asked", notes),
+	what := cmp.Or(in.Spec.Params.Restore.Configuration, "the configuration that keeps a backup")
+	if change != nil {
+		what = change.Configuration
+	}
+	p.Verdicts = append(p.Verdicts, gateVerdict(GateRestore, "the backup of "+what+" may be restored as asked", notes),
 		restoreDestructive(change))
 	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown }) {
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
@@ -119,6 +123,28 @@ func restoreChange(in PlanInput) (*ProvisionChange, []note) {
 			short(in.Spec.Params.To) + " is not the revision running in " + env + " (" + short(in.Running) + "); a restore restores the running revision's backup"}}
 	}
 	reqs, unknown := provisionRequests(in.To, env)
+	if r.Configuration == "" {
+		// none named: the one configuration whose offering keeps a backup
+		var kept []string
+		for name, q := range reqs {
+			if slices.ContainsFunc(schemax.Restores(q.doc), func(s string) bool { return s != schemax.RestoreNamespace }) {
+				kept = append(kept, name)
+			}
+		}
+		slices.Sort(kept)
+		switch {
+		case len(kept) == 1:
+			r.Configuration = kept[0]
+		case len(kept) > 1:
+			return nil, []note{{Fail, refusal.ParameterRequired, "name the configuration to restore: one of " + strings.Join(kept, ", "),
+				"several configurations of " + short(in.Spec.Params.To) + " keep a backup"}}
+		case len(unknown) > 0 || reqs == nil:
+			return nil, []note{{result: Unknown, msg: "Pacto cannot tell which configuration keeps a backup: " + strings.Join(unknown, "; ")}}
+		default:
+			return nil, []note{{Fail, refusal.RestoreNotAllowed, "add a configuration whose offering keeps a backup",
+				"no configuration of " + short(in.Spec.Params.To) + " keeps a backup a restore can bring back"}}
+		}
+	}
 	req := reqs[r.Configuration]
 	switch {
 	case req == nil && (len(unknown) > 0 || reqs == nil):
@@ -204,7 +230,11 @@ func restoreDestructive(c *ProvisionChange) Verdict {
 func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) string {
 	r := in.Spec.Params.Restore
 	from := cmp.Or(r.Snapshot, r.PointInTime, "the newest backup")
-	q := "Restore " + in.Stage.Service.Name + " configuration " + r.Configuration + " from " + from + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
+	conf := r.Configuration
+	if c != nil {
+		conf = c.Configuration
+	}
+	q := "Restore " + in.Stage.Service.Name + " configuration " + cmp.Or(conf, "that keeps a backup") + " from " + from + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
 	if c != nil && len(c.Replaces) > 0 {
 		q = strings.TrimSuffix(q, ".") + ", replacing " + strings.Join(c.Replaces, ", ") + "."
 	}

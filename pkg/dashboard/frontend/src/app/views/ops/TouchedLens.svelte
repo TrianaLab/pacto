@@ -25,7 +25,7 @@
 {:else}
   <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>
     <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k], O.length / 60)}" title="{l}: {fmt(n[k])}"></span>{/each}</div>
-    <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><a href={withQ(pathOf(), { rel: rel === k ? '' : k })} data-tbrel={k} aria-current={rel === k ? 'true' : undefined}><b>{fmt(n[k])}</b> {l}<span class="more">{why}</span></a></li>{/each}</ul>
+    <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><button type="button" data-tbrel={k} aria-pressed={rel === k} onclick={() => (location.hash = withQ(pathOf(), { rel: rel === k ? '' : k }))}><b>{fmt(n[k])}</b> {l}<span class="more">{why}</span></button></li>{/each}</ul>
   </Fig>
   {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{plural(shown.length, 'object')}{qv.trim() ? ` match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>

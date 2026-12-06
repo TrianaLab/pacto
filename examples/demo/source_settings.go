@@ -23,18 +23,24 @@ import (
 
 var demoSettingsDocs = []string{
 	"profile: govern\nscope: cluster\nregistry: ghcr.io/acme\nreplicaCount: 2\nleaderElection:\n  enabled: true\n" +
-		"dashboard:\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
+		"dashboard:\n  auth:\n    oidc:\n      issuerURL: https://login.northwind.example/realms/production-engineering/protocol/openid-connect\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
 		"delivery:\n  enabled: true\n  environments:\n    enabled: true\n  breakGlass:\n    enabled: true\n    windowMinutes: 60\n  admissionPolicies:\n    enabled: true\n" +
-		"crossplane:\n  offerings:\n    enabled: true\n",
+		"crossplane:\n  offerings:\n    enabled: true\n" + demoApprovers,
 	"profile: govern\nscope: cluster\nregistry: ghcr.io/acme\nreplicaCount: 1\nleaderElection:\n  enabled: true\n" +
-		"dashboard:\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
+		"dashboard:\n  auth:\n    oidc:\n      issuerURL: https://login.northwind.example/realms/production-engineering/protocol/openid-connect\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
 		"delivery:\n  enabled: true\n  environments:\n    enabled: true\n  breakGlass:\n    enabled: true\n    windowMinutes: 60\n  admissionPolicies:\n    enabled: true\n" +
-		"crossplane:\n  offerings:\n    enabled: true\n",
+		"crossplane:\n  offerings:\n    enabled: true\n" + demoApprovers,
 	"profile: govern\nscope: cluster\nregistry: ghcr.io/acme\nreplicaCount: 1\nleaderElection:\n  enabled: true\n" +
-		"dashboard:\n  mcp:\n    enabled: true\n" +
+		"dashboard:\n  auth:\n    oidc:\n      issuerURL: https://login.northwind.example/realms/production-engineering/protocol/openid-connect\n  mcp:\n    enabled: true\n" +
 		"delivery:\n  enabled: true\n  environments:\n    enabled: true\n  admissionPolicies:\n    enabled: true\n" +
-		"crossplane:\n  offerings:\n    enabled: true\n",
+		"crossplane:\n  offerings:\n    enabled: true\n" + demoApprovers,
 }
+
+// demoApprovers are the installation's default approvers, as the install wrote
+// them: the people who may set a service owner before any team is declared.
+const demoApprovers = "declare:\n  defaultApprovers:\n    bootstrap:\n" +
+	"    - {name: alice, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^alice@northwind\\.example$'}\n" +
+	"    - {name: carol, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^carol@northwind\\.example$'}\n"
 
 var demoSettingsSigners = []string{"oidc:alice@northwind.example", "oidc:carol@northwind.example", "helm install (platform-ci)"}
 

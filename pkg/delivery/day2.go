@@ -47,8 +47,9 @@ func AdmitDay2(spec OperationSpec, namespace string, now time.Time, breakGlassMi
 	case TypeScaleOverride:
 		return admitScale(p, spec.Reason, now)
 	case TypeRotateSecret:
-		if p.Claim == "" || p.Key == "" {
-			return string(refusal.ParameterRequired) + ": a rotate-secret names the offering claim and the key to rotate"
+		// no key rotates every key of the claim, no claim every secrets-store claim of the service
+		if p.Key != "" && p.Claim == "" {
+			return string(refusal.ParameterRequired) + ": a rotate-secret that names a key names the offering claim it belongs to"
 		}
 	case TypeBreakGlass:
 		return admitBreakGlass(p, spec.Reason, namespace, breakGlassMinutes)
@@ -134,7 +135,7 @@ func day2Plan(in PlanInput, p *Plan) {
 	what := map[string]string{
 		TypeRestart:       "Restart " + in.Stage.Service.Name + " on " + in.Spec.Stage,
 		TypeScaleOverride: "Scale " + in.Stage.Service.Name + " on " + in.Spec.Stage,
-		TypeRotateSecret:  "Rotate " + in.Spec.Params.Key + " of " + in.Spec.Params.Claim,
+		TypeRotateSecret:  "Rotate " + RotationOf(in.Spec.Params, in.Stage.Service.Name),
 		TypePause:         "Pause delivery on " + in.Spec.Stage,
 		TypeResume:        "Resume delivery on " + in.Spec.Stage,
 		TypeBreakGlass:    "Elevate to " + in.Spec.Params.Role + " in " + in.Spec.Params.Namespace,
@@ -182,4 +183,32 @@ func UnplannedWrite(writes []FieldWrite, since time.Time, planned []time.Time) (
 		w, ok = f, true
 	}
 	return w, ok
+}
+
+// RotationOf names what a rotate-secret with p rotates for service: one key
+// of a claim, every key of a claim, or every secrets-store claim of service.
+func RotationOf(p Params, service string) string {
+	switch {
+	case p.Key != "":
+		return p.Key + " of " + p.Claim
+	case p.Claim != "":
+		return "every key of " + p.Claim
+	}
+	return "every secrets-store secret of " + service
+}
+
+// Day2Facts is what a day-2 operation on a Stage reads first: how far a
+// scale-override can go (the replicas its workload runs and the room the
+// tightest ResourceQuota of its namespace leaves for pods) and the
+// snapshots a restore can bring back. A nil field is unread, and Why says
+// why.
+type Day2Facts struct {
+	Namespace string   `json:"namespace"`
+	Workload  string   `json:"workload" doc:"The Stage's workload, as Kind name"`
+	Replicas  *int32   `json:"replicas,omitempty" doc:"The replicas it runs now; absent when unread"`
+	Quota     string   `json:"quota,omitempty" doc:"The ResourceQuota that leaves the least room for pods; empty when none limits pods"`
+	Pods      *int64   `json:"pods,omitempty" doc:"Its hard pod limit"`
+	PodsUsed  *int64   `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
+	Snapshots []Backup `json:"snapshots" doc:"The backups a restore in the namespace can name, newest first, at most 20"`
+	Why       string   `json:"why,omitempty" doc:"What could not be read"`
 }

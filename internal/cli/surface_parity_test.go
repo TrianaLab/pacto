@@ -83,7 +83,9 @@ const (
 	whyStatusRoute      = "GET /api/fleet/status answers the whole summary with no filters; the dashboard narrows it in the page"
 	whySearchRoute      = "GET /api/fleet/services takes text, owner, scope, source, status and template only; the dashboard's Services page narrows with /api/fleet/entities"
 	whyNoApprove        = "person only: MCP has no approve tool: people answer an operation, an agent never does"
-	whyNoLadder         = "a person signs the installation ladder keyless from a terminal; MCP has no ladder tool and the dashboard hands off this command"
+	whyDay2Facts        = "covered by pacto_delivery_operation_plan: the replicas, pod quota and snapshots the day-2 dialog shows before a person plans; an agent plans the operation and reads its verdicts"
+	whyHistoryShowing   = "covered by pacto_delivery_history with service and stage: Delivery's Showing filter narrows the changes to the Stages of who is looking, an agent names the service"
+	whyNoLadder         = "person only: a person signs the installation ladder, keyless from a terminal or as themselves on a dashboard that signs for a person; MCP has no ladder tool"
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
 	whyKeyedImpact      = "covered by pacto_impact: the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
@@ -232,7 +234,7 @@ func fleetDetailRows() []surfaceRow {
 		alike("", "", "GET /api/fleet/compare", whyCompareRoute, "service", "a", "b"),
 		alike("", "", "GET /api/fleet/team", whyTeamRoute, "owner"),
 		alike("", "", "GET /api/fleet/people/{id}", whyTeamRoute, "id", "cursor", "page-size"),
-		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by", "window"),
+		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by", "owner", "window"),
 		[]surfaceRow{
 			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
 			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard reads by offset, the CLI and MCP by a cursor"},
@@ -433,8 +435,12 @@ func deliveryWriteRows() []surfaceRow {
 		alike("delivery propose", "", "", whyMemberSigning, "registry", "confirm", "issuer", "fulcio-url", "timestamp-url"),
 		alike("delivery approve", "", "", "only the CLI approves from an intent record; with --registry it verifies a member's intent under the recorder key the member advertises",
 			"registry"),
-		[]surfaceRow{{"delivery ladder confirm", "", "", whyNoLadder}},
-		alike("delivery ladder confirm", "", "", whyNoLadder, "proposal", "drop", "issuer", "create-namespaces"),
+		[]surfaceRow{{"delivery ladder confirm", "", "POST /api/delivery/ladder/confirmation", whyNoLadder},
+			{"delivery ladder confirm --proposal", "", "POST /api/delivery/ladder/confirmation body.proposalDigest", whyNoLadder}},
+		alike("delivery ladder confirm", "", "", whyNoLadder, "drop", "issuer", "create-namespaces"),
+		[]surfaceRow{{"", "", "GET /api/delivery/history?scope", whyHistoryShowing}, {"", "", "GET /api/delivery/history?teams", whyHistoryShowing}},
+		[]surfaceRow{{"", "", "GET /api/delivery/breakglass", "covered by pacto_delivery_inbox: Settings' Open grants; the inbox lists the break-glass operations held for a person"}},
+		[]surfaceRow{{"", "", "GET /api/delivery/day2-facts", whyDay2Facts}, {"", "", "GET /api/delivery/day2-facts?namespace", whyDay2Facts}, {"", "", "GET /api/delivery/day2-facts?stage", whyDay2Facts}},
 	)
 }
 
@@ -448,7 +454,7 @@ func deliveryViewRows() []surfaceRow {
 		view("inbox", "domain", "environment", "errored", "except", "frozen", "held", "limit", "q", "service", "scope", "teams"),
 		view("environments", "domain", "environment", "except", "limit", "offset", "q", "service", "state", "tier", "scope", "teams"),
 		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service", "scope", "teams"),
-		view("published", "domain", "limit", "offset", "q", "service", "signed"),
+		view("published", "domain", "limit", "offset", "q", "service", "signed", "scope", "teams"),
 		view("trust", "domain", "limit", "offset", "q", "service"),
 		alike("delivery environments", "pacto_delivery_environments", "", whyLiveCursor, "cursor", "page-size"),
 		alike("delivery autonomy", "pacto_delivery_autonomy", "", whyLiveCursor, "cursor", "page-size"),

@@ -1543,7 +1543,7 @@ pacto delivery plan [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string                                                for rotate-secret: the secrets-store offering claim
+      --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
       --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
@@ -1551,7 +1551,7 @@ pacto delivery plan [flags]
       --from string                                                 where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
   -h, --help[=true|false]                                           help for plan
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
-      --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
+      --key string                                                  for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
@@ -1582,7 +1582,7 @@ pacto delivery propose [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string                                                for rotate-secret: the secrets-store offering claim
+      --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
       --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --confirm[=true|false]                                        member mode: sign one request per member as you, after a fresh login in your browser
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
@@ -1594,7 +1594,7 @@ pacto delivery propose [flags]
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
       --intent-digest string                                        the intent digest from your plan; propose refuses if it no longer matches, so pass the same --to, --reason and --on-behalf-of
       --issuer string                                               member mode: the approver signer's OIDC issuer, when the hub lists several
-      --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
+      --key string                                                  for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
       --name string                                                 the Operation name (generated when empty)
@@ -1635,8 +1635,10 @@ pacto delivery published [flags]
       --offset int          Where the page starts. Past the end answers the last page
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
+      --scope string        Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers (me, teams, fleet)
       --service string      Keep only the versions of the service with exactly this name; it narrows counts too
       --signed string       yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions (yes, no, unknown)
+      --teams string        With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership
 ```
 
 ### `pacto delivery record`
@@ -2365,6 +2367,7 @@ pacto fleet cost [flags]
       --by string           group by service, owner, offering, environment (default "service")
       --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]   help for cost
+      --owner strings       only the spend of services these teams own (repeat or comma-separate)
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --window string       the window the spend was read over: 7d, 30d, 90d (default "7d")
 ```
