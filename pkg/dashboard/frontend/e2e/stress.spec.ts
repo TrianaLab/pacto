@@ -105,7 +105,7 @@ async function listProblems(page: Page): Promise<string[]> {
 const LABELS = 'h1,h2,h3,h4,h5,h6,summary,caption,legend,label,th,dt,dd,button,a,[role="heading"],[role="status"],.pager,.more,.count,.n,.cnt,.sub,.k';
 
 /** totalProblems: every read the server paged states its true total in an element that labels a list (LABELS, or an
- *  aria-label), as a whole number: 12 is never read off 120, 2026-12-01, 09:12 or 1.2k. The page's text and the reads are taken
+ *  aria-label), shown, as a whole number: 12 is never read off 120, 2026-12-01, 09:12 or 1.2k. The page's text and the reads are taken
  *  in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked again (the
  *  demo's promoter refreshes every 9 s) owes only its newest answer. */
 async function totalProblems(page: Page, mark: number): Promise<string[]> {
@@ -113,7 +113,8 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
     const shown = (el: Element) => (el as HTMLElement).offsetParent !== null || el.closest('details') !== null;
     const out: string[] = [];
     for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el as HTMLElement).innerText ?? el.textContent ?? '');
-    for (const el of document.querySelectorAll('[aria-label]')) out.push(el.getAttribute('aria-label') ?? '');
+    // a hidden element's label states nothing to anyone: only a shown element's aria-label counts
+    for (const el of document.querySelectorAll('[aria-label]')) if (shown(el)) out.push(el.getAttribute('aria-label') ?? '');
     return { labels: out, served: (window as unknown as Win).__served!.slice(m) };
   }, { m: mark, sel: LABELS });
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
