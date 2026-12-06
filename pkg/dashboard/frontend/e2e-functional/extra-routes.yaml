@@ -39,7 +39,7 @@ routes:
   - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=k8s&step=2', dashboard: '#/sources/connect?kind=k8s&step=2' }
   - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=cloud&step=2', dashboard: '#/sources/connect?kind=cloud&step=2&ep=aws%3A123456789012' }
   - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, mock: '#/sources?focus=src:crossplane', dashboard: '#/sources?focus=src:crossplane' }
-  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:production' }
+  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:eu-prod' }
   - { id: x-sources-touched, uc: UC-ADD-CLUSTER, mock: '#/sources?lens=touched', dashboard: '#/sources?lens=touched' }
   - { id: x-add-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster', dashboard: '#/sources/add-cluster' }
   - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster?how=found&cl=ap-dev&js=2', dashboard: '#/sources/add-cluster?how=found&cl=ap-dev&js=4' }

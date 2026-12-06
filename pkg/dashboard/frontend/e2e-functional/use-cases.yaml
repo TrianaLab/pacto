@@ -242,7 +242,7 @@ usecases:
     routes: [settings]
     actions: [Reset overrides to default, Adopt live, Add to oidc issuers, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
     sections: ['Settings:', 'Pacto observes itself']
-    ops: [me, session, capabilities]
+    ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]
     stories: [510-S1, 510-S2, 510-S4, 510-S6, 510-S7, 511-S9, 513-S4]
     docs: [Install and upgrade, Access and security]

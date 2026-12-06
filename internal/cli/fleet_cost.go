@@ -118,12 +118,13 @@ func newFleetCostCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			}
 			by, _ := cmd.Flags().GetString("by")
 			window, _ := cmd.Flags().GetString("window")
-			key := fleet.CostQuery{By: by, Window: window}
+			owners, _ := cmd.Flags().GetStringSlice("owner")
+			key := fleet.CostQuery{By: by, Window: window, Owners: owners}
 			p, offset, limit, err := cliPage(cmd, q, key, 0, 0)
 			if err != nil {
 				return err
 			}
-			res, err := q.Cost(fleet.CostQuery{By: by, Window: window, Offset: offset, Limit: limit})
+			res, err := q.Cost(fleet.CostQuery{By: by, Window: window, Owners: owners, Offset: offset, Limit: limit})
 			if err != nil {
 				return err
 			}
@@ -135,6 +136,7 @@ func newFleetCostCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	}
 	cmd.Flags().String("by", fleet.CostByService, "group by "+strings.Join(fleet.CostDimensions, ", "))
 	cmd.Flags().String("window", fleet.CostWindows[0], "the window the spend was read over: "+strings.Join(fleet.CostWindows, ", "))
+	cmd.Flags().StringSlice("owner", nil, "only the spend of services these teams own (repeat or comma-separate)")
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("by", staticCompletions(fleet.CostDimensions...))
 	_ = cmd.RegisterFlagCompletionFunc("window", staticCompletions(fleet.CostWindows...))

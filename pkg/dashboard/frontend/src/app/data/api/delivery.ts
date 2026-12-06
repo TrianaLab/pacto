@@ -827,5 +827,8 @@ async function ladderConfirm(id: string): Promise<Done> {
 // del:withdraw:<ns>/<name> is the Withdraw of the delete-lifecycle dialog on a decision page: the same withdraw.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
 const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
-actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
+// a decision opened from a page that did not read Delivery (a team's Waiting on this team) reads the held changes and the
+// caller first, so it plans as on Delivery
+const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
 actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };

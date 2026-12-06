@@ -14,10 +14,13 @@
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AudSection from '../ops/AudSection.svelte';
+  import Sw from '../ops/Sw.svelte';
+  import Cli from '../../kit/Cli.svelte';
   import { plural, withQ, navTo } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
+  import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
+  import { api, type BlockPlan, type BlockPublished, type DeliveryBreakGlass } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl, installSettingsActs } from '../../data/api/arrives.ts';
   installSettingsActs();
@@ -27,8 +30,9 @@
   import type { Route } from '../../router.ts';
   import type { VGate } from '../../data/api/vulns.ts';
 
-  type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null };
-  let { route, inst = null, audit = null, clusters = null, gates = null, decl = null }: Props = $props();
+  type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; grants?: DeliveryBreakGlass['grants'] | null };
+  let { route, inst = null, audit = null, clusters = null, gates = null, decl = null, grants = null }: Props = $props();
+  const left = (g: { until?: string }) => `${Math.max(0, Math.round((Date.parse(g.until ?? '') - Date.now()) / 60000))} min left`;
   const q = $derived(route.query);
   const gitops = $derived(q.get('via') === 'argocd');
   const code = $derived(q.get('code') === '1');
@@ -59,6 +63,23 @@
   const values = (): Values => mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
   const reset = () => { plan = null; planErr = ''; confirming = false; };
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
+  // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
+  // the rule for a person who signs in through the installation's OIDC issuer (the subject anchored to that one person)
+  const APPROVERS = 'declare.defaultApprovers.bootstrap';
+  type Rule = { name: string; issuer: string; subject: string };
+  const who = (r: Rule) => r.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1');
+  let apErr = $state('');
+  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); published = null; };
+  const addApprover = (f: Field, L: Rule[], el: HTMLInputElement) => {
+    const IK = 'dashboard.auth.oidc.issuerURL', p = el.value.trim(), issuer = String(IK in edits ? edits[IK] : (valueAt(IK, fields.get(IK), cur, host)?.v ?? ''));
+    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = p ? 'ParameterInvalid: name a person by email' : 'ParameterRequired: type the email of the person to add'; el.focus(); return; }
+    if (!issuer) { apErr = 'ParameterRequired: set the OIDC issuer first; a rule names the issuer the person signs in through'; return; }
+    apErr = '';
+    if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
+    el.value = '';
+  };
+  // Fix re-applies the declaration as the mockup's does, at once: the current version is published again, with Undo
+  const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
   async function preview() {
@@ -138,12 +159,13 @@
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
   {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
+  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span><button type="button" aria-label="Remove {who(r)}" onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>×</button></li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
   {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>change it in the code: <span class="mono">pacto block plan settings --values settings.yaml</span></small>{/if}
 {/snippet}
-{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}
+{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
   <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}{#if it.key === 'delivery.breakGlass.enabled'}{' '}<a href="#/settings#breakglass">The operation and its open grants</a>{/if}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
-    <div class="set-c">{@render ctl(it, f, x, id)}</div></div>
+    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer && !gitops}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
 <PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
@@ -202,6 +224,7 @@
 <section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}<li class="src-i"><span class="t1"><b>{scopeOf(g)}</b></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'} · operates through Pacto</span><span class="actions"><DelMenu items={[revokeOf(g)]} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
   <section class="card bg" id="breakglass" aria-labelledby="bg-h"><h3 class="h4" id="bg-h">Break-glass <span class="more">elevated cluster access, time-boxed</span></h3><p class="more">Agents operate through Pacto. When nothing else works, request elevated access: a person approves it, it revokes itself and every step lands in the Audit log.</p>
     <div class="form bg-f"><label class="fld"><span>Agent identity</span>{#if agentIds.length}<select bind:value={bgWho}>{#each agentIds as a (a)}<option value={a}>{a}</option>{/each}</select>{:else}<input bind:value={bgWho} autocomplete="off" spellcheck="false" placeholder="system:serviceaccount:agents:reviewer">{/if}</label><label class="fld"><span>For</span><select bind:value={bgDur}><option value="15">15 min</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><label class="fld bg-r"><span>Reason</span><input bind:this={bgIn} bind:value={bgReason} autocomplete="off" placeholder="the incident and why Pacto operations are not enough" aria-invalid={bgErr ? 'true' : undefined} aria-describedby="bg-err"></label></div><div class="actions"><button type="button" class="btn" data-bg-req="1" onclick={bgReq}>Request break-glass</button></div>{#if bgErr}<p class="ferr" id="bg-err"><b>ParameterRequired</b> {bgErr}</p>{/if}{#if bgSaid}<p class="more" role="status" data-arrives="511-S9">{bgSaid}</p>{/if}
-    <h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto does not read break-glass grants yet, so whether one is open is unknown.</p></section>
+    {#if grants}<h4 class="h4">Open grants <span class="more">{grants.length}</span></h4><ul class="rows">{#each grants as g (g.namespace + '/' + g.name)}<li><span class="t1">{g.asker} <span class="more">{g.role} in {g.in} for {g.minutes} min{g.reason ? ` · ${g.reason}` : ''}</span></span><span class="r">{#if g.state === 'waiting'}<Sw status="wait" word="waits for a person" /> <button type="button" class="btn sm" data-act="approve:{g.namespace}/{g.name}">Approve</button> <button type="button" class="btn sm" data-act="withdraw:{g.namespace}/{g.name}">Revoke</button>{:else}<Sw status="warn" word="active · {left(g)}" /> <span class="more">revokes itself</span>{/if}</span></li>{:else}<li class="more">None.</li>{/each}</ul>
+    {:else}<h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto could not read the break-glass operations, so whether one is open is unknown.</p>{/if}<Cli s="pacto delivery inbox" mcp="pacto_delivery_inbox" /></section>
 </section>
 <AudSection page={audit} objs={['pacto-settings']} label="the installation settings" />
