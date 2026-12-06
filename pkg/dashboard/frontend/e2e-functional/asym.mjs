@@ -90,7 +90,9 @@ const fold = (key0) => {
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   // a chip linking an offering by its catalog name is a row of the fleet's offerings
   if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
-  if (k === 'button' && !key.includes(' > ') && /^[a-z*][^:]{0,39}: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l)) return 'button:<gate markers>';
+  // (its ladder is one name or a chain of stations, and it lists gates or what they hold: a template's "a database and an
+  // optional cache: # slots" and a version picker's "*: pick * for *" are copy, never a marker)
+  if (k === 'button' && !key.includes(' > ') && /^[a-z*][a-z0-9*-]*( → [a-z0-9*/-]+)*: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l) && /,| · w|→/.test(l)) return 'button:<gate markers>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
