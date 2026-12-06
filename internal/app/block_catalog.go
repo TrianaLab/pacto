@@ -139,6 +139,9 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 			copied = append(copied, e)
 		}
 	}
+	if refused := pl.legacyInUse(ctx, copied); len(refused) > 0 {
+		return block.Plan{Name: pack.Name, Refusals: refused}, catalogDraft{}, &refused[0]
+	}
 	configs := catalogInstallDocs(pack, registry, copied)
 	if err := pl.skipUnpinnable(ctx, pack, doc.Entries); err != nil {
 		return block.Plan{}, catalogDraft{}, err
@@ -386,6 +389,31 @@ func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalog
 	for _, e := range copied {
 		out = append(out, catalogInstallDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name},
 			Spec: map[string]any{"package": targetRepo(registry, e) + "@" + e.Digest()}})
+	}
+	return out
+}
+
+// legacyInUse is BlockInUse for every package copied whose Configuration,
+// applied over the one the caller's cluster runs under the same name,
+// drops a Composition a composite resource there still names (D21): an
+// interface package keeps its frozen legacy Compositions until each XR
+// moved on its next provision Operation. A cluster read that fails leaves
+// the use unknown, so it refuses too; with no cluster nothing is read.
+func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) []refusal.Refusal {
+	dyn := BlockCallerOf(ctx).Declare.Dynamic
+	if dyn == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, e := range copied {
+		xrs, err := pl.s.droppedInUse(ctx, dyn, e.Name, e.Ref)
+		switch {
+		case err != nil:
+			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" is not replaced: the composite resources that may still name its Compositions were not read ("+err.Error()+")"))
+		case len(xrs) > 0:
+			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" at "+e.Version+" drops Compositions still in use: "+strings.Join(xrs, "; ")+
+				"; move each with its next provision Operation, then plan the catalog again"))
+		}
 	}
 	return out
 }

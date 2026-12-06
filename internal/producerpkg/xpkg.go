@@ -23,26 +23,36 @@ const baseAnnotation = "io.crossplane.xpkg"
 // definitions in package.yaml of its base layer (its only layer when
 // none is annotated).
 func (r *Reader) packageSchema(ctx context.Context, ref name.Digest, version string) (producer.Schema, error) {
-	img, err := remote.Image(ref, r.remote(ctx)...)
+	stream, err := r.packageStream(ctx, ref)
 	if err != nil {
-		return producer.Schema{}, fmt.Errorf("pulling %s: %w", ref, err)
-	}
-	layer, err := baseLayer(img)
-	if err != nil {
-		return producer.Schema{}, fmt.Errorf("%s: %w", ref, err)
-	}
-	rc, err := layer.Uncompressed()
-	if err != nil {
-		return producer.Schema{}, fmt.Errorf("%s: %w", ref, err)
-	}
-	defer func() { _ = rc.Close() }()
-	stream, err := tarEntry(rc, func(p string) bool { return path.Clean(p) == "package.yaml" })
-	if err != nil {
-		return producer.Schema{}, fmt.Errorf("%s: %w", ref, err)
+		return producer.Schema{}, err
 	}
 	s, err := producer.FromPackage(stream, version)
 	s.Source = producer.ReadPackage
 	return s, err
+}
+
+// packageStream is the package.yaml stream of the base layer of the
+// Crossplane package ref pins (its only layer when none is annotated).
+func (r *Reader) packageStream(ctx context.Context, ref name.Digest) ([]byte, error) {
+	img, err := remote.Image(ref, r.remote(ctx)...)
+	if err != nil {
+		return nil, fmt.Errorf("pulling %s: %w", ref, err)
+	}
+	layer, err := baseLayer(img)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ref, err)
+	}
+	rc, err := layer.Uncompressed()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ref, err)
+	}
+	defer func() { _ = rc.Close() }()
+	stream, err := tarEntry(rc, func(p string) bool { return path.Clean(p) == "package.yaml" })
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", ref, err)
+	}
+	return stream, nil
 }
 
 // baseLayer is img's layer annotated as the package base, its only layer

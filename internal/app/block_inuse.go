@@ -38,16 +38,43 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,
 // a service and a golden path.
 func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
+	snap, err := s.useSnapshot(ctx, r.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return snapUses(snap, kind, r)
+}
+
+// useSnapshot is the caller's fleet view the uses of a block in repo are
+// read from: the caller's own, else the fleet of repo's registry path; a
+// view read in part is an error, never fewer uses.
+func (s *Service) useSnapshot(ctx context.Context, repo string) (*fleet.FleetSnapshot, error) {
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {
 		var err error
-		if snap, err = s.Fleet(ctx, FleetOptions{Discover: []string{path.Dir(r.Repo)}}); err != nil {
+		if snap, err = s.Fleet(ctx, FleetOptions{Discover: []string{path.Dir(repo)}}); err != nil {
 			return nil, err
 		}
 	}
 	if gap := readGap(snap); gap != "" {
 		return nil, errors.New("the fleet was read in part (" + gap + ")")
 	}
+	return snap, nil
+}
+
+// offeringProviders is every service of snap that provides the offering name.
+func offeringProviders(snap *fleet.FleetSnapshot, name string) []fleet.ServiceKey {
+	var out []fleet.ServiceKey
+	for _, svc := range snap.Services {
+		if svc.Offering == name {
+			out = append(out, svc.Key)
+		}
+	}
+	return out
+}
+
+// snapUses is fleetBlockUses over snap.
+func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	q, name := fleet.NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []fleet.ServiceKey{fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
 	if kind == block.KindGoldenPath {
@@ -57,12 +84,7 @@ func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.R
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
 	if kind == block.KindOffering {
-		providers, hidden = nil, q.HiddenProviders(name)
-		for _, svc := range snap.Services {
-			if svc.Offering == name {
-				providers = append(providers, svc.Key)
-			}
-		}
+		providers, hidden = offeringProviders(snap, name), q.HiddenProviders(name)
 	}
 	var out []block.Use
 	names := consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)

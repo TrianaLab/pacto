@@ -18,6 +18,9 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -525,6 +528,37 @@ func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
 	}
 	if len(docs) != 2 || docs[1]["kind"] != "Configuration" || docs[1]["spec"].(map[string]any)["package"] != e.registry+"/crossplane/pkg-postgresql@"+e.pkg {
 		t.Fatalf("%v", docs)
+	}
+}
+
+// TestCatalogPlanRefusesDroppedLegacyCompositions (D21): a package whose
+// Configuration, applied, drops a Composition an XR in the caller's
+// cluster still names is BlockInUse naming the XR; an unread cluster
+// refuses too, and no XR left plans.
+func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
+	e := newCatEnv(t, false)
+	var answer []string
+	var readErr error
+	e.svc.sys.droppedInUse = func(_ context.Context, _ dynamic.Interface, configuration, pkg string) ([]string, error) {
+		if configuration != "pkg-postgresql" || !strings.HasSuffix(pkg, "@"+e.pkg) {
+			t.Fatalf("read %s %s", configuration, pkg)
+		}
+		return answer, readErr
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust},
+		Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}, Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}})
+	answer = []string{"PostgreSQL team-a/orders-db uses Composition postgresql-large"}
+	_, err := e.svc.BlockKernel().PlanChange(ctx, e.change())
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.BlockInUse || r.Path != "crossplane/pkg-postgresql" || !strings.Contains(r.Message, "team-a/orders-db") {
+		t.Fatalf("%v", err)
+	}
+	answer, readErr = nil, errors.New("forbidden")
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read (forbidden)") {
+		t.Fatalf("%v", err)
+	}
+	readErr = nil
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); err != nil {
+		t.Fatal(err)
 	}
 }
 

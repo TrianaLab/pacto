@@ -33,11 +33,25 @@ import (
 // offering that hosts its producer, the objects Pacto wrote and the sandbox
 // instances a test starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
-		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
 		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs})
+}
+
+// producerReader reads producer packages and schemas with the CLI's
+// registry credentials and the caller's kubeconfig contexts.
+func (s *Service) producerReader() *producerpkg.Reader {
+	return &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+}
+
+// droppedInUse is sys.droppedInUse, the producer package reader's when unset.
+func (s *Service) droppedInUse(ctx context.Context, dyn dynamic.Interface, configuration, pkg string) ([]string, error) {
+	if s.sys.droppedInUse != nil {
+		return s.sys.droppedInUse(ctx, dyn, configuration, pkg)
+	}
+	return s.producerReader().DroppedInUse(ctx, dyn, configuration, pkg)
 }
 
 // blockFacts are the installation facts of the caller: what its surface

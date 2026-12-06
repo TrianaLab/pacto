@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -212,37 +213,69 @@ func coreConfig(c *contract.Contract) string {
 	return ""
 }
 
-// impact adds to p who the binding reaches: each consumer of the offering
-// in an environment whose binding changes (every environment when the
-// default adapter or a class's default changes), whose live composite keeps
-// the adapter it was provisioned with until a person moves it (D18).
-// Consumers not read are a gate verdict, never "none".
+// impact adds to p who the binding reaches: each consumer of the offering,
+// named with the live composites its providers report for it where the
+// binding changes (every environment when the default adapter or a class's
+// default changes; a report that names no environment counts). A live
+// composite keeps the adapter it was provisioned with until its next
+// provision Operation moves it (D18), so rebinding over it is stateful
+// and the plan names it (D12). Consumers not read are a gate verdict,
+// never "none"; consumers the caller cannot see are counted.
 func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDraft, p *block.Plan) {
 	if d.from == "" {
 		return // a new offering: nothing consumes it yet
 	}
-	envs, all := map[string]bool{}, false
+	envs, all := map[string]bool{"": true}, false
 	for key := range c.Edit.Set {
 		env, ok := strings.CutPrefix(key, "adapters.")
-		if !ok {
-			all = true
-			continue
-		}
 		env, _, _ = strings.Cut(env, ".")
-		envs[env] = true
+		envs[env], all = true, all || !ok
 	}
-	uses, err := pl.s.blockUses(ctx, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
+	snap, err := pl.s.useSnapshot(ctx, d.repo)
+	var uses []block.Use
+	if err == nil {
+		uses, err = snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
+	}
 	if err != nil {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
 		return
 	}
+	live := liveComposites(snap, path.Base(d.repo), func(env string) bool { return all || envs[env] })
+	hidden := 0
 	for _, u := range uses {
-		if !all && u.Environment != "" && !envs[u.Environment] {
+		if u.Hidden {
+			hidden++
 			continue
 		}
-		p.Impact = append(p.Impact, block.Affected{Service: u.Service, Why: fmt.Sprintf("consumes %s in %s: its live composite keeps the adapter it was provisioned with; its next provision Operation moves it to this binding",
-			c.Name, cmp.Or(u.Environment, "an environment Pacto could not read"))})
+		why := "consumes " + c.Name + ": no provider reports a live composite of it where the binding changes; its next provision uses this binding"
+		if xrs := live[u.Service]; len(xrs) > 0 {
+			why = "consumes " + c.Name + " through the live composites " + strings.Join(xrs, ", ") +
+				": each keeps the adapter it was provisioned with until its next provision Operation moves it to this binding"
+		}
+		p.Impact = append(p.Impact, block.Affected{Service: u.Service, Why: why})
 	}
+	if hidden > 0 {
+		p.Impact = append(p.Impact, block.Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "consume " + c.Name + "; their composites are not shown"})
+	}
+}
+
+// liveComposites is, by consumer, every composite the providers of the
+// offering report for its uses in an environment in accepts, as
+// "<composite> in <environment>", in the order the uses report them.
+func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) map[string][]string {
+	q, out := fleet.NewQuery(snap), map[string][]string{}
+	for _, provider := range offeringProviders(snap, offering) {
+		uses, _ := q.UsesOf(provider)
+		for _, u := range uses {
+			for _, st := range u.Provisioning {
+				xr := st.ExternalRef + " in " + cmp.Or(st.Environment, "the default environment")
+				if st.ExternalRef != "" && in(st.Environment) && !slices.Contains(out[u.Consumer.Label], xr) {
+					out[u.Consumer.Label] = append(out[u.Consumer.Label], xr)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // setYAML is the YAML document raw with the dotted path segs set to v, its
