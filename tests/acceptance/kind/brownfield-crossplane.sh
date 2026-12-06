@@ -161,7 +161,7 @@ inferred_has() { inferred | jq -e 'any(.offerings[]; .inferredOffering.offering 
 audit_writes() {
   docker exec "${CLUSTER}-control-plane" cat /var/log/kubernetes/kube-apiserver-audit.log 2>/dev/null |
     jq -c --arg a "system:serviceaccount:$NS:" --arg b "system:serviceaccount:$DNS:" '
-      select((.user.username | startswith($a)) or (.user.username | startswith($b)))
+      select((.user.username // "") as $u | ($u | startswith($a)) or ($u | startswith($b)))
       | select(.verb as $v | ["create", "update", "patch", "delete", "deletecollection"] | index($v))
       | select('"$1"')
       | {user: .user.username, verb, group: .objectRef.apiGroup, resource: .objectRef.resource, namespace: .objectRef.namespace, name: .objectRef.name}'
@@ -513,7 +513,11 @@ for x in "$SHOP_NS/orders-db" "$SHOP_NS/invoices-db" "$APP_NS/billing-database-s
 done
 [ "$(xr_of "$APP_NS" billing-database-staging | jq -r .metadata.uid)" = "$BILLING_UID" ] || fail "uninstalling Pacto replaced billing-database-staging"
 [ "$(fingerprint)" = "$BEFORE" ] || fail "uninstalling Pacto changed the platform's Crossplane, XRD, Compositions or XRs: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
-touched="$(audit_writes '(.objectRef.namespace // "") == "'"$XNS"'" or ((.objectRef.apiGroup // "") | IN("apiextensions.crossplane.io", "pkg.crossplane.io"))')"
+# The member baseline is Pacto's own EnvironmentConfig (labelled managed-by
+# pacto), data the platform's Compositions read, never a package or a
+# definition.
+touched="$(audit_writes '((.objectRef.namespace // "") == "'"$XNS"'" or ((.objectRef.apiGroup // "") | IN("apiextensions.crossplane.io", "pkg.crossplane.io")))
+  and ((.objectRef.resource == "environmentconfigs" and .objectRef.name == "pacto-member-baseline") | not)')"
 [ -z "$touched" ] || { echo "$touched" >&2; fail "a ServiceAccount of $NS or $DNS wrote to $XNS or to a Crossplane package or definition"; }
 pass "Crossplane, $XRK, pg-small, pg-large, orders-db, invoices-db and billing-database-staging are there and Ready; no Pacto ServiceAccount wrote to $XNS or to a Crossplane package or definition"
 
