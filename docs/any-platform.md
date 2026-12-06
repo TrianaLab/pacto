@@ -100,9 +100,9 @@ it read the interface's core:
 
 1. `pacto fleet offerings --inferred` names the interfaces each XRD may
    implement and prints the `--implements` command.
-2. `pacto block plan adapter/<name> --start inferred:<ref> --implements
-   <interface>@sha256:<digest>` drafts it. A core field lands on the XRD
-   field of its name, a camelCase suffix of it (`pgVersion`) or, for a size
+2. This command drafts it:
+   `pacto block plan adapter/<name> --start inferred:<ref> --implements <interface>@sha256:<digest>`.
+   A core field lands on the XRD field of its name, a camelCase suffix of it (`pgVersion`) or, for a size
    such as `storageGi`, the string field of its stem with the format `{}Gi`.
    A connection key the platform names differently goes in `outputs.keyMap`.
    Each other XRD field becomes a platform-owned extension, set in the

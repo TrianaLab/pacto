@@ -390,8 +390,9 @@ path or any other kind the installation registers.
   --transport stdio`. A block or a published subject outside the caller's
   view is `NotFound`.
 - A server that stores drafts (the dashboard's `/mcp` with a push credential
-  for its registry, or `pacto mcp --transport http --drafts-registry
-  <registry>`) keeps each draft pending in `<registry>/pacto-drafts`:
+  for its registry, or
+  `pacto mcp --transport http --drafts-registry <registry>`) keeps each
+  draft pending in `<registry>/pacto-drafts`:
   unsigned, with its author, `actorClass: agent`, its intent digest and the
   whole change, never applied. `draft.id` names it and `draft.expiresAt`
   says when it expires (7 days by default, at most 31, `--drafts-ttl` or the
