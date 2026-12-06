@@ -1,6 +1,6 @@
 <script module lang="ts">
   // One thing a person can remove or retire from this page, and what uses it (the impact the dialog shows).
-  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean };
+  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean; version?: string };
 </script>
 
 <script lang="ts">
@@ -22,7 +22,8 @@
   let cur = $state<DelItem | null>(null);
   const cmd = (x: DelItem) => `pacto block plan --${/retire/i.test(x.verb) ? 'retire' : 'delete'} '${x.kind.replace(/ /g, '-')}/${x.name}'`;
   const kindOf = (x: DelItem) => x.kind.replace(/ /g, '-');
-  const change = (x: DelItem) => ({ kind: kindOf(x), name: x.name, action: (/retire/i.test(x.verb) ? 'retire' : 'delete') as 'retire' | 'delete' });
+  // a retire names the version it retires (the kernel refuses one with none, VersionRequired)
+  const change = (x: DelItem) => ({ kind: kindOf(x), name: x.name, ...(x.version && /retire/i.test(x.verb) ? { version: x.version } : {}), action: (/retire/i.test(x.verb) ? 'retire' : 'delete') as 'retire' | 'delete' });
   let plan = $state<BlockPlan | null>(null);
   let refusal = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);

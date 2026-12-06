@@ -51,7 +51,9 @@ const routes = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).filter((_,
 // ---- in-page helpers (serialised into the page) ----
 const PAGE_LIB = () => {
   const SEL = 'button, a[href], input:not([type=hidden]), select, textarea, summary, canvas, [contenteditable=true], [role=button], [role=link], [role=tab], [role=switch], [role=checkbox], [role=radio], [role=slider], [role=combobox], [role=menuitem], [tabindex="0"]';
-  const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
+  // the demo host's simulated sign-in (#pacto-signin, boot.js) stands in for the identity provider's login page, which a
+  // live host leaves the dashboard for: none of its controls are the dashboard's
+  const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], #pacto-signin');
   const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.getAttribute('placeholder') || x.getAttribute('title') || x.textContent || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   const kind = (x) => {
     const r = x.getAttribute('role'), t = x.tagName.toLowerCase(), ty = (x.getAttribute('type') || '').toLowerCase();

@@ -44,12 +44,12 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
 const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
-// "N change(s) · N target(s)" (the narrow layout's environment rows) and "the N consumer(s)" count the fleet's data: the
+// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)" and "N parameter(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
 // a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
 // 80–90"): the fleet's data
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer)s\b/g, '# $1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter)s\b/g, "# $1").replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);

@@ -41,7 +41,7 @@ waivers:
     landmarks: [publish-whom]
     actions: [Previous page, Next page, Turn badges off]
   # An inferred offering runs nowhere until a person accepts it: the real figure draws the one record Pacto read it from,
-  # where the mockup draws three resource places for kafka-topic, and the demo's xbucket has one tunable to the mockup's
+  # where the mockup draws three resource places for kafka-topic, and the demo's s3-bucket has one tunable to the mockup's
   # two. The header, figure and folds above match the mockup's markup, so the Audit log sits higher by that data alone.
   - route: offering-accept
     owner: 600-M7 an inferred offering shows its source, never resources it does not have

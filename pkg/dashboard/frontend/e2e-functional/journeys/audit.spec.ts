@@ -123,13 +123,13 @@ test.describe('UC-DECLARE', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
-    await open(page, '#/offerings/xbucket?accept=1');
+    await open(page, '#/offerings/s3-bucket?accept=1');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
     const s = page.locator('#pacto-signin');
     // the signing login opens once the plan answers: wait for it, then sign in again
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/Accepted xbucket as version|signed by you/, { timeout: 8000 });
+    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/Accepted s3-bucket as version|signed by you/, { timeout: 8000 });
   });
 });
 

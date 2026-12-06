@@ -221,7 +221,7 @@ test.describe('UC-METRICS', () => {
 // ---- Build: the offering create flow walked to its signed Publish ----
 async function offerTo(page: Page, step: number, owner?: string) {
   await open(page, '#/build/new?goal=offer&step=1');
-  await view(page).getByText('xbucket', { exact: true }).first().click();
+  await view(page).getByText('s3-bucket', { exact: true }).first().click();
   for (let s = 2; s <= step; s++) {
     if (s === 4 && owner !== undefined) { await view(page).getByLabel(/^Owner/).fill(owner); await page.keyboard.press('Escape'); }
     await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
@@ -235,7 +235,7 @@ test.describe('UC-BUILD-WRITE', () => {
     { for (const s of ['What Pacto writes', 'History']) await expect(view(page), `step 4 has ${s}`).toContainText(s, { timeout: 1000 }); }
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
-    // the Owner hint says a block published for the first time needs an owner: xbucket is new, so an empty owner is
+    // the Owner hint says a block published for the first time needs an owner: s3-bucket is new, so an empty owner is
     // refused at the Owner field with the kernel's OwnerRequired before Review, never by Review and publish
     await offerTo(page, 3);
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
@@ -243,10 +243,10 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
     await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
     await offerTo(page, 4, 'payments');
-    await view(page).getByRole('button', { name: /^Publish xbucket/ }).click();
+    await view(page).getByRole('button', { name: /^Publish s3-bucket/ }).click();
     const s = page.locator('#pacto-signin');
     if (await s.isVisible({ timeout: 2000 }).catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(view(page).getByText(/xbucket 0\.1\.0 is in your teams' catalog/)).toBeVisible({ timeout: 10_000 });
+    await expect(view(page).getByText(/s3-bucket 0\.1\.0 is in your teams' catalog/)).toBeVisible({ timeout: 10_000 });
     await expect(view(page), 'written by digest').toContainText(/oci:\/\/\S+@sha256:[0-9a-f]{64}/);
   });
 });

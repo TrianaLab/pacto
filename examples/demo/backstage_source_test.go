@@ -93,8 +93,8 @@ func TestDemoBackstageEdge(t *testing.T) {
 // and queue-worker (source_starter.go).
 const demoGoldenPaths = 2
 
-// TestDemoInferredTemplates: the catalog's springboot-service template is an
-// inferred golden path with a scaffolder link on the configured base; its
+// TestDemoInferredTemplates: the catalog's springboot-service and
+// objectstore-service templates are inferred golden paths, springboot-service with a scaffolder link on the configured base; its
 // http-service template is folded into the declared http-service golden
 // path, which keeps it as its link and is listed once.
 func TestDemoInferredTemplates(t *testing.T) {
@@ -103,10 +103,13 @@ func TestDemoInferredTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := res.InferredTemplates
-	if list == nil || list.Total != 1 || len(list.Items) != 1 {
+	if list == nil || list.Total != 2 || len(list.Items) != 2 {
 		t.Fatalf("inferred templates = %+v", list)
 	}
 	sb := list.Items[0]
+	if sb.Name != "springboot-service" {
+		sb = list.Items[1]
+	}
 	if sb.Name != "springboot-service" || sb.Provenance != fleet.ProvenanceInferred || !sb.Acceptable ||
 		sb.URL != demoBackstageBase+"/create/templates/default/springboot-service" || sb.Entity != "template:default/springboot-service" {
 		t.Errorf("springboot-service = %+v", sb)
