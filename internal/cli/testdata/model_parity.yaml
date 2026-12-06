@@ -134,7 +134,7 @@ crud:
       mcp: pacto_block_list
       cli: block list
       # Build environments names each environment's offering from its published placement (block list --kind placement)
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={e.id} value={e.off ?? offOf(e.id)}"}
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={off ? e.id : undefined}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest"
     update:
       api: block-plan
