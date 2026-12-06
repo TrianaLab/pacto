@@ -68,16 +68,7 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 		}
 		read++
 		out.doc = doc
-		for _, p := range schemax.Parameters(doc) {
-			if p.Path != classKey {
-				continue
-			}
-			for _, v := range p.Enum {
-				if s, ok := v.(string); ok && !slices.Contains(out.classes, s) {
-					out.classes = append(out.classes, s)
-				}
-			}
-		}
+		out.classes = addClasses(out.classes, doc)
 		for _, p := range schemax.SensitivePaths(doc) {
 			out.sensitive[p] = true
 		}
@@ -176,4 +167,20 @@ func substitute(node, set map[string]any, at []string, env string, rendered func
 		set[k] = object
 	}
 	return nil
+}
+
+// addClasses is classes with every class value doc's class parameter
+// enumerates that it does not hold yet.
+func addClasses(classes []string, doc map[string]any) []string {
+	for _, p := range schemax.Parameters(doc) {
+		if p.Path != classKey {
+			continue
+		}
+		for _, v := range p.Enum {
+			if s, ok := v.(string); ok && !slices.Contains(classes, s) {
+				classes = append(classes, s)
+			}
+		}
+	}
+	return classes
 }

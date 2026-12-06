@@ -155,19 +155,7 @@ func AdapterKeyReads(kind string, obj map[string]any) map[string][]string {
 			add(secret, dig(it, "key"))
 		}
 	}
-	for _, list := range []string{"containers", "initContainers"} {
-		containers, _ := dig(pod, list).([]any)
-		for _, c := range containers {
-			env, _ := dig(c, "env").([]any)
-			for _, e := range env {
-				add(dig(e, "valueFrom", "secretKeyRef", "name"), dig(e, "valueFrom", "secretKeyRef", "key"))
-			}
-			envFrom, _ := dig(c, "envFrom").([]any)
-			for _, e := range envFrom {
-				add(dig(e, "secretRef", "name"), WholeSecret)
-			}
-		}
-	}
+	containerSecretReads(pod, add)
 	volumes, _ := dig(pod, "volumes").([]any)
 	for _, v := range volumes {
 		if sec := dig(v, "secret"); sec != nil {
@@ -236,4 +224,22 @@ func dig(v any, keys ...string) any {
 		v = m[k]
 	}
 	return v
+}
+
+// containerSecretReads hands add every secret key a container or init
+// container of pod reads through env or envFrom.
+func containerSecretReads(pod any, add func(secret, key any)) {
+	for _, list := range []string{"containers", "initContainers"} {
+		containers, _ := dig(pod, list).([]any)
+		for _, c := range containers {
+			env, _ := dig(c, "env").([]any)
+			for _, e := range env {
+				add(dig(e, "valueFrom", "secretKeyRef", "name"), dig(e, "valueFrom", "secretKeyRef", "key"))
+			}
+			envFrom, _ := dig(c, "envFrom").([]any)
+			for _, e := range envFrom {
+				add(dig(e, "secretRef", "name"), WholeSecret)
+			}
+		}
+	}
 }

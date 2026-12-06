@@ -308,6 +308,15 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action == delivery.ProvisionDelete {
 		return r.delete(ctx, ri, existing, p, c, ref)
 	}
+	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+}
+
+// apply writes the object c asks for unless the intent already applied it,
+// with the adapter ad (nil for none) rendering it; with wait it then awaits
+// its phase.
+func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ad *adapterSchema,
+	xrds []unstructured.Unstructured, kind, ref string, wait bool) (outcome, error) {
 	sch, why, err := r.offering(ctx, c)
 	if why == "" && err == nil && ad != nil {
 		why = ad.implementsOf(sch.implements)
@@ -326,6 +335,12 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if !wait {
 		return outcome{}, nil
 	}
+	return r.await(ctx, ri, p, c, sch, ad, ref)
+}
+
+// await waits for the object of c to read Ready or Failed and reports it.
+func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string) (outcome, error) {
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {
 		return outcome{}, err
@@ -456,14 +471,7 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
-	field := sch.identityField
-	if ad != nil {
-		field = ""
-		if id := ad.binding.Outputs.Identity; id != nil {
-			field = id.ServiceAccountField
-		}
-	}
-	values, why := BindIdentity(c.Values, field, c.ServiceAccount)
+	values, why := BindIdentity(c.Values, identityField(sch, ad), c.ServiceAccount)
 	if why != "" {
 		return why, nil
 	}
@@ -505,6 +513,18 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	// a new Composition); delete and create it if a provider ever needs that.
 	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	return "", err
+}
+
+// identityField is the field the service account binds to: the adapter's
+// identity output when an adapter renders, else the offering's.
+func identityField(sch offeringSchema, ad *adapterSchema) string {
+	if ad == nil {
+		return sch.identityField
+	}
+	if id := ad.binding.Outputs.Identity; id != nil {
+		return id.ServiceAccountField
+	}
+	return ""
 }
 
 // existingObject is u's content, nil for no object.

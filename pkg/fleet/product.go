@@ -81,16 +81,8 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 	switch {
 	case kind != "":
 		return []EntityKind{EntityKind(kind)}
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
-		return []EntityKind{KindService}
-	case f.Readiness != "":
-		return []EntityKind{KindRevision}
-	case f.Scope != "":
-		return []EntityKind{KindTarget}
-	case f.SourceKind != "" || f.SourceHealth != "":
-		return []EntityKind{KindSource}
-	case f.askedOnlyKind() != "":
-		return []EntityKind{f.askedOnlyKind()}
+	case f.fieldKind() != "":
+		return []EntityKind{f.fieldKind()}
 	case f.Category != "" || f.Family != "":
 		return []EntityKind{KindOffering, KindInterface, KindAdapter}
 	case f.Service != "" || f.Domain != "" || f.Source != "" || f.Cluster != "":
@@ -101,6 +93,24 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		out = append(out, EntityKind(k))
 	}
 	return out
+}
+
+// fieldKind is the one kind that f filters on a field of: services for
+// template, inferred declaration or group, revisions for readiness, targets
+// for scope, sources for their kind or health, else askedOnlyKind.
+func (f EntityFilter) fieldKind() EntityKind {
+	switch {
+	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
+		return KindService
+	case f.Readiness != "":
+		return KindRevision
+	case f.Scope != "":
+		return KindTarget
+	case f.SourceKind != "" || f.SourceHealth != "":
+		return KindSource
+	default:
+		return f.askedOnlyKind()
+	}
 }
 
 // externalOnly reports whether f filters on a field only external systems

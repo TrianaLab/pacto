@@ -515,14 +515,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	var x crossKind
 	only := func(k EntityKind) bool { return slices.Contains(f.Kinds, k) && !slices.Contains(f.Kinds, KindService) }
 	if f.BusinessDomain != "" && only(KindOwner) {
-		x.ownersInDomain = map[string]bool{}
-		for k, s := range q.snap.Services {
-			if !s.Template && s.listed() && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
-				for _, o := range q.ownerClaimsOf(s).keys {
-					x.ownersInDomain[o] = true
-				}
-			}
-		}
+		x.ownersInDomain = q.ownersInBusinessDomain(f.BusinessDomain)
 	}
 	if f.OwnerKey != "" && only(KindDomain) {
 		x.domainsOfOwner = map[string]bool{}
@@ -536,6 +529,19 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
 	}
 	return x
+}
+
+// ownersInBusinessDomain are the owners claiming a listed service of domain.
+func (q *Query) ownersInBusinessDomain(domain string) map[string]bool {
+	owners := map[string]bool{}
+	for k, s := range q.snap.Services {
+		if !s.Template && s.listed() && q.serviceInBusinessDomain(string(k), domain) {
+			for _, o := range q.ownerClaimsOf(s).keys {
+				owners[o] = true
+			}
+		}
+	}
+	return owners
 }
 
 // entityLimitations are the limitations a filter derives at query time: a
@@ -1078,14 +1084,18 @@ func (q *Query) owners() []string {
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 	return matchScalarFields(r, f) && taxonomyMatches(r, f) &&
-		q.matchEntityTextOrClass(r, f) &&
-		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
-		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		q.matchEntityTextOrClass(r, f) && q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
 		q.matchOrganization(r, f, x) && q.matchRepositoryFields(r, f)
+}
+
+// matchOwnership applies the owner and owner-key filters.
+func (q *Query) matchOwnership(r EntityRef, f EntityFilter, x crossKind) bool {
+	return (f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
+		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x))
 }
 
 // matchEntityTextOrClass applies the text filter: an external system also matches by a

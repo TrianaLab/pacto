@@ -163,15 +163,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			observed = append(observed, observedEdgesOf(src.ID(), r.col, clusters)...)
 			ext.add(src.ID(), r.col)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
-			ingestOfferingObservations(snap, r.col.Offerings)
-			if snap.PlatformMap == nil {
-				snap.PlatformMap = r.col.PlatformMap
-			}
-			snap.Brownfield = append(snap.Brownfield, r.col.Brownfield...)
-			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
-			for _, t := range r.col.StageTies {
-				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
-			}
+			ingestPlatformFacts(snap, src.ID(), r.col)
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}
@@ -4048,4 +4040,19 @@ func setDifferences(rev *ContractRevision, c *contract.Contract, fsys fs.FS) {
 		return
 	}
 	rev.differences, rev.differencesTotal, _ = boundSlice(diffs, MaxDetailPreview)
+}
+
+// ingestPlatformFacts folds the platform-wide facts one source's collection
+// carries into snap: offering observations, the first platform map, the
+// brownfield targets, the provider configs and the stage ties.
+func ingestPlatformFacts(snap *FleetSnapshot, srcID string, col *Collection) {
+	ingestOfferingObservations(snap, col.Offerings)
+	if snap.PlatformMap == nil {
+		snap.PlatformMap = col.PlatformMap
+	}
+	snap.Brownfield = append(snap.Brownfield, col.Brownfield...)
+	snap.providerConfigs = append(snap.providerConfigs, col.ProviderConfigs...)
+	for _, t := range col.StageTies {
+		snap.stageTies = append(snap.stageTies, sourcedStageTie{srcID, t})
+	}
 }

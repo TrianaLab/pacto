@@ -1670,25 +1670,11 @@ func (q *Query) targetDetail(key string) (*EntityDetail, error) {
 	}, nil
 }
 
-func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
-	var services, deployments, revisions []EntityRef
-	// The aggregate is accumulated in the SAME walk that builds the previews, over the
-	// same records, so the summary and the lists can never describe two populations.
-	var sum OwnerSummary
-	// The revisions are the DECLARATIONS: every revision that names this owner,
-	// history included, so a former owner's page still lists what it declared. The
-	// estate is the services whose CURRENT claims include this owner, the same rule
-	// [Query.ownerClaims] applies to every owner filter: a service handed over to
-	// another team leaves this estate, while a service two teams dispute now stays
-	// on both pages. Reading it off ServiceRecord.Owner instead would show an owner
-	// one revision of a disputed service and none of the service it belongs to.
-	//
-	// The comparison is IDENTITY ([contract.Owner.IsKey]), never the free-text owner
-	// search: this page IS one canonical owner, and a substring rule would hand
-	// `team-a` the estate of `team-a-platform`.
-	// The golden paths of the owner are no part of the estate; they only keep
-	// the page of an owner who publishes nothing else.
+// ownerRevisions walks the revisions that declare owner key: the services
+// they claim, their refs (tallied into sum) and the golden paths among them.
+func (q *Query) ownerRevisions(key string, sum *OwnerSummary) (map[ServiceKey]bool, []EntityRef, int) {
 	claimed := map[ServiceKey]bool{}
+	var revisions []EntityRef
 	paths := 0
 	for _, r := range q.snap.Revisions {
 		switch {
@@ -1707,6 +1693,28 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 			}
 		}
 	}
+	return claimed, revisions, paths
+}
+
+func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
+	var services, deployments []EntityRef
+	// The aggregate is accumulated in the SAME walk that builds the previews, over the
+	// same records, so the summary and the lists can never describe two populations.
+	var sum OwnerSummary
+	// The revisions are the DECLARATIONS: every revision that names this owner,
+	// history included, so a former owner's page still lists what it declared. The
+	// estate is the services whose CURRENT claims include this owner, the same rule
+	// [Query.ownerClaims] applies to every owner filter: a service handed over to
+	// another team leaves this estate, while a service two teams dispute now stays
+	// on both pages. Reading it off ServiceRecord.Owner instead would show an owner
+	// one revision of a disputed service and none of the service it belongs to.
+	//
+	// The comparison is IDENTITY ([contract.Owner.IsKey]), never the free-text owner
+	// search: this page IS one canonical owner, and a substring rule would hand
+	// `team-a` the estate of `team-a-platform`.
+	// The golden paths of the owner are no part of the estate; they only keep
+	// the page of an owner who publishes nothing else.
+	claimed, revisions, paths := q.ownerRevisions(key, &sum)
 	for sk, s := range q.snap.Services {
 		if !claimed[sk] || s.Inferred() || !s.listed() {
 			continue

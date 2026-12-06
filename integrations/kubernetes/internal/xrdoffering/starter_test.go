@@ -60,7 +60,7 @@ func normalized(t *testing.T, schema []byte) any {
 		switch n := n.(type) {
 		case map[string]any:
 			for k := range n {
-				if k == "description" || k == "title" || k == "$schema" || k == "if" || k == "then" || k == "else" || k == "allOf" || strings.HasPrefix(k, "x-pacto-") {
+				if strippedKey(k) {
 					delete(n, k)
 				}
 			}
@@ -79,6 +79,33 @@ func normalized(t *testing.T, schema []byte) any {
 	}
 	walk(v)
 	return v
+}
+
+// strippedKey reports whether normalized removes the schema keyword k.
+func strippedKey(k string) bool {
+	switch k {
+	case "description", "title", "$schema", "if", "then", "else", "allOf":
+		return true
+	}
+	return strings.HasPrefix(k, "x-pacto-")
+}
+
+// coreMatches fails t for every core property but the class and extensions
+// that the XRD the mapper read declares with another type, or not at all.
+func coreMatches(t *testing.T, name string, inferred, core map[string]any) {
+	t.Helper()
+	for _, p := range slices.Sorted(maps.Keys(core)) {
+		if p == "class" || p == schemax.ExtensionsProperty {
+			continue
+		}
+		want, _ := core[p].(map[string]any)
+		got, ok := inferred[p].(map[string]any)
+		if !ok || got["type"] != want["type"] {
+			g, _ := json.MarshalIndent(inferred[p], "", "  ")
+			w, _ := json.MarshalIndent(core[p], "", "  ")
+			t.Errorf("%s: the core declares %s as\n%s\nthe XRD as\n%s", name, p, w, g)
+		}
+	}
 }
 
 // TestStarterOfferingsMatchMapper holds the starter catalog to "never
@@ -117,18 +144,7 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 		}
 		inferred, _ := normalized(t, o.Files[SchemaFile]).(map[string]any)["properties"].(map[string]any)
 		core, _ := normalized(t, declared).(map[string]any)["properties"].(map[string]any)
-		for _, p := range slices.Sorted(maps.Keys(core)) {
-			if p == "class" || p == schemax.ExtensionsProperty {
-				continue
-			}
-			want, _ := core[p].(map[string]any)
-			got, ok := inferred[p].(map[string]any)
-			if !ok || got["type"] != want["type"] {
-				g, _ := json.MarshalIndent(inferred[p], "", "  ")
-				w, _ := json.MarshalIndent(core[p], "", "  ")
-				t.Errorf("%s: the core declares %s as\n%s\nthe XRD as\n%s", name, p, w, g)
-			}
-		}
+		coreMatches(t, name, inferred, core)
 		// An offering that produces a cluster declares the interface files
 		// the mapper copies from its XRD.
 		for _, f := range []string{envoffering.StatusSchemaFile, envoffering.ConnectionKeysFile} {

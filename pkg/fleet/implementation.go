@@ -282,12 +282,7 @@ func (im *implementation) conformance(ref string) AdapterConformance {
 		out.State, out.Reason = ConformanceUnknown, "no source read its conformance proofs"
 		return out
 	}
-	if t := im.adapters.ByRef[ref].Binding.Target; t != nil && proofs.Cluster == nil {
-		group, _, _ := strings.Cut(t.APIVersion, "/")
-		judged := *proofs
-		judged.Cluster = im.q.brownfieldNow(group+"/"+t.Kind, proofs)
-		proofs = &judged
-	}
+	proofs = im.withBrownfield(ref, proofs)
 	held, why, refused := proofs.Judge(rep, true)
 	switch {
 	case refused != "":
@@ -306,6 +301,19 @@ func (im *implementation) conformance(ref string) AdapterConformance {
 		}
 	}
 	return out
+}
+
+// withBrownfield is proofs with the cluster's current read of the adapter's
+// target when the proofs carry none and the adapter binds a target.
+func (im *implementation) withBrownfield(ref string, proofs *adapterkit.Proofs) *adapterkit.Proofs {
+	t := im.adapters.ByRef[ref].Binding.Target
+	if t == nil || proofs.Cluster != nil {
+		return proofs
+	}
+	group, _, _ := strings.Cut(t.APIVersion, "/")
+	judged := *proofs
+	judged.Cluster = im.q.brownfieldNow(group+"/"+t.Kind, proofs)
+	return &judged
 }
 
 // provenGuarantees is gs with each guarantee a current proof records as

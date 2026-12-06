@@ -69,7 +69,7 @@ func TestFleetOfferingsListsOnlyOrganizationOfferings(t *testing.T) {
 
 // TestCanonicalEntityKinds: interfaces and adapters are their own entity
 // kinds of one shape, listed only when asked for, each with the offerings
-// that use it, and a detail of either kind answers its row.
+// that use it.
 func TestCanonicalEntityKinds(t *testing.T) {
 	q := fleet.NewQuery(testutil.CanonicalFleet(t))
 	for _, r := range list(t, q, fleet.EntityFilter{}) {
@@ -90,6 +90,15 @@ func TestCanonicalEntityKinds(t *testing.T) {
 	if reflect.TypeOf(iface.Canonical) != reflect.TypeOf(aws.Canonical) {
 		t.Error("the two kinds answer different shapes")
 	}
+}
+
+// TestCanonicalEntityDetail: a detail of an interface or an adapter answers
+// its row, and neither kind answers for the other.
+func TestCanonicalEntityDetail(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	rows := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
+	iface := row(t, rows, fleet.KindInterface, "postgresql")
+	aws := row(t, rows, fleet.KindAdapter, "postgresql-aws-rds")
 	for _, r := range []fleet.EntityRef{iface, aws} {
 		d, err := q.EntityDetail(r.Kind, r.Key)
 		if err != nil || !reflect.DeepEqual(d.Entity, r) {
@@ -106,10 +115,8 @@ func TestCanonicalEntityKinds(t *testing.T) {
 }
 
 // TestOfferingImplementation: the offering names its interface, every
-// adapter its producers file binds per environment and class with its
-// conformance, the platform's existing composites and every consumer
-// configuration's portability, an interface reference resolved per
-// environment through the platform map.
+// adapter its producers file binds per environment and class and the
+// platform's existing composites.
 func TestOfferingImplementation(t *testing.T) {
 	q := fleet.NewQuery(testutil.CanonicalFleet(t))
 	im := implementation(t, q)
@@ -131,6 +138,15 @@ func TestOfferingImplementation(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("adapters = %+v\nwant %+v", got, want)
 	}
+	if im.Resources.Total != 1 || im.Resources.Items[0].Name != "ledger-db" {
+		t.Errorf("resources = %+v", im.Resources)
+	}
+}
+
+// TestOfferingImplementationConformance: each bound adapter carries the
+// conformance its proofs earn.
+func TestOfferingImplementationConformance(t *testing.T) {
+	im := implementation(t, fleet.NewQuery(testutil.CanonicalFleet(t)))
 	aws, acme := im.Adapters[0].Conformance, im.Adapters[4].Conformance
 	if aws.Guarantees[0].Status != "verified" || aws.SelfAttested || aws.Brownfield || !slices.Contains(aws.Serves, "medium") {
 		t.Errorf("awsRds conformance = %+v", aws)
@@ -141,10 +157,13 @@ func TestOfferingImplementation(t *testing.T) {
 	if !strings.Contains(im.Adapters[2].Conformance.Reason, "holds no revision of the adapter") {
 		t.Errorf("an adapter not in view = %+v", im.Adapters[2].Conformance)
 	}
-	if im.Resources.Total != 1 || im.Resources.Items[0].Name != "ledger-db" {
-		t.Errorf("resources = %+v", im.Resources)
-	}
-	p := im.Portability
+}
+
+// TestOfferingImplementationPortability: every consumer configuration's
+// portability, an interface reference resolved per environment through the
+// platform map.
+func TestOfferingImplementationPortability(t *testing.T) {
+	p := implementation(t, fleet.NewQuery(testutil.CanonicalFleet(t))).Portability
 	if p.Portable != 2 || p.NonPortable != 1 || len(p.Items) != 3 {
 		t.Fatalf("portability = %+v", p)
 	}
@@ -164,6 +183,14 @@ func TestOfferingImplementation(t *testing.T) {
 		!strings.Contains(orders.Reasons[2].Message, "awsRds.readerHost") {
 		t.Errorf("orders = %+v", orders)
 	}
+}
+
+// TestOfferingImplementationLookups: the detail, the per-offering lookups
+// and the adapter binding answer the same implementation as the row.
+func TestOfferingImplementationLookups(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	im := implementation(t, q)
+	p := im.Portability
 	d, err := q.EntityDetail(fleet.KindOffering, "postgresql")
 	if err != nil || !reflect.DeepEqual(d.Entity.Implementation, im) {
 		t.Errorf("the detail answers another implementation than the row: %v", err)
@@ -215,9 +242,11 @@ func TestAdapterConformanceStates(t *testing.T) {
 	}); c.State != fleet.ConformanceUnknown || !c.Brownfield {
 		t.Errorf("a brownfield proof with no cluster read = %+v", c)
 	}
+}
 
-	// Brownfield drift: the cluster's XRD and Compositions as a source read
-	// them now, against the ones the proof was taken on.
+// TestAdapterConformanceBrownfieldDrift: the cluster's XRD and Compositions
+// as a source reads them now, against the ones the proof was taken on.
+func TestAdapterConformanceBrownfieldDrift(t *testing.T) {
 	xrd := map[string]any{"spec": map[string]any{"group": "catalog.pacto.trianalab.io"}}
 	comps := map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}}
 	proven := adapterkit.BrownfieldOf("uid-a", xrd, comps)
@@ -237,7 +266,11 @@ func TestAdapterConformanceStates(t *testing.T) {
 	if c := drift(adapterkit.BrownfieldOf("uid-b", xrd, comps)); c.State != fleet.ConformanceUnknown {
 		t.Errorf("the target read on another cluster only = %+v", c)
 	}
+}
 
+// TestAdapterConformanceTargetAndInterface: an adapter of another target is
+// refused, and with no interface in view every adapter is unknown.
+func TestAdapterConformanceTargetAndInterface(t *testing.T) {
 	col := testutil.CanonicalCollection(t)
 	acme := col.Revisions[testutil.CanonicalAcmeRev].Bundle
 	acme.FS = testutil.Overlay(acme.FS, map[string]string{"producers.yaml": "target: {apiVersion: other.acme.io/v1, kind: Other}\nclasses: {small: x}\n"})
