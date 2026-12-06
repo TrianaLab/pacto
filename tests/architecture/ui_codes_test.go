@@ -42,6 +42,15 @@ func TestUICodesAreCatalogued(t *testing.T) {
 	for _, c := range strings.Fields(readRepoFile(t, "pkg", "refusal", "testdata", "codes.txt")) {
 		pinned[c] = true
 	}
+	// a delivery progress reason (pkg/delivery ProgressReason, what pacto delivery progress and its MCP tool answer) is
+	// the dashboard's to match too: the CLI explains each with its message and fix
+	reasons := regexp.MustCompile(`type ProgressReason struct \{\s*Code\s+string\s+` + "`" + `[^` + "`" + `]*enum:"([^"]+)"`).FindStringSubmatch(readRepoFile(t, "pkg", "delivery", "progress.go"))
+	if reasons == nil {
+		t.Fatal("pkg/delivery/progress.go has no ProgressReason code enum")
+	}
+	for _, c := range strings.Split(reasons[1], ",") {
+		pinned[c] = true
+	}
 	root := filepath.Join(repoRoot(t), "pkg", "dashboard", "frontend", "src", "app")
 	seen := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

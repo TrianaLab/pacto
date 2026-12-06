@@ -575,8 +575,8 @@ function clip(ctx: CanvasRenderingContext2D, s: string, font: string, max: numbe
 }
 
 /** Where a name with no free side moves to: rings out from the dot (px past its edge), diagonals first. */
-const FAR_STEPS = [26, 48, 72];
-const FAR_DIRS: readonly [number, number][] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]];
+const FAR_STEPS = [26, 48, 72, 100, 130, 165, 200];
+const FAR_DIRS: readonly [number, number][] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1], [2, -1], [-2, -1], [2, 1], [-2, 1], [1, -2], [-1, -2], [1, 2], [-1, 2]];
 
 /** labelNode names a service with its version beside its dot, or omits it when no side is free. */
 function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occ, halo: Halo): boolean {
@@ -590,7 +590,8 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
   const cands: [number, number][] = [[sx + r0 + 11, sy - h / 2], [sx - r0 - 11 - w, sy - h / 2], [sx - w / 2, sy - r0 - 7 - h], [sx - w / 2, sy + r0 + 7]];
   // A dot in a dense cluster has no free side (home-16): its name moves out along a leader line, diagonals first, so
   // a problem or an inferred service, named first, is never left unnamed while room is a few steps away.
-  // ponytail: three rings of eight spots; a force-directed label layout if dense groups still leave names out
+  // ponytail: seven rings of sixteen spots (the core of a 28-service group needs the outer ones); a
+  // force-directed label layout if a denser group still leaves names out
   const placeAt = (x: number, y: number) => occ.tryAdd([x - 8, y - 4, x + w + 8, y + h + 4]);
   let at = cands.find(([x, y]) => placeAt(x, y)) ?? null;
   for (const d of at ? [] : FAR_STEPS) {

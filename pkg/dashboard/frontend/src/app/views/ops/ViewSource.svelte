@@ -11,7 +11,8 @@
   import AudSection from './AudSection.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
-  import { sourceOf, sourceCode } from './ops.ts';
+  import { sourceOf, sourceCode, sourceEditHref } from './ops.ts';
+  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
   import type { readSources } from '../../data/api/ops.ts';
   import type { AuditPage } from './ops.ts';
   import type { Route } from '../../router.ts';
@@ -26,12 +27,17 @@
   const readAt = $derived(s?.lastSuccessfulSync ? new Date(s.lastSuccessfulSync).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'never');
   const nsN = $derived(s ? s.namespacesTotal || (s.namespaces ?? []).length : 0);
   const left = $derived<FocusNode[]>(S?.rows.length ? S.rows.map((r) => ({ label: r.name, sub: 'detected system', tone: 'inferred', edge: { label: 'reads', style: 'dash' } })) : [{ label: s?.cluster?.name || s?.ref || s?.kind || id, sub: s?.cluster ? 'cluster' : 'what it reads', tone: 'inferred', edge: { label: 'reads', style: 'dash' } }]);
+  // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a
+  // source block does not declare (a source the installation reads on its own), with its code
+  const editHref = $derived(s ? sourceEditHref(s) : '');
+  const dels = $derived<DelItem[]>(s ? [{ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: id, usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: id, action: 'delete' },
+    uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] }] : []);
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 
 {#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1></div><p class="purpose">Where this knowledge comes from.</p><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1><Sw status={tone} word={s.status} /><span class="asof">{s.kind}</span><span class="ph-actions"><button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: sourceCode(s) })}><span aria-hidden="true">{'{ }'}</span> Code</button></span></div><p class="purpose">Where this knowledge comes from.</p>
+  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1><Sw status={tone} word={s.status} /><span class="asof">{s.kind}</span><span class="ph-actions">{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<DelMenu items={dels} /><button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: sourceCode(s) })}><span aria-hidden="true">{'{ }'}</span> Code</button></span></div><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>

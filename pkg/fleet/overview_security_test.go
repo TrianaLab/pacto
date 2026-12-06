@@ -14,6 +14,9 @@ func TestOverviewSecurityNamesTheOpenAdvisories(t *testing.T) {
 	if a.ID != "CVE-2026-0001" || a.Severity != "high" || a.Services != 1 || a.Production != 1 || !a.ProductionKnown {
 		t.Fatalf("advisory = %+v", a)
 	}
+	if len(s.Carriers) != 1 || s.Carriers[0] != "payments" {
+		t.Fatalf("carriers = %v, want payments", s.Carriers)
+	}
 	if s.Services < 2 {
 		t.Fatalf("judged services = %d, want payments and checkout", s.Services)
 	}

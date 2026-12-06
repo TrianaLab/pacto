@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"maps"
 	"regexp"
 	"slices"
 	"time"
@@ -12,6 +13,9 @@ import (
 // MaxOverviewAdvisories bounds OverviewSecurity.Advisories.
 const MaxOverviewAdvisories = 3
 
+// MaxOverviewCarriers bounds OverviewSecurity.Carriers.
+const MaxOverviewCarriers = 500
+
 // OverviewSecurity is what the running revisions carry: the open advisories,
 // worst first, and how many running services Pacto could not judge.
 type OverviewSecurity struct {
@@ -20,6 +24,7 @@ type OverviewSecurity struct {
 	Critical   int                `json:"critical" doc:"The open advisories of critical severity"`
 	Services   int                `json:"services" doc:"Running services with vulnerability evidence read"`
 	Unknown    int                `json:"unknown" doc:"Running services whose worst revision reads unknown (no SBOM, no fresh scan): never clean"`
+	Carriers   []string           `json:"carriers" doc:"The services whose running revision carries an open advisory, by name, at most 500: the security lens lists them"`
 }
 
 // OverviewAdvisory is one open advisory: the services whose running revision
@@ -45,7 +50,7 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 		svcs, prod map[ServiceKey]bool
 		envKnown   bool
 	}
-	byID, judged, unknown := map[string]*agg{}, map[ServiceKey]bool{}, map[ServiceKey]bool{}
+	byID, judged, unknown, carriers := map[string]*agg{}, map[ServiceKey]bool{}, map[ServiceKey]bool{}, map[string]bool{}
 	for _, t := range q.snap.Targets {
 		rev := q.snap.Revisions[t.ContractRevision]
 		if rev == nil || rev.Security == nil || rev.evidence == nil {
@@ -62,6 +67,9 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 				byID[f.ID] = a
 			}
 			a.svcs[rev.ServiceKey] = true
+			if sv := q.snap.Services[rev.ServiceKey]; sv != nil {
+				carriers[sv.Name] = true
+			}
 			if t.Environment != "" {
 				a.envKnown = true
 				if prodEnv.MatchString(t.Environment) {
@@ -82,5 +90,7 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 		return cmp.Or(cmp.Compare(vulnSeverityRank[x.Severity], vulnSeverityRank[y.Severity]), cmp.Compare(y.Services, x.Services), cmp.Compare(x.ID, y.ID))
 	})
 	out.Advisories, _, _ = boundSlice(out.Advisories, MaxOverviewAdvisories)
+	out.Carriers = append([]string{}, slices.Sorted(maps.Keys(carriers))...)
+	out.Carriers, _, _ = boundSlice(out.Carriers, MaxOverviewCarriers)
 	return out
 }

@@ -54,6 +54,21 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
+// An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
+// which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
+// golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the
+// same subject (evidence sent again), which supersedes this one; both stay in the registry.
+export function audRetireOf(e: Ev): [label: string, href: string] | null {
+  const n = e.object || '', o = encodeURIComponent(n);
+  if (!n || e.subject) return null;
+  if (/vnd\.pacto\.bundle/.test(e.kind)) return [`Retire or deprecate ${n}`, `#/services/${o}`];
+  if (/vnd\.pacto\.block\.offering/.test(e.kind)) return [`Retire ${n}`, `#/offerings/${o}`];
+  if (/vnd\.pacto\.block\.golden/.test(e.kind)) return [`Retire ${n}`, `#/golden-paths/${o}`];
+  if (/vnd\.pacto\.settings/.test(e.kind)) return ['Change or reset the settings', '#/settings'];
+  return null;
+}
+export const audSupersededBy = (e: Ev, wide: Ev[]): Ev | undefined => (!e.subject ? undefined
+  : wide.filter((x) => x.subject === e.subject && x.kind === e.kind && x.digest !== e.digest && x.time > e.time).sort((a, b) => a.time.localeCompare(b.time))[0]);
 // The mockup's chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
 // its referrers, newest object first. The Audit log's Chain view draws them all; an entity's Audit log draws the first.
 export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: Ev[]; refs: Ev[]; last: string };
@@ -88,7 +103,7 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
 export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
-import { srcModel, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
+import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
 // The mockup's srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
   const c = (s: string) => k.I.filter((x) => x.st === s).length;
@@ -110,6 +125,17 @@ export function sourceOf(d: SrcData, id: string) {
   const rows = (P.providers ?? []).filter((r) => r.source === id);
   const lims = [...(P.meta.limitations ?? []), ...rows.flatMap((r) => r.limitations ?? [])].filter((l, i, A) => l.source === id && A.findIndex((x) => x.code === l.code && x.source === l.source && x.message === l.message) === i);
   return { s, rows, lims };
+}
+// Edit a source (#600 M13c2): the Connect flow's Choices, prefilled from what the source states and named as it is, so
+// Review and publish plans the next version of the same source block; empty for a source no source block declares.
+export function sourceEditHref(s: { id: string; kind: string; ref?: string; cluster?: { name?: string }; namespaces?: string[] | null }): string {
+  const kind = KIND_OF[s.kind] ?? (SRC_DOC[s.kind] ? s.kind : '');
+  if (!kind) return '';
+  const q: Record<string, string> = { kind, step: '2', name: s.id, edit: '1' };
+  if (SRC_DOC[kind].ep && s.ref) q.ep = s.ref;
+  if (s.cluster?.name) q.scl = s.cluster.name;
+  if (s.namespaces?.length === 1) q.sns = s.namespaces[0];
+  return '#/sources/connect?' + new URLSearchParams(q).toString();
 }
 // An object as YAML lines: JSON values are valid YAML scalars.
 const yamlOf = (o: object) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');

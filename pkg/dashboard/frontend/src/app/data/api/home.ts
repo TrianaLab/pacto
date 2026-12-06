@@ -238,7 +238,7 @@ export function problemsOf(items: AttItem[]): Problem[] {
     if (seen.has(pk)) continue;
     const name = svcOf(it);
     const dim = (DIM[it.category] ?? [it.category])[0];
-    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, text: `${name} ${it.summary}`, sev: SEV[it.severity], dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 } });
+    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, text: `${name} ${it.summary}`, sev: SEV[it.severity], dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 }, ...(it.nextAction ? { accept: it.nextAction.verb === 'accept' } : {}) });
   }
   return [...seen.values()];
 }

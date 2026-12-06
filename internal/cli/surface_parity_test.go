@@ -946,6 +946,7 @@ var excludedFromSurfaces = map[string]string{
 const whyOfflineRoute = "browser only: answered only by the offline static export pacto doc --format html builds for one bundle; a live dashboard serves /api/fleet/*, which the rows map"
 
 var excludedRoutes = map[string]string{
+	"POST /api/fleet/clusters/{uid}/approval": "person only: the dashboard signs a member's join as the person its login names, as pacto cluster approve does; agents never approve (#452)",
 	"GET /api/diff":                               whyOfflineRoute,
 	"GET /api/graph":                              whyOfflineRoute,
 	"GET /api/services":                           whyOfflineRoute,

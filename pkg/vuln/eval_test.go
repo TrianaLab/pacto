@@ -301,9 +301,18 @@ func TestSummaryCounts(t *testing.T) {
 		VEX:        VEXCounts{NotAffected: 1, UnderInvestigation: 1, Affected: 1, Fixed: 1},
 		Exceptions: 1, LastScan: now.Add(-2 * time.Hour), Scanner: "grype 0.84.0",
 		Status: SecurityScanned, Untrusted: 2,
+		// the open ones, most severe first (unknown just below critical), as the first image that reports each names it
+		Findings: []OpenFinding{{ID: "CVE-2026-0002", Package: "lodash", Version: "4.17.20", Severity: SeverityCritical, FixedIn: "4.17.21"}, {ID: "CVE-2026-0005", Severity: SeverityUnknown},
+			{ID: "CVE-2026-0001", Package: "openssl", Version: "3.0.7", Severity: SeverityHigh, FixedIn: "3.0.8"}, {ID: "CVE-2026-0006", Severity: SeverityHigh}, {ID: "CVE-2026-0003", Severity: SeverityMedium}, {ID: "CVE-2026-0004", Severity: SeverityLow}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	// an SBOM attached to the image names where it is; the bundle's own sbom/ file names nothing
+	attached := inv(openssl)
+	attached.Digest = "sha256:5b0m"
+	if s := Summarize(one(Image{Repository: "ghcr.io/acme/pay", Inventories: []Item[Inventory]{attached}}), opts, nil); s.SBOMRef != "oci://ghcr.io/acme/pay@sha256:5b0m" {
+		t.Errorf("attached SBOM ref = %q", s.SBOMRef)
 	}
 	if s := Summarize(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), opts, nil); s.Status != SecurityUnknown || s.Reason != ReasonNotScanned || s.Packages != 1 {
 		t.Errorf("unscanned summary = %+v", s)
