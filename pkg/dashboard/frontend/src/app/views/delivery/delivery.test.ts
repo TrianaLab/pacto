@@ -496,10 +496,10 @@ describe('grouping targets by a cluster label (D-16.9)', () => {
     localStorage.setItem(TG_KEY, 'label:tenant');
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['tenant none', 'tenant unknown']);
   });
-  it('keeps the cluster grouping by default and one group when turned off', () => {
+  it('keeps one group by default, as the mockup, and groups by cluster when chosen', () => {
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['not grouped']);
+    localStorage.setItem(TG_KEY, 'place');
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);
-    localStorage.setItem(TG_KEY, '');
-    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['all targets']);
   });
   it('reads no labels when the clusters read failed', () => {
     expect(clusterLabels(null)).toBeNull();

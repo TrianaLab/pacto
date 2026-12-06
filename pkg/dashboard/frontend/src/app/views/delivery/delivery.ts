@@ -51,15 +51,15 @@ export function lgCols(rungs: Rung[]): number[][] {
 }
 
 export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', null, 'inbox'], ['History', '#/delivery/history', null, 'history'], ['Published', '#/delivery/published', null, 'published']];
-// Where Delivery groups an environment's targets (the mockup's tgPref): '' is not grouped, 'place' by cluster or namespace
-// (the default), 'label:<key>' by that cluster label; only this browser's view.
+// Where Delivery groups an environment's targets (the mockup's tgPref): '' is not grouped (the default), 'place' by cluster
+// or namespace, 'label:<key>' by that cluster label; only this browser's view.
 export const TG_KEY = 'pacto-tgroup';
-export const tgPref = () => { try { return localStorage.getItem(TG_KEY) ?? 'place'; } catch { return 'place'; } };
+export const tgPref = () => { try { return localStorage.getItem(TG_KEY) ?? ''; } catch { return ''; } };
 export const ladderHref = (id: string) => withQ('#/delivery', { ladder: id });
 // grouped as the reader chose in Build › Environments: by where each runs (cluster or namespace), by a cluster label (a
 // target whose labels Pacto did not read groups under unknown, never under a guessed value), or in one group
 export const targetGroups = (ts: Target[]) => {
-  const p = tgPref(); if (p === '') return [['all targets', ts]] as [string, Target[]][];
+  const p = tgPref(); if (p === '') return [['not grouped', ts]] as [string, Target[]][];
   const k = p.startsWith('label:') ? p.slice(6) : '';
   const of = (e: Target) => (k ? `${k} ${e.labels ? e.labels[k] ?? 'none' : 'unknown'}` : e.group);
   const groups = new Map<string, Target[]>(); ts.forEach((e) => { const g = of(e); (groups.get(g) || groups.set(g, []).get(g)!).push(e); }); return [...groups];
