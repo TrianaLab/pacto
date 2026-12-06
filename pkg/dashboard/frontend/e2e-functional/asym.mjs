@@ -31,7 +31,12 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
   // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data, as the mockup's rows,
   // whose counts and versions fold them into <data rows>
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
-  ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens });
+  // an entity page's Audit log draws the Chain only when the newest object about it was published or imported (the
+  // mockup's audSection rule, the build's AudMini): the demo's newest object about a service is its publish, the mockup's
+  // fleet's is not, so its blocks are the fleet's data where the mockup's route draws no Chain at all (D-103)
+  // ponytail: presence-only, the Chain's own controls are compared on the routes whose mockup draws one (cluster, source)
+  if (/\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens, envs: x.envs });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
@@ -47,7 +52,8 @@ const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an enviro
 // a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
 const CHAIN = /^[a-z0-9*-]+( → [a-z0-9*/-]+)*(: from [a-z0-9*/-]+)?$/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || (k === 'link' && CHAIN.test(l) && / → |: from /.test(l)) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
-// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)" and "N parameter(s)" count the fleet's data: the
+// "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)", "N parameter(s)" and a contract's
+// "N interface(s) · N operation(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
 // a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
@@ -55,7 +61,7 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // a Build map station counts its offerings and ladders ("1 offering · 2 ladders"); on a narrow screen it names its
 // ladders instead, the fleet's ("test → prod, edge-cluster/staging → prod"): <ladders>. Its ✕ refusal mark follows the
 // last plan of the draft, the fleet's state, never a control of its own
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -176,7 +182,7 @@ for (const rk of Object.keys(REAL).sort()) {
   // an environment chip whose word the crawler took for the fleet's data (its own href carries it, ?env=test) is still an
   // environment chip: a bare * whose real label is an environment name pairs with the mockup's <env>
   const ENV1 = new RegExp('^(?:' + ENV.source + ')$');
-  const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && ENV1.test(v.label || ''));
+  const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && [v.label || '', ...(v.envs || [])].some((l) => ENV1.test(l)));
   // the mockup's control whose name the crawler kept (its fleet's bucket, a claim no link of that page names) and whose
   // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
   // the class both draw is compared below

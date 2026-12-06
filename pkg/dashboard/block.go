@@ -271,6 +271,7 @@ type BlockPlan struct {
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Impact       []string          `json:"impact,omitempty" doc:"What a refused delete or retire counts: each use it is refused for, as the refusal names it"`
 	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
 }
 
@@ -373,6 +374,9 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 		documentDetail(p.Detail, &out)
+		for _, a := range p.Impact {
+			out.Impact = append(out.Impact, a.Service)
+		}
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}

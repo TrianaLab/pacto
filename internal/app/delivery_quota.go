@@ -81,7 +81,59 @@ var (
 	gvrVolumeSnapshots = schema.GroupVersionResource{Group: "snapshot.storage.k8s.io", Version: "v1", Resource: "volumesnapshots"}
 	gvrVeleroBackups   = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
 	gvrCNPGBackups     = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "backups"}
+	gvrCNPGClusters    = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}
 )
+
+// retentionDays reads a CloudNativePG retention policy (30d, 4w, 3m) as days.
+func retentionDays(p string) (int32, bool) {
+	if len(p) < 2 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(p[:len(p)-1])
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	switch p[len(p)-1] {
+	case 'd':
+		return int32(n), true
+	case 'w':
+		return int32(n * 7), true
+	case 'm':
+		return int32(n * 30), true
+	}
+	return 0, false
+}
+
+// PointInTime is how many days back a point-in-time restore in ns reaches:
+// the longest retention policy of the CloudNativePG clusters there, which
+// keep a continuous WAL archive for that long, and what keeps it. Zero when
+// none does or the cluster does not serve the kind.
+func (d *Delivery) PointInTime(ctx context.Context, ns string) (int32, string, error) {
+	type obj struct {
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Spec struct {
+			Backup struct {
+				RetentionPolicy string `json:"retentionPolicy"`
+			} `json:"backup"`
+		} `json:"spec"`
+	}
+	list, err := listInto[obj](ctx, d.Dynamic.Resource(gvrCNPGClusters), ns, gvrCNPGClusters.Resource+"."+gvrCNPGClusters.Group)
+	if apierrors.IsNotFound(err) {
+		return 0, "", nil
+	} else if err != nil {
+		return 0, "", err
+	}
+	var days int32
+	var via string
+	for _, o := range list {
+		if n, ok := retentionDays(o.Spec.Backup.RetentionPolicy); ok && n > days {
+			days, via = n, "Cluster.postgresql.cnpg.io "+o.Metadata.Name+" retentionPolicy "+o.Spec.Backup.RetentionPolicy
+		}
+	}
+	return days, via, nil
+}
 
 // Backups lists the backups a restore in ns can name: the VolumeSnapshots
 // and CloudNativePG Backups there and the Velero Backups (in any namespace)

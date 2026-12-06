@@ -205,9 +205,13 @@ async function crawlRoute(ctx, r, vp) {
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
+  // a bare environment word whose href carries it folds to * like the fleet's names (the Stage links' "test"): the first
+  // of the key stands for it, so the environment words of its other members are kept for asym.mjs to pair (D-76)
+  const ENVW = /^(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|prod-[a-z]+|eu-prod|us-west)$/;
+  for (const c of todo) { const e = ctls.filter((x) => x.key === c.key && ENVW.test(x.label.trim())).map((x) => x.label.trim()); if (e.length) c.envs = [...new Set(e)]; }
   let dirty = false; const endSeen = new Set();
   const exercise = async (c, parent) => {
-    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel };
+    const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }

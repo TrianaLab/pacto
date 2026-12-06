@@ -1776,7 +1776,17 @@ func recordID(s string) string {
 // Day2Facts is the Stage's workload, its namespace's pod quota (Quota) and
 // the backups a restore can name (Backups), as the simulated cluster keeps
 // them.
+// Every simulated namespace runs a CloudNativePG cluster that keeps its WAL
+// archive for a week (its base backup is one of the backups), so a
+// point-in-time restore reaches seven days back. With no Stage it reads the
+// namespace alone, as the dashboard does for a service no Stage delivers.
 func (d *demoDelivery) Day2Facts(ctx context.Context, ns, name string) (delivery.Day2Facts, error) {
+	b, _ := d.Backups(ctx, ns)
+	days := int32(7)
+	out := delivery.Day2Facts{Namespace: ns, Snapshots: b, PointInTimeDays: &days, PointInTimeVia: "Cluster.postgresql.cnpg.io " + ns + "-db retentionPolicy 7d"}
+	if name == "" {
+		return out, nil
+	}
 	d.mu.Lock()
 	st := d.stage(ns, name)
 	d.mu.Unlock()
@@ -1785,7 +1795,7 @@ func (d *demoDelivery) Day2Facts(ctx context.Context, ns, name string) (delivery
 	}
 	w := st.Spec.WorkloadOf()
 	q, _ := d.Quota(ctx, ns, w)
-	b, _ := d.Backups(ctx, ns)
 	replicas, pods, used := int32(*q.Running), int64(q.Pods), int64(q.Used)
-	return delivery.Day2Facts{Namespace: ns, Workload: w.Kind + " " + w.Name, Replicas: &replicas, Quota: q.Name, Pods: &pods, PodsUsed: &used, Snapshots: b}, nil
+	out.Workload, out.Replicas, out.Quota, out.Pods, out.PodsUsed = w.Kind+" "+w.Name, &replicas, q.Name, &pods, &used
+	return out, nil
 }

@@ -54,6 +54,8 @@ export function offlineContract(d: Details): ContractModel {
     metadata: Object.entries(d.metadata ?? {}).map(([key, value]) => ({ key, value })), history: null, code: codeOf(d),
     envs: envs(d), envTotal: d.environments?.length ?? 0,
     keys: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', value: x.value, secretRef: /^\$\{[^}]+\}$/.test(x.value) }))),
+    // a static export reads no configuration schema: its keys list names the values only
+    props: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: /^\$\{[^}]+\}$/.test(x.value) ? x.value : '' }))),
     prov: { source: d.source, sig: null, ownerRight: null, signers: [], referrers: null, referrersWhy: 'This page is a static export without its bundle', checkedAt: '', sbom: null },
     breaks: (d.breaks ?? []).flatMap((b) => (b.consumers ?? []).map((consumer) => ({ reason: b.reason, consumer, expires: b.expires ?? '' }))), breaksHidden: 0,
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE, consumers: 0,
