@@ -97,8 +97,9 @@ func (l *live) run(ctx context.Context) {
 	if f := Fixtures(l.in.Interface, l.in.Adapter, 0); len(f) > 2 {
 		base = f[0].Values // the first core-only fixture; the last two are the extensions and random ones
 	}
+	core := SchemaFile(l.in.Interface, contract.CoreConfiguration)
 	for _, class := range slices.Sorted(maps.Keys(l.doc.Classes)) {
-		values := cloneValues(base)
+		values := withDefaults(cloneValues(base), core)
 		delete(values, schemax.ExtensionsProperty)
 		if class != producer.DefaultClass {
 			values[schemax.ClassProperty] = class
@@ -108,6 +109,18 @@ func (l *live) run(ctx context.Context) {
 	if l.verified {
 		l.rep.Verified = []string{"restore"}
 	}
+}
+
+// withDefaults sets in values the default of every leaf field of the
+// schema doc that values leaves unset, as a provision renders them: the
+// composite carries the core a consumer gets with no value of its own.
+func withDefaults(values, doc map[string]any) map[string]any {
+	for _, p := range schemax.Parameters(doc) {
+		if segs := strings.Split(p.Path, "."); p.Default != nil && valueAt(values, segs) == nil {
+			setPath(values, segs, p.Default)
+		}
+	}
+	return values
 }
 
 // read reads the adapter and the target's XRD, and records a brownfield

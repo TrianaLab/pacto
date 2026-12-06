@@ -156,3 +156,18 @@ func TestLiveCompositeShape(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveValuesTakeTheCoreDefaults: the live leg's values carry the core's
+// default of every field the fixture leaves unset, never over a value the
+// fixture sets.
+func TestLiveValuesTakeTheCoreDefaults(t *testing.T) {
+	core := map[string]any{"type": "object", "properties": map[string]any{
+		"storageGi": map[string]any{"type": "integer", "default": float64(10)},
+		"version":   map[string]any{"type": "string", "default": "17"},
+		"bucket":    map[string]any{"type": "string"},
+	}}
+	got := withDefaults(map[string]any{"version": "16"}, core)
+	if got["storageGi"] != float64(10) || got["version"] != "16" || got["bucket"] != nil {
+		t.Fatalf("%v", got)
+	}
+}
