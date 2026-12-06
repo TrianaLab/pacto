@@ -648,19 +648,26 @@ func nodeCoverage(cov *unversioned.CallerCoverage, input CollectInput, in caller
 		}
 	}
 	for _, s := range snaps {
-		for _, w := range s.Workloads {
-			// A pod sharing the host's network namespace hides its calls among the host's, unless it runs in a
-			// namespace whose pods are taken not to call workloads: the cluster's own (CNI, kube-proxy), the
-			// node agent's, or one the operator was told to ignore.
-			if pod := byUID[w.ID]; w.Shared && (pod == nil || !callerIgnored(input, pod.Namespace)) {
-				partialCoverage(cov, "shared-netns")
-			}
-			if w.Truncated {
-				partialCoverage(cov, "truncated")
-			}
-		}
+		workloadCoverage(cov, input, s.Workloads, byUID)
 	}
 	return snaps, freshness
+}
+
+// workloadCoverage lowers cov for every workload of one node snapshot that shares an unexempt network
+// namespace or was truncated.
+func workloadCoverage(cov *unversioned.CallerCoverage, input CollectInput, workloads []runtimefacts.Workload,
+	byUID map[string]*corev1.Pod) {
+	for _, w := range workloads {
+		// A pod sharing the host's network namespace hides its calls among the host's, unless it runs in a
+		// namespace whose pods are taken not to call workloads: the cluster's own (CNI, kube-proxy), the
+		// node agent's, or one the operator was told to ignore.
+		if pod := byUID[w.ID]; w.Shared && (pod == nil || !callerIgnored(input, pod.Namespace)) {
+			partialCoverage(cov, "shared-netns")
+		}
+		if w.Truncated {
+			partialCoverage(cov, "truncated")
+		}
+	}
 }
 
 // resolveCallers names each caller ID by the controller at the top of its pod's owner chain, dropping

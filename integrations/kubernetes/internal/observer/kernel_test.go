@@ -411,58 +411,34 @@ func TestKernelMerge_InterfaceMisc(t *testing.T) {
 // TestKernelMerge_InterfaceJudgesEndpointPods: the verdict is about the pods the Service routes the port to,
 // read from the ready endpoints, not the workload's pods.
 func TestKernelMerge_InterfaceJudgesEndpointPods(t *testing.T) {
-	// canary is a pod the Service selects but the Deployment does not, on the same node.
-	canary := func(f *kernelFixture, listening bool) {
-		pod := f.pod.DeepCopy()
-		pod.Name, pod.UID, pod.Labels = "checkout-canary", "uid-canary", map[string]string{"app": "checkout", "track": "canary"}
-		entry := pactoapi.PodRuntimeObservation{UID: "uid-canary", BaselineAt: kTime(5 * time.Minute)}
-		if listening {
-			entry.Listeners = []pactoapi.RuntimeListener{{Port: 8080, Family: "IPv4", Address: "0.0.0.0"}}
-		}
-		f.node.Status.Pods = append(f.node.Status.Pods, entry)
-		f.extra = append(f.extra, pod)
-	}
-	slice := func(f *kernelFixture, s *discoveryv1.EndpointSlice) {
-		f.extra = append(f.extra, s)
-	}
-	collect := func(t *testing.T, f *kernelFixture) (evidence.Observation, evidence.InterfaceObservation) {
-		t.Helper()
-		objs := f.objects(true)
-		for _, x := range f.extra {
-			objs = replace(objs, x)
-		}
-		c := fake.NewClientBuilder().WithScheme(kernelScheme()).WithObjects(objs...).WithInterceptorFuncs(f.funcs).Build()
-		set, _, _ := New(c).Collect(context.Background(), f.input(true))
-		return iface(t, set)
-	}
 	t.Run("a listening canary behind the endpoints satisfies the port", func(t *testing.T) {
 		f := newKernelFixture()
 		f.entry().Listeners = nil // the workload's own pod is deaf, but receives no traffic for the port
-		canary(f, true)
-		slice(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-canary"))
-		if o, p := collect(t, f); o.Outcome != evidence.Observed || !p.Present || o.Provenance.Collector != collectorKernelMerged {
+		endpointCanary(f, true)
+		addEndpointObject(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-canary"))
+		if o, p := collectEndpointIface(t, f); o.Outcome != evidence.Observed || !p.Present || o.Provenance.Collector != collectorKernelMerged {
 			t.Fatalf("got %s present=%v collector=%q, want Observed present", o.Outcome, p.Present, o.Provenance.Collector)
 		}
 	})
 	t.Run("a deaf canary behind the endpoints is the windowed negative", func(t *testing.T) {
 		f := newKernelFixture()
-		canary(f, false)
-		slice(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-canary"))
+		endpointCanary(f, false)
+		addEndpointObject(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-canary"))
 		f.windows = map[string]*metav1.Time{"interface/api": kTime(3 * time.Minute)}
-		if o, p := collect(t, f); o.Outcome != evidence.Observed || p.Present {
+		if o, p := collectEndpointIface(t, f); o.Outcome != evidence.Observed || p.Present {
 			t.Fatalf("got %s present=%v, want Observed absent", o.Outcome, p.Present)
 		}
 	})
 	t.Run("endpoints naming no pod fall back to the workload, never negative", func(t *testing.T) {
 		f := newKernelFixture()
 		f.entry().Listeners = nil
-		slice(f, readySlice("checkout", "10.0.0.5", 8080, "http"))
+		addEndpointObject(f, readySlice("checkout", "10.0.0.5", 8080, "http"))
 		f.windows = map[string]*metav1.Time{"interface/api": kTime(3 * time.Minute)}
-		if o, _ := collect(t, f); o.Outcome != evidence.Insufficient {
+		if o, _ := collectEndpointIface(t, f); o.Outcome != evidence.Insufficient {
 			t.Fatalf("got %s, want Insufficient", o.Outcome)
 		}
 		f.entry().Listeners = []pactoapi.RuntimeListener{{Port: 8080, Family: "IPv4"}}
-		if o, p := collect(t, f); o.Outcome != evidence.Observed || !p.Present {
+		if o, p := collectEndpointIface(t, f); o.Outcome != evidence.Observed || !p.Present {
 			t.Fatalf("listening workload pod: got %s present=%v", o.Outcome, p.Present)
 		}
 	})
@@ -471,17 +447,17 @@ func TestKernelMerge_InterfaceJudgesEndpointPods(t *testing.T) {
 		f.entry().Listeners = nil
 		s := podSlice(readySlice("checkout", "10.0.0.5", 8080, "http"), kPodUID)
 		s.Endpoints = append(s.Endpoints, discoveryv1.Endpoint{Addresses: []string{"10.0.0.9"}, Conditions: discoveryv1.EndpointConditions{Ready: new(true)}})
-		slice(f, s)
+		addEndpointObject(f, s)
 		f.windows = map[string]*metav1.Time{"interface/api": kTime(3 * time.Minute)}
-		if o, _ := collect(t, f); o.Outcome != evidence.Insufficient {
+		if o, _ := collectEndpointIface(t, f); o.Outcome != evidence.Insufficient {
 			t.Fatalf("got %s, want Insufficient", o.Outcome)
 		}
 	})
 	t.Run("an endpoint pod not running here leaves the kubernetes result", func(t *testing.T) {
 		f := newKernelFixture()
 		f.entry().Listeners = nil // the workload's pod is deaf, but it is not behind the endpoints
-		slice(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-gone"))
-		if o, p := collect(t, f); o.Outcome != evidence.Observed || !p.Present || o.Provenance.Collector != collectorName {
+		addEndpointObject(f, podSlice(readySlice("checkout", "10.0.0.6", 8080, "http"), "uid-gone"))
+		if o, p := collectEndpointIface(t, f); o.Outcome != evidence.Observed || !p.Present || o.Provenance.Collector != collectorName {
 			t.Fatalf("got %s present=%v collector=%q, want the Kubernetes positive", o.Outcome, p.Present, o.Provenance.Collector)
 		}
 	})
@@ -491,12 +467,46 @@ func TestKernelMerge_InterfaceJudgesEndpointPods(t *testing.T) {
 		s := podSlice(readySlice("checkout", "10.0.0.5", 8080, "http"), kPodUID)
 		s.Endpoints = append(s.Endpoints, discoveryv1.Endpoint{Addresses: []string{"10.0.0.6"}, Conditions: discoveryv1.EndpointConditions{Ready: new(true)},
 			TargetRef: &corev1.ObjectReference{Kind: "Pod", UID: "uid-gone"}})
-		slice(f, s)
+		addEndpointObject(f, s)
 		f.windows = map[string]*metav1.Time{"interface/api": kTime(3 * time.Minute)}
-		if o, _ := collect(t, f); o.Outcome != evidence.Insufficient {
+		if o, _ := collectEndpointIface(t, f); o.Outcome != evidence.Insufficient {
 			t.Fatalf("got %s, want Insufficient", o.Outcome)
 		}
 	})
+}
+
+// endpointCanary adds a pod the Service selects but the Deployment does not, on the same node.
+func endpointCanary(f *kernelFixture, listening bool) {
+	pod := f.pod.DeepCopy()
+	pod.Name, pod.UID, pod.Labels = "checkout-canary", "uid-canary", map[string]string{"app": "checkout", "track": "canary"}
+	entry := pactoapi.PodRuntimeObservation{UID: "uid-canary", BaselineAt: kTime(5 * time.Minute)}
+	if listening {
+		entry.Listeners = []pactoapi.RuntimeListener{{Port: 8080, Family: "IPv4", Address: "0.0.0.0"}}
+	}
+	f.node.Status.Pods = append(f.node.Status.Pods, entry)
+	f.extra = append(f.extra, pod)
+}
+
+// addEndpointObject adds an EndpointSlice to the fixture's extra objects.
+func addEndpointObject(f *kernelFixture, s *discoveryv1.EndpointSlice) {
+	f.extra = append(f.extra, s)
+}
+
+// collectEndpointIface collects with the fixture's extra objects replacing their namesakes and returns
+// the interface observation.
+func collectEndpointIface(t *testing.T, f *kernelFixture) (evidence.Observation, evidence.InterfaceObservation) {
+	t.Helper()
+	objs := f.objects(true)
+	for _, x := range f.extra {
+		objs = replace(objs, x)
+	}
+	c := fake.NewClientBuilder().WithScheme(kernelScheme()).WithObjects(objs...).WithInterceptorFuncs(f.funcs).Build()
+	set, _, _ := New(c).Collect(context.Background(), f.input(true))
+	return iface(t, set)
+}
+
+// TestKernelMerge_InterfaceEndpointPodListError: failing to list the endpoint pods fails the interface.
+func TestKernelMerge_InterfaceEndpointPodListError(t *testing.T) {
 	t.Run("a pod list error is a collection failure", func(t *testing.T) {
 		f := newKernelFixture()
 		lists := 0
@@ -508,7 +518,7 @@ func TestKernelMerge_InterfaceJudgesEndpointPods(t *testing.T) {
 			}
 			return c.List(ctx, l, opts...)
 		}}
-		if o, _ := collect(t, f); o.Outcome != evidence.Failed {
+		if o, _ := collectEndpointIface(t, f); o.Outcome != evidence.Failed {
 			t.Fatalf("got %s, want Failed", o.Outcome)
 		}
 	})
@@ -569,6 +579,11 @@ func TestKernelMerge_Dependency(t *testing.T) {
 			t.Fatalf("got %s collector=%q", o.Outcome, o.Provenance.Collector)
 		}
 	})
+}
+
+// TestKernelMerge_DependencyNodeReplacesInconclusive: a stale or failed node replaces an inconclusive
+// kubernetes dependency result.
+func TestKernelMerge_DependencyNodeReplacesInconclusive(t *testing.T) {
 	for name, mutate := range map[string]func(*kernelFixture){
 		"stale":  func(f *kernelFixture) { f.node.Status.LastPublished = kTime(time.Hour) },
 		"failed": func(f *kernelFixture) { f.node.Status.Collection.State = pactoapi.CollectionFailed },
@@ -1002,15 +1017,8 @@ func TestTrimPod(t *testing.T) {
 		t.Fatal(err)
 	}
 	pod := got.(*corev1.Pod)
-	if pod.ManagedFields != nil || pod.Annotations != nil || pod.Spec.Volumes != nil || pod.Status.ContainerStatuses != nil ||
-		pod.Spec.Containers[0].Image != "" || pod.Spec.Containers[0].Env != nil {
-		t.Fatalf("unread fields kept: %+v", pod)
-	}
-	if pod.Name != full.Name || pod.UID != full.UID || !reflect.DeepEqual(pod.Labels, full.Labels) || pod.Spec.NodeName != kNode ||
-		!reflect.DeepEqual(pod.Spec.Containers[0].Ports, full.Spec.Containers[0].Ports) || pod.Status.Phase != corev1.PodRunning ||
-		!podReady(pod) || !podStart(pod).Equal(podStart(full)) {
-		t.Fatalf("read fields lost: %+v", pod)
-	}
+	assertUnreadFieldsDropped(t, pod)
+	assertReadFieldsKept(t, pod, full)
 	// A static pod's mirror keeps the one annotation that names its cgroup.
 	full.Annotations[mirrorAnnotation] = "0123456789abcdef0123456789abcdef"
 	if got, _ := TrimPod(full); !reflect.DeepEqual(got.(*corev1.Pod).Annotations, map[string]string{mirrorAnnotation: "0123456789abcdef0123456789abcdef"}) {
@@ -1019,6 +1027,25 @@ func TestTrimPod(t *testing.T) {
 	tombstone := "not a pod"
 	if got, _ := TrimPod(tombstone); got != tombstone {
 		t.Fatal("a non-pod must pass through")
+	}
+}
+
+// assertUnreadFieldsDropped fails unless TrimPod dropped every field the observer never reads.
+func assertUnreadFieldsDropped(t *testing.T, pod *corev1.Pod) {
+	t.Helper()
+	if pod.ManagedFields != nil || pod.Annotations != nil || pod.Spec.Volumes != nil || pod.Status.ContainerStatuses != nil ||
+		pod.Spec.Containers[0].Image != "" || pod.Spec.Containers[0].Env != nil {
+		t.Fatalf("unread fields kept: %+v", pod)
+	}
+}
+
+// assertReadFieldsKept fails unless TrimPod kept every field of full the observer reads.
+func assertReadFieldsKept(t *testing.T, pod, full *corev1.Pod) {
+	t.Helper()
+	if pod.Name != full.Name || pod.UID != full.UID || !reflect.DeepEqual(pod.Labels, full.Labels) || pod.Spec.NodeName != kNode ||
+		!reflect.DeepEqual(pod.Spec.Containers[0].Ports, full.Spec.Containers[0].Ports) || pod.Status.Phase != corev1.PodRunning ||
+		!podReady(pod) || !podStart(pod).Equal(podStart(full)) {
+		t.Fatalf("read fields lost: %+v", pod)
 	}
 }
 
