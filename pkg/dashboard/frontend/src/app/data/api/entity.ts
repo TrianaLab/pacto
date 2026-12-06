@@ -338,8 +338,14 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
   // several clusters is listed once per cluster), as the delivery read reports them
-  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
+  const withStages = withStageFiles(code, name, dlv);
   return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+}
+
+// the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
+// environment: a Stage placed on several clusters is listed once per cluster), as the delivery read reports them
+function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
+  return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -443,7 +449,8 @@ export async function loadContract(name: string, version?: string) {
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   // the mockup's Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
-  const code = await codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs);
+  const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const code = withStageFiles(code0, name, dlv);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);

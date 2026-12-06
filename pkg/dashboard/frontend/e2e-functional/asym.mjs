@@ -66,6 +66,9 @@ const fold = (key0) => {
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
+  // a finding row names its code and environment, the fleet's findings: the mockup's CONFIG_KEY_UNKNOWN in staging, the
+  // demo's INTERFACE_ABSENT in staging
+  if (k === 'link' && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+ in ?[a-z]/.test(l)) return 'link:<data rows>';
   const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
   // a Stage history link opens with the Stage's environment, the mockup's "Production", the demo's "prod"
   if (k === 'link' && /^\S+ Stage history: what ran when$/.test(l)) return 'link:<env> Stage history: what ran when';
@@ -142,8 +145,15 @@ for (const rk of Object.keys(REAL).sort()) {
   // environment chip: a bare * whose real label is an environment name pairs with the mockup's <env>
   const ENV1 = new RegExp('^(?:' + ENV.source + ')$');
   const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && ENV1.test(v.label || ''));
+  // the mockup's control whose name the crawler kept (its fleet's bucket, a claim no link of that page names) and whose
+  // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
+  // the class both draw is compared below
+  const inClass = (k) => Object.keys(m).some((c) => c !== k && c.includes('*') && c.split(' > ')[0].replace(/^[a-z-]+:|[*#\s]/g, '') && c in r && kindOf(c) === kindOf(k) && wild(c).test(k));
   for (const k of missing) {
-    if (envChip(k)) continue;
+    if (envChip(k) || inClass(k)) continue;
+    // a pager is drawn when the fleet's list outgrows a page: the mockup's longer list pages where the demo's shorter one
+    // does not (the same rule as an extra pager below)
+    if (/^button:(Next page|Previous page|Page #)$/.test(k)) continue;
     // the same control under the same parent whose label differs only in the fleet's data (a name, a cut, an environment)
     const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && pre(e) === pre(k) && same(label(k), label(e)));
     if (twin) { used.add(twin); continue; }
