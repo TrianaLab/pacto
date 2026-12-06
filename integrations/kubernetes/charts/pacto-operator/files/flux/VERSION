@@ -2,6 +2,9 @@ version: 2.10.1
 source: https://github.com/fluxcd/flux2/releases/download/v2.10.1/install.yaml
 sha256: 4db2fb9ce179622327d3a9a36a765bbfc0329fd50690e8d37da7dd0918b09392
 upgradeFrom: 2.9.6
+image: ghcr.io/fluxcd/helm-controller:v1.7.2@sha256:cc944eff709767f9a4d22de6b52dfa330f872962465868ed7787320b056b84f8
+image: ghcr.io/fluxcd/kustomize-controller:v1.10.2@sha256:e122808057ef0f6a3cb7fbd8e256b5a528d8a59f41d237f2d6664f54481c26d9
+image: ghcr.io/fluxcd/source-controller:v1.10.2@sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab
 14d324a93f1cfac4129f139d2cc2701aa8d7a9593377a126c56cbfbe93cf4a8f  clusterrole-crd-controller.yaml
 0220c281d0c8961086eab440ea0304774c93094e954aa734e37a30cbfec7c6fa  clusterrole-flux-edit.yaml
 c8569fbafd9d5ca2082d2867c1af991035e67cb8e2096e7277bfe9e436007bf7  clusterrole-flux-view.yaml

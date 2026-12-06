@@ -273,7 +273,7 @@ DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
 # Third-party images the run waits on, pinned and preloaded, so no rollout the
 # run waits on pulls from the internet. Flux's install manifest is pinned by the
 # vendored checksum; only the two controllers the run waits on are preloaded,
-# by the tag the vendored Deployments run. Its
+# by the digests files/flux/VERSION pins. Its
 # other controllers (helm, notification, image-reflector, image-automation,
 # source-watcher) are still pulled by the nodes mid-run, and nothing waits on
 # them. zot is pinned by digest too (lib.sh install_registry).
@@ -313,8 +313,8 @@ infra "download the Flux $FLUX_VERSION install manifest" \
   || fail "the Flux $FLUX_VERSION install manifest changed upstream: its checksum is not the pinned one"
 # The appliers phase waits on helm-controller too.
 phase_runs appliers && FLUX_IMAGES+=("$(vendored_flux_image helm-controller)")
-for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
-pull_pinned "$PAUSE_IMG"
+for img in "${FLUX_IMAGES[@]}" "$PAUSE_IMG"; do pull_pinned "$img"; done
+FLUX_IMAGES=("${FLUX_IMAGES[@]%@*}")
 EXTRA_IMAGES=()
 phase_runs health && { pull_pinned "$MIRA_IMG"; EXTRA_IMAGES+=("${MIRA_IMG%@*}"); }
 # The ladder's uncontracted caller runs agnhost too.

@@ -76,7 +76,8 @@ source "$HERE/delivery-identity.sh"
 source "$HERE/delivery-lib.sh"
 # The Flux release the chart vendors (files/flux/VERSION): its install manifest,
 # checked against the vendored checksum, and the source and kustomize
-# controller images its vendored Deployments run, pinned by tag as they are.
+# controller images its vendored Deployments run, pinned by the digests
+# files/flux/VERSION records.
 FLUX_VERSION="v$(vendored_flux version)"
 FLUX_INSTALL_SHA256="$(vendored_flux sha256)"
 FLUX_IMAGES=("$(vendored_flux_image source-controller)" "$(vendored_flux_image kustomize-controller)")
@@ -112,8 +113,7 @@ stop_pf() { local p; for p in $PF_PIDS; do kill "$p" 2>/dev/null || true; done; 
 
 # --- third-party images ------------------------------------------------------
 
-# third_party — every third-party image the demo runs, each pinned by digest
-# except the Flux controllers, pinned by the tag the vendored Flux runs.
+# third_party — every third-party image the demo runs, each pinned by digest.
 third_party() {
   printf '%s\n' "$DEX_IMG" "$KC_IMG" "${FLUX_IMAGES[@]}" "$MIRA_IMG" "$PODINFO_IMG" "$PYTHON_IMG" \
     "$PACTO_REGISTRY_IMAGE" "${ARGO_IMAGES[@]}"
@@ -126,14 +126,11 @@ local_ref() {
   case "${ref##*/}" in *:*) echo "$ref" ;; *) echo "$ref:${dig/:/-}" ;; esac
 }
 
-# fetch_pinned IMG — pull it by digest and tag it as local_ref names it, or by
-# tag when it names no digest. An image from public.ecr.aws/docker/library,
-# whose anonymous pulls from shared runners hit "Data limit exceeded", falls
-# back to the Docker Hub image it mirrors: same digest.
+# fetch_pinned IMG — pull it by digest and tag it as local_ref names it. An image
+# from public.ecr.aws/docker/library, whose anonymous pulls from shared runners hit
+# "Data limit exceeded", falls back to the Docker Hub image it mirrors: same digest.
 fetch_pinned() {
   local ref repo dig hub
-  # A Flux controller is pinned by the tag its vendored Deployment runs.
-  if [[ "$1" != *@* ]]; then docker pull -q "$1" >/dev/null; return; fi
   ref="$(local_ref "$1")" dig="${1#*@}"; repo="${ref%:*}"
   if docker pull -q "$repo@$dig" >/dev/null; then docker tag "$repo@$dig" "$ref"; return; fi
   [[ "$repo" == public.ecr.aws/docker/library/* ]] || return 1

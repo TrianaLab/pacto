@@ -66,8 +66,14 @@ PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
 # installs Flux tests, so no scenario pins a release of its own.
 vendored_flux() { awk -v k="$1:" '$1 == k { print $2 }' "$PACTO_CHART/files/flux/VERSION"; }
 # vendored_flux_image CONTROLLER — the image the vendored Flux Deployment of
-# CONTROLLER (source-controller, kustomize-controller, helm-controller) runs.
-vendored_flux_image() { awk '$1 == "image:" { print $2 }' "$PACTO_CHART/files/flux/deployment-$1.yaml"; }
+# CONTROLLER (source-controller, kustomize-controller, helm-controller) runs,
+# as repo:tag@digest: files/flux/VERSION pins each by the digest ghcr.io
+# served when hack/vendor-flux.sh vendored it (make flux-vendor-check).
+vendored_flux_image() {
+  local image
+  image="$(awk '$1 == "image:" { print $2 }' "$PACTO_CHART/files/flux/deployment-$1.yaml")"
+  awk -v i="$image@" '$1 == "image:" && index($2, i) == 1 { print $2 }' "$PACTO_CHART/files/flux/VERSION"
+}
 
 # --- reporting --------------------------------------------------------------
 
