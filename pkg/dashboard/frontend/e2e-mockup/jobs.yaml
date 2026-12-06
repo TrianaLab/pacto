@@ -453,7 +453,7 @@ jobs:
     class: generic
     checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
     routes: [delivery]
-    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the pre-fix self-check runs only where PRE exists'
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
   - job: dlv-gate-layout
     file: dlv-gate-layout.mjs
     class: data-bound

@@ -4,16 +4,16 @@ import * as ENV from './env.mjs';
 // disclosure, expanded trigger), their boxes, opacity and visibility, the focused element and the scroll positions; then force a live tick
 // with a changed answer and one with the same answer (window.__liveTick) and fail when an open element was detached or re-created, focus
 // was lost, anything scrolled, an opacity/visibility flash or animation started, or a box moved although its data did not change.
-// The unchanged tick must also keep every element inside the open state. Self-check: the saved pre-fix copy (PRE, default ART/452-pre-remount.html,
-// zoomed environment in Delivery) must fail, so the detector is proven to catch the original remount.
-// Usage: node no-remount-on-live-tick.mjs   [ROUTES="#/delivery ..."] [CAP=2] [W=1440] [SHARD=k/n] [SELF=0 skips the self-check; it also skips, with a note, when PRE does not exist]
+// The unchanged tick must also keep every element inside the open state. Self-check: the page with the pre-fix remount put back
+// (pre-remount.js, the zoomed environment in Delivery) must fail, so the detector is proven to catch the original remount.
+// Usage: node no-remount-on-live-tick.mjs   [ROUTES="#/delivery ..."] [CAP=2] [W=1440] [SHARD=k/n] [SELF=0 skips the self-check]
 const { memServe } = await import('./serve-mem.mjs');
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const { ROUTES } = await import('./vqa-routes.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';
-const PRE = process.env.PRE || ENV.ART + '/452-pre-remount.html'; // a mockup-only detector proof: absent outside the mockup workspace
+const PRE = fs.readFileSync(ENV.HERE + '/pre-remount.js', 'utf8'); // the pre-fix remount, put back for the self-check
 const CAP = +process.env.CAP || 2, W = +process.env.W || 1440;
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const routes = (process.env.ROUTES ? process.env.ROUTES.split(' ') : [...new Set(ROUTES.filter((r) => !/\[/.test(r)))]).filter((_, i) => i % SN === SH);
@@ -42,7 +42,7 @@ window.__nrmCheck = (changed) => { const N = window.__NRM, out = []; const nm = 
   return out; };`;
 const b = await chromium.launch(); const bad = []; let states = 0; let dlvZoom = 0; const SEEN = new Set();
 async function newPage(pre) { const ctx = await b.newContext({ viewport: { width: W, height: W < 700 ? 844 : 900 }, reducedMotion: 'reduce' }); await memServe(ctx);
-  if (pre) await ctx.route(/__pre-remount\.html/, (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PRE) }));
+  if (pre) await ctx.addInitScript(PRE);
   await ctx.addInitScript(DET); await ctx.addInitScript(NRM); const p = await ctx.newPage(); p.setDefaultTimeout(3000); return { ctx, p }; }
 // one open state: mark, changed tick, mark again, unchanged tick; returns the findings
 async function probe(p) { const out = [];
@@ -69,10 +69,10 @@ async function worker(list, base = BASE, pre = false) { const { ctx, p } = await
     if (perr.size) { found.push(`${r} pageerror: ${[...perr].join(' | ')}`); perr.clear(); } }
   await ctx.close(); return found; }
 // self-check: the pre-fix copy must fail on a zoomed environment in Delivery
-if (process.env.SELF !== '0' && SH === 0) { if (!fs.existsSync(PRE)) console.log(`self-check skipped: ${PRE} does not exist (save a pre-fix copy of the mockup there to prove the detector)`);
-  else { const s0 = states, d0 = dlvZoom; const f = await worker(['#/delivery'], ENV.ORIGIN + '/__pre-remount.html?live=0', true); states = s0; dlvZoom = d0;
-    if (!f.some((x) => /zoom: .*remount: div\.mt-(card|wrap)/.test(x))) bad.push('self-check: the detector missed the pre-fix remount of the zoomed environment card in Delivery' + (f.length ? ` (it saw: ${f[0].slice(0, 100)})` : ''));
-    else console.log(`self-check: the pre-fix copy fails as expected (${f.length} findings, e.g. ${f.find((x) => /remount: div\.mt-/.test(x)).slice(0, 110)})`); } }
+if (process.env.SELF !== '0' && SH === 0) {
+  { const s0 = states, d0 = dlvZoom, seen = new Set(SEEN); const f = await worker(['#/delivery'], BASE, true); states = s0; dlvZoom = d0; SEEN.clear(); for (const k of seen) SEEN.add(k);
+    if (!f.some((x) => /zoom: .*remount: (div|section)\.mt-(card|wrap)/.test(x))) bad.push('self-check: the detector missed the pre-fix remount of the zoomed environment card in Delivery' + (f.length ? ` (it saw: ${f[0].slice(0, 100)})` : ''));
+    else console.log(`self-check: the pre-fix copy fails as expected (${f.length} findings, e.g. ${f.find((x) => /remount: (div|section)\.mt-/.test(x)).slice(0, 110)})`); } }
 const P = +process.env.P || 4; const res = await Promise.all(Array.from({ length: P }, (_, k) => worker(routes.filter((_, i) => i % P === k)))); bad.push(...res.flat());
 // on the port, Delivery may not be ported yet (its not-yet state, RenderView.svelte): then there is no zoom to test, said so
 const pending = async (r) => { const c = await b.newContext(); await memServe(c); const p = await c.newPage(); await p.goto(`${BASE}&n=${Math.random()}${r}`); await p.waitForTimeout(1500); const v = await p.evaluate(() => !!document.querySelector('[data-port="pending"]')); await c.close(); return v; };
