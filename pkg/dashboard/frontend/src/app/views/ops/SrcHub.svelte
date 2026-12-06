@@ -14,10 +14,10 @@
   import { approveCommand } from '../../../lib/clusters.ts';
   import { forget } from '../../data/core.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import type { readSources } from '../../data/api/ops.ts';
+  import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
-  let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
+  let { src, route }: { src: Awaited<ReturnType<typeof readSources>> & { evidence?: Awaited<ReturnType<typeof readEvidence>> }; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');

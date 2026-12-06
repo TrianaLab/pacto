@@ -78,18 +78,23 @@ export type HomeExtra = {
   sec?: NonNullable<ProductOverview['security']> | null;
 };
 
-// readBlocks counts what Build draws (its own reads, loaded with Build's chunk): environments, ladders, gates, offerings
-// and golden paths; found are the ones Pacto inferred and nobody declared yet. A read that fails leaves its kinds out.
+// readBlocks counts what Build draws: environments, ladders and gates from Build's map read; offerings and golden paths
+// from the server's totals (limit=1 reads), never one detail read per offering; found are the ones Pacto inferred and
+// nobody declared yet. A read that fails leaves its kinds out.
 async function readBlocks(): Promise<HomeExtra['blocks']> {
-  const { readMap, readCatalog } = await import('./arrives.ts');
-  const [m, c] = await Promise.all([readMap(), readCatalog()]);
-  if (!m && !c) return null;
+  const { readMap } = await import('./arrives.ts');
+  const [m, off, inf, gp] = await Promise.all([
+    readMap(),
+    soft(cached('home:offerings', () => api.fleetEntities({ kinds: ['offering'], limit: 1 }))),
+    // an inferred offering a person accepted is the declared one; the accepted ones are read off the page the catalog reads
+    soft(cached('home:offerings-inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: 100 }))),
+    soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
+  ]);
+  if (!m && !off && !gp) return null;
   const B: { t: string; built: number; found: number }[] = [];
   if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
-  if (c) {
-    const n = <T extends { prov: string }>(xs: T[], p: string) => xs.filter((x) => x.prov === p).length;
-    B.push({ t: 'Offerings', built: n(c.offerings, 'declared'), found: n(c.offerings, 'inferred') }, { t: 'Golden paths', built: n(c.golden, 'declared'), found: n(c.golden, 'inferred') });
-  }
+  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.entities ?? []).filter((r) => r.inferredOffering?.acceptedAs).length : 0 });
+  if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
   return B;
 }
 

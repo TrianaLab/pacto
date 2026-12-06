@@ -101,12 +101,16 @@ export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' |
 export type Providers = S['Fleet.ProvidersResult'];
 export type SourceState = S['Fleet.SourceState'];
 export type ClusterList = S['Delivery.ClusterJoinList'];
+// The sidebar's count reads this on every poll, so it carries no evidence: the SBOMs and scans block reads readEvidence on
+// the Data sources page alone.
 export const readSources = () =>
   cached('sources', async () => {
-    // ponytail: an advisory id no scan carries reads every revision's evidence state (scanned or why unknown) in one summary
-    const [providers, sources, clusters, caps, evidence] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities(), api.fleetAffected('CVE-0000-0000', 1).then((a) => a.summary, () => null)]);
-    return { providers, sources: sources.sources ?? [], clusters, caps, evidence };
+    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities()]);
+    return { providers, sources: sources.sources ?? [], clusters, caps };
   });
+// Every revision's evidence state (scanned or why unknown); null when Pacto could not read it.
+// ponytail: an advisory id no scan carries reads it in one summary; an evidence tally on fleet-status when this page grows slow
+export const readEvidence = () => cached('sources:evidence', () => api.fleetAffected('CVE-0000-0000', 1).then((a) => a.summary, () => null));
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
 // ── Data sources: the mockup's model of the kinds of source and their instances (the Data sources page and the sidebar count) ──

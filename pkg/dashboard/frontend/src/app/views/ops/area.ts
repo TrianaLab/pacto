@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
 import { readTeams } from '../../data/api/home.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
@@ -43,7 +43,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
     return { page, wide, ev };
   }
-  if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) return { src: await readSources() };
+  if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; }
   if (seg0 === 'sources' && seg1 === 'add-cluster') {
     const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
     return { src, install: install.t, installErr: install.err };
