@@ -38,13 +38,23 @@
       : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? 'team:' + name : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
   };
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: (rel?.callers ?? []).slice(0, 6).map(tn), right: (rel?.callees ?? []).slice(0, 6).map(tn) });
-  const pending = $derived(m.team?.pending ?? []);
+  // the mockup's inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
+  const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
+  const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
   // the mockup's decisionCard: a change held on a Stage waits on this team. Approve (or Confirm placement for a
   // production placement) is the delivery decision, planned and signed by the person; Details opens it.
   const decHref = (x: (typeof pending)[number]) => withQ('#/delivery/stages', { stage: x.stage, ns: x.namespace });
   const outcome = (x: (typeof pending)[number]) => decisionAction(x.type);
-  // the button's title says what the decision does, as the mockup's outcome: a placement applies to the Stage's environment
-  const outTitle = (x: (typeof pending)[number]) => { const env = m.stageEnv?.[`${x.namespace}/${x.stage}`]; return outcome(x) === 'Confirm placement' && env ? `Confirm placement: apply to ${env}` : `${outcome(x)}: ${x.name} on Stage ${x.stage}`; };
+  const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '');
+  // the button's title says what the decision does, as the mockup's outcome: a placement applies to the clusters the
+  // Stage's environment is placed on (else the environment), a raise lets the environment promote on its own while the
+  // next one on the ladder stays gated
+  const outTitle = (x: (typeof pending)[number]) => {
+    const k = `${x.namespace}/${x.stage}`, env = m.stageEnv?.[k], next = env ? m.nextEnv?.[env] : undefined;
+    if (outcome(x) === 'Confirm placement' && (m.placement?.[k]?.length || env)) return `Confirm placement: apply to ${m.placement?.[k]?.length ? and(m.placement[k]) : env}`;
+    if (RANKT(x.type) === 0 && env) return `Approve: ${env} promotes on its own${next ? `; ${next} stays gated` : ''}`;
+    return `${outcome(x)}: ${x.name} on Stage ${x.stage}`;
+  };
   const decSpec = (x: (typeof pending)[number]) => promptOf({ kind: 'decision', name: `${x.name} on ${x.stage}`, goal: `Prepare the decision: ${outcome(x).toLowerCase()} ${x.name} on Stage ${x.stage}`, person: true, personAct: `${outcome(x).toLowerCase()} ${x.name}`, ev: [x.decision ? `waits for ${x.decision}` : 'waits on this team'], codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox', steps: ['Read the change and its gate verdicts.', 'Stop: a person of this team decides.'] });
   const SEVR: Record<string, number> = { err: 3, warn: 2, unknown: 1 };
   const att = $derived(m.problems.slice().sort((a, b) => (SEVR[b.sev] ?? 0) - (SEVR[a.sev] ?? 0)).slice(0, 8));

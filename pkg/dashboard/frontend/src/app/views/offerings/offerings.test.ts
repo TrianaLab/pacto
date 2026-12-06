@@ -10,7 +10,8 @@ const blockCheck = vi.fn();
 const blockPlan = vi.fn();
 const blockPublish = vi.fn();
 const detailRead = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
+const dlvEnvs = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { deliveryEnvironments: (q: unknown) => dlvEnvs(q), fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
@@ -29,7 +30,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -200,6 +201,18 @@ describe('the catalog pages', () => {
     expect(yaml).toContain('# env/staging.yaml, the values file of environments[staging]\npostgresql:\n  storageGi: 50\n');
     expect(yaml).not.toContain('production');
     expect(yaml.split('environments[staging]')[1]).not.toContain('highAvailability');
+  });
+
+  it('starts on the first environment of the ladder the service is placed along, and a request there adds its environments[] entry (D-94)', async () => {
+    entities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ key: 'svc:quill', label: 'quill' }] : [] }));
+    detailRead.mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'rev:quill' } } } : { entity: { kind: 'revision' }, revision: { environments: { items: [] } } }));
+    dlvEnvs.mockResolvedValue({ ladders: [{ stations: ['test', 'prod'] }], members: [{ service: { name: 'quill' }, environment: 'prod' }, { service: { name: 'quill' }, environment: 'test' }, { service: { name: 'other' }, environment: 'dev' }] });
+    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
+    show('#/offerings/postgresql/create?step=1&svc=quill', { catalog: cat, off: pg });
+    await settle(); await settle();
+    expect(document.querySelector('.ci-envs .lbx-btn')?.textContent).toContain('Environments: test');
+    expect([...document.querySelectorAll('.ci-envs [role="option"]')].map((o) => o.textContent)).toEqual(['Every environment (2)', 'testOnly this', 'prodOnly this']);
+    expect(planPreview(pg, {}, [{ name: 'test', file: 'environments/test.yaml', added: true, values: { postgresql: { storageGi: 20 } } }])).toContain('environments:\n  - name: test\n    file: environments/test.yaml\n# environments/test.yaml, the values file of environments[test]\npostgresql:\n  storageGi: 20\n');
   });
 
   // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a

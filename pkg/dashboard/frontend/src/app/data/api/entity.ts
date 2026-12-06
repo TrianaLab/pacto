@@ -102,6 +102,13 @@ export async function codeFor(title: string, revKey: string | undefined, cmd: st
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
   return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }, ...docs.flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []))] };
 }
+// The mockup's read-only entity export: a page with no declaration of its own (a cluster, a domain, an external system, a
+// person) exports what Pacto reads of it as YAML, titled by its kind.
+const yv = (v: string | number) => (typeof v === 'number' || /^[\w./@:-]+$/.test(v) ? String(v) : JSON.stringify(v));
+export const entityCode = (k: string, n: string, cmd: string, fields: [string, string | number | string[]][]): CodeSpec => ({
+  title: `${k} ${n}`, ref: `read-only fleet entity ${k}/${n}`, cmd, mcp: 'pacto_fleet_get',
+  files: [{ name: `${n}.yaml`, kind: 'fleet entity, read-only', text: fields.map(([f, v]) => (Array.isArray(v) ? `${f}:${v.length ? v.map((x) => `\n  - ${yv(x)}`).join('') : ' []'}` : `${f}: ${yv(v)}`)).join('\n') }],
+});
 export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto read ${title} from what runs; no declaration of it is published yet.` }] });
 
 // ── what every entity page shares: its Audit log, its claims, what Pacto did ─────────────
@@ -502,7 +509,7 @@ export async function loadExternal(name: string) {
     kind: 'external', name, label: e.label || d.entity.label, cls: e.class || d.entity.secondary || '', meta: metaOf(d.meta),
     consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: stateOf(c.service?.status) })), owner: e.owner ?? '',
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
-    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: arrivesCode(name, `pacto fleet get external:${name}`),
+    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', e.owner || 'unknown'], ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
   };
   return { model };
 }
@@ -519,6 +526,10 @@ export type OwnerModel = {
   repos: string[] | null;
   // the environment each Stage delivers to, by namespace/stage: what a held placement applies to
   stageEnv?: Record<string, string>;
+  // the clusters each Stage's environment is placed on, by namespace/stage: the clusters a confirmed placement applies to
+  placement?: Record<string, string[]>;
+  // the environment after each one on the installation's ladders: what stays gated when an environment promotes on its own
+  nextEnv?: Record<string, string>;
 };
 export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
@@ -543,7 +554,23 @@ export async function loadOwner(name: string) {
   const N = new Set(names), seen = new Set<string>();
   const stages = dlv ? (dlv.environments ?? []).filter((e) => N.has(e.service) && !seen.has(e.service + '/' + e.environment) && seen.add(e.service + '/' + e.environment)).map((e) => ({ svc: e.service, env: e.environment })) : null;
   const stageEnv = Object.fromEntries((dlv?.environments ?? []).map((e) => [`${e.namespace}/${e.stage}`, e.environment]));
-  return { model: { ...ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv } };
+  // a held promote's placement: the clusters its service's environment is placed on, read for that service
+  const held = (team?.pending ?? []).filter((x) => /\/promote$/.test(x.type)).flatMap((x) => { const e = (dlv?.environments ?? []).find((y) => y.namespace === x.namespace && y.stage === x.stage); return e ? [e] : []; });
+  const placement = Object.fromEntries((await Promise.all(held.map(async (e) => {
+    const sd = await cached(`dlv:env:${e.service}`, () => api.deliveryEnvironments({ service: e.service })).catch(() => null);
+    const m = (sd?.members ?? []).find((x) => x.service?.name === e.service && x.environment === e.environment);
+    return [`${e.namespace}/${e.stage}`, (m?.placement?.clusters ?? []).map((c) => c.name || c.uid)] as [string, string[]];
+  }))).filter(([, c]) => c.length));
+  const nextEnv = Object.fromEntries((dlv?.ladders ?? []).flatMap((l) => (l.stations ?? []).slice(0, -1).map((st, i) => [st, l.stations![i + 1]])));
+  return { model: { ...ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv, placement, nextEnv, code: await ownerCode(d.entity.label, d.entity.key, team) } };
+}
+// The mockup's ownerpolicy.yaml: who counts as the team and what its owner policy lets them do, as Pacto reads them (the
+// team answer). Its digest is the SHA-256 of that text, so two reads that differ show different digests.
+export async function ownerCode(team: string, key: string, ans: TeamAnswer | null): Promise<CodeSpec> {
+  const ms = ans?.members ?? [];
+  const text = `kind: OwnerPolicy\nteam: ${yv(team)}\nmembers:${ms.length ? '' : ' []'}\n${ms.map((m) => `  - identity: ${yv(m.identity)}\n    role: ${m.role}${m.issuer ? `\n    issuer: ${yv(m.issuer)}` : ''}${m.subject ? `\n    subject: ${yv(m.subject)}` : ''}\n    sources: [${(m.sources ?? []).join(', ')}]`).join('\n')}${ms.length ? '\n' : ''}approvals:${ans?.approvals?.length ? '' : ' []'}\n${(ans?.approvals ?? []).map((a) => `  - ${JSON.stringify(a)}`).join('\n')}`.trimEnd();
+  const digest = crypto.subtle ? 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('') : undefined;
+  return { title: team, ref: ans ? "the installation's owner policy and the team's contracts" : 'nothing Pacto could read', digest, cmd: `pacto fleet get owner:${key} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'ownerpolicy.yaml', kind: 'OwnerPolicy', text }] };
 }
 // probs: each team's worst open problem (the mockup's problemFor on a team), by owner key; a team whose read fails has none
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
@@ -557,7 +584,7 @@ export async function loadPerson(id: string) {
       const w = (r?.list ?? []).filter((x) => SEVR[x.sev]).sort((a, b) => SEVR[b.sev] - SEVR[a.sev])[0];
       if (w) probs[t.ownerKey] = w;
     }));
-    return { model: { kind: 'person', id, ans, code: arrivesCode(id, `pacto fleet get person:${id}`), probs } as PersonModel };
+    return { model: { kind: 'person', id, ans, code: entityCode('person', id, `pacto fleet get person:${id}`, [['kind', 'Person'], ['id', id], ['teams', (ans.teams ?? []).map((t) => t.label)]]), probs } as PersonModel };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { name: id, candidates: [] };
     throw e;
@@ -569,16 +596,17 @@ type DomainDetail = DomainEntityDetail;
 // one domain a domain calls or is called by; key is empty for services with no domain or one Pacto cannot tell (the label
 // names which), so there is no domain page to link
 export type DomSide = { name: string; key: string; n: number; bad: number };
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; owners: { name: string; key: string }[]; code: CodeSpec; aud: Aud };
+// teams: the teams that carry it, most services first; key is empty for its services with no identified or an unknown owner
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
   const dm = d.domain;
   type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
-  const rel = dm.relations as { callers?: Link[]; callees?: Link[] } | undefined;
+  const rel = dm.relations as { callers?: Link[]; callees?: Link[]; teams?: { owner?: string; label?: string; services?: number }[] } | undefined;
   const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
-    calledBy: side(rel?.callers), calls: side(rel?.callees), owners: (dm.owners?.items ?? []).map((o) => ({ name: refName(o), key: o.key })), code: arrivesCode(d.entity.label, `pacto fleet get domain:${d.entity.key}`), aud,
+    calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services?.total ?? sv.length], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
   };
 }
 export async function loadDomain(name: string) {
@@ -612,7 +640,7 @@ export async function loadCluster(name: string) {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: stateOf(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
-    code: arrivesCode(name, `pacto fleet get cluster:${name}`), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
+    code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
   };
   return { model };
 }

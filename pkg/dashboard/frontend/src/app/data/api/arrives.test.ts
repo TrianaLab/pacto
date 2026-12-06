@@ -150,7 +150,8 @@ describe('the arrives-with routes (M10)', () => {
     const rows = repoRows({ runs: [{ kind: 'publish', service: 'pay', ref: 'main', state: 'unknown', at: '2026-11-01T00:00:00Z' }], publishes: [{ service: 'pay', version: '1.2.0', signature: 'verified', revision: { label: 'pay@1.2.0' }, at: '2026-11-02T00:00:00Z' }] } as never);
     expect(rows.map((r) => [r.kind, r.href, r.tone, r.word])).toEqual([['published', '#/services/pay/v/1.2.0', 'ok', 'signature verified'], ['publish', '#/metrics/runs?svc=pay', 'unknown', 'unknown']]);
     expect([planWord('clear'), planWord(undefined), callerWord('nope')]).toEqual(['checked', 'unknown', 'CI unknown']);
-    expect(badgeLine('https://p.io/', 'pay[x]', 'github.com/o/r')).toBe('[![Pacto ci-plan for pay\\[x\\]](https://p.io/badge/pay%5Bx%5D/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
+    expect(badgeLine('https://p.io/', 'pay[x]', 'github.com/o/r')).toBe('[![Pacto plan for pay\\[x\\]](https://p.io/badge/pay%5Bx%5D/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
+    expect(badgeLine('https://p.io/', 'pay', 'github.com/o/r', true)).toBe('[![Pacto plan](https://p.io/badge/pay/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
   });
 
   it('says unknown for a setting the host has not read and the chart default only beside a declaration', () => {
