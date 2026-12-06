@@ -89,15 +89,23 @@ func untunedPrivileged(p param, at, bound string) *refusal.Refusal {
 // grantsBelow is whether a parameter p that sets a whole object or list at
 // bound can set a privileged field under it (sec-c S-02): its field f
 // declares one at any depth, or f is unknown, so what p reaches is too. A
-// parameter that fixes its values, or holds a scalar, reaches nothing below.
+// parameter that fixes its values, or holds a scalar or a list of scalars,
+// reaches nothing below.
 func grantsBelow(p, f map[string]any, bound string, extra []string) bool {
-	if fixed(p) != nil {
+	if fixed(p) != nil || scalarNode(p) {
 		return false
 	}
-	if t, _ := p["type"].(string); t != "" && t != "object" && t != "array" {
+	if items, _ := p["items"].(map[string]any); p["type"] == "array" && scalarNode(items) {
 		return false
 	}
 	return f == nil || privilegedUnder(f, bound, extra)
+}
+
+// scalarNode is whether the schema node n holds a scalar: a type other than
+// object and array.
+func scalarNode(n map[string]any) bool {
+	t, _ := n["type"].(string)
+	return t != "" && t != "object" && t != "array"
 }
 
 // privilegedUnder is whether the schema node f at path declares a privileged

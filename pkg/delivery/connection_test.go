@@ -370,3 +370,12 @@ func TestBrownfieldAdapterKeyMap(t *testing.T) {
 		t.Fatalf("no secret: %+v", got)
 	}
 }
+
+// TestConnectionVolumeNameIsALabel: a renamed connection's volume is named
+// like its Secret, shortened with a hash past 63 characters.
+func TestConnectionVolumeNameIsALabel(t *testing.T) {
+	long := strings.Repeat("a", 60) + "-app"
+	if got := volumeName(long); len(got) != 63 || !strings.HasPrefix(got, strings.Repeat("a", 54)+"-") || volumeName("db-app") != "db-app" {
+		t.Fatalf("got %q", got)
+	}
+}

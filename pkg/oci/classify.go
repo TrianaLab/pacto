@@ -41,7 +41,7 @@ func ClassifyManifest(raw []byte) (kind string, decided bool, err error) {
 	switch m.ArtifactType {
 	case BundleArtifactType:
 		switch k := m.Annotations[AnnotationKind]; k {
-		case KindTemplate, KindOffering:
+		case KindTemplate, KindOffering, KindInterface, KindAdapter:
 			return k, true, nil
 		default:
 			return KindService, true, nil

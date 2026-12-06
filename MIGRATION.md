@@ -1,12 +1,10 @@
 # Pacto v1 to v2 Migration Guide
 
-This guide migrates Pacto contracts from v1.0 to v2.0.
-
-Pacto 2.0 is a clean break: it refines the contract model, adds a compliance evaluation framework and rests on three principles. Workload lifecycle is a service concern, capabilities are extensible and interface-bound; configuration and dependency requirements are explicit.
+This guide migrates Pacto contracts from v1.0 to v2.0, a clean break that refines the contract model and adds compliance evaluation. Three principles hold: workload lifecycle is a service concern, capabilities are extensible and interface-bound, and configuration and dependency requirements are explicit.
 
 ## Why v2 moves runtime data out of the contract
 
-The principle behind most shape changes below: **the contract defines stable operational intent; runtime-specific observation and execution belong to integrations.** A contract says what a service *is*, not how a platform deploys it or what a cluster shows now. Mixed with runtime detail, the contract drifts with every deployment change.
+Most shape changes below follow one principle: **the contract defines stable operational intent; runtime-specific observation and execution belong to integrations.** A contract says what a service *is*. Deployment detail and cluster state belong elsewhere, or the contract drifts with every deployment change.
 
 v2 sorts each v1 field into its home:
 
@@ -20,7 +18,7 @@ v2 sorts each v1 field into its home:
 | `runtime.health`, `runtime.metrics` | Intent (what it exposes) | The discriminated `capabilities[]` array |
 | *(new in v2)* runtime observations | Observation (what it looks like now) | External `Evidence`, evaluated against the contract — never stored in it |
 
-Service-specific data with no first-class field goes in `metadata` (free-form) or `extensions` (namespaced tooling data). Runtime *state* is never declared: it is collected as evidence and compared against the contract by the evaluation engine.
+Service-specific data with no first-class field goes in `metadata` (free-form) or `extensions` (namespaced tooling data). Runtime *state* is never declared: the evaluation engine collects it as evidence and compares it with the contract.
 
 ## Quick Reference
 
@@ -39,7 +37,7 @@ Service-specific data with no first-class field goes in `metadata` (free-form) o
 
 ### 1. Schema Version
 
-Update the schema version declaration:
+Update the schema version:
 
 ```yaml
 # v1
@@ -223,7 +221,7 @@ readiness:
 
 ### 9. Removed Fields
 
-The following v1 fields are REMOVED in v2 (out of contract scope):
+v2 REMOVES these v1 fields (out of contract scope):
 
 - `runtime.lifecycle` (deployment strategy, belongs in deployment manifests)
 - `scaling` (runtime scaling behavior, belongs in deployment manifests)
@@ -259,7 +257,7 @@ Findings reference **evidence** collected from runtime observations (workload ty
 
 ### Evaluation Coverage
 
-Coverage is a metadata metric separate from compliance status. It tracks what percentage of required assertions had conclusive observations (outcome: observed) vs. inconclusive/missing evidence.
+Coverage is a metadata metric separate from compliance status: the share of required assertions with conclusive observations (outcome: observed) versus inconclusive or missing evidence.
 
 ## Operator CR Changes
 
@@ -304,7 +302,7 @@ Binds declared configuration names to the ConfigMap/Secret backing each for conf
 
 ### Status Changes
 
-The `status` section now reports:
+`status` now reports:
 
 ```yaml
 status:
@@ -508,7 +506,7 @@ The operator image, Helm chart and documentation keep their own versions.
 
 ## Library and operator majors
 
-The Go library and the operator have their own majors. The
+The Go library and the operator have their own majors; the
 [changelog](https://pacto.run/latest/changelog/) lists each one's breaking
 changes and migration:
 
@@ -545,8 +543,8 @@ storage migration: pactos.pacto.trianalab.io rewrote 42 objects as v1; storedVer
 ```
 
 When the new CRDs arrive after the pod starts, for example under
-`crds.install=false` or a GitOps sync order, they retry with a backoff of up
-to 10 minutes. No restart is needed. A CRD that is not installed is skipped.
+`crds.install=false` or a GitOps sync order, they retry with up to a 10-minute
+backoff, without a restart, and skip a CRD that is not installed.
 
 ### Check the migration
 
@@ -555,22 +553,21 @@ kubectl logs deploy/pacto-operator | grep 'storage migration'
 kubectl get crd pactos.pacto.trianalab.io -o jsonpath='{.status.storedVersions}'
 ```
 
-The migration of a CRD is done when the second command prints `["v1"]`.
-Read the promoter's log for the delivery CRDs.
+A CRD is migrated when the second command prints `["v1"]`. The promoter's
+log covers the delivery CRDs.
 
-When some objects cannot be rewritten, the log names up to 20 of them, each
-with the reason the apiserver gave, and `storedVersions` stays unchanged:
+When objects cannot be rewritten, the log names up to 20 with the apiserver's
+reason, and `storedVersions` stays unchanged:
 
 ```text
 storage migration: pactos.pacto.trianalab.io could not rewrite 2 objects ([team-a/orders: Invalid team-b/fraud: Conflict]); see MIGRATION.md
 ```
 
 A transient reason (`Conflict`, `TooManyRequests`, `Timeout`,
-`ServerTimeout` or `InternalError`) needs no action: the next retry rewrites
-the object. An object that today's schema rejects (`Invalid`) needs an edit
-that makes it valid, or its deletion. A `Forbidden` object is usually refused
-by an admission policy. Fix each `Invalid` or `Forbidden` object; the next
-retry rewrites it and then patches `storedVersions`.
+`ServerTimeout` or `InternalError`) needs no action. An `Invalid` object,
+which today's schema rejects, needs an edit or deletion. An admission policy
+usually refuses a `Forbidden` one. Fix each; the next retry rewrites it and
+patches `storedVersions`.
 
 ### The chart refuses to drop a stored version
 
@@ -588,8 +585,8 @@ check. For them the apiserver refuses the CRD update:
 The CustomResourceDefinition "pactos.pacto.trianalab.io" is invalid: status.storedVersions[0]: Invalid value: "v1alpha1": missing from spec.versions; v1alpha1 was previously a storage version, and must remain in spec.versions until a storage migration ensures no data remains persisted in v1alpha1 and removes v1alpha1 from status.storedVersions
 ```
 
-Either way, run the same `kubectl get crd` check before you move on. No CRD in
-chart 7 drops a version, so this matters from chart 8.0.
+Either way, run the `kubectl get crd` check first. No chart 7 CRD drops a
+version, so this matters from chart 8.0.
 
 ### Go importers
 
@@ -601,16 +598,16 @@ follow semantic versioning.
 
 ### CLI and dashboard against an older chart
 
-The CLI and dashboard from this release default to `v1` and read the version
-a cluster serves, so they keep reading and driving a chart 6 cluster.
+This release's CLI and dashboard default to `v1` and read the version a
+cluster serves, so they still drive a chart 6 cluster.
 Manifests that `pacto init --delivery` writes use `v1` and need chart 7.
 
 ### Scoped operators migrate by hand
 
 An operator with `controller.watchNamespaces` set cannot list other
 namespaces, so it skips the migration and logs one line. Run this script as a
-cluster admin after the upgrade. If any object fails, do not patch
-`storedVersions`: fix the object and run the script again.
+cluster admin after the upgrade. If an object fails, fix it and rerun the
+script before you patch `storedVersions`.
 
 ```bash
 set -euo pipefail
@@ -630,8 +627,8 @@ serves the upgraded CRDs, usually a minute, before you run the script.
 
 The operator labels what it writes `app.kubernetes.io/managed-by: pacto`, no
 longer `pacto-operator`. Until core 6 it reads both values and relabels its own
-objects, with one `PactoRelabeled` Event per batch. An earlier operator does
-not recognize relabelled objects, so do not downgrade.
+objects, with one `PactoRelabeled` Event per batch. Do not downgrade: earlier
+operators do not recognize relabelled objects.
 
 ### Gate providers at in-cluster addresses
 
@@ -651,11 +648,10 @@ delivery:
 
 A dashboard served with `--allow-anonymous` (`dashboard.auth.allowAnonymous`)
 answers only on loopback, IP addresses, single-label and cluster-internal
-names (`.svc`, `.cluster.local`) and the names it is told it serves on, and
-refuses any other `Host` with a `403`. The chart passes its Ingress hosts and
-HTTPRoute hostnames. Behind any other name, such as a proxy or a load balancer
-you run, list that name with `--allowed-hosts` (`PACTO_DASHBOARD_ALLOWED_HOSTS`).
-A local dashboard answers only on a loopback address.
+names (`.svc`, `.cluster.local`) and its configured names; any other `Host`
+gets a `403`. The chart passes its Ingress and HTTPRoute hostnames. List any
+other name, such as your proxy's, with `--allowed-hosts`
+(`PACTO_DASHBOARD_ALLOWED_HOSTS`). A local dashboard answers only on loopback.
 
 ### Profile is one write level, and hardened is scope namespace
 
@@ -684,13 +680,11 @@ detection an older operator signed as `platform`.
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the
-newest `pactoVersion`. The
-[support policy](docs/support-policy.md#contract-versions) says how long each
-older version is read. Run it with no arguments at the repository root, or name
-the directories to read. It raises the version token, removes a
-leftover `delivery` section and any `build` block that detection reproduces,
-leaves every other byte as written and prints one line per file and a
-summary:
+newest `pactoVersion`; the [support policy](docs/support-policy.md#contract-versions)
+says how long older versions are read.
+Run it at the repository root or name directories. It raises the version,
+removes a leftover `delivery` section and any `build` block detection
+reproduces, keeps every other byte and prints one line per file and a summary:
 
 ```text
 billing/pacto.yaml:  kept at 2.3: ENVIRONMENT_VALUES_MISSING at environments[0].file: ...
@@ -716,9 +710,8 @@ archive:             skipped (from .pactoignore:1)
   artifact (detection builds one image per folder). Any other block stays,
   the version still rises, and the line says what detection would use.
 
-Moving a contract from 1.x to 2.0 stays the manual migration this document
-describes: its shape changes need a person's review, above all the mandatory
-`required` field.
+Moving from 1.x to 2.0 stays manual: its shape changes, above all the
+mandatory `required` field, need a person's review.
 
 ## pacto-actions to trianalab/pacto
 

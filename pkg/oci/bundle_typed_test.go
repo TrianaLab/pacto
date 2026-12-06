@@ -139,10 +139,18 @@ func TestTypedImageUndrainedFails(t *testing.T) {
 func TestBundleKind(t *testing.T) {
 	both := kindBundle(KindTemplate).Contract
 	both.Service.Offering = "database"
+	iface := kindBundle(KindService).Contract
+	iface.Interface = &contract.CanonicalInterface{Kind: "PostgreSQL"}
+	adapter := kindBundle(KindService).Contract
+	adapter.Service.Implements = &contract.Implements{Ref: "oci://reg/interfaces/postgresql", Adapter: "awsRds"}
+	implementing := kindBundle(KindOffering).Contract
+	implementing.Service.Implements = &contract.Implements{Ref: "oci://reg/interfaces/postgresql"}
 	for want, c := range map[string]*contract.Contract{
-		KindService:  kindBundle(KindService).Contract,
-		KindTemplate: both,
-		KindOffering: kindBundle(KindOffering).Contract,
+		KindService:   kindBundle(KindService).Contract,
+		KindTemplate:  both,
+		KindOffering:  implementing,
+		KindInterface: iface,
+		KindAdapter:   adapter,
 	} {
 		if got := BundleKind(c); got != want {
 			t.Fatalf("BundleKind = %s, want %s", got, want)

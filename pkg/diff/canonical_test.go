@@ -57,6 +57,7 @@ func TestDiffCanonicalOutputsConditionsAndCreates(t *testing.T) {
 		"creates widened": {func(i *contract.CanonicalInterface) {
 			i.Creates = append(i.Creates, contract.InterfaceResource{Group: "rds.aws.upbound.io"})
 		}, NonBreaking},
+		"apiVersion moved":        {func(i *contract.CanonicalInterface) { i.APIVersion = "catalog.pacto.trianalab.io/v2" }, Breaking},
 		"kind renamed":            {func(i *contract.CanonicalInterface) { i.Kind = "Postgres" }, Breaking},
 		"xrd moved in the bundle": {func(i *contract.CanonicalInterface) { i.XRD = "xrd.yaml" }, NonBreaking},
 		"optional status removed": {func(i *contract.CanonicalInterface) {
@@ -114,5 +115,19 @@ func TestDiffImplements(t *testing.T) {
 	}
 	if got, at := worstChange(diffCanonical(minimalContract(), ref("oci://r/i@sha256:a", ""))); got != NonBreaking {
 		t.Errorf("implements added: %v at %v", got, at)
+	}
+	if got := diffCanonical(ref("oci://r/i@sha256:a", ""), minimalContract()); len(got) != 1 || got[0].Path != "service.implements" || got[0].Type != Removed || got[0].OldValue != "oci://r/i@sha256:a" {
+		t.Errorf("implements removed: %+v", got)
+	}
+}
+
+// TestDiffCanonicalInterfaceAddedOrRemoved: a whole interface block added
+// or removed is one change at interface.
+func TestDiffCanonicalInterfaceAddedOrRemoved(t *testing.T) {
+	if got := diffCanonical(minimalContract(), canonicalInterface()); len(got) != 1 || got[0].Path != "interface" || got[0].Type != Added || got[0].NewValue != "interface" {
+		t.Errorf("interface added: %+v", got)
+	}
+	if got := diffCanonical(canonicalInterface(), minimalContract()); len(got) != 1 || got[0].Path != "interface" || got[0].Type != Removed || got[0].OldValue != "interface" {
+		t.Errorf("interface removed: %+v", got)
 	}
 }

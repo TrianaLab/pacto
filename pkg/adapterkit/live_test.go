@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -25,11 +26,15 @@ type fakeLive struct {
 	created   []map[string]any
 	deleted   []string
 	secretReq string
+	status    map[string]any // merged into a Ready composite's status
+	secretRef map[string]any // a Ready composite's writeConnectionSecretToRef
+	targetErr error
+	keysErr   error
 }
 
 func (f *fakeLive) Identity(context.Context) (string, error) { return "uid-1", nil }
 func (f *fakeLive) Target(context.Context, string, string) (map[string]any, map[string]map[string]any, error) {
-	return f.xrd, map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}, "other": {}}, nil
+	return f.xrd, map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}, "other": {}}, f.targetErr
 }
 func (f *fakeLive) Create(_ context.Context, obj map[string]any) error {
 	f.created = append(f.created, obj)
@@ -41,6 +46,10 @@ func (f *fakeLive) Get(_ context.Context, _, _, _, name string) (map[string]any,
 		obj["status"] = map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}},
 			"connection": map[string]any{"secretName": name + "-conn"}}
 		obj["spec"].(map[string]any)["resourceRefs"] = f.refs
+		maps.Copy(obj["status"].(map[string]any), f.status)
+		if f.secretRef != nil {
+			obj["spec"].(map[string]any)["writeConnectionSecretToRef"] = f.secretRef
+		}
 	}
 	return obj, nil
 }
@@ -50,7 +59,7 @@ func (f *fakeLive) Delete(_ context.Context, _, _, _, name string) error {
 }
 func (f *fakeLive) SecretKeys(_ context.Context, ns, name string) ([]string, error) {
 	f.secretReq = ns + "/" + name
-	return f.keys, nil
+	return f.keys, f.keysErr
 }
 
 // liveAdapter is the brownfield draft as a bundle.

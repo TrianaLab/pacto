@@ -11,15 +11,15 @@ engineers](platform-engineers.md).
 ## Dashboard
 
 `pacto dashboard` opens a web dashboard over the contracts the CLI manages
-and the operator checks. Its four views are the Overview, which leads with the
+and the operator checks. Its four views are the Overview, led by the
 [fleet map](fleet-map.md) and what needs attention, the service list, the
-Operational graph and change analysis. Next to
-the Kubernetes operator it needs no OCI arguments: it reads registry
-addresses from the `resolvedRef` field of each Pacto resource's status and
-shows version history, interfaces, configuration schemas and diffs. The [`pacto dashboard`
+Operational graph and change analysis. Beside the Kubernetes operator it needs
+no OCI arguments: it reads registry addresses from each Pacto resource's
+`resolvedRef` status field and shows version history, interfaces,
+configuration schemas and diffs. The [`pacto dashboard`
 reference](cli-reference.md#pacto-dashboard) lists its flags and environment
-variables, and [the service page](dashboard-service-page.md) describes what a
-service's page shows and how it marks what Pacto does not know.
+variables; [the service page](dashboard-service-page.md) describes a service's
+page and how it marks what Pacto does not know.
 The Overview counts inferred services apart and the Services list filters them.
 
 ![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-light.png#only-light)
@@ -170,10 +170,10 @@ first risks (undeclared calls, dependencies outside their range and services
 with no owner, each a count with up to three items or `unknown` with the
 reason; each item names its `kind`, `key` and attention `code`), target compliance with its stale Compliant subset, operational
 health, knowledge gaps, ownership, evaluation coverage, the business domains
-and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
-no contract written the workloads are the fleet: an inferred service with no
-`team` label and no catalog owner counts as a service with no owner, listed
-after the declared ones with the code `UNOWNED_INFERRED`. On the demo fixture, abridged:
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same.
+With no contract written the workloads are the fleet: an inferred service with
+no `team` label or catalog owner counts as unowned, listed after the declared
+ones with the code `UNOWNED_INFERRED`. On the demo fixture, abridged:
 
 ```console
 $ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
@@ -188,8 +188,8 @@ Owners: 38 declared · 1 disputed · 1 none declared · 0 unknown
 Next: pacto fleet attention --category health  (Operational targets failing their health check: 1)
 ```
 
-Failing means a target's own health check reports it is not healthy, and
-unknown means Pacto cannot tell. [Organizational health and
+Failing means a target's own health check reports it unhealthy; unknown
+means Pacto cannot tell. [Organizational health and
 knowledge](operational-graph.md#organizational-health-and-knowledge) explains
 each count, and the [tallies reference](operational-graph-tallies.md) lists
 every field. The CLI names each incomplete source, and the dashboard's
@@ -206,9 +206,9 @@ than 24 hours as stale by default, as the dashboard does.
 OpenCost API you name with `--opencost name=<name>,url=<url>`. OpenCost
 groups the spend by the `pacto.trianalab.io/service`, `/environment` and
 `/block` labels, which attribute it to services, owners, offerings
-and environments (`--by`). Each amount keeps the currency its source
-declares with `currency=<ISO 4217 code>`, or the one OpenCost reports, and
-Pacto never adds or converts across currencies. The reader token comes from
+and environments (`--by`). Each amount keeps its source's currency
+(`currency=<ISO 4217 code>` or OpenCost's own); Pacto never adds or converts
+across currencies. The reader token comes from
 `PACTO_OPENCOST_TOKEN`. A token goes over plain `http://` only to a loopback
 host or, from inside the cluster, to an in-cluster Service name; any other
 `http://` URL with a token reads as unavailable and is not called.
@@ -224,23 +224,22 @@ makes the answer `partial`, so a missing figure means unknown.
 dashboard with `--registry` also read the cost data sources published under
 that registry with `pacto block publish source/<name>`, each listed as one row
 of `pacto fleet status`.
-Two delivery appliers that claim the same cluster and namespace show
-`ApplierOverlap` on both rows.
+Two delivery appliers claiming one cluster and namespace both show
+`ApplierOverlap`.
 
 ## Child installations
 
 A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
 `PACTO_FEDERATION_TOKEN_<NAME>`, sent over plain `http://` only as the
-OpenCost token is. The read never writes to the child. List
-the catalogs this installation reads from the child under the source's
+OpenCost token is. List the catalogs this installation reads from the child under the source's
 `catalogs`: deleting the source names them to remove from `blocks.catalogs`.
 
-The token is a `pacto-viewer` token for the dashboard audience only, so it
-reads the fleet and writes nothing. Set the child's chart value
+The token is a `pacto-viewer` token for the dashboard audience only, so the
+read writes nothing to the child. Set the child's chart value
 `dashboard.auth.tokenSignIn.fleetReadSecret` and its operator mints one into
-that Secret, valid 24 hours and renewed at half its life; sync the Secret to
-the parent with the tool that syncs your other Secrets. Without the value,
+that Secret, valid 24 hours and renewed at half its life; sync it to the
+parent as you sync other Secrets. Without the value,
 mint one by hand:
 
 ```bash
@@ -262,11 +261,10 @@ installations answers `FederationDepthExceeded`.
 
 ## One question, three surfaces
 
-A person and an agent ask the same question in the same words. Each row names
-the command, the [MCP tool](mcp-reference.md) and the dashboard API route
-that answer it; a flag, a tool argument and a route parameter with one meaning
-carry one name. A dash marks a surface without the answer, and the note says
-where it lives.
+A person and an agent ask a question in the same words. Each row names the
+command, [MCP tool](mcp-reference.md) and dashboard API route that answer it;
+a flag, tool argument and route parameter with one meaning carry one name. A
+dash marks a surface without the answer; the note says where it lives.
 
 | Question | CLI | MCP tool | Dashboard route | Note |
 |---|---|---|---|---|

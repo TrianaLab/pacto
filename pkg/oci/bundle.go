@@ -36,24 +36,33 @@ const (
 	// carries, so a registry listing can tell a bundle from other artifacts.
 	BundleArtifactType = "application/vnd.pacto.bundle.v1"
 	// AnnotationKind is the manifest annotation that names the bundle's kind:
-	// KindService, KindTemplate or KindOffering.
+	// KindService, KindTemplate, KindOffering, KindInterface or KindAdapter.
 	AnnotationKind = "io.pacto.kind"
 
-	KindService  = "service"
-	KindTemplate = "template"
-	KindOffering = "offering"
+	KindService   = "service"
+	KindTemplate  = "template"
+	KindOffering  = "offering"
+	KindInterface = "interface"
+	KindAdapter   = "adapter"
 )
 
 // BundleKind is the kind a contract publishes as: a template when it declares
-// service.template, else an offering when it declares service.offering, else a
-// service. A golden path that declares an offering is a template, because
-// pacto init --from drops the path's offering.
+// service.template, else an offering when it declares service.offering, else
+// an interface when it declares interface, else an adapter when it implements
+// one as an adapter, else a service. A golden path that declares an offering
+// is a template, because pacto init --from drops the path's offering. An
+// interface or adapter runs no workload, so no installation reports it: a
+// registry listing finds it by this kind, as it finds an offering.
 func BundleKind(c *contract.Contract) string {
 	switch {
 	case c.Service.Template != nil:
 		return KindTemplate
 	case c.Service.Offering != "":
 		return KindOffering
+	case c.Interface != nil:
+		return KindInterface
+	case c.Service.Implements != nil && c.Service.Implements.Adapter != "":
+		return KindAdapter
 	default:
 		return KindService
 	}

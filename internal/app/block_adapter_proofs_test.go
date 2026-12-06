@@ -1,15 +1,19 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -59,6 +63,31 @@ func TestDetectedAdapterProofs(t *testing.T) {
 	ref := "oci://r.test/catalog/adapters/postgresql/aws-rds@sha256:" + strings.Repeat("a", 64)
 	got := svc.DetectedAdapterProofs(filepath.Join(t.TempDir(), "none.json"))(t.Context(), []string{ref})
 	if len(got) != 1 || got[0].Ref != ref || got[0].Err == "" || got[0].Proofs != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestDetectedAdapterProofsCarryBrownfieldTargets: a detection read whole
+// hands each adapter's proofs the brownfield targets it detected, which a
+// brownfield proof is judged against.
+func TestDetectedAdapterProofsCarryBrownfieldTargets(t *testing.T) {
+	res := detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1",
+		Brownfield: []fleet.BrownfieldTarget{{Target: "platform.acme.io/XPostgres", Brownfield: adapterkit.Brownfield{XRD: "sha256:x", Cluster: "c1"}}}}
+	raw, _ := json.Marshal(res)
+	ref := "oci://r.test/catalog/adapters/postgresql/aws-rds@sha256:" + strings.Repeat("a", 64)
+	got := NewService(nil, nil).DetectedAdapterProofs(writeTemp(t, "detection.json", string(raw)))(t.Context(), []string{ref})
+	if len(got) != 1 || got[0].Targets["platform.acme.io/XPostgres"].XRD != "sha256:x" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestAdapterProofsUnreadRoot: a keyless attester whose trusted root
+// cannot be read leaves every adapter's conformance unknown.
+func TestAdapterProofsUnreadRoot(t *testing.T) {
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{
+		{Identity: "ci@acme.com", Issuer: "https://token.actions.githubusercontent.com", Attests: []block.Kind{block.KindAdapter}}}}},
+		Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: filepath.Join(t.TempDir(), "none.json")}}})
+	if got := NewService(nil, nil).adapterProofs(ctx, "r.test/adapters/x@sha256:"+strings.Repeat("a", 64)); !strings.Contains(got.Err, "trusted root") {
 		t.Fatalf("%+v", got)
 	}
 }

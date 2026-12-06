@@ -190,7 +190,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+
 			"configurations:\n  - name: %s\n    schema: %s\n", contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
 	}
-	pinned := contract.OCIScheme + r.Repo + cmp.Or(":"+r.Version, "") + "@" + r.Digest
+	pinned := contract.OCIScheme + r.String() // repo[:version]@digest
 	raw, err := setYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})
 	if err != nil {
 		return refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
@@ -279,11 +279,9 @@ func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	uses, err := snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
-	var pu *block.PartialUses
-	if err != nil && !errors.As(err, &pu) {
-		return nil, nil, "", err
-	}
+	// An offering's uses fail only as read in part (block.PartialUses),
+	// which still answers the uses read: liveComposites names why.
+	uses, _ := snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from}) //nolint:errcheck // see above
 	live, partial := liveComposites(snap, path.Base(d.repo), in)
 	return uses, live, partial, nil
 }

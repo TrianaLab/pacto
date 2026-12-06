@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
@@ -220,6 +221,72 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 			gotPerson := slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.AdapterNotConformant })
 			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
 				t.Fatalf("refused %v, notes %+v", refused, notes)
+			}
+		})
+	}
+}
+
+// TestProducersOfImplementing: the offering plan reads an implementing
+// offering's adapters instead of producers, and a conformance it could not
+// prove leaves the plan to a person.
+func TestProducersOfImplementing(t *testing.T) {
+	rds := kitBlock(t, "aws-rds", Ref{Repo: rdsRepo, Digest: rdsDigest})
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(rds).add(ifaceBlock(t, ""))})
+	p := &Plan{Name: "postgresql", Files: implementingFiles(t, "adapter: "+rdsRepo+"@"+rdsDigest+"\nadapterValues: {region: eu-west-1}\n")}
+	if refused := k.producersOf(t.Context(), p); len(refused) != 0 {
+		t.Fatal(refusalsAt(refused))
+	}
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdapterNotConformant || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AdapterNotConformant}) {
+		t.Fatalf("notes %+v, person %v", p.Notes, p.NeedsPerson)
+	}
+}
+
+// TestAdaptersOfUnreadable: an offering or interface that does not read,
+// an offering implementing nothing, an adapter that is no adapter or does
+// not read and an interface the registry lacks are each refused; an
+// unpinned interface or adapter and a ref bound twice are read once or not
+// at all.
+func TestAdaptersOfUnreadable(t *testing.T) {
+	rdsRef := rdsRepo + "@" + rdsDigest
+	broken := Block{Ref: Ref{Repo: "reg.io/x/broken", Digest: forkDig}, Files: map[string][]byte{"pacto.yaml": []byte("{")}}
+	badIface := ifaceBlock(t, "")
+	badIface.Ref.Digest, badIface.Files = rdsDigest, map[string][]byte{"pacto.yaml": []byte("{")}
+	reg := (&fakeRegistry{}).add(kitBlock(t, "aws-rds", Ref{Repo: rdsRepo, Digest: rdsDigest})).add(ifaceBlock(t, "")).add(broken).add(badIface)
+	k := NewKernel(Options{Registry: reg})
+	implements := func(ref string) map[string][]byte {
+		files := implementingFiles(t, "")
+		files["pacto.yaml"] = []byte(strings.Replace(string(files["pacto.yaml"]), ifaceRepo+"@"+ifaceDigest, ref, 1))
+		return files
+	}
+	noImplements := implementingFiles(t, "")
+	noImplements["pacto.yaml"] = []byte(strings.Replace(string(noImplements["pacto.yaml"]), "  implements: {ref: \"oci://"+ifaceRepo+"@"+ifaceDigest+"\"}\n", "", 1))
+	for name, tc := range map[string]struct {
+		files     map[string][]byte
+		producers string
+		want      []string
+	}{
+		"offering unreadable":  {map[string][]byte{"pacto.yaml": []byte("{")}, "adapter: " + rdsRef + "\n", []string{"ContractInvalid@pacto.yaml"}},
+		"implements nothing":   {noImplements, "adapter: " + rdsRef + "\n", []string{"AdapterInterfaceMismatch@service.implements", "AdapterInterfaceMismatch@adapter"}},
+		"interface unpinned":   {implements(ifaceRepo + ":1.0.0"), "adapter: " + rdsRef + "\nadapterValues: {region: eu-west-1}\n", nil},
+		"interface missing":    {implements(ifaceRepo + "@" + forkDig), "adapter: " + rdsRef + "\n", []string{"NotFound@service.implements.ref", "AdapterInterfaceMismatch@adapter"}},
+		"interface unreadable": {implements(ifaceRepo + "@" + rdsDigest), "adapter: " + rdsRef + "\n", []string{"ContractInvalid@pacto.yaml", "AdapterInterfaceMismatch@adapter"}},
+		"adapter unreadable":   {nil, "adapter: " + broken.Ref.Repo + "@" + forkDig + "\n", []string{"ContractInvalid@pacto.yaml"}},
+		"no adapter":           {nil, "adapter: " + ifaceRepo + "@" + ifaceDigest + "\n", []string{"AdapterInterfaceMismatch@adapter"}},
+		"adapter unpinned":     {nil, "adapter: " + rdsRepo + ":1.0.0\n", nil},
+		"bound twice":          {nil, "adapter: " + rdsRef + "\nadapterByClass: {large: " + rdsRef + "}\nadapterValues: {region: eu-west-1}\n", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, err := producer.ParseBinding([]byte(tc.producers))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := tc.files
+			if files == nil {
+				files = implementingFiles(t, tc.producers)
+			}
+			refused, _ := k.adaptersOf(t.Context(), files, b, nil)
+			if got := refusalsAt(refused); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
 	}

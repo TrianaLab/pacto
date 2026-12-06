@@ -41,7 +41,7 @@ func RewriteBundleRefs(b *contract.Bundle, to map[string]string) (*contract.Bund
 		return b, nil
 	}
 	slices.SortFunc(olds, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
-	pairs := make([]string, 0, 2*len(olds))
+	var pairs []string // no capacity from a sum: CodeQL go/allocation-size-overflow
 	for _, old := range olds {
 		pairs = append(pairs, old, to[old])
 	}

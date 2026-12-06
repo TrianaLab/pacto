@@ -42,8 +42,7 @@ The promoter verifies the newest map under the approver signers, and each
 service promotes along the ladder of the first rule that matches, in the order
 origin (the golden path it came from), domain, team, label, then default. With
 no match, a map with one ladder uses it, then the ladder named `default`. The
-chart's `ladder` seeds the installation until a person publishes a map, which
-then holds the ladders. A map that fails verification holds every service,
+chart's `ladder` seeds the installation until a person publishes a map. A map that fails verification holds every service,
 since its path is unknown.
 
 ```yaml
@@ -64,8 +63,8 @@ environments cluster names advertise. A proposed rung changes nothing until a
 person confirms it and then stays a leaf, so inference never decides what
 reaches a declared rung.
 
-`pacto delivery inbox` and the dashboard inbox show the proposal with the
-exact command to confirm it:
+`pacto delivery inbox` and the dashboard inbox show the proposal and its
+confirm command:
 
 ```bash
 pacto delivery ladder confirm --proposal sha256:<digest>
@@ -73,8 +72,7 @@ pacto delivery ladder confirm --proposal sha256:<digest> --drop qa
 ```
 
 The command signs the confirmation keyless after a fresh login and pushes it to
-the approvals repository, unless the proposal changed since the inbox showed
-it. The promoter counts the newest record signed by a person under
+the approvals repository, unless the proposal changed since the inbox showed it. The promoter counts the newest record signed by a person under
 `delivery.identities.signers` who may approve `environmentladders`, granted to
 the user since a certificate names no group. No API serves
 `environmentladders`, so apply the ClusterRole as a manifest:
@@ -98,7 +96,8 @@ For each rung, the promoter places the service in the first namespace that
 applies:
 
 1. The namespace of a hand-written Stage of the service for that environment.
-2. A rule of the signed placement policy (declared).
+2. A rule of the signed [placement policy](delivery-security.md#the-placement-policy)
+   (declared).
 3. Where a Pacto of the service runs, when its contract comes from the same
    repository and team (inferred, observed once an applier runs it).
 4. The namespace of the workload the published contract was inferred from.
@@ -119,22 +118,21 @@ why.
 
 A placed environment gets the Stage `<service>-<environment>` in its
 namespace, beside the adopted Argo CD Application or Flux object that applies
-the workload. A later rung's Stage names the previous rung's Stage as
+the workload. A later rung's Stage names the previous one as
 `upstreamStage`. Each carries the label
 `delivery.pacto.trianalab.io/managed-by=pacto` and annotations with its
 placement. Pacto sets `startLevel` and `approval` only at creation: an
 applier labelled for it starts autonomous with every promote held for a
 person, any other at `observe`. Pacto acts only on objects its private
-state records as its own, never on a hand-written Stage.
+state records as its own, so it leaves a hand-written Stage alone.
 
 ## Adopted applications
 
 An Argo CD Application, Flux Kustomization or Flux HelmRelease that
 declares `pacto.trianalab.io/delivery: oci` gets the same managed Stage once
 the ladder places its service. Its `Adopted` condition says where the switch
-stands, with a refusal code as its reason when Pacto cannot plan it. Pacto
-raises one adopt Operation and keeps the source to return to in its private
-state. See
+stands, with a refusal code as reason when Pacto cannot plan it. Pacto raises
+one adopt Operation and keeps the source to return to in its private state. See
 [From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## The service-wide raise
@@ -154,11 +152,11 @@ when:
 A person from the service team who may update the workload of every listed
 Stage approves it once. A rollback, a freeze, an expired readiness or a ladder
 change since the approval rejects it; otherwise the promoter sets
-`spec.approval.always: false` on each listed Stage. Production is never listed
-and keeps asking a person. Production is the rung that ends a ladder of the
-platform map (or of the chart seed), or one the policy or its name declares
-production. A confirmed rung beside the ladder, such as `preview`, ends none,
-and a temporary environment never ends a ladder. Step-down stays per Stage, and a service with a
+`spec.approval.always: false` on each listed Stage. Production, never listed,
+keeps asking a person: it is the rung that ends a ladder of the platform map
+(or chart seed), or one the policy or its name declares production. A
+confirmed rung beside the ladder, such as `preview`, and a temporary
+environment end no ladder. Step-down stays per Stage; a service with a
 hand-written Stage gets no raise. Reading `autonomy-ramp` records needs core
 release C or later.
 
@@ -166,20 +164,20 @@ release C or later.
 
 Delivery only gates when another tool owns promotion; the chart lists the
 promoters it detects under `fingerprints.promoters`. When the cluster serves a
-promoter's CRD, or Pacto cannot tell, the whole installation
-is gate-only: every plan runs its gates, and the promoter creates no Stage,
-namespace or applier, writes no pointer and raises no automatic promote or
-service-wide raise. The Environments view leads with
+promoter's CRD, or Pacto cannot tell, the whole installation is gate-only:
+plans run their gates, and the promoter creates no Stage, namespace or
+applier, writes no pointer and raises no automatic promote or service-wide
+raise. The Environments view leads with
 "promotion owned by Kargo: Pacto gates and writes no pointer". A workload
-that carries a promoter's label or annotation makes only its own Stage
-gate-only, as [`external: <product>`](delivery-reach.md#which-manager-applies-a-stage).
+with a promoter's label or annotation makes only its own Stage gate-only, as [`external: <product>`](delivery-reach.md#which-manager-applies-a-stage).
 
 ## Values per environment
 
 A Stage's `spec.environment` is a DNS label, such as `production`, fixed at
 creation: an update that changes it is refused with "environment is fixed at
-creation; create a new Stage". An existing Stage keeps its value. The environment selects the values the
-applier may apply from the one deploy digest every Stage runs:
+creation; create a new Stage". An existing Stage keeps its value. The
+environment selects which values of the one deploy digest every Stage runs
+the applier may apply:
 
 | Applier | The selection Pacto accepts |
 |---|---|
@@ -188,10 +186,10 @@ applier may apply from the one deploy digest every Stage runs:
 
 The promoter records the applier's selection in `status.applier.values` as
 observed, accepted or not; a failed read leaves `status.applier` as it was.
-Pacto never writes or renders the selection. Any other selection, such as two
-value files or a Kustomization that builds `overlays/prod` for
+Pacto never writes or renders it. Any other selection, such as two value
+files or a Kustomization building `overlays/prod` for
 `spec.environment: production`, sets `Mediated` `False` with
-`OtherEnvironmentValues`. Rename the value file or overlay, or create a Stage
+`OtherEnvironmentValues`: rename the value file or overlay, or create a Stage
 with the matching environment.
 
 A promote waits for a person when:
@@ -231,8 +229,8 @@ delivery:
 
 The offering must declare that it produces a cluster. The promoter plans each
 rung as a provision Operation with no Stage, which a person approves since a
-rung is persistent. The produced cluster joins the hub as a member once it
-reports Ready, and deliveries into the rung wait for it. A contract may not
+rung is persistent. The cluster joins the hub as a member once Ready;
+deliveries into the rung wait for it. A contract may not
 use a rung's name. See
 [Environment compositions](../../environment-compositions.md).
 
@@ -241,13 +239,12 @@ use a rung's name. See
 A Stage Pacto created is retired `delivery.environments.retireAfter` (default
 `168h`) after its environment leaves the installation ladder or the contract,
 or a temporary environment passes its `expires`. Retiring deletes the Stage,
-the Flux objects Pacto created for it and, once the service has no Stage left
-in that namespace, its deployer account. Pacto never deletes a namespace or a
-workload, and a pass that read the index or ladder records in part retires
-nothing.
+the Flux objects Pacto created for it and, once the service has no Stage left in that namespace,
+its deployer account. Pacto never deletes a namespace or a workload; a pass
+that read the index or ladder records only in part retires nothing.
 
 The promoter reports `EnvironmentCreated` and `EnvironmentDeleted` once per
-Stage it created, including a delete made while it was down, and posts them as
+Stage it created, including deletes made while it was down, posted as
 CDEvents to `delivery.recorder.cdeventsSink`.
 
 ## What the promoter publishes
@@ -259,22 +256,3 @@ CDEvents to `delivery.recorder.cdeventsSink`.
 
 `pacto delivery environments` and the dashboard's Environments view show the
 rows a reader may see and count the rest.
-
-## The placement policy
-
-For explicit placement, a security owner signs a placement policy: an
-in-toto statement of predicate type `delivery.pacto.trianalab.io/placement/v1`
-signed by a `role: policy` key of `delivery.publishers.policySigners` and
-pushed as tag `placement` to the repository of the
-[signed delivery policy](delivery-security.md#the-signed-delivery-policy).
-An older promoter keeps reading the delivery policy.
-
-```yaml
-predicate:
-  at: "2026-11-22T09:00:00Z"   # signed time; an older policy is ignored
-  rules:                       # first match wins
-    - name: payments-team
-      services: ["pay*"]       # empty places every service
-      environments: ["*"]
-      namespace: "{service}-{environment}"
-```

@@ -45,11 +45,9 @@ func (pl adapterPlanner) retires(ctx context.Context, repo, inferredFrom string,
 		return affected, append(gates, block.GateResult{Gate: "impact", Verdict: "offerings it retires unread: " + err.Error()})
 	}
 	for _, o := range fleet.NewQuery(snap).RetiredBy(inferredFrom) {
-		res, err := pl.s.ImpactEventOnSnapshot(ctx, ImpactEventOptions{Event: impact.Event{Kind: impact.EventRemoved, Offering: o}}, snap)
-		if err != nil {
-			gates = append(gates, block.GateResult{Gate: "impact", Verdict: "consumers of " + o + " unread: " + err.Error()})
-			continue
-		}
+		// An offering event with no traces never fails: it names no
+		// service to resolve and no traces to parse.
+		res, _ := pl.s.ImpactEventOnSnapshot(ctx, ImpactEventOptions{Event: impact.Event{Kind: impact.EventRemoved, Offering: o}}, snap) //nolint:errcheck // see above
 		to := "the offering that binds this adapter"
 		if res.Portability != nil && res.Portability.MovesTo != "" {
 			to = "the canonical offering " + res.Portability.MovesTo

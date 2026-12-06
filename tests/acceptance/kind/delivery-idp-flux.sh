@@ -93,8 +93,14 @@ FLUX_FROM="$(awk '$1 == "upgradeFrom:" { print $2 }' "$FLUX_DIR/VERSION")"
 # it as a no-op, so the run refuses it before anything starts.
 [ -n "$FLUX_FROM" ] && [ "$FLUX_FROM" != "$FLUX_VERSION" ] \
   || fail "files/flux/VERSION upgradeFrom ($FLUX_FROM) must name an earlier release than version ($FLUX_VERSION)"
-# image_of DIR CONTROLLER — the image the vendored Deployment runs.
-image_of() { awk '$1 == "image:" { print $2 }' "$1/deployment-$2.yaml"; }
+# image_of DIR CONTROLLER — the image the vendored Deployment of DIR runs,
+# as repo:tag@digest: the chart installs each controller by the digest
+# DIR/VERSION pins (lib.sh vendored_flux_image, for any vendored copy).
+image_of() {
+  local image
+  image="$(awk '$1 == "image:" { print $2 }' "$1/deployment-$2.yaml")"
+  awk -v i="$image@" '$1 == "image:" && index($2, i) == 1 { print $2 }' "$1/VERSION"
+}
 # flux_objects DIR — kind/name of every vendored object, from its file name.
 flux_objects() { local f b; for f in "$1"/*.yaml; do b="$(basename "$f" .yaml)"; echo "${b%%-*}/${b#*-}"; done; }
 

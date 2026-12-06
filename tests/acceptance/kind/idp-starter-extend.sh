@@ -352,6 +352,7 @@ creates:
   - {group: postgresql.cnpg.io, kind: ScheduledBackup}
 outputs:
   keys: [uri, host, port, dbname, user, password]
+  secret: "{name}-app"
 YAML
 kubectl apply -f "$AD/crossplane/composition-acme-postgres-small.yaml" >/dev/null || fail "the acme-postgres-small Composition was refused"
 reg "$PACTO" push "oci://$REG_HOST/acme/adapters/postgresql/acme-postgres:1.0.0" -p "$AD" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \

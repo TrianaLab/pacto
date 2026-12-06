@@ -138,7 +138,7 @@ func TestInterfaceOutputsPinned(t *testing.T) {
 		"certificate":   "keys [tls.crt tls.key]; status secretName! expiresAt",
 		"dns-record":    "keys []; status record!",
 		"http-route":    "keys []; status url!",
-		"oidc-auth":     "keys []; status ",
+		"oidc-auth":     "keys [client-secret]; status ",
 		"secrets-store": "keys []; status secretName!",
 		"observability": "keys []; status otlpEndpoint! instrumentation!",
 		"backup":        "keys []; status schedule! phase! restore",

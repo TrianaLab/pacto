@@ -245,7 +245,8 @@ func TestAdapterConformanceStates(t *testing.T) {
 }
 
 // TestAdapterConformanceBrownfieldDrift: the cluster's XRD and Compositions
-// as a source reads them now, against the ones the proof was taken on.
+// as a source reads them now, against the ones the proof was taken on; the
+// proofs' own cluster read wins over the fleet's.
 func TestAdapterConformanceBrownfieldDrift(t *testing.T) {
 	xrd := map[string]any{"spec": map[string]any{"group": "catalog.pacto.trianalab.io"}}
 	comps := map[string]map[string]any{"pg-small": {"spec": map[string]any{"mode": "Pipeline"}}}
@@ -265,6 +266,26 @@ func TestAdapterConformanceBrownfieldDrift(t *testing.T) {
 	}
 	if c := drift(adapterkit.BrownfieldOf("uid-b", xrd, comps)); c.State != fleet.ConformanceUnknown {
 		t.Errorf("the target read on another cluster only = %+v", c)
+	}
+	// Proofs that carry their own cluster read keep it over the fleet's.
+	col := testutil.CanonicalCollection(t)
+	conf := col.Revisions[testutil.CanonicalAwsRdsRev].Provenance.Conformance
+	conf.Proofs[0].Proof.Brownfield, conf.Cluster = &proven, &proven
+	col.Brownfield = []fleet.BrownfieldTarget{{Target: "catalog.pacto.trianalab.io/PostgreSQL", Brownfield: adapterkit.BrownfieldOf("uid-a", xrd, comps)}}
+	if c := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Adapters[0].Conformance; c.State != fleet.ConformanceConformant {
+		t.Errorf("the proofs' own cluster read = %+v", c)
+	}
+}
+
+// TestBrownfieldTargets: the targets a cluster was read in key by target.
+func TestBrownfieldTargets(t *testing.T) {
+	a, b := adapterkit.Brownfield{XRD: "x1", Cluster: "c"}, adapterkit.Brownfield{XRD: "x2", Cluster: "c"}
+	got := fleet.BrownfieldTargets([]fleet.BrownfieldTarget{{Target: "g/A", Brownfield: a}, {Target: "g/B", Brownfield: b}})
+	if len(got) != 2 || got["g/A"].XRD != "x1" || got["g/B"].XRD != "x2" {
+		t.Fatalf("%+v", got)
+	}
+	if got := fleet.BrownfieldTargets(nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
 	}
 }
 

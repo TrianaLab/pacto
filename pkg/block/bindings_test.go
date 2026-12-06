@@ -181,7 +181,7 @@ func TestPrivilegedEnumNeedsPerson(t *testing.T) {
 // parameter that sets a field holding a privileged one, or a field the
 // schema does not know, reaches the privileged field through its values, so
 // it is TierNotTunable and needs a person; one that fixes its value, holds a
-// scalar or sets a field with nothing privileged under it is judged as
+// scalar or a list of scalars, or sets a field with nothing privileged under it is judged as
 // before (sec-c S-02).
 func TestOpenObjectOverPrivilegedIsTierNotTunable(t *testing.T) {
 	forProvider := "{fromFieldPath: spec.cfg, toFieldPath: spec.forProvider}"
@@ -201,7 +201,8 @@ func TestOpenObjectOverPrivilegedIsTierNotTunable(t *testing.T) {
 	for node, patch := range map[string]string{
 		`{"type":"array","items":{"type":"integer","minimum":1}}`: ports,
 		`{"type":"object","const":{"allocatedStorage":20}}`:       forProvider,
-		`{"type":"string"}`: unknown,
+		`{"type":"string"}`:                          unknown,
+		`{"type":"array","items":{"type":"string"}}`: unknown,
 	} {
 		if refused, person := judge(t, boundBlock(t, `{"cfg":`+node+`}`, patch)); len(refused) != 0 || person != nil {
 			t.Errorf("%s -> %s: %+v %v", node, patch, refused, person)

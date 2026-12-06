@@ -154,6 +154,9 @@ func (perfRegistry) Layer(context.Context, string, int64) (string, []byte, error
 
 func (perfRegistry) Resolve(context.Context, string) (string, error) { return "", nil }
 
+// ListTags lists no tags: the perf fleet references no interface.
+func (perfRegistry) ListTags(context.Context, string) ([]string, error) { return nil, nil }
+
 // ── seeding ────────────────────────────────────────────────────────────
 
 // toU is v as an object of apiVersion and kind.

@@ -12,8 +12,7 @@ The two automatic levels need [signed records](delivery-records.md#install),
 and records work on any OCI registry. The recorder probes the streams
 repository: where it serves the OCI Referrers API, records are referrers;
 where it does not, as on GHCR and CNCF distribution, they are
-[write-once tags](delivery-records.md#write-once-tags) in the streams
-repository.
+[write-once tags](delivery-records.md#write-once-tags) there.
 
 - The recorder chooses the mode by itself, and a Stage that recorded
   `native` never narrows to tags.
@@ -58,14 +57,14 @@ It needs no identity values: whoever may update a Stage's workload decides
 ([who may decide](delivery-identity.md#who-may-decide)).
 
 With `crds.install=false`, apply the
-delivery CRDs before you turn delivery on. The promoter and the recorder do not
-start without them:
+delivery CRDs before you turn delivery on; the promoter and recorder need them
+to start:
 
 --8<-- "integrations/kubernetes/docs/generated/_delivery-crd-apply.md"
 
 This needs Helm 3.14 or later. Delivery runs in `delivery.namespace`
 (`pacto-delivery`), where the operator holds no
-role, so it cannot act as the promoter. It reads its Secrets only when
+role and so cannot act as the promoter. It reads its Secrets only when
 [watched or granted](least-privilege.md): prefer KMS or keyless recorder
 signing. Set `delivery.createNamespace=false` to
 create the namespace, with the recorder key, yourself. Bind
@@ -99,7 +98,7 @@ The repository of [delivery run records](delivery-run-records.md) must be privat
 
 ## Metrics and Events
 
-The promoter and the recorder serve Prometheus metrics over plain HTTP on
+The promoter and recorder serve Prometheus metrics over plain HTTP on
 port 8080. The promoter's are behind the `<release>-delivery-metrics` Service; set
 `delivery.metrics.serviceMonitor.enabled=true` to create a Prometheus Operator
 ServiceMonitor for it. `delivery.recorder.monitoring.enabled=true` gives the
@@ -147,13 +146,13 @@ Set platform.flux.install=true on this Pacto release, at the chart version it ru
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
-nobody runs a separate install ([what it adds](profiles.md#the-packaged-flux)).
+no separate install runs ([what it adds](profiles.md#the-packaged-flux)).
 Pacto then creates each service's Stages and Flux objects from the
 [installation ladder](delivery-environments.md).
 
 Turning the value off or `helm uninstall` keeps Flux and the workloads it
 applied (`helm.sh/resource-policy: keep`). Keep it, or remove it
-in this order, which stops the controllers so nothing is pruned:
+in this order, stopping the controllers so nothing is pruned:
 
 ```bash
 kubectl -n flux-system scale deployment -l app.kubernetes.io/part-of=flux --replicas=0
@@ -174,8 +173,8 @@ kubectl delete crd -l app.kubernetes.io/part-of=flux
 
 A **Stage** names the applier, such as a Flux `OCIRepository`, and its
 `status.pointer` is the digest it moved the environment to. Only the promoter
-moves it, and the only field it writes on an object it does not own is that
-repository's `spec.ref.digest`. Every change is an **Operation** whose spec
+moves it; on an object it does not own it writes only that repository's
+`spec.ref.digest`. Every change is an **Operation** whose spec
 never changes:
 
 ```mermaid
@@ -324,12 +323,11 @@ kustomize-controller and Argo CD's application controller by default) may.
 On kubeadm clusters, kind included, the admin kubeconfig is in
 `kubeadm:cluster-admins`, not `system:masters`, so let GitOps create the
 pointers or add that user to `gitopsUsers`.
-If one of them is ever recreated without the label, the Stage shows `Ready`
-`False` with the reason `ApplierUnlabelled` and `Mediated` `False` with the
-reason `ApplyRefUnguarded`.
-`kubectl set image` on the workload itself is not mediated: Flux puts it back
-on its next reconcile, and Argo CD does with `selfHeal`; until then it runs
-beside the pointer.
+If one is ever recreated without the label, the Stage shows `Ready` `False`
+(`ApplierUnlabelled`) and `Mediated` `False` (`ApplyRefUnguarded`).
+`kubectl set image` on the workload itself is not mediated: Flux reverts it on
+its next reconcile, Argo CD with `selfHeal`; until then it runs beside the
+pointer.
 The [security model](delivery-security.md) lists what each admission policy
 checks and what stays open.
 
@@ -380,8 +378,8 @@ lists each digest Flux verified in `status.published` and refuses anything else
 as `NotPublished`. Without a `secretRef` or `matchOIDCIdentity` Flux accepts a
 keyless signature from anyone, so such a Stage promotes nothing. Flux reads a
 `matchOIDCIdentity` issuer and subject as regular expressions, so each must be
-anchored (`^...$`) and must not match an identity nobody has: `.*`, or a
-subject left open at the end, counts as no identity at all. A Stage that
+anchored (`^...$`) and match only real identities: `.*` or a subject open at
+the end counts as no identity. A Stage that
 cannot promote has `Ready` `False` with the reason `CandidateUnverified`,
 `CandidateNotFound`, `NoCandidateSource` or `UpstreamUntrusted`.
 
@@ -401,9 +399,9 @@ Label the `OCIRepository` that applies the Stage with
 everyone but the promoter and break-glass off its digest, and give it the same
 `spec.verify`. The value names the one Stage that applies through it, so a
 second Stage cannot drive the same pointer. Without the label, or with another
-Stage's name in it, the promoter may not write the digest either: the Stage has
-`Ready` `False` with the reason `ApplierUnlabelled`, and a refused write shows
-in the operation's `status.message`. A downstream Stage takes only what its upstream lists in
+Stage's name, the promoter may not write the digest either: the Stage has
+`Ready` `False` (`ApplierUnlabelled`) and a refused write shows in the
+operation's `status.message`. A downstream Stage takes only what its upstream lists in
 `status.offered`: versions that passed the published gate and were verified
 there, never one let through on an accepted unknown.
 

@@ -233,7 +233,7 @@ producers and the external references of provisioned resources. Keep it behind
 the same network and auth boundary as the dashboard. Targets and provisioning
 records share one bound, and a response cut by it sets `truncated`.
 
-**POST status codes.** A non-2xx response is a JSON object `{ "code": <stable-code>, "message": <generic> }`. The `code` is stable and the `message` is generic; neither contains the underlying error text, keys or signature bytes. The server logs verification failures and server-side errors and keeps them from the caller. TLS termination is the host's responsibility. Signature verification is always on and cannot be disabled.
+**POST status codes.** A non-2xx response is a JSON object `{ "code": <stable-code>, "message": <generic> }`. Neither contains the underlying error text, keys or signature bytes. The server logs verification failures and server-side errors and keeps them from the caller. TLS termination is the host's responsibility. Signature verification is always on and cannot be disabled.
 
 | Status | Code | When |
 |--------|------|------|
@@ -279,11 +279,11 @@ A server with only subject prefixes and an empty ledger is ready, with an empty 
 
 ## Trust store and trust config
 
-A trust store is a single `.pub` file or a directory of `.pub` files (base64 public keys: the 32 bytes of an Ed25519 key or the PKIX encoding of an Ed25519 or ML-DSA key). The filename binds the producer: `<producerId>__<keyId>.pub` authorizes key `keyId` for producer `producerId`, while a bare `<keyId>.pub` binds the producer whose id equals the key id.
+A trust store is one `.pub` file or a directory of them (base64 public keys: the 32 bytes of an Ed25519 key or the PKIX encoding of an Ed25519 or ML-DSA key). The filename binds the producer: `<producerId>__<keyId>.pub` authorizes key `keyId` for producer `producerId`; a bare `<keyId>.pub` binds the producer whose id equals the key id.
 
-**Authentication and authorization are separate.** An envelope whose `keyId` is not in the trust store is rejected as an unknown key. An unsigned envelope, an unsupported algorithm or a bad signature is rejected. The envelope's `producer.id` must then match the key's bound producer, so a trusted key cannot sign as another producer.
+**Authentication and authorization are separate.** Unsigned envelopes, unsupported algorithms, bad signatures and unknown keys (a `keyId` absent from the trust store) are rejected. The envelope's `producer.id` must then match the key's bound producer, so a trusted key cannot sign as another producer.
 
-**Rotation.** Add a new `<producerId>__<newKeyId>.pub`, sign with the new `keyId` and remove the old entry. The producer identity survives the key change.
+**Rotation.** Add `<producerId>__<newKeyId>.pub`, sign with the new `keyId` and remove the old entry. The producer identity survives the key change.
 
 **Structured trust configuration** for per-key allowlists:
 
@@ -342,7 +342,7 @@ send an empty EvidenceSet.
 
 Loading validates the schema version, identifier grammar, duplicate key ids, contradictory producer bindings, missing or traversing key files and malformed patterns.
 
-**Distributing the trust store is an out-of-band operator responsibility.** The protocol verifies against whatever keys the host trusts and never fetches them. In Kubernetes the trust store is a Secret mounted read-only (`evidence.trust.existingSecret`).
+**Distributing the trust store is an out-of-band operator responsibility.** The protocol never fetches keys; it verifies against those the host trusts. In Kubernetes the trust store is a Secret mounted read-only (`evidence.trust.existingSecret`).
 
 For Kubernetes deployment (trust store, trust config, subjects, registry credentials), see [The Evidence Server](integrations/kubernetes/evidence-server.md).
 

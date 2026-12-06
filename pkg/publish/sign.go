@@ -58,10 +58,7 @@ func SignDigest(ctx context.Context, reg Registry, s Signer, repo, digest string
 // repo@digest (predicate adapterkit.PredicateConformance) and attaches it
 // as the adapter's referrer, as SignDigest attaches a signature.
 func AttachConformance(ctx context.Context, reg Registry, s Signer, repo, digest string, p adapterkit.Proof) error {
-	predicate, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
+	predicate, _ := json.Marshal(p) // a Proof holds only strings, numbers and string maps
 	return attest(ctx, reg, s, repo, digest, adapterkit.PredicateConformance, predicate)
 }
 

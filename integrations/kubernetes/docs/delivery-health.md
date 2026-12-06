@@ -10,8 +10,8 @@ The Pacto resource ships inside every version and names its own target, so
 `pacto.contract` and `pacto.runtime` count only a Pacto that evaluated the
 workload the Stage says the service runs: `spec.workload` (`kind` and `name`
 in the Stage's namespace), or the Deployment named `spec.service.name` when
-it is empty. A Pacto that checked another workload, a decoy a version shipped
-for example, is Unknown. A Stage Pacto creates from the installation ladder
+it is empty. A Pacto that checked another workload, such as a shipped decoy,
+is Unknown. A Stage Pacto creates from the installation ladder
 sets `spec.workload`.
 
 With no Pacto resource, they count a workload the operator linked to the
@@ -46,14 +46,13 @@ spec:
           provider: pacto.runtime
 ```
 
-The checks run on the time since Flux applied the version, all at once, and
-one that takes longer than a minute is Unknown. The promoter works on
-`delivery.promoter.workers` (4 by default) operations and Stages at a time, so a slow
-provider does not hold up the others. Any Fail rolls it
-back, all Pass verifies it and anything else waits; when `window` runs out a
-person is asked to accept the unknown or reject the version. While that
-question waits, the checks run again every `recheck`: a Fail still rolls the
-version back and all Pass verifies it without the person.
+The checks run at once on the time since Flux applied the version; one taking
+over a minute is Unknown. The promoter works on `delivery.promoter.workers`
+(4 by default) operations and Stages at a time, so a slow provider holds up no
+others. Any Fail rolls the version back, all Pass verifies it and anything
+else waits; when `window` runs out a person is asked to accept the unknown or
+reject the version. Meanwhile the checks rerun every `recheck`: a Fail still
+rolls back and all Pass verifies without the person.
 
 ## Providers
 
@@ -82,9 +81,9 @@ A credential is `credential: {secretKeyRef: {name, key}}`, a Secret in
 `delivery.namespace` sent as a bearer token, never a literal. A `mira` or
 `http` verdict is unsigned, so its Pass never clears a production Stage.
 
-A provider inside the cluster often has a certificate from an internal CA.
-Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name
-it, so the promoter trusts it on top of the public roots:
+For a provider with an internal-CA certificate, put that CA's PEM
+certificates in a ConfigMap in `delivery.namespace` and name it; the promoter
+trusts it on top of the public roots:
 
 ```yaml
 delivery:
@@ -109,10 +108,10 @@ span per request served. Its params:
 | `where` | none | Extra Mira terms as JSON, for example the namespace |
 | `matchVersion` | `false` | Count only spans whose `service.version` is the contract's `service.version` |
 
-By default the provider counts every span of the service in the window, so
-while a rollout is still replacing pods the old version's spans count too:
-they can hide a breach or fail a clean version. The window starts when Flux or
-Argo CD reports the version applied, not when the rollout finished. Set
+By default it counts every span of the service in the window, so mid-rollout
+the old version's spans count too and can hide a breach or fail a clean
+version. The window starts when Flux or Argo CD reports the version applied,
+before the rollout finishes. Set
 `matchVersion: "true"` to judge only the version under check, once the service
 sets the `service.version` resource attribute to its contract's
 `service.version` (for example through `OTEL_RESOURCE_ATTRIBUTES`). Without a
@@ -121,9 +120,9 @@ contract version to match, the check is Unknown.
 A read that fails or stops short is Unknown. Mira's query API has no count, so
 the provider pages through the spans and stops at 200,000 per query. A window
 holding more is judged on its newest `soak` only, and the message says so; if
-even that holds more, the check is Unknown, so narrow it with `where`. The
-citation holds the exact queries with absolute time bounds, so posting them to
-Mira again reads the same spans.
+even that holds more, the check is Unknown: narrow it with `where`. The
+citation holds the exact queries with absolute time bounds, so reposting them
+to Mira reads the same spans.
 
 ### What a verdict can prove
 
@@ -183,8 +182,8 @@ also says when the operation that shipped the running version is gone. The
 Stage's `Watched` condition is `True` while that result passed. It turns
 `False` with reason `RecheckUnknown` while nothing watches the running version
 (a provider down, too many spans, no coverage) and `RecheckFailed` after a
-Fail. The promoter emits an Event when it turns `False`, and the
-`pacto_delivery_stage_watched` gauge drops to 0, so you can alert on it.
+Fail. When it turns `False` the promoter emits an Event and the
+`pacto_delivery_stage_watched` gauge drops to 0, for alerting.
 
 ### Where the re-check shows
 
@@ -194,7 +193,7 @@ read `Watched` only while the result is about the running version; see
 [status, progress and lifecycle](delivery-status.md). A `pacto.contract`
 verdict cites, for each Pacto it judged, `<pacto>.target` (its fleet target
 key), `<pacto>.contractStatus`, `<pacto>.evaluatedAt` and `<pacto>.findings`
-(the codes of its error and warning findings, at most 10), so it links to the
+(the codes of its error and warning findings, at most 10), linking to the
 compliance findings behind it.
 
 ## Explain

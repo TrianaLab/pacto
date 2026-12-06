@@ -62,11 +62,15 @@ func TestRendersOnDefaultsToWorkload(t *testing.T) {
 
 // TestParseBindingRefusesWhatItCannotRead: an oversized file, an unknown
 // key, too many entries, an observed producer beside refs or without its
-// detection, an empty environment or ref and a creates entry with no kind.
+// detection, an empty environment or ref, a creates entry with no kind, too
+// many classes and a target with no kind.
 func TestParseBindingRefusesWhatItCannotRead(t *testing.T) {
 	many := "producers:\n" + strings.Repeat("x", 0)
+	classes := "producer: r@sha256:a\nclasses:\n"
 	for i := range maxBindingEntries + 1 {
-		many += "  e" + string(rune('a'+i%26)) + string(rune('a'+i/26)) + ": r@sha256:a\n"
+		key := "e" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+		many += "  " + key + ": r@sha256:a\n"
+		classes += "  " + key + ": c\n"
 	}
 	for _, bad := range []string{
 		strings.Repeat("#", MaxOfferingFileBytes+1),
@@ -76,6 +80,8 @@ func TestParseBindingRefusesWhatItCannotRead(t *testing.T) {
 		"observed: {name: a}\n",
 		"producers: {a: \"\"}\n",
 		"creates: [{group: g}]\n",
+		classes,
+		"target: {apiVersion: a/v1}\n",
 	} {
 		if _, err := ParseBinding([]byte(bad)); err == nil {
 			t.Errorf("%.40q read", bad)
@@ -321,5 +327,30 @@ func TestAdapterKeyConflict(t *testing.T) {
 	b.Outputs.SecretStore = "reg.io/catalog/secrets-store@sha256:a"
 	if got := CheckAdapters(b, adapters); len(got) != 0 {
 		t.Fatal(at(got))
+	}
+	// A ref that was not read is judged by none of the rules.
+	delete(adapters, fork)
+	b.Outputs.SecretStore = ""
+	if got := CheckAdapters(b, adapters); len(got) != 0 {
+		t.Fatal(at(got))
+	}
+}
+
+// TestAdapterTargetAndFields: a target keys by group and kind, a field lands
+// on its fields entry or the same path under spec and a class picks its
+// Composition, an absent class reading as default.
+func TestAdapterTargetAndFields(t *testing.T) {
+	if got := (AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}).Key(); got != "catalog.pacto.trianalab.io/PostgreSQL" {
+		t.Fatal(got)
+	}
+	a := binding(t, "producer: "+cnpg+"\ntarget: {apiVersion: a/v1, kind: X}\nclasses: {default: pg-default, small: pg-small}\nfields: {storageGi: {to: spec.parameters.size, format: \"{}Gi\"}}\n")
+	if got := a.FieldTarget("storageGi"); got != (AdapterField{To: "spec.parameters.size", Format: "{}Gi"}) {
+		t.Fatalf("%+v", got)
+	}
+	if got := a.FieldTarget("version"); got != (AdapterField{To: "spec.version"}) {
+		t.Fatalf("%+v", got)
+	}
+	if a.Composition("small") != "pg-small" || a.Composition("") != "pg-default" || a.Composition("large") != "" {
+		t.Fatal(a.Classes)
 	}
 }

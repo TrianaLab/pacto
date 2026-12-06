@@ -127,7 +127,8 @@ func TestKebab(t *testing.T) {
 
 // TestBundleRefsOncePerAdapter: two classes binding one adapter name it
 // once, so pinning or a copy rewrites it once and never doubles the digest;
-// the contract's refs come first, the producers file's after.
+// the contract's refs come first, the producers file's after; no producers
+// file or an unreadable one adds none.
 func TestBundleRefsOncePerAdapter(t *testing.T) {
 	const kserve = "oci://ghcr.io/trianalab/pacto/catalog/adapters/model/kserve:1.0.0"
 	data := []byte("adapterByClass:\n  a: " + kserve + "\n  b: " + kserve + "\n  c: oci://x.test/envoy:1.0.0\n")
@@ -137,5 +138,10 @@ func TestBundleRefsOncePerAdapter(t *testing.T) {
 	}
 	if got := BundleRefs(c, []byte("producer: oci://x.test/pkg:1.0.0\n")); !slices.Equal(got, []string{"oci://x.test/iface:1.0.0", "oci://x.test/pkg:1.0.0"}) {
 		t.Errorf("BundleRefs = %v, want the implements ref and the package", got)
+	}
+	for _, producers := range [][]byte{nil, []byte("price: none\n")} {
+		if got := BundleRefs(c, producers); !slices.Equal(got, []string{"oci://x.test/iface:1.0.0"}) {
+			t.Errorf("BundleRefs(%q) = %v, want the implements ref alone", producers, got)
+		}
 	}
 }

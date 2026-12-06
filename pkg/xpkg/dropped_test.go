@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -71,5 +72,50 @@ func TestCompositionNames(t *testing.T) {
 	}
 	if _, err := CompositionNames([]byte("kind: [")); err == nil {
 		t.Error("a stream that does not parse is an error")
+	}
+}
+
+// TestDroppedInUseErrorsAndLegacyRefs: a cluster that serves no Compositions
+// holds none, an unread Composition or composite list and an unread package
+// are errors, and a Crossplane 1 spec.compositionRef counts as a use.
+func TestDroppedInUseErrorsAndLegacyRefs(t *testing.T) {
+	xrd := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "CompositeResourceDefinition",
+		"metadata": map[string]any{"name": "postgresqls.catalog.pacto.trianalab.io"},
+		"spec":     map[string]any{"group": "catalog.pacto.trianalab.io", "names": map[string]any{"kind": "PostgreSQL", "plural": "postgresqls"}}}}
+	comp := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "Composition",
+		"metadata": map[string]any{"name": "postgresql-large", "ownerReferences": []any{map[string]any{"apiVersion": "pkg.crossplane.io/v1", "kind": "ConfigurationRevision", "name": "postgresql-0123456789ab", "uid": "u"}}},
+		"spec":     map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL"}}}}
+	legacy := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL",
+		"metadata": map[string]any{"name": "cluster-db"}, "spec": map[string]any{"compositionRef": map[string]any{"name": "postgresql-large"}}}}
+	lists := map[schema.GroupVersionResource]string{compositionsGVR: "List", xrdsGVR: "List", pgComposite: "PostgreSQLList"}
+	none := func(context.Context) ([]string, error) { return nil, nil }
+
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, xrd, comp, legacy)
+	got, err := DroppedInUse(t.Context(), dyn, "postgresql", none)
+	if err != nil || !slices.Equal(got, []string{"PostgreSQL cluster-db uses Composition postgresql-large"}) {
+		t.Fatalf("legacy ref: %q %v", got, err)
+	}
+	if _, err := DroppedInUse(t.Context(), dyn, "postgresql", func(context.Context) ([]string, error) { return nil, errors.New("no package") }); err == nil || err.Error() != "no package" {
+		t.Errorf("unread package: %v", err)
+	}
+	dyn.PrependReactor("list", "postgresqls", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("composites forbidden")
+	})
+	if _, err := DroppedInUse(t.Context(), dyn, "postgresql", none); err == nil || err.Error() != "composites forbidden" {
+		t.Errorf("unread composites: %v", err)
+	}
+
+	notServed := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists)
+	notServed.PrependReactor("list", "compositions", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewNotFound(compositionsGVR.GroupResource(), "")
+	})
+	if got, err := DroppedInUse(t.Context(), notServed, "postgresql", none); err != nil || got != nil {
+		t.Errorf("no Crossplane: %q %v", got, err)
+	}
+	notServed.PrependReactor("list", "compositions", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("compositions forbidden")
+	})
+	if _, err := DroppedInUse(t.Context(), notServed, "postgresql", none); err == nil || err.Error() != "compositions forbidden" {
+		t.Errorf("unread Compositions: %v", err)
 	}
 }

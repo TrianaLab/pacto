@@ -482,7 +482,7 @@ func (k *kit) guarantees() {
 // honoured (attested) when why is "".
 func (k *kit) weakerOr(name, why string) {
 	if why != "" {
-		k.refuse(refusal.ProviderCannotSatisfy, name, "the adapter's "+why+", which is weaker than the interface's")
+		k.refuse(refusal.ProviderCannotSatisfy, name, "the adapter is weaker than the interface: its "+why)
 		return
 	}
 	k.r.Guarantees = append(k.r.Guarantees, Guarantee{Name: name, Status: GuaranteeAttested})

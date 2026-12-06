@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -192,5 +193,74 @@ func attestersRefused(t *testing.T, noRoot func() (root.TrustedMaterial, bool, e
 	keyless := []block.Publisher{{Identity: "carol@acme.io", Issuer: "https://issuer", Attests: []block.Kind{block.KindAdapter}}}
 	if _, err := Attesters(keyless, func() (root.TrustedMaterial, bool, error) { return nil, false, errors.New("offline") }); err == nil {
 		t.Error("a keyless attester read with no trusted root")
+	}
+}
+
+// unlistedReferrers is memReferrers whose referrer list does not read.
+type unlistedReferrers struct{ memReferrers }
+
+func (unlistedReferrers) Referrers(context.Context, string, string, string) ([]string, error) {
+	return nil, errTest
+}
+
+// TestConformanceProofsBoundsAndRefusals: an unread referrer list is an
+// error, a read stops at maxSignatures proofs and a signature over another
+// statement type signs no proof.
+func TestConformanceProofsBoundsAndRefusals(t *testing.T) {
+	d := "sha256:" + strings.Repeat("a", 64)
+	if _, err := ConformanceProofs(t.Context(), unlistedReferrers{}, "r", d, nil); !errors.Is(err, errTest) {
+		t.Errorf("unread referrers: %v", err)
+	}
+	var many memReferrers
+	for range maxSignatures + 1 {
+		many.refs = append(many.refs, memRef{adapterkit.PredicateConformance, []byte("{}")})
+	}
+	got, err := ConformanceProofs(t.Context(), many, "r", d, nil)
+	if len(got) != maxSignatures || err == nil || !strings.HasPrefix(err.Error(), "1 referrers of r@"+d+" were not read") {
+		t.Errorf("past maxSignatures: %d proofs, %v", len(got), err)
+	}
+	slsa := Attester{Name: "slsa", Verify: func([]byte, []byte) (string, error) { return SignPredicate, nil }}
+	if p := signedProof(proofBundle(t, d, "sha256:ad", "slsa"), []Attester{slsa}); p.Signer != "" || p.Attests {
+		t.Errorf("a signature over another statement type signs a proof: %+v", p)
+	}
+}
+
+// TestAttestersReadTheRootOnce: keyless attesters share one trusted root
+// read, each named by its identity and issuer.
+func TestAttestersReadTheRootOnce(t *testing.T) {
+	reads := 0
+	keyless := func() (root.TrustedMaterial, bool, error) { reads++; return &root.TrustedRoot{}, true, nil }
+	ps := []block.Publisher{
+		{Identity: "carol@acme.io", Issuer: "https://issuer", Attests: []block.Kind{block.KindAdapter}},
+		{Identity: "dave@acme.io", Issuer: "https://issuer", Attests: []block.Kind{block.KindAdapter}},
+	}
+	got, err := Attesters(ps, keyless)
+	if err != nil || reads != 1 || len(got) != 2 || got[0].Name != "carol@acme.io from https://issuer" || got[1].Name != "dave@acme.io from https://issuer" {
+		t.Fatalf("%+v %v after %d root reads", got, err, reads)
+	}
+}
+
+// TestCopyConformanceRefusals: an unread referrer list, more than
+// maxReferrers referrers, an unreadable referrer and a destination that is
+// no digest each stop the copy with an error.
+func TestCopyConformanceRefusals(t *testing.T) {
+	d := "sha256:" + strings.Repeat("a", 64)
+	if err := CopyConformance(t.Context(), unlistedReferrers{}, "src", d, "dst", d); !errors.Is(err, errTest) {
+		t.Errorf("unread referrers: %v", err)
+	}
+	var many memReferrers
+	for range maxReferrers + 2 {
+		many.refs = append(many.refs, memRef{SignPredicate, []byte("{}")})
+	}
+	if err := CopyConformance(t.Context(), many, "src", d, "dst", d); err == nil || !strings.HasPrefix(err.Error(), "2 referrers of src@"+d+" were not copied") {
+		t.Errorf("past maxReferrers: %v", err)
+	}
+	unreadable := memReferrers{refs: []memRef{{adapterkit.PredicateConformance, nil}}}
+	if err := CopyConformance(t.Context(), unreadable, "src", d, "dst", d); !errors.Is(err, errTest) || !strings.HasPrefix(err.Error(), "0: ") {
+		t.Errorf("unreadable referrer: %v", err)
+	}
+	proof := memReferrers{refs: []memRef{{adapterkit.PredicateConformance, []byte("{}")}}}
+	if err := CopyConformance(t.Context(), proof, "src", d, "dst", "nodigest"); err == nil {
+		t.Error("a destination that is no digest took the proof")
 	}
 }

@@ -147,7 +147,7 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, 
 			env = append(env, map[string]any{"name": k.Name, "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": c.Secret, "key": k.Key}}})
 			items[i] = map[string]any{"key": k.Key, "path": k.Name}
 		}
-		volumes = append(volumes, map[string]any{"name": c.Secret, "secret": map[string]any{"secretName": c.Secret, "items": items}})
+		volumes = append(volumes, map[string]any{"name": volumeName(c.Secret), "secret": map[string]any{"secretName": c.Secret, "items": items}})
 	}
 	if from != nil {
 		container["envFrom"] = from
@@ -163,6 +163,16 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, 
 	doc["apiVersion"], doc["kind"], doc["metadata"] = pod.apiVersion, workload.Kind, map[string]any{"name": workload.Name}
 	patch, _ := json.Marshal(doc) // plain maps and strings: Marshal cannot fail
 	return map[string]any{"patch": string(patch), "target": map[string]any{"kind": workload.Kind, "name": workload.Name}}, nil
+}
+
+// volumeName is the pod volume of the connection Secret secret: its name,
+// shortened with a hash past the 63 characters a volume name (a DNS label)
+// holds, as ResourceName shortens a resource's.
+func volumeName(secret string) string {
+	if len(secret) <= 63 {
+		return secret
+	}
+	return strings.TrimRight(secret[:54], "-") + "-" + hex8(secret)
 }
 
 // secretNames is the Secrets of conns, joined.

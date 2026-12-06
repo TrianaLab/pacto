@@ -157,7 +157,7 @@ func boundToRepository(ref, name string) bool {
 
 // keepDiscovered drops every revision the listing cannot vouch for, with
 // the services the registry rows name for it, and returns how many: its
-// pulled contract is no template or offering (the kind annotation is the
+// pulled contract is a service, no template, offering, interface or adapter (the kind annotation is the
 // pusher's word), or its name is not its repository's, so a bundle pushed
 // to another repository never speaks for the service it names.
 func keepDiscovered(coll *fleet.Collection) int {
@@ -334,7 +334,7 @@ func pactoOwned(name string) bool {
 }
 
 // classifyAll classifies cands, Workers at a time, and returns the pinned
-// refs of the templates and offerings, deduplicated, and how many could not
+// refs of the templates, offerings, interfaces and adapters, deduplicated, and how many could not
 // be classified. A candidate the timeout stopped is not counted: the
 // listing reads truncated instead.
 func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []string, unreadable int) {
@@ -357,7 +357,7 @@ func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []st
 		switch {
 		case r.err != nil && ctx.Err() == nil:
 			unreadable++
-		case (r.kind == oci.KindTemplate || r.kind == oci.KindOffering) && !slices.Contains(refs, r.ref):
+		case r.kind != "" && r.kind != oci.KindService && !slices.Contains(refs, r.ref):
 			refs = append(refs, r.ref)
 		}
 	}

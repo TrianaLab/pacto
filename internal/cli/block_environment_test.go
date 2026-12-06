@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -178,5 +179,22 @@ func TestCatalogCallerCarriesTheCluster(t *testing.T) {
 	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
 	if err != nil || app.BlockCallerOf(ctx).Declare.Dynamic == nil {
 		t.Fatalf("pacto_block_plan over stdio: %+v %v", app.BlockCallerOf(ctx).Declare, err)
+	}
+}
+
+// TestMCPBlocksLiveLeg: pacto_block_test's live leg over stdio reads the
+// cluster the kubeconfig reaches, and a kubeconfig that reaches none is
+// ClusterUnreachable.
+func TestMCPBlocksLiveLeg(t *testing.T) {
+	svc := app.NewService(nil, nil)
+	d := defaultDeps()
+	d.newDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context())
+	if err != nil || app.BlockCallerOf(ctx).LiveCluster == nil {
+		t.Fatalf("%+v %v", app.BlockCallerOf(ctx), err)
+	}
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	if _, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context()); !isCode(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "no kubeconfig") {
+		t.Fatal(err)
 	}
 }

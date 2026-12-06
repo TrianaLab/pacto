@@ -114,3 +114,37 @@ func TestRewriteBundleRefsErrors(t *testing.T) {
 		t.Error("an unreadable file was not an error")
 	}
 }
+
+// A reference only the producers file names is swapped there, and the
+// contract is copied as it was.
+func TestRewriteBundleRefsProducersOnly(t *testing.T) {
+	c, _ := contract.Parse(strings.NewReader(rewriteYAML))
+	const adapter = "oci://src.test/adapters/cnpg:1.0.0"
+	b := &contract.Bundle{Contract: c, RawYAML: []byte(rewriteYAML), FS: fstest.MapFS{
+		"pacto.yaml":     {Data: []byte(rewriteYAML)},
+		"producers.yaml": {Data: []byte("adapter: " + adapter + "\n")},
+	}}
+	got, err := oci.RewriteBundleRefs(b, map[string]string{adapter: "oci://dst.test/adapters/cnpg:1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := fs.ReadFile(got.FS, "producers.yaml"); string(p) != "adapter: oci://dst.test/adapters/cnpg:1.0.0\n" {
+		t.Errorf("producers.yaml = %q", p)
+	}
+	if string(got.RawYAML) != rewriteYAML {
+		t.Errorf("pacto.yaml changed: %q", got.RawYAML)
+	}
+}
+
+// A bundle with no producers file gains none from a rewrite.
+func TestRewriteBundleRefsNoProducersFile(t *testing.T) {
+	c, _ := contract.Parse(strings.NewReader(rewriteYAML))
+	b := &contract.Bundle{Contract: c, RawYAML: []byte(rewriteYAML), FS: fstest.MapFS{"pacto.yaml": {Data: []byte(rewriteYAML)}}}
+	got, err := oci.RewriteBundleRefs(b, map[string]string{"oci://src.test/x:1.0": "oci://dst.test/x:2.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.Stat(got.FS, "producers.yaml"); err == nil {
+		t.Error("the rewrite added a producers file")
+	}
+}

@@ -546,7 +546,7 @@ func TestBrownfieldAdapterNeedsNoProducer(t *testing.T) {
 
 // TestOpenConformance: a conformance proof opens only when its statement
 // is a conformance statement and its signature verifies; a field a newer
-// kit adds is ignored.
+// kit adds is ignored; a statement with no sha256 subject never opens.
 func TestOpenConformance(t *testing.T) {
 	want := adapterkit.Proof{Interface: adapterkit.Identity{Slug: "postgresql", Major: 1}, Core: "sha256:c", Adapter: "sha256:a", Kit: "v1", Serves: []string{"small"}}
 	payload, _ := json.Marshal(map[string]any{"_type": StatementType, "subject": []Subject{{Name: cnpgRepo, Digest: map[string]string{"sha256": strings.Repeat("ab", 32)}}},
@@ -569,5 +569,13 @@ func TestOpenConformance(t *testing.T) {
 	other, _, _ := SignRefusal(t.Context(), plainSigner{}, NewRefusalStatement("sha256:ab", PublishRefusal{}))
 	if _, err := OpenConformance(other, func(_, _ []byte) error { return nil }); err == nil {
 		t.Fatal("a refusal opened as a conformance proof")
+	}
+	bare, _ := json.Marshal(map[string]any{"_type": StatementType, "predicateType": adapterkit.PredicateConformance, "predicate": want})
+	unnamed, err := plainSigner{}.Sign(t.Context(), PayloadType, bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenConformance(unnamed, func(_, _ []byte) error { return nil }); err == nil || err.Error() != "the statement names no sha256 subject" {
+		t.Fatalf("a statement with no subject opened: %v", err)
 	}
 }

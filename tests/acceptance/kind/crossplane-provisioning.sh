@@ -665,8 +665,13 @@ pass "the adapter may create $XR in $APP_NS and may not create Secrets or Config
 
 section "STEP 8 (forged_intent): an intent signed outside the provision-scoped trust writes nothing"
 last_seq() { kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data.lastSeq}'; }
+# The adapter records an intent's seq once it ran the whole intent, after
+# the XR it wrote reads Ready: wait for the seq orders' XR was written at.
+ORDERS_SEQ="$(xr orders-database-staging | jq -r '.metadata.annotations["pacto.trianalab.io/intent-seq"] // empty')"
+[ -n "$ORDERS_SEQ" ] || fail "the XR orders-database-staging names no intent seq: $(xr orders-database-staging | jq -c .metadata.annotations)"
+orders_recorded() { [ "$(last_seq)" = "$ORDERS_SEQ" ]; }
+eventually 60 orders_recorded || fail "the adapter's state never recorded seq $ORDERS_SEQ, the intent orders-database-staging was written at: lastSeq $(last_seq)"
 SEQ="$(last_seq)"
-[ -n "$SEQ" ] || fail "the adapter's state holds no lastSeq after applying intents"
 FORGED="$(reg "$FORGE_BIN" -repository "$REG_HOST/pacto-delivery-streams" -cluster "$CLUSTER_UID" -namespace "$APP_NS" \
   -name forged-database-staging -revision "$(c ledger 1.1.0)" -offering "$OFFERING_REF")" || fail "provisionforge could not push the forged intent"
 nothing_written() { ! kubectl -n "$APP_NS" get "$XR" forged-database-staging >/dev/null 2>&1 && [ "$(last_seq)" = "$SEQ" ]; }

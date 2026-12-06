@@ -1354,3 +1354,59 @@ func TestAdvertisedChartVersion(t *testing.T) {
 		t.Fatalf("stale: %v", err)
 	}
 }
+
+// detectionFile is a detection read now whose installation publishes
+// under registry ("" for no installation).
+func detectionFile(t *testing.T, registry string) string {
+	t.Helper()
+	res := detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: joinHub}
+	if registry != "" {
+		res.Installation = &detect.Installation{Registry: registry}
+	}
+	raw, _ := json.Marshal(res)
+	return writeTemp(t, "detection.json", string(raw))
+}
+
+// TestDetectedInterfacesReadsTheAdvertisedMap: a detection that advertises
+// no registry reads no map and says so; an advertised registry with no
+// map published reads none with no reason, and one that cannot be read
+// says why.
+func TestDetectedInterfacesReadsTheAdvertisedMap(t *testing.T) {
+	e := newCatEnv(t, false)
+	read := func(registry string) delivery.InterfaceReader {
+		return DetectedInterfaces(nil, detectionFile(t, registry), nil, time.Now)(t.Context())
+	}
+	if r := read(""); !strings.Contains(r.Why, "advertises no registry") {
+		t.Errorf("no registry: %+v", r)
+	}
+	if r := read(e.registry); r.Map != nil || r.Why != "" {
+		t.Errorf("no map published: %+v", r)
+	}
+	if r := read("127.0.0.1:1/acme"); r.Map != nil || !strings.Contains(r.Why, "reading the platform map") {
+		t.Errorf("a registry not read: %+v", r)
+	}
+}
+
+// TestPlanSourcesProofsAndInterfaces: a client with no proof reader or
+// platform map reader leaves each unknown, saying so; one with them
+// answers what they read.
+func TestPlanSourcesProofsAndInterfaces(t *testing.T) {
+	none := planSources{d: &Delivery{}}
+	if got := none.AdapterProofs(t.Context(), delivery.StageObject{}, []string{"a"}); len(got) != 1 || got[0].Ref != "a" || got[0].Err != "this client reads no conformance proofs" {
+		t.Errorf("no proof reader: %+v", got)
+	}
+	if got := none.Interfaces(t.Context(), delivery.StageObject{}); got.Why != "this client reads no platform map" {
+		t.Errorf("no map reader: %+v", got)
+	}
+	some := planSources{d: &Delivery{
+		AdapterProofs: func(_ context.Context, refs []string) []delivery.AdapterProofs {
+			return []delivery.AdapterProofs{{Ref: refs[0], Publisher: "vendor"}}
+		},
+		Interfaces: func(context.Context) delivery.InterfaceReader { return delivery.InterfaceReader{Why: "read"} }}}
+	if got := some.AdapterProofs(t.Context(), delivery.StageObject{}, []string{"a"}); len(got) != 1 || got[0].Publisher != "vendor" {
+		t.Errorf("a proof reader: %+v", got)
+	}
+	if got := some.Interfaces(t.Context(), delivery.StageObject{}); got.Why != "read" {
+		t.Errorf("a map reader: %+v", got)
+	}
+}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -8,8 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/runtime"
+	dynfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -120,5 +127,103 @@ func (w *offeringWorld) wantAdapterPublished(t *testing.T, req DeclareRequest, i
 	}
 	if rec, _ := contract.ReadInferredRecord(b.FS); !res.Signed || rec.Declaration.InferredFrom != inferredFrom || rec.Declaration.Asker.Subject != "admin@acme.com" {
 		t.Fatalf("%+v %s", res, rec.Marshal())
+	}
+}
+
+// adapterChange is the canonical adapter change accepting the inferred
+// offering from (an oci reference) as acme-xpostgres, implementing iface.
+func adapterChange(from, iface string) block.Change {
+	inferred := block.ParseRef(strings.TrimPrefix(from, "oci://"))
+	return block.Change{Kind: block.KindAdapter, Name: "acme-xpostgres", Start: &block.Start{Inferred: &inferred},
+		Edit: &block.Edit{Set: map[string]any{"implements": iface}}}
+}
+
+// TestAdapterPlannerPlansAndPublishes: the canonical planner drafts an
+// adapter from an inferred start through the declare engine, its plan
+// read by the caller and its retire gate read from the caller's fleet,
+// and a person's publish signs it at the version planned.
+func TestAdapterPlannerPlansAndPublishes(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	iface := w.publishInterface(t)
+	files := brownfieldContribution(t)
+	files["source/object.yaml"] = strings.Replace(files["source/object.yaml"], "  scope: Namespaced\n", "  scope: Namespaced\n  connectionSecretKeys: [host, port, dbname, username, password, uri]\n", 1)
+	from, _ := w.contribute(t, w.repo, 3, files, w.kp)
+	req := w.offerReq("")
+	req.Registry, req.Dynamic = w.host+"/acme/adapters", nil
+	req.Fleet = &fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{{Code: "SOURCE_UNAVAILABLE", Message: "oci down"}}}
+	seenBy := &BlockSeen{}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: req, Seen: seenBy})
+	pl := canonicalPlanner{importPlanner{w.svc, block.KindAdapter}}
+	c := adapterChange(from, iface)
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seenBy.DeclarePlan == nil || seenBy.DeclarePlan.BundleRepo != w.host+"/acme/adapters/acme-xpostgres" || p.IntentDigest == "" {
+		t.Fatalf("%+v %+v", seenBy.DeclarePlan, p)
+	}
+	if len(p.Gates) != 1 || !strings.Contains(p.Gates[0].Verdict, "offerings it retires unread") {
+		t.Fatalf("a fleet read in part: %+v", p.Gates)
+	}
+	w.withOwnerPolicy(t)
+	w.login(personToken("admin@acme.com"))
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{})
+	if err != nil || ref.Repo != w.host+"/acme/adapters/acme-xpostgres" || ref.Version != "1.0.0" || ref.Digest == "" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+}
+
+// TestAdapterRetiresMovesConsumers: retiring an offering accepted from
+// the same inferred offering names its consumers with the canonical
+// offering they move to.
+func TestAdapterRetiresMovesConsumers(t *testing.T) {
+	snap := testutil.CanonicalFleet(t)
+	snap.Completeness, snap.Limitations = fleet.CompletenessComplete, nil
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	got, gates := adapterPlanner{NewService(nil, nil)}.retires(ctx, "registry.acme.io/catalog/adapters/postgresql/acme-xpostgres",
+		"offering:acme-platform/xpostgres@sha256:"+strings.Repeat("9", 64), nil, nil)
+	if len(gates) != 0 || len(got) != 1 || got[0].Service != "legacy" || !strings.Contains(got[0].Why, "it moves to the canonical offering postgresql") {
+		t.Fatalf("%+v %+v", got, gates)
+	}
+}
+
+// TestAdapterSecretKeys: the connection Secret keys are those the named
+// Compositions write, as the caller's cluster holds them; one it cannot
+// read leaves them unread.
+func TestAdapterSecretKeys(t *testing.T) {
+	comp := liveObj("apiextensions.crossplane.io/v1", "Composition", "", "pg-small", map[string]any{"spec": map[string]any{"pipeline": []any{
+		map[string]any{"input": map[string]any{"resources": []any{map[string]any{"base": map[string]any{"kind": "Secret",
+			"data": map[string]any{"password": "", "host": ""}, "stringData": map[string]any{"uri": ""}}}}}}}}})
+	pl := &declarePlanner{req: DeclareRequest{Dynamic: dynfake.NewSimpleDynamicClient(runtime.NewScheme(), comp)}}
+	if got := pl.secretKeys(t.Context(), []string{"pg-small"}); !slices.Equal(got, []string{"host", "password", "uri"}) {
+		t.Errorf("%v", got)
+	}
+	if got := pl.secretKeys(t.Context(), []string{"pg-small", "pg-large"}); got != nil {
+		t.Errorf("a Composition not read: %v", got)
+	}
+}
+
+// TestAdapterSourceRefusals: an interface not read is refused, and a
+// draft that cannot be written is that write's error.
+func TestAdapterSourceRefusals(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	iface := w.publishInterface(t)
+	files := brownfieldContribution(t)
+	files["source/object.yaml"] = strings.Replace(files["source/object.yaml"], "  scope: Namespaced\n", "  scope: Namespaced\n  connectionSecretKeys: [host, port, dbname, username, password, uri]\n", 1)
+	from, _ := w.contribute(t, w.repo, 3, files, w.kp)
+	req := w.offerReq(from)
+	req.Service, req.Registry, req.Dynamic = "offering:acme-xpostgres", w.host+"/acme/adapters", nil
+	repo, _, _ := strings.Cut(iface, "@")
+	req.Adapter = &AdapterAcceptance{Implements: repo + "@sha256:" + strings.Repeat("0", 64)}
+	if r := w.planRefusal(t, req); r.Code != refusal.RegistryUnreadable {
+		t.Fatalf("an interface not read: %+v", r)
+	}
+	req.Adapter = &AdapterAcceptance{Implements: iface}
+	w.svc.sys.writeFile = func(string, []byte, os.FileMode) error { return errors.New("disk full") }
+	if _, _, err := w.svc.PlanDeclare(t.Context(), req); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("a draft that cannot be written: %v", err)
 	}
 }

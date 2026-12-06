@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -1026,5 +1028,57 @@ func TestBlockTestLiveFlags(t *testing.T) {
 	values := writeFile(t, "platform.yaml", "team: shop\n")
 	if _, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging", "--values", values); !isCode(err, refusal.ArgumentInvalid) {
 		t.Errorf("--binding beside --values: %v", err)
+	}
+}
+
+// liveRegistry resolves one adapter block.
+type liveRegistry struct {
+	fakeRegistry
+	adapter block.Block
+}
+
+func (r liveRegistry) Resolve(context.Context, block.Ref) (block.Block, error) { return r.adapter, nil }
+
+// TestBlockTestLiveAttach: a passed live leg prints what it verified and
+// the brownfield hashes, and --attach attaches the conformance proof before
+// the verdict; a proof that fails to attach, a cluster that cannot be
+// reached and --values that cannot be read each exit with their error.
+func TestBlockTestLiveAttach(t *testing.T) {
+	adapter := block.Block{Ref: block.Ref{Repo: "r/acme/adapters/pg", Version: "1.0.0", Digest: "sha256:ad"}, Kind: block.KindAdapter, Name: "pg", Version: "1.0.0"}
+	const ref = "oci://r/acme/adapters/pg:1.0.0@sha256:ad"
+	d := (&blockWorld{dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}).deps()
+	d.blockKernel = func(*app.Service) *block.Kernel {
+		return block.NewKernel(block.Options{Registry: liveRegistry{adapter: adapter}, Live: func(context.Context, block.Block, block.LiveTest) (*adapterkit.LiveReport, error) {
+			return &adapterkit.LiveReport{Result: adapterkit.ResultPassed, Verified: []string{"secret keys", "status"},
+				Brownfield: &adapterkit.Brownfield{XRD: "sha256:x", Compositions: map[string]string{"small": "sha256:c"}, Cluster: "uid-a"}}, nil
+		}})
+	}
+	var attached []string
+	proofErr := error(nil)
+	d.attachConformance = func(*app.Service, context.Context, block.Report) error {
+		attached = append(attached, "proof")
+		return proofErr
+	}
+	d.attachBlockTest = func(*app.Service, context.Context, block.Report) (string, error) {
+		attached = append(attached, "verdict")
+		return "sha256:verdict", nil
+	}
+	out, errOut, _ := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging", "--attach")
+	if !strings.Contains(out, "live: passed\n  verified: secret keys, status\n  brownfield: XRD sha256:x, 1 Compositions, cluster uid-a\n") {
+		t.Fatalf("%q", out)
+	}
+	if !slices.Equal(attached, []string{"proof", "verdict"}) || !strings.Contains(errOut, "attached the signed conformance proof to r/acme/adapters/pg:1.0.0@sha256:ad") {
+		t.Fatalf("%v %q", attached, errOut)
+	}
+	proofErr = errors.New("no signer")
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging", "--attach"); err == nil || err.Error() != "no signer" {
+		t.Fatal(err)
+	}
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging"); err == nil || err.Error() != "the live leg reads your cluster: no kubeconfig" {
+		t.Fatal(err)
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--values", filepath.Join(t.TempDir(), "none.yaml")); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
 	}
 }

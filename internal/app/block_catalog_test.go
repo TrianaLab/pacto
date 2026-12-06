@@ -19,6 +19,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"oras.land/oras-go/v2/registry/remote"
@@ -813,3 +814,96 @@ func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 // packKinds are the kinds a catalog pack's entries are: a vendor trusted
 // for them all, producer packages included.
 var packKinds = []block.Kind{block.KindOffering, block.KindGoldenPath, block.KindProducer}
+
+// TestCatalogInstallDocsOrder: an ImageConfig per repository prefix the
+// pack's packages come from rewrites them to the registry, numbered after
+// the first, then a Configuration per package copied, the interface's
+// package before an adapter's; a pack whose package does not end in its
+// path gets no rewrite.
+func TestCatalogInstallDocsOrder(t *testing.T) {
+	pkg := func(name, ref string) catalogpack.Entry {
+		return catalogpack.Entry{Name: name, Kind: catalogpack.KindPackage, Ref: ref + "@sha256:" + name, Version: "1.0.0"}
+	}
+	aws, pg := pkg("postgresql-aws-rds", "reg.io/vendor/crossplane/postgresql-aws-rds"), pkg("postgresql", "reg.io/vendor/crossplane/postgresql")
+	pack := catalogpack.Pack{Name: "starter", Entries: []catalogpack.Entry{{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: "reg.io/vendor/interfaces/postgresql@sha256:i"},
+		aws, pg, pkg("cache", "other.io/x/crossplane/cache"), pkg("odd", "elsewhere.io/odd")}}
+	docs := catalogInstallDocs(pack, "reg.io/acme", []catalogpack.Entry{aws, pg})
+	var got []string
+	for _, d := range docs {
+		got = append(got, d.Kind+" "+d.Metadata["name"])
+	}
+	want := []string{"ImageConfig pacto-catalog-starter", "ImageConfig pacto-catalog-starter-2", "Configuration postgresql", "Configuration postgresql-aws-rds"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+	if prefix := docs[1].Spec["matchImages"].([]map[string]string)[0]["prefix"]; prefix != "other.io/x/" {
+		t.Errorf("the second prefix: %q", prefix)
+	}
+	if p := docs[2].Spec["package"]; p != "reg.io/acme/crossplane/postgresql@sha256:postgresql" {
+		t.Errorf("the interface's package: %v", p)
+	}
+}
+
+// TestCatalogPublishersUnreadTrust: a catalog signed by a key whose trust
+// file cannot be read trusts nobody for interfaces.
+func TestCatalogPublishersUnreadTrust(t *testing.T) {
+	if got := catalogPublishers(RunTrust{Key: filepath.Join(t.TempDir(), "none.pub")}); got != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestDroppedInUseReadsTheCluster: with no reader set the producer
+// package reader reads the cluster; one that holds no Composition of the
+// Configuration drops none.
+func TestDroppedInUseReadsTheCluster(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrCompositions: "CompositionList"})
+	if xrs, err := NewService(nil, nil).droppedInUse(t.Context(), dyn, "postgresql", "reg.io/vendor/crossplane/postgresql@sha256:a"); err != nil || xrs != nil {
+		t.Fatalf("%v %v", xrs, err)
+	}
+}
+
+// TestCatalogRewritesAdapters: an adapter that references the pack's
+// interface is rewritten to implement the interface's copy, signed by the
+// organization and tagged at its version.
+func TestCatalogRewritesAdapters(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	iface := e.pushFiles(t, src+"interfaces/postgresql", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	files := dirFiles(t, filepath.Join(kitDir, "aws-rds"))
+	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), kitFixtureRef, "oci://"+src+"interfaces/postgresql:1.0.0@"+iface, 1))
+	adapter := e.pushFiles(t, src+"adapters/postgresql/aws-rds", "1.0.0", files, e.vendor)
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "2.0.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: src + "interfaces/postgresql@" + iface, Version: "1.0.0"},
+		{Name: "postgresql-aws-rds", Kind: catalogpack.KindAdapter, Ref: src + "adapters/postgresql/aws-rds@" + adapter, Version: "1.0.0",
+			Interface: "postgresql", Adapter: "awsRds", References: []string{"interfaces/postgresql"}},
+	}}, e.vendor)
+	e.publish(t)
+	c := e.pulled(t, e.registry+"/adapters/postgresql/aws-rds:1.0.0")
+	if c.Service.Implements == nil || c.Service.Implements.Ref != "oci://"+e.registry+"/interfaces/postgresql:1.0.0@"+iface {
+		t.Fatalf("%+v", c.Service.Implements)
+	}
+	h := e.head(t, e.registry+"/adapters/postgresql/aws-rds:1.0.0")
+	if err := publish.VerifyDigest(t.Context(), e.reg, publish.PolicyVerifier(signing.Policy{Key: e.orgPub}), e.registry+"/adapters/postgresql/aws-rds", h.Digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCanonicalPlannerCopiesACatalog: an interface's catalog start plans
+// and publishes the catalog copy the offering kind does.
+func TestCanonicalPlannerCopiesACatalog(t *testing.T) {
+	e := newCatEnv(t, false)
+	c := e.change()
+	c.Kind = block.KindInterface
+	pl := canonicalPlanner{importPlanner{e.svc, block.KindInterface}}
+	p, err := pl.Plan(e.ctx(t), c)
+	if err != nil || p.IntentDigest != e.plan(t).IntentDigest {
+		t.Fatalf("%v: %s, want %s", err, p.IntentDigest, e.plan(t).IntentDigest)
+	}
+	p.Change = c
+	if _, err := pl.Publish(e.ctx(t), p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != e.pg {
+		t.Fatalf("the offering was not copied by digest: %+v", h)
+	}
+}

@@ -32,11 +32,13 @@ func TestReservedExtensionsIsClosedAtTheRoot(t *testing.T) {
 	}
 }
 
+// TestUsesKeywordAndSensitivePaths: a keyword counts on any node, a list
+// item too, and the sensitive paths are the password and writeOnly ones.
 func TestUsesKeywordAndSensitivePaths(t *testing.T) {
 	doc := decode(t, `{"properties":{"region":{"type":"string","x-pacto-owner":"platform"},
 "auth":{"type":"object","properties":{"password":{"type":"string","format":"password"},"user":{"type":"string"}}},
 "token":{"type":"string","writeOnly":true},"allOf":[{"if":{},"then":{}}]}}`).(map[string]any)
-	if !UsesKeyword(doc, OwnerKeyword) || UsesKeyword(doc, BelowKeyword) {
+	if !UsesKeyword(doc, OwnerKeyword) || UsesKeyword(doc, BelowKeyword) || !UsesKeyword(doc, "then") {
 		t.Fatal("UsesKeyword")
 	}
 	if got := SensitivePaths(doc); !slices.Equal(got, []string{"auth.password", "token"}) {
