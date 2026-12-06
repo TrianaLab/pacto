@@ -255,27 +255,43 @@ type consumableList struct {
 	} `json:"capped"`
 }
 
-// consumable reads the consumable offerings and builds the database entry
-// from the postgresql row's snippet YAML (the row carries no entries). An
-// answer its cap trimmed is read again by the call its capped names, as an
-// agent does.
-func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
-	tool, args := "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}
-	for range 2 {
+// maxConsumablePages bounds how many capped.rest calls the agent follows.
+const maxConsumablePages = 50
+
+// consumablePages reads the consumable offerings that args select and hands
+// visit each page, following the call capped.rest names until the answer
+// leaves nothing out or visit says it is done: an answer its cap trimmed is
+// read again as an agent does, so no row hides behind the cap.
+func (h *agentRun) consumablePages(ctx context.Context, args map[string]any, visit func(consumableList) bool) error {
+	tool := "pacto_fleet_entities"
+	for range maxConsumablePages {
 		var list consumableList
 		if err := h.call(ctx, tool, args, &list); err != nil {
-			return configuration{}, err
+			return err
 		}
 		if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
-			return configuration{}, errors.New("the consumable list carries no asOf or completeness")
+			return errors.New("the consumable list carries no asOf or completeness")
 		}
-		entry, err := postgresqlEntry(list)
-		if err == nil || list.Capped == nil || list.Capped.Rest == nil {
-			return entry, err
+		if visit(list) || list.Capped == nil || list.Capped.Rest == nil {
+			return nil
 		}
 		tool, args = list.Capped.Rest.Tool, list.Capped.Rest.Arguments
 	}
-	return configuration{}, errors.New("pacto_fleet_entities left the postgresql row out even with the call its capped names")
+	return fmt.Errorf("pacto_fleet_entities still names a capped.rest after %d pages", maxConsumablePages)
+}
+
+// consumable reads the consumable offerings and builds the database entry
+// from the postgresql row's snippet YAML (the row carries no entries).
+func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
+	var entry configuration
+	err := errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
+	if perr := h.consumablePages(ctx, map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}, func(list consumableList) bool {
+		entry, err = postgresqlEntry(list)
+		return err == nil
+	}); perr != nil {
+		return configuration{}, perr
+	}
+	return entry, err
 }
 
 // postgresqlEntry is the database entry of list's postgresql row.
