@@ -55,8 +55,22 @@
 #      never promotes, creates billing-database-staging through pg-small,
 #      it reads Ready, billing's pod reads its connection Secret and pacto
 #      fleet entity reads the resource Ready and signed;
-#   6. leave_clean: helm uninstall; Crossplane, the XRD, both Compositions
-#      and the three XRs (the one Pacto provisioned too) are there and Ready
+#   6. map_interface: the organization publishes the canonical postgresql
+#      interface; carol drafts the adapter acme-xpostgres from the XRD
+#      (keyMap user -> username, small -> pg-small, large -> pg-large,
+#      ADAPTER_PARTIAL_COVERAGE for medium, billing listed moving off the
+#      xpostgres it retires), publishes it, runs its live leg with her own
+#      kube credentials and attaches the proof as an attester
+#      (attests: [adapter]), and binds it in staging in the organization's
+#      postgresql offering. xpostgres reads accepted as an adapter, orders-db
+#      and invoices-db read under postgresql, a medium consumer is refused
+#      with ClassNotOffered and an unknown extension key with
+#      ParameterNotDeclared, ledger provisions through postgresql and the
+#      platform's pg-small with the offering gate passing, the XRD and the
+#      Compositions unchanged; after the platform team edits pg-small the
+#      next provision is refused with AdapterNotConformant and the drift;
+#   7. leave_clean: helm uninstall; Crossplane, the XRD, both Compositions
+#      and the four XRs (the two Pacto provisioned too) are there and Ready
 #      with the uid and generation they had, and the audit log holds no write
 #      by a ServiceAccount of the release or delivery namespace to
 #      crossplane-system or to a Crossplane package or definition.
@@ -341,13 +355,20 @@ if [[ "$INTENT" != sha256:* ]] || ! jq -e '.declarations | contains("offering: x
   fail "the acceptance plan does not declare offering xpostgres with an intent digest: $plan"
 fi
 [ "$(repo_tags acme/offerings/xpostgres)" = '[]' ] || fail "planning the acceptance wrote acme/offerings/xpostgres"
-reg "$PACTO" block publish "${DECL[@]:2}" --intent "$INTENT" -o json >"$WORK/publish.out" 2>"$WORK/publish.err" &
-PUB_PID=$!
-login_url=""
-asked() { login_url="$(grep -m1 -o "$OIDC_ISSUER/auth?[^ ]*" "$WORK/publish.err" || true)"; [ -n "$login_url" ]; }
-eventually 40 asked || fail "pacto block publish did not ask carol to log in: $(cat "$WORK/publish.out" "$WORK/publish.err")"
-curl -fsS --noproxy '*' -L -u "$PERSON:$PERSON_PW" -o /dev/null "$login_url" || fail "carol could not log in for the publish"
-wait "$PUB_PID" || fail "pacto block publish offering/xpostgres --intent $INTENT as carol failed: $(cat "$WORK/publish.out" "$WORK/publish.err")"
+# as_carol NAME ARGS... — run pacto ARGS..., a command that signs with
+# carol's login, logging her in when it asks; its output is $WORK/NAME.out
+# and $WORK/NAME.err.
+as_carol() {
+  local name="$1" pid login_url=""
+  shift
+  reg "$PACTO" "$@" >"$WORK/$name.out" 2>"$WORK/$name.err" &
+  pid=$!
+  asked() { login_url="$(grep -m1 -o "$OIDC_ISSUER/auth?[^ ]*" "$WORK/$name.err" || true)"; [ -n "$login_url" ]; }
+  eventually 40 asked || fail "pacto $1 $2 did not ask carol to log in: $(cat "$WORK/$name.out" "$WORK/$name.err")"
+  curl -fsS --noproxy '*' -L -u "$PERSON:$PERSON_PW" -o /dev/null "$login_url" || fail "carol could not log in for pacto $1 $2"
+  wait "$pid" || fail "pacto $1 $2 $3 as carol failed: $(cat "$WORK/$name.out" "$WORK/$name.err")"
+}
+as_carol publish block publish "${DECL[@]:2}" --intent "$INTENT" -o json
 tags="$(repo_tags acme/offerings/xpostgres)"
 jq -e 'index("1.0.0") and all(.[]; startswith("draft-") | not)' <<<"$tags" >/dev/null || fail "carol's publish did not write xpostgres 1.0.0 as a version: $tags"
 reg "$PACTO" pull "oci://$REG_HOST/acme/offerings/xpostgres:1.0.0" -o "$WORK/xpostgres" >/dev/null 2>&1 || fail "pulling xpostgres 1.0.0 failed"
@@ -498,21 +519,189 @@ eventually 60 reported_ready || fail "pacto fleet entity does not read billing's
 [ "$(fingerprint)" = "$BEFORE" ] || fail "provisioning changed the platform's Crossplane, XRD, Compositions or XRs: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
 pass "$P1 created billing-database-staging through the platform's pg-small: Ready, read by billing's pod and reported signed; the platform's objects are unchanged"
 
-section "STEP 6 (leave_clean): helm uninstall leaves Crossplane and every XR"
+section "STEP 6 (map_interface): carol maps xpostgres to the canonical postgresql interface"
+TIMING_PHASE=map_interface
+# The organization publishes the canonical postgresql interface with its own
+# key, which the installation trusts for interfaces and adapters; carol is
+# trusted to attest adapters (attests: [adapter]), and the promoter reads that
+# trust from the operator's detection.
+ed25519_key "$KEYS" org
+reg "$PACTO" push "oci://$REG_HOST/acme/interfaces/postgresql:1.0.0" -p "$_PACTO_ROOT/catalog/starter/interfaces/postgresql" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+  || fail "pushing the canonical postgresql interface failed"
+IFACE="$REG_HOST/acme/interfaces/postgresql:1.0.0@$(digest_at acme/interfaces/postgresql 1.0.0)"
+jq -n --rawfile org "$KEYS/org.pub" --arg iss "$OIDC_ISSUER" \
+  '{blocks: {publishers: [{key: $org, kinds: ["interface", "adapter"]}, {identity: "carol@example.com", issuer: $iss, kinds: ["adapter"], attests: ["adapter"]}]}}' >"$WORK/attester-values.yaml"
+helm upgrade "$REL" "$CHART" -n "$NS" --reuse-values -f "$WORK/attester-values.yaml" --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade listing the organization key and carol in blocks.publishers did not roll out"
+redetect
+# The draft: the platform's XRD as the adapter acme-xpostgres. It goes under
+# $REG_HOST/acme, whose fleet holds billing, the consumer of xpostgres.
+AD=(block plan adapter/acme-xpostgres --start "inferred:$FROM" --implements "$IFACE" --registry "$REG_HOST/acme" --version 0.1.0
+  --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
+ad_plan="$(reg "$PACTO" "${AD[@]}" -o json 2>&1)" || fail "pacto block plan adapter/acme-xpostgres did not plan: $ad_plan"
+jq -e '.files["producers.yaml"] | contains("user: username") and contains("small: pg-small") and contains("large: pg-large")' <<<"$ad_plan" >/dev/null \
+  || fail "the adapter draft does not map user to username and small and large to pg-small and pg-large: $(jq -r '.files["producers.yaml"]' <<<"$ad_plan")"
+jq -e '[.declare.notes[]?] | any(startswith("ADAPTER_PARTIAL_COVERAGE"))' <<<"$ad_plan" >/dev/null \
+  || fail "the adapter draft does not note that the platform serves no medium: $(jq -c .declare.notes <<<"$ad_plan")"
+jq -e '[.impact[]?] | any((.service | test("billing$")) and (.why | contains("xpostgres") and contains("retires")))' <<<"$ad_plan" >/dev/null \
+  || fail "the adapter plan does not list billing, the consumer of the xpostgres it retires: $(jq -c .impact <<<"$ad_plan")"
+pass "the draft maps keyMap user -> username, small -> pg-small, large -> pg-large, notes ADAPTER_PARTIAL_COVERAGE and lists billing moving off xpostgres"
+as_carol adapter block publish "${AD[@]:2}" --intent "$(jq -r .intentDigest <<<"$ad_plan")" -o json
+AD_REF="oci://$REG_HOST/acme/acme-xpostgres:0.1.0@$(digest_at acme/acme-xpostgres 0.1.0)"
+# The live leg with carol's own kube credentials: it provisions small and
+# large in team-shop through the platform's Compositions, reads the key
+# names and the status, deletes them, and attaches her signed proof.
+as_carol live block test "$AD_REF" --live --namespace "$SHOP_NS" --attach "${LOGIN[@]}" -o json
+jq -e '[.. | objects | select(.result? == "passed" and .brownfield? != null)] | length > 0' "$WORK/live.out" >/dev/null 2>&1 \
+  || fail "the live leg of acme-xpostgres did not pass: $(cat "$WORK/live.out" "$WORK/live.err")"
+pass "the live leg provisioned small and large through pg-small and pg-large and carol attached the conformance proof"
+# The organization's postgresql offering binds acme-xpostgres in staging,
+# signed by carol (a person, so her own proof counts: MQ6) and by its CI.
+PGB=(block plan offering/postgresql --registry "$REG_HOST/acme/offerings" --implements "$IFACE" --set "adapters.staging.ref=$AD_REF"
+  --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
+pg_plan="$(reg "$PACTO" "${PGB[@]}" -o json 2>&1)" || fail "pacto block plan offering/postgresql did not plan: $pg_plan"
+jq -e '[.notes[]? | .code] | index("ADAPTER_PARTIAL_COVERAGE")' <<<"$pg_plan" >/dev/null || fail "the binding plan does not note that acme-xpostgres serves no medium: $pg_plan"
+as_carol bind block publish "${PGB[@]:2}" --intent "$(jq -r .intentDigest <<<"$pg_plan")" -o json
+PG_DIGEST="$(digest_at acme/offerings/postgresql 1.0.0)"
+PG_REF="oci://$REG_HOST/acme/offerings/postgresql:1.0.0@$PG_DIGEST"
+"$SIGN_BIN" -root "$KEYS/trusted_root.json" -fulcio "$FULCIO_URL" -tsa "$TSA_URL" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+  "acme/offerings/postgresql@$PG_DIGEST" || fail "signing postgresql 1.0.0 as $CI_SUBJECT failed"
+mapped() { inferred | jq -e '.offerings[] | select(.inferredOffering.offering == "xpostgres") | .inferredOffering.acceptedAsAdapter == true' >/dev/null 2>&1; }
+eventually 60 mapped || fail "the inferred xpostgres does not read accepted as an adapter: $(inferred | jq -c '[.offerings[]?.inferredOffering]')"
+bf_offerings() { reg "$PACTO" fleet offerings --k8s --discover "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --local "" --output-format json 2>/dev/null; }
+joined() {
+  bf_offerings | jq -e '[.offerings[] | select(.implementation.interface.name? == "postgresql") | .implementation.resources.items[].name] | (index("orders-db") and index("invoices-db"))' >/dev/null 2>&1
+}
+eventually 60 joined || fail "orders-db and invoices-db do not read under the postgresql offering: $(bf_offerings | jq -c '[.offerings[]? | {name, implementation}]')"
+pass "xpostgres reads accepted as the adapter acme-xpostgres, and the platform's orders-db and invoices-db read under the canonical postgresql offering"
+# ledger VERSION CLASS EXTRA — the contract of ledger VERSION in
+# $WORK/ledger-VERSION consuming postgresql CLASS with 20Gi and EXTRA values.
+ledger() {
+  local d="$WORK/ledger-$1"
+  mkdir -p "$d"
+  cat > "$d/pacto.yaml" <<YAML
+pactoVersion: "2.6"
+service: {name: ledger, version: $1, owner: {team: $APP_NS}}
+workload: service
+environments: [{name: staging}]
+configurations:
+  - name: database
+    ref: $PG_REF
+    configuration: provisioning
+    required: true
+    values: {class: $2, storageGi: 20${3:+, $3}}
+YAML
+  echo "$d"
+}
+check_refuses "$(ledger 0.0.8 medium)" ClassNotOffered
+check_refuses "$(ledger 0.0.9 small 'extensions: {nope: {tier: silver}}')" ParameterNotDeclared
+pass "a medium consumer is refused with ClassNotOffered and an unknown extension key with ParameterNotDeclared"
+# ship_ledger VERSION — ledger VERSION (small) runs in staging through Argo
+# CD: its contract, its deploy artifact (a Deployment reading the connection
+# Secret and its Pacto) and, once, its Application and Stage.
+ship_ledger() {
+  local digest tree
+  digest="$(bundle "$(ledger "$1" small)" "ledger:$1")"
+  tree="$(mktemp -d)"
+  cat > "$tree/ledger.yaml" <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ledger}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec:
+      containers:
+      - name: app
+        image: "${PAUSE_IMG%@*}"
+        env: [{name: DB_PORT, valueFrom: {secretKeyRef: {name: ledger-database-staging-conn, key: port}}}]
+---
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata: {name: ledger, labels: {delivery.pacto.trianalab.io/environment: staging}}
+spec:
+  checkIntervalSeconds: 30
+  contractRef: {oci: "oci://$REG_HOST/acme/ledger@$digest"}
+  target: {workloadRef: {name: ledger, kind: Deployment}}
+YAML
+  tar -czf "$WORK/ledger.tgz" -C "$tree" .
+  oras push --plain-http --disable-path-validation "$LREG/acme/apps/ledger:$1" "$WORK/ledger.tgz:$ARGO_LAYER_TYPE" >/dev/null \
+    || fail "pushing ledger's deploy artifact $1 failed"
+  kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: ledger, labels: {delivery.pacto.trianalab.io/apply-ref: ledger-staging}}
+spec:
+  project: default
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/ledger", targetRevision: "$1", path: .}
+  destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
+  syncPolicy: {automated: {}}
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: ledger-staging}
+spec:
+  service: {name: ledger}
+  environment: staging
+  applyRef: {kind: Application, name: ledger}
+  workload: {kind: Deployment, name: ledger}
+  startLevel: auto-nonbreaking
+YAML
+  echo "oci://$REG_HOST/acme/ledger@$digest"
+}
+kubectl -n "$ARGO_NS" apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Secret
+metadata: {name: apps-ledger, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
+stringData: {name: ledger, type: oci, url: "oci://${REG_HOST}/acme/apps/ledger", insecureOCIForceHttp: "true"}
+YAML
+LEDGER_REF="$(ship_ledger 0.1.0)"
+P2="$(wait_prov ledger-staging "$LEDGER_REF")"
+settle "$P2" || true
+wait_concluded "$APP_NS" "$P2" Succeeded/Unverified
+kubectl -n "$APP_NS" get operation "$P2" -o json | jq -e --arg ad "$REG_HOST/acme/acme-xpostgres" '.status.plan.provision.changes[0].adapter == $ad
+  and any(.status.plan.verdicts[]; .gate == "pacto.offering" and .result == "Pass")' >/dev/null \
+  || fail "$P2 did not provision through acme-xpostgres with the offering gate passing: $(plan_of "$P2")"
+eventually 120 xr_is_ready "$APP_NS" ledger-database-staging || fail "the XR $APP_NS/ledger-database-staging never read Ready: $(xr_of "$APP_NS" ledger-database-staging | jq -c .status)"
+[ "$(xr_of "$APP_NS" ledger-database-staging | jq -r '.spec.crossplane.compositionRef.name')" = pg-small ] \
+  || fail "ledger-database-staging was not composed through the platform's pg-small: $(xr_of "$APP_NS" ledger-database-staging | jq -c .spec)"
+[ "$(fingerprint)" = "$BEFORE" ] || fail "mapping xpostgres to the interface changed the XRD, a Composition or an XR: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
+pass "$P2 provisioned ledger-database-staging through the postgresql offering, acme-xpostgres and the platform's pg-small; the XRD and the Compositions are unchanged"
+# The platform team edits pg-small after the proof: the detection reads the
+# new hash and the gate refuses the next provision with the drift.
+kubectl patch compositions.apiextensions.crossplane.io pg-small --type json \
+  -p '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "edited"}]' >/dev/null \
+  || fail "editing pg-small failed"
+redetect
+LEDGER_REF2="$(ship_ledger 0.2.0)"
+P3="$(wait_prov ledger-staging "$LEDGER_REF2")"
+drift_refused() {
+  kubectl -n "$APP_NS" get operation "$P3" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant")) and (.message | contains("drifted")))] | length > 0' >/dev/null 2>&1
+}
+eventually 60 drift_refused || fail "$P3 was not refused with AdapterNotConformant and the drift after pg-small changed: $(plan_of "$P3")"
+pass "after pg-small changed, $P3 is refused with AdapterNotConformant: $(kubectl -n "$APP_NS" get operation "$P3" -o json | jq -r '[.status.plan.verdicts[] | select(.result == "Fail") | .message][0]')"
+kubectl patch compositions.apiextensions.crossplane.io pg-small --type json \
+  -p '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "app"}]' >/dev/null \
+  || fail "restoring pg-small failed"
+BEFORE="$(fingerprint)" # the platform team's own edit bumped pg-small's generation
+
+section "STEP 7 (leave_clean): helm uninstall leaves Crossplane and every XR"
 TIMING_PHASE=leave_clean
 BILLING_UID="$(xr_of "$APP_NS" billing-database-staging | jq -r .metadata.uid)"
 helm uninstall "$REL" -n "$NS" --wait --timeout 300s >/dev/null || fail "helm uninstall $REL did not finish"
 pieces_gone() { no_adapter && ! kubectl -n "$NS" get deploy pacto-evidence >/dev/null 2>&1; }
 eventually 60 pieces_gone || fail "the adapter or the Evidence Server outlived the release"
 kubectl -n "$XNS" rollout status deploy/crossplane --timeout=60s >/dev/null || fail "the platform's Crossplane is not Ready after Pacto left"
-for x in "$SHOP_NS/orders-db" "$SHOP_NS/invoices-db" "$APP_NS/billing-database-staging"; do
+for x in "$SHOP_NS/orders-db" "$SHOP_NS/invoices-db" "$APP_NS/billing-database-staging" "$APP_NS/ledger-database-staging"; do
   eventually 20 xr_is_ready "${x%%/*}" "${x#*/}" || fail "the XR $x is gone or not Ready after Pacto left: $(xr_of "${x%%/*}" "${x#*/}" | jq -c .status)"
 done
 [ "$(xr_of "$APP_NS" billing-database-staging | jq -r .metadata.uid)" = "$BILLING_UID" ] || fail "uninstalling Pacto replaced billing-database-staging"
 [ "$(fingerprint)" = "$BEFORE" ] || fail "uninstalling Pacto changed the platform's Crossplane, XRD, Compositions or XRs: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
 touched="$(audit_writes '(.objectRef.namespace // "") == "'"$XNS"'" or ((.objectRef.apiGroup // "") | IN("apiextensions.crossplane.io", "pkg.crossplane.io"))')"
 [ -z "$touched" ] || { echo "$touched" >&2; fail "a ServiceAccount of $NS or $DNS wrote to $XNS or to a Crossplane package or definition"; }
-pass "Crossplane, $XRK, pg-small, pg-large, orders-db, invoices-db and billing-database-staging are there and Ready; no Pacto ServiceAccount wrote to $XNS or to a Crossplane package or definition"
+pass "Crossplane, $XRK, pg-small, pg-large, orders-db, invoices-db, billing-database-staging and ledger-database-staging are there and Ready; no Pacto ServiceAccount wrote to $XNS or to a Crossplane package or definition"
 
 echo
 echo "BROWNFIELD CROSSPLANE E2E PASS"

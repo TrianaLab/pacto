@@ -1130,7 +1130,7 @@ rows:
     plan: AdapterNotConformant
     admission: n/a
     after_apply: n/a
-    kind: "pending: CI9 brownfield-crossplane map_interface"
+    kind: AdapterNotConformant
   - name: live test needs local credentials
     kinds: [adapter]
     fixture: ""
