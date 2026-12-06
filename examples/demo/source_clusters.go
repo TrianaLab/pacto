@@ -103,6 +103,28 @@ func demoMemberSources() []fleet.Source {
 	return out
 }
 
+// demoMemberLiveSources are the readers eu-prod answers through its live
+// channel to the hub (demoMemberLinks): its workloads, mesh edges, traces,
+// egress and the catalog its Backstage serves, each read now and empty, so
+// its cluster page names every kind of evidence the hub reads there while
+// what the fleet counts stays its snapshot's.
+func demoMemberLiveSources() []fleet.Source {
+	var out []fleet.Source
+	for _, m := range demoMembers() {
+		if m.name != "eu-prod" {
+			continue
+		}
+		cl := &fleet.Cluster{ID: m.uid, Name: m.name, NameSource: m.nameSource}
+		synced := demoNow().Add(-m.snapshotAge)
+		for _, k := range []struct{ id, kind string }{{"workloads", fleet.SourceKindKubernetesWorkloads}, {"mesh", fleet.SourceKindMesh},
+			{"traces", fleet.SourceKindTraces}, {"egress", "observation"}, {"catalog", "backstage-catalog"}} {
+			st := &fleet.SourceState{Status: fleet.SourceAvailable, Cluster: cl, LastSuccessfulSync: &synced}
+			out = append(out, fleet.NewMemorySource(k.id+"-"+m.uid, k.kind, &fleet.Collection{Cluster: cl, State: st}))
+		}
+	}
+	return out
+}
+
 // demoIssuer is the issuer the hub signs people in with; its length makes the
 // opened Data sources HelpTip wrap.
 const demoIssuer = "https://login.northwind.example/realms/production-engineering/protocol/openid-connect"
@@ -131,7 +153,9 @@ func demoMemberLinks() fleet.Source {
 
 // demoClusters is what the hub's operator found in its Argo CD and Cluster
 // API: eu-prod's cluster Secret states eu-prod's UID and env=prod, the
-// staging-west Secret states none, and ap-dev-pool is a Cluster API cluster.
+// staging-west and ap-dev Secrets state none (ap-dev stays unmatched beside the
+// pending member of that name: only a UID matches), and ap-dev-pool is a
+// Cluster API cluster.
 //
 //go:embed clusters.json
 var demoClusters []byte
