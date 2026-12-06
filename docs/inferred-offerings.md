@@ -170,8 +170,7 @@ dashboard it needs `update` on the source object in its cluster.
 
 ## Accept an inferred offering as an adapter
 
-Accept an XRD that implements a [canonical interface](interfaces-and-adapters.md)
-as an adapter of it:
+Accept an XRD as an adapter of a [canonical interface](interfaces-and-adapters.md):
 
 ```sh
 pacto block plan adapter/acme-xpostgres \
@@ -182,11 +181,8 @@ pacto block plan adapter/acme-xpostgres \
 ```
 
 [Map your XRD to an interface](any-platform.md#map-your-xrd-to-an-interface)
-describes the draft. The inferred row then reads `acceptedAsAdapter`, and no
-declared offering exists for the XRD. The adapter retires an offering accepted
-from the same XRD before: the plan's impact lists each consumer of that offering
-with the canonical offering it moves to, and `pacto impact --removed
-offering:<name>` names it once an offering binds the adapter.
+describes the draft. The inferred row then reads `acceptedAsAdapter`. The adapter retires an offering accepted earlier from the
+XRD; the plan's impact lists each consumer that moves to the canonical offering.
 
 ## Close an open schema
 
