@@ -18,6 +18,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
+  import SrcSetup from './SrcSetup.svelte';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string | number>) => withQ(b, o); });
@@ -105,7 +106,7 @@
     {#if doc.token === true}<label class="fld"><span>Read as</span><select data-f="as"><option value="" selected={p.get('as') !== 'static'}>its own identity (federated, no key)</option><option value="static" selected={p.get('as') === 'static'}>a read-only token from a Secret reference</option></select></label>{/if}
     {#if doc.token === 'required' || (doc.token && p.get('as') === 'static')}<label class="fld"><span>Secret reference <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off"><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small></label>{/if}
   </div>
-  <Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" />{@render nav('Review and publish')}
+  <Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /><SrcSetup kind={k?.id ?? ''} {ep} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
 {:else if k}
   <section class="card"><h2 class="h4">What changes</h2><ul class="rows"><li><span class="t1">Pacto starts reading {k.g}</span></li><li><span class="t1">Answers get more complete; no service changes state until Pacto reads it</span></li><li><span class="t1">Read only: Pacto never writes to {k.t}</span></li></ul></section>
   <section class="card"><h2 class="h4">Publish the connection</h2>

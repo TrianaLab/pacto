@@ -19,7 +19,8 @@ export const hours = (s: number) => { const h = s / 3600; return h < 10 ? Math.r
 export function ago(iso?: string, now = Date.now()): string {
   if (!iso) return 'never';
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+  // the mockup's ago(): minutes, then hours (and days beyond)
+  return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
 
 // A run record's gate verdict as the mockup's status word key.
@@ -161,7 +162,7 @@ export function connectCode(kind: string, name: string, values: Record<string, u
 // marked opt is optional (no required mark, left out when empty).
 export type SrcDoc = { type: string; ep?: 'url' | 'ref' | 'issuer' | 'account'; scope?: 'member' | 'cluster' | 'ns'; token?: boolean | 'required'; f: [f: string, label: string, example: string, key: string, opts?: string[] | null, opt?: boolean][] };
 export const SRC_DOC: Record<string, SrcDoc> = {
-  k8s: { type: 'kubernetes', scope: 'member', f: [] },
+  k8s: { type: 'kubernetes', scope: 'member', token: true, f: [] },
   oci: { type: 'registry', ep: 'ref', f: [] },
   ci: { type: 'ci', ep: 'issuer', f: [['identity', 'Trusted publisher identity', 'repo:<org>/*:ref:refs/heads/main', 'identity']] },
   argocd: { type: 'argocd', ep: 'url', scope: 'ns', token: true, f: [] },
