@@ -256,7 +256,10 @@ test.describe('UC-OWNERS', () => {
   test('[UC-OWNERS] edge: each team has one name in the demo (home-22, delivery-21, metrics-17)', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=500');
-    const names: string[] = (r.body?.items ?? r.body?.entities ?? []).map((e: { name?: string; label?: string }) => e.name ?? e.label ?? '').filter(Boolean);
+    // the teams a person reads (Home's Showing, Delivery, Metrics): the owners that answer for a service today, a team
+    // and a DRI being two identities even when they share a name (owners.spec.ts keeps partner-integrations apart)
+    const owners: { key: string; label?: string; services?: number }[] = (r.body?.items ?? r.body?.entities ?? []);
+    const names = owners.filter((e) => (e.services ?? 0) > 0 && e.key.startsWith('team:')).map((e) => e.label ?? '').filter(Boolean);
     const norm = (n: string) => n.replace(/^team[-/]|-team$/g, '');
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.join(' = '));

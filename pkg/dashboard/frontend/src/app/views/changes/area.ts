@@ -1,26 +1,14 @@
 // The changes area (#600, phase M6): #/changes (Check a change), #/services/<name>/changes and #/externals/<name>/changes.
 // load reads everything the page shows before it renders; the page itself only draws.
 import type { Route } from '../../router.ts';
-import type { CodeSpec } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
+import { serviceCode } from '../../data/api/entity.ts';
 import { chgHref } from './changes.ts';
 export { default } from './Page.svelte';
 
 const PAGE = 50;
-
-// The service's contract as the Code view shows it: the newest compared revision's pacto.yaml, byte for byte as the
-// server holds it. A revision whose document does not read has no Code view.
-async function codeOf(svc: D.Svc, rev: D.Rev | undefined): Promise<CodeSpec | null> {
-  if (!rev) return null;
-  try {
-    const d = await cached(`chg:doc:${rev.key}`, () => api.fleetRevisionDocument(rev.key, 'pacto.yaml'));
-    return { title: svc.name, ref: rev.key, cmd: `pacto fleet get service/${svc.name} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'contract', text: d.document.content, nodiff: true }] };
-  } catch {
-    return null;
-  }
-}
 
 // The reference a revision was read from (oci://...); '' when the revision names none
 async function refOf(key: string): Promise<string> {
@@ -55,7 +43,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   const [imp, landed, code] = await Promise.all([
     ev ? D.impactUnavailable(svc, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
     D.landed(),
-    codeOf(svc, pair?.[1] ?? revs[0]),
+    serviceCode(svc.name, svc.key),
   ]);
   // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
   const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
