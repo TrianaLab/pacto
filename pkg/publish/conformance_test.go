@@ -92,3 +92,40 @@ func TestAttachConformanceRoundTrip(t *testing.T) {
 		t.Fatalf("%v %+v", err, got)
 	}
 }
+
+// TestCopyConformance: a proof copied onto a rewritten adapter (another
+// repository, another digest) reads back there with the attester that
+// signed it, so a catalog copy keeps the proof of what it rewrote; the
+// signature beside it is not copied.
+func TestCopyConformance(t *testing.T) {
+	host, reg := testRegistry(t, true)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	push := func(repo, version string) string {
+		b := bundleOf(host, version, workloadService)
+		d, _ := oci.BundleDigest(b)
+		img, _ := oci.BundleImage(b)
+		h, _ := v1.NewHash(d)
+		if _, err := reg.Write(t.Context(), repo, streamed{img, h}); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	src, dst := host+"/vendor/adapters/postgresql/aws-rds", host+"/acme/adapters/postgresql/aws-rds"
+	sd, dd := push(src, "1.0.0"), push(dst, "1.0.1")
+	s := signing.Keyed(kp, "")
+	want := adapterkit.Proof{Interface: adapterkit.Identity{Slug: "postgresql", Major: 1}, Core: "sha256:c", Adapter: "sha256:ad", Kit: adapterkit.KitVersion}
+	if err := errors.Join(SignDigest(t.Context(), reg, s, src, sd), AttachConformance(t.Context(), reg, s, src, sd, want)); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyConformance(t.Context(), reg, src, sd, dst, dd); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ConformanceProofs(t.Context(), reg, dst, dd, []Attester{{Name: "release", Verify: PolicyVerifier(signing.Policy{Key: pub})}})
+	if err != nil || len(got) != 1 || got[0].Signer != "release" || got[0].Proof.Adapter != want.Adapter {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if refs, _ := reg.Referrers(t.Context(), dst, dd, delivery.BundleMediaType); len(refs) != 1 {
+		t.Errorf("the copy holds %d referrers, want the proof alone", len(refs))
+	}
+}

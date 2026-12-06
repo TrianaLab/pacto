@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -303,7 +302,7 @@ func (s *Source) pinned(ctx context.Context, e Entry, base string, digests map[s
 	raw := b.RawYAML
 	producers, _ := fs.ReadFile(b.FS, producer.OfferingFile)
 	var paths []string
-	for _, ref := range slices.Concat(bundleRefs(b.Contract), producerRefs(producers)) {
+	for _, ref := range catalogpack.BundleRefs(b.Contract, producers) {
 		to, tag, _, ok := s.entryAt(ref)
 		if !ok {
 			continue
@@ -337,36 +336,6 @@ func (s *Source) pinned(ctx context.Context, e Entry, base string, digests map[s
 		files[producer.OfferingFile] = &fstest.MapFile{Data: producers, Mode: 0o644}
 	}
 	return &contract.Bundle{Contract: c, RawYAML: raw, FS: files, Inferred: b.Inferred}, paths, nil
-}
-
-// producerRefs are the OCI references a producers file names: the adapters
-// an offering binds and the package an adapter installs.
-func producerRefs(data []byte) []string {
-	b, err := producer.ParseBinding(data)
-	if err != nil || data == nil {
-		return nil
-	}
-	// two classes may bind one adapter: pin each reference once
-	out := slices.Compact(slices.Sorted(maps.Values(b.AdapterRefs())))
-	if b.Producer != "" {
-		out = append(out, b.Producer)
-	}
-	return out
-}
-
-// bundleRefs are the OCI references c names: its configuration and policy
-// refs and its dependencies'.
-func bundleRefs(c *contract.Contract) []string {
-	var out []string
-	for _, r := range c.ReferenceRefs() {
-		out = append(out, r.Ref)
-	}
-	for _, d := range c.Dependencies {
-		if d.Ref != "" {
-			out = append(out, d.Ref)
-		}
-	}
-	return out
 }
 
 // withFile is a copy of src with name holding data.

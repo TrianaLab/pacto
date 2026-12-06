@@ -3,8 +3,11 @@ package catalogpack
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 // encode is p as a pack layer, refused when p is not valid.
@@ -119,5 +122,20 @@ func TestKebab(t *testing.T) {
 		if got := Kebab(key); got != want {
 			t.Errorf("%s: %s", key, got)
 		}
+	}
+}
+
+// TestBundleRefsOncePerAdapter: two classes binding one adapter name it
+// once, so pinning or a copy rewrites it once and never doubles the digest;
+// the contract's refs come first, the producers file's after.
+func TestBundleRefsOncePerAdapter(t *testing.T) {
+	const kserve = "oci://ghcr.io/trianalab/pacto/catalog/adapters/model/kserve:1.0.0"
+	data := []byte("adapterByClass:\n  a: " + kserve + "\n  b: " + kserve + "\n  c: oci://x.test/envoy:1.0.0\n")
+	c := &contract.Contract{Service: contract.Service{Implements: &contract.Implements{Ref: "oci://x.test/iface:1.0.0"}}}
+	if got, want := BundleRefs(c, data), []string{"oci://x.test/iface:1.0.0", kserve, "oci://x.test/envoy:1.0.0"}; !slices.Equal(got, want) {
+		t.Errorf("BundleRefs = %v, want %v", got, want)
+	}
+	if got := BundleRefs(c, []byte("producer: oci://x.test/pkg:1.0.0\n")); !slices.Equal(got, []string{"oci://x.test/iface:1.0.0", "oci://x.test/pkg:1.0.0"}) {
+		t.Errorf("BundleRefs = %v, want the implements ref and the package", got)
 	}
 }

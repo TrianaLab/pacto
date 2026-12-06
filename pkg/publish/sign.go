@@ -72,6 +72,22 @@ func attest(ctx context.Context, reg Registry, s Signer, repo, digest, predicate
 	if err != nil {
 		return err
 	}
+	statement := fmt.Appendf(nil, `{"_type":%q,"subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":%s}`,
+		delivery.StatementType, h.Hex, predicateType, predicate)
+	bundle, err := s.Sign(ctx, delivery.PayloadType, statement)
+	if err != nil {
+		return err
+	}
+	return attachBundle(ctx, reg, repo, digest, bundle, predicateType)
+}
+
+// attachBundle attaches the signed bundle of a predicateType statement to
+// repo@digest as its referrer.
+func attachBundle(ctx context.Context, reg Registry, repo, digest string, bundle []byte, predicateType string) error {
+	h, err := v1.NewHash(digest)
+	if err != nil {
+		return err
+	}
 	mode, err := reg.Mode(ctx, repo, digest)
 	if err != nil {
 		return err
@@ -79,12 +95,6 @@ func attest(ctx context.Context, reg Registry, s Signer, repo, digest, predicate
 	head, err := reg.Head(ctx, repo+"@"+digest)
 	if err != nil || head == nil {
 		return fmt.Errorf("reading %s@%s back: %v", repo, digest, err)
-	}
-	statement := fmt.Appendf(nil, `{"_type":%q,"subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":%s}`,
-		delivery.StatementType, h.Hex, predicateType, predicate)
-	bundle, err := s.Sign(ctx, delivery.PayloadType, statement)
-	if err != nil {
-		return err
 	}
 	subject := v1.Descriptor{MediaType: types.MediaType(head.MediaType), Size: head.Size, Digest: h}
 	ann := map[string]string{deliveryrecord.AnnBundleContent: "dsse-envelope", deliveryrecord.AnnPredicateType: predicateType}

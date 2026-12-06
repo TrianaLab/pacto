@@ -2,6 +2,9 @@ package delivery
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -236,10 +239,11 @@ func withoutExtensions(values map[string]any) map[string]any {
 	return out
 }
 
-// OpenConformance verifies a conformance proof bundle with verify and
-// returns its proof (predicate pacto.trianalab.io/adapter-conformance/v1).
-// A field a newer kit adds is ignored; one this reader knows must decode.
-func OpenConformance(bundle []byte, verify func(bundle []byte) error) (adapterkit.Proof, error) {
+// OpenConformance verifies a conformance proof bundle with verify, given
+// the raw sha256 its statement's subject names, and returns its proof
+// (predicate pacto.trianalab.io/adapter-conformance/v1). A field a newer
+// kit adds is ignored; one this reader knows must decode.
+func OpenConformance(bundle []byte, verify func(bundle, subject []byte) error) (adapterkit.Proof, error) {
 	var st struct {
 		Type          string           `json:"_type"`
 		Subject       []Subject        `json:"subject"`
@@ -249,7 +253,14 @@ func OpenConformance(bundle []byte, verify func(bundle []byte) error) (adapterki
 	if _, err := openTolerantStatement(bundle, adapterkit.PredicateConformance, &st); err != nil {
 		return adapterkit.Proof{}, err
 	}
-	if err := verify(bundle); err != nil {
+	var sum []byte
+	if len(st.Subject) > 0 {
+		sum, _ = hex.DecodeString(st.Subject[0].Digest["sha256"])
+	}
+	if len(sum) != sha256.Size {
+		return adapterkit.Proof{}, errors.New("the statement names no sha256 subject")
+	}
+	if err := verify(bundle, sum); err != nil {
 		return adapterkit.Proof{}, fmt.Errorf("signature: %w", err)
 	}
 	return st.Predicate, nil

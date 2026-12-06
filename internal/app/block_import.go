@@ -662,22 +662,30 @@ func isImportType(artifactType string) bool {
 }
 
 // canonicalPlanner plans the interface and adapter kinds: a block another
-// installation or a catalog published, imported by digest.
-// ponytail: the import start alone; the catalog start (CI8) and a brownfield adapter's inferred start (CI9) join with their phases.
+// installation published, imported by digest (start import), or a signed
+// catalog copied into the registry with every interface, adapter and
+// offering it lists (start catalog).
+// ponytail: a brownfield adapter's inferred start (CI9) joins with its phase.
 type canonicalPlanner struct{ importPlanner }
 
-// Plan plans c's import, the one start the kinds register here.
+// Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if c.Start.Name() != "import" {
-		return block.Plan{}, block.NoStart(c)
+	switch c.Start.Name() {
+	case "import":
+		return pl.importPlanner.Plan(ctx, c)
+	case "catalog":
+		return catalogPlanner{pl.s}.Plan(ctx, c)
 	}
-	return pl.importPlanner.Plan(ctx, c)
+	return block.Plan{}, block.NoStart(c)
 }
 
-// Publish copies the imported block p planned.
+// Publish copies the imported block or the catalog p planned.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Start.Name() != "import" {
-		return block.Ref{}, block.NoStart(p.Change)
+	switch p.Change.Start.Name() {
+	case "import":
+		return pl.importPlanner.Publish(ctx, p, a)
+	case "catalog":
+		return catalogPlanner{pl.s}.Publish(ctx, p, a)
 	}
-	return pl.importPlanner.Publish(ctx, p, a)
+	return block.Ref{}, block.NoStart(p.Change)
 }

@@ -255,13 +255,3 @@ func TestLayoutRefuses(t *testing.T) {
 		})
 	}
 }
-
-// TestProducerRefsOncePerAdapter: two classes binding one adapter name it
-// once, so pinning rewrites it once and never doubles the digest.
-func TestProducerRefsOncePerAdapter(t *testing.T) {
-	const kserve = "oci://ghcr.io/trianalab/pacto/catalog/adapters/model/kserve:1.0.0"
-	data := []byte("adapterByClass:\n  a: " + kserve + "\n  b: " + kserve + "\n  c: oci://x.test/envoy:1.0.0\n")
-	if got, want := producerRefs(data), []string{kserve, "oci://x.test/envoy:1.0.0"}; !slices.Equal(got, want) {
-		t.Errorf("producerRefs = %v, want %v", got, want)
-	}
-}

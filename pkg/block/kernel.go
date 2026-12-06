@@ -634,6 +634,9 @@ func (k *Kernel) chartFiles(ctx context.Context) producer.ChartReader {
 // parameter checks, bindings included; it adds ParameterPrivileged to the
 // codes that need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
+	if p.Change.Start != nil && p.Change.Start.Catalog != nil {
+		return nil // a catalog copies signed blocks, each judged by its import (importEntries)
+	}
 	draft := draftOf(*p)
 	var out []refusal.Refusal
 	for _, c := range spec.Suite {

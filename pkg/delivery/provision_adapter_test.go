@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -544,21 +545,25 @@ func TestBrownfieldAdapterNeedsNoProducer(t *testing.T) {
 // kit adds is ignored.
 func TestOpenConformance(t *testing.T) {
 	want := adapterkit.Proof{Interface: adapterkit.Identity{Slug: "postgresql", Major: 1}, Core: "sha256:c", Adapter: "sha256:a", Kit: "v1", Serves: []string{"small"}}
-	payload, _ := json.Marshal(map[string]any{"_type": StatementType, "subject": []Subject{{Name: cnpgRepo, Digest: map[string]string{"sha256": "a"}}},
+	payload, _ := json.Marshal(map[string]any{"_type": StatementType, "subject": []Subject{{Name: cnpgRepo, Digest: map[string]string{"sha256": strings.Repeat("ab", 32)}}},
 		"predicateType": adapterkit.PredicateConformance, "predicate": want})
 	b, err := plainSigner{}.Sign(t.Context(), PayloadType, []byte(strings.Replace(string(payload), `"kit":"v1"`, `"kit":"v1","newerField":true`, 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := OpenConformance(b, func([]byte) error { return nil })
+	var subject []byte
+	got, err := OpenConformance(b, func(_, sum []byte) error { subject = sum; return nil })
+	if hex.EncodeToString(subject) != strings.Repeat("ab", 32) {
+		t.Errorf("verified over %x, want the digest the statement names", subject)
+	}
 	if err != nil || got.Adapter != want.Adapter || got.Interface != want.Interface || !slices.Equal(got.Serves, want.Serves) {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if _, err := OpenConformance(b, func([]byte) error { return errors.New("untrusted") }); err == nil || !strings.HasPrefix(err.Error(), "signature: ") {
+	if _, err := OpenConformance(b, func(_, _ []byte) error { return errors.New("untrusted") }); err == nil || !strings.HasPrefix(err.Error(), "signature: ") {
 		t.Fatalf("an unverified proof opened: %v", err)
 	}
 	other, _, _ := SignRefusal(t.Context(), plainSigner{}, NewRefusalStatement("sha256:ab", PublishRefusal{}))
-	if _, err := OpenConformance(other, func([]byte) error { return nil }); err == nil {
+	if _, err := OpenConformance(other, func(_, _ []byte) error { return nil }); err == nil {
 		t.Fatal("a refusal opened as a conformance proof")
 	}
 }
