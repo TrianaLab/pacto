@@ -208,10 +208,14 @@ type shape struct {
 	scope, claim string
 }
 
+// Crossplane serves a v2 XRD at v1 too, scope and all: one read at v1
+// whose scope is Namespaced or Cluster is a v2 XRD, never legacy.
 func xrdShape(xrd map[string]any) shape {
 	spec, _ := xrd["spec"].(map[string]any)
 	claims, _ := spec["claimNames"].(map[string]any)
-	return shape{legacy: xrd["apiVersion"] == "apiextensions.crossplane.io/v1", scope: stringOf(spec["scope"]), claim: stringOf(claims["kind"])}
+	scope := stringOf(spec["scope"])
+	legacy := xrd["apiVersion"] == "apiextensions.crossplane.io/v1" && scope != "Namespaced" && scope != "Cluster"
+	return shape{legacy: legacy, scope: scope, claim: stringOf(claims["kind"])}
 }
 
 // namespaced is whether a composite of kind lives in a namespace: a claim

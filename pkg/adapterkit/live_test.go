@@ -140,6 +140,7 @@ func TestLiveCompositeShape(t *testing.T) {
 		"v2 namespaced":       {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Namespaced"}}, kind: "XPostgres", ns: "team-a"},
 		"v2 cluster-scoped":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "Cluster"}}, kind: "XPostgres"},
 		"v2 legacy cluster":   {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v2", "spec": map[string]any{"scope": "LegacyCluster"}}, kind: "XPostgres"},
+		"v2 read at v1":       {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"scope": "Namespaced"}}, kind: "XPostgres", ns: "team-a"},
 		"v1 legacy composite": {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "XPostgres", legacyRef: true},
 		"v1 claim":            {xrd: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "spec": map[string]any{"claimNames": map[string]any{"kind": "Postgres"}}}, kind: "Postgres", ns: "team-a", legacyRef: true},
 	} {
