@@ -8,22 +8,25 @@ import * as ENV from './env.mjs';
 // after Forward. Then the first load of every org and ?ladder= variant at five widths (the old gate-overlap job).
 // Ladders: the mockup reads ?scale=ladders:N and its demo state is changed in place; the real build (REAL=1) gets the same N,
 // and the same changes, through the engine's serve seam: the environments read is rewritten and __liveTick(true) re-reads it.
-// Usage: node dlv-gate-layout.mjs   [LADDERS=1,4,40] [W=1440,390] [VW=390,1024,1280,1440,1920] [VARIANTS=0 skips the variants]
+// Crossing ladders (the former e2e/gate-stacks.spec.ts "parallel ladders", folded here): LADDERS=x4 draws 4 ladders, every second
+// one with its second and third stations swapped, so lines cross between two columns and their gates still sit on their own line.
+// Usage: node dlv-gate-layout.mjs   [LADDERS=1,4,40,x4] [W=1440,390] [VW=390,1024,1280,1440,1920] [VARIANTS=0 skips the variants]
 const { memServe } = await import('./serve-mem.mjs');
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';
-const LADS = (process.env.LADDERS || '1,4,40').split(',').map(Number);
+const LADS = (process.env.LADDERS || '1,4,40,x4').split(',').map((v) => ({ n: Number(v.replace(/^x/, '')), cross: v.startsWith('x') }));
 const W = (process.env.W || '1440,390').split(',').map(Number);
 const VW = (process.env.VW || '390,1024,1280,1440,1920').split(',').map(Number);
 // the real build: the environments read answers N ladders (the demo's cut, or repeated with a -k suffix) and the changes the
 // test asks for in window.__dlvMut: move (every moving change steps on along its ladder's stations), hold (one waits at its gate), add
-function realSeam(n) {
+function realSeam({ n, cross }) {
   let real = null; window.__dlvMut = { move: 0, hold: false, add: 0 };
   const wrapped = async (method, path, body, headers) => {
     const res = await real(method, path, body, headers);
     if (method !== 'GET' || res.status !== 200 || path.split('?')[0] !== '/api/delivery/environments') return res;
     const doc = JSON.parse(res.body); const L = doc.ladders || []; if (!L.length) return res; const M = window.__dlvMut;
-    doc.ladders = Array.from({ length: (n || L.length) + M.add }, (_, i) => { const l = L[i % L.length]; const k = Math.floor(i / L.length); return k ? { ...l, id: `${l.id}-${k}`, name: `${l.name}-${k}` } : l; });
+    doc.ladders = Array.from({ length: (n || L.length) + M.add }, (_, i) => { const l = L[i % L.length]; const k = Math.floor(i / L.length); const o = k ? { ...l, id: `${l.id}-${k}`, name: `${l.name}-${k}` } : l;
+      return cross && i % 2 && o.stations?.length > 3 ? { ...o, stations: [o.stations[0], o.stations[2], o.stations[1], ...o.stations.slice(3)] } : o; });
     for (const m of doc.moving || []) for (let s = 0; s < M.move; s++) { const p = (doc.ladders.find((l) => l.id === m.ladder) || doc.ladders.find((l) => l.stations?.includes(m.environment)))?.stations || []; const i = p.indexOf(m.environment); if (i >= 0 && i + 1 < p.length) { m.from = m.environment; m.environment = p[i + 1]; } }
     if (M.hold && doc.moving?.length) doc.moving[0].state = 'waiting';
     return { ...res, body: JSON.stringify(doc) };
@@ -69,9 +72,10 @@ const report = (tag, res, w, lads) => {
 };
 const open = async (w) => { const c = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 } }); await memServe(c); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); return { c, p, errs }; };
 const go = async (p, url) => { for (let i = 0; i < 4; i++) { try { await p.goto(url); break; } catch { await p.waitForTimeout(400); } } await settle(p); };
-for (const w of W) for (const n of LADS) {
-  const { c, p, errs } = await open(w); const tag = (s) => `${w} ${n} ladder${n === 1 ? '' : 's'} ${s}`;
-  if (ENV.REAL) await p.addInitScript(realSeam, n);
+for (const w of W) for (const { n, cross } of LADS) {
+  if (cross && !ENV.REAL) continue; // the mockup's ?scale=ladders: has no crossing shape
+  const { c, p, errs } = await open(w); const tag = (s) => `${w} ${n}${cross ? ' crossing' : ''} ladder${n === 1 ? '' : 's'} ${s}`;
+  if (ENV.REAL) await p.addInitScript(realSeam, { n, cross });
   await go(p, ENV.REAL ? `${BASE}#/delivery` : `${BASE}&scale=ladders:${n}#/delivery`);
   report(tag('first load'), await measure(p), w, n);
   for (const k of ['move', 'hold', 'add']) { await mutate(p, k); await settle(p); report(tag(`after ${k === 'move' ? 'a change moves through a gate' : k === 'hold' ? 'a change is held' : 'a ladder is added'}`), await measure(p), w, k === 'add' ? n + 1 : n); }
