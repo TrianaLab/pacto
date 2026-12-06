@@ -97,6 +97,14 @@ delivery story and change analysis stay with the default demo:
 make serve                 # then open http://localhost:8088/?fleet=3000
 ```
 
+`?scale=` keeps the demo story and grows its collections beside it, which is
+what the stress harness (`e2e/stress.spec.ts`) opens every route with.
+`?scale=100` multiplies every collection by 100, up to its cap.
+`?scale=services:5000,ladders:40` sets each named collection to that count.
+The collections are `services`, `clusters`, `versions`, `names`, `ladders`,
+`envs`, `audit`, `drafts`, `sources` and `members`
+(`source_scale.go` lists their bases and caps).
+
 ## Explore the contracts on the CLI
 
 The demo contracts are published at `ghcr.io/trianalab/pacto/<service>`, so these
