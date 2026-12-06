@@ -14,8 +14,8 @@ interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: AgentSandbox
   xrd: crossplane/xrd.yaml
-  category: compute
-  family: sandbox
+  category: ai
+  family: agent
   outputs:
     status:
       - {path: sandboxTemplate, required: true}

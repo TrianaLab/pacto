@@ -2346,7 +2346,7 @@ pacto fleet entities [text] [flags]
       --business-domain string           exact business domain, (none) for none or (unknown) for unknown
       --caller string                    repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --capability string                services whose revisions declare this capability key, such as health or acme.io/cost
-      --category string                  interfaces, adapters and implementing offerings of this interface category; the table: ai (model); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication); messaging (queue, stream); network (route, dns); observability (telemetry); platform (controlPlane); security (certificate, secrets); storage (object, block, file, backup)
+      --category string                  interfaces, adapters and implementing offerings of this interface category; the table: ai (model, agent); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication, oidc, workloadIdentity); messaging (queue, stream); network (route, dns, gateway); observability (telemetry); platform (controlPlane); security (certificate, secrets, policy); storage (object, block, file, backup)
       --class string                     with --kind external, external systems of this class (vendor-api, managed-cloud, legacy, unclassified, other-egress)
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
       --consumes string                  services that depend on or reference a provider of this platform offering
@@ -2513,7 +2513,7 @@ pacto fleet offerings [flags]
 **Flags:**
 
 ```
-      --category string           interfaces, adapters and implementing offerings of this interface category; the table: ai (model); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication); messaging (queue, stream); network (route, dns); observability (telemetry); platform (controlPlane); security (certificate, secrets); storage (object, block, file, backup)
+      --category string           interfaces, adapters and implementing offerings of this interface category; the table: ai (model, agent); cache (keyValue); compute (cluster, sandbox); database (relational, document, keyValue, wideColumn, graph, timeSeries); identity (authentication, oidc, workloadIdentity); messaging (queue, stream); network (route, dns, gateway); observability (telemetry); platform (controlPlane); security (certificate, secrets, policy); storage (object, block, file, backup)
       --consumable[=true|false]   only the offerings you may consume: accepted, with a closed parameter schema, visible to you, each with its version, digest, publisher, parameters, guarantees and a snippet; partial when Pacto could not check one. Acceptance covers the listed digest; run pacto lock to pin it
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --family string             interfaces, adapters and implementing offerings of this interface family, from the same table

@@ -528,7 +528,8 @@
               "family": {
                 "enum": [
                   "route",
-                  "dns"
+                  "dns",
+                  "gateway"
                 ]
               }
             }
@@ -549,7 +550,9 @@
             "properties": {
               "family": {
                 "enum": [
-                  "authentication"
+                  "authentication",
+                  "oidc",
+                  "workloadIdentity"
                 ]
               }
             }
@@ -571,7 +574,8 @@
               "family": {
                 "enum": [
                   "certificate",
-                  "secrets"
+                  "secrets",
+                  "policy"
                 ]
               }
             }
@@ -635,7 +639,8 @@
             "properties": {
               "family": {
                 "enum": [
-                  "model"
+                  "model",
+                  "agent"
                 ]
               }
             }

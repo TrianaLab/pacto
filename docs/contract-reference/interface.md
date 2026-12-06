@@ -56,12 +56,12 @@ itself. Each category allows a closed list of families:
 | `cache` | `keyValue` |
 | `messaging` | `queue`, `stream` |
 | `storage` | `object`, `block`, `file`, `backup` |
-| `network` | `route`, `dns` |
-| `identity` | `authentication` |
-| `security` | `certificate`, `secrets` |
+| `network` | `route`, `dns`, `gateway` |
+| `identity` | `authentication`, `oidc`, `workloadIdentity` |
+| `security` | `certificate`, `secrets`, `policy` |
 | `observability` | `telemetry` |
 | `compute` | `cluster`, `sandbox` |
-| `ai` | `model` |
+| `ai` | `model`, `agent` |
 | `platform` | `controlPlane` |
 
 A category or family outside this table fails validation with
