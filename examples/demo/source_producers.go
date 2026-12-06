@@ -114,7 +114,7 @@ func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
 // producers' packages, eu-prod none.
 func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(demoSettingsHistory(), demoAgentAccess()...)...)}
+	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...)...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}
@@ -125,9 +125,10 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}, block.KindService: demoServicePlanner{q, byRef}, block.KindSource: demoSourcePlanner{},
 		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},
 		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement},
-		block.KindGoldenPath: demoGoldenPathPlanner{q}},
-		Uses:  demoUses(q),
-		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
+		block.KindGoldenPath: demoGoldenPathPlanner{q}, block.KindAdoption: demoAdoptionPlanner{}},
+		Inventory: demoInventory{},
+		Uses:      demoUses(q),
+		Facts:     func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
 }
 
 // tabBlocks reads the producer registry first, then the fleet's bundles by
