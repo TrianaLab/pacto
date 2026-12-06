@@ -13,7 +13,8 @@ import { loaded } from './layoutGate';
 //     scrolls sideways: the approved mockup's own detectors (e2e-mockup/vqa-detect.js, the parity suite's), their
 //     overlap, overflow and truncation families;
 //   - no list draws more than MAX_ITEMS at once (it pages, groups or virtualises), and no read is asked twice;
-//   - every paged read whose answer holds only part of the collection states its true total on the page;
+//   - every read the server paged, whatever page size it asked, states its true total on the page (a limit=1 facts
+//     read and an answer that holds its whole collection are not paged);
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error.
 // One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
@@ -28,8 +29,6 @@ const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const ROUTE_BUDGET = 2500;
 // The largest list a page may draw at once; past it, it pages, groups or virtualises.
 const MAX_ITEMS = 200;
-// A read's total is checked only past one page: below it every item is drawn.
-const PAGE = 25;
 // The mockup detector families that cardinality breaks: boxes on boxes, sideways scroll, clipped text, content spilling
 // out of its card or cut by its scroller.
 const VQA = new Set(['overlap', 'hscroll', 'xscroll', 'trunc-no-title', 'outside-card', 'scroll-cut']);
@@ -72,12 +71,13 @@ function recordServed() {
             try {
               const d = JSON.parse(res.body);
               const t = d?.total ?? d?.meta?.total ?? d?.page?.total;
-              // only a read the page holds part of owes its total: one whose answer carries every item draws or tallies them
-              const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((a) => (a as unknown[]).length));
-              // and a read of fewer than a page (limit=1 for the answer's facts, limit=8 for a top eight) is a probe or a sample,
-              // never a page of the list
-              const lim = Number(/[?&]limit=(\d+)/.exec(String(a[1]))?.[1] ?? Infinity);
-              if (typeof t === 'number' && t > got && lim >= 25 /* PAGE: this runs in the page */) rec.total = t;
+              // Owed only by a read the server paged: an answer that holds its whole collection (total <= the items it
+              // carries) gives the page every item, and what the page counts may rightly differ from the read's total
+              // (problems without their notes, a tally by severity). A limit=1 read asks for the answer's facts (its
+              // facets, a tally, the newest record), never a list. Every other page size, however small (a top eight,
+              // the six newest events), is a list that states its true total. Recorded in the plan, M13b3 decisions.
+              const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
+              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
@@ -100,12 +100,15 @@ async function listProblems(page: Page): Promise<string[]> {
   }, MAX_ITEMS);
 }
 
-/** totalProblems: every paged read of the route that answered part of its collection (past one page) states its true total. */
-async function totalProblems(page: Page, served: Served[]): Promise<string[]> {
-  const text = await page.evaluate(() => document.body.innerText);
+/** totalProblems: every read the server paged states its true total somewhere on the page. The page's text and the reads
+ *  are taken in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked
+ *  again (the demo's promoter refreshes every 9 s) owes only its newest answer. */
+async function totalProblems(page: Page, mark: number): Promise<string[]> {
+  const { text, served } = await page.evaluate((m) => ({ text: document.body.innerText, served: (window as unknown as Win).__served!.slice(m) }), mark);
+  const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
-  for (const r of served) {
-    if (r.total === undefined || r.total <= PAGE || POLLS.has(r.path)) continue;
+  for (const r of newest.values()) {
+    if (r.total === undefined || POLLS.has(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     if (!forms.some((f) => text.includes(f))) out.push(`${r.path} answers a total of ${n} that the page never states`);
@@ -181,9 +184,10 @@ for (const level of LEVELS) {
         }
         await quiet(page);
         const served = await page.evaluate((m) => (window as unknown as Win).__served!.slice(m), mark);
+        const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
-          ...(await totalProblems(page, served)),
+          ...totals,
           ...readProblems(served),
         ];
         if (ASSERT && level <= 100 && drawn > ROUTE_BUDGET) problems.push(`drew in ${drawn} ms, budget ${ROUTE_BUDGET} ms`);
