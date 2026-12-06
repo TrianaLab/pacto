@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -603,5 +604,81 @@ func TestCredentialURLNeverCopied(t *testing.T) {
 	}
 	if !slices.Equal(d.SecretRefs, []string{"database.url", "mirrors[0]"}) || !strings.Contains(string(d.Files[compositionFile]), "https://git.acme.io/public.git") {
 		t.Fatalf("%v\n%s", d.SecretRefs, d.Files[compositionFile])
+	}
+}
+
+// providerCRD compiles the openAPIV3Schema of a vendored provider CRD
+// (testdata/crds, the pinned provider versions) closed the way the API
+// server prunes: an object node declares every field it keeps, unless it
+// keeps unknown fields; metadata is the server's own.
+func providerCRD(t *testing.T, file string) *jsonschema.Schema {
+	t.Helper()
+	b, err := os.ReadFile("testdata/crds/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd map[string]any
+	if err := yaml.Unmarshal(b, &crd); err != nil {
+		t.Fatal(err)
+	}
+	doc := at(crd, "spec", "versions", 0, "schema", "openAPIV3Schema").(map[string]any)
+	schemax.Walk(doc, func(m map[string]any) {
+		if m["x-kubernetes-preserve-unknown-fields"] == true {
+			m["additionalProperties"] = true
+		}
+	})
+	at(doc, "properties", "metadata").(map[string]any)["additionalProperties"] = true
+	schemax.Close(doc)
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(file, jsonDoc(t, doc)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.Compile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// jsonDoc is v as the JSON values the validator reads.
+func jsonDoc(t *testing.T, v any) any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// TestWrapOutputMatchesProviderCRDs: every Release and Object a wrap
+// composes, its Secret references included, holds only fields the pinned
+// provider CRDs declare. Only kind caught the namespace a namespaced
+// Release's secretKeyRef does not declare; this reads it offline.
+func TestWrapOutputMatchesProviderCRDs(t *testing.T) {
+	crds := map[string]*jsonschema.Schema{
+		"Release": providerCRD(t, "helm.m.crossplane.io_releases.yaml"),
+		"Object":  providerCRD(t, "kubernetes.m.crossplane.io_objects.yaml"),
+	}
+	helm, f := Generate(helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}})
+	noFindings(t, f)
+	objects, f := Generate(objectsSource(t), nil)
+	noFindings(t, f)
+	for name, d := range map[string]Draft{"helm": helm, "objects": objects} {
+		eq(t, name+" secret references", len(d.SecretRefs) > 0, true)
+		for i, r := range resources(t, d) {
+			base := at(r, "base")
+			kind, _ := at(base, "kind").(string)
+			s := crds[kind]
+			if s == nil {
+				t.Fatalf("%s resource %d: no vendored CRD for kind %q", name, i, kind)
+			}
+			if err := s.Validate(jsonDoc(t, base)); err != nil {
+				t.Errorf("%s resource %d (%s) does not match its provider CRD: %v", name, i, kind, err)
+			}
+		}
 	}
 }

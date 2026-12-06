@@ -495,6 +495,8 @@ func (w *wrap) secret(r *resource, path []string, rel int) {
 	}
 	// ponytail: a value outside a Secret arrives as the Secret's base64 data;
 	// the render-versus-running compare reports it before anything is managed.
+	// Unlike the Release's secretKeyRef, a namespaced Object's patchesFrom
+	// declares namespace (provider-kubernetes v1.4.1, see testdata/crds).
 	r.refs = append(r.refs, map[string]any{"toFieldPath": fieldPath(to),
 		"patchesFrom": map[string]any{"apiVersion": "v1", "kind": "Secret", "name": name, "namespace": r.ns, "fieldPath": fieldPath([]string{"data", key})}})
 	keyPatch := patch(from+"key", "spec.references["+i+"].patchesFrom.fieldPath")
