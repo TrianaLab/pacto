@@ -28,6 +28,9 @@ linters:
       logcheck:
         type: "module"
         description: Checks Go logging calls for Kubernetes logging conventions.
+    gocyclo:
+      # Same limit as the engine module's ci-cyclo (gocyclo -over 15), tests included.
+      min-complexity: 15
     goconst:
       # goconst 1.11 (golangci-lint v2.13) also counts strings in composite
       # literals: unstructured field paths, CloudEvent keys, metric labels.
@@ -57,7 +60,6 @@ linters:
         path: internal/*
       - linters:
           - goconst
-          - gocyclo
           - unparam
         path: _test\.go
     paths:
