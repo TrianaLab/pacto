@@ -1,5 +1,4 @@
 //go:build e2e
-// +build e2e
 
 /*
 Copyright 2026.
@@ -15,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -84,7 +84,8 @@ func buildContract(s contractSpec) string {
 		b.WriteString("workload: " + s.workload + "\n")
 	}
 	if s.persistence != "" {
-		b.WriteString("state:\n  type: stateful\n  dataCriticality: low\n  persistence:\n    scope: local\n    durability: " + s.persistence + "\n")
+		b.WriteString("state:\n  type: stateful\n  dataCriticality: low\n  persistence:\n" +
+			"    scope: local\n    durability: " + s.persistence + "\n")
 	}
 	if len(s.ifaces) > 0 {
 		b.WriteString("interfaces:\n")
@@ -100,7 +101,8 @@ func buildContract(s contractSpec) string {
 	if len(s.deps) > 0 {
 		b.WriteString("dependencies:\n")
 		for _, d := range s.deps {
-			b.WriteString("  - name: " + d.name + "\n    ref: " + d.ref + "\n    required: " + boolStr(d.required) + "\n    compatibility: " + d.compat + "\n")
+			b.WriteString("  - name: " + d.name + "\n    ref: " + d.ref + "\n    required: " + boolStr(d.required) +
+				"\n    compatibility: " + d.compat + "\n")
 		}
 	}
 	if len(s.cfgs) > 0 {
@@ -246,7 +248,8 @@ func TestPersistence(t *testing.T) {
 	pvc := []corev1.Volume{{Name: "data", VolumeSource: corev1.VolumeSource{
 		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "data-pvc"}}}}
 	emptyDir := []corev1.Volume{{Name: "tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}}
-	hostPath := []corev1.Volume{{Name: "hp", VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/data"}}}}
+	hostPath := []corev1.Volume{{Name: "hp",
+		VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/data"}}}}
 
 	persistentTarget := func() pactov1.TargetRef {
 		return pactov1.TargetRef{WorkloadRef: &pactov1.WorkloadRef{Name: "wl", Kind: "Deployment"}}
@@ -328,8 +331,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 1)
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusCompliant)
@@ -341,8 +345,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 0) // slice exists, zero ready
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown)
@@ -355,8 +360,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 0)
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		reconcile(t, "p", ns, reconcileOpts{}) // seed window (within -> Unknown)
 		backdateWindows(t, "p", ns)
@@ -373,8 +379,9 @@ func TestInterfaces(t *testing.T) {
 		ns := newNamespace(t)
 		// no createService("svc") -> Service GET returns NotFound
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown)
@@ -390,8 +397,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 1)
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{cl: faultClient{Client: k8sClient, failServiceName: "svc"}}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown) // Unknown, not NonCompliant
@@ -406,8 +414,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 0)
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      ifaceTarget,
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: ifaceTarget,
 		})
 		reconcile(t, "p", ns, reconcileOpts{}) // seed window (within -> Unknown)
 		backdateWindows(t, "p", ns)
@@ -429,8 +438,9 @@ func TestInterfaces(t *testing.T) {
 		createService(t, ns, "svc", port)
 		createEndpointSlice(t, ns, "svc", port, 1)
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      pactov1.TargetRef{ServiceName: "svc"}, // no interfaceBindings
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: pactov1.TargetRef{ServiceName: "svc"}, // no interfaceBindings
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown)
@@ -646,7 +656,7 @@ func TestHealth(t *testing.T) {
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusInvalid)
-		if !contains(validationCodes(p), "CAPABILITY_INTERFACE_UNKNOWN") {
+		if !slices.Contains(validationCodes(p), "CAPABILITY_INTERFACE_UNKNOWN") {
 			t.Fatalf("expected CAPABILITY_INTERFACE_UNKNOWN, got %v", validationCodes(p))
 		}
 	})
@@ -1049,7 +1059,9 @@ const (
 // contract would carry, so the config dimension can read the schema it declares.
 type bundleLoader struct{ files fstest.MapFS }
 
-func (b bundleLoader) Load(ctx context.Context, ociRef, inline string, a *authn.AuthConfig) (*loader.LoadResult, error) {
+func (b bundleLoader) Load(
+	ctx context.Context, ociRef, inline string, a *authn.AuthConfig,
+) (*loader.LoadResult, error) {
 	res, err := sharedLoader.Load(ctx, ociRef, inline, a)
 	if err != nil {
 		return nil, err
@@ -1122,7 +1134,8 @@ func TestConfigurations(t *testing.T) {
 			ContractRef: pactov1.ContractRef{Inline: cfgContract(true, configSchemaPath)},
 			Target:      bind("ConfigMap", "app-cm", "config.yaml", "yaml"),
 		})
-		p := reconcile(t, "p", ns, reconcileOpts{cl: faultClient{Client: k8sClient, failConfigMapName: "app-cm"}, loader: bundled}).pacto
+		faulty := faultClient{Client: k8sClient, failConfigMapName: "app-cm"}
+		p := reconcile(t, "p", ns, reconcileOpts{cl: faulty, loader: bundled}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown) // Unknown, not NonCompliant
 		requireFinding(t, p, "COLLECTION_FAILED")
 	})
@@ -1363,7 +1376,7 @@ func TestSSRFRejection(t *testing.T) {
 			// A hostile path is rejected at validation -> Invalid, never a runtime state.
 			requireStatus(t, p, pactov1.ContractStatusInvalid)
 			codes := validationCodes(p)
-			if !contains(codes, "CAPABILITY_PATH_INVALID") && !contains(codes, "SCHEMA_VIOLATION") {
+			if !slices.Contains(codes, "CAPABILITY_PATH_INVALID") && !slices.Contains(codes, "SCHEMA_VIOLATION") {
 				t.Fatalf("expected a path-rejection error (CAPABILITY_PATH_INVALID/SCHEMA_VIOLATION), got %v", codes)
 			}
 		})
@@ -1382,7 +1395,7 @@ func TestSSRFRejection(t *testing.T) {
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, p, pactov1.ContractStatusInvalid)
-		if !contains(validationCodes(p), "CAPABILITY_PATH_INVALID") {
+		if !slices.Contains(validationCodes(p), "CAPABILITY_PATH_INVALID") {
 			t.Fatalf("expected CAPABILITY_PATH_INVALID, got %v", validationCodes(p))
 		}
 	})
@@ -1486,7 +1499,8 @@ func TestLoadFailures(t *testing.T) {
 			ContractRef: pactov1.ContractRef{OCI: "oci://ghcr.io/e2e/" + ns + "-svc:1.0.0"},
 			Target:      pactov1.TargetRef{ServiceName: "svc"},
 		})
-		ldr := stubLoader{err: &oci.RegistryUnreachableError{Ref: "ghcr.io/e2e/svc:1.0.0", Err: fmt.Errorf("dial tcp: connection refused")}}
+		ldr := stubLoader{err: &oci.RegistryUnreachableError{Ref: "ghcr.io/e2e/svc:1.0.0",
+			Err: fmt.Errorf("dial tcp: connection refused")}}
 		p := reconcile(t, "p", ns, reconcileOpts{loader: ldr}).pacto
 		// A transient obtain-failure is Unknown, NOT Invalid and NOT NonCompliant.
 		requireStatus(t, p, pactov1.ContractStatusUnknown)
@@ -1569,8 +1583,9 @@ func reconcilePersistenceNonCompliant(t *testing.T) *pactov1.Pacto {
 	createDeployment(t, ns, "wl", deployOpts{volumes: []corev1.Volume{
 		{Name: "tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}}})
 	createPacto(t, "ncp", ns, pactov1.PactoSpec{
-		ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "svc-noncompliant", persistence: "persistent"})},
-		Target:      pactov1.TargetRef{WorkloadRef: &pactov1.WorkloadRef{Name: "wl", Kind: "Deployment"}},
+		ContractRef: pactov1.ContractRef{
+			Inline: buildContract(contractSpec{name: "svc-noncompliant", persistence: "persistent"})},
+		Target: pactov1.TargetRef{WorkloadRef: &pactov1.WorkloadRef{Name: "wl", Kind: "Deployment"}},
 	})
 	return reconcile(t, "ncp", ns, reconcileOpts{}).pacto
 }

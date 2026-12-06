@@ -1,6 +1,12 @@
 version: "2"
 run:
   allow-parallel-runners: true
+  # Lint the tagged suites too: the envtest e2e matrix, the in-process OCI
+  # integration test and the perf budgets.
+  build-tags:
+    - e2e
+    - integration
+    - perfenvtest
 linters:
   default: none
   enable:
