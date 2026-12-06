@@ -224,3 +224,4 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `CONTRACT_BEHIND` | `OutdatedVersion` |
 | `DEPENDENCY_OFFERING_UNCHECKED` | `Inconclusive` |
 | `SECRET_VALUE_UNCHECKED` | `Inconclusive` |
+| `WrapValuesUnobservable` | `Inconclusive` |
