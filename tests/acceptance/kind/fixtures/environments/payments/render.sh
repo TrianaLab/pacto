@@ -1,10 +1,10 @@
 #!/bin/sh
 # The deploy artifact of payments: its Deployment and its Pacto. pacto ci
 # --publish runs it with PACTO_OUT and PACTO_VERSION; REG_HOST and
-# PAUSE_IMG_REF come from environment-offerings.sh. The Kustomization's
-# connection patch adds the route and certificate Secrets as envFrom to the
-# only container, whatever its name; the container is named like the service
-# all the same, as it must be once the Deployment has several.
+# PAUSE_IMG_REF come from environment-offerings.sh. route and certificate
+# declare no outputs, so no connection patch adds their Secrets; the
+# container is named like the service all the same, as a patch needs once the
+# Deployment has several.
 set -e
 cat > "$PACTO_OUT/deployment.yaml" <<YAML
 apiVersion: apps/v1

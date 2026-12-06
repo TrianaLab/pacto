@@ -33,7 +33,7 @@
 #            version the organization's CI never signed is never applied
 #            there; a name nobody declares is refused EnvironmentNotDeclared.
 #   retire   the same through the composite, pr-482 expiring EXPIRES_IN
-#            ahead (default 25m): the hub's member plan holds payments with
+#            ahead (default 35m): the hub's member plan holds payments with
 #            READINESS_UNKNOWN while the environment is not ready; after the
 #            join a person's signed member request applies payments there;
 #            the organization provisions a recorder key and an Evidence
@@ -67,7 +67,7 @@
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
-EXPIRES_IN="${EXPIRES_IN:-25m}"
+EXPIRES_IN="${EXPIRES_IN:-35m}"
 LOCAL_REG_PORT=5641
 LOCAL_VC_PORT=5642
 LOCAL_GW_PORT=5643
@@ -674,10 +674,27 @@ applied_after_break_glass() {
     -n "$ENV" patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
     || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
   echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
+  # Once applied, the member's verify gates cannot confirm the version:
+  # payments requires route and tls, which give the workload no keys, so its
+  # Pacto observes neither and reads Unknown. The promote is held
+  # VerifyUnknown and bob accepts the unknown on the same intent.
   applied() {
+    local op reason
+    op="$(member_plan | jq -r --arg u "$M_UID" 'first(.members.members[]? | select(.uid == $u and .state == "held")
+      | .operation) // empty')"
+    if [ -n "$op" ] && [ -z "$ACCEPTED" ]; then
+      reason="$(vc -n "${op%%/*}" get operations.delivery.pacto.trianalab.io "${op#*/}" \
+        -o jsonpath='{.status.reason}' 2>/dev/null || true)"
+      if [ "$reason" = VerifyUnknown ]; then
+        ACCEPTED=1
+        joinsign_person "accept-${version//./}" member approve-intent -email bob@acme.test -intent "$(intent)" \
+          -decision accept-unknown
+      fi
+    fi
     member_plan | jq -e --arg u "$M_UID" \
       'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null
   }
+  ACCEPTED=
   eventually 200 applied || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments $version applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" \
     'first(.members.members[] | select(.uid == $u)) | {state, operation}')"

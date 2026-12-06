@@ -647,15 +647,16 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      # 50, not 35: idp waits on the operator's five-minute evidence gate and
-      # detection rounds several times over.
+      # 60, not 35: idp waits on the operator's five-minute evidence gate and
+      # detection rounds several times over, and environment-offerings-retire
+      # waits out a 35-minute expiry after a five-minute verify window.
       # A scenario that fails stops its leg: the harness keeps a failed cluster in
       # CI for the diagnostics below, and the next scenario must not run beside it.
       # One that passes leaves its cluster behind (a scenario tears down its
       # releases, never the CRDs or the cluster), so it is deleted before the
       # next scenario creates its own.
       - name: Run the scenario
-        timeout-minutes: 50
+        timeout-minutes: 60
         env:
           SCENARIOS: ${{ matrix.scenario }}
         run: |
