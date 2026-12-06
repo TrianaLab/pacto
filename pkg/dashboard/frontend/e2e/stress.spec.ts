@@ -13,7 +13,7 @@ import { loaded } from './layoutGate';
 //     scrolls sideways: the approved mockup's own detectors (e2e-mockup/vqa-detect.js, the parity suite's), their
 //     overlap, overflow and truncation families;
 //   - no list draws more than MAX_ITEMS at once (it pages, groups or virtualises), and no read is asked twice;
-//   - every paged read's true total is stated on the page;
+//   - every paged read whose answer holds only part of the collection states its true total on the page;
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error.
 // One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
@@ -72,7 +72,9 @@ function recordServed() {
             try {
               const d = JSON.parse(res.body);
               const t = d?.total ?? d?.meta?.total ?? d?.page?.total;
-              if (typeof t === 'number') rec.total = t;
+              // only a read the page holds part of owes its total: one whose answer carries every item draws or tallies them
+              const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((a) => (a as unknown[]).length));
+              if (typeof t === 'number' && t > got) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
@@ -95,7 +97,7 @@ async function listProblems(page: Page): Promise<string[]> {
   }, MAX_ITEMS);
 }
 
-/** totalProblems: every paged read of the route past one page states its true total somewhere on the page. */
+/** totalProblems: every paged read of the route that answered part of its collection (past one page) states its true total. */
 async function totalProblems(page: Page, served: Served[]): Promise<string[]> {
   const text = await page.evaluate(() => document.body.innerText);
   const out: string[] = [];
