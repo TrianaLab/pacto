@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -28,7 +29,10 @@ func TestStarterAdaptersPassTheKit(t *testing.T) {
 		t.Logf("%s serves %v, guarantees %v", a.Name, r.Serves, r.Guarantees)
 	}
 
-	crossplaneCLI(t)
+	// No skip: CI provides the renderer, and a run without one is no proof.
+	if _, err := exec.LookPath("crossplane"); err != nil {
+		t.Fatal("crossplane render needs a renderer: put the crossplane CLI on PATH and run a Docker daemon")
+	}
 	built, err := s.Build(t.Context(), "registry.test/acme", "1.2.0", t.TempDir(), fakeXpkg)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +43,9 @@ func TestStarterAdaptersPassTheKit(t *testing.T) {
 	}
 	for _, a := range adapters {
 		p, ok := proofs[a.Name]
+		if ok && p.Render == "" {
+			t.Fatalf("crossplane render needs a renderer: %s rendered nothing (is a Docker daemon running?)", a.Name)
+		}
 		if !ok || p.Render != adapterkit.ResultPassed || len(p.Serves) == 0 {
 			t.Errorf("%s: proof %+v", a.Name, p)
 		}
