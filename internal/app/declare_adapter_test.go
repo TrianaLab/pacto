@@ -81,6 +81,19 @@ func TestAcceptAsAdapter(t *testing.T) {
 	}) {
 		t.Errorf("the draft serving small and large does not note medium left out: %v", p.Notes)
 	}
+	wantAdapterDraft(t, d)
+	w.wantAdapterPublished(t, req, p.InferredFrom)
+	req.Adapter = &AdapterAcceptance{Implements: strings.Split(iface, "@")[0]}
+	if r := w.planRefusal(t, req); r.Code != refusal.OfferingRefNotPinned {
+		t.Fatalf("unpinned: %+v", r)
+	}
+}
+
+// wantAdapterDraft: d drafts the adapter acme-xpostgres of the XRD
+// XPostgres, keyMap user -> username and small -> pg-small, without the
+// source object.
+func wantAdapterDraft(t *testing.T, d *declaration) {
+	t.Helper()
 	c := d.bundle.Contract
 	if c.Service.Name != "acme-xpostgres" || c.Service.Offering != "" || c.Service.Implements == nil || c.Service.Implements.Adapter != "acmeXpostgres" {
 		t.Fatalf("%s", d.raw)
@@ -91,11 +104,6 @@ func TestAcceptAsAdapter(t *testing.T) {
 	}
 	if _, ok := d.files["source/object.yaml"]; ok {
 		t.Errorf("the source object is in the adapter: %v", d.files)
-	}
-	w.wantAdapterPublished(t, req, p.InferredFrom)
-	req.Adapter = &AdapterAcceptance{Implements: strings.Split(iface, "@")[0]}
-	if r := w.planRefusal(t, req); r.Code != refusal.OfferingRefNotPinned {
-		t.Fatalf("unpinned: %+v", r)
 	}
 }
 

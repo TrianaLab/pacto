@@ -176,6 +176,13 @@ func TestAdapterProofsUnderAttesters(t *testing.T) {
 	if got := AdapterProofs(t.Context(), reg, repo+"@nodigest", attesters); got.Err == "" {
 		t.Fatal("an unpinned adapter ref read as a complete answer")
 	}
+	attestersRefused(t, noRoot)
+}
+
+// attestersRefused: Attesters refuses a malformed attester entry and a
+// keyless attester with no trusted root.
+func attestersRefused(t *testing.T, noRoot func() (root.TrustedMaterial, bool, error)) {
+	t.Helper()
 	for _, bad := range []block.Publisher{{Key: "not a key"}, {Identity: "carol@acme.io"}} {
 		bad.Attests = []block.Kind{block.KindAdapter}
 		if _, err := Attesters([]block.Publisher{bad}, noRoot); err == nil {
