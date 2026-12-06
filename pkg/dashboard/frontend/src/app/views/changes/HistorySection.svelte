@@ -32,11 +32,14 @@
   // until the address picks groups (gx), the groups holding the page's own revision and the compared pair start open, so
   // their steps and A/B buttons are in view; collapsing one writes gx (none when nothing stays open)
   const pin = $derived(p.has('gx') ? new Set<string>() : new Set([...focus, ...(p.get('compare') || '').split('..')].filter((v) => /^\d/.test(v)).map((v) => v.split('.').slice(0, 2).join('.'))));
-  const signers = $derived([...new Set(groups.flatMap((g) => (g.steps ?? []).flatMap((s) => s.signers ?? [])))]);
+  // the mockup lists every signer of the history; the window answers only its own, so the signer picked stays a choice
+  // even when the filtered window holds none of its revisions (the select keeps its value and the reader can go back)
+  const signers = $derived([...new Set([...(fs ? [fs] : []), ...groups.flatMap((g) => (g.steps ?? []).flatMap((s) => s.signers ?? []))])]);
   // the jump field's suggestions on an empty focus: the window's versions, newest first, then who signed them
   const jumpTo = $derived([...new Map([...groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, day(h.at) || 'undated'] as [string, string]), ...signers.map((s) => [s, 'signer'] as [string, string])]).entries()]);
-  // a chip jumps to its revision: the server pages to it and the group opens
-  const chips = $derived(([['Running now', running[0]?.version], ['Last breaking', an.lastBreaking?.version], ['First version', an.first?.version], ['Since my last visit', an.sinceVisit?.version]] as [string, string | undefined][]).filter(([, v]) => v));
+  // a chip jumps to its revision: the server pages to it and the group opens; with no breaking revision outside a hold,
+  // Last breaking lands on the first version, as the mockup's lastBrk does
+  const chips = $derived(([['Running now', running[0]?.version], ['Last breaking', (an.lastBreaking ?? an.first)?.version], ['First version', an.first?.version], ['Since my last visit', an.sinceVisit?.version]] as [string, string | undefined][]).filter(([, v]) => v));
   const tone = (s: Step) => (s.class === 'breaking' ? 'err' : s.class === 'held' ? 'warn' : s.class === 'unknown' || s.class === 'potential' ? 'unknown' : 'ok');
   const grp = (v: string) => v.split('.').slice(0, 2).join('.');
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;

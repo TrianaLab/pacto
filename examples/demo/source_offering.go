@@ -26,7 +26,7 @@ import (
 // This file holds the inferred offerings the production cluster's operator
 // maps from its Crossplane XRDs (515-S4): signed with the installation key,
 // pushed to the installation's own contribution repository and read through
-// the cluster's detection, as fleetsrc.DetectionSource reads them. xbucket
+// the cluster's detection, as fleetsrc.DetectionSource reads them. s3-bucket
 // is inferred only; objectstore was accepted at generation 3 as the declared
 // objectstore 1.0.0 and its XRD has since changed, so that offering drifts.
 // Nothing here is a published bundle: every revision is built in memory.
@@ -56,8 +56,8 @@ type demoXRD struct {
 }
 
 var (
-	demoXBucket = demoXRD{slug: "xbucket", kind: "CompositeResourceDefinition", name: "xbuckets.storage.acme.io", generation: 2,
-		summary: "An object storage bucket.", classes: []string{"large", "small"},
+	demoXBucket = demoXRD{slug: "s3-bucket", kind: "CompositeResourceDefinition", name: "xbuckets.storage.acme.io", generation: 2,
+		summary: "S3 bucket, policy and IAM role", classes: []string{"large", "small"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
     "storageGB": {"type": "integer", "minimum": 1, "maximum": 500, "x-pacto-tier": "contract"}`}
 	demoObjectstore3 = demoXRD{slug: "objectstore", kind: "CompositeResourceDefinition", name: "xobjectstores.storage.acme.io", generation: 3,
@@ -69,6 +69,9 @@ var (
 		summary: "RDS PostgreSQL with backups", classes: []string{"production", "standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
     "storageGB": {"type": "integer", "minimum": 20, "maximum": 1000, "x-pacto-tier": "contract"}`}
+	demoXGCSBucket = demoXRD{slug: "gcs-bucket", kind: "CompositeResourceDefinition", name: "xgcsbuckets.storage.acme.io", generation: 1,
+		summary: "GCS bucket and service account", classes: []string{"standard"},
+		properties: `"region": {"type": "string", "enum": ["europe-west1"], "x-pacto-tier": "contract"}`}
 	demoXRedis = demoXRD{slug: "elasticache-redis", kind: "CompositeResourceDefinition", name: "xredis.cache.acme.io", generation: 1,
 		summary: "Redis replication group", classes: []string{"small"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
@@ -159,7 +162,7 @@ func demoOfferingTimes() (recorded, observed time.Time) {
 	return demoNow().Add(-40 * time.Minute), demoNow().Add(-2 * time.Minute)
 }
 
-// demoInferredOfferings are the operator's newest records: xbucket,
+// demoInferredOfferings are the operator's newest records: s3-bucket,
 // objectstore at generation 4 and the XRDs nobody offers yet.
 func demoInferredOfferings() []fleet.RawRevision {
 	recorded, _ := demoOfferingTimes()
@@ -172,13 +175,13 @@ func demoInferredOfferings() []fleet.RawRevision {
 
 // demoFoundXRDs are the XRDs the operator's newest records cite.
 func demoFoundXRDs() []demoXRD {
-	return []demoXRD{demoXBucket, demoObjectstore4, demoXPostgres, demoXRedis, demoXQueue}
+	return []demoXRD{demoXBucket, demoObjectstore4, demoXGCSBucket, demoXPostgres, demoXRedis, demoXQueue}
 }
 
 // demoOfferingObservation is what the installation advertised it observed.
 func demoOfferingObservation() fleet.OfferingObservation {
 	_, observed := demoOfferingTimes()
-	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"elasticache-redis", "objectstore", "rds-postgres", "sqs-queue", "xbucket"}, AsOf: &observed}
+	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"elasticache-redis", "gcs-bucket", "objectstore", "rds-postgres", "s3-bucket", "sqs-queue"}, AsOf: &observed}
 }
 
 // demoOfferingRow is the producer row of the installation's offerings.

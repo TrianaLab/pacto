@@ -139,7 +139,7 @@ func Kinds() []KindSpec {
 			InUse: usesOf(KindClusterMember), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateClusterJoin,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
-		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
+		catalogKind(),
 		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
@@ -187,6 +187,15 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 	`"kind":{"type":"string","enum":["Application","Kustomization","HelmRelease"]},` +
 	`"namespace":{"type":"string","maxLength":63},` +
 	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
+
+// catalogKind is the catalog kind: planning its removal is 515-S14's, but
+// what uses a catalog is read now, so a removal is refused while a block
+// imported from it is in use (PlanChange's unplannedInUse).
+func catalogKind() KindSpec {
+	s := pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14")
+	s.InUse = usesOf(KindCatalog)
+	return s
+}
 
 // pending is a row a later story fills.
 func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {

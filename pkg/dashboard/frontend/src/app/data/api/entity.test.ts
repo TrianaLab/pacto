@@ -222,8 +222,15 @@ describe('the entity pages', () => {
     // a range kept unknown comes first, so the figure's cap of seven never hides its mark
     expect(m.fields.map((f) => [f.path, f.accepted, f.source])).toEqual([['dependencies.ledger', false, 'no version observed'], ['dependencies.payments-service', true, 'observed 2.1.0']]);
     // what Pacto saw, by kind of evidence: the workload the cluster read and the catalog record that names its system
-    const seen = inferredModel({ ...d, service: { ...d.service, workload: { kind: 'Deployment' }, inferredBusinessDomain: { source: 'backstage-catalog', value: 'billing', where: 'component:default/legacy-billing' } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code).seen;
-    expect(seen).toEqual([{ label: 'Workload', sub: 'Deployment shop/legacy-billing', src: 'cluster-detection', how: 'observed' }, { label: 'Backstage', sub: 'system billing', src: 'backstage-catalog', how: 'inferred' }]);
+    const seen = inferredModel({ ...d, service: { ...d.service, workload: { kind: 'Deployment' }, inferredBusinessDomain: { source: 'backstage-catalog', value: 'billing', where: 'component:default/legacy-billing' }, ownership: { inferred: { source: 'acme-billing-codeowners', value: 'team:billing-ops', where: 'line 7 in acme/billing' } } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code).seen;
+    expect(seen).toEqual([{ label: 'Workload', sub: 'Deployment shop/legacy-billing', src: 'cluster-detection', how: 'observed' }, { label: 'CODEOWNERS', sub: 'line 7 in acme/billing', src: 'acme-billing-codeowners', how: 'inferred' }, { label: 'Backstage', sub: 'system billing', src: 'backstage-catalog', how: 'inferred' }]);
+    // the calls seen, one node per source that saw them, a workload end by its name
+    const edge = (from: string, to: string, count: number) => ({ from: { label: from, key: from }, to: { label: to, key: to }, observed: false, inferred: true, observationSources: { items: [{ source: 'k8s-production-mesh', count }] } });
+    const im = inferredModel({ ...d, entity: { ...d.entity, key: 'k8s:uid/shop/Deployment/legacy-billing' }, service: { ...d.service, dependents: { total: 0 }, relationships: { items: [edge('k8s:uid/shop/Deployment/billing-worker', 'k8s:uid/shop/Deployment/legacy-billing', 42), edge('k8s:uid/shop/Deployment/legacy-billing', 'auth-service', 3)] } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code);
+    const calls = im.seen;
+    // no contract declares a consumer of it: the callers Pacto saw are its consumers (Rotate secret restarts them)
+    expect(im.consumers).toBe(1);
+    expect(calls.find((x) => x.src === 'k8s-production-mesh')).toEqual({ label: 'k8s-production-mesh', sub: 'billing-worker → legacy-billing · 42 calls and 1 more edge', src: 'k8s-production-mesh', how: 'inferred' });
     app = mount(ViewInferred, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing');

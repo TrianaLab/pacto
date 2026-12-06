@@ -117,7 +117,7 @@ usecases:
     routes: [delivery, delivery-stages, stage]
     actions: [dev, staging, production, audit, edge, test, prod, Temporary, Confirm placement, Confirm perf]
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
-    ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight]
+    ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight, delivery-ladder-confirm]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
     mcp: [pacto_promote, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates]
     stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
@@ -156,7 +156,7 @@ usecases:
     routes: [service-inferred, service-declare]
     actions: [Restart, Scale, Rotate secret, Pause delivery, Resume delivery]
     sections: ['Governed day-2 operations']
-    ops: [delivery-propose, delivery-operation]
+    ops: [delivery-propose, delivery-operation, delivery-day2-facts]
     stories: [472]
     docs: [Deliver a change]
   - id: UC-AUTONOMY

@@ -37,7 +37,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry');
-    await known('D-17.1', async () => { await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 }); });
+    await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
 });
 
@@ -102,10 +102,10 @@ test.describe('UC-AUDIT', () => {
     await expect(ghost).toContainText('subject hidden by the filters');
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
-    // an entity's Audit log draws its newest object's chain; a block opens its record in the Audit log
+    // an entity's Audit log draws its newest object's chain; a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-service');
     await view(page).locator('.aud-mchain .ch-blk').first().click();
-    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?.*focus=sha256/);
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?q=sha256/);
     await open(page, '#/audit');
     await pages(page);
   });

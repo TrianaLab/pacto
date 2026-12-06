@@ -27,13 +27,14 @@ func TestDemoBackstageInferredOwner(t *testing.T) {
 	if !s.Owner.IsEmpty() || s.BusinessDomain != "" || s.OwnerProvenance != fleet.OwnerProvenanceInferred {
 		t.Errorf("declared owner %q domain %q provenance %q", s.Owner.KeyString(), s.BusinessDomain, s.OwnerProvenance)
 	}
-	want := func(name string, f *fleet.InferredFact, v string) {
-		if f == nil || f.Value != v || f.Source != backstage.SourceKind || f.Where != "component:default/legacy-billing" || f.AsOf == nil || !f.AsOf.Equal(demoClock) {
-			t.Errorf("%s = %+v, want %q from the catalog", name, f, v)
+	want := func(name string, f *fleet.InferredFact, v, source, where string) {
+		if f == nil || f.Value != v || f.Source != source || f.Where != where || f.AsOf == nil || !f.AsOf.Equal(demoClock) {
+			t.Errorf("%s = %+v, want %q from %s", name, f, v, source)
 		}
 	}
-	want("inferred owner", s.InferredOwner, "team:billing-ops")
-	want("inferred domain", s.InferredBusinessDomain, "billing")
+	// the catalog's owner agrees with acme/billing's CODEOWNERS, an owner file, which outranks it
+	want("inferred owner", s.InferredOwner, "team:billing-ops", "acme-billing-codeowners", "line 7 in acme/billing")
+	want("inferred domain", s.InferredBusinessDomain, "billing", backstage.SourceKind, "component:default/legacy-billing")
 	i := slices.IndexFunc(snap.Sources, func(st fleet.SourceState) bool { return st.ID == backstage.SourceKind })
 	if i < 0 || snap.Sources[i].Status != fleet.SourceAvailable || !snap.Sources[i].Advisory || snap.Sources[i].Kind != backstage.SourceKind {
 		t.Fatalf("sources = %+v", snap.Sources)
@@ -93,8 +94,8 @@ func TestDemoBackstageEdge(t *testing.T) {
 // and queue-worker (source_starter.go).
 const demoGoldenPaths = 2
 
-// TestDemoInferredTemplates: the catalog's springboot-service template is an
-// inferred golden path with a scaffolder link on the configured base; its
+// TestDemoInferredTemplates: the catalog's springboot-service and
+// objectstore-service templates are inferred golden paths, springboot-service with a scaffolder link on the configured base; its
 // http-service template is folded into the declared http-service golden
 // path, which keeps it as its link and is listed once.
 func TestDemoInferredTemplates(t *testing.T) {
@@ -103,10 +104,13 @@ func TestDemoInferredTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := res.InferredTemplates
-	if list == nil || list.Total != 1 || len(list.Items) != 1 {
+	if list == nil || list.Total != 2 || len(list.Items) != 2 {
 		t.Fatalf("inferred templates = %+v", list)
 	}
 	sb := list.Items[0]
+	if sb.Name != "springboot-service" {
+		sb = list.Items[1]
+	}
 	if sb.Name != "springboot-service" || sb.Provenance != fleet.ProvenanceInferred || !sb.Acceptable ||
 		sb.URL != demoBackstageBase+"/create/templates/default/springboot-service" || sb.Entity != "template:default/springboot-service" {
 		t.Errorf("springboot-service = %+v", sb)

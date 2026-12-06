@@ -271,11 +271,11 @@ func TestStageReconcileWitnessWorkloadError(t *testing.T) {
 }
 
 // TestDay2RotateSecretAndRefusal: a rotate-secret is handed to the
-// secrets-store adapter; one without its key is refused at admission.
+// secrets-store adapter; a key without its claim is refused at admission.
 func TestDay2RotateSecretAndRefusal(t *testing.T) {
 	e := baseEnv(t, day2Op("rs", delivery.TypeRotateSecret, "alice", delivery.Params{Claim: "db", Key: "password"}, ""))
 	wantOutcome(t, e.drive("rs"), delivery.Succeeded, "HandedOff")
-	e.create(day2Op("rs2", delivery.TypeRotateSecret, "alice", delivery.Params{Claim: "db"}, ""))
+	e.create(day2Op("rs2", delivery.TypeRotateSecret, "alice", delivery.Params{Key: "password"}, ""))
 	wantOutcome(t, e.drive("rs2"), delivery.Rejected, "ParameterRequired")
 }
 

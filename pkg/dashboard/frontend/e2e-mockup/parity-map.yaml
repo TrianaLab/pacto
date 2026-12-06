@@ -984,7 +984,7 @@ routes:
       - History
   - id: offering-accept
     mock: '#/offerings/kafka-topic?accept=1'
-    dashboard: '#/offerings/xbucket?accept=1'
+    dashboard: '#/offerings/s3-bucket?accept=1'
     view: fleet-entity
     landmarks:
       - id: title

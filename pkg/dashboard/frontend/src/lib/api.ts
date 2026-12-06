@@ -809,6 +809,10 @@ export const api = {
     unwrap(client.POST('/api/delivery/operations/{namespace}/{name}/decision', {
       params: { path: { namespace, name } }, body: { decision, note: note || undefined },
     })),
+  deliveryDay2Facts: (namespace: string, stage: string) =>
+    unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
+    unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
   deliveryCancel: (namespace: string, name: string): Promise<DeleteResponse<'/api/delivery/operations/{namespace}/{name}'>> =>
     unwrap(client.DELETE('/api/delivery/operations/{namespace}/{name}', {
       params: { path: { namespace, name } },

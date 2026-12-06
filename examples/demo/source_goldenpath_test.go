@@ -23,6 +23,9 @@ func TestDemoGoldenPathPlanner(t *testing.T) {
 	if err != nil || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "template: {}") || !strings.Contains(string(p.Declarations), "team: payments") {
 		t.Fatalf("golden path: %s %v", p.Declarations, err)
 	}
+	if r, err := k.PlanChange(ctx, block.Change{Kind: block.KindGoldenPath, Name: "http-service", Version: "1.1.0", Action: block.ActionRetire}); err != nil || !strings.Contains(string(r.Declarations), "status: deprecated") {
+		t.Fatalf("retire: %s %v", r.Declarations, err)
+	}
 	if _, err := k.PlanChange(ctx, block.Change{Kind: block.KindGoldenPath, Name: "x", Version: "0.1.0", Start: from("default/nope")}); !hasCode(err, refusal.TemplateNotFound) {
 		t.Fatalf("unknown template: %v", err)
 	}

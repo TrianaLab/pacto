@@ -22,7 +22,7 @@
 
 {#snippet body()}
   {#if !aud.page}<p class="more">Pacto could not read the Audit log, so events about {aud.label} are unknown.</p>
-  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini />{/each}</ul>{@const c = chainObjs(aud.page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne o={c} max={3} window={!!aud.page.next} /></div>{/if}
+  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini />{/each}</ul>{@const c = chainObjs(aud.page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne mini o={c} max={3} window={!!aud.page.next} /></div>{/if}
   {:else}<p class="more">No event about {aud.label} in the connected registries yet.</p>{/if}
   {#if aud.page?.hidden}<p class="more aud-hid">{plural(aud.page.hidden, 'event')} about {aud.label} hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}

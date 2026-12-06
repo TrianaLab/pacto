@@ -120,13 +120,13 @@ var deliveryReadTools = []deliveryRead{
 			"domain":  {Type: "string", Description: readDomainDoc},
 		}))},
 	{route: "published", description: "Per service the caller can see Stages of: the versions its Stages know, whether Flux or the registry watch verified their signature and which Stages run or verified each.",
-		params: page(map[string]property{
+		params: page(withShowing(map[string]property{
 			"service": {Type: "string", Description: "Keep only the versions of the service with exactly this name; it narrows counts too"},
 			"domain":  {Type: "string", Description: readDomainDoc},
 			"signed": {Type: "string", Enum: []string{"yes", "no", "unknown"}, Description: "yes: keep only the services whose every version is signed; " +
 				"no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version " +
 				"and a version whose signature Pacto cannot tell, and only those versions"},
-		})},
+		}))},
 	{route: "refusals", description: "Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs " +
 		"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown."},
 	{route: "trust", description: "Per service with a Stage that watches the registry and the caller can see: the installation's publisher rule or signed policy, " +

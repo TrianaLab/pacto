@@ -11,11 +11,16 @@
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
   import Drawer from '../entity/Drawer.svelte';
+  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { repoPath, kindWord, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
-  let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs } = $props();
+  let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null } = $props();
+  // the mockup's delItems for build/registry: remove each catalog a block was imported from; the kernel answers what
+  // from it is in use (CatalogInUse), the same plan pacto block plan catalog/<name> --action delete makes
+  const dels = $derived<DelItem[]>([...new Set((cat?.offerings ?? []).flatMap((o) => o.from ?? []))].map((c) => ({ key: 'catalog:' + c, label: 'Remove imported catalog', verb: 'Remove', kind: 'catalog', name: c, uses: (cat?.offerings ?? []).filter((o) => o.from?.includes(c) && o.consumers > 0).map((o) => o.n), usesLabel: 'Blocks from it in use', change: { kind: 'catalog', name: c, action: 'delete' } })));
   const runIn = (digest: string) => runs?.by[digest] ?? [];
   const runWords = (digest: string) => (!runs ? 'unknown: Pacto could not read the Stages' : runIn(digest).length ? runIn(digest).join(', ') : runs.partial ? 'in no environment Pacto read; the Stages read is partial' : 'in no environment Pacto read');
   const regs = $derived(registry?.registries ?? []);
@@ -32,7 +37,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
+<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What does your registry hold?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}

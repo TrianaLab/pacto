@@ -282,4 +282,6 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 		Description: "Approve, reject or accept an unknown, as the signed-in person; where the Stage publishes a login freshness, with a login that recent. Only the teams the question names may decide. Never served in local mode or to agents."}), s.deliveryDecide)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-cancel", Method: http.MethodDelete, Path: "/api/delivery/operations/{namespace}/{name}",
 		Summary: "Cancel a change", Description: "Cancel an operation that has not moved the pointer yet."}), s.deliveryCancel)
+	s.registerLadderConfirm(api, reg)
+	s.registerDay2Facts(api, reg)
 }

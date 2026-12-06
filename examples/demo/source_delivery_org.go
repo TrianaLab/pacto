@@ -38,6 +38,18 @@ type orgWorld struct {
 // orgArtifact is the artifact digest of a generated service's version.
 func orgArtifact(service, version string) string { return orgDigest("artifact", service, version) }
 
+// orgVersionOf is the version of a generated service whose artifact digest
+// is digest, or "".
+func orgVersionOf(service, digest string) string {
+	s, found := orgByName(service)
+	for m := -3; found && m <= 12; m++ {
+		if v := s.Version(m); orgArtifact(service, v) == digest {
+			return v
+		}
+	}
+	return ""
+}
+
 // orgRevision is what Describe reads for a generated service's artifact: its
 // contract at that version. ok is false for any other digest.
 func orgRevision(service, digest string) (delivery.Revision, bool) {
@@ -107,8 +119,14 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	// 20 minutes ago for an hour: Settings lists it among the open grants.
 	w.breakGlass(svcs[3], story.Prod, now.Add(-20*time.Minute))
 	// A Stage that stopped promoting.
-	frozen := d.stage(story.Prod, "payments-batch")
+	frozen := d.stage(story.Prod, "settlement-reports")
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
+	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
+	// for two, not the default ten), so the mark offers it, as the mockup's "held: readiness below" does.
+	batch := d.stage(story.Prod, "payments-batch")
+	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
+	batch.Status.Proposal = d.proposal(batch)
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)

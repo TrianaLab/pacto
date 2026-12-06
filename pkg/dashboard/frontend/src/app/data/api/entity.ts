@@ -200,9 +200,11 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
 }
 
-// obsUrlOf: the evidence URL of the revision's observability readiness claim, when it declares one as an http(s) URL
+// obsUrlOf: the first observability URL the contract declares: the evidence of its observability readiness claim, else
+// a metadata entry whose key names observability, when it is an http(s) URL
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
-  ((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : '').find((e) => /^https?:\/\//.test(e)) ?? '';
+  [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
+    ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';
 export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
 export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
 // recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
@@ -255,17 +257,29 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
   const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
   return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
 });
-// a catalog source's id names its tool (backstage-catalog): the figure names the tool, as the mockup does
-const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : id);
+// a catalog source's id names its tool (backstage-catalog), an owner file's its file (acme-billing-codeowners): the
+// figure names the tool or the file, as the mockup does
+const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : /codeowners$/i.test(id) ? 'CODEOWNERS' : id);
 function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
-  const f = s.inferredBusinessDomain;
-  if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
   // each observed call, by the source that saw it (the mockup's "Istio caller → service", "Traces ... calls it")
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
-  for (const e of s.relationships?.items ?? []) if (e.observed) for (const o of e.observationSources?.items ?? [])
-    out.push({ label: lab.get(o.source) ?? o.source, sub: `${refName(e.from)} → ${refName(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, src: o.source, how: 'observed' });
+  // an edge to or from a workload no contract describes is inferred from what was seen, so it draws dashed; one node per
+  // source (the mockup's one Istio and one Traces node), naming its first call and how many more it saw
+  const end = (r: Parameters<typeof refName>[0]) => { const l = refName(r); return l.startsWith('k8s:') ? l.slice(l.lastIndexOf('/') + 1) : l; };
+  const by = new Map<string, { first: string; n: number; observed: boolean }>();
+  for (const e of s.relationships?.items ?? []) if (e.observed || e.inferred) for (const o of e.observationSources?.items ?? []) {
+    const g = by.get(o.source);
+    if (g) { g.n++; g.observed ||= e.observed; } else by.set(o.source, { first: `${end(e.from)} → ${end(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, n: 1, observed: e.observed });
+  }
+  for (const [src, g] of by) out.push({ label: lab.get(src) ?? src, sub: g.n > 1 ? `${g.first} and ${plural(g.n - 1, 'more edge')}` : g.first, src, how: g.observed ? 'observed' : 'inferred' });
+  // the owner a source outside every contract reports, by the source that read it (the mockup's "CODEOWNERS line 7"),
+  // then the business domain a catalog reports
+  const o = s.ownership?.inferred;
+  if (o) out.push({ label: srcKind(o.source), sub: o.where || o.value, src: o.source, how: 'inferred' });
+  const f = s.inferredBusinessDomain;
+  if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
   return out;
 }
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
@@ -279,7 +293,8 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
     // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
     // figure's cap never hides its mark
     fields: [...svcFields(declare, 'service.owner'), ...[...(declare?.plan?.ranges ?? [])].sort((a, b) => +!!a.proposed - +!!b.proposed).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no version observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
-    declare, code, aud, consumers: s.dependents?.total,
+    // its consumers: those a contract declares, else the callers Pacto saw (a service nobody declared has no declared ones)
+    declare, code, aud, consumers: s.dependents?.total || new Set((s.relationships?.items ?? []).filter((e) => e.to?.key === d.entity.key).map((e) => e.from?.key)).size,
   };
 }
 
@@ -323,8 +338,14 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // the mockup's Code: the contract and the Stages of its first two environments (one per environment: a Stage placed on
   // several clusters is listed once per cluster), as the delivery read reports them
-  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
+  const withStages = withStageFiles(code, name, dlv);
   return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+}
+
+// the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
+// environment: a Stage placed on several clusters is listed once per cluster), as the delivery read reports them
+function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
+  return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -428,7 +449,8 @@ export async function loadContract(name: string, version?: string) {
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   // the mockup's Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
-  const code = await codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs);
+  const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const code = withStageFiles(code0, name, dlv);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);

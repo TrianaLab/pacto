@@ -22,12 +22,14 @@ delivery-autonomy: {tool: pacto_delivery_autonomy}
 delivery-blame: {tool: pacto_delivery_blame}
 delivery-caller: {tool: pacto_delivery_caller}
 delivery-cancel: {tool: pacto_delivery_cancel}
+delivery-day2-facts: {tool: pacto_delivery_operation_plan} # the day-2 dialog's hint before planning; an agent plans the operation and reads its verdicts
 delivery-decide: {person-only: AgentsMayNotApprove}
 delivery-environments: {tool: pacto_delivery_environments}
 delivery-history: {tool: pacto_delivery_history}
 delivery-inbox: {tool: pacto_delivery_inbox}
 delivery-breakglass: {tool: pacto_delivery_inbox} # Settings' Open grants: the inbox lists the held ones
 delivery-inflight: {tool: pacto_delivery_environments} # Home's Now strip counts what the environments and inbox list in full
+delivery-ladder-confirm: {person-only: AgentsMayNotApprove}
 delivery-lifecycle: {tool: pacto_delivery_lifecycle}
 delivery-operation: {tool: pacto_delivery_get}
 delivery-plan: {tool: pacto_delivery_operation_plan}
