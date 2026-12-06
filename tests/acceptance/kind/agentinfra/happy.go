@@ -244,7 +244,7 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 		Entities []struct {
 			Label      string `json:"label"`
 			Consumable *struct {
-				Providers []consumableProvider `json:"providers"`
+				Providers []json.RawMessage `json:"providers"`
 			} `json:"consumable"`
 		} `json:"entities"`
 	}
@@ -256,7 +256,16 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 	}
 	for _, e := range list.Entities {
 		if e.Label == "postgresql" && e.Consumable != nil && len(e.Consumable.Providers) > 0 {
-			return databaseEntry(e.Consumable.Providers[0])
+			var p consumableProvider
+			if err := json.Unmarshal(e.Consumable.Providers[0], &p); err != nil {
+				return configuration{}, fmt.Errorf("the consumable postgresql row's provider does not read: %w", err)
+			}
+			entry, err := databaseEntry(p)
+			if err != nil {
+				// The whole provider as the server answered it, so a red run says why.
+				return configuration{}, fmt.Errorf("%w (provider: %.3000s)", err, e.Consumable.Providers[0])
+			}
+			return entry, nil
 		}
 	}
 	return configuration{}, errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
