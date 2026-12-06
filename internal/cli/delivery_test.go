@@ -996,8 +996,7 @@ func TestSnippetOutsidePlatform(t *testing.T) {
 		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
 	}}}})
 	out := b.String()
-	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging, optional: true}}] "+
-		"on the workload's container in team-billing") ||
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
 		strings.Count(out, "provision: wire:") != 1 {
 		t.Fatalf("got:\n%s", out)
 	}

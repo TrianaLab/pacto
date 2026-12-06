@@ -74,13 +74,13 @@ func TestConnectionPatchExact(t *testing.T) {
 	svc, w := ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}
 	p, r := ConnectionPatch(svc, w, []string{"app"}, []string{"a", "b"})
 	want := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a","optional":true}},{"secretRef":{"name":"b","optional":true}}],"name":"app"}]}}}}`
+		`[{"envFrom":[{"secretRef":{"name":"a"}},{"secretRef":{"name":"b"}}],"name":"app"}]}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Deployment" || p["target"].(map[string]any)["name"] != "invoices" {
 		t.Fatalf("one container: got %v %v", p, r)
 	}
 	p, r = ConnectionPatch(svc, w, []string{"proxy", "invoices", "log"}, []string{"a"})
 	want = `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a","optional":true}}],"name":"invoices"}]}}}}`
+		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"invoices"}]}}}}`
 	if r != nil || p["patch"] != want {
 		t.Fatalf("one of several matches: got %v %v", p, r)
 	}
@@ -90,13 +90,13 @@ func TestConnectionPatchExact(t *testing.T) {
 	// A Job and a CronJob are patched at their own pod template.
 	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "Job", Name: "migrate"}, []string{"run"}, []string{"a"})
 	want = `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"migrate"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a","optional":true}}],"name":"run"}]}}}}`
+		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Job" {
 		t.Fatalf("Job: got %v %v", p, r)
 	}
 	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "CronJob", Name: "nightly"}, []string{"run"}, []string{"a"})
 	want = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"nightly"},"spec":{"jobTemplate":{"spec":{"template":{"spec":` +
-		`{"containers":[{"envFrom":[{"secretRef":{"name":"a","optional":true}}],"name":"run"}]}}}}}}`
+		`{"containers":[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["name"] != "nightly" {
 		t.Fatalf("CronJob: got %v %v", p, r)
 	}

@@ -531,8 +531,7 @@ func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
 	if c.Action != delivery.ProvisionCreate || c.RendersOn == producer.RendersOnControlPlane {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s, optional: true}}] "+
-		"on the workload's container in %s, unless the offering gives an identity output "+
+	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s}}] on the workload's container in %s, unless the offering gives an identity output "+
 		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", c.Name, c.Namespace)
 }
 
