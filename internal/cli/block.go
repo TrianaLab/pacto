@@ -761,7 +761,8 @@ func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r bloc
 		}
 		bc.LiveCluster = app.NewKubeLive(dyn)
 	}
-	ctx := app.WithBlockCaller(cmd.Context(), bc)
+	// One login signs both the conformance proof and the verdict.
+	ctx := app.WithLoginMemo(app.WithBlockCaller(cmd.Context(), bc))
 	rep := d.blockKernel(svc).Test(ctx, r, opts)
 	if !attach {
 		return rep, nil

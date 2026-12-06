@@ -184,7 +184,11 @@ YAML
 C_fleet_0_1_0="oci://$REG_HOST/acme/fleet@$(bundle "$WORK/fleet" fleet:0.1.0)"
 # shellcheck disable=SC2034
 D_fleet_0_1_0="$(artifact fleet 0.1.0 "$C_fleet_0_1_0")"
-idp_trust_ci "acme/pacto@$(digest_at acme/pacto 1.0.0)" "acme/apps/fleet@$(d fleet 0.1.0)"
+# The pacto offering, its interface and adapters, and the deploy artifact,
+# accepted the same way.
+FED_SIGN=("acme/pacto@$(digest_at acme/pacto "$(entry_version offering pacto)")" "acme/apps/fleet@$(d fleet 0.1.0)")
+mapfile -t -O "${#FED_SIGN[@]}" FED_SIGN < <(canonical_refs pacto)
+idp_trust_ci "${FED_SIGN[@]}"
 approver carol
 flux fleet
 deliver fleet 0.1.0
