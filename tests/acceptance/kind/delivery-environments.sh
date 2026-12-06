@@ -40,9 +40,9 @@
 #   8. once each Stage of payments shipped one verified promote with a person
 #      (spec.autonomy.proposeAfter=1) and production runs a passing readiness,
 #      the promoter raises exactly one autonomy-ramp operation; carol approves
-#      it once, staging stops asking a person, and production and preview (a
-#      confirmed rung no other takes versions from ends a ladder, so it counts
-#      as production) keep approval.always;
+#      it once, staging and preview (a confirmed leaf beside the platform
+#      map's ladder, which ends none) stop asking a person and production,
+#      the end of the map's ladder, keeps approval.always;
 #  8b. day-2 on the hand-written orders Stage: a kubectl edit of its
 #      Deployment is reported as a change without a plan (status and Stage
 #      row, with its witnessed unplanned-change operation); alice's restart
@@ -593,26 +593,27 @@ RAMP="$(ramps)"
 RNS="${RAMP%/*}" RAMP="${RAMP#*/}"
 # The anchor is payments' first Stage in ladder order: preview and staging
 # both take the registry, and preview/payments-preview sorts first. preview
-# ends its own ladder, so it is production and the ramp does not lift it.
+# is a confirmed leaf beside the platform map's ladder: it ends none, so the
+# ramp lifts it.
 [ "$RNS" = preview ] && [[ "$RAMP" == payments-preview-ramp-* ]] || fail "the ramp is not raised on preview/payments-preview: $RNS/$RAMP"
 kubectl -n "$RNS" get operation "$RAMP" -o json | jq -e --arg c "system:serviceaccount:${DNS}:pacto-operator-delivery" \
-  '.spec.params.stages == ["staging/payments-staging"] and .spec.actor.user == $c' >/dev/null \
-  || fail "the ramp does not lift exactly staging as the promoter: $(kubectl -n "$RNS" get operation "$RAMP" -o json | jq -c '{params: .spec.params, actor: .spec.actor}')"
+  '.spec.params.stages == ["preview/payments-preview", "staging/payments-staging"] and .spec.actor.user == $c' >/dev/null \
+  || fail "the ramp does not lift exactly preview and staging as the promoter: $(kubectl -n "$RNS" get operation "$RAMP" -o json | jq -c '{params: .spec.params, actor: .spec.actor}')"
 eventually 60 held "$RNS" "$RAMP" || fail "$RNS/$RAMP was never held for a person: $(field "$RNS" "$RAMP" phase) $(field "$RNS" "$RAMP" reason)"
 approve carol team-payments "$RNS" "$RAMP"
 wait_concluded "$RNS" "$RAMP" Succeeded/Unverified
 # The conclusion splits its sentence into the reason code and the message.
 { [ "$(field "$RNS" "$RAMP" reason)" = AutonomyRaised ] &&
-  [ "$(field "$RNS" "$RAMP" message)" = "payments automatic on staging/payments-staging; production keeps approval" ]; } \
+  [ "$(field "$RNS" "$RAMP" message)" = "payments automatic on preview/payments-preview, staging/payments-staging; production keeps approval" ]; } \
   || fail "$RNS/$RAMP concluded with $(field "$RNS" "$RAMP" reason): $(field "$RNS" "$RAMP" message)"
 asks() { kubectl -n "$1" get stage "$2" -o json | jq -e '.spec.approval.always == true' >/dev/null; }
 ! asks staging payments-staging || fail "payments-staging still asks a person for every promote"
-asks preview payments-preview || fail "payments-preview, which ends its ladder, no longer asks a person for every promote"
+! asks preview payments-preview || fail "payments-preview still asks a person for every promote"
 asks production payments-production || fail "payments-production no longer asks a person for every promote"
 always 10 one_ramp || fail "a second autonomy-ramp appeared: $(ramps)"
 APPROVALS="$(kubectl -n "$RNS" get approvals -o json | jq --arg o "$RAMP" '[.items[] | select(.spec.operation == $o)] | length')"
 [ "$APPROVALS" = 1 ] || fail "$RNS/$RAMP took $APPROVALS approvals, want 1"
-pass "one autonomy-ramp ($RNS/$RAMP), one approval: staging ships without a person, production and preview keep approval.always"
+pass "one autonomy-ramp ($RNS/$RAMP), one approval: staging and preview ship without a person, production keeps approval.always"
 
 section "STEP 8b: day-2 on the hand-written orders Stage and a change without a plan"
 # It runs while pr-412 waits to expire. Under profile platform the promoter

@@ -252,3 +252,19 @@ func TestCapLifetimeRetiresATemporaryEnvironment(t *testing.T) {
 		t.Fatalf("within the cap: %+v", d)
 	}
 }
+
+// TestProductionEndsTheDeclaredLadderOnly: a confirmed rung (a preview a
+// person confirmed beside the ladder) ends no ladder, so it is not production.
+func TestProductionEndsTheDeclaredLadderOnly(t *testing.T) {
+	v := &EnvironmentsView{Declared: []LadderRung{{Name: "staging"}, {Name: "production", Upstream: "staging"}},
+		Confirmed: []LadderRung{{Name: "preview", Provenance: RungConfirmed}}}
+	if got := v.Production(); !reflect.DeepEqual(got, []string{"production"}) {
+		t.Fatalf("production %v, want the end of the declared ladder alone", got)
+	}
+	if got := v.Rungs(); !reflect.DeepEqual(got, []string{"staging", "production", "preview"}) {
+		t.Fatalf("rungs %v", got)
+	}
+	if got := (&EnvironmentsView{Confirmed: v.Confirmed}).Production(); got != nil {
+		t.Fatalf("confirmed rungs alone end no ladder: %v", got)
+	}
+}

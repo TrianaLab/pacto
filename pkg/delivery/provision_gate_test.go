@@ -373,11 +373,28 @@ func TestProvisionFloorLastRungIsProduction(t *testing.T) {
 		}
 	}
 	in.Stage.Environment = "staging"
-	for _, env := range []string{"live", "preview"} {
+	declareEnvironment(&in, "live")
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("live, the rung that ends the declared ladder, proceeds: %+v", p)
+	}
+	// A confirmed rung is a leaf beside the declared ladder: it ends none.
+	declareEnvironment(&in, "preview")
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("preview, a confirmed leaf, held: %+v", p)
+	}
+	// A temporary environment never ends a ladder, even when its name does.
+	temporary := func(env string) {
 		declareEnvironment(&in, env)
-		if p := planOf(in); !p.Floor.Human {
-			t.Fatalf("%s, a rung that ends the ladder, proceeds: %+v", env, p)
-		}
+		envs := in.To.Bundle.Contract.Environments
+		envs[slices.IndexFunc(envs, func(e contract.Environment) bool { return e.Name == env })].Lifetime = contract.EnvironmentTemporary
+	}
+	temporary("live")
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("a temporary live held: %+v", p)
+	}
+	temporary("prod")
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("a temporary prod, production by name, proceeds: %+v", p)
 	}
 	view.LadderUnread = "more than 64 ladder records"
 	in.Production, in.Ladder = view.Production(), view.Rungs()

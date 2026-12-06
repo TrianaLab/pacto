@@ -615,7 +615,8 @@ func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
 }
 
 // provisionInProduction reports whether the Stage's environment is
-// production, a rung that ends the ladder, or cannot be told apart from it.
+// production, a rung that ends the ladder (never a temporary one), or cannot
+// be told apart from it.
 func provisionInProduction(in PlanInput) bool {
 	env := in.Stage.Environment
 	lifetime := ""
@@ -623,7 +624,11 @@ func provisionInProduction(in PlanInput) bool {
 		lifetime = environment(in.To, env).Lifetime
 	}
 	onLadder := slices.ContainsFunc(in.Ladder, func(r string) bool { return SameEnvironment(r, env) })
-	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, onLadder)
+	ends := in.Production
+	if lifetime == contract.EnvironmentTemporary {
+		ends = nil // a temporary environment never ends a ladder: only its name makes it production
+	}
+	return ProductionEnvironment(env, ends) || productionUnclear(env, lifetime, onLadder)
 }
 
 // provisionQuestion asks a person about the changes, destructive ones first,

@@ -155,7 +155,10 @@ A person from the service team who may update the workload of every listed
 Stage approves it once. A rollback, a freeze, an expired readiness or a ladder
 change since the approval rejects it; otherwise the promoter sets
 `spec.approval.always: false` on each listed Stage. Production is never listed
-and keeps asking a person. Step-down stays per Stage, and a service with a
+and keeps asking a person. Production is the rung that ends a ladder of the
+platform map (or of the chart seed), or one the policy or its name declares
+production. A confirmed rung beside the ladder, such as `preview`, ends none,
+and a temporary environment never ends a ladder. Step-down stays per Stage, and a service with a
 hand-written Stage gets no raise. Reading `autonomy-ramp` records needs core
 release C or later.
 

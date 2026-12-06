@@ -211,23 +211,23 @@ type EnvironmentsView struct {
 	CompletenessReason string             `json:"completenessReason,omitempty"`
 }
 
-// Production are the rungs that end the installation ladder v publishes,
-// declared or confirmed by a person: those no other rung takes its versions
-// from. A confirmed rung is a leaf and ends a chain too, so it counts as
-// production, which asks a person more often, never less. nil when there is
-// no ladder or its records were read in part, so a partial ladder is never
-// taken for the whole one.
+// Production are the rungs that end the declared ladder v publishes (the
+// platform map, or the chart seed until a person publishes one): those no
+// other declared rung takes its versions from. A confirmed rung is a leaf
+// beside that ladder, fed straight from the registry like a preview, so it
+// ends no ladder and is production only when the policy or its name says so
+// (ProductionEnvironment). nil when there is no ladder or its records were
+// read in part, so a partial ladder is never taken for the whole one.
 func (v *EnvironmentsView) Production() []string {
 	if v == nil || v.LadderUnread != "" {
 		return nil
 	}
-	ladder := slices.Concat(v.Declared, v.Confirmed)
 	fed := map[string]bool{}
-	for _, r := range ladder {
+	for _, r := range v.Declared {
 		fed[r.Upstream] = true
 	}
 	var out []string
-	for _, r := range ladder {
+	for _, r := range v.Declared {
 		if !fed[r.Name] && !slices.Contains(out, r.Name) {
 			out = append(out, r.Name)
 		}
