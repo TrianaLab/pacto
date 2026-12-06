@@ -365,9 +365,6 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 			return nil, err
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
-		if err != nil {
-			return nil, planError(err, p.Refusals)
-		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 		documentDetail(p.Detail, &out)
 		for _, code := range p.NeedsPerson {
@@ -378,6 +375,9 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 				out.Files = map[string]string{}
 			}
 			out.Files[path] = string(data)
+		}
+		if err != nil {
+			return nil, planError(err, &out)
 		}
 		return &blockPlanOutput{Body: out}, nil
 	})
@@ -671,11 +671,11 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 
 // planError is a refused plan's error carrying every refusal the plan
 // holds, as the CLI and MCP answer them.
-func planError(err error, refused []refusal.Refusal) error {
+func planError(err error, plan *BlockPlan) error {
 	err = blockError(err)
 	var de *DeliveryError
-	if errors.As(err, &de) && len(refused) > 0 {
-		de.Refusals = refused
+	if errors.As(err, &de) && len(plan.Refusals) > 0 {
+		de.Refusals, de.BlockPlan = plan.Refusals, plan
 	}
 	return err
 }

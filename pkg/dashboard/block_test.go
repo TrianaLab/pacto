@@ -520,7 +520,7 @@ func TestBlockWriteSubject(t *testing.T) {
 func TestPlanErrorCarriesRefusals(t *testing.T) {
 	held := []refusal.Refusal{{Code: refusal.ParameterOutOfRange, Path: "values.storageGi"}}
 	var de *DeliveryError
-	if err := planError(refusal.StalePlan("intentDigest", "a", "b"), held); !errors.As(err, &de) || len(de.Refusals) != 1 {
+	if err := planError(refusal.StalePlan("intentDigest", "a", "b"), &BlockPlan{Refusals: held}); !errors.As(err, &de) || len(de.Refusals) != 1 {
 		t.Fatalf("planError = %v", err)
 	}
 }
@@ -561,8 +561,15 @@ func TestBlockListCatalogs(t *testing.T) {
 func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
 	held := []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), *refusal.New(refusal.ParameterOutOfRange, "values.b", "b")}
 	var de *DeliveryError
-	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), held), &de) || len(de.Refusals) != 2 {
+	plan := &BlockPlan{Kind: "offering", Declarations: "service: {name: pg}\n", IntentDigest: "sha256:i", Refusals: held}
+	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), plan), &de) || len(de.Refusals) != 2 {
 		t.Fatalf("refusals: %+v", de)
+	}
+	var body map[string]any
+	data, _ := json.Marshal(de)
+	if err := json.Unmarshal(data, &body); err != nil || body["declarations"] != plan.Declarations || body["intentDigest"] != "sha256:i" ||
+		body["code"] != string(refusal.ParameterOutOfRange) || len(body["refusals"].([]any)) != 2 {
+		t.Fatalf("the draft and intent digest sit beside the refusals: %s", data)
 	}
 }
 

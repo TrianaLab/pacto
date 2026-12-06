@@ -222,16 +222,7 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		env, _, _ = strings.Cut(env, ".")
 		envs[env], all = true, all || !ok
 	}
-	snap, err := pl.s.useSnapshot(ctx, d.repo)
-	var uses []block.Use
-	if err == nil {
-		uses, err = snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
-	}
-	if err != nil {
-		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
-		return
-	}
-	live, err := liveComposites(snap, path.Base(d.repo), func(env string) bool { return all || envs[env] })
+	uses, live, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
 	if err != nil {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
 		return
@@ -263,6 +254,22 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
 			Message: "the binding moves the live composites " + strings.Join(moved, ", ") + " of a stateful offering on their next provision: a person decides"})
 	}
+}
+
+// reach is who uses the offering d drafts in the caller's fleet view and,
+// by consumer, the live composites its providers report in an environment
+// in accepts; a view or a use read in part is an error.
+func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) ([]block.Use, map[string][]string, error) {
+	snap, err := pl.s.useSnapshot(ctx, d.repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	uses, err := snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
+	if err != nil {
+		return nil, nil, err
+	}
+	live, err := liveComposites(snap, path.Base(d.repo), in)
+	return uses, live, err
 }
 
 // stateful says the offering d drafts keeps state: its own state, else

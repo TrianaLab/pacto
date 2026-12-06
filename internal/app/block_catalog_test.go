@@ -551,8 +551,7 @@ func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
 // TestCatalogPlanRefusesDroppedLegacyCompositions (D21): a package whose
 // Configuration, applied, drops a Composition an XR in the caller's
 // cluster still names is BlockInUse naming the XR; an unread cluster
-// refuses too, no XR left plans, and no cluster plans with a note: the
-// use is unknown.
+// refuses too, and no XR left plans.
 func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
 	e := newCatEnv(t, false)
 	var answer []string
@@ -578,11 +577,18 @@ func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
 	if p, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); err != nil || len(p.Notes) != 0 {
 		t.Fatal(p.Notes, err)
 	}
+}
+
+// TestCatalogPlanWithNoClusterNotesUnknownUse (D21): with no cluster to
+// read, whether a copied package drops a Composition still in use is a
+// note, unknown, never a silent pass.
+func TestCatalogPlanWithNoClusterNotesUnknownUse(t *testing.T) {
+	e := newCatEnv(t, false)
 	noCluster := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
 	p, err := e.svc.BlockKernel().PlanChange(noCluster, e.change())
 	if err != nil || len(p.Notes) != 1 || p.Notes[0].Code != refusal.BlockInUse || p.Notes[0].Path != "crossplane/pkg-postgresql" ||
 		!strings.Contains(p.Notes[0].Message, "no cluster to check composites in use") {
-		t.Fatalf("no cluster is unknown, never a silent pass: %+v %v", p.Notes, err)
+		t.Fatalf("%+v %v", p.Notes, err)
 	}
 }
 

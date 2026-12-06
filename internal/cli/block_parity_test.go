@@ -696,10 +696,8 @@ func TestLadderRefusalParity(t *testing.T) {
 		_ = json.Unmarshal([]byte(m), &values)
 		args := map[string]any{"kind": "ladder", "name": "acme", "registry": reg, "values": values}
 		cli := s.cli(t, "ladder/acme", "--registry", reg, "--values-json", m)
-		// A refused plan over HTTP answers its refusals alone (422).
-		if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
-			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", name, cli, mcp, route)
-		}
+		// A refused plan over HTTP (422) answers its draft and intent digest beside its refusals.
+		same(t, name, cli, s.mcp(t, args), s.route(t, args))
 		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
 			t.Errorf("%s: %+v", name, cli.Refusals)
 		}
@@ -902,10 +900,7 @@ func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
 	rds := "oci://" + host + "/acme/adapters/postgresql/aws-rds:1.0.0"
 	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--implements", iface, "--set", "adapter="+rds)
 	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "edit": map[string]any{"implements": iface, "adapter": rds}}
-	// The dashboard answers a refused plan with its refusals alone.
-	if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
-		t.Errorf("binding:\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
-	}
+	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
 	if !strings.Contains(cli.Declarations, "implements:") || !strings.Contains(cli.Declarations, iface) ||
 		len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.OfferingRefNotPinned || cli.Refusals[0].Path != "adapter" {
 		t.Errorf("the binding planner did not draft the implementing offering the kernel then judges: %+v", cli)
