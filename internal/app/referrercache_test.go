@@ -98,8 +98,7 @@ func (l *listRegistry) Referrers(context.Context, string, string, string) ([]str
 }
 
 // TestCachingRegistryEdges: with no cache in ctx every call reaches the
-// registry; a failed listing is not kept; a paginated one asks the
-// filtered listing again; a filter keeps only its artifact type.
+// registry; a filter keeps only its artifact type.
 func TestCachingRegistryEdges(t *testing.T) {
 	h := v1.Hash{Algorithm: "sha256", Hex: strings.Repeat("a", 64)}
 	inner := &listRegistry{descs: []v1.Descriptor{{ArtifactType: "a", Digest: h}, {ArtifactType: "b"}}}
@@ -115,7 +114,14 @@ func TestCachingRegistryEdges(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0] != h.String() || len(descs) != 2 || inner.lists != 2 {
 		t.Fatalf("cached: %v %v %d %+v", got, err, len(descs), inner)
 	}
-	inner.err = errors.New("down")
+}
+
+// TestCachingRegistryFailures: a failed listing is not kept; a paginated
+// one asks the filtered listing again.
+func TestCachingRegistryFailures(t *testing.T) {
+	inner := &listRegistry{err: errors.New("down")}
+	reg := cachingRegistry{inner}
+	ctx := withReferrerCache(t.Context())
 	for range 2 {
 		if _, err := reg.Referrers(ctx, "r", "e", "a"); err == nil {
 			t.Fatal("a failed listing answered")
@@ -124,15 +130,20 @@ func TestCachingRegistryEdges(t *testing.T) {
 			t.Fatal("a failed listing answered")
 		}
 	}
-	if inner.lists != 6 {
+	if inner.lists != 4 {
 		t.Fatalf("a failed listing was kept: %d", inner.lists)
 	}
 	inner.err = publish.ErrReferrersPartial
-	got, err = reg.Referrers(ctx, "r", "p", "a")
-	if _, perr := reg.ReferrerDescriptors(ctx, "r", "p"); !errors.Is(perr, publish.ErrReferrersPartial) || err != nil || got[0] != "filtered" || inner.lists != 7 {
+	got, err := reg.Referrers(ctx, "r", "p", "a")
+	_, perr := reg.ReferrerDescriptors(ctx, "r", "p")
+	if !errors.Is(perr, publish.ErrReferrersPartial) || err != nil || got[0] != "filtered" || inner.lists != 5 {
 		t.Fatalf("paginated: %v %v %v %+v", got, err, perr, inner)
 	}
-	if _, ok := referrersOnce(inner).(cachingRegistry); !ok {
+}
+
+// TestReferrersOnce wraps only a registry that can list unfiltered.
+func TestReferrersOnce(t *testing.T) {
+	if _, ok := referrersOnce(&listRegistry{}).(cachingRegistry); !ok {
 		t.Fatal("a lister was not shared")
 	}
 	var plain publish.Registry = struct{ publish.Registry }{}
