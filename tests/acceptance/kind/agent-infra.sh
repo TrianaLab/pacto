@@ -29,7 +29,8 @@
 #     values and the Stage invoices-staging starts at advise; the agent plans
 #     two external claims over /mcp, which the dashboard stores as pending
 #     drafts in <registry>/pacto-drafts (a new contract from scratch, which
-#     only its folder publishes, is refused at plan time and stores none),
+#     only its folder publishes, answers its plan with the publish refusal as
+#     folderOnly and stores none),
 #     lists them with pacto_block_drafts
 #     and withdraws one with pacto_block_withdraw; PERSON_B lists the other
 #     with pacto block drafts and publishes it with their own signature with

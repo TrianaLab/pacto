@@ -62,8 +62,8 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 
 // FolderOnly refuses a service start whose plan only a folder publishes:
 // a new contract from scratch, whose files a person writes, reviews and
-// publishes with pacto publish. A draft server refuses it at plan time, so
-// it never stores a draft no person can publish.
+// publishes with pacto publish. A draft server answers it at plan time in
+// place of a draft, so it never stores one no person can publish.
 func FolderOnly(s *block.Start) error {
 	if s.Name() != "scratch" {
 		return nil

@@ -434,15 +434,25 @@ func (h *agentRun) pending(ctx context.Context) error {
 }
 
 // scratchRefused plans a new contract from scratch over /mcp, which only
-// its folder publishes: it is refused ArgumentInvalid at start and stores no
-// pending draft. It answers the pending drafts listed after it.
+// its folder publishes: it answers its plan with the publish refusal,
+// ArgumentInvalid at start, as folderOnly and stores no pending draft. It
+// answers the pending drafts listed after it.
 func (h *agentRun) scratchRefused(ctx context.Context) (pendingDrafts, error) {
 	var list pendingDrafts
-	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger-scratch",
+	var plan struct {
+		Declarations string          `json:"declarations"`
+		Draft        json.RawMessage `json:"draft"`
+		FolderOnly   *struct {
+			Code string `json:"code"`
+			Path string `json:"path"`
+		} `json:"folderOnly"`
+	}
+	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger-scratch",
 		"owner": h.c.namespace, "registry": h.c.registry, "start": map[string]any{"scratch": map[string]any{}},
-		"on_behalf_of": h.c.onBehalfOf})
-	if err != nil || a.Refusal == nil || a.Refusal.Code != "ArgumentInvalid" || a.Refusal.Path != "start" {
-		return list, fmt.Errorf("a scratch plan over /mcp was not refused ArgumentInvalid at start: %v %s", err, describe(a))
+		"on_behalf_of": h.c.onBehalfOf}, &plan)
+	if err != nil || plan.Declarations == "" || plan.Draft != nil || plan.FolderOnly == nil ||
+		plan.FolderOnly.Code != "ArgumentInvalid" || plan.FolderOnly.Path != "start" {
+		return list, fmt.Errorf("a scratch plan over /mcp did not answer its files with folderOnly ArgumentInvalid at start: %v %+v", err, plan)
 	}
 	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
 		return list, err

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -99,8 +100,8 @@ func TestPendingDraftStored(t *testing.T) {
 }
 
 // TestPendingDraftNeverFolderOnly: over HTTP a new contract from scratch,
-// which only its folder publishes, is refused at plan time with the
-// publish refusal and stores no draft; a start a person publishes as
+// which only its folder publishes, answers its plan with the publish
+// refusal as folderOnly and stores no draft; a start a person publishes as
 // planned is stored; over stdio the scratch plan stays, its files written
 // beside the caller.
 func TestPendingDraftNeverFolderOnly(t *testing.T) {
@@ -108,13 +109,14 @@ func TestPendingDraftNeverFolderOnly(t *testing.T) {
 	var viewErr error
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: draftServer(t, st, &viewErr)}))
 	scratch := map[string]any{"kind": "service", "name": "ledger", "start": map[string]any{"scratch": map[string]any{}}}
-	res := blockCall(t, s, "pacto_block_plan", scratch)
-	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "start" ||
-		!strings.HasPrefix(r.Message, "a new contract is published from its folder") {
-		t.Fatalf("a scratch plan over HTTP: %s", contentText(res))
+	got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", scratch))
+	r, _ := got["folderOnly"].(map[string]any)
+	if r["code"] != string(refusal.ArgumentInvalid) || r["path"] != "start" || got["draft"] != nil || got["intentDigest"] == "" ||
+		!strings.HasPrefix(fmt.Sprint(r["message"]), "a new contract is published from its folder") {
+		t.Fatalf("a scratch plan over HTTP: %v", got)
 	}
 	if ds, err := st.List(t.Context()); err != nil || len(ds) != 0 {
-		t.Fatalf("a refused scratch plan stored %+v %v", ds, err)
+		t.Fatalf("a folder-only scratch plan stored %+v %v", ds, err)
 	}
 	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger",
 		"start": map[string]any{"external": map[string]any{"identity": "ledger.acme.test"}}}))

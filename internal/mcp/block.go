@@ -199,6 +199,10 @@ type blockPublishArgs struct {
 type blockPlanView struct {
 	app.BlockPlanDoc
 	Draft *blockDraft `json:"draft,omitempty"`
+	// FolderOnly says why a draft server stored no draft: only the plan's
+	// folder publishes it (a new contract from scratch), and a person
+	// publishes that folder with pacto publish.
+	FolderOnly *refusal.Refusal `json:"folderOnly,omitempty"`
 }
 
 // blockDraft is a plan as a draft server answers it: written by the caller
@@ -768,11 +772,13 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
 		return nil, nil, err
 	}
-	p, err := b.planChange(ctx, c)
+	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
-		view.Draft = draftOf(ctx, req, p)
-		if b.Pending != nil {
+		view.FolderOnly, view.Draft = folderOnly(c), draftOf(ctx, req, p)
+		if view.FolderOnly != nil {
+			view.Draft = nil
+		} else if b.Pending != nil {
 			if err := b.storeDraft(ctx, p, &view); err != nil {
 				return nil, nil, err
 			}
@@ -796,15 +802,15 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	return res, nil, err
 }
 
-// planChange plans c through the kernel. A draft server refuses a service
-// start only its folder publishes, so it never stores a draft no person can
-// publish.
-func (b *BlockMode) planChange(ctx context.Context, c block.Change) (block.Plan, error) {
-	p, err := b.Kernel.PlanChange(ctx, c)
-	if err == nil && b.Drafts && c.Kind == block.KindService {
-		err = app.FolderOnly(c.Start)
+// folderOnly is the publish refusal of a service plan only its folder
+// publishes, which a draft server answers in place of a draft no person
+// could publish.
+func folderOnly(c block.Change) *refusal.Refusal {
+	if c.Kind != block.KindService {
+		return nil
 	}
-	return p, err
+	r, _ := refusal.As(app.FolderOnly(c.Start))
+	return r
 }
 
 // blockPublish writes, as a draft for a.on_behalf_of, the plan the caller
