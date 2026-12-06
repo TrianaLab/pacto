@@ -75,7 +75,8 @@ func main() {
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
 	// prove the full product story in the browser with no server and no OCI.
 	// ?fleet=N (engine.js hands it over as __pactoFleet) swaps the narrative
-	// fleet for a generated one of N services, to see the map at real sizes.
+	// fleet for a generated one of N services: the legacy specs' form of
+	// ?scale=services:N, which keeps the story.
 	var snap *fleet.FleetSnapshot
 	var byRef map[string]*contract.Bundle
 	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab refolds it

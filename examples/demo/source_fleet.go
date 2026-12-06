@@ -59,8 +59,10 @@ var demoDetected []byte
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
 
-// demoFleetSizes are the generated fleets the demo's large mode offers, opened
-// with ?fleet=N: the sizes the map and the browser scale suite are proved at.
+// demoFleetSizes are the generated fleets ?fleet=N opens in place of the
+// story. ?scale=services:N (source_scale.go) is the one multiplier; ?fleet=
+// stays only for the legacy index.html specs, and the M12 cutover deletes it
+// with them.
 var demoFleetSizes = []int{40, 400, 3000, 10000}
 
 // demoFleetSize reads the boot parameter (?fleet=N): one of demoFleetSizes, or

@@ -95,7 +95,7 @@ defines both.
 Past 300 groups the smallest fold into one **Other** group that opens when you
 zoom in, and past 2000 calls between groups the smallest are left out; the
 answer says so in its limitations. The [demo](examples/dashboard-demo.md)
-opens a generated fleet of 400, 3000 or 10000 services with `?fleet=N`.
+grows its story by up to 10000 generated services with `?scale=services:N`.
 
 ## From a terminal or an agent
 

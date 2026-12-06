@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 func TestParseScaleLevelsAndPairs(t *testing.T) {
@@ -125,4 +126,63 @@ func TestScaleLaddersReachDelivery(t *testing.T) {
 	if plain, grown := count(nil), count(demoScale{"ladders": 4, "envs": 6}); grown <= plain {
 		t.Errorf("4 more chains: %d ladders, the story alone %d", grown, plain)
 	}
+}
+
+// ?scale= grows offerings, golden paths, targets, findings and VEX directly,
+// each a valid contract, to the count asked.
+func TestScaleCatalogContractsValidate(t *testing.T) {
+	if (demoScale{"services": 40}).catalog() != nil {
+		t.Error("a profile that asks for no catalog item adds no source")
+	}
+	s := demoScale{"offerings": 4, "goldenPaths": 3, "targets": 10, "findings": 25, "vex": 9, "names": 120}
+	col := s.catalog()
+	if got := catalogCounts(t, col); got != [5]int{4, 3, 10, 25, 9} {
+		t.Errorf("offerings, golden paths, targets, findings, vex: %v", got)
+	}
+	if got := len(demoScale{"findings": 3}.catalog().Targets); got != 1 {
+		t.Errorf("findings with no targets asked land on one target: %d", got)
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: demoNow}, fleet.NewMemorySource(scaleCatalogSource, fleet.SourceKindKubernetes, col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(snap.Targets); got != 10 {
+		t.Errorf("the snapshot reads %d of the 10 targets", got)
+	}
+}
+
+// catalogCounts validates every contract of col and counts its offerings,
+// golden paths, targets, findings and VEX statements.
+func catalogCounts(t *testing.T, col *fleet.Collection) [5]int {
+	t.Helper()
+	var n [5]int
+	for _, r := range col.Revisions {
+		yml, err := r.Bundle.Raw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := validation.Validate(r.Bundle.Contract, yml, r.Bundle.FS); !res.IsValid() {
+			t.Fatalf("%s: %+v", r.Bundle.Contract.Service.Name, res.Errors)
+		}
+		if name := r.Bundle.Contract.Service.Name; len(name) != 63 {
+			t.Errorf("long names on: %q has %d characters", name, len(name))
+		}
+		n[0] += b2i(r.Bundle.Contract.Service.Offering != "")
+		n[1] += b2i(r.Bundle.Contract.Service.Template != nil)
+		if r.Evidence != nil {
+			n[4] += len(r.Evidence.Images[0].VEX[0].Value.Statements)
+		}
+	}
+	n[2] = len(col.Targets)
+	for _, tg := range col.Targets {
+		n[3] += len(tg.Findings)
+	}
+	return n
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

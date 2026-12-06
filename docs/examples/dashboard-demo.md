@@ -35,8 +35,8 @@ phone, **Menu** in the top bar opens the same list.
   second domain) and the services of the delivery story. The tour's golden path is listed apart, under Golden paths. The page opens on its answer to **Is anything wrong?**
   and says some of the information is missing. The
   [fleet map](../fleet-map.md) and the attention list follow; posture,
-  ownership and data sources stay open below them. `?fleet=400`, `3000` or
-  `10000` in the address opens a generated fleet of that size instead. Pacto always reports what it could not see.
+  ownership and data sources stay open below them. `?scale=services:3000` in
+  the address grows the story by that many generated services, up to 10000. Pacto always reports what it could not see.
 - **One service's dependency graph**: `payments-service` has six published
   versions. The graph shows which services call it and what a change would
   reach.

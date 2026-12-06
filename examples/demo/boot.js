@@ -363,7 +363,7 @@
   // counting. Calls go over postMessage and come back as promises; the worker
   // gets this script's own cache-busting query.
   // The page's ?fleet=N (40, 400, 3000 or 10000) rides along: the engine then serves a
-  // generated fleet of N services instead of the narrative one.
+  // generated fleet of N services instead of the narrative one (the legacy specs' form of ?scale=services:N).
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
   var fleetSize = new URLSearchParams(window.location.search).get("fleet");
   if (fleetSize) { engineURL.searchParams.set("fleet", fleetSize); }
