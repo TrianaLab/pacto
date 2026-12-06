@@ -12,7 +12,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/viper"
-	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
@@ -98,12 +97,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.
 	members := viewedMembers(id.viewer, id.planMembers, personFrom)
-	clients := deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, members, d)
-	rm.delivery = func(dyn dynamic.Interface) *app.Delivery {
-		c := clients(dyn)
-		c.Provisioned = id.provisioned
-		return c
-	}
+	rm.delivery = deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, members, id.provisioned, d)
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
 	rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	rm.id = id

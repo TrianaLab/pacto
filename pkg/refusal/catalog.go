@@ -146,6 +146,10 @@ const (
 	// installation at scope namespace (formerly profile hardened), which runs
 	// no promoter, Crossplane adapter or composition installer.
 	EnvironmentNeedsPlatform Code = "EnvironmentNeedsPlatform"
+	// WrapValuesUnobservable: a wrapped Helm release adopted read-only,
+	// whose provider reports no values, so Pacto cannot tell whether
+	// managing it would change what runs; a person decides.
+	WrapValuesUnobservable Code = "WrapValuesUnobservable"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -487,6 +491,7 @@ var catalog = []Entry{
 	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in platform.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 	{Code: EnvironmentNeedsPlatform, Family: FamilyProvision, Meaning: "Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned", Next: "environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade <release> --set profile=platform --set scope=cluster)", MCP: "pacto_capabilities"},
+	{Code: WrapValuesUnobservable, Family: FamilyProvision, Meaning: "Pacto checked the wrapped Helm release and its provider reports no values while it is observe-only, so whether managing it would change what runs is unknown; Pacto shows how the values the wrap renders differ from the ones captured when the draft was made, as evidence only", Next: "a person confirms the release runs the values the wrap renders and approves; where they differ from the values captured at draft, re-capture the draft from what runs now (pacto block plan offering/<name> --start wrap:<source>) or edit the wrap's values to match, and the switch is offered", MCP: explain, Person: true},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},

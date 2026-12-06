@@ -113,6 +113,7 @@ func expectedSeverities() map[Code]Severity {
 		CodeAllowedListUnchecked:        SeverityInfo,
 		CodeDependencyOfferingUnchecked: SeverityInfo,
 		CodeSecretValueUnchecked:        SeverityInfo,
+		CodeWrapValuesUnobservable:      SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
 		CodeEvidenceMissing:        SeverityUnknown,
 		CodeObservationUnsupported: SeverityUnknown,

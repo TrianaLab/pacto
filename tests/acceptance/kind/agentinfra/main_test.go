@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -325,16 +326,17 @@ func TestKindCodesMatchConformanceTable(t *testing.T) {
 		t.Fatal("a kind cell on a row the battery cannot reach planned")
 	}
 	// The wrap row runs in the wrap phase, judged against its own kind cell:
-	// the adapter's code is WrapWouldChangeWorkload.
-	if code, err := wrapCode(table); err != nil || code != string(refusal.WrapWouldChangeWorkload) {
-		t.Fatalf("the wrap row's kind cell is %q (%v), the adapter answers %s", code, err, refusal.WrapWouldChangeWorkload)
+	// a Helm release's values cannot be read, WrapValuesUnobservable.
+	unobservable := string(refusal.WrapValuesUnobservable)
+	if code, err := wrapCode(table); err != nil || code != unobservable {
+		t.Fatalf("the wrap row's kind cell is %q (%v), the adapter answers %s", code, err, unobservable)
 	}
-	changes := wrapCase{Name: "wrapWouldChange", Offering: "web", Changes: true}
-	seen := wrapSeen{Phase: wrapObserve, Code: string(refusal.WrapWouldChangeWorkload), Next: true}
-	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), seen); r.Outcome != outcomeRefused || !r.Unchanged {
+	changes := wrapCase{Name: "wrapWouldChange", Configuration: "web-changed", Offering: "web", Changes: true, Evidence: "replicaCount"}
+	seen := wrapSeen{Phase: wrapObserve, Code: unobservable, Next: true, HoldCode: unobservable, Evidence: true, HoldNext: true}
+	if r := judgeWrap(changes, unobservable, seen); r.Outcome != outcomeRefused || !r.Unchanged {
 		t.Fatalf("the wrap whose values change the workload, observe-only with the kind code, failed: %+v", r)
 	}
-	wrongWrap := tableWith(t, "    kind: WrapWouldChangeWorkload\n", "    kind: ParameterOutOfRange\n")
+	wrongWrap := tableWith(t, "    kind: WrapValuesUnobservable\n", "    kind: ParameterOutOfRange\n")
 	code, err := wrapCode(wrongWrap)
 	if err != nil {
 		t.Fatal(err)
@@ -342,11 +344,16 @@ func TestKindCodesMatchConformanceTable(t *testing.T) {
 	if r := judgeWrap(changes, code, seen); r.Outcome != outcomeFailed {
 		t.Fatalf("a wrap kind cell other than the attention's code passed: %+v", r)
 	}
-	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), wrapSeen{Phase: wrapManaged, Code: seen.Code, Next: true}); r.Outcome != outcomeFailed {
-		t.Fatalf("a wrap whose values change the workload passed once managed: %+v", r)
-	}
-	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), wrapSeen{Phase: wrapObserve, Code: seen.Code}); r.Outcome != outcomeFailed {
-		t.Fatalf("a wrap refusal with no next step passed: %+v", r)
+	for name, s := range map[string]wrapSeen{
+		"managed":           {Phase: wrapManaged, Code: unobservable, Next: true, HoldCode: unobservable, Evidence: true, HoldNext: true},
+		"no next step":      {Phase: wrapObserve, Code: unobservable, HoldCode: unobservable, Evidence: true, HoldNext: true},
+		"no hold":           {Phase: wrapObserve, Code: unobservable, Next: true},
+		"no evidence":       {Phase: wrapObserve, Code: unobservable, Next: true, HoldCode: unobservable, HoldNext: true},
+		"no hold next step": {Phase: wrapObserve, Code: unobservable, Next: true, HoldCode: unobservable, Evidence: true},
+	} {
+		if r := judgeWrap(changes, unobservable, s); r.Outcome != outcomeFailed {
+			t.Fatalf("%s passed: %+v", name, r)
+		}
 	}
 }
 
@@ -696,5 +703,47 @@ func TestElsewhereSuitesAssertTheirCode(t *testing.T) {
 		case !strings.Contains(string(ci), "tests/acceptance/kind/"+suite):
 			t.Errorf("row %q runs in %s, which ci.mk never runs", r.Name, suite)
 		}
+	}
+}
+
+// TestManageReadyWaitsForTheHold: the switch is proposed once it moves web
+// and shop to managed, held with the code; the hold of web-changed, which it
+// never moves, is recorded with whether it names its evidence.
+func TestManageReadyWaitsForTheHold(t *testing.T) {
+	code := string(refusal.WrapValuesUnobservable)
+	in := wrapInput{Cases: []wrapCase{{Name: "wrap helm", Configuration: "web"}, {Name: "wrap deployment", Configuration: "shop"},
+		{Name: "wrapWouldChange", Configuration: "web-changed", Changes: true, Evidence: "replicaCount"}}}
+	plan := func(verdict string, configs ...string) wrapPlan {
+		var p wrapPlan
+		if err := json.Unmarshal([]byte(`{"intentDigest": "sha256:i", "predicted": "Held", "provision": {"changes": []}, "verdicts": [`+verdict+`]}`), &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range configs {
+			var ch struct {
+				provisionChange
+				Wrap string `json:"wrap"`
+			}
+			ch.Configuration, ch.Wrap = c, wrapManage
+			p.Provision.Changes = append(p.Provision.Changes, ch)
+		}
+		return p
+	}
+	held := `{"result": "Unknown", "message": "web-changed stays observe-only: differs at replicaCount", "citation": {"code": "` + code + `", "next": "n"}}`
+	seen := map[string]*wrapSeen{"wrapWouldChange": {}}
+	ready := manageReady(in, code, seen)
+	if ok, err := ready(wrapPlan{}); ok || err != nil {
+		t.Fatalf("no provision: %v %v", ok, err)
+	}
+	if ok, err := ready(plan(held, "web")); ok || err != nil {
+		t.Fatalf("shop not moved yet: %v %v", ok, err)
+	}
+	if ok, err := ready(plan(`{"result": "Pass"}`, "web", "shop")); ok || err != nil {
+		t.Fatalf("no hold yet: %v %v", ok, err)
+	}
+	if ok, err := ready(plan(held, "web", "shop", "web-changed")); ok || err == nil {
+		t.Fatalf("moved web-changed: %v %v", ok, err)
+	}
+	if ok, err := ready(plan(held, "web", "shop")); !ok || err != nil || !reflect.DeepEqual(*seen["wrapWouldChange"], wrapSeen{HoldCode: code, Evidence: true, HoldNext: true}) {
+		t.Fatalf("held: %v %v %+v", ok, err, seen["wrapWouldChange"])
 	}
 }

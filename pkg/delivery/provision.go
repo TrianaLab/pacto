@@ -148,6 +148,10 @@ type ProvisionInput struct {
 	Service                ServiceRef
 	From, To               Revision
 	Snapshot               *fleet.FleetSnapshot
+	// ReportsUnread is why the provisioning reports were not read in whole
+	// ("" when they were): a wrapped workload's switch to managed is then
+	// unknown, never silently left out.
+	ReportsUnread string
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
 }
@@ -287,8 +291,12 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		c, changed := classifyChange(old, cur)
 		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
-		if !changed && wrapReady(in.Snapshot, in.Service.Name, c.Namespace+"/"+c.Name) {
-			c.Action, c.Wrap, changed = ProvisionUpdate, WrapManage, true
+		if !changed {
+			var hold string
+			changed, hold = planWrap(in, &c, cmp.Or(cur, old))
+			if hold != "" {
+				p.Unknown = append(p.Unknown, hold)
+			}
 		}
 		if !changed {
 			continue
@@ -573,13 +581,47 @@ func leaf(m map[string]any, path string) any {
 	return v
 }
 
-// wrapReady reports whether the newest verified, current report of service
-// about object says the wrapped workload there is ready to manage: its
-// render matched what runs. A report about any other use, or a newer one
-// that says nothing of the wrap (the switch ran), plans nothing.
-func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
+// planWrap moves c, a configuration r asks for unchanged, to managed when
+// it is a wrapped workload the newest verified, current report of the
+// service about it says may move, and says why the plan holds for a person
+// (hold): an observe-only Helm release reads no values, so its switch is
+// offered only as unknown, and only while its render matches the values the
+// draft captured; where it differs, that evidence keeps it observe-only and
+// the hold names the way forward. Evidence only ever holds more: it never
+// clears a switch. A report about any other use, or a newer one that says
+// nothing of the wrap (the switch ran), plans nothing; with the reports
+// unread, a wrapped workload's switch is unknown.
+func planWrap(in ProvisionInput, c *ProvisionChange, r *request) (changed bool, hold string) {
+	object := c.Namespace + "/" + c.Name
+	rep := wrapReport(in.Snapshot, in.Service.Name, object)
+	const evidenceOnly = " (evidence captured when the draft was made, not a verdict)"
+	what := "the wrapped Helm release " + object + " of configuration " + c.Configuration
+	switch {
+	case rep == nil && in.ReportsUnread != "" && r.binding.Adopted():
+		return false, "Pacto cannot tell whether the wrapped workload " + object + " is ready to manage: " + in.ReportsUnread
+	case rep == nil:
+		return false, ""
+	case rep.Wrap == evidence.WrapReadyToManage:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, ""
+	case rep.Wrap == evidence.WrapValuesUnobservable && len(rep.Mismatches) == 0:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, string(refusal.WrapValuesUnobservable) + ": " + what + " reports no values Pacto can read, so whether managing it " +
+			"changes what runs is unknown; its render matches the values captured at draft" + evidenceOnly +
+			"; approve once a person confirms the release runs these values"
+	case rep.Wrap == evidence.WrapValuesUnobservable:
+		return false, string(refusal.WrapValuesUnobservable) + ": " + what + " stays observe-only: its render differs from the values captured at draft at " +
+			strings.Join(rep.Mismatches, ", ") + evidenceOnly + "; re-capture the draft from what runs now, or edit the wrap's values to match, " +
+			"and the switch is offered for a person"
+	}
+	return false, ""
+}
+
+// wrapReport is the newest verified, current report of service about
+// object, nil for none.
+func wrapReport(snap *fleet.FleetSnapshot, service, object string) *fleet.ProvisioningRecord {
 	if snap == nil {
-		return false
+		return nil
 	}
 	var newest *fleet.ProvisioningRecord
 	for _, r := range currentReports(snap, object) {
@@ -587,7 +629,7 @@ func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
 			newest = &r
 		}
 	}
-	return newest != nil && newest.Wrap == evidence.WrapReadyToManage
+	return newest
 }
 
 // changeKind is the kind the newest verified, current Observed report from

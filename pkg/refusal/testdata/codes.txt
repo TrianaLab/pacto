@@ -112,6 +112,7 @@ ProviderConfigMissing
 StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
 EnvironmentNeedsPlatform
+WrapValuesUnobservable
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

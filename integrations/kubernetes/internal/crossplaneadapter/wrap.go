@@ -9,6 +9,7 @@ package crossplaneadapter
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // A wrapped workload ran before Pacto: its offering's composition renders
@@ -70,9 +72,13 @@ type wrapTrack struct {
 // wrapState is what the composed resources of one composite say: whether
 // any is wrapped, whether any is still observe-only, whether the provider
 // observed every observe-only one, and where they differ from what runs.
+// unobservable is an observe-only Helm Release, whose values its provider
+// does not report; evidence is where its values differ from the ones the
+// draft captured, evidence only.
 type wrapState struct {
 	wrapped, observing, observed bool
-	diffs                        []string
+	unobservable                 bool
+	diffs, evidence              []string
 }
 
 // observeWraps compares every observe-only wrapped workload the adapter
@@ -107,7 +113,7 @@ func (r *Runner) observeWraps(ctx context.Context) {
 // reports a change of state, or the same state once wrapReportEvery passed.
 func (r *Runner) observeWrap(ctx context.Context, xr *unstructured.Unstructured, kind string) {
 	key := xr.GetNamespace() + "/" + xr.GetName()
-	st, err := r.wrapState(ctx, xr, r.sensitiveOf(ctx, xr))
+	st, err := r.wrapState(ctx, xr, r.schemaOf(ctx, xr))
 	if err != nil {
 		r.Log.Error(err, "wrapped workload not compared; retrying on the next tick", "resource", key)
 		return
@@ -126,12 +132,17 @@ func (r *Runner) observeWrap(ctx context.Context, xr *unstructured.Unstructured,
 	}
 	o := outcome{phase: Phase(xr), ref: fleet.ManagedObjectRef(kind, xr.GetNamespace(), xr.GetName()), wrap: evidence.WrapObserve, mismatches: st.diffs}
 	t.matches++
-	if len(st.diffs) > 0 {
+	switch {
+	case len(st.diffs) > 0:
 		t.matches = 0
 		r.Log.Info("the wrapped workload stays observe-only: managing it would change what runs",
 			"code", finding.CodeWrapWouldChangeWorkload, "resource", key, "paths", st.diffs)
-	}
-	if t.matches >= wrapMatches {
+	case st.unobservable:
+		// A Helm release never reads ready on its own: a person decides,
+		// shown where the render differs from the values the draft captured.
+		t.matches = 0
+		o.wrap, o.mismatches = evidence.WrapValuesUnobservable, st.evidence
+	case t.matches >= wrapMatches:
 		o.wrap = evidence.WrapReadyToManage
 	}
 	sig := o.wrap + " " + strings.Join(st.diffs, ",")
@@ -154,27 +165,30 @@ func wrapContext(xr *unstructured.Unstructured) (delivery.ProvisionIntent, deliv
 			Offering: labels[LabelOffering], OfferingRepository: repo, OfferingDigest: digest, Namespace: xr.GetNamespace(), Name: xr.GetName()}}
 }
 
-// sensitiveOf is the sensitive paths of the offering xr renders, none when
-// the adapter cannot read it: the compare lists paths only either way.
-func (r *Runner) sensitiveOf(ctx context.Context, xr *unstructured.Unstructured) map[string]bool {
+// schemaOf is the schema of the offering xr renders, empty when the adapter
+// cannot read it: the compare lists paths only either way, and a Helm
+// release then names no evidence.
+func (r *Runner) schemaOf(ctx context.Context, xr *unstructured.Unstructured) offeringSchema {
 	_, c := wrapContext(xr)
 	if c.OfferingDigest == "" {
-		return nil
+		return offeringSchema{}
 	}
 	sch, why, err := r.offering(ctx, c)
 	if why != "" || err != nil {
-		return nil
+		return offeringSchema{}
 	}
-	return sch.sensitive
+	return sch
 }
 
 // mayManage says why the wrapped workload of existing (Writable checked it
 // exists and is the adapter's) may not move to managed: it is no wrapped
 // workload, the provider has not observed it, or
-// its render differs from what runs (WrapWouldChangeWorkload). One already
-// managed may.
+// its render differs from what runs (WrapWouldChangeWorkload), or it is a
+// Helm release whose render differs from the values its draft captured
+// (WrapValuesUnobservable): a person confirmed values Pacto cannot read,
+// never values that differ from the draft. One already managed may.
 func (r *Runner) mayManage(ctx context.Context, existing *unstructured.Unstructured, kind string, sch offeringSchema) (string, error) {
-	st, err := r.wrapState(ctx, existing, sch.sensitive)
+	st, err := r.wrapState(ctx, existing, sch)
 	switch {
 	case err != nil:
 		return "", err
@@ -188,6 +202,9 @@ func (r *Runner) mayManage(ctx context.Context, existing *unstructured.Unstructu
 		r.Log.Info("the wrapped workload stays observe-only: managing it would change what runs", "code", finding.CodeWrapWouldChangeWorkload,
 			"resource", fleet.ManagedObjectRef(kind, existing.GetNamespace(), existing.GetName()), "paths", st.diffs)
 		return string(finding.CodeWrapWouldChangeWorkload) + ": managing it would change " + strings.Join(st.diffs, ", ") + "; it stays observe-only", nil
+	case st.unobservable && len(st.evidence) > 0:
+		return string(finding.CodeWrapValuesUnobservable) + ": the values it renders differ from the ones captured at draft at " +
+			strings.Join(st.evidence, ", ") + "; it stays observe-only", nil
 	}
 	return "", nil
 }
@@ -195,7 +212,7 @@ func (r *Runner) mayManage(ctx context.Context, existing *unstructured.Unstructu
 // wrapped reports whether xr composes a wrapped workload, observe-only or
 // managed.
 func (r *Runner) wrapped(ctx context.Context, xr *unstructured.Unstructured) (bool, error) {
-	st, err := r.wrapState(ctx, xr, nil)
+	st, err := r.wrapState(ctx, xr, offeringSchema{})
 	return st.wrapped, err
 }
 
@@ -209,7 +226,7 @@ var wrapComposes = map[string]string{"Release": "helm.m.crossplane.io", "Object"
 // never a wrap and is not read. One not created yet was never compared with
 // what runs, so the wrap is not observed in whole; any other failed read is
 // an error.
-func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, sensitive map[string]bool) (wrapState, error) {
+func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, sch offeringSchema) (wrapState, error) {
 	refs, _, _ := unstructured.NestedSlice(xr.Object, "spec", "crossplane", "resourceRefs")
 	st := wrapState{observed: true}
 	for _, ref := range refs {
@@ -235,12 +252,18 @@ func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, s
 			continue
 		}
 		st.observing = true
-		diffs, observed := ComposedDiff(u, sensitive)
+		diffs, observed := ComposedDiff(u, sch.sensitive)
 		st.observed = st.observed && observed
 		st.diffs = append(st.diffs, diffs...)
+		if kind == "Release" {
+			values, _, _ := unstructured.NestedMap(u.Object, "spec", "forProvider", "values")
+			st.unobservable, st.evidence = true, append(st.evidence, DraftEvidence(values, sch.doc, sch.sensitive)...)
+		}
 	}
 	slices.Sort(st.diffs)
 	st.diffs = st.diffs[:min(len(st.diffs), evidence.MaxProvisionMismatches)]
+	slices.Sort(st.evidence)
+	st.evidence = st.evidence[:min(len(st.evidence), evidence.MaxProvisionMismatches)]
 	return st, nil
 }
 
@@ -248,10 +271,12 @@ func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, s
 // runs, in the wrap's choice paths, and false when its provider has not
 // observed what runs yet. An Object compares the manifest it would apply
 // with the one its provider observed, each path under its composition
-// entry's name. A Release's provider reports no values: its own compare
-// (status.synced) stands for them as values, and a chart version other than
-// the deployed one is chart.version. Any other kind is never observed, so
-// it never reads ready.
+// entry's name. A Release's provider reports no values, and while it is
+// observe-only it reads synced whatever they are, so its values are never
+// compared here (wrapState reads them as unobservable): a chart version
+// other than the deployed one is chart.version, and a release that is not
+// deployed is values. Any other kind is never observed, so it never reads
+// ready.
 func ComposedDiff(u *unstructured.Unstructured, sensitive map[string]bool) ([]string, bool) {
 	switch u.GetKind() {
 	case "Object":
@@ -277,12 +302,55 @@ func ComposedDiff(u *unstructured.Unstructured, sensitive map[string]bool) ([]st
 		if want != got {
 			out = append(out, "chart.version")
 		}
-		if synced, _, _ := unstructured.NestedBool(u.Object, "status", "synced"); !synced || state != "deployed" {
+		if state != "deployed" {
 			out = append(out, "values")
 		}
 		return out, true
 	}
 	return nil, false
+}
+
+// DraftEvidence is the dot paths, sorted and at most
+// evidence.MaxProvisionMismatches, where values, what a wrapped Helm release
+// renders, differ from the defaults of doc, the offering's schema, which
+// hold the values the draft captured from what ran: each choice's parameter
+// sits at the values path it sets. It is evidence captured at draft, never a
+// verdict on what runs now. The class and the Secret references are no
+// captured value, and a path sensitive marks is skipped; with no schema it
+// names nothing.
+func DraftEvidence(values, doc map[string]any, sensitive map[string]bool) []string {
+	var out []string
+	props, _ := doc["properties"].(map[string]any)
+	props = maps.Clone(props)
+	delete(props, schemax.ClassProperty)
+	delete(props, wrapSecretsProperty)
+	draftEvidence("", values, props, sensitive, &out)
+	slices.Sort(out)
+	return out[:min(len(out), evidence.MaxProvisionMismatches)]
+}
+
+// wrapSecretsProperty is the parameter a wrap takes its Secret references
+// under (pkg/wrapgen).
+const wrapSecretsProperty = "secrets"
+
+func draftEvidence(prefix string, values, props map[string]any, sensitive map[string]bool, out *[]string) {
+	for k, n := range props {
+		node, _ := n.(map[string]any)
+		path := prefix + k
+		if sensitive[path] {
+			continue
+		}
+		if d, ok := node["default"]; ok {
+			if v, found := values[k]; !found || !jsonEqual(v, d) {
+				*out = append(*out, cleanPath(path))
+			}
+			continue
+		}
+		if sub, ok := node["properties"].(map[string]any); ok {
+			child, _ := values[k].(map[string]any)
+			draftEvidence(path+".", child, sub, sensitive, out)
+		}
+	}
 }
 
 // scoped is the paths of sensitive under prefix, the prefix removed.

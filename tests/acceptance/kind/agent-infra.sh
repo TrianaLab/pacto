@@ -93,10 +93,14 @@
 #     configuration, Orphan) for PERSON_B (PROVISION-wrap), waits for every
 #     composed Release and Object to read observe-only, then plans the
 #     provision until it moves web and shop to managed (wrap: manage, never
-#     the replicaCount 3 one) and proposes it (MANAGE-wrap). The workloads'
-#     pods, restarts and Deployment specs never change; the third wrap stays
-#     observe-only and the provisioning attention names
-#     WrapWouldChangeWorkload with a next step.
+#     the replicaCount 3 one) and proposes it (MANAGE-wrap). provider-helm
+#     reports no values, so the switch is held for PERSON_B with
+#     WrapValuesUnobservable: PERSON_B confirms web runs the values its wrap
+#     renders and accepts. The hold names web-changed's evidence, replicaCount
+#     differing from the value web's draft captured, so its switch is never
+#     offered. The workloads' pods, restarts and Deployment specs never
+#     change; the third wrap stays observe-only and the provisioning
+#     attention names WrapValuesUnobservable with a next step.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-agent-infra}"
 LOCAL_REG_PORT=5651
@@ -249,7 +253,7 @@ YAML
       web: {ref: $refs.web, xr: "webs.wrap.pacto.trianalab.io", workload: "web", replicas: 2, sensitive: true, source: $web[0]},
       shop: {ref: $refs.shop, xr: "shops.wrap.pacto.trianalab.io", workload: "shop", replicas: 2, source: $shop[0]}},
     cases: [{name: "wrap helm", configuration: "web", offering: "web"}, {name: "wrap deployment", configuration: "shop", offering: "shop"},
-      {name: "wrapWouldChange", configuration: "web-changed", offering: "web", changes: true}]}' > "$WRAP/wrap.json"
+      {name: "wrapWouldChange", configuration: "web-changed", offering: "web", changes: true, evidence: "replicaCount"}]}' > "$WRAP/wrap.json"
   echo "  web and shop drafted from what runs and pushed; storefront 0.1.0: $C_storefront_0_1_0, deploy artifact $D_storefront_0_1_0"
 }
 
@@ -540,6 +544,18 @@ phase_refusals() {
   pass "every row of the conformance table with a kind cell was refused with its code and next step, and nothing changed"
 }
 
+# wrap_hold OP — the switch OP was held for a person with
+# WrapValuesUnobservable, and its hold names web-changed's draft evidence,
+# replicaCount, and a next step.
+wrap_hold() {
+  local verdicts v
+  verdicts="$(kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '[.status.plan.verdicts[]?]')"
+  v="$(jq -c '[.[] | select(.result == "Unknown" and ((.citation.code // "") | contains("WrapValuesUnobservable")))][0] // empty' <<<"$verdicts")"
+  [ -n "$v" ] || fail "$1 was not held with WrapValuesUnobservable: $verdicts"
+  jq -e '(.message | contains("web-changed") and contains("replicaCount")) and ((.citation.next // "") != "")' <<<"$v" >/dev/null \
+    || fail "the hold of $1 names no evidence of web-changed's replicaCount or no next step: $v"
+}
+
 phase_wrap() {
   section "PHASE wrap: an agent wraps a running Helm release and a plain Deployment as offerings, observed then managed with no restart"
   TIMING_PHASE=wrap
@@ -558,8 +574,9 @@ phase_wrap() {
   pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
   op="$(request MANAGE-wrap)"
   approved "${op#*/}" Succeeded/Unverified
+  wrap_hold "${op#*/}"
   touch "$HS/MANAGED-wrap"
-  pass "$PERSON_B approved the agent's switch $op of web and shop to managed"
+  pass "$PERSON_B confirmed web's values and approved the agent's switch $op of web and shop to managed; web-changed held with WrapValuesUnobservable"
   graded
 }
 

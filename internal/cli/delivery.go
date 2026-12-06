@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -21,6 +23,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -60,6 +64,8 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
 	cmd.PersistentFlags().String("detected", "", "what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, "+
 		"or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too")
+	cmd.PersistentFlags().StringArray("evidence-url", nil, "base URL of an Evidence Server a provision's plan reads the provisioning reports of, "+
+		"as the promoter does (repeatable; default $"+evidenceSourceEnv+")")
 	cmd.AddCommand(
 		newDeliveryTypesCommand(v),
 		newDeliveryDescribeCommand(v),
@@ -117,11 +123,33 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings()
+		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root"),
+		Provisioned: provisionedReader(cmd)}).CheckOfferings()
 	if d.revisionEvidence != nil {
 		c.Vulnerabilities = d.revisionEvidence
 	}
 	return c, ns, nil
+}
+
+// evidenceSourceEnv names the Evidence Server a plan reads provisioning
+// reports from when no --evidence-url does: the one the operator wires.
+const evidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+
+// provisionedReader reads the provisioning reports of every Evidence Server
+// --evidence-url names, as the promoter reads them, so a client plans the
+// provision the promoter plans.
+func provisionedReader(cmd *cobra.Command) func(context.Context) ([]fleet.RawProvisioning, string) {
+	urls, _ := cmd.Flags().GetStringArray("evidence-url") //nolint:errcheck // a command without the flag names none
+	return provisionedFrom(urls...)
+}
+
+// provisionedFrom reads the provisioning reports of the Evidence Servers at
+// urls, else of the one $PACTO_EVIDENCE_SOURCE_URL names; nil for none.
+func provisionedFrom(urls ...string) func(context.Context) ([]fleet.RawProvisioning, string) {
+	if u := os.Getenv(evidenceSourceEnv); len(urls) == 0 && u != "" {
+		urls = []string{u}
+	}
+	return evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, urls...)
 }
 
 // promoteMembers reads, for each promote, the approved members of the hub dyn

@@ -101,13 +101,18 @@ export const PHASE_WORDS: Record<string, string> = {
 /**
  * conformanceText is how a status compares with what runs or what was requested: a wrapped
  * workload adopted read-only says it stays observe-only and what managing it would change, or
- * that it is ready to manage; a managed resource says where it differs from the request; '' else.
+ * that it is ready to manage; a wrapped Helm release says its values cannot be read, with where
+ * its render differs from the values captured at draft as evidence only; a managed resource
+ * says where it differs from the request; '' else.
  */
 export function conformanceText(st: Pick<ProvisioningStatus, 'conformance' | 'mismatches' | 'wrap'>): string {
   const paths = (st.mismatches ?? []).join(', ');
   switch (st.wrap) {
     case 'observe': return paths ? `Observe only: managing it would change ${paths}` : 'Observe only';
     case 'ready-to-manage': return 'Ready to manage: its render matches what runs';
+    case 'values-unobservable': return paths
+      ? `Observe only: its values cannot be read, and its render differs from the values captured at draft at ${paths} (evidence, not a verdict)`
+      : 'Observe only: its values cannot be read, so a person confirms them before it is managed';
   }
   return st.conformance === 'mismatch' ? `Differs from the request: ${paths}` : '';
 }

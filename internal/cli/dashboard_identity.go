@@ -21,7 +21,6 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -70,7 +69,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	id := baseDashboardIdentity(cluster, d, trust, v.GetString("dashboard.delivery-namespace"))
 	id.loginName, id.trustedRoot = v.GetString("dashboard.oidc-display-name"), v.GetString("dashboard.trusted-root")
 	if url := v.GetString("evidence-source-url"); url != "" {
-		id.provisioned = evidenceingest.ProvisionedReader(url, &http.Client{Timeout: 10 * time.Second})
+		id.provisioned = provisionedFrom(url)
 	}
 	id.entries = memoEntries(entries)
 	life := authn.Lifetime{Idle: v.GetDuration("dashboard.session-idle-timeout"), Max: v.GetDuration("dashboard.session-max-age")}

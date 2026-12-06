@@ -634,6 +634,30 @@ func TestWrapMismatchRaisesWrapFinding(t *testing.T) {
 	}
 }
 
+// TestWrapValuesUnobservableRaisesItsFinding: a Helm release's paths are
+// evidence captured at draft, never a mismatch with what runs: they raise
+// WrapValuesUnobservable naming the way forward; with none it raises
+// nothing, since the plan offers the switch to a person.
+func TestWrapValuesUnobservableRaisesItsFinding(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Mismatches, r.Wrap = []string{"replicaCount"}, "values-unobservable"
+	})}))
+	u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; st.Wrap != "values-unobservable" || st.Conformance != "" {
+		t.Fatalf("status = %+v", st)
+	}
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != "WrapValuesUnobservable" || items[0].NextStep == "" ||
+		!strings.Contains(items[0].Label, "differs from the values captured at draft at replicaCount") ||
+		!strings.Contains(items[0].Label, "re-capture the draft from what runs now, or edit the wrap's values to match") {
+		t.Errorf("items = %+v", items)
+	}
+	q = NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) { r.Wrap = "values-unobservable" })}))
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("captured values: items = %+v", items)
+	}
+}
+
 // TestProvisioningRecordCarriesExpiry: ingestion copies a report's expiry and
 // reason into its record and the status reads them; an invalid reason, or one
 // on a report that is not Observed, drops the record.

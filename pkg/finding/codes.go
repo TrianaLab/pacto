@@ -105,6 +105,9 @@ const (
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
+	// A wrapped Helm release whose provider reports no values: whether
+	// managing it would change the running workload is unknown.
+	CodeWrapValuesUnobservable Code = Code(refusal.WrapValuesUnobservable)
 
 	// Family 1 — confirmed violations (emitted only by Evaluate). Registry: {RuntimeDrift, Error}.
 	CodeWorkloadMismatch      Code = "WORKLOAD_MISMATCH"
@@ -235,6 +238,7 @@ var registry = map[Code]codeMeta{
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
+	CodeWrapValuesUnobservable:         {CategoryInconclusive, SeverityInfo},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},
 	CodeDeclarationAcceptedMismatch:    {CategoryInvalidFile, SeverityError},

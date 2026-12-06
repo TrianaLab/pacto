@@ -306,3 +306,18 @@ func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
 		t.Fatal("a rollback reads vulnerabilities")
 	}
 }
+
+// TestOfferingSides: the providers a revision's configuration references
+// resolved to join the snapshot once each, by digest; a reference that did
+// not resolve, or pins no digest, adds none.
+func TestOfferingSides(t *testing.T) {
+	r := offeringRef(c3, pgSchema, false)
+	unpinned, failed := r, r
+	unpinned.Name, unpinned.Ref = "tagged", "oci://reg.example/offerings/postgresql:1.0.0"
+	failed.Name, failed.Err = "failed", errors.New("unreadable")
+	rev := consumer(c2, "", r, unpinned, failed)
+	got := offeringSides(rev, rev)
+	if len(got) != 1 || got[0].ContractRef != "oci://reg.example/offerings/postgresql@"+c3 || got[0].Digest != c3 || got[0].Bundle.Contract != r.Provider {
+		t.Fatalf("got %+v", got)
+	}
+}

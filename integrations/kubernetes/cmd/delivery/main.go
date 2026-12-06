@@ -333,7 +333,7 @@ func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceU
 	if j.Repository == "" || evidenceURL == "" {
 		return nil
 	}
-	j.Provisioned = evidenceingest.ProvisionedReader(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	j.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
 	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
 	return mgr.Add(j)
 }
@@ -437,7 +437,7 @@ func namespacedName(s string) (types.NamespacedName, error) {
 func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
 	c.Offerings = pubs.Offerings
 	if evidenceURL != "" {
-		c.Provisioned = evidenceingest.ProvisionedReader(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+		c.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
 	}
 }
 

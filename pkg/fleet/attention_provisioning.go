@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
@@ -116,6 +117,11 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
 	case st.Conformance == conformanceMismatch:
 		return mismatchItemKind(st)
+	case st.Wrap == evidence.WrapValuesUnobservable && len(st.Mismatches) > 0:
+		return severityWarning, string(finding.CodeWrapValuesUnobservable), "Wrapped release's values cannot be read",
+			" stays observe-only: its render differs from the values captured at draft at " + strings.Join(st.Mismatches, ", ") +
+				" (evidence captured when the draft was made, not a verdict); re-capture the draft from what runs now, " +
+				"or edit the wrap's values to match, and the switch is offered for a person"
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):

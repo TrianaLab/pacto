@@ -2114,7 +2114,8 @@ type ProvisioningRecord struct {
 	UsageNotReported bool     `json:"usageNotReported,omitempty"`
 	Mismatches       []string `json:"mismatches,omitempty"`
 	// Wrap is the report's wrap state for a wrapped workload adopted
-	// read-only (evidence.WrapObserve or WrapReadyToManage).
+	// read-only (evidence.WrapObserve, WrapReadyToManage or
+	// WrapValuesUnobservable).
 	Wrap string `json:"wrap,omitempty"`
 	// ConnectionSecret is the Secret the report says the connection keys
 	// land in, for an offering that gives its keys to the workload.
