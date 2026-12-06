@@ -188,7 +188,8 @@ func onlyPatch(k *unstructured.Unstructured, accepted map[string]any) bool {
 // mode, nil when it gives no Secret or cannot be read: an unread revision
 // accepts no patch. The workload's containers are read from the version's
 // deploy artifact as the plan reads them, only when there is a Secret; a
-// workload whose containers name none for the patch is refused.
+// workload whose containers name none for the patch, or that Pacto cannot
+// read them from, is refused, never left without its Secrets in silence.
 func (c Cluster) connectionPatch(ctx context.Context, a applier, ns string, spec delivery.StageSpec) (map[string]any, *refusal.Refusal) {
 	src := a.src()
 	if src.digest == "" {
@@ -200,7 +201,7 @@ func (c Cluster) connectionPatch(ctx context.Context, a applier, ns string, spec
 		return nil, nil
 	}
 	ins := c.inspect(ctx, delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: ns}, Spec: spec}, a, src.digest)
-	return delivery.ConnectionPatch(spec.Service, spec.WorkloadOf(), delivery.WorkloadContainers(ins, spec.WorkloadOf()), secrets)
+	return delivery.ConnectionPatchOf(spec.Service, spec.WorkloadOf(), ins, secrets)
 }
 
 // setPaths names the paths under base that obj sets to something non-empty.

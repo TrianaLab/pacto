@@ -83,9 +83,37 @@ func TestConnectionPatchExact(t *testing.T) {
 	if r != nil || p["patch"] != want {
 		t.Fatalf("one of several matches: got %v %v", p, r)
 	}
-	for _, tc := range []struct{ containers, secrets []string }{{[]string{"app"}, nil}, {nil, []string{"a"}}} {
-		if p, r := ConnectionPatch(svc, w, tc.containers, tc.secrets); p != nil || r != nil {
-			t.Errorf("%v %v: got %v %v", tc.containers, tc.secrets, p, r)
+	if p, r := ConnectionPatch(svc, w, []string{"app"}, nil); p != nil || r != nil {
+		t.Errorf("no Secret: got %v %v", p, r)
+	}
+	// A Job and a CronJob are patched at their own pod template.
+	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "Job", Name: "migrate"}, []string{"run"}, []string{"a"})
+	want = `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"migrate"},"spec":{"template":{"spec":{"containers":` +
+		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}`
+	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Job" {
+		t.Fatalf("Job: got %v %v", p, r)
+	}
+	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "CronJob", Name: "nightly"}, []string{"run"}, []string{"a"})
+	want = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"nightly"},"spec":{"jobTemplate":{"spec":{"template":{"spec":` +
+		`{"containers":[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}}}`
+	if r != nil || p["patch"] != want || p["target"].(map[string]any)["name"] != "nightly" {
+		t.Fatalf("CronJob: got %v %v", p, r)
+	}
+}
+
+// TestConnectionPatchUnreadIsNeverOmitted: no container, or a kind whose pod
+// template Pacto does not know, is ConnectionContainersUnread naming the
+// workload and why, never a patch left out in silence.
+func TestConnectionPatchUnreadIsNeverOmitted(t *testing.T) {
+	svc := ServiceRef{Name: "invoices"}
+	for w, why := range map[WorkloadRef]string{
+		{Kind: "Deployment", Name: "invoices"}: "it lists no container",
+		{Kind: "Rollout", Name: "invoices"}:    "Pacto does not know where a Rollout holds its pod template",
+	} {
+		p, r := ConnectionPatch(svc, w, nil, []string{"a"})
+		if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || r.CLI == "" ||
+			r.Message != "Pacto cannot read the containers of "+w.Kind+" invoices, so it cannot tell which one takes the connection Secrets: "+why {
+			t.Errorf("%v: got %v %+v", w, p, r)
 		}
 	}
 }
@@ -133,23 +161,45 @@ func TestConnectionPatchNeverAddsAContainer(t *testing.T) {
 }
 
 // TestWorkloadContainers: the container names of the workload as the
-// version renders it, in order; nil when its document is not read or a
-// container has no name.
+// version renders it, in order, at the pod template of its kind; why Pacto
+// reads none when it cannot.
 func TestWorkloadContainers(t *testing.T) {
-	ins := inspectFlux(t, map[string]string{"deploy.yaml": twoContainers})
-	if got := WorkloadContainers(ins, WorkloadRef{Kind: "Deployment", Name: "payments"}); !slices.Equal(got, []string{"app", "proxy"}) {
-		t.Fatalf("got %v", got)
-	}
-	for _, w := range []WorkloadRef{{Kind: "Deployment", Name: "other"}, {Kind: "StatefulSet", Name: "payments"}} {
-		if got := WorkloadContainers(ins, w); got != nil {
-			t.Errorf("%v: got %v", w, got)
+	cron := "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: nightly}\n" +
+		"spec: {jobTemplate: {spec: {template: {spec: {containers: [{name: run, image: r}]}}}}}\n"
+	ins := inspectFlux(t, map[string]string{"deploy.yaml": twoContainers, "cron.yaml": cron})
+	for w, want := range map[WorkloadRef][]string{
+		{Kind: "Deployment", Name: "payments"}: {"app", "proxy"},
+		{Kind: "CronJob", Name: "nightly"}:     {"run"},
+	} {
+		if got, r := WorkloadContainers(ins, w); r != nil || !slices.Equal(got, want) {
+			t.Errorf("%v: got %v %v", w, got, r)
 		}
 	}
-	for _, list := range []string{"[{image: x}]", "[x]"} {
-		ins = inspectFlux(t, map[string]string{"deploy.yaml": strings.Replace(twoContainers, "[{name: app, image: a}, {name: proxy, image: p}]", list, 1)})
-		if got := WorkloadContainers(ins, WorkloadRef{Kind: "Deployment", Name: "payments"}); got != nil {
-			t.Errorf("%s: got %v", list, got)
+	twice := inspectFlux(t, map[string]string{"a.yaml": twoContainers, "b.yaml": twoContainers})
+	unreadable := ManifestInspection{Namespace: "prod", Unread: []string{"the registry did not answer"}}
+	noName := inspectFlux(t, map[string]string{"deploy.yaml": strings.Replace(twoContainers, "name: app, ", "", 1)})
+	notAMap := inspectFlux(t, map[string]string{"deploy.yaml": strings.Replace(twoContainers, "{name: app, image: a}", "x", 1)})
+	payments := WorkloadRef{Kind: "Deployment", Name: "payments"}
+	for _, tc := range []struct {
+		ins ManifestInspection
+		w   WorkloadRef
+		why string
+	}{
+		{ins, WorkloadRef{Kind: "Deployment", Name: "other"}, "the version does not apply it in prod"},
+		{ins, WorkloadRef{Kind: "Rollout", Name: "payments"}, "Pacto does not know where a Rollout holds its pod template"},
+		{twice, payments, "the version templates it, transforms it in a kustomization or writes it twice"},
+		{unreadable, payments, "Pacto cannot read all the version applies"},
+		{noName, payments, "a container has no name"},
+		{notAMap, payments, "a container has no name"},
+	} {
+		got, r := WorkloadContainers(tc.ins, tc.w)
+		if got != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || !strings.HasSuffix(r.Message, ": "+tc.why) ||
+			!strings.Contains(r.Message, "containers of "+tc.w.Kind+" "+tc.w.Name) {
+			t.Errorf("%v: got %v %+v", tc.w, got, r)
 		}
+	}
+	if p, r := ConnectionPatchOf(ServiceRef{Name: "payments"}, payments, unreadable, nil); p != nil || r != nil {
+		t.Errorf("no Secret reads nothing: %v %v", p, r)
 	}
 }
 

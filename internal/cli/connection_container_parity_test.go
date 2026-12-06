@@ -83,7 +83,8 @@ func wiredDeps(t *testing.T, containers ...string) deps {
 // renders a workload of several containers, none named like the service,
 // is refused with ConnectionContainerAmbiguous the same on the CLI, over MCP
 // and over the dashboard API; one container of any name passes on all
-// three. The catalog says what to do next.
+// three, and one whose containers Pacto cannot read holds Unknown with
+// ConnectionContainersUnread on all three. The catalog says what to do next.
 func TestConnectionContainerParity(t *testing.T) {
 	c, m, r := planVerdicts(t, wiredDeps(t, "app", "proxy"), delivery.GateManifests)
 	expect(t, c.Result == delivery.Fail && c.Citation["code"] == string(refusal.ConnectionContainerAmbiguous) &&
@@ -95,6 +96,13 @@ func TestConnectionContainerParity(t *testing.T) {
 	expect(t, strings.Contains(b.String(), "code:      ConnectionContainerAmbiguous\n"), "cli lines:\n%s", b.String())
 	e, ok := refusal.Lookup(refusal.ConnectionContainerAmbiguous)
 	expect(t, ok && e.Family == refusal.FamilyApply && c.Citation["next"] == e.Next && e.MCP != "", "catalog: %+v", e)
+	// A workload Pacto reads no container of is Unknown with
+	// ConnectionContainersUnread, naming it and why, on all three.
+	c, m, r = planVerdicts(t, wiredDeps(t), delivery.GateManifests)
+	expect(t, c.Result == delivery.Unknown && c.Citation["code"] == string(refusal.ConnectionContainersUnread) &&
+		strings.Contains(c.Citation["unread"], "Pacto cannot read the containers of Deployment payments, so it cannot tell which one "+
+			"takes the connection Secrets: it lists no container"), "unread cli verdict: %+v", c)
+	expect(t, reflect.DeepEqual(c, m) && reflect.DeepEqual(c, r), "unread verdicts differ:\ncli:   %+v\nmcp:   %+v\nroute: %+v", c, m, r)
 	c, m, r = planVerdicts(t, wiredDeps(t, "app"), delivery.GateManifests)
 	expect(t, c.Result == delivery.Pass && reflect.DeepEqual(c, m) && reflect.DeepEqual(c, r), "one container:\ncli:   %+v\nmcp:   %+v\nroute: %+v", c, m, r)
 }

@@ -300,6 +300,29 @@ func TestManifestsGateRefusesAmbiguousConnectionContainer(t *testing.T) {
 			t.Errorf("%s: %+v", name, v)
 		}
 	}
+	// A workload Pacto cannot read the containers of holds for a person,
+	// naming it and why: never a pass with the patch left out.
+	unread := wiredManaged(t, strings.Replace(twoContainers, "name: payments", "name: other", 1))
+	p = PlanFor(context.Background(), unread)
+	v = verdict(t, p, GateManifests)
+	if p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown || v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) || v.Citation["next"] == "" ||
+		!strings.Contains(v.Citation["unread"], "Pacto cannot read the containers of Deployment payments") ||
+		!strings.Contains(p.Question, "the version does not apply it in prod") {
+		t.Fatalf("unread containers hold for a person: %+v %+v", v, p)
+	}
+	// An inspection already Unknown keeps its own code; one that fails
+	// keeps its refusal.
+	claim := ManifestInspection{Artifact: "manifests", Namespace: "prod", Infra: []string{"PostgresClaim db is raw infrastructure"}}
+	unread.Manifests = func(context.Context) ManifestInspection { return claim }
+	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Unknown ||
+		v.Citation["code"] != string(refusal.ConnectionContainersUnread) {
+		t.Fatalf("unread beside other unread: %+v", v)
+	}
+	unread.RefuseRawInfra = true
+	if v := verdict(t, PlanFor(context.Background(), unread), GateManifests); v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+		t.Fatalf("a refusal keeps its code: %+v", v)
+	}
 	unmanaged := wiredManaged(t, twoContainers)
 	unmanaged.Managed = false
 	chart := wiredManaged(t, twoContainers)

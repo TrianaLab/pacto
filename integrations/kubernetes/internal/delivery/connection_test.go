@@ -125,8 +125,9 @@ func TestMediationAcceptsOnlyPactoConnectionPatch(t *testing.T) {
 		t.Fatalf("an ambiguous container: %+v", m)
 	}
 	delete(e.reg.layers, wiredDigest)
-	if m, _ := (Cluster{Client: e.c, Registry: e.op.Cluster.Registry}).mediated(t.Context(), ns, paymentsSpec, a); m.Reason != "ApplierOverrides" {
-		t.Fatalf("containers Pacto cannot read accept no patch: %+v", m)
+	if m, _ := (Cluster{Client: e.c, Registry: e.op.Cluster.Registry}).mediated(t.Context(), ns, paymentsSpec, a); m.Reason != string(refusal.ConnectionContainersUnread) ||
+		!strings.Contains(m.Message, "Pacto cannot read the containers of Deployment payments") {
+		t.Fatalf("containers Pacto cannot read: %+v", m)
 	}
 	a.digest = ""
 	if m, _ := (Cluster{Client: e.c, Registry: e.op.Cluster.Registry}).mediated(t.Context(), ns, paymentsSpec, a); m.Reason != "ApplierOverrides" {
@@ -171,6 +172,15 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	}
 	if kept, _, _ := unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches"); !reflect.DeepEqual(kept, patches) {
 		t.Fatalf("a refused wiring writes nothing: %v", kept)
+	}
+	// Containers Pacto cannot read: refused too, never the patch removed.
+	delete(pe.bundles.layers, wiredDigest)
+	err = pe.r.wireConnections(t.Context(), s, src(wiredDigest))
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ConnectionContainersUnread {
+		t.Fatalf("unread containers are refused: %v", err)
+	}
+	if kept, _, _ := unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches"); !reflect.DeepEqual(kept, patches) {
+		t.Fatalf("unread containers keep the patch: %v", kept)
 	}
 }
 
@@ -271,17 +281,23 @@ func TestWorkloadServiceAccount(t *testing.T) {
 // TestPromoterRefusesAmbiguousConnectionContainer: with the inspector on,
 // the promoter refuses, before it writes the pointer, a promote of a managed
 // Stage to a version whose workload has several containers and none named
-// like the service; one container of another name goes on to the placement
-// question.
+// like the service, and holds one whose workload it cannot read the
+// containers of, neither writing the pointer; one container of another name
+// goes on to the placement question.
 func TestPromoterRefusesAmbiguousConnectionContainer(t *testing.T) {
 	for _, tc := range []struct {
-		containers []string
-		refused    bool
-	}{{[]string{"app", "proxy"}, true}, {[]string{"app"}, false}} {
+		layer   []byte
+		code    refusal.Code
+		outcome delivery.Outcome
+	}{
+		{deployLayer("app", "proxy"), refusal.ConnectionContainerAmbiguous, delivery.Rejected},
+		{manifestLayer(t, "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\n"), refusal.ConnectionContainersUnread, ""},
+		{deployLayer("app"), "", ""},
+	} {
 		e := managedStageWorld(t, false, inferredHere())
 		e.op.Policy.ManifestInspector = true
 		wiredBundles(e.reg, "")
-		e.reg.contracts[dB], e.reg.layers[dB] = contractRef(c1), deployLayer(tc.containers...)
+		e.reg.contracts[dB], e.reg.layers[dB] = contractRef(c1), tc.layer
 		must(t, e.reconcileStage("payments-prod"))
 		i := slices.IndexFunc(e.ops(), func(o dv1.Operation) bool { return o.Spec.Type == delivery.TypePromote })
 		if i < 0 {
@@ -289,11 +305,10 @@ func TestPromoterRefusesAmbiguousConnectionContainer(t *testing.T) {
 		}
 		e.drive(e.ops()[i].Name)
 		o := e.drive(e.ops()[i].Name)
-		got := o.Status.Outcome == delivery.Rejected && slices.ContainsFunc(o.Status.Verdicts, func(v delivery.Verdict) bool {
-			return v.Gate == delivery.GateManifests && v.Citation["code"] == string(refusal.ConnectionContainerAmbiguous)
-		})
-		if got != tc.refused || tc.refused && e.ociDigest("payments-prod") != dA {
-			t.Errorf("%v: refused %v, want %v: %s %s %s", tc.containers, got, tc.refused, o.Status.Outcome, o.Status.Reason, o.Status.Message)
+		j := slices.IndexFunc(o.Status.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GateManifests })
+		if j < 0 || refusal.Code(o.Status.Verdicts[j].Citation["code"]) != tc.code || o.Status.Outcome != tc.outcome ||
+			tc.code != "" && e.ociDigest("payments-prod") != dA {
+			t.Errorf("%s: %s %s %s %+v", tc.code, o.Status.Outcome, o.Status.Reason, o.Status.Message, o.Status.Verdicts)
 		}
 	}
 }

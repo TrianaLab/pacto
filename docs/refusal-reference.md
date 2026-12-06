@@ -114,6 +114,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
 | `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 | `ConnectionContainerAmbiguous` | Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service | rename the container that takes the connection Secrets to the service name and publish again | `pacto_delivery_explain` |
+| `ConnectionContainersUnread` | Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers from the version | publish the workload as a plain manifest Pacto reads, or accept the unknown as a person | `pacto_delivery_explain` |
 
 ## Provision
 
