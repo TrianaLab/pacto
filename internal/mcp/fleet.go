@@ -220,10 +220,14 @@ func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuer
 }
 
 // entitiesSpec pages pacto_fleet_entities; pacto_fleet_entity answers one
-// of its rows whole.
+// of its rows whole, but a consumable row's providers, which it does not
+// carry: for those the rest is the same list with detail full.
 func entitiesSpec() budgetSpec[fleetEntitiesArgs] {
 	spec := pagedSpec[fleetEntitiesArgs]()
 	spec.detail = func(item map[string]any) *restCall {
+		if _, consumable := item["consumable"]; consumable {
+			return nil
+		}
 		return &restCall{Tool: "pacto_fleet_entity", Arguments: map[string]any{"kind": item["kind"], "key": item["key"], "detail": detailFull}}
 	}
 	return spec

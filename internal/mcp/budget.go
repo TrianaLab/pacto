@@ -149,7 +149,9 @@ func budgeted[A any](name string, h mcpsdk.ToolHandlerFor[A, any], spec budgetSp
 func restAfter[A any](spec budgetSpec[A], args map[string]any, res *mcpsdk.CallToolResult, page string, omitted map[string]int) *restCall {
 	if spec.detail != nil {
 		if item := trimmedItem(res, page, omitted); item != nil {
-			return spec.detail(item)
+			if r := spec.detail(item); r != nil {
+				return r
+			}
 		}
 	}
 	if args["detail"] != detailFull {

@@ -818,7 +818,7 @@ var packKinds = []block.Kind{block.KindOffering, block.KindGoldenPath, block.Kin
 // TestCatalogInstallDocsOrder: an ImageConfig per repository prefix the
 // pack's packages come from rewrites them to the registry, numbered after
 // the first, then a Configuration per package copied, the interface's
-// package before an adapter's, each resolving no dependency; a pack whose
+// package before an adapter's, which resolves no dependency; a pack whose
 // package does not end in its path gets no rewrite.
 func TestCatalogInstallDocsOrder(t *testing.T) {
 	pkg := func(name, ref string) catalogpack.Entry {
@@ -839,8 +839,11 @@ func TestCatalogInstallDocsOrder(t *testing.T) {
 	if prefix := docs[1].Spec["matchImages"].([]map[string]string)[0]["prefix"]; prefix != "other.io/x/" {
 		t.Errorf("the second prefix: %q", prefix)
 	}
-	if p := docs[2].Spec["package"]; p != "reg.io/acme/crossplane/postgresql@sha256:postgresql" || docs[2].Spec["skipDependencyResolution"] != true {
+	if p := docs[2].Spec["package"]; p != "reg.io/acme/crossplane/postgresql@sha256:postgresql" || docs[2].Spec["skipDependencyResolution"] != nil {
 		t.Errorf("the interface's package: %v", docs[2].Spec)
+	}
+	if docs[3].Spec["skipDependencyResolution"] != true {
+		t.Errorf("the adapter's package resolves its dependencies: %v", docs[3].Spec)
 	}
 }
 

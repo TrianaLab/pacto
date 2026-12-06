@@ -392,13 +392,18 @@ func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalog
 	slices.SortStableFunc(copied, func(a, b catalogpack.Entry) int {
 		return cmp.Compare(rank(!interfaces[a.Name]), rank(!interfaces[b.Name]))
 	})
-	// Each copied package is installed here, an interface's before the
-	// adapters that depend on it, so Crossplane resolves no dependency: it
-	// would install the one an adapter names at the pack's path beside your
-	// copy, and the two would contend for the interface's XRD.
+	// An interface's package is installed before the adapters that depend on
+	// it, and Crossplane resolves its dependencies (the functions it pins).
+	// An adapter's package resolves none: Crossplane would install the
+	// interface package it names at the pack's path beside your copy, and
+	// the two would contend for the interface's XRD; its functions are the
+	// interface package's.
 	for _, e := range copied {
-		out = append(out, catalogInstallDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name},
-			Spec: map[string]any{"package": targetRepo(registry, e) + "@" + e.Digest(), "skipDependencyResolution": true}})
+		spec := map[string]any{"package": targetRepo(registry, e) + "@" + e.Digest()}
+		if !interfaces[e.Name] {
+			spec["skipDependencyResolution"] = true
+		}
+		out = append(out, catalogInstallDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name}, Spec: spec})
 	}
 	return out
 }

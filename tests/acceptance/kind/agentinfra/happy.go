@@ -233,27 +233,53 @@ type consumableProvider struct {
 	} `json:"parameters"`
 }
 
+// consumableList is a pacto_fleet_entities answer as the agent reads it:
+// its rows' consumable providers and, when the answer was over its cap,
+// the call that returns what it left out.
+type consumableList struct {
+	Meta struct {
+		AsOf         time.Time `json:"asOf"`
+		Completeness any       `json:"completeness"`
+	} `json:"meta"`
+	Entities []struct {
+		Label      string `json:"label"`
+		Consumable *struct {
+			Providers []json.RawMessage `json:"providers"`
+		} `json:"consumable"`
+	} `json:"entities"`
+	Capped *struct {
+		Rest *struct {
+			Tool      string         `json:"tool"`
+			Arguments map[string]any `json:"arguments"`
+		} `json:"rest"`
+	} `json:"capped"`
+}
+
 // consumable reads the consumable offerings and builds the database entry
-// from the postgresql row's snippet YAML (the row carries no entries).
+// from the postgresql row's snippet YAML (the row carries no entries). An
+// answer its cap trimmed is read again by the call its capped names, as an
+// agent does.
 func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
-	var list struct {
-		Meta struct {
-			AsOf         time.Time `json:"asOf"`
-			Completeness any       `json:"completeness"`
-		} `json:"meta"`
-		Entities []struct {
-			Label      string `json:"label"`
-			Consumable *struct {
-				Providers []json.RawMessage `json:"providers"`
-			} `json:"consumable"`
-		} `json:"entities"`
+	tool, args := "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}
+	for range 2 {
+		var list consumableList
+		if err := h.call(ctx, tool, args, &list); err != nil {
+			return configuration{}, err
+		}
+		if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
+			return configuration{}, errors.New("the consumable list carries no asOf or completeness")
+		}
+		entry, err := postgresqlEntry(list)
+		if err == nil || list.Capped == nil || list.Capped.Rest == nil {
+			return entry, err
+		}
+		tool, args = list.Capped.Rest.Tool, list.Capped.Rest.Arguments
 	}
-	if err := h.call(ctx, "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}, &list); err != nil {
-		return configuration{}, err
-	}
-	if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
-		return configuration{}, errors.New("the consumable list carries no asOf or completeness")
-	}
+	return configuration{}, errors.New("pacto_fleet_entities left the postgresql row out even with the call its capped names")
+}
+
+// postgresqlEntry is the database entry of list's postgresql row.
+func postgresqlEntry(list consumableList) (configuration, error) {
 	for _, e := range list.Entities {
 		if e.Label == "postgresql" && e.Consumable != nil && len(e.Consumable.Providers) > 0 {
 			var p consumableProvider

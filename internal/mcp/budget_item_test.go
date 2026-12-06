@@ -65,10 +65,19 @@ func TestTrimmedItem(t *testing.T) {
 }
 
 // TestEntitiesSpecDetail: a row of pacto_fleet_entities is answered whole by
-// pacto_fleet_entity.
+// pacto_fleet_entity, but a consumable row, whose providers that tool does
+// not carry: its rest is the same list with detail full.
 func TestEntitiesSpecDetail(t *testing.T) {
 	r := entitiesSpec().detail(map[string]any{"kind": "service", "key": "orders"})
 	if r.Tool != "pacto_fleet_entity" || r.Arguments["key"] != "orders" || r.Arguments["detail"] != detailFull {
 		t.Fatalf("%+v", r)
+	}
+	if r := entitiesSpec().detail(map[string]any{"kind": "offering", "key": "postgresql", "consumable": map[string]any{}}); r != nil {
+		t.Fatalf("a consumable row: %+v", r)
+	}
+	args := map[string]any{"kind": "offering", "consumable": true}
+	trimmed, _ := jsonResult(map[string]any{"entities": []any{map[string]any{"kind": "offering", "key": "postgresql", "consumable": map[string]any{}}}})
+	if r := restAfter(entitiesSpec(), args, trimmed, "entities", map[string]int{"entities[].consumable.providers": 1}); r == nil || r.Arguments["detail"] != detailFull {
+		t.Fatalf("the rest of a trimmed consumable row: %+v", r)
 	}
 }
