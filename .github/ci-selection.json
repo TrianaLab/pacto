@@ -771,7 +771,12 @@
       {
         "name": "idp-starter",
         "scenarios": [
-          "idp-starter",
+          "idp-starter"
+        ]
+      },
+      {
+        "name": "idp-starter-extend",
+        "scenarios": [
           "idp-starter-extend"
         ]
       },

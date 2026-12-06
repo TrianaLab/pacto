@@ -50,7 +50,11 @@ var kindGroups = []group{
 	// had written its params, so it runs on its own cluster.
 	{"idp-share-blocks", []string{"idp-share-blocks"}},
 	{"idp-share-blocks-federation", []string{"idp-share-blocks-federation"}},
-	{"idp-starter", []string{"idp-starter", "idp-starter-extend"}},
+	// idp-starter and idp-starter-extend (about 33 minutes each) on one
+	// runner made a 57-70 minute job, the run's long pole: each installs
+	// on its own cluster.
+	{"idp-starter", []string{"idp-starter"}},
+	{"idp-starter-extend", []string{"idp-starter-extend"}},
 	{"agent-infra", []string{"agent-infra"}},
 	{"agent-infra-refusals", []string{"agent-infra-refusals"}},
 	{"producers", []string{"producer-install", "producer-member"}},
