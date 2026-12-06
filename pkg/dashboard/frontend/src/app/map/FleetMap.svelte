@@ -144,7 +144,7 @@
     if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: security ? { kind: 'security' } : problems ? { kind: 'problems' } : gaps ? { kind: 'gaps', gaps } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (fleet-map-scale.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
