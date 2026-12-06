@@ -139,16 +139,6 @@ paths, never the values, which raises `WrapWouldChangeWorkload` in the
 provisioning attention. Once the render matches on three reads in a row, the
 report says `ready-to-manage`.
 
-A Helm `Release` is different: provider-helm reports no values, and while the
-release is observe-only it reads synced whatever they are. Its report says
-`values-unobservable` and never `ready-to-manage`. Its paths are where the
-values the wrap renders differ from the ones the draft captured from what ran:
-evidence from when the draft was made. With no such path, the plan offers the switch to managed as unknown
-(`WrapValuesUnobservable`): a person confirms that the release runs these
-values and approves. With a path, the plan does not offer the switch, and the
-hold names the way forward: capture the draft again from what runs now, or
-edit the wrap's values to match. The switch is then offered for a person.
-
 The switch to managed is a planned `provision` update with `wrap: manage`. It
 passes the same gates and approval floor as any other update, so a production
 environment waits for a person. The adapter checks the render once more,
@@ -156,6 +146,18 @@ annotates the composite and the composition moves each resource to
 `["Observe", "Create", "Update", "LateInitialize"]`. No policy lists `Delete`
 and the adapter deletes a wrapped composite with an orphaning delete, so the
 workload outlives its offering (`deletionPolicy: Orphan`).
+
+### Adopt a wrapped Helm release
+
+provider-helm reports no values, and an observe-only `Release` reads synced
+whatever they are. Its report says `values-unobservable` and never
+`ready-to-manage`. Its paths are where the values the wrap renders differ from
+the ones the draft captured from what ran: evidence from when the draft was
+made. With no such path, the plan offers the switch to managed as unknown
+(`WrapValuesUnobservable`): a person confirms that the release runs these
+values and approves. With a path, the plan does not offer the switch, and the
+hold names the way forward: capture the draft again from what runs now, or
+edit the wrap's values to match. The switch is then offered for a person.
 
 ## Replace it
 
