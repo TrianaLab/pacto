@@ -2,6 +2,7 @@ package app
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -178,8 +179,9 @@ func TestStatefulRebindingNeedsAPerson(t *testing.T) {
 }
 
 // TestOfferingUsesReadInPart: providers whose reports disagree make the
-// uses partial: the in-use read and the binding impact name the reason,
-// never a use or a composite dropped.
+// uses partial: the in-use read answers the uses it read with the reason
+// (so a removal still refuses), and the binding impact lists the consumers
+// read beside a partial verdict, a stateful offering held for a person.
 func TestOfferingUsesReadInPart(t *testing.T) {
 	snap := bindingFleetEnvs(t, nil, func(report func(consumer, env string) fleet.RawProvisioning) fleet.RawProvisioning {
 		r := report("billing", "production")
@@ -187,16 +189,21 @@ func TestOfferingUsesReadInPart(t *testing.T) {
 		return r
 	})
 	ref := block.Ref{Repo: "ghcr.io/acme/postgresql", Version: "16.1.0"}
-	if uses, err := snapUses(snap, block.KindOffering, ref); err == nil || !strings.Contains(err.Error(), "completeness partial: provisioning reports for billing") {
-		t.Fatalf("in use: %+v %v", uses, err)
+	_, err := snapUses(snap, block.KindOffering, ref)
+	var pu *block.PartialUses
+	if !errors.As(err, &pu) || len(pu.Uses) == 0 || !strings.Contains(err.Error(), "completeness partial: provisioning reports for billing") {
+		t.Fatalf("in use: %v", err)
 	}
-	if live, err := liveComposites(snap, "postgresql", func(string) bool { return true }); err == nil || !strings.Contains(err.Error(), "disagree in environment production") {
-		t.Fatalf("live composites: %v %v", live, err)
+	if live, partial := liveComposites(snap, "postgresql", func(string) bool { return true }); len(live) == 0 || !strings.Contains(partial, "disagree in environment production") {
+		t.Fatalf("live composites: %v %q", live, partial)
 	}
 	var p block.Plan
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
-	bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": "x"}}}, bindingDraft{repo: ref.Repo, from: ref.Version}, &p)
-	if len(p.Impact) != 0 || len(p.Gates) != 1 || !strings.Contains(p.Gates[0].Verdict, "consumers unread: the uses were read in part") {
+	d := bindingDraft{repo: ref.Repo, from: ref.Version, files: map[string][]byte{
+		DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 16.1.1}\nstate: {type: stateful, persistence: {scope: shared, durability: persistent}, dataCriticality: high}\n")}}
+	bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": "x"}}}, d, &p)
+	if len(p.Impact) == 0 || len(p.Gates) != 1 || !strings.Contains(p.Gates[0].Verdict, "consumers read in part (completeness partial: provisioning reports for billing") ||
+		!slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BindingNeedsPerson}) {
 		t.Fatalf("impact: %+v", p)
 	}
 }

@@ -23,7 +23,8 @@ import (
 // hides is counted, never named, and so is a provider of the offering it
 // hides. For a golden path, the services whose service.origin names any
 // revision of it. For a cluster member, the environments placed on it
-// (memberUses). A fleet read in part for any other reason, or one that
+// (memberUses). Offering uses read in part are a *block.PartialUses with
+// the uses read. A fleet read in part for any other reason, or one that
 // holds no such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	switch kind {
@@ -89,11 +90,9 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	}
 	var out []block.Use
 	var names []string
+	partial := ""
 	if kind == block.KindOffering {
-		var err error
-		if out, err = offeringUses(q, snap, providers); err != nil {
-			return nil, err
-		}
+		out, partial = offeringUses(q, snap, providers)
 	} else {
 		names = consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
 	}
@@ -105,18 +104,18 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
 	}
+	if partial != "" {
+		return out, &block.PartialUses{Uses: out, Reason: partial}
+	}
 	return out, nil
 }
 
 // offeringUses is a use per consumer of providers and environment it uses
 // the offering in: each environment its provisioning reads in, and ""
-// (it may be anywhere) when it declares none, sorted. A use read in part
-// is an error (usesOf), never fewer uses.
-func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) ([]block.Use, error) {
-	uses, err := usesOf(q, providers)
-	if err != nil {
-		return nil, err
-	}
+// (it may be anywhere) when it declares none, sorted, and why the uses
+// were read in part ("" when whole, usesOf).
+func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) ([]block.Use, string) {
+	uses, partial := usesOf(q, providers)
 	var out []block.Use
 	add := func(u block.Use) {
 		if !slices.Contains(out, u) {
@@ -134,13 +133,14 @@ func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.S
 	slices.SortFunc(out, func(a, b block.Use) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment))
 	})
-	return out, nil
+	return out, partial
 }
 
-// usesOf is every use of providers the fleet reports. The limitations the
-// read raises (providers reporting provisioning or usage that conflict)
-// make it partial: an error naming each reason, never a use dropped.
-func usesOf(q *fleet.Query, providers []fleet.ServiceKey) ([]fleet.OfferingUse, error) {
+// usesOf is every use of providers the fleet reports and why it is partial
+// ("" when whole): the limitations the read raises (providers reporting
+// provisioning or usage that conflict), each reason named, never a use
+// dropped.
+func usesOf(q *fleet.Query, providers []fleet.ServiceKey) ([]fleet.OfferingUse, string) {
 	var out []fleet.OfferingUse
 	var reasons []string
 	for _, p := range providers {
@@ -150,10 +150,7 @@ func usesOf(q *fleet.Query, providers []fleet.ServiceKey) ([]fleet.OfferingUse, 
 			reasons = append(reasons, l.Message)
 		}
 	}
-	if len(reasons) > 0 {
-		return nil, errors.New("the uses were read in part (completeness partial: " + strings.Join(reasons, "; ") + ")")
-	}
-	return out, nil
+	return out, strings.Join(reasons, "; ")
 }
 
 // declaresNoEnvironment says the newest contract of the service key names

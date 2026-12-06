@@ -222,10 +222,13 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		env, _, _ = strings.Cut(env, ".")
 		envs[env], all = true, all || !ok
 	}
-	uses, live, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
+	uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
 	if err != nil {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
 		return
+	}
+	if partial != "" {
+		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers read in part (completeness partial: " + partial + "): the consumers listed are those read"})
 	}
 	hidden := 0
 	var named, moved []string
@@ -249,27 +252,40 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 	if hidden > 0 {
 		p.Impact = append(p.Impact, block.Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "consume " + c.Name + "; their composites are not shown"})
 	}
-	if len(moved) > 0 && pl.stateful(ctx, d) {
-		p.NeedsPerson = append(p.NeedsPerson, refusal.BindingNeedsPerson)
-		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
-			Message: "the binding moves the live composites " + strings.Join(moved, ", ") + " of a stateful offering on their next provision: a person decides"})
-	}
+	pl.holdMoves(ctx, d, p, moved, partial)
 }
 
-// reach is who uses the offering d drafts in the caller's fleet view and,
-// by consumer, the live composites its providers report in an environment
-// in accepts; a view or a use read in part is an error.
-func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) ([]block.Use, map[string][]string, error) {
+// holdMoves holds p for a person when the binding moves the live
+// composites moved of a stateful offering, or when they were read in part
+// (partial): it may move some.
+func (pl bindingPlanner) holdMoves(ctx context.Context, d bindingDraft, p *block.Plan, moved []string, partial string) {
+	if len(moved) == 0 && partial == "" || !pl.stateful(ctx, d) {
+		return
+	}
+	msg := "the binding moves the live composites " + strings.Join(moved, ", ") + " of a stateful offering on their next provision: a person decides"
+	if len(moved) == 0 {
+		msg = "the live composites of a stateful offering were read in part (" + partial + "), so the binding may move some on their next provision: a person decides"
+	}
+	p.NeedsPerson = append(p.NeedsPerson, refusal.BindingNeedsPerson)
+	p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile, Message: msg})
+}
+
+// reach is who uses the offering d drafts in the caller's fleet view, by
+// consumer the live composites its providers report in an environment in
+// accepts, and why the uses were read in part ("" when whole); a view read
+// in part is an error.
+func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) ([]block.Use, map[string][]string, string, error) {
 	snap, err := pl.s.useSnapshot(ctx, d.repo)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	uses, err := snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from})
-	if err != nil {
-		return nil, nil, err
+	var pu *block.PartialUses
+	if err != nil && !errors.As(err, &pu) {
+		return nil, nil, "", err
 	}
-	live, err := liveComposites(snap, path.Base(d.repo), in)
-	return uses, live, err
+	live, partial := liveComposites(snap, path.Base(d.repo), in)
+	return uses, live, partial, nil
 }
 
 // stateful says the offering d drafts keeps state: its own state, else
@@ -291,13 +307,11 @@ func (pl bindingPlanner) stateful(ctx context.Context, d bindingDraft) bool {
 
 // liveComposites is, by consumer, every composite the providers of the
 // offering report for its uses in an environment in accepts, as
-// "<composite> in <environment>", in the order the uses report them; a
-// use read in part is an error (usesOf), never a composite dropped.
-func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) (map[string][]string, error) {
-	uses, err := usesOf(fleet.NewQuery(snap), offeringProviders(snap, offering))
-	if err != nil {
-		return nil, err
-	}
+// "<composite> in <environment>", in the order the uses report them, and
+// why the uses were read in part ("" when whole, usesOf), never a
+// composite dropped.
+func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) (map[string][]string, string) {
+	uses, partial := usesOf(fleet.NewQuery(snap), offeringProviders(snap, offering))
 	out := map[string][]string{}
 	for _, u := range uses {
 		for _, st := range u.Provisioning {
@@ -307,7 +321,7 @@ func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env stri
 			}
 		}
 	}
-	return out, nil
+	return out, partial
 }
 
 // setYAML is the YAML document raw with the dotted path segs set to v, its
