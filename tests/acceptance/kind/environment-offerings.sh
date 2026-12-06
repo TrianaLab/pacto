@@ -678,6 +678,27 @@ phase_retire() {
     member_trust_row
     joinsign_person approve-090 member approve-intent -email bob@acme.test -intent "$(intent)"
   fi
+  # As in day-one: with a custom trusted root source-controller wants a Rekor
+  # log in it, and the private Sigstore keylesssign runs has only a timestamp
+  # authority. Once the approved promote unsuspends the member's pointer at
+  # the signed digest, the run reads that it pins the CI identity against the
+  # trusted root, then drops spec.verify as break-glass; the member's
+  # promoter checked the same signature against this root (pacto.published)
+  # before it placed payments. It is the one harness write to the pointer.
+  local ptr="payments-$ENV" whoami
+  ptr_json() { vc -n "$ENV" get ocirepository "$ptr" -o json 2>/dev/null; }
+  unsuspended() { ptr_json | jq -e --arg d "$DEPLOY_0_9_0" '.spec.suspend != true and .spec.ref.digest == $d' >/dev/null; }
+  eventually 200 unsuspended || { member_diag || true; fail "the member never unsuspended $ENV/$ptr at $DEPLOY_0_9_0: $(ptr_json | jq -c '{suspend: .spec.suspend, ref: .spec.ref}')"; }
+  ptr_json | jq -e --arg s "$CI_SUBJECT" '.spec.verify.provider == "cosign" and .spec.verify.trustedRootSecretRef.name != null
+    and any(.spec.verify.matchOIDCIdentity[]?; .subject as $re | $s | test($re))' >/dev/null \
+    || fail "the member's pointer $ENV/$ptr does not pin $CI_SUBJECT against a trusted root: $(ptr_json | jq -c .spec.verify)"
+  whoami="$(vc auth whoami -o json)"
+  local admin_groups=()
+  while IFS= read -r g; do admin_groups+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$whoami")
+  vc --as "$(jq -r .status.userInfo.username <<<"$whoami")" --as-group pacto:break-glass "${admin_groups[@]}" -n "$ENV" \
+    patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+    || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
+  echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
   applied() { member_plan | jq -e --arg u "$M_UID" 'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null; }
   eventually 200 applied || fail "payments 0.9.0 was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments 0.9.0 applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" 'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
