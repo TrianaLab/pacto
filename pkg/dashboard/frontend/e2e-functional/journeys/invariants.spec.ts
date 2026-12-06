@@ -100,9 +100,11 @@ test.describe('UC-FEED', () => {
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
-    // the publishes name each version as name@version
-    await open(page, '#/audit?act=published');
-    const named = [...new Set([...(await text(page)).matchAll(/\b([a-z][a-z0-9-]+)@(?:ref-)?(\d+\.\d+\.\d+)/g)].map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
+    // the publishes name each version as name@version: the newest page of every publish, which settings publishes may
+    // fill, and the publishes of one service
+    const seen: string[] = [];
+    for (const u of ['#/audit?act=published', '#/audit?act=published&obj=payments-service']) { await open(page, u); seen.push(await text(page)); }
+    const named = [...new Set(seen.flatMap((t) => [...t.matchAll(/\b([a-z][a-z0-9-]+)@(?:ref-)?(\d+\.\d+\.\d+)/g)]).map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
     expect(named.length, 'the Audit log names versions').toBeGreaterThan(0);
     const closed: string[] = [];
     for (const n of named) { await open(page, `#/services/${n}`); const t = await text(page); if (/not found|No service named/i.test(t) || !t.includes(n.split('/v/')[1])) closed.push(n); }
