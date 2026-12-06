@@ -44,7 +44,9 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 //                     ladder", a bare "staging" chip), become <env>: the mockup's ladders are not the demo's
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
 const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
-const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
+// a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
+const CHAIN = /^[a-z0-9*-]+( → [a-z0-9*/-]+)*(: from [a-z0-9*/-]+)?$/;
+const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || (k === 'link' && CHAIN.test(l) && / → |: from /.test(l)) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
 // "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)" and "N parameter(s)" count the fleet's data: the
 // plural follows the count
 // a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
@@ -61,7 +63,9 @@ const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (c
 // per route, compared by presence like <data rows>.
 const GATE_RULE = /^(Contracts entering the |No breaking change for |# approvals? from |A person approves|A signed verdict from |Only [A-Z][a-z]{2}|Not on |Waves of |What runs matches the contract|No confirmed |Readiness # or more|Judged over |The Stage's own verify)/;
 const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives.ts'), 'utf8').match(/export const STARTER_SRC[^}]+\}/)[0].matchAll(/: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48)).filter((v) => /[A-Za-z]{3}/.test(v));
-const catTile = (l) => CAT_SRC.includes(l) || /^(provided by |XRD |no provider declares )/.test(l);
+// the starter catalog's offerings by name (an environment's Add… lists those it does not offer yet: the fleet's data)
+const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
+const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by |XRD |no provider declares )/.test(l);
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
@@ -74,6 +78,8 @@ const fold = (key0) => {
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
+  // a chip linking an offering by its catalog name is a row of the fleet's offerings
+  if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
   if (k === 'button' && !key.includes(' > ') && /^[a-z*][^:]{0,39}: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l)) return 'button:<gate markers>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
