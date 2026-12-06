@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -228,23 +229,50 @@ func (s *Session) Prompt(ctx context.Context, name string, args map[string]strin
 // errNoUpdate is a wait that ended with no matching update.
 var errNoUpdate = errors.New("no matching resource update")
 
+// probeEvery is how often a wait checks that the session it subscribed on
+// still holds.
+var probeEvery = 30 * time.Second
+
 // WaitUpdated subscribes to uri and waits up to timeout for an update whose
 // changes name match, as their operation or their correlation id, and
 // returns that update's _meta. Updates naming anything else are dropped.
+//
+// A wait may outlive its session: Pacto ends one at a bounded lifetime and
+// sends nothing more on it. Every probeEvery the wait pings; when the
+// session is no longer the one it subscribed on, it subscribes on the new
+// one and reads the topic since the wait began, so a change notified while
+// no session subscribed is still seen.
 func (s *Session) WaitUpdated(ctx context.Context, uri, match string, timeout time.Duration) (json.RawMessage, error) {
-	if _, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
-		return struct{}{}, cs.Subscribe(ctx, &mcpsdk.SubscribeParams{URI: uri})
-	}); err != nil {
-		return nil, fmt.Errorf("subscribing to %s: %w", uri, err)
+	since := time.Now()
+	subscribed, err := s.subscribe(ctx, uri)
+	if err != nil {
+		return nil, err
 	}
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+	probe := time.NewTicker(probeEvery)
+	defer probe.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline.C:
 			return nil, fmt.Errorf("%w on %s for %s within %s", errNoUpdate, uri, match, timeout)
+		case <-probe.C:
+			if _, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
+				return struct{}{}, cs.Ping(ctx, nil)
+			}); err != nil {
+				return nil, err
+			}
+			if s.cs.ID() == subscribed {
+				continue
+			}
+			if subscribed, err = s.subscribe(ctx, uri); err != nil {
+				return nil, err
+			}
+			if raw, err := s.missed(ctx, uri, match, since); err != nil || raw != nil {
+				return raw, err
+			}
 		case u := <-s.updates:
 			if u.URI != uri {
 				continue
@@ -258,6 +286,44 @@ func (s *Session) WaitUpdated(ctx context.Context, uri, match string, timeout ti
 			}
 		}
 	}
+}
+
+// subscribe subscribes to uri and returns the session it subscribed on.
+func (s *Session) subscribe(ctx context.Context, uri string) (string, error) {
+	if _, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
+		return struct{}{}, cs.Subscribe(ctx, &mcpsdk.SubscribeParams{URI: uri})
+	}); err != nil {
+		return "", fmt.Errorf("subscribing to %s: %w", uri, err)
+	}
+	return s.cs.ID(), nil
+}
+
+// missed reads the changes of topic uri after since (?since=, which the
+// topic resources serve for a reconnect) and returns the first that names
+// match as the _meta of an update; nil when none does.
+func (s *Session) missed(ctx context.Context, uri, match string, since time.Time) (json.RawMessage, error) {
+	read := uri + "?since=" + url.QueryEscape(since.UTC().Format(time.RFC3339))
+	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.ReadResourceResult, error) {
+		return cs.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: read})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", read, err)
+	}
+	for _, c := range res.Contents {
+		var answer struct {
+			Changes []json.RawMessage `json:"changes"`
+		}
+		if err := json.Unmarshal([]byte(c.Text), &answer); err != nil {
+			return nil, fmt.Errorf("reading %s: %w", read, err)
+		}
+		for _, ch := range answer.Changes {
+			var n notice
+			if json.Unmarshal(ch, &n) == nil && (n.Operation == match || n.CorrelationID == match) {
+				return json.Marshal(map[string]any{"pacto/changes": map[string]any{"changes": []json.RawMessage{ch}}})
+			}
+		}
+	}
+	return nil, nil
 }
 
 // notice is one change an update's _meta lists.
