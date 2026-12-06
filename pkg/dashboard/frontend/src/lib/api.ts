@@ -150,6 +150,7 @@ export type MeAnswer = GetResponse<'/api/me'>;
 export type DeliveryCaller = GetResponse<'/api/delivery/caller'>;
 export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
 export type DeliveryInflight = GetResponse<'/api/delivery/inflight'>;
+export type DeliveryBreakGlass = GetResponse<'/api/delivery/breakglass'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type ProductAffected = components['schemas']['ProductAffected'];
 export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
@@ -765,6 +766,7 @@ export const api = {
   // kubeconfig user of a local dashboard. The apiserver decides. ──
   /** Who delivery classifies the caller as, and the published team rule. */
   deliveryCaller: (): Promise<DeliveryCaller> => unwrap(client.GET('/api/delivery/caller')),
+  deliveryBreakGlass: (): Promise<DeliveryBreakGlass> => unwrap(client.GET('/api/delivery/breakglass')),
   // Home's Now strip: what moves through delivery now (#600 P37b).
   deliveryInflight: (query: DeliveryQuery<'/api/delivery/inflight'> = {}): Promise<DeliveryInflight> => unwrap(client.GET('/api/delivery/inflight', { params: { query } })),
   deliveryInbox: (query: DeliveryQuery<'/api/delivery/inbox'> = {}): Promise<DeliveryInbox> =>
@@ -807,6 +809,10 @@ export const api = {
     unwrap(client.POST('/api/delivery/operations/{namespace}/{name}/decision', {
       params: { path: { namespace, name } }, body: { decision, note: note || undefined },
     })),
+  deliveryDay2Facts: (namespace: string, stage: string) =>
+    unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
+    unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
   deliveryCancel: (namespace: string, name: string): Promise<DeleteResponse<'/api/delivery/operations/{namespace}/{name}'>> =>
     unwrap(client.DELETE('/api/delivery/operations/{namespace}/{name}', {
       params: { path: { namespace, name } },

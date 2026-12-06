@@ -246,7 +246,8 @@ spec:
                       configuration:
                         description: |-
                           Configuration is the consumer configuration whose offering keeps the
-                          backup (backup or postgresql).
+                          backup (backup or postgresql); empty is the one configuration of the
+                          running revision whose offering keeps a backup.
                         maxLength: 63
                         type: string
                       pointInTime:
@@ -263,8 +264,6 @@ spec:
                           the backup came from.
                         maxLength: 63
                         type: string
-                    required:
-                    - configuration
                     type: object
                   role:
                     description: Role is the fixed role a break-glass elevates to
@@ -1008,7 +1007,8 @@ spec:
                                 configuration:
                                   description: |-
                                     Configuration is the consumer configuration whose offering keeps the
-                                    backup (backup or postgresql).
+                                    backup (backup or postgresql); empty is the one configuration of the
+                                    running revision whose offering keeps a backup.
                                   maxLength: 63
                                   type: string
                                 pointInTime:
@@ -1025,8 +1025,6 @@ spec:
                                     the backup came from.
                                   maxLength: 63
                                   type: string
-                              required:
-                              - configuration
                               type: object
                             stateful:
                               type: boolean
@@ -1851,7 +1849,8 @@ spec:
                       configuration:
                         description: |-
                           Configuration is the consumer configuration whose offering keeps the
-                          backup (backup or postgresql).
+                          backup (backup or postgresql); empty is the one configuration of the
+                          running revision whose offering keeps a backup.
                         maxLength: 63
                         type: string
                       pointInTime:
@@ -1868,8 +1867,6 @@ spec:
                           the backup came from.
                         maxLength: 63
                         type: string
-                    required:
-                    - configuration
                     type: object
                   role:
                     description: Role is the fixed role a break-glass elevates to
@@ -2613,7 +2610,8 @@ spec:
                                 configuration:
                                   description: |-
                                     Configuration is the consumer configuration whose offering keeps the
-                                    backup (backup or postgresql).
+                                    backup (backup or postgresql); empty is the one configuration of the
+                                    running revision whose offering keeps a backup.
                                   maxLength: 63
                                   type: string
                                 pointInTime:
@@ -2630,8 +2628,6 @@ spec:
                                     the backup came from.
                                   maxLength: 63
                                   type: string
-                              required:
-                              - configuration
                               type: object
                             stateful:
                               type: boolean

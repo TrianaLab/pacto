@@ -27,13 +27,14 @@ func TestDemoBackstageInferredOwner(t *testing.T) {
 	if !s.Owner.IsEmpty() || s.BusinessDomain != "" || s.OwnerProvenance != fleet.OwnerProvenanceInferred {
 		t.Errorf("declared owner %q domain %q provenance %q", s.Owner.KeyString(), s.BusinessDomain, s.OwnerProvenance)
 	}
-	want := func(name string, f *fleet.InferredFact, v string) {
-		if f == nil || f.Value != v || f.Source != backstage.SourceKind || f.Where != "component:default/legacy-billing" || f.AsOf == nil || !f.AsOf.Equal(demoClock) {
-			t.Errorf("%s = %+v, want %q from the catalog", name, f, v)
+	want := func(name string, f *fleet.InferredFact, v, source, where string) {
+		if f == nil || f.Value != v || f.Source != source || f.Where != where || f.AsOf == nil || !f.AsOf.Equal(demoClock) {
+			t.Errorf("%s = %+v, want %q from %s", name, f, v, source)
 		}
 	}
-	want("inferred owner", s.InferredOwner, "team:billing-ops")
-	want("inferred domain", s.InferredBusinessDomain, "billing")
+	// the catalog's owner agrees with acme/billing's CODEOWNERS, an owner file, which outranks it
+	want("inferred owner", s.InferredOwner, "team:billing-ops", "acme-billing-codeowners", "line 7 in acme/billing")
+	want("inferred domain", s.InferredBusinessDomain, "billing", backstage.SourceKind, "component:default/legacy-billing")
 	i := slices.IndexFunc(snap.Sources, func(st fleet.SourceState) bool { return st.ID == backstage.SourceKind })
 	if i < 0 || snap.Sources[i].Status != fleet.SourceAvailable || !snap.Sources[i].Advisory || snap.Sources[i].Kind != backstage.SourceKind {
 		t.Fatalf("sources = %+v", snap.Sources)

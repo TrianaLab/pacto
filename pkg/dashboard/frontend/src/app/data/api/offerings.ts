@@ -20,6 +20,8 @@ export type Off = {
   // an inferred offering's producer and summary, as the fleet read them
   producer?: string; summary?: string;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
+  // the catalogs its providers' current revisions were imported from
+  from?: string[];
   // what a service adds to its contract to consume it, as the server writes it
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
   // its own pacto.yaml, as its provider's current revision publishes it (read with its detail, for Code)
@@ -168,7 +170,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
-    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined,
+    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
   };
 }
 

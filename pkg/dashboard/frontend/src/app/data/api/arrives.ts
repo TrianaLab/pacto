@@ -81,6 +81,15 @@ export function cfFound(goal: string, cat: Catalog | null, where: Record<string,
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
 export type Starter = { name: string; kind: 'offering' | 'template'; version: string };
 export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
+// What runs behind each starter offering, the mockup's STARTER src: the producer its Crossplane package composes
+// (catalog/starter/crossplane/<name>), product copy a palette tile's title names
+export const STARTER_SRC: Record<string, string> = {
+  'http-route': 'Envoy Gateway', certificate: 'cert-manager', 'dns-record': 'external-dns', 'oidc-auth': 'Dex',
+  postgresql: 'CloudNativePG or AWS RDS through Crossplane, per environment', vcluster: 'vcluster chart', 'secrets-store': 'External Secrets Operator',
+  cache: 'Valkey operator', 'agent-sandbox': 'kubernetes-sigs/agent-sandbox', observability: 'OpenTelemetry Operator',
+  backup: 'Velero with CSI snapshots, or the database\'s own backup', model: 'KServe + vLLM, or an AI gateway to Anthropic, OpenAI or Bedrock',
+  pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream',
+};
 export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
@@ -238,13 +247,26 @@ export const readBreaks = (): Promise<Breaks> => cached('arr:breaks', async () =
 // ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
 // and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
 // (515-S13): the map never draws a guess.
-export type MapGate = { type: string; label: string; steps: number };
+export type MapGate = { type: string; label: string; steps: number; rule: string };
+// What a gate holds, in plain words (the mockup's gateWords), from the promoter's own rule for its type: the words a
+// palette tile's title and a gate's card name
+export function gateWords(g: { type: string; label: string; rule: string }): string {
+  const vuln = g.rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
+  switch (g.type) {
+    case 'check': return 'Contracts entering the environment must pass pacto check; teams see it at pacto check and on publish, before promotion.';
+    case 'impact': return /waits for a person/.test(g.rule) ? 'No breaking change for consumers; an unknown impact holds.' : 'No breaking change for declared consumers.';
+    case 'readiness': { const m = g.label.match(/\d+/); return m ? `Readiness ${m[0]} or more.` : `${g.rule}.`; }
+    case 'person': return 'A person approves; never the author, never the person an agent acts for; an agent may prepare, not approve.';
+    case 'vuln': case 'vulnerabilities': return vuln ? `No confirmed ${vuln[1]} vulnerability unless a VEX statement or an approved exception covers it; no SBOM or a scan older than ${vuln[2]} reads Unknown and waits for a person.` : `${g.rule}.`;
+  }
+  return g.rule ? `${g.rule}.` : g.label;
+}
 export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string } | null;
 export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env);
   const gates = new Map<string, MapGate>();
   for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
-    const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0 };
+    const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0, rule: g.rule };
     m.steps++;
     gates.set(g.type, m);
   }
@@ -508,12 +530,12 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const repos = reposOf(registry?.kinds ?? []);
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
-    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
-    return { registry, repos, cur: cur ?? null, events, ver, refs, runs };
+    const [events, refs, runs, cat] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), readCatalog()]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat };
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
   if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), readCatalog(), readAdopt()]); return { found, breaks, cat, adopt }; }
-  if (a === 'settings') { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
+  if (a === 'settings') { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
   // the mockup's audSection of the advisory: the Audit log about the services that carry it
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], b); return { adv, gates, aud }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };

@@ -107,10 +107,13 @@ var CostDimensions = []string{CostByService, CostByOwner, CostByOffering, CostBy
 var CostWindows = []string{"7d", "30d", "90d"}
 
 // CostQuery selects the dimension, the window (the first of CostWindows
-// when empty) and the page.
+// when empty), the owners (every one when empty) and the page.
 type CostQuery struct {
 	By     string
 	Window string
+	// Owners keeps only the spend of services these teams own; spend that
+	// names no service is then left out, unattributed and idle included.
+	Owners []string
 	Offset int
 	Limit  int
 }
@@ -196,7 +199,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	srcs, completeness := q.costSources()
 	for _, r := range q.snap.Spend {
-		if r.Window != window {
+		if r.Window != window || len(cq.Owners) > 0 && (r.ServiceKey == "" || !slices.Contains(cq.Owners, ownerInfo(q.snap.Services[r.ServiceKey].Owner).Owner)) {
 			continue
 		}
 		if s := srcs[r.Source]; s != nil {

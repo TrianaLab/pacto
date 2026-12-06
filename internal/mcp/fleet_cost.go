@@ -21,13 +21,15 @@ func fleetCostTool() *mcpsdk.Tool {
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"by":     {Type: "string", Description: "Group by (default service): " + strings.Join(fleet.CostDimensions, ", "), Enum: fleet.CostDimensions},
 			"window": {Type: "string", Description: "The window the spend was read over (default 7d): " + strings.Join(fleet.CostWindows, ", "), Enum: fleet.CostWindows},
+			"owner":  {Type: "array", Items: "string", Description: "Only the spend of services these teams own; spend that names no service is then left out"},
 		}), nil),
 	}
 }
 
 type fleetCostArgs struct {
-	By     string `json:"by"`
-	Window string `json:"window"`
+	By     string   `json:"by"`
+	Window string   `json:"window"`
+	Owner  []string `json:"owner"`
 	pageArgs
 }
 
@@ -37,7 +39,7 @@ func fleetCostHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetCostArgs, any] 
 		if err != nil {
 			return nil, nil, err
 		}
-		res, err := q.Cost(fleet.CostQuery{By: a.By, Window: a.Window, Offset: pg.offset, Limit: pg.limit})
+		res, err := q.Cost(fleet.CostQuery{By: a.By, Window: a.Window, Owners: a.Owner, Offset: pg.offset, Limit: pg.limit})
 		if err != nil {
 			return nil, nil, err
 		}

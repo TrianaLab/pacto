@@ -178,7 +178,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
 	s.writeReadiness(&b, now)
 	if s.Name == Showcase {
-		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n  acme.io/tier: tier-1\n")
+		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n  acme.io/tier: tier-1\n  acme.io/observability: https://grafana.acme.com/d/" + s.Name + "\n")
 	}
 	return s.parse(version, []byte(b.String()))
 }

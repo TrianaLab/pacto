@@ -28,6 +28,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
+import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -76,10 +77,11 @@ const PAGE_LIB = () => {
     while (e && e !== document.body && parts.length < 5) { let s = e.tagName.toLowerCase(); if (e.id && !/^(dd|svelte-)\d/.test(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; } const cl = [...e.classList].filter((c) => !/^svelte-/.test(c)).slice(0, 2); if (cl.length) s += '.' + cl.map((c) => CSS.escape(c)).join('.'); const sib = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : []; if (sib.length > 1) s += `:nth-of-type(${sib.indexOf(e) + 1})`; parts.unshift(s); e = e.parentElement; }
     return parts.join(' > ');
   };
-  // the entity names on the page (path segments of its links) become * in a label, so "Details of postgresql" on the
+  // the entity names on the page (path segments of its links, and the name a service or external link reads when its
+  // address names it by another key, as an inferred workload's) become * in a label, so "Details of postgresql" on the
   // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the mockup keeps every other view in the DOM, the build does not
-  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); return [...s].sort((a, b) => b.length - a.length); };
+  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean);
@@ -322,9 +324,17 @@ if (RECORD) {
 }
 
 // ---- compare with the mockup and judge ----
-const MOCK = fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {};
+const MOCK = dropNotInChart(fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {});
 const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
+// the mockup's control for a real key: the same key, or, where the crawler took a word of the real page for the fleet's
+// data (a *: the demo's postgresql names a link on that page, the mockup's does not), the mockup key that word matches
+const mockOf = (rk, key) => {
+  const R = MOCK[rk]; if (!R || R[key] || !key.includes('*')) return R?.[key];
+  const re = new RegExp('^' + key.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$');
+  const k = Object.keys(R).find((c) => re.test(c));
+  return k ? R[k] : undefined;
+};
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
@@ -333,7 +343,7 @@ for (const x of results) {
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
-  const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
+  const m = mockOf(`${x.route}@${x.vp}`, x.key);
   // a link to the page it is on does nothing; where the mockup's same link navigates, that is a finding
   if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the mockup: ${m.eff})`, 'a link to the current page'); continue; }
   if (x.eff === 'fail-toast') { F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', `a failure toast: "${x.toast}"`); continue; }
@@ -346,12 +356,16 @@ for (const x of results) {
   if (x.eff === 'none') F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
   if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the mockup suggests)', 'no suggestions');
 }
-// a field the mockup edits on this route must exist and edit on the real build
+// a field the mockup edits on this route must exist and edit on the real build; "the N consumer(s)" counts the fleet's
+// data, so the plural follows the count (asym.mjs counts)
+const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1');
+// both labels were cut at 48 characters, so the plural the fold removed lets one more character in: compare the shorter
+const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
 for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each mockup field is its own finding (one DEFECTS.md row each)
-  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && x.key.split(' > ').pop() === leaf)) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
+  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && sameField(x.key.split(' > ').pop(), leaf))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
 } }
 const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));

@@ -1,0 +1,18 @@
+// An Audit log row links its object's page, never the page it is on: there it links the event in the Audit log (D-168).
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import AudRow from './AudRow.svelte';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; location.hash = ''; });
+const e = { digest: 'sha256:abc', time: '2026-12-05T10:00:00Z', actor: 'alice', action: 'published', object: 'postgresql', kind: 'application/vnd.pacto.block.offering.v1', registry: 'r', repository: 'offerings/postgresql', tags: ['1.2.0'] } as never;
+const href = () => { const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e, c: true, mini: true } })); flushSync(); return u.querySelector('.aud-l1 a')!.getAttribute('href'); };
+
+describe('AudRow', () => {
+  it('links the object page from elsewhere and the event on the object page itself', () => {
+    location.hash = '#/audit';
+    expect(href()).toBe('#/offerings/postgresql');
+    location.hash = '#/offerings/postgresql';
+    expect(href()).toMatch(/^#\/audit\?focus=sha256(%3A|:)abc$/);
+  });
+});

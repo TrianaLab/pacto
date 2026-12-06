@@ -46,7 +46,7 @@ describe('the arrives-with routes (M10)', () => {
     const m = p.map as NonNullable<PlatformMap>;
     expect(m.rungs.map((r) => r.id)).toEqual(['dev', 'prod']);
     expect(m.ladders[0]).toMatchObject({ id: 'web', path: ['dev', 'prod'] });
-    expect(m.gates).toEqual([{ type: 'approval', label: expect.any(String), steps: 1 }]);
+    expect(m.gates).toEqual([{ type: 'approval', label: expect.any(String), steps: 1, rule: '1 approval' }]);
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
     expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');

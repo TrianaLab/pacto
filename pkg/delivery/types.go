@@ -374,7 +374,7 @@ var day2 = []OperationType{
 	},
 	{
 		ID: TypeRotateSecret, Version: "1.0.0", Facet: FacetSecret,
-		Description:       "Hand the rotation of one key of a secrets-store offering claim to the offering's adapter. No value is ever written into the operation or its record; consumers restart through restart.",
+		Description:       "Hand the rotation of one key of a secrets-store offering claim (every key of the claim with no key, every secrets-store claim of the service with no claim) to the offering's adapter. No value is ever written into the operation or its record; consumers restart through restart.",
 		Params:            []string{"claim", "key"},
 		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
 		PreGates:          []string{},

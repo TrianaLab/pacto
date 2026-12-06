@@ -161,7 +161,7 @@
         </ul>{/if}
       {:else if s === 4 && off}
         <dl class="kvg"><dt>Service</dt><dd>{svc}</dd><dt>Offering</dt><dd>{off.n} {off.v}</dd><dt>{picked.length > 1 ? 'Environments' : 'Environment'}</dt><dd>{envWord}</dd><dt>Parameters</dt><dd>{#if picked.length}{#each picked as e, i (e.name)}{#if i}<br>{/if}{e.name}: {params(ev[e.name] ?? vals)}{/each}{:else}{params(vals)}{/if}</dd><dt>Impact</dt><dd>{already ? `sets the values ${svc} already uses` : 'adds a claim; no interface changes'}</dd></dl>
-        <p class="more">Requesting hands {svc || 'the service'}'s owners the exact change: they publish it as they publish any contract change, signed, and the gate checks it before it reaches an environment. From the service's folder: <span class="mono">pacto publish</span>.</p>
+        <p class="more">Requesting hands {svc || 'the service'}'s owners the exact change: they publish it signed as they publish any contract change and the gate checks it before it reaches an environment. From the service's folder: <span class="mono">pacto publish</span>.</p>
         <div class="actions"><button type="button" class="btn primary big" data-ci-request="1" disabled={!plan} onclick={() => openDialog({ kind: 'custom', label: `Apply: ${off.n} for ${svc} in ${envWord}`, body: reqDlg })}>Request</button>{#if reqAp}<AgentPrompt spec={reqAp} />{/if}</div>
       {:else if s === 5 && off}
         {#if users === undefined}<p class="more" role="status">Pacto is reading who uses {off.n}…</p>

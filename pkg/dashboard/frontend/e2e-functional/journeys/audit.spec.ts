@@ -227,11 +227,10 @@ test.describe('UC-PROMOTE', () => {
   test('[UC-PROMOTE] happy: Confirm perf ends confirmed, not copied (delivery-02)', async ({ page }) => {
     await open(page, '#/delivery');
     const c = view(page).getByRole('button', { name: /Confirm perf/ }).first();
-    await known('D-124', async () => {
-      await c.click({ timeout: 3000 });
-      await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });
-      await expect(page.locator('#app, #toast'), 'the confirmation is recorded').toContainText(/confirmed/i, { timeout: 4000 });
-    });
+    await c.click({ timeout: 3000 });
+    await dialog(page).getByRole('button', { name: /^Confirm$/ }).click({ timeout: 3000 });
+    await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });
+    await expect(page.locator('#app, #toast').filter({ hasText: /confirmed/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 4000 });
   });
   test('[UC-PROMOTE] edge: the sidebar badge equals the changes that need you (delivery-20)', async ({ page }) => {
     await open(page, '#/delivery');

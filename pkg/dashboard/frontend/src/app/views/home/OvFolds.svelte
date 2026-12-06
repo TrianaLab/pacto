@@ -32,7 +32,7 @@
   const needsOpen = $derived(fo === 'needs' || p.get('lens') === 'problems');
   const reposOpen = $derived(fo === 'repos' || !!p.get('rf'));
   const extOpen = $derived(fo === 'externals' || !!p.get('owner'));
-  const LENS_L: Record<string, string> = { problems: 'services that need someone', inferred: 'inferred services', linked: 'running with no Pacto object', unowned: 'services with no owner' };
+  const LENS_L: Record<string, string> = { problems: 'services that need someone', inferred: 'inferred services', linked: 'running with no Pacto object', unowned: 'services with no owner', security: 'services with open vulnerabilities' };
   const ext = $derived(externals?.rows ?? []);
   const unclaimed = $derived(ext.filter((e) => e.unclaimed).length);
   const maxC = $derived(Math.max(1, ...ext.map((e) => e.consumers)));

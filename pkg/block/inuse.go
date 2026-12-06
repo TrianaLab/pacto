@@ -39,17 +39,29 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {
-	case err != nil:
+	case err != nil && len(uses) == 0:
 		return unreadUses(code, r, err), nil
 	case len(uses) == 0:
 		return nil, nil
 	}
 	why := "uses " + r.String()
 	msg := r.String() + " is in use by " + places(uses) + ": move or retire them first"
+	if c.Kind == KindCatalog {
+		why = "comes from " + r.String()
+		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+	}
 	if c.Kind == KindService && c.Action == ActionRetire {
 		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
 		why = "accepts only " + c.Version
-		msg = countOf(len(uses), "consumer") + " still accept only " + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
+		verb := " still accept only "
+		if len(uses) == 1 {
+			verb = " still accepts only "
+		}
+		msg = countOf(len(uses), "consumer") + verb + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
+	}
+	if err != nil {
+		// what it sees uses r, and what it could not read may too: refused either way
+		msg = strings.TrimSuffix(msg, ": move or retire them first") + "; and what uses it elsewhere could not be read (" + err.Error() + ")"
 	}
 	impact := make([]Affected, 0, len(uses))
 	for _, u := range uses {
