@@ -222,6 +222,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | --- | --- |
 | `ALLOWED_LIST_UNCHECKED` | `Inconclusive` |
 | `CONTRACT_BEHIND` | `OutdatedVersion` |
+| `ConnectionOutputsUndeclared` | `Inconclusive` |
 | `DEPENDENCY_OFFERING_UNCHECKED` | `Inconclusive` |
 | `SECRET_VALUE_UNCHECKED` | `Inconclusive` |
 | `WrapValuesUnobservable` | `Inconclusive` |
