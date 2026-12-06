@@ -97,7 +97,7 @@ func Kinds() []KindSpec {
 			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
+			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned, EditPaths: OfferingEditPaths,
 			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
@@ -161,6 +161,14 @@ func Kinds() []KindSpec {
 // gates of a named ladder, and the assignment rules.
 var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
 	"ladders.<ladder>.gates.<segment>", "assignments"}
+
+// OfferingEditPaths are the paths of an offering's binding a change sets
+// in its producers.yaml (D8, D9): the interface it implements (a new
+// offering's core is copied from it), the default adapter and its platform
+// values, the default adapter per class, and per environment the adapter,
+// its platform values and its adapter per class.
+var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
+	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.

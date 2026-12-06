@@ -48,6 +48,8 @@ type blockArgs struct {
 	// set and reset are the document paths an edit sets (path=value) and
 	// the keys it resets to their defaults.
 	set, reset []string
+	// implements is the interface an offering implements (--implements).
+	implements string
 	proposed   bool
 	upgrade    bool
 	// vuln is the vulnerability an accept edit accepts, its until date and why.
@@ -91,6 +93,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
 	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
 	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more")
+	f.StringVar(&a.implements, "implements", "", "with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths")
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
@@ -305,6 +308,9 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 // paths adds to c's edit the document paths --set sets and the keys
 // --reset resets.
 func (a *blockArgs) paths(c *block.Change) error {
+	if a.implements != "" {
+		a.set = append(a.set, "implements="+a.implements) // pacto_block_plan sends it as edit.implements
+	}
 	if len(a.set) == 0 && len(a.reset) == 0 {
 		return nil
 	}

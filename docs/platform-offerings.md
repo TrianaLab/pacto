@@ -163,7 +163,8 @@ providers in your view whose newest revision is accepted:
   with its type, bounds, enum and `tier`: `contract` is set once, the same in
   every environment, and `tunable` may change per environment within its
   bounds. A field with no `x-pacto-tier` reads `contract`;
-- `classes`: the enum of the `class` property;
+- `classes`: the enum of the `class` property, empty for an offering whose
+  interface has no class: there the adapter bound per environment decides;
 - `guarantees`: the interfaces that declare guarantees;
 - `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
   `pacto validate` accepts once its commented fields have values.

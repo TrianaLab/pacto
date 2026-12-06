@@ -486,6 +486,7 @@ pacto block plan <kind>[/<name>] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for plan
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
       --kind string                      with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -594,6 +595,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for publish
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -716,6 +718,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for test
+      --implements string                with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths
       --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
       --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)

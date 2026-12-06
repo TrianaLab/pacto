@@ -344,7 +344,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + ". Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
+				" (implements names the interface a new offering copies its core from; null drops a key). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
 				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 90 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},

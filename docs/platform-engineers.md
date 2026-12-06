@@ -128,6 +128,25 @@ writing values your schema checks. Your adapter reads the published consumer
 contract, provisions the resource and reports its state as signed evidence.
 See [Provision infrastructure through contracts](provision-infrastructure.md).
 
+### Bind an adapter per environment
+
+An offering that implements a canonical interface binds adapters in its
+`producers.yaml`: `adapter` for every environment and `adapters.<env>` where
+an environment differs. Plan the change with the binding paths:
+
+```bash
+pacto block plan offering/postgresql --registry registry.acme.io/catalog \
+  --set adapters.production.ref=oci://registry.acme.io/catalog/adapters/postgresql/aws-rds:1.0.0@sha256:... \
+  --set adapters.production.values.region=eu-west-1
+```
+
+The plan refuses an adapter with no current conformance proof and a
+platform value the adapter requires and the binding omits. It lists the
+consumers in that environment, whose resources keep their adapter until a
+person moves them. Add `--implements <interface ref>` to plan a second
+offering of the same interface. See
+[Interfaces and adapters](interfaces-and-adapters.md).
+
 ---
 
 ## Add your own capability

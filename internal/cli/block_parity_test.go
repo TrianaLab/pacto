@@ -814,3 +814,31 @@ func TestBlockListParityEveryKind(t *testing.T) {
 		}
 	}
 }
+
+// TestOfferingBindingParity: an offering binding plan (--implements and the
+// binding paths of --set) reaches the kernel as the same change, so the
+// same plan and intent digest, from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestOfferingBindingParity(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Planners: map[block.Kind]block.Planner{block.KindOffering: observedPlanner{}}})
+	iface := "oci://reg.io/acme/interfaces/postgresql:1.0.0@sha256:" + strings.Repeat("a", 64)
+	rds := "oci://reg.io/acme/adapters/postgresql/aws-rds:1.0.0@sha256:" + strings.Repeat("b", 64)
+	cli := s.cli(t, "offering/postgresql", "--registry", "reg.io/acme", "--implements", iface, "--set", "adapters.production.ref="+rds,
+		"--set", `adapters.production.values.securityGroups=["sg-1"]`)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": "reg.io/acme",
+		"edit": map[string]any{"implements": iface, "adapters.production.ref": rds, "adapters.production.values.securityGroups": []any{"sg-1"}}}
+	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
+	if !strings.Contains(cli.Declarations, `"adapters.production.ref":"`+rds+`"`) || !strings.Contains(cli.Declarations, `"implements":"`+iface+`"`) {
+		t.Errorf("the plan carries no binding: %s", cli.Declarations)
+	}
+}
+
+// observedPlanner is parityPlanner with a producers file naming what a
+// detection observed, so the kernel's producer rules pass the plan through.
+type observedPlanner struct{ parityPlanner }
+
+func (pl observedPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := pl.parityPlanner.Plan(ctx, c)
+	p.Files = map[string][]byte{block.ProducersFile: []byte("observed:\n  name: pg\n  detection: d\n")}
+	return p, err
+}
