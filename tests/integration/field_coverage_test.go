@@ -409,6 +409,8 @@ var fieldCoverageCases = []fcCase{
 	valid("dependencies[].identity/valid", set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "stripe"})),
 	invalid("dependencies[].identity/invalid", "INVALID_EXTERNAL_IDENTITY", set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "other-egress"})),
 	invalid("dependencies[].identity/with-ref", "IDENTITY_WITHOUT_EXTERNAL", set("dependencies.0.identity", "stripe")),
+	valid("dependencies[].identity/workload", set("dependencies.0.identity", "spiffe://acme.io/ns/payments/sa/ledger")),
+	invalid("dependencies[].identity/workload-without-ref", "INVALID_WORKLOAD_IDENTITY", set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "spiffe://acme.io/sa/pay"})),
 	invalid("dependencies[].identity/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "stripe"})),
 	valid("service.external/valid", set("service.external", "stripe")),
 	invalid("service.external/invalid", "INVALID_EXTERNAL_IDENTITY", set("service.external", "other-egress")),

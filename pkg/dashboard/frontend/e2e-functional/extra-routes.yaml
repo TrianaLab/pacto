@@ -58,4 +58,7 @@ routes:
   - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, mock: '#/services/shipping-quote-3', dashboard: '#/services/orders-service' }
-  - { id: x-contract-2, uc: UC-CONTRACT, mock: '#/services/shipping-quote-3/contract', dashboard: '#/services/orders-service/contract' }
+  # the second contract is the demo's Second, sms-gateway, which the demo shapes as the mockup's shipping-quote-3 (failing
+  # its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref
+  # and the tier metadata)
+  - { id: x-contract-2, uc: UC-CONTRACT, mock: '#/services/shipping-quote-3/contract', dashboard: '#/services/sms-gateway/contract' }

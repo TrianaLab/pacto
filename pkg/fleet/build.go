@@ -3271,7 +3271,7 @@ func revisionDependencyEdges(snap *FleetSnapshot, cat *externalcatalog.Catalog, 
 			FromService: rev.ServiceKey, FromRevision: rk, To: dep.Name,
 			Type: RelationshipDependency, Provenance: ProvenanceDeclared,
 			Required: dep.Required, Compatibility: dep.Compatibility,
-			RequestedRef: dep.Ref, Resolved: ok, ToService: toSvc,
+			RequestedRef: dep.Ref, Identity: dep.Identity, Resolved: ok, ToService: toSvc,
 			External: dep.External, Version: dep.Version, NameFromRef: dep.NameFromRef,
 		}
 		if rev.Lock != nil {

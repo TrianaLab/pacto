@@ -68,6 +68,16 @@ var Domains = []struct {
 // places (the parity gate's service, contract, compare and revision pages).
 const Showcase = "payments-reconciler"
 
+// Second is the generated service shaped as the mockup's shipping-quote-3,
+// the parity gate's second contract page: it fails its runtime checks (the
+// Code's diff against what runs), declares no readiness, claims postgresql
+// alone, and carries the metadata, configurations and provider SPIFFE ID
+// Showcase carries and a held major of its own.
+const Second = "sms-gateway"
+
+// shaped reports whether s carries the mockup's contract data: Showcase or Second.
+func (s Service) shaped() bool { return s.Name == Showcase || s.Name == Second }
+
 // ShowcaseRegions are the regions Showcase's production also runs in.
 var ShowcaseRegions = []string{"us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
 	"eu-central-1", "eu-north-1", "eu-south-1", "ap-south-1", "ap-northeast-1", "ap-southeast-2"}
@@ -121,15 +131,22 @@ func ByName(name string) (Service, bool) {
 	return Service{}, false
 }
 
-// Version is s's version m minors past its production one (m may be negative).
-func (s Service) Version(m int) string { return fmt.Sprintf("1.%d.0", s.Minor+m) }
+// Version is s's version m minors past its production one (m may be negative);
+// Second's move by patches, so its history is two groups (its minor and its
+// held major) that start open, as the mockup's shipping-quote-3's 3.3 and 4.0.
+func (s Service) Version(m int) string {
+	if s.Name == Second {
+		return fmt.Sprintf("1.%d.%d", s.Minor, m+3) // the Stages start at m -2
+	}
+	return fmt.Sprintf("1.%d.0", s.Minor+m)
+}
 
 // Versions are the versions of s that are published, oldest first: the one
 // before production, production's, the next one, which test runs, and
-// Showcase's held major.
+// Showcase's and Second's held major.
 func (s Service) Versions() []string {
 	vs := []string{s.Version(-1), s.Version(0), s.Version(1)}
-	if s.Name == Showcase {
+	if s.shaped() {
 		vs = append(vs, HeldMajor)
 	}
 	return vs
@@ -160,8 +177,13 @@ var openAPIHeld = bytes.Replace(openAPI, []byte("  /status:"), []byte("  /v2/sta
 // golden path name as their origin, and empty for none.
 func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle, *contract.Document, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n  owner:\n    team: %s\n",
-		s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain, s.Team)
+	// Showcase and Second name their provider's SPIFFE ID, which needs 2.6
+	pv := "2.5"
+	if s.shaped() {
+		pv = "2.6"
+	}
+	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n  owner:\n    team: %s\n",
+		pv, s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain, s.Team)
 	if s.Name == Showcase {
 		fmt.Fprintf(&b, "    contacts:\n      - type: url\n        value: %s\n", ShowcaseDocs)
 	}
@@ -177,7 +199,8 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	s.writeDependencies(&b, version)
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
 	s.writeReadiness(&b, now)
-	if s.Name == Showcase {
+	if s.shaped() {
+		b.WriteString(strings.ReplaceAll(showcaseConfigurations, Showcase, s.Name))
 		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n  acme.io/tier: tier-1\n  acme.io/observability: https://grafana.acme.com/d/" + s.Name + "\n")
 	}
 	return s.parse(version, []byte(b.String()))
@@ -213,12 +236,43 @@ func (s Service) writeDependencies(b *strings.Builder, version string) {
 		dep(s.Prev, "^2.0.0", true) // its provider runs 1.x
 	case s.Prev != "":
 		dep(s.Prev, "^1.0.0", true)
+		if s.Name == Second {
+			fmt.Fprintf(b, "    identity: spiffe://acme.io/ns/%s/sa/%s\n", s.Domain, s.Prev)
+		}
+	case s.Name == Showcase:
+		// like the mockup's invoices, it names the SPIFFE ID its provider's workload presents
+		dep("payments-service", "^2.0.0", true)
+		b.WriteString("    identity: spiffe://acme.io/ns/payments/sa/payments-service\n")
 	case s.Domain == "payments":
 		dep("payments-service", "^2.0.0", true)
 	default:
 		dep("api-gateway", "^1.0.0", false)
 	}
 }
+
+// showcaseConfigurations are Showcase's configurations (Second's name its own
+// secret path), as the mockup's invoices: dotted keys its schema describes, a password named by its secret
+// store path, and the platform's shared configuration referenced by tag.
+const showcaseConfigurations = `configurations:
+  - name: app
+    schema: configuration/app.schema.json
+    required: true
+    values:
+      app.database.url: postgresql://postgres:5432/reconciler
+      app.database.password: vault://secret/acme/payments-reconciler/password
+      app.queue.enabled: true
+  - name: platform
+    ref: oci://ghcr.io/trianalab/pacto/platform-app-config:1.0.2
+    required: false
+`
+
+// showcaseConfigSchema describes Showcase's app configuration.
+var showcaseConfigSchema = []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,` +
+	`"required":["app.database.url","app.database.password"],"properties":{` +
+	`"app.server.timeout":{"type":"string","default":"5s","description":"How long a request may take"},` +
+	`"app.database.url":{"type":"string","description":"The reconciliation database"},` +
+	`"app.database.password":{"type":"string","description":"The database password, as a secret store path"},` +
+	`"app.queue.enabled":{"type":"boolean","default":true,"description":"Reconcile from the payments queue"}}}`)
 
 // writeReadiness writes s's readiness section, expiring a year after now,
 // when s declares one.
@@ -237,9 +291,10 @@ func (s Service) writeReadiness(b *strings.Builder, now time.Time) {
 }
 
 // DeclaresReadiness: two services in three declare readiness, every service
-// below its minimum does, and Showcase, like the mockup's invoices, does not yet.
+// below its minimum does, and Showcase and Second, like the mockup's invoices
+// and shipping-quote-3, do not yet.
 func (s Service) DeclaresReadiness() bool {
-	return (s.I%3 != 2 || s.BelowMin) && s.Name != Showcase
+	return (s.I%3 != 2 || s.BelowMin) && !s.shaped()
 }
 
 // parse is the bundle of s's contract yml at version.
@@ -249,13 +304,17 @@ func (s Service) parse(version string, yml []byte) (*contract.Bundle, *contract.
 		return nil, nil, fmt.Errorf("%s %s: %w", s.Name, version, err)
 	}
 	api := openAPI
-	if s.Name == Showcase && version == HeldMajor {
+	if s.shaped() && version == HeldMajor {
 		api = openAPIHeld
 	}
 	files := fstest.MapFS{"pacto.yaml": {Data: yml}, "interfaces/openapi.yaml": {Data: api}}
+	if s.shaped() {
+		files["configuration/app.schema.json"] = &fstest.MapFile{Data: showcaseConfigSchema}
+	}
 	if s.Name == Showcase {
 		files["sbom/sbom.spdx.json"] = &fstest.MapFile{Data: showcaseSBOM}
 		files["interfaces/asyncapi.yaml"] = &fstest.MapFile{Data: asyncAPI}
+
 	}
 	return &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, doc, nil
 }

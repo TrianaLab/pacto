@@ -155,6 +155,11 @@ const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 // test → prod): environment names and the words the crawler took for data (*) match any one word, on either side, and a
 // long label matches without its last few characters (cut at 48 before a name was folded to *, so its folded length varies)
 const VOCAB = /^(the|a|an|and|or|of|in|on|to|for|by|with|all|every|its|this|that|no|not|new|claim|claims|stage|stages|cluster|clusters|service|services|contract|contracts|offering|offerings|team|teams|owner|owners|environment|environments|revision|revisions|version|versions|change|changes|gate|gates|ladder|ladders|target|targets|domain|domains|person|people|agent|agents|path|paths|template|templates|source|sources|record|records|policy|operation|operations|consumer|consumers|provider|providers|registry|repository|plan|draft|drafts|request|requests|approval|approve|reject|publish|delete|retire|deprecate|rollback|restore|scale|pause|resume|open|close|copy|code|prompt)$/;
+// the crawler folds a fleet name inside a dotted or slashed value before the value itself, so the same value folds to
+// another shape by which of its parts some link names (the mockup's spiffe://*.*/*, its acme a publisher link; the
+// demo's spiffe://*/*/sa/*, its payments a team link; the mockup's app.*.enabled, the demo's app.queue.enabled folded
+// whole to *): a chain holding a * is one *
+const coarse = (x) => x.replace(/[\w*#]+(?:[-.@/][\w*#]+)+/g, (c) => (c.includes('*') ? '*' : c));
 const same = (a, b) => {
   if (a === b) return true;
   // a fold whose list is empty says "none" where one that lists says how many ("What Pacto cannot see# limitation"): the
@@ -163,6 +168,7 @@ const same = (a, b) => {
   const re = (x) => { const cut = x.length >= 36 && cutOk(x), c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
   const A = n(a), B = n(b);
   if (re(A).test(B) || re(B).test(A)) return true;
+  if (A.includes('*') && B.includes('*') && coarse(A) === coarse(B)) return true;
   // a label cut at 48 characters before its names were folded may end anywhere: the shorter one, if long enough to say
   // something, is the start of the other
   const pre = (x) => new RegExp('^' + x.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S*'));
@@ -204,14 +210,19 @@ for (const rk of Object.keys(REAL).sort()) {
   // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
   // the class both draw is compared below
   const inClass = (k) => Object.keys(m).some((c) => c !== k && c.includes('*') && c.split(' > ')[0].replace(/^[a-z-]+:|[*#\s]/g, '') && c in r && kindOf(c) === kindOf(k) && wild(c).test(k));
-  for (const k of missing) {
+  // a control paired with its twin keeps the pairing for what it opens: the mockup's Delete claim postgresql (a claim no link
+  // of that page names) and the demo's Delete claim objectstore (folded to *) open the same dialog, whose Close is no copy
+  const twins = new Map();
+  for (const k of missing) { // sorted: a parent comes before what it opens
     if (envChip(k) || inClass(k)) continue;
     // a pager is drawn when the fleet's list outgrows a page: the mockup's longer list pages where the demo's shorter one
     // does not (the same rule as an extra pager below)
     if (/^button:(Next page|Previous page|Page #)$/.test(k)) continue;
     // the same control under the same parent whose label differs only in the fleet's data (a name, a cut, an environment)
-    const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && pre(e) === pre(k) && same(label(k), label(e)));
-    if (twin) { used.add(twin); continue; }
+    const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && (pre(e) === pre(k) || pre(e) === twins.get(pre(k))) && same(label(k), label(e)));
+    if (twin) { used.add(twin); twins.set(k, twin); continue; }
+    // the same value class the real build draws too (its own value folded whole to the * this one's chain folds to)
+    if (label(k).includes('*') && coarse(label(k)) !== label(k) && fold(`${pre(k) ? pre(k) + ' > ' : ''}${kindOf(k)}:${coarse(label(k))}`) in r) continue;
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }

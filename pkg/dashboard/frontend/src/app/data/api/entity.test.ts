@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -504,5 +504,14 @@ describe('rangeOf', () => {
   it('maps satisfied and unsatisfied and keeps anything else unknown', async () => {
     const { rangeOf } = await import('./entity.ts');
     expect(['satisfied', 'unsatisfied', 'unknown', undefined, 'weird'].map(rangeOf)).toEqual(['in-range', 'out-of-range', 'unknown', 'unknown', 'unknown']);
+  });
+});
+
+describe('isSecretRef', () => {
+  it('reads a ${...} reference and a vault:// path as a secret ref, a plain value as none', () => {
+    expect(isSecretRef('${DB_PASSWORD}')).toBe(true);
+    expect(isSecretRef('vault://secret/acme/payments-reconciler/password')).toBe(true);
+    expect(isSecretRef('postgresql://db:5432/x')).toBe(false);
+    expect(isSecretRef('vault://')).toBe(false);
   });
 });

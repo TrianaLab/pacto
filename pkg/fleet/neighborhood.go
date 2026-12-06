@@ -200,6 +200,7 @@ type DeclaredClaim struct {
 	Compatibility  string      `json:"compatibility,omitempty"`
 	Reconciliation string      `json:"reconciliation,omitempty"`
 	RequestedRef   string      `json:"requestedRef,omitempty"`
+	Identity       string      `json:"identity,omitempty" doc:"The identity the dependency names: the external system's, or the SPIFFE ID the provider's workload presents (pactoVersion 2.6)"`
 	LockedVersion  string      `json:"lockedVersion,omitempty"`
 	LockedDigest   string      `json:"lockedDigest,omitempty"`
 	// RangeStatus is whether the provider version satisfies this revision's
