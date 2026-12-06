@@ -69,6 +69,9 @@ const fold = (key0) => {
   // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
+  // an offering chip's × names the offering and where it is available or bundled (an environment, a golden path): the
+  // fleet's offerings, one class with the dialog it opens
+  if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   if (k === 'button' && !key.includes(' > ') && /^[a-z*][^:]{0,39}: [*a-z0-9#, -]+( · w[a-z #]*)?$/.test(l)) return 'button:<gate markers>';
@@ -205,8 +208,13 @@ for (const rk of Object.keys(REAL).sort()) {
   const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
   const fleetGate = (e) => gated && /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
   // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
-  const blind = (e) => e.includes(' > ') && (MOCK[rk] || {})[pre(e)]?.eff === 'error';
-  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
+  // (the mockup's key may name with * what the real one folds to <env>: "*/*", "<env>/<env>")
+  const star = (x) => x.replace(/<env>/g, '*');
+  const blind = (e) => e.includes(' > ') && Object.entries(MOCK[rk] || {}).some(([mk, v]) => v.eff === 'error' && (mk === pre(e) || star(mk) === star(pre(e))));
+  // a gate block the demo's Stages run that the mockup's fleet does not (a row of the Build list, named by its type),
+  // on a list whose mockup names its own gate blocks
+  const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities)$/.test(e);
+  for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !fleetGateRow(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
   for (const k of Object.keys(m)) {
     if (!(k in r)) continue;
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);

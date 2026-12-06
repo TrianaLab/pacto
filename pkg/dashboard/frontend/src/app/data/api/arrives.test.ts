@@ -52,11 +52,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
   });
 
-  it('splits the offerings repository into each offering\'s own, the first two by name', async () => {
+  it('splits the offerings repository into each declared offering\'s own', async () => {
     const kinds = ['application/vnd.pacto.block.offering.v1'];
     api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
-    const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }]);
-    expect(out.map((r) => [r.t, r.count, r.obj])).toEqual([['Contracts', 1, undefined], ['Offering bucket', 3, 'bucket'], ['Offering postgresql', 2, 'postgresql']]);
+    const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }], ['postgresql', 'redis']);
+    // postgresql is the one the catalog declares; bucket and queue stay in the offerings' own repository
+    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings', 7, ['postgresql']]]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {

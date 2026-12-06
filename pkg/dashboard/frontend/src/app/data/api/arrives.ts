@@ -181,8 +181,9 @@ export const readRegistry = (): Promise<RegistryData> => cached('arr:registry', 
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
-// obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>)
-export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string };
+// obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>);
+// rest: the objects split out of it into their own
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string; rest?: string[] };
 // what a repository holds, in the mockup's words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
@@ -206,16 +207,21 @@ export function reposOf(kinds: Count[]): Repo[] {
   return [...all.filter((r) => r.k !== 'records'), ...all.filter((r) => r.k === 'records')];
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
+// ponytail: the offerings' own repository (rest) still lists the split-out offerings' events too; the Audit log reads no
+// object exclusion yet
 export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, ...(r.obj ? { object: [r.obj] } : {}), limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
-// Each offering keeps its own repository (the mockup's "Offering postgresql"): the offerings' repository splits into the
-// first two offerings the Audit log names, by name, each counted on its own; unread, it stays one repository
-export async function splitOfferings(repos: Repo[]): Promise<Repo[]> {
+// Each declared offering keeps its own repository (the mockup's "Offering postgresql"): the first two the catalog
+// declares that the Audit log names, each counted on its own, and the offerings' other artifacts stay together;
+// unread, it stays one repository
+export async function splitOfferings(repos: Repo[], declared: string[]): Promise<Repo[]> {
   const o = repos.find((r) => r.k === 'offering'); if (!o) return repos;
   const a = await soft(api.audit({ kind: o.kinds, limit: 200 }));
-  const objs = [...new Set((a?.events ?? []).map((e) => e.object).filter((x): x is string => !!x))].sort().slice(0, 2);
+  const seen = new Set((a?.events ?? []).map((e) => e.object).filter((x): x is string => !!x));
+  const objs = declared.filter((n) => seen.has(n)).slice(0, 2);
   if (!objs.length) return repos;
   const each = await Promise.all(objs.map(async (obj) => ({ ...o, k: 'offerings/' + obj, t: `Offering ${obj}`, obj, count: (await soft(api.audit({ kind: o.kinds, object: [obj], limit: 1 })))?.total ?? 0 })));
-  return repos.flatMap((r) => (r === o ? each : [r]));
+  const left = o.count - each.reduce((n, r) => n + r.count, 0);
+  return repos.flatMap((r) => (r === o ? [...each, ...(left > 0 && seen.size > objs.length ? [{ ...o, count: left, rest: objs }] : [])] : [r]));
 }
 // One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
@@ -537,13 +543,15 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) {
-    const [map, cat, prov] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders()))]);
+    const [map, cat, prov, caps] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
     // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
     if (!map && !cat) await readEnv();
     // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
     // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
     // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
-    const ints = prov ? [...new Map((prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => [x.name, { name: x.name, usedFor: x.usedFor ?? [] }])).values()] : null;
+    // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
+    const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
+    const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal].map((x) => [x.name.toLowerCase(), x])).values()] : null;
     return { map, cat, ints };
   }
   if (a === 'build' && b === 'new') {
@@ -559,10 +567,11 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'registry') {
     const registry = await readRegistry();
-    const repos = await splitOfferings(reposOf(registry?.kinds ?? []));
+    const cat = await readCatalog();
+    const repos = await splitOfferings(reposOf(registry?.kinds ?? []), (cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n));
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
-    const [events, refs, runs, cat] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), readCatalog()]);
+    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
     return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat };
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
