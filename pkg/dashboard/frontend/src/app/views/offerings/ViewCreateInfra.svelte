@@ -21,13 +21,13 @@
   import { withQ, pathOf, detailHref, GLOSS, lbxSummary, fmt } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import Sw from './Sw.svelte';
-  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
+  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type PickPage, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
-  let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
+  let { off, picker, name, route }: { off: Off | null; picker: PickPage | null; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
   const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', 'I published it', 'See evidence', null];
   // the service the request is for: the address's, else the first choice (yours first), as the mockup starts on one
@@ -133,7 +133,7 @@
   <Fig question="Where is this request on its way to a running resource?" answer="Step {s + 1} of {CI2.length}: {CI2[s]}. Later steps open once this one passes." key={false}>
     <ol class="pipe" aria-label="Steps">{#each CI2 as l, i (i)}<li class={i < s ? 'done' : i === s ? 'cur' : ''} aria-current={i === s ? 'step' : undefined}>{#if i <= s}<a href={stepHref(i)}><span class="pn">{i < s ? '✓' : i + 1}</span><span>{l}</span></a>{:else}<span class="locked" aria-disabled="true"><span class="pn">{i + 1}</span><span>{l}</span></span>{/if}</li>{/each}</ol>
     <div class="ci-body">
-      {#if s === 0}<OffPicker {offerings} {svc} />
+      {#if s === 0}<OffPicker offerings={picker?.offerings ?? []} total={picker?.total ?? 0} page={picker?.page ?? 1} {svc} />
       {:else if s >= 1 && off && !off.requestable}
         <div class="callout warn" role="alert"><b>You cannot request {off.n}.</b> {off.prov === 'inferred' ? 'It was found running and is not accepted yet: the platform team reviews it first.' : 'It is not accepted for you, or its providers declare no closed parameters.'} <a href="#/offerings/{encodeURIComponent(off.n)}">Open {off.n}</a></div>
       {:else if s === 1 && off}

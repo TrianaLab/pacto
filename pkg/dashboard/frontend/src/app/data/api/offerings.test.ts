@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts } = await import('./offerings.ts');
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -85,6 +85,22 @@ describe('the catalog read', () => {
     expect(c.inferredOff).toBe(1); // the accepted one is listed once, as declared
     expect(c.golden.map((g) => [g.n, g.prov, g.sig, g.created])).toEqual([['http-service', 'declared', 'signature Unknown', 1], ['springboot', 'inferred', 'signature Unknown', 0]]);
     expect(c.partial).toBe(false);
+  });
+
+  it('pages the picker past 100 declared offerings, each page marked requestable from one consumable read', async () => {
+    const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.consumable) return list([{ ...redis, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } }]);
+      if (p.template || p.declaration) return list([]);
+      return list(p.offset ? [redis] : [pg], { total: 250 });
+    });
+    const one = await pickPage(1);
+    expect([one.page, one.total, one.offerings.map((o) => o.n)]).toEqual([1, 250, ['postgresql']]);
+    const three = await pickPage(3);
+    expect([three.page, three.total, three.offerings.map((o) => [o.n, o.requestable])]).toEqual([3, 250, [['redis', true]]]);
+    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ offset: 200, limit: 100 }));
+    // the consumable rows are read once per snapshot, at the server's largest page
+    expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })]]);
   });
 
   it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {

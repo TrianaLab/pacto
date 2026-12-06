@@ -214,12 +214,29 @@ const waitingOf = (inf: ProductEntityList | null) => (inf?.entities ?? []).filte
 export type FoundCatalog = Pick<Catalog, 'offerings' | 'golden'>;
 export const foundOfferings = (): Promise<FoundCatalog | null> => inferredList().then((inf) => ({ offerings: waitingOf(inf), golden: [] }), () => null);
 
+// The consumable rows that mark an offering requestable, for the catalog and the picker's pages: one read per snapshot.
+// ponytail: the server's largest page (500); an offering past it reads not requestable and the catalog says it is partial
+const CONS_LIMIT = 500;
+const consumableList = () => cached('offerings:consumable', () => api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT }));
+
+// One page of Use an offering's picker: the catalog's own offerings on page 1 (with what Pacto found), the declared
+// offerings at that page's offset after it, with the catalog's total so the picker states it and pages.
+export type PickPage = { offerings: Off[]; total: number; page: number };
+export async function pickPage(page: number): Promise<PickPage> {
+  if (page <= 1) return catalog().then((c) => ({ offerings: c.offerings, total: c.offTotal, page: 1 }));
+  return cached(`offerings:pick:${page}`, async () => {
+    const [all, cons] = await Promise.all([api.fleetEntities({ kinds: ['offering'], limit: LIMIT, offset: (page - 1) * LIMIT }), consumableList().catch(() => null)]);
+    const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
+    return { offerings: (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))), total: all.total, page };
+  });
+}
+
 // The catalog both tabs of Offerings read: one answer per snapshot. Its offerings carry no detail facts (factsOf).
 export function catalog(): Promise<Catalog> {
   return cached('offerings:catalog', async () => {
     const [all, cons, inf, gps] = await Promise.all([
       api.fleetEntities({ kinds: ['offering'], limit: LIMIT }),
-      api.fleetEntities({ kinds: ['offering'], consumable: true, limit: LIMIT }).catch(() => null),
+      consumableList().catch(() => null),
       inferredList().catch(() => null),
       api.fleetEntities({ kinds: ['service'], template: 'only', limit: LIMIT }),
     ]);
