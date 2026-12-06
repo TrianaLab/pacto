@@ -145,7 +145,10 @@ type Change struct {
 }
 
 // Affected is one consumer a change reaches and why.
-type Affected struct{ Service, Why string }
+type Affected struct {
+	Service string `json:"service" doc:"The consumer the change reaches"`
+	Why     string `json:"why" doc:"Why it reaches it and what happens to it"`
+}
 
 // GateResult is one gate's verdict on a plan and the code it cites.
 type GateResult struct {

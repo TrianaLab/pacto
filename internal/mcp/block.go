@@ -174,6 +174,7 @@ type blockPlanView struct {
 	Declarations string            `json:"declarations,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
+	Impact       []block.Affected  `json:"impact,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed: the test render a person reviews before publishing.
@@ -185,7 +186,7 @@ type blockPlanView struct {
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
+	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, Impact: p.Impact, IntentDigest: p.IntentDigest,
 		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
 	for name, data := range p.Files {
 		if v.Files == nil {

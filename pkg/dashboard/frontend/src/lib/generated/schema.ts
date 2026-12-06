@@ -1599,6 +1599,9 @@ export interface components {
             Proofs: components["schemas"]["Adapterkit.SignedProof"][] | null;
             Publisher: string;
             Ref: string;
+            Targets: {
+                [key: string]: components["schemas"]["Adapterkit.Brownfield"];
+            };
         };
         "Adapterkit.SignedProof": {
             Attests: boolean;
@@ -1724,6 +1727,12 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        "Block.Affected": {
+            /** @description The consumer the change reaches */
+            service: string;
+            /** @description Why it reaches it and what happens to it */
+            why: string;
         };
         "Block.CloudIdentity": {
             account?: string;
@@ -2138,6 +2147,8 @@ export interface components {
              * @enum {string}
              */
             grade?: "BREAKING" | "POTENTIAL_BREAKING" | "NON_BREAKING";
+            /** @description The consumers the change reaches, each with why: those a rebinding moves, or those of an offering a brownfield adapter retires with the canonical offering they move to */
+            impact?: components["schemas"]["Block.Affected"][] | null;
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
             kind: string;

@@ -275,11 +275,13 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}},
+		Impact: []block.Affected{{Service: "shop", Why: "moves to postgresql"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
+		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\nreaches: shop: moves to postgresql\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
+	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 || len(v.Impact) != 1 {
 		t.Fatal(v)
 	}
 	// A wrap's running secret never reaches the printed change; its source is left as given.
