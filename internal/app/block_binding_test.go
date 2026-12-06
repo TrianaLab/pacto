@@ -43,8 +43,8 @@ func TestSetYAML(t *testing.T) {
 func bindingFleet(t *testing.T) *fleet.FleetSnapshot { return bindingFleetEnvs(t, nil) }
 
 // bindingFleetEnvs is bindingFleet with the environments each consumer
-// declares, by name.
-func bindingFleetEnvs(t *testing.T, declared map[string][]string) *fleet.FleetSnapshot {
+// declares, by name, and each report edited by edits (a report appended).
+func bindingFleetEnvs(t *testing.T, declared map[string][]string, edits ...func(report func(consumer, env string) fleet.RawProvisioning) fleet.RawProvisioning) *fleet.FleetSnapshot {
 	t.Helper()
 	const acme = "ghcr.io/acme"
 	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
@@ -68,9 +68,12 @@ func bindingFleetEnvs(t *testing.T, declared map[string][]string) *fleet.FleetSn
 			Provider: "crossplane", ExternalRef: "PostgreSQL " + consumer + "/db-" + env, Phase: "Ready", Outcome: "Observed",
 			Producer: "adapter", ProducerKeyID: "k1", ObservedAt: at, AcceptedAt: &at, Verified: true}
 	}
+	reports := []fleet.RawProvisioning{report("orders", "staging"), report("orders", "production"), report("billing", "production")}
+	for _, e := range edits {
+		reports = append(reports, e(report))
+	}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: revs}),
-		fleet.NewMemorySource("evidence", "evidence-http", &fleet.Collection{Provisioning: []fleet.RawProvisioning{
-			report("orders", "staging"), report("orders", "production"), report("billing", "production")}}))
+		fleet.NewMemorySource("evidence", "evidence-http", &fleet.Collection{Provisioning: reports}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,5 +174,29 @@ func TestStatefulRebindingNeedsAPerson(t *testing.T) {
 	}
 	if p := plan("stateful", "dev"); len(p.NeedsPerson) != 0 {
 		t.Errorf("no live composite in dev: %+v", p.Notes)
+	}
+}
+
+// TestOfferingUsesReadInPart: providers whose reports disagree make the
+// uses partial: the in-use read and the binding impact name the reason,
+// never a use or a composite dropped.
+func TestOfferingUsesReadInPart(t *testing.T) {
+	snap := bindingFleetEnvs(t, nil, func(report func(consumer, env string) fleet.RawProvisioning) fleet.RawProvisioning {
+		r := report("billing", "production")
+		r.Phase, r.Producer = "Failed", "other"
+		return r
+	})
+	ref := block.Ref{Repo: "ghcr.io/acme/postgresql", Version: "16.1.0"}
+	if uses, err := snapUses(snap, block.KindOffering, ref); err == nil || !strings.Contains(err.Error(), "completeness partial: provisioning reports for billing") {
+		t.Fatalf("in use: %+v %v", uses, err)
+	}
+	if live, err := liveComposites(snap, "postgresql", func(string) bool { return true }); err == nil || !strings.Contains(err.Error(), "disagree in environment production") {
+		t.Fatalf("live composites: %v %v", live, err)
+	}
+	var p block.Plan
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": "x"}}}, bindingDraft{repo: ref.Repo, from: ref.Version}, &p)
+	if len(p.Impact) != 0 || len(p.Gates) != 1 || !strings.Contains(p.Gates[0].Verdict, "consumers unread: the uses were read in part") {
+		t.Fatalf("impact: %+v", p)
 	}
 }

@@ -231,7 +231,11 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
 		return
 	}
-	live := liveComposites(snap, path.Base(d.repo), func(env string) bool { return all || envs[env] })
+	live, err := liveComposites(snap, path.Base(d.repo), func(env string) bool { return all || envs[env] })
+	if err != nil {
+		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
+		return
+	}
 	hidden := 0
 	var named, moved []string
 	for _, u := range uses {
@@ -280,21 +284,23 @@ func (pl bindingPlanner) stateful(ctx context.Context, d bindingDraft) bool {
 
 // liveComposites is, by consumer, every composite the providers of the
 // offering report for its uses in an environment in accepts, as
-// "<composite> in <environment>", in the order the uses report them.
-func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) map[string][]string {
-	q, out := fleet.NewQuery(snap), map[string][]string{}
-	for _, provider := range offeringProviders(snap, offering) {
-		uses, _ := q.UsesOf(provider)
-		for _, u := range uses {
-			for _, st := range u.Provisioning {
-				xr := st.ExternalRef + " in " + cmp.Or(st.Environment, "the default environment")
-				if st.ExternalRef != "" && in(st.Environment) && !slices.Contains(out[u.Consumer.Label], xr) {
-					out[u.Consumer.Label] = append(out[u.Consumer.Label], xr)
-				}
+// "<composite> in <environment>", in the order the uses report them; a
+// use read in part is an error (usesOf), never a composite dropped.
+func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) (map[string][]string, error) {
+	uses, err := usesOf(fleet.NewQuery(snap), offeringProviders(snap, offering))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, u := range uses {
+		for _, st := range u.Provisioning {
+			xr := st.ExternalRef + " in " + cmp.Or(st.Environment, "the default environment")
+			if st.ExternalRef != "" && in(st.Environment) && !slices.Contains(out[u.Consumer.Label], xr) {
+				out[u.Consumer.Label] = append(out[u.Consumer.Label], xr)
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // setYAML is the YAML document raw with the dotted path segs set to v, its

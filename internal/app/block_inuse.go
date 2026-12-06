@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -89,7 +90,10 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	var out []block.Use
 	var names []string
 	if kind == block.KindOffering {
-		out = offeringUses(q, snap, providers)
+		var err error
+		if out, err = offeringUses(q, snap, providers); err != nil {
+			return nil, err
+		}
 	} else {
 		names = consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
 	}
@@ -106,29 +110,50 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 
 // offeringUses is a use per consumer of providers and environment it uses
 // the offering in: each environment its provisioning reads in, and ""
-// (it may be anywhere) when it declares none, sorted.
-func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) []block.Use {
+// (it may be anywhere) when it declares none, sorted. A use read in part
+// is an error (usesOf), never fewer uses.
+func offeringUses(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) ([]block.Use, error) {
+	uses, err := usesOf(q, providers)
+	if err != nil {
+		return nil, err
+	}
 	var out []block.Use
 	add := func(u block.Use) {
 		if !slices.Contains(out, u) {
 			out = append(out, u)
 		}
 	}
-	for _, p := range providers {
-		uses, _ := q.UsesOf(p)
-		for _, u := range uses {
-			for _, st := range u.Provisioning {
-				add(block.Use{Service: u.Consumer.Label, Environment: st.Environment})
-			}
-			if len(u.Provisioning) == 0 || declaresNoEnvironment(snap, fleet.ServiceKey(u.Consumer.Key)) {
-				add(block.Use{Service: u.Consumer.Label})
-			}
+	for _, u := range uses {
+		for _, st := range u.Provisioning {
+			add(block.Use{Service: u.Consumer.Label, Environment: st.Environment})
+		}
+		if len(u.Provisioning) == 0 || declaresNoEnvironment(snap, fleet.ServiceKey(u.Consumer.Key)) {
+			add(block.Use{Service: u.Consumer.Label})
 		}
 	}
 	slices.SortFunc(out, func(a, b block.Use) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment))
 	})
-	return out
+	return out, nil
+}
+
+// usesOf is every use of providers the fleet reports. The limitations the
+// read raises (providers reporting provisioning or usage that conflict)
+// make it partial: an error naming each reason, never a use dropped.
+func usesOf(q *fleet.Query, providers []fleet.ServiceKey) ([]fleet.OfferingUse, error) {
+	var out []fleet.OfferingUse
+	var reasons []string
+	for _, p := range providers {
+		uses, lims := q.UsesOf(p)
+		out = append(out, uses...)
+		for _, l := range lims {
+			reasons = append(reasons, l.Message)
+		}
+	}
+	if len(reasons) > 0 {
+		return nil, errors.New("the uses were read in part (completeness partial: " + strings.Join(reasons, "; ") + ")")
+	}
+	return out, nil
 }
 
 // declaresNoEnvironment says the newest contract of the service key names
