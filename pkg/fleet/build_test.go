@@ -948,6 +948,29 @@ func TestClassifyCompleteness(t *testing.T) {
 	}
 }
 
+// TestMakesPartial: a limitation that makes every snapshot partial, one a
+// degraded source wrote and what a restricted view hides are reasons; a
+// descriptive one, or one of a source that read everything or is advisory,
+// is none. A source code for a source the snapshot does not list stays one.
+func TestMakesPartial(t *testing.T) {
+	snap := &FleetSnapshot{Sources: []SourceState{{ID: "down", Status: SourceUnavailable}, {ID: "up", Status: SourceAvailable},
+		{ID: "advice", Status: SourceUnavailable, Advisory: true}}}
+	for _, l := range []Limitation{{Code: LimitationOwnerDeclarationUnverified}, {Code: LimitationHiddenByPermissions},
+		{Code: LimitationClusterHidden}, {Code: LimitationSourceUnavailable, Source: "down"}, {Code: "ANY", Source: "down"},
+		{Code: LimitationSourceStale, Source: "gone"}} {
+		if !snap.MakesPartial(l) {
+			t.Errorf("%+v is a reason", l)
+		}
+	}
+	for _, l := range []Limitation{{Code: LimitationContributionSuperseded, Source: "fleet"}, {Code: LimitationOwnerDeclarationRefused},
+		{Code: LimitationSourcePartial, Source: "up"}, {Code: LimitationSourceUnavailable, Source: "advice"}, {Code: LimitationUnresolvedDep},
+		{Code: "ANY", Source: "gone"}} {
+		if snap.MakesPartial(l) {
+			t.Errorf("%+v is no reason", l)
+		}
+	}
+}
+
 func TestDegradedLimitations(t *testing.T) {
 	snap := &FleetSnapshot{Sources: []SourceState{
 		{ID: "s1", Status: SourceStale},

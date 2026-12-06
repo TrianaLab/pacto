@@ -3895,9 +3895,7 @@ func completenessExcept(snap *FleetSnapshot, skip ...string) Completeness {
 		}
 	}
 	for _, l := range snap.Limitations {
-		switch l.Code {
-		case LimitationExternalCatalogUnavailable, LimitationInferredRecordUnreadable,
-			LimitationDeclarationSignerUnverified, LimitationDeclarationSignerNotAllowed, LimitationOwnerDeclarationUnverified:
+		if slices.Contains(partialCodes, l.Code) {
 			return CompletenessPartial
 		}
 	}
@@ -3905,6 +3903,26 @@ func completenessExcept(snap *FleetSnapshot, skip ...string) Completeness {
 		return CompletenessEmpty
 	}
 	return CompletenessComplete
+}
+
+// partialCodes are the limitations that make a snapshot partial whatever
+// its sources say.
+var partialCodes = []string{LimitationExternalCatalogUnavailable, LimitationInferredRecordUnreadable,
+	LimitationDeclarationSignerUnverified, LimitationDeclarationSignerNotAllowed, LimitationOwnerDeclarationUnverified}
+
+// MakesPartial reports whether l is one of the reasons s reads partial: a
+// limitation that makes any snapshot partial, one a degraded source wrote
+// (an advisory source never degrades), a source's own limitation for a
+// source the snapshot does not list, or what a restricted view hides. A limitation that only describes the answer
+// (a superseded contribution, an unresolved dependency) is no reason.
+func (s *FleetSnapshot) MakesPartial(l Limitation) bool {
+	if slices.Contains(partialCodes, l.Code) || l.Code == LimitationHiddenByPermissions || l.Code == LimitationClusterHidden {
+		return true
+	}
+	if i := slices.IndexFunc(s.Sources, func(st SourceState) bool { return st.ID == l.Source }); i >= 0 {
+		return s.Sources[i].degraded()
+	}
+	return l.Code == LimitationSourceUnavailable || l.Code == LimitationSourceStale || l.Code == LimitationSourcePartial
 }
 
 // degradedLimitations turns non-available source states into stale/partial

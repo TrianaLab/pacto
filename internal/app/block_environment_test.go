@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -355,5 +356,96 @@ func TestEnvironmentRefusedAtScopeNamespace(t *testing.T) {
 		case !refused && err != nil:
 			t.Errorf("%s: %v", profile, err)
 		}
+	}
+}
+
+// TestEnvironmentExistenceIgnoresOwnerClaims: an owner claim of another
+// service the owner rule could not check leaves the read partial, yet says
+// nothing of whether pr-482 exists, so the plan still creates it with no
+// person; a source the read lost still makes it Unknown.
+func TestEnvironmentExistenceIgnoresOwnerClaims(t *testing.T) {
+	s, _ := envKernel(t)
+	owner := envSnapshot(nil, farFuture)
+	owner.Completeness, owner.Limitations = fleet.CompletenessPartial, []fleet.Limitation{
+		{Code: fleet.LimitationContributionSuperseded, Source: "fleet", Message: "superseded"},
+		{Code: fleet.LimitationOwnerDeclarationUnverified, Source: "fleet", Message: "agent-sandbox-gvisor: 1 registry revision(s) set an owner the owner rule could not check"},
+		{Code: fleet.LimitationOwnerDeclarationRefused, Source: "fleet", Message: "refused"}}
+	ep, err := s.planEnvironment(envCtx(t, owner, &BlockSeen{}, nil), block.Change{Name: "pr-482"})
+	if err != nil || ep.Plan.Floor.Human || ep.Plan.Provision == nil || len(ep.Plan.Provision.Changes) != 1 ||
+		ep.Plan.Provision.Changes[0].Action != delivery.ProvisionCreate || len(ep.Plan.Provision.Unknown) != 0 {
+		t.Fatalf("an unrelated owner claim: %+v %v", ep, err)
+	}
+	lost := envSnapshot(nil, farFuture)
+	lost.Completeness, lost.Sources = fleet.CompletenessPartial, []fleet.SourceState{{ID: "registry", Status: fleet.SourceUnavailable}}
+	lost.Limitations = append(slices.Clone(owner.Limitations), fleet.Limitation{Code: fleet.LimitationSourceUnavailable, Source: "registry", Message: "source registry is unavailable"})
+	ep, err = s.planEnvironment(envCtx(t, lost, &BlockSeen{}, nil), block.Change{Name: "pr-482"})
+	if err != nil || !ep.Plan.Floor.Human || len(ep.Plan.Provision.Changes) != 0 || len(ep.Plan.Provision.Unknown) != 1 ||
+		!strings.Contains(ep.Plan.Provision.Unknown[0], "source registry is unavailable") {
+		t.Fatalf("an unread registry: %+v %v", ep, err)
+	}
+}
+
+// TestReadGapNamesOnlyWhatMakesItPartial: the gap is the first limitation
+// that makes the read partial, never a descriptive one sorted before it;
+// a read partial only for what the caller may not see has none, and one
+// partial for no stated reason names its completeness. An owner claim is
+// a gap of the read, never of an environment's existence.
+func TestReadGapNamesOnlyWhatMakesItPartial(t *testing.T) {
+	down := []fleet.SourceState{{ID: "registry", Status: fleet.SourceUnavailable}}
+	superseded := fleet.Limitation{Code: fleet.LimitationContributionSuperseded, Source: "fleet", Message: "superseded"}
+	lost := fleet.Limitation{Code: fleet.LimitationSourceUnavailable, Source: "registry", Message: "registry down"}
+	owner := fleet.Limitation{Code: fleet.LimitationOwnerDeclarationUnverified, Source: "fleet", Message: "owner unchecked"}
+	hidden := fleet.Limitation{Code: fleet.LimitationHiddenByPermissions, Message: "hidden"}
+	for name, c := range map[string]struct {
+		snap      fleet.FleetSnapshot
+		read, env string
+	}{
+		"complete":    {fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete, Limitations: []fleet.Limitation{superseded}}, "", ""},
+		"source":      {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Sources: down, Limitations: []fleet.Limitation{superseded, lost}}, "registry down", "registry down"},
+		"owner":       {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded, owner}}, "owner unchecked", ""},
+		"hidden":      {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{hidden, superseded}}, "", ""},
+		"unexplained": {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded}}, "partial", "partial"},
+		"unset":       {fleet.FleetSnapshot{}, "unknown", "unknown"},
+	} {
+		if got, env := readGap(&c.snap), environmentGap(&c.snap); got != c.read || env != c.env {
+			t.Errorf("%s: read %q environment %q, want %q %q", name, got, env, c.read, c.env)
+		}
+	}
+}
+
+// TestEnvironmentRefusedPlanNeverProposes: a plan the re-plan at publish
+// refuses proposes nothing, even under the reviewed intent digest; a plan
+// that could not tell whether the environment exists judged no parameter,
+// so its parameters gate is Unknown and a person approves it.
+func TestEnvironmentRefusedPlanNeverProposes(t *testing.T) {
+	_, k := envKernel(t)
+	d, c, _ := deliveryFixture(t, "dana", nil, nil)
+	ctx := envCtx(t, envSnapshot(nil, farFuture), &BlockSeen{}, d)
+	p, err := k.PlanChange(ctx, block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := envOfferingDir(t)
+	body, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+	notCluster := strings.Replace(string(body), "  - {type: extension, ref: pacto.trianalab.io/cluster}\n", "", 1)
+	if err := os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(strings.Replace(notCluster, "capabilities:\n", "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refusing := environmentPlanner{NewService(&testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return loadLocalBundle(dir) }}, nil)}
+	var r *refusal.Refusal
+	if _, err := refusing.Publish(ctx, p, block.Approval{}); !errors.As(err, &r) || r.Code != refusal.EnvironmentOfferingNotCluster {
+		t.Fatalf("a refused plan: %v", err)
+	}
+	if ops, _ := c.Resource(gvrOperations).Namespace(delivery.PolicyNamespace).List(t.Context(), metav1.ListOptions{}); len(ops.Items) != 0 {
+		t.Fatalf("a refused plan proposed %d operations", len(ops.Items))
+	}
+	partial := envSnapshot(nil, farFuture)
+	partial.Completeness, partial.Sources = fleet.CompletenessPartial, []fleet.SourceState{{ID: "registry", Status: fleet.SourceUnavailable}}
+	partial.Limitations = []fleet.Limitation{{Code: fleet.LimitationSourceUnavailable, Source: "registry", Message: "registry down"}}
+	held, err := k.PlanChange(envCtx(t, partial, &BlockSeen{}, d), block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"})
+	if err != nil || len(held.Notes) == 0 || !slices.ContainsFunc(held.Gates, func(g block.GateResult) bool {
+		return g.Gate == delivery.GateParameters && g.Verdict == string(delivery.Unknown)
+	}) {
+		t.Fatalf("an unread environment: %+v %v", held, err)
 	}
 }

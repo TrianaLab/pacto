@@ -225,15 +225,34 @@ func callersOf(snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) []string
 // readGap is why snap may miss a use, "" when it is complete or misses only
 // what the caller's permissions hide, which blockUses counts.
 func readGap(snap *fleet.FleetSnapshot) string {
+	return gapIgnoring(snap, fleet.LimitationHiddenByPermissions)
+}
+
+// environmentGap is why snap may not say whether an environment exists:
+// readGap, but an owner claim a revision makes is never one, since who owns
+// a service says nothing of which environments are declared.
+func environmentGap(snap *fleet.FleetSnapshot) string {
+	return gapIgnoring(snap, fleet.LimitationHiddenByPermissions, fleet.LimitationOwnerDeclarationUnverified, fleet.LimitationOwnerDeclarationRefused)
+}
+
+// gapIgnoring is the first limitation that makes snap partial, skip aside:
+// "" when snap is complete or partial only for skip, and its completeness
+// when no limitation says why.
+func gapIgnoring(snap *fleet.FleetSnapshot, skip ...string) string {
 	if snap.Completeness == fleet.CompletenessComplete {
 		return ""
 	}
+	skipped := false
 	for _, l := range snap.Limitations {
-		if l.Code != fleet.LimitationHiddenByPermissions {
+		switch {
+		case !snap.MakesPartial(l):
+		case slices.Contains(skip, l.Code):
+			skipped = true
+		default:
 			return l.Message
 		}
 	}
-	if len(snap.Limitations) > 0 {
+	if skipped {
 		return ""
 	}
 	return string(cmp.Or(snap.Completeness, "unknown"))
