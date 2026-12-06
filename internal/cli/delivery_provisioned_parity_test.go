@@ -116,6 +116,12 @@ func wrapDeps(t *testing.T) deps {
 // the stdio and remote MCP servers and the dashboard.
 func surfacePlans(t *testing.T, d deps, url string) map[string]delivery.PlanAnswer {
 	t.Helper()
+	return surfacePlansWith(t, d, url, nil)
+}
+
+// surfacePlansWith is surfacePlans whose dashboard reads the flags dash sets.
+func surfacePlansWith(t *testing.T, d deps, url string, dash func(*viper.Viper)) map[string]delivery.PlanAnswer {
+	t.Helper()
 	req := delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision}
 	out := map[string]delivery.PlanAnswer{}
 	raw, err := runDelivery(t, d, "json", "plan", "-n", "prod", "--stage", "payments-prod", "--type", "provision", "--evidence-url", url)
@@ -138,6 +144,9 @@ func surfacePlans(t *testing.T, d deps, url string) map[string]delivery.PlanAnsw
 	expect(t, err == nil, "remote mcp: %v", err)
 	v := viper.New()
 	v.Set("evidence-source-url", url)
+	if dash != nil {
+		dash(v)
+	}
 	cluster := &rest.Config{Host: "https://k"}
 	id, err := newDashboardIdentity(v, "127.0.0.1", cluster, homeEntries(cluster), d, nil)
 	expect(t, err == nil, "dashboard: %v", err)
