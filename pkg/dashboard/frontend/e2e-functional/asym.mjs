@@ -61,7 +61,9 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // a Build map station counts its offerings and ladders ("1 offering · 2 ladders"); on a narrow screen it names its
 // ladders instead, the fleet's ("test → prod, edge-cluster/staging → prod"): <ladders>. Its ✕ refusal mark follows the
 // last plan of the draft, the fleet's state, never a control of its own
-const counts = (k) => k.replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// a list of names the crawler took for the fleet's data ("apply to eu-prod and us-west", the demo's one "apply to prod-eu")
+// is one name: how many clusters a placement spans is the fleet's data
+const counts = (k) => k.replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -260,7 +262,10 @@ for (const rk of Object.keys(REAL).sort()) {
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);
     // a control an earlier click replaced (a Code dialog's Download follows the file shown) was never clicked: no effect to compare
     if (b.eff === 'unexercised') continue;
-    if (ca !== 'none' && ca !== cb) add(route, 'effect', k, w, `mockup ${a.eff}, real ${b.eff}`);
+    // the mockup is one file with no docs site, so its links to the docs open its own page (the glossary's "Read more in
+    // the docs" is #/glossary there); the real build opens the docs site
+    const docs = ca === 'self' && cb === 'external' && /^link:Read more in the docs$/.test(k.split(' > ').pop());
+    if (ca !== 'none' && ca !== cb && !docs) add(route, 'effect', k, w, `mockup ${a.eff}, real ${b.eff}`);
     else if (a.editable && b.editable === false && ca === cb) add(route, 'effect', k, w, 'mockup edits, real does not');
     if (a.suggest && !b.suggest && b.editable) add(route, 'effect', k, w, 'mockup suggests, real does not');
     // what the control opens: the mockup's dialog title, buttons and section headings (blind audit suite change 2)

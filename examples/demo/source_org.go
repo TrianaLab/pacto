@@ -64,6 +64,9 @@ func orgTargets() []fleet.RawTarget {
 	fresh := demoNow().Add(-20 * time.Minute)
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
+		if !s.Deployed() {
+			continue
+		}
 		prod := orgTarget(s, s.Domain, "production", "eu-west-1", 0, fresh)
 		if s.Failing {
 			prod.Compliance = fleet.StatusNonCompliant
@@ -100,7 +103,7 @@ func orgMemberTargets(member string) []fleet.RawTarget {
 	fresh := demoNow().Add(-2 * time.Minute)
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
-		if s.I%3 == 0 && (s.I/3)%2 == at.k {
+		if s.Deployed() && s.I%3 == 0 && (s.I/3)%2 == at.k {
 			out = append(out, orgTarget(s, at.prefix+s.Domain, "production", at.region, 0, fresh))
 		}
 	}
@@ -126,6 +129,9 @@ func orgStats(now time.Time) ([]runrecord.Record, error) {
 	var services []story.StatsService
 	var events []story.StatsEvent
 	for _, s := range orgServices() {
+		if !s.Deployed() {
+			continue
+		}
 		services = append(services, story.StatsService{Name: s.Name, Stages: []story.StatsStage{
 			{Namespace: story.Test, Name: s.Name, Environment: story.Test, Upstream: "artifact"},
 			{Namespace: story.Prod, Name: s.Name, Environment: story.Prod, Upstream: "stage:" + story.Test + "/" + s.Name},

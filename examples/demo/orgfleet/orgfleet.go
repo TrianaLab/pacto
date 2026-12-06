@@ -60,6 +60,11 @@ var Domains = []struct {
 	// receipts, whose service-wide raise team payments decides (the demo's
 	// raiseRamp); last, so no other service's place moves
 	{"payments", "payments", []string{"receipts"}},
+	// payments-sandbox declares no owner, as the mockup's shipping domain has
+	// services nobody declared (the domain page's "No owner declared" team):
+	// published, never deployed, so no target, Stage or run record moves; last,
+	// so no other service's place moves
+	{"payments", "", []string{"payments-sandbox"}},
 }
 
 // Showcase is the generated service as full as the mockup's invoices:
@@ -97,6 +102,9 @@ type Service struct {
 	OutOfRange, BelowMin bool
 	Failing              bool // its production target fails its runtime checks
 }
+
+// Deployed says whether s runs anywhere: every service but the unowned one.
+func (s Service) Deployed() bool { return s.Team != "" }
 
 // Services is the table, flattened in order.
 func Services() []Service {
@@ -182,8 +190,11 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	if s.shaped() {
 		pv = "2.6"
 	}
-	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n  owner:\n    team: %s\n",
-		pv, s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain, s.Team)
+	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n",
+		pv, s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain)
+	if s.Team != "" {
+		fmt.Fprintf(&b, "  owner:\n    team: %s\n", s.Team)
+	}
 	if s.Name == Showcase {
 		fmt.Fprintf(&b, "    contacts:\n      - type: url\n        value: %s\n", ShowcaseDocs)
 	}

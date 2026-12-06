@@ -53,7 +53,6 @@ asymmetry:
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
   - { defect: D-184, finding: build-13 build-19, match: '^(build-envs missing button:<env> > button:Gate into <env>: waves|build-envs missing button:<env> > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:Gate into <env>: budget > button:Close|build-envs missing button:Why <env>\? > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:\* > button:Why is <env> \(<env>-<env>\) here\?)$' }
   - { defect: D-198, finding: contracts-19 contracts-21 contracts-25 contracts-28, match: '^revision missing button:Copy not published$' }
-  - { defect: D-201, finding: catalog-34 catalog-35 catalog-36 catalog-37 build-28, match: '^(domain missing link:No owner declared|glossary effect link:Read more in the docs \(mockup self, real external\)|owner effect button:<data rows> \(mockup toast, real nav\+text\+ctl\+scroll(\+focus)?\))' }
   - { defect: D-202, finding: metrics-19, match: '^(settings|x-settings-breakglass) missing button:Revoke (\* scope|Authoring scope) > (opens-)?button:Request: revoke \* access$' }
   # the real chart's keys the mockup's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
   # Secret and trusted-root names typed as text) and the settings declarations' chain blocks; UC-SETTINGS asserts them
