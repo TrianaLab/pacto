@@ -768,7 +768,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
 		return nil, nil, err
 	}
-	p, err := b.Kernel.PlanChange(ctx, c)
+	p, err := b.planChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
 		view.Draft = draftOf(ctx, req, p)
@@ -794,6 +794,17 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	res, err := jsonResult(view)
 	return res, nil, err
+}
+
+// planChange plans c through the kernel. A draft server refuses a service
+// start only its folder publishes, so it never stores a draft no person can
+// publish.
+func (b *BlockMode) planChange(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := b.Kernel.PlanChange(ctx, c)
+	if err == nil && b.Drafts && c.Kind == block.KindService {
+		err = app.FolderOnly(c.Start)
+	}
+	return p, err
 }
 
 // blockPublish writes, as a draft for a.on_behalf_of, the plan the caller

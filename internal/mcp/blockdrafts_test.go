@@ -98,6 +98,35 @@ func TestPendingDraftStored(t *testing.T) {
 	}
 }
 
+// TestPendingDraftNeverFolderOnly: over HTTP a new contract from scratch,
+// which only its folder publishes, is refused at plan time with the
+// publish refusal and stores no draft; a start a person publishes as
+// planned is stored; over stdio the scratch plan stays, its files written
+// beside the caller.
+func TestPendingDraftNeverFolderOnly(t *testing.T) {
+	st := draftStore(t, nil)
+	var viewErr error
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: draftServer(t, st, &viewErr)}))
+	scratch := map[string]any{"kind": "service", "name": "ledger", "start": map[string]any{"scratch": map[string]any{}}}
+	res := blockCall(t, s, "pacto_block_plan", scratch)
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "start" ||
+		!strings.HasPrefix(r.Message, "a new contract is published from its folder") {
+		t.Fatalf("a scratch plan over HTTP: %s", contentText(res))
+	}
+	if ds, err := st.List(t.Context()); err != nil || len(ds) != 0 {
+		t.Fatalf("a refused scratch plan stored %+v %v", ds, err)
+	}
+	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger",
+		"start": map[string]any{"external": map[string]any{"identity": "ledger.acme.test"}}}))
+	if ds, err := st.List(t.Context()); err != nil || len(ds) != 1 || ds[0].Name != "ledger" || plan["draft"] == nil {
+		t.Fatalf("an external claim over HTTP: %v stored %+v %v", plan, ds, err)
+	}
+	local := blockServer(t, true, &echoPlanner{})
+	if got := blockAnswer(t, blockCall(t, local, "pacto_block_plan", scratch)); got["intentDigest"] != "sha256:ledger" {
+		t.Fatalf("a scratch plan over stdio: %v", got)
+	}
+}
+
 // TestPendingDraftsPageInTheView: pacto_block_drafts pages the drafts the
 // caller's view holds and counts the one it hides.
 func TestPendingDraftsPageInTheView(t *testing.T) {
