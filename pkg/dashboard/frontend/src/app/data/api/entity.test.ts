@@ -189,7 +189,8 @@ describe('the entity pages', () => {
     expect([...document.querySelectorAll('#c-src .srcv .ln')].map((l) => l.textContent)).toEqual(['1', '2']);
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
     expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no software inventory');
-    expect(text('#c-fields summary .more')).toBe('unknown for this revision');
+    // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
+    expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
   });
 
   it('service: the golden path it was created from reads by name and version, never [object Object]', () => {

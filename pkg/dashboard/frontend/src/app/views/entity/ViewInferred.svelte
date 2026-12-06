@@ -17,7 +17,7 @@
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { api, ApiError } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
-  import type { InferredModel } from '../../data/api/entity.ts';
+  import { targetParts, type InferredModel } from '../../data/api/entity.ts';
   let { m }: { m: InferredModel } = $props();
 
   // Accept on a draft loads that draft's plan into Declare this service; Declare then signs it
@@ -110,4 +110,4 @@
 <SecSection name={m.name} sbom={null} inferred />
 <AudMini aud={m.aud} ref="service/{m.name}" />
 <Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
-<OpsGroup svc={m.name} consumers={m.consumers} />
+<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />
