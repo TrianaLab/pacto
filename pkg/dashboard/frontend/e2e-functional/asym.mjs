@@ -101,9 +101,10 @@ const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 // the same copy once the fleet's data is set aside: word by word, a * on either side is a word the crawler took for the
 // fleet's data, a count's noun follows its count (# consumer, # consumers), and the shorter label may stop inside a word
 // (labels are cut at 60 characters before the data words fold, then at 48)
-// a label the crawler could have cut: long enough to reach the cut, or shortened by a name or a number folded to * or #
-// (a short label with neither was drawn whole, so a shorter word in it is different copy: "Delete claim", "Delete claims")
-const cutOk = (x) => x.length >= 40 || /[*#]/.test(x);
+// a label the crawler could have cut: long enough to reach the cut, or shortened by a name folded to * (a number folded
+// to # loses a few characters at most, so a short label with no * was drawn whole and a shorter word in it is different
+// copy: "Delete claim", "Delete claims")
+const cutOk = (x) => x.length >= 40 || x.includes('*');
 const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(' '); if (b.length > a.length) return sameCopy0(r, m);
   const short = b.join(' ');
   const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x === '*' || (cutOk(short) && (x.startsWith(y) || y.startsWith(x)))); // only a cut label is shorter
@@ -131,7 +132,8 @@ const same = (a, b) => {
   // other lower-case name in it, never its first word
   const x = A.split(' '), y = B.split(' '), d = x.map((w, i) => (w === y[i] ? -1 : i)).filter((i) => i >= 0);
   // the product's own nouns are copy, never a fleet's name: "Open the cluster" and "Open the stage" differ
-  const name = (w) => /^[a-z][a-z0-9-]*$/.test(w) && !VOCAB.test(w);
+  // nor a state or a verb ("held", "failed", "running"): those are copy that says something else
+  const name = (w) => /^[a-z][a-z0-9-]*$/.test(w) && !VOCAB.test(w) && !/(ed|ing)$/.test(w);
   return x.length === y.length && d.length === 1 && d[0] > 0 && name(x[d[0]]) && name(y[d[0]]);
 };
 dropNotInChart(MOCK);
@@ -178,7 +180,9 @@ for (const rk of Object.keys(REAL).sort()) {
   // a pager is drawn when the fleet's list outgrows a page (the mockup's pagedList, the same page sizes): the demo's longer
   // list pages where the mockup's shorter one did not
   const pager = (e) => /^button:(Next page|Previous page|Page #)$/.test(e);
-  const fleetGate = (e) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
+  // only on a route where the mockup draws gates too: a gate on a page whose mockup draws none is a real extra
+  const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
+  const fleetGate = (e) => gated && /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
   // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
   const blind = (e) => e.includes(' > ') && (MOCK[rk] || {})[pre(e)]?.eff === 'error';
   for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !blind(e) && !pager(e)) add(route, 'extra', e, w);
