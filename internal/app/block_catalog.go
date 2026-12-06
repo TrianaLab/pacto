@@ -139,7 +139,8 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 			copied = append(copied, e)
 		}
 	}
-	if refused := pl.legacyInUse(ctx, copied); len(refused) > 0 {
+	refused, notes := pl.legacyInUse(ctx, copied)
+	if len(refused) > 0 {
 		return block.Plan{Name: pack.Name, Refusals: refused}, catalogDraft{}, &refused[0]
 	}
 	configs := catalogInstallDocs(pack, registry, copied)
@@ -155,7 +156,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 		_ = enc.Encode(cfg)
 	}
 	sum := sha256.Sum256(buf.Bytes())
-	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, d, nil
+	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: "sha256:" + hex.EncodeToString(sum[:]), Notes: notes}, d, nil
 }
 
 // importEntries judges every entry of pack as an import does: its signer
@@ -399,11 +400,17 @@ func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalog
 // drops a Composition a composite resource there still names (D21): an
 // interface package keeps its frozen legacy Compositions until each XR
 // moved on its next provision Operation. A cluster read that fails leaves
-// the use unknown, so it refuses too; with no cluster nothing is read.
-func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) []refusal.Refusal {
+// the use unknown, so it refuses too; with no cluster nothing is read and
+// each copied package is a note: its use is unknown, never a pass.
+func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) ([]refusal.Refusal, []block.Note) {
 	dyn := BlockCallerOf(ctx).Declare.Dynamic
 	if dyn == nil {
-		return nil
+		var notes []block.Note
+		for _, e := range copied {
+			notes = append(notes, block.Note{Code: refusal.BlockInUse, Path: e.Path(), Message: "Configuration " + e.Name +
+				": whether it drops a Composition still in use is unknown: no cluster to check composites in use", Next: "plan the catalog again from a context that reaches the cluster"})
+		}
+		return nil, notes
 	}
 	var out []refusal.Refusal
 	for _, e := range copied {
@@ -416,7 +423,7 @@ func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.E
 				"; move each with its next provision Operation, then plan the catalog again"))
 		}
 	}
-	return out
+	return out, nil
 }
 
 // rank orders false before true.
