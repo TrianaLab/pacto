@@ -1,0 +1,8 @@
+# What an oidc-auth claim gives the consuming workload: the identity
+# provider's client secret, which the Composition copies into the service's
+# namespace as <resource>-oidc-client. The Composition comes from the
+# oidc-auth package of this catalog, which the platform team installs, so
+# the file names no producer.
+outputs:
+  keys: [client-secret]
+  secret: "{name}-oidc-client"

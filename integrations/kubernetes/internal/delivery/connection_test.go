@@ -10,6 +10,7 @@ package delivery
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -36,7 +37,9 @@ const (
 )
 
 // wiredBundles serves, at wiredDigest, a payments contract whose db
-// configuration names the postgresql offering, which ships producers, and a
+// configuration names the postgresql offering, whose producers file is
+// producers (outputs declaring the Secret named like the resource when
+// empty), and a
 // deploy artifact whose payments Deployment has one container, app.
 func wiredBundles(reg *fakeRegistry, producers string) {
 	if reg.contracts == nil {
@@ -48,10 +51,8 @@ func wiredBundles(reg *fakeRegistry, producers string) {
 	c.Contract.Configurations = []contract.Configuration{{Name: "db", Ref: pgOfferingRef}}
 	c.FS = fstest.MapFS{}
 	reg.bundles[contractRef(c1)] = c
-	files := fstest.MapFS{"schema.json": {Data: []byte(`{"type":"object"}`)}}
-	if producers != "" {
-		files["producers.yaml"] = &fstest.MapFile{Data: []byte(producers)}
-	}
+	files := fstest.MapFS{"schema.json": {Data: []byte(`{"type":"object"}`)},
+		"producers.yaml": {Data: []byte(cmp.Or(producers, "outputs: {keys: [host], secret: '{name}'}\n"))}}
 	reg.bundles[pgOfferingRef] = &contract.Bundle{FS: files, Contract: &contract.Contract{PactoVersion: "2.6",
 		Service:        contract.Service{Name: "postgresql", Version: "1.0.0", Offering: "postgresql"},
 		Configurations: []contract.Configuration{{Name: "default", Schema: "schema.json"}}}}
@@ -83,7 +84,7 @@ var paymentsSpec = delivery.StageSpec{Service: delivery.ServiceRef{Name: "paymen
 // one container app.
 func wantPatch() map[string]any {
 	p, _ := delivery.ConnectionPatch(paymentsSpec.Service, paymentsSpec.WorkloadOf(), []string{"app"},
-		[]string{delivery.ResourceName("", "payments", "db", "production")})
+		[]delivery.Connection{{Secret: delivery.ResourceName("", "payments", "db", "production")}})
 	return p
 }
 
@@ -93,7 +94,7 @@ func wantPatch() map[string]any {
 // the revision gives no Secret or cannot be read, still overrides what runs.
 func TestMediationAcceptsOnlyPactoConnectionPatch(t *testing.T) {
 	exact := wantPatch()
-	other, _ := delivery.ConnectionPatch(delivery.ServiceRef{Name: "sidecar"}, paymentsSpec.WorkloadOf(), []string{"sidecar", "app"}, []string{"x"})
+	other, _ := delivery.ConnectionPatch(delivery.ServiceRef{Name: "sidecar"}, paymentsSpec.WorkloadOf(), []string{"sidecar", "app"}, []delivery.Connection{{Secret: "x"}})
 	for name, tc := range map[string]struct {
 		patches  []any
 		accepted map[string]any
@@ -158,7 +159,7 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	patches, _, _ := unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches")
 	secret := delivery.ResourceName(s.Spec.Service.Domain, "payments", "db", "staging")
-	want, _ := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"app"}, []string{secret})
+	want, _ := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"app"}, []delivery.Connection{{Secret: secret}})
 	if len(patches) != 1 || !reflect.DeepEqual(patches[0], want) ||
 		!strings.Contains(want["patch"].(string), `"containers":[{"envFrom":[{"secretRef":{"name":"`+secret+`"}}],"name":"app"}]`) {
 		t.Fatalf("the one container app takes the Secret: patches %v, want %v", patches, want)
@@ -168,7 +169,7 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	pe.bundles.layers[wiredDigest] = deployLayer("proxy", "payments")
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	patches, _, _ = unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches")
-	if want, _ = delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"payments"}, []string{secret}); len(patches) != 1 ||
+	if want, _ = delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"payments"}, []delivery.Connection{{Secret: secret}}); len(patches) != 1 ||
 		!reflect.DeepEqual(patches[0], want) {
 		t.Fatalf("the container named payments takes the Secret: patches %v, want %v", patches, want)
 	}

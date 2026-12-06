@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -32,37 +33,104 @@ func placed(t *testing.T, to Revision) OperationObject {
 	return op
 }
 
-// TestConnectionSecretInServiceNamespace: a claim's connection Secret is
-// named like its resource and lives in the Stage's namespace, beside the
-// resource the plan creates; an identity output or a control-plane offering
-// gives none in it, and an unreadable revision gives none and says why.
+// pgOutputs is the producers file of an offering that declares its keys and
+// the Secret they land in, as the postgresql starter does.
+const pgOutputs = "outputs: {keys: [uri, password], secret: '{name}-app'}\n"
+
+// conns are connections read whole from secrets.
+func conns(secrets ...string) []Connection {
+	out := make([]Connection, len(secrets))
+	for i, s := range secrets {
+		out[i] = Connection{Secret: s}
+	}
+	return out
+}
+
+// TestConnectionSecretInServiceNamespace: a claim gives its workload a
+// connection only when its offering's outputs declare keys and the Secret
+// they land in, named as they declare it beside the resource the plan
+// creates; an offering that declares no outputs, an identity output or a
+// control-plane offering gives none, and an unreadable revision gives none
+// and says why.
 func TestConnectionSecretInServiceNamespace(t *testing.T) {
 	svc := ServiceRef{Name: "invoices"}
-	rev := consumer(c2, "", offeringRef(c3, pgSchema, false))
-	want := ResourceName("", "invoices", "database", "staging")
-	if got, unread := ConnectionSecrets(svc, rev, "staging"); !slices.Equal(got, []string{want}) || unread != "" {
-		t.Fatalf("got %v %q, want %s", got, unread, want)
+	resource := ResourceName("", "invoices", "database", "staging")
+	rev := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs))
+	want := []Connection{{Secret: resource + "-app"}}
+	if got, unread := Connections(svc, rev, "staging"); !reflect.DeepEqual(got, want) || unread != "" {
+		t.Fatalf("got %v %q, want %v", got, unread, want)
 	}
 	c := planProvision(Revision{}, rev, nil).Changes[0]
-	if c.Namespace != "team-billing" || c.Name != want {
-		t.Fatalf("the resource %s/%s is not where its Secret is", c.Namespace, c.Name)
-	}
-	keys := withProducers(offeringRef(c3, pgSchema, false), "producers: {staging: "+pgProducer+"}\noutputs: {keys: [host]}\n")
-	if got, _ := ConnectionSecrets(svc, consumer(c2, "", keys), "staging"); !slices.Equal(got, []string{want}) {
-		t.Fatalf("keys output: got %v", got)
+	// A producers file that declares only outputs names no producer: a
+	// catalog package the platform installs makes the offering.
+	if c.Namespace != "team-billing" || c.Name != resource || !reflect.DeepEqual(c.Connection, &want[0]) || c.RendersOn != "" {
+		t.Fatalf("the resource %s/%s does not give its Secret: %+v", c.Namespace, c.Name, c.Connection)
 	}
 	for _, file := range []string{
+		"",
+		"producers: {staging: " + pgProducer + "}\n",
+		"producers: {staging: " + pgProducer + "}\noutputs: {keys: [host]}\n",
 		"producers: {staging: " + pgProducer + "}\noutputs: {identity: {serviceAccountField: sa}}\n",
-		"producers: {staging: " + pgProducer + "}\nrendersOn: control-plane\noutputs: {keys: [host], secretStore: oci://reg.example/offerings/vault@" + c1 + "}\n",
+		"producers: {staging: " + pgProducer + "}\nrendersOn: control-plane\noutputs: {keys: [host], secret: '{name}', secretStore: oci://reg.example/offerings/vault@" + c1 + "}\n",
 	} {
-		r := withProducers(offeringRef(c3, pgSchema, false), file)
-		if got, unread := ConnectionSecrets(svc, consumer(c2, "", r), "staging"); len(got) != 0 || unread != "" {
+		r := offeringRef(c3, pgSchema, false)
+		if file != "" {
+			r = withProducers(r, file)
+		}
+		if got, unread := Connections(svc, consumer(c2, "", r), "staging"); got != nil || unread != "" {
 			t.Errorf("%q: got %v %q", file, got, unread)
 		}
 	}
-	if got, unread := ConnectionSecrets(svc, Revision{Digest: c1Digest, Err: "unreadable"}, "staging"); got != nil ||
+	// Two claims give two connections, sorted by Secret.
+	two := withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [password], secret: 'a-{name}'}\n")
+	two.Name = "cache"
+	both := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs), two)
+	if got, _ := Connections(svc, both, "staging"); len(got) != 2 || got[0].Secret != "a-"+ResourceName("", "invoices", "cache", "staging") {
+		t.Fatalf("two claims: %+v", got)
+	}
+	if got, unread := Connections(svc, Revision{Digest: c1Digest, Err: "unreadable"}, "staging"); got != nil ||
 		!strings.Contains(unread, "could not be read: unreadable") {
 		t.Fatalf("unreadable: got %v %q", got, unread)
+	}
+}
+
+// TestConnectionKeyMapRenamesKeys: an offering whose keyMap renames keys is
+// read key by key: each key outputs.keys names, from the Secret key keyMap
+// maps it from (itself otherwise), one env entry each in the patch.
+func TestConnectionKeyMapRenamesKeys(t *testing.T) {
+	svc := ServiceRef{Name: "invoices"}
+	r := withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [uri, password], secret: '{name}-app', keyMap: {uri: connection-string}}\n")
+	got, _ := Connections(svc, consumer(c2, "", r), "staging")
+	secret := ResourceName("", "invoices", "database", "staging") + "-app"
+	want := []Connection{{Secret: secret, Keys: []ConnectionKey{{Name: "uri", Key: "connection-string"}, {Name: "password", Key: "password"}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	p, ref := ConnectionPatch(svc, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app"}, append(got, conns("other")...))
+	patch := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":[{` +
+		`"env":[{"name":"uri","valueFrom":{"secretKeyRef":{"key":"connection-string","name":"` + secret + `"}}},` +
+		`{"name":"password","valueFrom":{"secretKeyRef":{"key":"password","name":"` + secret + `"}}}],` +
+		`"envFrom":[{"secretRef":{"name":"other"}}],"name":"app"}]}}}}`
+	if ref != nil || p["patch"] != patch {
+		t.Fatalf("got %v %v", p, ref)
+	}
+}
+
+// TestUndeclaredOutputsNoted: a configuration whose offering declares
+// nothing it gives the workload wires no connection, and the provision plan
+// says so with ConnectionOutputsUndeclared and how to declare outputs.
+func TestUndeclaredOutputsNoted(t *testing.T) {
+	p := planProvision(Revision{}, consumer(c2, "", offeringRef(c3, pgSchema, false)), nil)
+	if len(p.Notes) != 1 || p.Changes[0].Connection != nil {
+		t.Fatalf("got %+v", p)
+	}
+	n := p.Notes[0]
+	if n.Code != string(refusal.ConnectionOutputsUndeclared) || n.Configuration != "database" || !strings.Contains(n.Next, "outputs.secret") ||
+		n.Message != "configuration database names offering postgresql, which gives the workload no keys, so Pacto wires no connection for it: it ships no producers.yaml" {
+		t.Fatalf("got %+v", n)
+	}
+	if p := planProvision(Revision{}, consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs)), nil); len(p.Notes) != 0 {
+		t.Fatalf("declared outputs note nothing: %+v", p.Notes)
 	}
 }
 
@@ -72,13 +140,13 @@ func TestConnectionSecretInServiceNamespace(t *testing.T) {
 // same bytes; no Secret, or containers Pacto could not read, give nothing.
 func TestConnectionPatchExact(t *testing.T) {
 	svc, w := ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}
-	p, r := ConnectionPatch(svc, w, []string{"app"}, []string{"a", "b"})
+	p, r := ConnectionPatch(svc, w, []string{"app"}, conns("a", "b"))
 	want := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
 		`[{"envFrom":[{"secretRef":{"name":"a"}},{"secretRef":{"name":"b"}}],"name":"app"}]}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Deployment" || p["target"].(map[string]any)["name"] != "invoices" {
 		t.Fatalf("one container: got %v %v", p, r)
 	}
-	p, r = ConnectionPatch(svc, w, []string{"proxy", "invoices", "log"}, []string{"a"})
+	p, r = ConnectionPatch(svc, w, []string{"proxy", "invoices", "log"}, conns("a"))
 	want = `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
 		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"invoices"}]}}}}`
 	if r != nil || p["patch"] != want {
@@ -88,13 +156,13 @@ func TestConnectionPatchExact(t *testing.T) {
 		t.Errorf("no Secret: got %v %v", p, r)
 	}
 	// A Job and a CronJob are patched at their own pod template.
-	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "Job", Name: "migrate"}, []string{"run"}, []string{"a"})
+	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "Job", Name: "migrate"}, []string{"run"}, conns("a"))
 	want = `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"migrate"},"spec":{"template":{"spec":{"containers":` +
 		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Job" {
 		t.Fatalf("Job: got %v %v", p, r)
 	}
-	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "CronJob", Name: "nightly"}, []string{"run"}, []string{"a"})
+	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "CronJob", Name: "nightly"}, []string{"run"}, conns("a"))
 	want = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"nightly"},"spec":{"jobTemplate":{"spec":{"template":{"spec":` +
 		`{"containers":[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["name"] != "nightly" {
@@ -111,7 +179,7 @@ func TestConnectionPatchUnreadIsNeverOmitted(t *testing.T) {
 		{Kind: "Deployment", Name: "invoices"}: "it lists no container",
 		{Kind: "Rollout", Name: "invoices"}:    "Pacto does not know where a Rollout holds its pod template",
 	} {
-		p, r := ConnectionPatch(svc, w, nil, []string{"a"})
+		p, r := ConnectionPatch(svc, w, nil, conns("a"))
 		if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || r.CLI == "" ||
 			r.Message != "Pacto cannot read the containers of "+w.Kind+" invoices, so it cannot tell which one takes the connection Secrets: "+why {
 			t.Errorf("%v: got %v %+v", w, p, r)
@@ -123,7 +191,7 @@ func TestConnectionPatchUnreadIsNeverOmitted(t *testing.T) {
 // named like the service is ConnectionContainerAmbiguous, naming the
 // containers and what to rename, and no patch.
 func TestConnectionPatchRefusesAmbiguousContainer(t *testing.T) {
-	p, r := ConnectionPatch(ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app", "proxy"}, []string{"a"})
+	p, r := ConnectionPatch(ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app", "proxy"}, conns("a"))
 	if p != nil || r == nil || r.Code != refusal.ConnectionContainerAmbiguous || r.CLI == "" ||
 		r.Message != "Deployment invoices has containers app, proxy and none is named invoices, so Pacto cannot tell which one "+
 			"takes the connection Secrets a: rename that container to invoices" {
@@ -138,7 +206,7 @@ func TestConnectionPatchRefusesAmbiguousContainer(t *testing.T) {
 func TestConnectionPatchNeverAddsAContainer(t *testing.T) {
 	svc, w := ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}
 	for _, containers := range [][]string{nil, {"invoices"}, {"app"}, {"app", "invoices"}, {"app", "proxy"}, {"a", "b", "c"}} {
-		p, _ := ConnectionPatch(svc, w, containers, []string{"s"})
+		p, _ := ConnectionPatch(svc, w, containers, conns("s"))
 		if p == nil {
 			continue
 		}
@@ -217,7 +285,7 @@ func TestConnectionPatchOfNeverDropsOnAFailedRead(t *testing.T) {
 		t.Errorf("unreadable: %v %+v", p, r)
 	}
 	ins := inspectFlux(t, map[string]string{"deploy.yaml": strings.ReplaceAll(twoContainers, "payments", "invoices")})
-	if p, r := ConnectionPatchOf(svc, w, consumer(c2, "", offeringRef(c3, pgSchema, false)), "staging", func() ManifestInspection { return ins }); r == nil ||
+	if p, r := ConnectionPatchOf(svc, w, consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs)), "staging", func() ManifestInspection { return ins }); r == nil ||
 		r.Code != refusal.ConnectionContainerAmbiguous || p != nil {
 		t.Errorf("Secrets and containers read: %v %+v", p, r)
 	}
@@ -230,8 +298,8 @@ const twoContainers = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: p
 
 // TestIntentCarriesAllowlist: the intent of an offering naming its
 // producers carries its allowlist as group/kind, and the workload's
-// ServiceAccount only for an identity output; an offering with no
-// producers file carries neither.
+// ServiceAccount only for an identity output, and the connection Secret only
+// one its outputs declare; an offering with no producers file carries none.
 func TestIntentCarriesAllowlist(t *testing.T) {
 	svc := ServiceRef{Name: "invoices"}
 	for _, tc := range []struct {
@@ -249,9 +317,14 @@ func TestIntentCarriesAllowlist(t *testing.T) {
 	}
 	to := invoicesRevision()
 	p, _ := ProvisionIntentOf("cid", svc, provisioned(t, to, Succeeded), to, "invoices-sa")
-	if p.Changes[0].Creates != nil || p.Changes[0].ServiceAccount != "" ||
-		p.Changes[0].ConnectionSecret != ResourceName("", "invoices", p.Changes[0].Configuration, p.Environment) {
+	if p.Changes[0].Creates != nil || p.Changes[0].ServiceAccount != "" || p.Changes[0].ConnectionSecret != "" {
 		t.Fatalf("no producers file: got %+v", p.Changes[0])
+	}
+	// Declared outputs hand the adapter the Secret they name.
+	to = consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs))
+	p, err := ProvisionIntentOf("cid", svc, placed(t, to), to, "invoices-sa")
+	if err != nil || p.Changes[0].ConnectionSecret != ResourceName("", "invoices", "database", "staging")+"-app" {
+		t.Fatalf("declared outputs: got %+v %v", p.Changes, err)
 	}
 }
 
@@ -263,7 +336,7 @@ func TestIdentityOutputBindsServiceAccount(t *testing.T) {
 	if err != nil || p.Changes[0].ServiceAccount != "invoices" || p.Changes[0].ConnectionSecret != "" {
 		t.Fatalf("got %+v %v", p, err)
 	}
-	if got, unread := ConnectionSecrets(ServiceRef{Name: "invoices"}, to, "staging"); got != nil || unread != "" {
+	if got, unread := Connections(ServiceRef{Name: "invoices"}, to, "staging"); got != nil || unread != "" {
 		t.Fatalf("got %+v %v", p, err)
 	}
 }

@@ -986,18 +986,23 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 }
 
 // TestSnippetOutsidePlatform: the plan prints what the workload adds to
-// read the connection Secret of a resource it creates on the workload's
-// cluster, and nothing for a control-plane one or another action.
+// read the connection a resource it creates gives (the Secret its offering's
+// outputs declare, key by key when a keyMap renames keys), and nothing for
+// one whose offering declares none or another action.
 func TestSnippetOutsidePlatform(t *testing.T) {
 	var b strings.Builder
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
-		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql"},
-		{Action: "create", Namespace: "team-billing", Name: "invoices-queue-staging", Offering: "queue", RendersOn: "control-plane"},
-		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
+			Connection: &delivery.Connection{Secret: "invoices-database-staging-app"}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-auth-staging", Offering: "oidc-auth",
+			Connection: &delivery.Connection{Secret: "a", Keys: []delivery.ConnectionKey{{Name: "secret", Key: "client-secret"}}}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-route-staging", Offering: "http-route"},
+		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Connection: &delivery.Connection{Secret: "c"}},
 	}}}})
 	out := b.String()
-	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
-		strings.Count(out, "provision: wire:") != 1 {
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging-app}}] on the workload's container in team-billing") ||
+		!strings.Contains(out, "provision: wire: env: [{name: secret, valueFrom: {secretKeyRef: {name: a, key: client-secret}}}] on the workload's container") ||
+		strings.Count(out, "provision: wire:") != 2 {
 		t.Fatalf("got:\n%s", out)
 	}
 }

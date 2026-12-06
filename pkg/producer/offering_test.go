@@ -1,9 +1,11 @@
 package producer
 
 import (
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -122,5 +124,81 @@ func TestProducerPrivilegedList(t *testing.T) {
 	if Privileged()[0] == "changed" || !schemax.Privileged("spec.forProvider.publiclyAccessible", Privileged()) || schemax.Privileged("spec.forProvider.publiclyAccessible", nil) ||
 		!schemax.Privileged("spec.forProvider.manifest.roleRef.name", Privileged()) {
 		t.Fatal(p)
+	}
+}
+
+// TestOutputsDeclareTheWorkloadSecret: a workload offering whose outputs
+// name keys and the Secret they land in gives a claim of a resource that
+// Secret, {name} standing for the resource; nothing else declares one, and
+// each way an offering declares nothing for the workload says why.
+func TestOutputsDeclareTheWorkloadSecret(t *testing.T) {
+	declared := binding(t, "outputs: {keys: [uri], secret: '{name}-app'}\n")
+	if s, ok := declared.WorkloadSecret("orders-db-prod"); !ok || s != "orders-db-prod-app" || declared.UndeclaredOutputs() != "" ||
+		declared.UndeclaredOutputsNote("db", "postgresql") != "" {
+		t.Fatalf("declared: %q %v", s, ok)
+	}
+	var none *Binding
+	for b, why := range map[*Binding]string{
+		none: "it ships no producers.yaml",
+		new(binding(t, "producers: {staging: reg.io/p@sha256:a}\n")):                            "its producers.yaml declares no outputs",
+		new(binding(t, "outputs: {keys: [uri]}\n")):                                             "its producers.yaml declares keys but no outputs.secret they land in",
+		new(binding(t, "rendersOn: control-plane\noutputs: {keys: [uri], secret: '{name}'}\n")): "",
+		new(binding(t, "outputs: {identity: {serviceAccountField: sa}}\n")):                     "",
+	} {
+		if _, ok := b.WorkloadSecret("r"); ok || b.UndeclaredOutputs() != why {
+			t.Errorf("%+v: %v %q, want %q", b, ok, b.UndeclaredOutputs(), why)
+		}
+	}
+	if got := none.UndeclaredOutputsNote("db", "http-route"); got != "configuration db names offering http-route, which gives the workload no keys, "+
+		"so Pacto wires no connection for it: it ships no producers.yaml" {
+		t.Fatalf("got %q", got)
+	}
+	for _, data := range []string{
+		"outputs: {keys: [uri], secret: app}\n",
+		"outputs: {keys: [uri], secret: '{name}-{name}'}\n",
+		"outputs: {keys: [uri], secret: '{name}', keyMap: {host: h}}\n",
+		"outputs: {keys: [uri], secret: '{name}', keyMap: {uri: ''}}\n",
+	} {
+		if _, err := ParseBinding([]byte(data)); err == nil {
+			t.Errorf("%q parsed", data)
+		}
+	}
+}
+
+// TestReadBinding: the producers file of a bundle, nil for none or no
+// bundle, and why one does not read.
+func TestReadBinding(t *testing.T) {
+	if b, err := ReadBinding(nil); b != nil || err != nil {
+		t.Fatalf("no bundle: %v %v", b, err)
+	}
+	if b, err := ReadBinding(fstest.MapFS{}); b != nil || err != nil {
+		t.Fatalf("no file: %v %v", b, err)
+	}
+	if b, err := ReadBinding(fstest.MapFS{OfferingFile: {Data: []byte("outputs: {keys: [uri], secret: '{name}'}\n")}}); err != nil || b.Outputs.Secret != "{name}" {
+		t.Fatalf("file: %v %v", b, err)
+	}
+	if _, err := ReadBinding(fstest.MapFS{OfferingFile: {Data: []byte("nope: 1\n")}}); err == nil {
+		t.Fatal("an unknown key reads")
+	}
+	if _, err := ReadBinding(fstest.MapFS{OfferingFile: {Mode: fs.ModeDir}}); err == nil || !strings.HasPrefix(err.Error(), "cannot read producers.yaml") {
+		t.Fatalf("a directory reads: %v", err)
+	}
+}
+
+// TestNamesProducer: a file that declares only outputs names no producer,
+// as no file does; a producer, an observed one, a kind it creates, an
+// adoption or the control plane does, and only an adoption or an observed
+// producer adopts.
+func TestNamesProducer(t *testing.T) {
+	var none *Binding
+	if none.NamesProducer() || none.Adopted() || new(binding(t, "outputs: {keys: [uri], secret: '{name}'}\n")).NamesProducer() {
+		t.Fatal("outputs alone name a producer")
+	}
+	for _, data := range []string{"producers: {staging: reg.io/p@sha256:a}\n", "observed: {name: cnpg, detection: cnpg}\n",
+		"creates: [{kind: ConfigMap}]\n", "adopts: true\n", "rendersOn: control-plane\n"} {
+		b := binding(t, data)
+		if !b.NamesProducer() || b.Adopted() != (b.Adopts || b.Observed != nil) {
+			t.Errorf("%q", data)
+		}
 	}
 }

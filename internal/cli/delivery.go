@@ -27,7 +27,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -548,19 +547,30 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	for _, u := range p.Unknown {
 		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "provision: note: %s: %s. Next: %s\n", n.Code, n.Message, n.Next)
+	}
 }
 
-// printConnectionSnippet prints, for a resource the plan creates on the
-// workload's cluster, what the workload adds to read its connection Secret.
-// Pacto writes that patch itself only on a Kustomization it created in
-// platform mode; anywhere else the plan prints it. An offering that gives an
-// identity output writes no Secret to read.
+// printConnectionSnippet prints, for a resource the plan creates whose
+// offering's outputs declare a connection, what the workload adds to read
+// it: an envFrom entry for the Secret, or an env entry per key its keyMap
+// renames. Pacto writes that patch itself only on a Kustomization it
+// created in platform mode; anywhere else the plan prints it.
 func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
-	if c.Action != delivery.ProvisionCreate || c.RendersOn == producer.RendersOnControlPlane {
+	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s}}] on the workload's container in %s, unless the offering gives an identity output "+
-		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", c.Name, c.Namespace)
+	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
+	if c.Connection.Keys != nil {
+		env := make([]string, len(c.Connection.Keys))
+		for i, k := range c.Connection.Keys {
+			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
+		}
+		wire = "env: [" + strings.Join(env, ", ") + "]"
+	}
+	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened

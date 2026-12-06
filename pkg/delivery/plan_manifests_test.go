@@ -263,12 +263,12 @@ func wiredManaged(t *testing.T, deploy string) PlanInput {
 	in := inspectedInput(t, inspectFlux(t, map[string]string{"deploy.yaml": deploy}), &reads)
 	acceptedByCheckout(t, &in)
 	in.Managed = true
-	db := offeringRef(c3, pgSchema, false)
+	db := withProducers(offeringRef(c3, pgSchema, false), pgOutputs)
 	in.To.Bundle.Contract.PactoVersion = "2.6"
 	in.To.Bundle.Contract.Configurations = []contract.Configuration{{Name: db.Name, Ref: db.Ref,
 		Values: map[string]any{"class": "small", "storageGi": 10, "version": "16"}}}
 	in.To.ConfigRefs = validation.ConfigRefs{db.Name: db}
-	if secrets, _ := ConnectionSecrets(in.Stage.Service, in.To, in.Stage.Environment); len(secrets) == 0 {
+	if secrets, _ := Connections(in.Stage.Service, in.To, in.Stage.Environment); len(secrets) == 0 {
 		t.Fatal("the version gives no connection Secret")
 	}
 	return in

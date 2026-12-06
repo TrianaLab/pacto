@@ -3278,6 +3278,18 @@ export interface components {
             name?: string;
             uid: string;
         };
+        "Delivery.Connection": {
+            /** @description Each key the workload reads and the Secret key it is read from, when outputs.keyMap renames any; empty reads the Secret whole */
+            keys?: components["schemas"]["Delivery.ConnectionKey"][] | null;
+            /** @description The Secret, in the Stage's namespace, the offering's outputs declare */
+            secret: string;
+        };
+        "Delivery.ConnectionKey": {
+            /** @description The key of the Secret it is read from */
+            key: string;
+            /** @description The key the workload reads, as outputs.keys names it */
+            name: string;
+        };
         "Delivery.Deadlines": {
             approval?: string;
             execution?: string;
@@ -3823,6 +3835,8 @@ export interface components {
             cluster?: string;
             /** @description The consumer configuration that names the offering */
             configuration: string;
+            /** @description The Secret the offering's outputs declare and the keys the workload reads from it; absent when they declare none */
+            connection?: components["schemas"]["Delivery.Connection"];
             /**
              * @description Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise
              * @enum {string}
@@ -3857,7 +3871,7 @@ export interface components {
             /** @description Why the change happens when the action alone does not, such as expired temporary environment */
             reason?: string;
             /**
-             * @description Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file
+             * @description Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering whose producers file names no producer
              * @enum {string}
              */
             rendersOn?: "workload" | "control-plane";
@@ -3873,11 +3887,23 @@ export interface components {
              */
             wrap?: "manage";
         };
+        "Delivery.ProvisionNote": {
+            /** @description The catalog code, of family info */
+            code: string;
+            /** @description The consumer configuration the note is about */
+            configuration: string;
+            /** @description What the note says */
+            message: string;
+            /** @description The next step */
+            next?: string;
+        };
         "Delivery.ProvisionPlan": {
             /** @description The resource changes, by configuration */
             changes?: components["schemas"]["Delivery.ProvisionChange"][] | null;
             /** @description The environment the changes apply in */
             environment: string;
+            /** @description What the plan says beside the changes, never a refusal */
+            notes?: components["schemas"]["Delivery.ProvisionNote"][] | null;
             /** @description The consumer contract reference the changes render */
             revision?: string;
             /** @description Why the changes may be incomplete; empty when Pacto read both revisions */

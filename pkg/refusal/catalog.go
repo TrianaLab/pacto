@@ -345,6 +345,10 @@ const (
 	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
 	AvailabilityUnchecked       Code = "AVAILABILITY_UNCHECKED"
 	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
+	// ConnectionOutputsUndeclared: a consumer's configuration names an
+	// offering whose outputs declare nothing a claim gives the workload, so
+	// Pacto wires no connection for it.
+	ConnectionOutputsUndeclared Code = "ConnectionOutputsUndeclared"
 )
 
 // Shared next steps and MCP tools.
@@ -652,4 +656,5 @@ var catalog = []Entry{
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
+	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the offering's producers.yaml", MCP: "pacto_check"},
 }

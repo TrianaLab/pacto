@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -56,12 +58,84 @@ type Observed struct {
 	Detection string `json:"detection" yaml:"detection" doc:"The detection that observed it"`
 }
 
-// Outputs is what a claim gives the consuming workload: connection keys
-// (a Secret in the service's namespace), or an identity binding.
+// Outputs is what a claim gives the consuming workload: connection keys in
+// the Secret it names in the service's namespace, or an identity binding.
+// Pacto wires a connection only for what they declare (WorkloadSecret).
 type Outputs struct {
-	Keys        []string        `json:"keys,omitempty" yaml:"keys,omitempty" doc:"The connection keys a claim's Secret holds"`
-	Identity    *IdentityOutput `json:"identity,omitempty" yaml:"identity,omitempty" doc:"The field the workload's ServiceAccount is passed to"`
-	SecretStore string          `json:"secretStore,omitempty" yaml:"secretStore,omitempty" doc:"The secrets-store offering ref the keys of a control-plane offering land in"`
+	Keys []string `json:"keys,omitempty" yaml:"keys,omitempty" doc:"The connection keys a claim's Secret holds"`
+	// Secret is the name of the Secret the keys land in, as the producer
+	// writes it: SecretNamePlaceholder stands for the claim's resource name,
+	// the composite's metadata.name.
+	Secret string `json:"secret,omitempty" yaml:"secret,omitempty" doc:"The name of the Secret the keys land in; {name} stands for the claim's resource name"`
+	// KeyMap renames: the key of the Secret each connection key the
+	// workload reads is read from (the key itself otherwise).
+	KeyMap      map[string]string `json:"keyMap,omitempty" yaml:"keyMap,omitempty" doc:"The Secret key each connection key the workload reads is read from"`
+	Identity    *IdentityOutput   `json:"identity,omitempty" yaml:"identity,omitempty" doc:"The field the workload's ServiceAccount is passed to"`
+	SecretStore string            `json:"secretStore,omitempty" yaml:"secretStore,omitempty" doc:"The secrets-store offering ref the keys of a control-plane offering land in"`
+}
+
+// SecretNamePlaceholder stands, in Outputs.Secret, for the claim's
+// resource name.
+const SecretNamePlaceholder = "{name}"
+
+// WorkloadSecret is the Secret, in the consumer's namespace, a claim of
+// resource gives its workload, and whether b declares one: a workload
+// offering whose outputs name keys and the Secret they land in. A nil
+// binding declares none.
+func (b *Binding) WorkloadSecret(resource string) (string, bool) {
+	if b == nil || b.RendersOn == RendersOnControlPlane || len(b.Outputs.Keys) == 0 || b.Outputs.Secret == "" {
+		return "", false
+	}
+	return strings.Replace(b.Outputs.Secret, SecretNamePlaceholder, resource, 1), true
+}
+
+// UndeclaredOutputs is why an offering with the producers file b (nil for
+// none) gives the workload nothing Pacto can wire, "" when its outputs
+// declare what a claim gives: keys and their Secret, an identity binding or
+// a secrets-store.
+func (b *Binding) UndeclaredOutputs() string {
+	switch {
+	case b == nil:
+		return "it ships no " + OfferingFile
+	case b.Outputs.Identity != nil || b.Outputs.SecretStore != "":
+		return ""
+	case len(b.Outputs.Keys) == 0:
+		return "its " + OfferingFile + " declares no outputs"
+	case b.Outputs.Secret == "":
+		return "its " + OfferingFile + " declares keys but no outputs.secret they land in"
+	}
+	return ""
+}
+
+// UndeclaredOutputsNote is the words of ConnectionOutputsUndeclared for the
+// configuration that names offering, whose producers file is b: "" when b
+// declares what a claim gives the workload.
+func (b *Binding) UndeclaredOutputsNote(configuration, offering string) string {
+	why := b.UndeclaredOutputs()
+	if why == "" {
+		return ""
+	}
+	return "configuration " + configuration + " names offering " + offering + ", which gives the workload no keys, so Pacto wires no connection for it: " + why
+}
+
+// ReadBinding reads the producers file of an offering bundle fsys: nil for
+// none.
+func ReadBinding(fsys fs.FS) (*Binding, error) {
+	if fsys == nil {
+		return nil, nil
+	}
+	data, err := fs.ReadFile(fsys, OfferingFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", OfferingFile, err)
+	}
+	b, err := ParseBinding(data)
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
 }
 
 // IdentityOutput passes the consuming workload's ServiceAccount to a field
@@ -90,6 +164,15 @@ func ParseBinding(data []byte) (Binding, error) {
 	return b, b.valid()
 }
 
+// NamesProducer reports whether b says anything of what makes the
+// offering: a producer by environment or observed, kinds it creates, an
+// adoption or the control plane. A file that declares only outputs (an
+// offering a catalog package the platform team installs makes, such as a
+// starter) names none, as no file does.
+func (b *Binding) NamesProducer() bool {
+	return b != nil && (len(b.Producers) > 0 || b.Observed != nil || len(b.Creates) > 0 || b.Adopts || b.RendersOn == RendersOnControlPlane)
+}
+
 // Adopted reports whether b's claims adopt what already runs: a wrapped
 // workload, or a producer a detection observed. Nil adopts nothing.
 func (b *Binding) Adopted() bool { return b != nil && (b.Adopts || b.Observed != nil) }
@@ -103,6 +186,14 @@ func (b Binding) valid() error {
 		return fmt.Errorf("%s names %d producers and %d kinds it creates, at most %d each", OfferingFile, len(b.Producers), len(b.Creates), maxBindingEntries)
 	case b.Observed != nil && (b.Observed.Name == "" || b.Observed.Detection == "" || len(b.Producers) > 0):
 		return fmt.Errorf("%s: an observed producer names its name and detection, and the file names no producer by ref beside it", OfferingFile)
+	}
+	if b.Outputs.Secret != "" && strings.Count(b.Outputs.Secret, SecretNamePlaceholder) != 1 {
+		return fmt.Errorf("%s: outputs.secret %q names the claim's resource as %s exactly once", OfferingFile, b.Outputs.Secret, SecretNamePlaceholder)
+	}
+	for k, from := range b.Outputs.KeyMap {
+		if from == "" || !slices.Contains(b.Outputs.Keys, k) {
+			return fmt.Errorf("%s: outputs.keyMap maps %s, which is no key of outputs.keys, or from no Secret key", OfferingFile, k)
+		}
 	}
 	for env, ref := range b.Producers {
 		if env == "" || ref == "" {

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -104,11 +103,12 @@ type ProvisionChange struct {
 	Expires string `json:"expires,omitempty" format:"date-time" doc:"When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire"`
 	// RendersOn is where the offering's claims render, from its producers
 	// file: workload (the cluster of the consumer's Stage) or control-plane
-	// (the hub). Empty for an offering that ships no producers file, so the
-	// plan digests of those are unchanged.
+	// (the hub). Empty for an offering whose producers file names no
+	// producer (producer.Binding.NamesProducer), so the plan digests of
+	// those are unchanged.
 	// +optional
 	// +kubebuilder:validation:Enum=workload;control-plane
-	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering whose producers file names no producer"`
 	// Cluster is the uid of the cluster the change renders on; empty when
 	// the offering ships no producers file or Pacto cannot tell the hub.
 	// +optional
@@ -117,6 +117,11 @@ type ProvisionChange struct {
 	// change, so their plan digests are unchanged.
 	// +optional
 	Restore *RestoreParams `json:"restore,omitempty" doc:"What a restore change brings back and where; absent on every other change"`
+	// Connection is what the change gives the consumer's workload: the
+	// Secret its offering's outputs declare and the keys read from it; nil
+	// when they declare none, for a delete and for a restore.
+	// +optional
+	Connection *Connection `json:"connection,omitempty" doc:"The Secret the offering's outputs declare and the keys the workload reads from it; absent when they declare none"`
 	// Replaces lists, on a restore, the objects in the target namespace
 	// the restore would replace.
 	// +optional
@@ -137,6 +142,21 @@ type ProvisionPlan struct {
 	// Unknown says why the changes may be incomplete.
 	// +optional
 	Unknown []string `json:"unknown,omitempty" doc:"Why the changes may be incomplete; empty when Pacto read both revisions"`
+	// Notes are what the plan says beside the changes, never a refusal:
+	// each changed configuration whose offering declares nothing it gives
+	// the workload (ConnectionOutputsUndeclared).
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Notes []ProvisionNote `json:"notes,omitempty" doc:"What the plan says beside the changes, never a refusal"`
+}
+
+// ProvisionNote is one note of a provision plan: a catalog code of family
+// info, the configuration it is about, what it says and the next step.
+type ProvisionNote struct {
+	Code          string `json:"code" doc:"The catalog code, of family info"`
+	Configuration string `json:"configuration" doc:"The consumer configuration the note is about"`
+	Message       string `json:"message" doc:"What the note says"`
+	Next          string `json:"next,omitempty" doc:"The next step"`
 }
 
 // ProvisionInput is what PlanProvision reads: the consumer revision that ran
@@ -303,8 +323,15 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
-		if b := side.binding; b != nil {
+		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
+		}
+		if cur != nil {
+			c.Connection = connectionOf(cur.binding, c.Name)
+			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
+				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
+			}
 		}
 		p.Changes = append(p.Changes, c)
 	}
@@ -404,21 +431,11 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 // offeringBinding is the producers file an offering bundle ships, nil when
 // it ships none, and why when it cannot be read.
 func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
-	if fsys == nil {
-		return nil, ""
-	}
-	data, err := fs.ReadFile(fsys, producer.OfferingFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
-	}
-	if err != nil {
-		return nil, "cannot read " + producer.OfferingFile + ": " + err.Error()
-	}
-	b, err := producer.ParseBinding(data)
+	b, err := producer.ReadBinding(fsys)
 	if err != nil {
 		return nil, err.Error()
 	}
-	return &b, ""
+	return b, ""
 }
 
 // deletionPolicy is Orphan for a request whose data outlives a delete (a

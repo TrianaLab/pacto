@@ -102,6 +102,9 @@ const (
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
 	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
+	// An offering a configuration names that declares nothing it gives the
+	// workload: no connection is wired.
+	CodeConnectionOutputsUndeclared Code = Code(refusal.ConnectionOutputsUndeclared)
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -237,6 +240,7 @@ var registry = map[Code]codeMeta{
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
+	CodeConnectionOutputsUndeclared:    {CategoryInconclusive, SeverityInfo},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeWrapValuesUnobservable:         {CategoryInconclusive, SeverityInfo},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},

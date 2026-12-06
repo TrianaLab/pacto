@@ -55,6 +55,7 @@ creates:
   - {group: rds.aws.upbound.io, kind: Instance}
 outputs:
   keys: [host, port, username, password]
+  secret: "{name}-conn"
 ```
 
 - `producers` holds one producer per environment the offering is available
@@ -67,8 +68,10 @@ outputs:
   the extra resources a function asks for. A kind outside `creates`, a kind it cannot read and any
   RBAC, admission, CRD, certificate, `Namespace` or `ServiceAccount` kind is
   `ProducerResourceNotAllowed`.
-- `outputs` names the connection keys a claim's Secret holds, or the claim
-  field the workload's ServiceAccount is passed to (`identity`).
+- `outputs` names what a claim gives the workload: connection keys and the
+  Secret they land in, or the claim field the workload's ServiceAccount is
+  passed to (`identity`). [Connection Secrets](connection-secrets.md)
+  describes how Pacto wires them.
 
 A field that grants access in a producer, such as an AWS role policy, a
 service account in an `Object` manifest or a chart's `rbac` values, is
@@ -87,21 +90,9 @@ pins, never by label alone. A control-plane offering names
 `outputs.secretStore` or an `identity` output, since its keys never cross the
 member link.
 
-The connection Secret lands in the service's namespace. In platform mode
-Pacto adds one patch to the Kustomization it created for a managed Stage,
-an `envFrom` entry for that Secret, and mediation accepts no other patch
-there. The entry goes to the workload's only container, whatever its name,
-at the pod template of its kind (a CronJob's under `jobTemplate`). When the
-workload has several containers it goes to the one named like the service,
-and with none of that name the promote is refused with
-`ConnectionContainerAmbiguous`. When Pacto cannot read the containers, or
-the Secrets the version gives, the promote holds for a person with
-`ConnectionContainersUnread` and the existing patch stays. Pacto removes the
-patch only for a version that gives no connection Secret. Anywhere else `pacto delivery plan` prints the snippet to add, and
-Resources reads `wired: yes`, `no` or `unknown` from whether the workload
-references the Secret. An `identity` output sets the bound claim field to
-the workload's ServiceAccount. Once a claim is Ready the adapter compares
-the kinds it composed with `creates` and reports each extra kind as
+An `identity` output sets the bound claim field to the workload's
+ServiceAccount. Once a claim is Ready the adapter compares the kinds it
+composed with `creates` and reports each extra kind as
 `ProducerResourceNotAllowed`.
 
 ## Plan and publish a producer
