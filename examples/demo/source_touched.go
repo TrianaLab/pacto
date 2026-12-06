@@ -63,15 +63,16 @@ func (demoAdoptionPlanner) Publish(context.Context, block.Plan, block.Approval) 
 	return block.Ref{}, refusal.New(refusal.AdoptionDeclarationInvalid, "declaration", "a person commits the declaration in Git next to the application: Pacto publishes no adoption")
 }
 
-// demoVclusterOffering is the environment offering the test environment's
-// placement pins: a virtual cluster per request.
+// demoVclusterOffering is the environment offering the staging environment
+// on the edge cluster pins: a virtual cluster per request.
 var demoVclusterOffering = demoProducerRegistry + "/offerings/vcluster@" + makerDigest("environment-offering vcluster 0.21.0")
 
-// demoPlacements are the installation's published placements: test runs on
-// a virtual cluster per request, created from demoVclusterOffering.
+// demoPlacements are the installation's published placements: staging on
+// the edge cluster runs a virtual cluster per request, created from
+// demoVclusterOffering.
 func demoPlacements() []block.Block {
-	tag := "test-1"
+	tag := "edge-cluster-staging-1"
 	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.PlacementsRepository, Version: tag, Digest: makerDigest("placement " + tag)},
-		Kind: block.KindPlacement, Name: "test", Version: tag, Files: map[string][]byte{"placement.yaml": []byte("environment: test\ntarget:\n  offering: " + demoVclusterOffering + "\n")},
+		Kind: block.KindPlacement, Name: "edge-cluster-staging", Version: tag, Files: map[string][]byte{"placement.yaml": []byte("environment: edge-cluster/staging\ntarget:\n  offering: " + demoVclusterOffering + "\n")},
 		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
 }
