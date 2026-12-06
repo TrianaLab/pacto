@@ -23,6 +23,8 @@ var query = new URLSearchParams(self.location.search);
 self.__pactoFleet = query.get("fleet") || "";
 self.__pactoCluster = query.get("cluster") || "";
 self.__pactoOrg = query.get("org") || ""; // ?org=large or flat: the delivery profile (source_delivery_org.go)
+self.__pactoScale = query.get("scale") || ""; // ?scale=: the cardinality multiplier (source_scale.go)
+query.delete("scale");
 query.delete("fleet");
 query.delete("cluster");
 query.delete("org");

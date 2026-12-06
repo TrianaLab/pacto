@@ -186,6 +186,7 @@ func demoClusterJoins() delivery.ClusterJoinList {
 		}
 		l.Clusters = append(l.Clusters, st)
 	}
+	l.Clusters = append(l.Clusters, scale.members()...)
 	return delivery.MatchCandidates(l, demoCandidates(), demoNow())
 }
 

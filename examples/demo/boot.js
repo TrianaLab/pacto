@@ -372,6 +372,8 @@
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
   var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
   if (org) { engineURL.searchParams.set("org", org); }
+  var scale = new URLSearchParams(window.location.search).get("scale"); // the cardinality multiplier (source_scale.go)
+  if (scale) { engineURL.searchParams.set("scale", scale); }
   var worker;
   var down = false;
   var calls = {};

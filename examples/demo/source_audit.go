@@ -280,7 +280,7 @@ func auditDemoDesc(path, id, kind, action, actor, object, subject string, at tim
 func auditServices(q *fleet.Query) []string {
 	var out []string
 	for _, s := range q.SnapshotForSerialization().Services {
-		if !s.Inferred() {
+		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
 		}
 	}

@@ -90,6 +90,7 @@ func (d *demoDeclarer) seedDrafts() {
 		dr.digest = digestOf(key + "\n" + dr.tag)
 		d.drafts[key] = append(d.drafts[key], dr)
 	}
+	d.drafts[key] = append(d.drafts[key], scale.drafts(key)...)
 }
 
 // CanWrite implements dashboard.Declarer: the demo saves drafts in the tab.
