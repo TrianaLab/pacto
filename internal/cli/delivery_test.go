@@ -200,6 +200,22 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 	expect(t, servedVersions(none)() == nil, "served at neither")
 }
 
+// TestDeliveryClientReadsTheClusterIDAsTheServer: the MCP delivery clients
+// read the cluster's id with the server's credentials, so a caller whose
+// token may not read kube-system plans the cluster the promoter binds.
+func TestDeliveryClientReadsTheClusterIDAsTheServer(t *testing.T) {
+	d := deliveryDeps("agent", nil)
+	d.clusterConfig = func() (*rest.Config, error) { return &rest.Config{Host: "https://k8s"}, nil }
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace",
+		"metadata": map[string]any{"name": "kube-system", "uid": "uid-server"}}}
+	d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) {
+		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns), nil
+	}
+	c := deliveryClientsFor(nil, "", "", nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	id, ok := c.ClusterID(t.Context())
+	expect(t, ok && id == "uid-server", "cluster id %q %v", id, ok)
+}
+
 func runDelivery(t *testing.T, d deps, format string, args ...string) (string, error) {
 	t.Helper()
 	v := viper.New()

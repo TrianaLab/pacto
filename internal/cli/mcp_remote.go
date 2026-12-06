@@ -606,16 +606,20 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members,
 	provisioned func(context.Context) ([]fleet.RawProvisioning, string), d deps) func(dyn dynamic.Interface) *app.Delivery {
 	// API discovery is the same for every caller: read once, as the server.
+	// So is the cluster's id, which a caller's token may not read.
 	var scope delivery.ScopeFunc
 	var infra delivery.InfraFunc
+	var clusterID func(context.Context) (string, bool)
 	if d.clusterConfig != nil {
 		cfg, _ := d.clusterConfig()
 		scope, infra = app.DiscoveryScope(cfg)
+		clusterID = newHomeCluster(cfg, d).UID
 	}
 	versions := servedVersions(d)
 	return func(dyn dynamic.Interface) *app.Delivery {
 		return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
-			ServedVersions: versions, Members: members, TrustedRoot: trustedRoot, Provisioned: provisioned}).CheckOfferings()
+			ServedVersions: versions, Members: members, TrustedRoot: trustedRoot, Provisioned: provisioned,
+			ClusterID: clusterID}).CheckOfferings()
 	}
 }
