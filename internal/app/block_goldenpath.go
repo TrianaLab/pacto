@@ -27,6 +27,9 @@ type goldenPathPlanner struct{ s *Service }
 // no template key verified is held: the plan needs a person
 // (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if dropsDependency(c) {
+		return planLifecycle(ctx, pl.s, c) // a golden path is a published contract: its next version drops the dependency
+	}
 	if c.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Plan(ctx, c)
 	}
@@ -85,6 +88,9 @@ func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment
 // written into the caller's working tree, never pushed: the person or agent
 // proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if dropsDependency(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
+	}
 	if p.Change.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Publish(ctx, p, a)
 	}
@@ -233,4 +239,10 @@ func offeringPicks(e *block.Edit) ([]OfferingPick, error) {
 	}
 	slices.SortFunc(out, func(a, b OfferingPick) int { return strings.Compare(a.Offering, b.Offering) })
 	return out, nil
+}
+
+// dropsDependency says c is the next version of a published golden path
+// that drops what it bundles (dependencies.<name>: null), as a service's.
+func dropsDependency(c block.Change) bool {
+	return c.Start == nil && c.Edit != nil && len(c.Edit.Set) > 0
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/Masterminds/semver/v3"
 
@@ -23,6 +25,14 @@ type demoGoldenPathPlanner struct{ q func() *fleet.Query }
 func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
+	}
+	if c.Edit != nil && len(c.Edit.Set) > 0 {
+		// the next version of a golden path drops what it bundles, as a service's drops a dependency
+		text := fmt.Sprintf("# %s, next version\n", c.Name)
+		for _, k := range slices.Sorted(maps.Keys(c.Edit.Set)) {
+			text += k + ": null\n"
+		}
+		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path edit\n" + text)}, nil
 	}
 	v, verr := semver.StrictNewVersion(c.Version)
 	switch {

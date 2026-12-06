@@ -12,7 +12,7 @@ import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
 import { ownsToday } from './home.ts';
-import type { RepositoryEntityDetail } from '../../../lib/api.ts';
+import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
@@ -299,6 +299,18 @@ export const readClusters = (): Promise<string[] | null> => cached('arr:clusters
 // the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
 export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
+// What a golden path bundles (the mockup's d.gp): the offerings its current revision's dependencies request, each with
+// the dependency that requests it (the path its next version drops); null when Pacto could not read the revision.
+export type Bundle = { offering: string; dep: string };
+export function readBundles(key: string): Promise<Bundle[] | null> {
+  return cached(`arr:bundles:${key}`, () => soft((async () => {
+    const d = await api.fleetEntityDetail('service', key);
+    const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
+    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+    if (r?.entity.kind !== 'revision') return null;
+    return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
+  })()));
+}
 
 // The platform map as the ladder document takes it (ladder.schema.json): the environments, the named ladders over them
 // with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the

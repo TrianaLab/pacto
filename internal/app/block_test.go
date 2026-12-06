@@ -216,6 +216,33 @@ func TestKernelServiceLifecycle(t *testing.T) {
 	}
 }
 
+// TestKernelGoldenPathDropsBundle: the next version of a published golden
+// path that drops an offering it bundles is planned as a service's, from
+// the newest version its repository holds, and published from its folder.
+func TestKernelGoldenPathDropsBundle(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	ctx, k := kernelCtx(t.Context(), claimBase(e)), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	p, _ := k.PlanChange(ctx, claimChange(e))
+	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindGoldenPath, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": nil}}}
+	if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal("a golden path took a path its kind does not list:", err)
+	}
+	// the contract's own dependencies are what it can drop: a name it does not declare is refused by the lifecycle draft
+	c.Edit.Set = map[string]any{"dependencies.billing": nil}
+	if _, err := k.PlanChange(ctx, c); err == nil || !strings.Contains(err.Error(), "declares no dependency named billing") {
+		t.Fatal(err)
+	}
+	p.Change, p.Change.Edit = c, c.Edit
+	if _, err := (goldenPathPlanner{e.svc}).Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal(err)
+	}
+}
+
 // TestKernelAcceptEdit: an accept edit plans the acceptance record through
 // the accept engine and publishes it bound to the intent: an agent's
 // approval writes an acceptance draft.

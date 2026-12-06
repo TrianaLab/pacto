@@ -101,7 +101,7 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
-			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
+			AuditPredicate: predicateSigned, EditPaths: GoldenPathEditPaths, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateProvision,
@@ -159,6 +159,10 @@ var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<en
 func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string, error) {
 	return func(context.Context, *Kernel, Target) ([]byte, string, error) { return doc, "embedded", nil }
 }
+
+// GoldenPathEditPaths are the paths of a published golden path a change
+// sets in its next version: an offering it bundles, dropped (set to null).
+var GoldenPathEditPaths = []string{"dependencies.<name>"}
 
 // ServiceEditPaths are the paths of a published service's contract a
 // change sets in its next version: its lifecycle, and a dependency it drops

@@ -187,6 +187,9 @@ for (const rk of Object.keys(REAL).sort()) {
     // demo's soak into prod): each fleet gates its own environments, as an extra gate below
     const pg = (x) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(x.split(' > ').pop());
     if (best && pg(k) && pg(best)) { used.add(best); continue; }
+    // a dialog's furniture (Close, Code) under a control the real build lacks: the missing control is reported itself,
+    // and the same button under another dialog is no copy of it
+    if (best && k.includes(' > ') && (label(k) === label(best) || [k, best].every((x) => /^Agent prompt: /.test(label(x)))) && !(pre(k) in r)) { used.add(best); add(route, 'missing', k, w); continue; }
     if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
