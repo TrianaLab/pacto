@@ -2757,3 +2757,17 @@
     - internal/mcp.TestServedRefusalsMiddleware
     - pkg/refusal.TestServedHidesTransportErrors
   mutation: 'the servedRefusals middleware left unregistered on an HTTP server turned TestHTTPServerServesRefusals red; servedErrors made to return every answer as it is turned TestRestrictedCallersReadNoTransportError red. Restored green.'
+- id: SEC-C-245
+  source: p12-independent
+  severity: high
+  actor: A7
+  scenario: 'The hub''s adapter created any claim a member''s hand-off stream asked for, in any namespace, for any service, from any offering or adapter repository -> a compromised member recorder key created claims in the hub''s other teams'' namespaces and made the hub pull and render artifacts from a registry the installation never trusted (p12 F14 follow-up).'
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/crossplane-adapter/main.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/cmd/delivery/main.go, pkg/delivery/placement.go, pkg/refusal/catalog.go, docs/producers.md]
+  status: fixed
+  fix: 5943c2fc4
+  tests:
+    - 'integrations/kubernetes/internal/crossplaneadapter.TestHandoffCreatesOnlyWhatThePlacementPlaces'
+    - 'integrations/kubernetes/internal/crossplaneadapter.TestLoadHandoffPlacement'
+    - 'integrations/kubernetes/internal/delivery.TestMemberHandoffPublishesPlacement'
+  mutation: 'Runner.handoffScope made to pass every change; TestHandoffCreatesOnlyWhatThePlacementPlaces went red (the hub pulled the foreign offering and applied out-of-placement claims), restored green.'
