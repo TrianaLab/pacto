@@ -720,11 +720,15 @@
       },
       "security-attacks": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "integrations/kubernetes/cmd/crossplane-adapter",
+          "tests/acceptance/kind/hostile"
         ],
         "paths": [
           "integrations/kubernetes/Dockerfile",
+          "integrations/kubernetes/cmd/crossplane-adapter/**",
           "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/hostile/**",
           "tests/acceptance/kind/security-attacks.sh"
         ]
       },

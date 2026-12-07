@@ -309,10 +309,3 @@ func documentRepo(c block.Change) string {
 	}
 	return ""
 }
-
-// IsDocument reports whether kind k is an installation document, which
-// only a person who may change the installation publishes from a shared
-// dashboard.
-func IsDocument(k block.Kind) bool {
-	return slices.Contains([]block.Kind{block.KindLadder, block.KindPolicy, block.KindPlacement, block.KindAgentAccess, block.KindSettings}, k)
-}

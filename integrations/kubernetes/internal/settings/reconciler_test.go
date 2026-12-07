@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -418,8 +419,8 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 	} {
 		values := "widened: true\n"
 		parts := strings.Split(key, ".")
-		for i := len(parts) - 1; i >= 0; i-- {
-			values = parts[i] + ":\n" + indent(values)
+		for _, part := range slices.Backward(parts) {
+			values = part + ":\n" + indent(values)
 		}
 		for _, who := range []struct {
 			agent bool

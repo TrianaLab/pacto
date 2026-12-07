@@ -440,7 +440,7 @@ YAML
   kubectl wait --for=condition=Established --timeout=60s crd/compositeresourcedefinitions.apiextensions.crossplane.io >/dev/null \
     || fail "the XRD kind is not served"
   ( cd "$_PACTO_ROOT" && CGO_ENABLED=0 go build -o "$work/hostile" ./tests/acceptance/kind/hostile ) || fail "building the hostile helper failed"
-  ( cd "$_PACTO_ROOT/integrations/kubernetes" && CGO_ENABLED=0 go build -o "$work/crossplane-adapter" ./cmd/crossplane-adapter ) \
+  ( cd "$_PACTO_ROOT/integrations/kubernetes/cmd/crossplane-adapter" && CGO_ENABLED=0 go build -o "$work/crossplane-adapter" . ) \
     || fail "building the crossplane-adapter failed"
   mkdir -p "$work/trust"
   out="$("$work/hostile" handoff "$work/trust" "127.0.0.1:${LOCAL_REG_PORT}/acme/provision-records" "$hub" "127.0.0.1:${LOCAL_REG_PORT}/acme" 2>&1)" \

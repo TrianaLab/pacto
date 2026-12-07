@@ -95,7 +95,7 @@ spec:
             {{- $installer := "pacto-composition-installer" }}
             {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
             {{- $kubeconfig := printf "%s-kubeconfig"
-                  (ternary (default $name $env) $name (eq $ns "pacto-environments")) }}
+                  (ternary (default $name $env) $name (or (eq $ns "pacto-environments") (hasPrefix "pacto-env-" $ns))) }}
             {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
             {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is the mirrored 0.38.0 archive below. */}}
