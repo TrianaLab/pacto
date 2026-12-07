@@ -230,9 +230,6 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 	}
 	stage.Status = StageStatus{}
 	src.pactos, src.pactosErr = nil, errors.New("forbidden")
-	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: "+refusal.CauseInVerdict) || in.RunningCause != "forbidden" {
-		t.Errorf("unlisted: got %q, cause %q", in.RunningWhy, in.RunningCause)
-	}
 	listingInFixedWords(t, src, spec, stage, now)
 }
 
@@ -293,10 +290,14 @@ func TestPlanInputCausesReachTheVerdicts(t *testing.T) {
 	}
 }
 
-// listingInFixedWords: a restricted remote caller reads the listing
-// failures in fixed words (sec-c p12 fixH).
+// listingInFixedWords: an unlisted Pacto says why the running revision is
+// unknown, its cause kept apart (sec-c p12 fixL), and a restricted remote
+// caller reads the listing failures in fixed words (sec-c p12 fixH).
 func listingInFixedWords(t *testing.T, src *fakeSources, spec OperationSpec, stage StageObject, now time.Time) {
 	t.Helper()
+	if in, _ := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: "+refusal.CauseInVerdict) || in.RunningCause != "forbidden" {
+		t.Errorf("unlisted: got %q, cause %q", in.RunningWhy, in.RunningCause)
+	}
 	src.stagesErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
 	in, _ := AssemblePlanInput(refusal.Remote(context.Background()), src, spec, stage, ClassController, now, false)
 	if strings.Contains(in.RunningWhy, "forbidden") || !strings.Contains(in.RunningWhy, refusal.CauseInVerdict) || in.RunningCause != refusal.CauseHidden ||
