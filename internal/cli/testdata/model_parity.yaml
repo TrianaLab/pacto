@@ -377,8 +377,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "label: 'Remove producer'"}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Remove producer plans the delete and names the offerings that render through it"
+      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "heading: 'Delete producer'"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it"
 
   cluster-member:
     block: cluster-member
