@@ -3208,3 +3208,17 @@
     - tests/release.TestReleaseCSecurityLedgerSelfTest
     - tests/release.TestReleaseCSecurityLedgerIsClosed
   mutation: 'Restored the ancestor-only rule in statusProblems: the self-test case "squash-merged row cites its PR" went red and TestReleaseCSecurityLedgerIsClosed failed on the 86 rows that cite #641 or #646. Restored green.'
+- id: SEC-C-263
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'SEC-C-262 rewrote only the #641/#646 rows to a PR number; the 54 fix SHAs committed on feat/sec2-trust (SEC-C-221..SEC-C-262 among them, and SEC-C-262''s own 9218cb4c3) are branch commits a squash merge orphans, and the PR that will carry them has no number yet -> a squash simulation (git merge --squash feat/sec2-trust onto origin/main, then TestReleaseCSecurityLedgerIsClosed) failed with 70 "neither a commit reachable from HEAD nor a merged PR" problems. Decision: no rewrite when the PR opens; the checker blames the ledger at HEAD and accepts a branch SHA when every "fix:" line citing it was last written by a squash-merge commit (subject ending "(#NNN)"), so that PR number is the reference. A plain branch commit still has to be reachable, and the cited tests stay the evidence.'
+  owner: 515-S13
+  files: [tests/release/security_ledger_test.go]
+  status: fixed
+  fix: f3f3468b2
+  tests:
+    - tests/release.TestSquashCarriedFixes
+    - tests/release.TestReleaseCSecurityLedgerSelfTest
+    - tests/release.TestReleaseCSecurityLedgerIsClosed
+  mutation: 'Dropped the squashCarried clause from statusProblems: the self-test case "branch commit a squash merge carried" went red, and the squash simulation onto origin/main failed TestReleaseCSecurityLedgerIsClosed again on the branch SHAs. Made squashCarriedFixes ignore the subject: TestSquashCarriedFixes went red on ccc333. Restored green.'
