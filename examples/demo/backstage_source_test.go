@@ -45,7 +45,7 @@ func TestDemoBackstageInferredOwner(t *testing.T) {
 // payments-service's declared owner changes nothing it decides.
 func TestDemoBackstageDeclaredOwnerUnchanged(t *testing.T) {
 	s := demoFleet(t).Services["payments-service"]
-	if s.Owner.KeyString() != "team:payments-team" || s.OwnerProvenance != fleet.OwnerProvenanceDeclared || s.BusinessDomain != "payments" {
+	if s.Owner.KeyString() != "team:payments" || s.OwnerProvenance != fleet.OwnerProvenanceDeclared || s.BusinessDomain != "payments" {
 		t.Errorf("payments-service owner %q (%s) domain %q", s.Owner.KeyString(), s.OwnerProvenance, s.BusinessDomain)
 	}
 }

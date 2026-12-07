@@ -319,12 +319,16 @@ check("prod held payments 2.4.1 for team payments: it declares no prod environme
 const evals = (json(call("GET", "/api/delivery/operations/test/pay-agent-promote-17")).operation?.status?.verdicts || []).find((v) => v.gate === "evals");
 check("pay-agent 1.1.0 failed evals its runner signed", evals?.result === "Fail" && evals.citation?.runner === "story-evals" && !!evals.citation?.runnerBundle, JSON.stringify(evals?.citation?.runner));
 // A sequential owner handover is a change, never a dispute: payments-service 2.1.0
-// moved from team/payments to payments-team, and no OWNER_CONFLICT names it.
+// moved from team/payments to payments-team and 2.1.3 to payments, and no
+// OWNER_CONFLICT names it. orders-service is the one dispute the demo keeps.
 const payChanges = json(call("GET", "/api/fleet/entities/service?key=payments-service")).service?.changes?.items || [];
 const ownerConflicts = (snap.limitations || []).filter((l) => l.code === "OWNER_CONFLICT").map((l) => l.message);
-check("payments-service 2.1.0 is an owner change and no OWNER_CONFLICT names it",
-  payChanges.some((e) => e.kind === "owner" && e.change === "changed" && e.revision?.version === "2.1.0")
+const ownerChangeAt = (v) => payChanges.some((e) => e.kind === "owner" && e.change === "changed" && e.revision?.version === v);
+check("payments-service 2.1.0 and 2.1.3 are owner changes and no OWNER_CONFLICT names it",
+  ownerChangeAt("2.1.0") && ownerChangeAt("2.1.3")
     && ownerConflicts.length > 0 && !ownerConflicts.some((m) => /payments-service/.test(m)), ownerConflicts.join("; "));
+check("the one OWNER_CONFLICT is orders-service between commerce-team and team/commerce",
+  ownerConflicts.length === 1 && /orders-service/.test(ownerConflicts[0]) && /commerce-team/.test(ownerConflicts[0]) && /team\/commerce/.test(ownerConflicts[0]), ownerConflicts.join("; "));
 // A change's time comes only from delivery records, read when asked (reached):
 // the story payments service reached its Stages by signed records. test/payments
 // records a gap (seq 6), so its earliest move read may not be its first: the

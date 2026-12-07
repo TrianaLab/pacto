@@ -93,13 +93,13 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
 
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] happy: a problem offers explain cause and a prompt to fix everything', async ({ page }) => {
-    await open(page, `#/owners/payments-team`);
+    await open(page, `#/owners/payments`);
     await expect(view(page)).toContainText('Needs attention');
     await btn(page, 'Explain cause').click();
     await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
   });
   test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
-    await open(page, `#/owners/payments-team`);
+    await open(page, `#/owners/payments`);
     const m = btn(page, 'Message owner');
     await expect(m).toBeVisible({ timeout: 3000 });
     await expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
@@ -189,7 +189,7 @@ test.describe('UC-EXTERNAL', () => {
 
 test.describe('UC-OWNERS', () => {
   test('[UC-OWNERS] happy: a team, a person and a domain each show what they own', async ({ page }) => {
-    await open(page, '#/owners/payments-team'); await expect(view(page)).toContainText('Every service it owns');
+    await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
     await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
     await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
   });
@@ -198,12 +198,12 @@ test.describe('UC-OWNERS', () => {
     await unknownEntity(page, '#/people/no-such-person-e2e');
     await unknownEntity(page, '#/domains/no-such-domain-e2e');
     // a team with more services than one page holds pages them (Previous page, Next page)
-    await open(page, '#/owners/payments-team'); await pagesIfLong(page);
+    await open(page, '#/owners/payments'); await pagesIfLong(page);
   });
   test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
     // the mockup's summary names its own seeded offerings; the port draws the same "<offering> <n>" summary from the demo's
     const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
-    await open(page, '#/owners/payments-team');
+    await open(page, '#/owners/payments');
     const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services?$/, ' $1').trim());
     expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
     await expect(fold.locator('summary')).toContainText(chips.join(' · '));

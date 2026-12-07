@@ -3976,8 +3976,8 @@ export const ROUTES: Route[] = [
   { name: 'overview map focus', hash: '#/fleet?focus=orders-service&rail=open' },
   // #600 P15: Home scoped to a team (what needs you beside the map), its decisions, its all
   // clear, and the change feed with its window, its type and its table view.
-  { name: 'my work', open: openMyWork('team:payments-team') },
-  { name: 'my work decisions', open: openMyWork('team:payments-team', true) },
+  { name: 'my work', open: openMyWork('team:payments') },
+  { name: 'my work decisions', open: openMyWork('team:payments', true) },
   { name: 'my work all clear', open: openMyWork('team:team/payments', false, true) },
   { name: 'feed', hash: '#/fleet/feed' },
   { name: 'feed 7 days published', hash: '#/fleet/feed?window=7d&type=publish' },

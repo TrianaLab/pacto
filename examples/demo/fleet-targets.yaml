@@ -41,7 +41,7 @@ targets:
     kind: kubernetes-workload
     name: payments/payments-service
     service: payments-service
-    resolvedRef: oci://ghcr.io/trianalab/pacto/payments-service:2.1.0
+    resolvedRef: oci://ghcr.io/trianalab/pacto/payments-service:2.1.3
     compliance: Compliant
     coverage: { evaluated: 6, required: 6 }
     evidenceAt: 2026-07-29T09:40:00Z
@@ -95,7 +95,7 @@ targets:
     kind: kubernetes-workload
     name: payments/fraud-service
     service: fraud-service
-    resolvedRef: oci://ghcr.io/trianalab/pacto/fraud-service:1.0.0
+    resolvedRef: oci://ghcr.io/trianalab/pacto/fraud-service:1.0.2
     compliance: Compliant
     coverage: { evaluated: 3, required: 3 }
     evidenceAt: 2026-07-20T08:00:00Z

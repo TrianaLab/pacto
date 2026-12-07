@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, settled, title, act as actIn } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -253,7 +253,7 @@ test.describe('UC-METRICS', () => {
 
 // ---- the demo's data (suite change 11), read through the API the dashboard reads ----
 test.describe('UC-OWNERS', () => {
-  test('[UC-OWNERS] edge: each team has one name in the demo (home-22, delivery-21, metrics-17)', async ({ page }) => {
+  test('[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains (home-22, delivery-21, metrics-17)', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=500');
     // the teams a person reads (Home's Showing, Delivery, Metrics): the owners that answer for a service today, a team
@@ -262,9 +262,14 @@ test.describe('UC-OWNERS', () => {
     const names = owners.filter((e) => (e.services ?? 0) > 0 && e.key.startsWith('team:')).map((e) => e.label ?? '').filter(Boolean);
     const norm = (n: string) => n.replace(/^team[-/]|-team$/g, '');
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
-    const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.join(' = '));
+    const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));
     expect(names.length, 'the demo lists its owners').toBeGreaterThan(0);
-    await known('D-130', async () => expect(aliases, 'one team under several names').toEqual([]));
+    // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), staging-eu still 1.1.0
+    // (team/commerce). Every other team has one name.
+    expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['commerce-team = team/commerce']);
+    await open(page, '#/?group=team&show=all');
+    await expect(view(page).locator('.ov-conflict'), 'Home\'s teams say why orders-service ranks under no team, naming both owners')
+      .toHaveText(/orders-service .*declare different owners: commerce-team and team\/commerce/, { timeout: 8000 });
   });
 });
 

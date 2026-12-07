@@ -58,7 +58,7 @@ async function walk(page: Page, info: TestInfo) {
   });
 
   await test.step('Home showing a team', async () => {
-    await page.goto(`/next.html#/?show=${encodeURIComponent('payments-team')}`);
+    await page.goto(`/next.html#/?show=${encodeURIComponent('payments')}`);
     await h1('Home');
     await fits(page, at('Home showing a team'));
   });

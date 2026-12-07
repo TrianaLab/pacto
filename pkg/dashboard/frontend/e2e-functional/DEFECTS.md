@@ -22,7 +22,6 @@ the journeys in `journeys/audit.spec.ts`.
 
 | id | area | defect | found by |
 |----|------|--------|----------|
-| D-130 | demo data | One team appears under several names among the teams that own a service today: payments (the generated organization, alice's team) beside payments-team (payments-service 2.1.x and fraud-service, whose running revisions declare it), and commerce-team beside team/commerce (orders-service 1.2.x and the staging-eu copy still running 1.1.0, the OWNER_CONFLICT fixture). Every one of those names sits in a published bundle version, which never changes, and in a revision a target runs now; the names only an older revision declares (team/payments, team/platform) own nothing and leave the list, and the partner-integrations team and DRI are two identities on purpose [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 
 ## Audit findings whose check passes on this demo
 
@@ -100,3 +99,4 @@ a finding a journey title names that is neither in a row nor here.
 - [home-03] The approve dialog is titled in words, never by a raw id (approve:<id>): the copy lint (`lint:raw-title`) on every route and dialog, and audit `[UC-APPROVE] happy: the approve dialog names the change`.
 - [catalog-31] Approving a found cluster (ap-dev) signs the join as you and ends at Joined: audit `[UC-ADD-CLUSTER] happy: approving a found cluster ends joined`.
 - [catalog-20] Connecting Argo CD reaches an enabled Publish: audit `[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish`.
+- [home-22, delivery-21, metrics-17] Each team that owns a service today has one name in the demo (payments-service 2.1.3 and fraud-service 1.0.2 declare payments), but orders-service's one explicit OWNER_CONFLICT between commerce-team and team/commerce, which Home's teams view explains by naming both owners: audit `[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains`.

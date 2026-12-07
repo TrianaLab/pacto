@@ -231,9 +231,9 @@
     skip: function () { window.location.hash = "#/fleet/graph/service/orders-service"; }
   }, {
     // Only something to read: the Changes section filtered to owner changes, where
-    // the 2.1.0 handover reads as a change rather than a dispute.
+    // the 2.1.0 and 2.1.3 handovers read as a change rather than a dispute.
     title: "Who owns payments-service now?",
-    text: "Its 2.1.0 revision handed payments-service from team/payments to payments-team, so the Changes section lists an owner change, the service ranks under payments-team and nothing reads as a dispute.",
+    text: "Its 2.1.0 revision handed payments-service from team/payments to payments-team and its 2.1.3 revision to payments, so the Changes section lists two owner changes, the service ranks under payments and nothing reads as a dispute.",
     target: "#sec-changes",
     hash: "#/fleet/services/payments-service?changesKind=owner"
   }, {

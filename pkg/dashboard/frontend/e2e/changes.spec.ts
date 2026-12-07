@@ -34,12 +34,15 @@ async function axeClean(page: Page) {
 }
 
 test.describe('WASM demo — what changed in a service', () => {
-  test('payments-service 2.1.0 is an owner change and its page shows no dispute', async ({ page }) => {
+  test('payments-service 2.1.0 and 2.1.3 are owner changes and its page shows no dispute', async ({ page }) => {
     await open(page, '#/fleet/services/payments-service?section=changes');
     const changes = page.getByTestId('service-changes');
     const owner = changes.getByTestId('service-change-row').filter({ hasText: 'owner' }).filter({ hasText: '2.1.0' });
     await expect(owner.first()).toContainText('team:team/payments', { timeout: T });
     await expect(owner.first()).toContainText('team:payments-team');
+    // 2.1.3 hands it on again, to the one name the organization knows the team by
+    const next = changes.getByTestId('service-change-row').filter({ hasText: 'owner' }).filter({ hasText: '2.1.3' });
+    await expect(next.first()).toContainText('team:payments');
     await expect(page.getByText('Ownership conflict.')).toHaveCount(0);
     expect(await noSideScroll(page)).toBe(true);
     await axeClean(page);
@@ -59,8 +62,8 @@ test.describe('WASM demo — what changed in a service', () => {
     expect(await rows.evaluateAll((rs) => rs.every((r) => r.getAttribute('data-kind') === 'owner'))).toBe(true);
   });
 
-  test('the owner page counts payments-service under payments-team', async ({ page }) => {
-    await open(page, '#/fleet/owners/team%3Apayments-team');
+  test('the owner page counts payments-service under payments', async ({ page }) => {
+    await open(page, '#/fleet/owners/team%3Apayments');
     await expect(page.getByTestId('owner-service-list')).toContainText('payments-service', { timeout: T });
   });
 

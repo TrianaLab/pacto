@@ -642,7 +642,7 @@ routes:
       - Turn badges off
   - id: owner
     mock: '#/owners/payments-edge'
-    dashboard: '#/fleet/owners/team:payments-team'
+    dashboard: '#/fleet/owners/team:payments'
     view: fleet-entity
     landmarks:
       - id: title

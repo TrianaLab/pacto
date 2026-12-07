@@ -8,7 +8,7 @@ import { installMyWorkFixture } from './myWorkFixture';
 // decision approved through the confirm dialog and the all clear of a team that owns
 // nothing broken. Nobody signs in to the demo, so the team comes from the URL filter.
 const T = 30_000;
-const TEAM = 'team:payments-team';
+const TEAM = 'team:payments';
 
 /** Opens Home showing one team, as a reader with no sign-in does. */
 async function asTeam(page: Page, team: string, held = true, complete = false) {

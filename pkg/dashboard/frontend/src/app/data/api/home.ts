@@ -116,7 +116,7 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
 }
 
 // the teams the Showing filter offers: the label of every owner that answers for a service today, once (two owners can
-// share a label). An owner only an older revision names (team/payments before payments-team) owns nothing to show (metrics-17).
+// share a label). An owner only an older revision names (team/payments and payments-team before payments) owns nothing to show (metrics-17).
 export const ownsToday = (o: { services?: number }) => (o.services ?? 0) > 0;
 export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter(ownsToday).map((o) => o.label).filter(Boolean))];
 export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> {

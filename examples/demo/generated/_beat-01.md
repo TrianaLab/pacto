@@ -17,7 +17,7 @@ pacto fleet search --local examples/demo/bundles
   event-bus                    NotEvaluated owner=data-platform  domain=platform     offering=messaging    revs=4 targets=0
   experiment-service           NotEvaluated owner=growth-team    domain=analytics    offering=-            revs=2 targets=0
   feature-store                NotEvaluated owner=data-platform  domain=analytics    offering=-            revs=2 targets=0
-  fraud-service                NotEvaluated owner=payments-team  domain=payments     offering=-            revs=2 targets=0
+  fraud-service                NotEvaluated owner=payments       domain=payments     offering=-            revs=3 targets=0
   frontend                     NotEvaluated owner=frontend-team  domain=commerce     offering=-            revs=2 targets=0
   fulfillment-service          NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
   gift-cards                   NotEvaluated owner=checkout       domain=commerce     offering=-            revs=1 targets=0
@@ -28,7 +28,7 @@ pacto fleet search --local examples/demo/bundles
   notification-worker          NotEvaluated owner=commerce-team  domain=messaging    offering=-            revs=2 targets=0
   orders-service               NotEvaluated owner=commerce-team  domain=commerce     offering=-            revs=4 targets=0
   pacto-demo                   NotEvaluated owner=platform-foundations domain=platform     offering=-            revs=2 targets=0
-  payments-service             NotEvaluated owner=payments-team  domain=payments     offering=-            revs=7 targets=0
+  payments-service             NotEvaluated owner=payments       domain=payments     offering=-            revs=8 targets=0
   platform-app-config          NotEvaluated owner=platform-foundations domain=platform     offering=shared-config revs=3 targets=0
   platform-http-policy         NotEvaluated owner=platform-foundations domain=platform     offering=shared-policy revs=3 targets=0
   platform-security            NotEvaluated owner=platform-security domain=platform     offering=security-scanning revs=2 targets=0

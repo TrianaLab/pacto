@@ -390,27 +390,27 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 	}
 	return []fleet.RawTarget{
 		// EXACT, twice over and for two different reasons: the collector reported the
-		// content digest of the embedded payments-service 2.1.0 revision (so the runs
+		// content digest of the embedded payments-service 2.1.3 revision (so the runs
 		// edge is certain rather than deduced from a mutable tag) AND it resolved a
 		// canonical digest reference (so the content is retrievable). Every other
 		// target below separates the two -- a tag ref is a confident-enough match with
 		// mutable content, and no ref at all is a match with nothing to fetch (orders-service
 		// in production, pinned by digest, is the one other exact match).
 		{Scope: "prod", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			Digest:      demoDigest(src, "payments-service", "2.1.0"),
-			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
+			Digest:      demoDigest(src, "payments-service", "2.1.3"),
+			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
-			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
+			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
 		// Service and Operational Target apart in the first place.
 		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			ResolvedRef: demoRegistry + "payments-service:2.1.0", Compliance: fleet.StatusCompliant,
+			ResolvedRef: demoRegistry + "payments-service:2.1.3", Compliance: fleet.StatusCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
 			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
-			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.0"}},
+			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}},
 		// production pins the image by digest, so its revision links by exact digest
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			Digest:      demoDigest(src, "orders-service", "1.2.0"),

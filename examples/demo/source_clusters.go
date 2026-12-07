@@ -53,7 +53,7 @@ func demoMembers() []demoMember {
 		{uid: "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34", name: "eu-prod", nameSource: fleet.ClusterNameFromNodeLabel, state: delivery.JoinApproved,
 			snapshotAge: 2 * time.Minute, digest: "4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
 			targets: []fleet.RawTarget{{Scope: "eu-payments", Kind: "Deployment", Name: "fraud-service", Service: "fraud-service",
-				ResolvedRef: demoRegistry + "fraud-service:1.0.1", Compliance: fleet.StatusCompliant, Coverage: cov,
+				ResolvedRef: demoRegistry + "fraud-service:1.0.2", Compliance: fleet.StatusCompliant, Coverage: cov,
 				EvidenceAt: at(2 * time.Minute), ReconciledAt: at(2 * time.Minute),
 				Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "fraud-service"}},
 				// eu-prod's own gateway: its range refuses payments-service 2.0.1,

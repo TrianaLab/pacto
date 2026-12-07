@@ -29,7 +29,7 @@ export function installMyWorkFixture(): void {
     }
     if (!w.__mwHeld || route !== '/api/delivery/inbox' || res.status !== 200 || w.__mwDecided) return res;
     const doc = JSON.parse(res.body);
-    doc.held = [{ ...HELD, owners: [w.__mwTeam ?? 'payments-team'] }, ...(doc.held ?? [])];
+    doc.held = [{ ...HELD, owners: [w.__mwTeam ?? 'payments'] }, ...(doc.held ?? [])];
     return { ...res, body: JSON.stringify(doc) };
   };
   const prev = Object.getOwnPropertyDescriptor(window, '__pactoServe');

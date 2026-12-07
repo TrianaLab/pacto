@@ -19,8 +19,8 @@ export const N = {
   // repositories
   'github.com/acme/analytics-batch': 'github.com/trianalab/payments-service',
   // owners, people, domains
-  'payments-edge': 'payments-team',
-  'sven.T': 'james.wilson', // the demo's one named person: payments-team's DRI
+  'payments-edge': 'payments',
+  'sven.T': 'james.wilson', // the demo's one named person: payments' DRI
   'shipping': 'payments',
   // clusters and targets
   'eu-prod': 'eu-prod',

@@ -160,9 +160,9 @@ test.describe('keyboard parity on the redesigned pages', () => {
 
   test('j and k move through the problem list on Home showing a team', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => { Object.assign(window, { __mwTeam: 'payments-team', __mwHeld: true, __mwComplete: false }); });
+    await page.addInitScript(() => { Object.assign(window, { __mwTeam: 'payments', __mwHeld: true, __mwComplete: false }); });
     await page.addInitScript(installMyWorkFixture);
-    await appReady(page, `/#/fleet?showing=${encodeURIComponent('team:payments-team')}`);
+    await appReady(page, `/#/fleet?showing=${encodeURIComponent('team:payments')}`);
     const items = page.getByTestId('mywork-queue').locator('.mq-main');
     await expect(items.nth(1)).toBeVisible({ timeout: 30_000 });
     await page.locator('body').click({ position: { x: 1, y: 1 } });

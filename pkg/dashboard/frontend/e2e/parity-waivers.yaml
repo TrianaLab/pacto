@@ -36,7 +36,7 @@ waivers:
       secret, Pause or Resume delivery, Roll back, Restore) have no write behind them; Previous page and Next page
       are links named Previous and Next in the shared Pager, and the demo lists fewer than a page; the contract
       page's key and environment pagers and Copy confidential or Copy not published are not drawn; the demo's
-      payments-team has nothing waiting (Approve, Details) and no placement to confirm; the target sits in
+      payments team has nothing waiting (Approve, Details) and no placement to confirm; the target sits in
       namespace prod, not billing; person ana is unknown to the demo; service changes answers what changed,
       not who it breaks in every cluster; compare maps to Change analysis, which draws no contract landmarks
     owner: '#600'

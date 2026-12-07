@@ -129,7 +129,7 @@ assignments:
 - ladder: test-prod-eu
   domain: payments
 - ladder: test-prod-eu-prod-us
-  team: payments-team
+  team: payments
 - ladder: edge-cluster-staging-prod
   label: tier=edge
 `

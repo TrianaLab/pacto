@@ -312,7 +312,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page).toHaveURL(/perspective=target/);
     await expect(page.getByTestId('neighborhood-canvas')).toBeVisible();
     await openTextAlt(page);
-    // The payments target runs payments-service 2.1.0 (an inferred, authoritative link),
+    // The payments target runs payments-service 2.1.3 (an inferred, authoritative link),
     // so a "Runs" relation is drawn; the target depends on services, never on another
     // target (no target-to-target mesh).
     await expect(page.getByTestId('graph-edge').filter({ hasText: 'Runs' }).first()).toBeVisible({ timeout: 20_000 });
