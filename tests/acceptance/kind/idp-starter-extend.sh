@@ -333,8 +333,9 @@ IFACE_VERSION="$(entry_version interface postgresql)"
 IFACE_REF="oci://$REG_HOST/acme/interfaces/postgresql:$IFACE_VERSION@$(digest_at acme/interfaces/postgresql "$IFACE_VERSION")"
 CNPG="$_PACTO_ROOT/catalog/starter/adapters/postgresql/cloudnativepg"
 AD="$WORK/acme-postgres"
-mkdir -p "$AD/configuration" "$AD/crossplane"
+mkdir -p "$AD/configuration" "$AD/crossplane" "$AD/docs/setup"
 cp "$CNPG/configuration/extensions.schema.json" "$AD/configuration/"
+cp "$CNPG/docs/setup/generic.md" "$AD/docs/setup/"
 sed -e 's/postgresql-cloudnativepg-small/acme-postgres-small/' -e 's/"extensions" "cloudnativepg"/"extensions" "acmePostgres"/' \
   "$CNPG/crossplane/composition-postgresql-cloudnativepg-small.yaml" >"$AD/crossplane/composition-acme-postgres-small.yaml"
 cat >"$AD/pacto.yaml" <<YAML
@@ -351,6 +352,17 @@ state:
   dataCriticality: high
 configurations:
   - {name: extensions, schema: configuration/extensions.schema.json, required: false}
+# The interface's readiness binds every adapter: the static leg refuses one
+# that lacks a claim the interface makes.
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - {id: docs, type: document, category: documentation, status: done, evidence: docs/setup/generic.md, weight: 40,
+       description: What the adapter composes and how to install the operator it needs}
+    - {id: point-in-time-recovery, type: document, category: backup-recovery, status: done,
+       evidence: docs/setup/generic.md, weight: 60,
+       description: Write-ahead log archive and daily base backups into the backupBucket bucket}
 YAML
 cat >"$AD/producers.yaml" <<YAML
 target: {apiVersion: $GROUP/v1, kind: PostgreSQL}
