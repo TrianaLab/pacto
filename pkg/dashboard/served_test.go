@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -107,4 +109,24 @@ func TestServedReasonsHideTheCause(t *testing.T) {
 	refused := Refuse(http.StatusBadGateway, refusal.RegistryUnreadable, cause)
 	expect(t, !strings.Contains(deliveryReason(remote, refused), "10.0.0.1"), "remote reason: %s", deliveryReason(remote, refused))
 	expect(t, strings.Contains(deliveryReason(t.Context(), refused), "10.0.0.1"), "local reason: %s", deliveryReason(t.Context(), refused))
+}
+
+// TestImpactErrorsHideTheCauseFromARestrictedCaller: an impact read the
+// registry refused or could not reach answers a restricted caller fixed
+// words, never the credentials the server tried or what the address said;
+// the person running a local dashboard reads both (sec-c p12 fixE item 2).
+func TestImpactErrorsHideTheCauseFromARestrictedCaller(t *testing.T) {
+	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+	for _, err := range []error{
+		&oci.AuthenticationError{Ref: "reg/repo", Tried: []string{"docker config"}, Err: errors.New(cause)},
+		&oci.RegistryUnreachableError{Ref: "reg/repo", Err: errors.New(cause)},
+		fmt.Errorf("build fleet snapshot: %s", cause),
+	} {
+		for remote, ctx := range map[bool]context.Context{true: refusal.Remote(t.Context()), false: t.Context()} {
+			b, _ := json.Marshal(impactHTTPError(ctx, err))
+			if strings.Contains(string(b), "10.0.0.1") == remote || strings.Contains(string(b), "docker config") && remote {
+				t.Errorf("%T (remote %v): %s", err, remote, b)
+			}
+		}
+	}
 }

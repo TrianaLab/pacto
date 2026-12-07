@@ -170,7 +170,9 @@ func installInputs(ctx context.Context, dyn dynamic.Interface, opts app.JoinOpti
 func fluxUnread(c detect.Clusters) error {
 	refs := len(c.From(detect.SourceFlux))
 	if s, ok := c.Source(detect.SourceFlux); ok && (s.Completeness == detect.Unknown || refs == 0 && s.Completeness != detect.Complete) {
-		return fmt.Errorf("the hub's Flux kubeconfig refs were not read: %s", s.Reason)
+		// The detection's reason may carry what the hub's API answered: a
+		// read failure, so a restricted caller reads it in fixed words.
+		return dashboard.HubReadError{Err: fmt.Errorf("the hub's Flux kubeconfig refs were not read: %s", s.Reason)}
 	}
 	if refs == 0 && time.Since(c.AsOf) > detect.StaleAfter {
 		return fmt.Errorf("the hub's Flux kubeconfig refs were read at %s, over %s ago: check the operator's detection", c.AsOf.UTC().Format(time.RFC3339), detect.StaleAfter)

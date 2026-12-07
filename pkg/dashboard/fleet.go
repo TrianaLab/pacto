@@ -585,7 +585,7 @@ func (s *Server) fleetImpact(ctx context.Context, in *fleetImpactInput) (*fleetI
 	}
 	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), snap, in.Old, in.New, in.IncludeObserved)
 	if err != nil {
-		return nil, impactHTTPError(err)
+		return nil, impactHTTPError(ctx, err)
 	}
 	return &fleetImpactOutput{Body: res}, nil
 }
@@ -594,22 +594,25 @@ func (s *Server) fleetImpact(ctx context.Context, in *fleetImpactInput) (*fleetI
 // reference is the caller's fault (422), a missing artifact is 404, a rejected
 // credential is non-retryable (403), registry network issues and fleet snapshot
 // build failures are transient (503), and anything else falls through to 503.
-func impactHTTPError(err error) error {
+//
+// A restricted caller reads no credential, network or registry answer the
+// server got with its own credentials (refusal.Cause): the 403 and 503 read
+// fixed words for it, and the cause is logged.
+func impactHTTPError(ctx context.Context, err error) error {
 	var invalidRef *oci.InvalidRefError
 	var invalidBundle *oci.InvalidBundleError
 	var noMatch *oci.NoMatchingVersionError
 	var notFound *oci.ArtifactNotFoundError
 	var authErr *oci.AuthenticationError
-	var unreachable *oci.RegistryUnreachableError
 	switch {
 	case errors.As(err, &invalidRef), errors.As(err, &noMatch), errors.As(err, &invalidBundle):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.As(err, &notFound):
 		return huma.Error404NotFound(err.Error())
 	case errors.As(err, &authErr):
-		return huma.Error403Forbidden(err.Error())
-	case errors.As(err, &unreachable):
-		return huma.Error503ServiceUnavailable("impact analysis unavailable", err)
+		return huma.Error403Forbidden(refusal.Cause(ctx, err))
+	case refusal.IsRemote(ctx):
+		return huma.Error503ServiceUnavailable("impact analysis unavailable: " + refusal.Cause(ctx, err))
 	default:
 		return huma.Error503ServiceUnavailable("impact analysis unavailable", err)
 	}
