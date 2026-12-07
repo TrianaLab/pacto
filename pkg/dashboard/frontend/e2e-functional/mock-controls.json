@@ -26311,10 +26311,6 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy not published": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy oci://*/*/*": {
    "kind": "button",
    "eff": "toast"
@@ -26818,10 +26814,6 @@
    "eff": "toast"
   },
   "button:Copy https://*/*/*/.*": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy not published": {
    "kind": "button",
    "eff": "toast"
   },
