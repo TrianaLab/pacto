@@ -27,17 +27,20 @@
 # requests for its environment only: the member gets the hub's publisher
 # rule, its signed delivery policy with the policy signers' public keys and,
 # when the baseline names one (trustedRootRef.secret), the Sigstore trusted
-# root read from that Secret (key trusted_root.json) in the XR's namespace,
+# root read from that Secret (key trusted_root.json) in pacto-environments,
 # which the organization provisions there; the member's Pacto-created
 # OCIRepositories then verify against it (spec.verify.trustedRootSecretRef)
 # once the namespace a service lands in lets the promoter copy it there.
 # When the baseline also names the recorder key (recorderKeyRef.secret, key
 # key.pem) and the Evidence Server trust (evidenceTrustRef.secret) Secrets the
-# organization provisions in the XR's namespace, vcluster syncs both into the
-# member by name (pacto-delivery/pacto-recorder-key and
-# pacto-operator-system/pacto-operator-evidence-trust; the composition never
-# reads them), so the member's recorder, Evidence Server and provider adapter
-# run and it provisions its own offerings. The baseline's
+# organization provisions in pacto-environments, the composition copies both
+# into the XR's namespace (<name>-member-recorder-key and
+# <name>-member-evidence-trust) and vcluster syncs the copies into the member
+# by name (pacto-delivery/pacto-recorder-key and
+# pacto-operator-system/pacto-operator-evidence-trust), so the member's
+# recorder, Evidence Server and provider adapter run and it provisions its
+# own offerings; a named Secret that cannot be read composes nothing,
+# condition Composed False with reason MemberSecretsUnread. The baseline's
 # recorderKeyRef.publicKey, the public half the hub derived from that key,
 # becomes the member's delivery.recorder.signing.publicKey, so the member
 # advertises its recorder key and the hub verifies its intent records.
@@ -62,10 +65,13 @@
 # same with MemberChartUnpinned.
 #
 # The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
-# both live in the XR's namespace, the namespace Pacto writes composites to
-# and reads no Secret in; the composition composes no binding there, and the
-# installer ServiceAccount the chart binds there installs the vcluster and
-# member charts. Images are pinned by digest; the comments name the release
+# both live in the XR's namespace, the environment's own namespace
+# (pacto-env-<environment>) Pacto writes its composite to and reads no Secret
+# in; the composition composes no binding there, and the installer
+# ServiceAccount the promoter binds there installs the vcluster and member
+# charts. Each environment's vcluster runs in a namespace of its own, so
+# neither its installer nor its syncer reaches another environment's admin
+# kubeconfig or CA (S-18). Images are pinned by digest; the comments name the release
 # each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -121,7 +127,11 @@ spec:
               detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $name | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
               admin: {apiVersion: v1, kind: Secret, matchName: {{ $admin }}, namespace: {{ $ns }}}
               {{- if $rootSecret }}
-              trustedRoot: {apiVersion: v1, kind: Secret, matchName: {{ $rootSecret | quote }}, namespace: {{ $ns }}}
+              trustedRoot: {apiVersion: v1, kind: Secret, matchName: {{ $rootSecret | quote }}, namespace: pacto-environments}
+              {{- end }}
+              {{- if $provisions }}
+              recorderKey: {apiVersion: v1, kind: Secret, matchName: {{ $recorderKey | quote }}, namespace: pacto-environments}
+              evidenceTrust: {apiVersion: v1, kind: Secret, matchName: {{ $evidenceTrust | quote }}, namespace: pacto-environments}
               {{- end }}
             {{- $reason := "" }}
             {{- $members := getExtraResources . "member" }}
@@ -129,16 +139,26 @@ spec:
             {{- if $members }}{{ $member = dig "resource" "data" (dict) (index $members 0) }}{{ end }}
             {{- $trustedRoot := "" }}
             {{- if $rootSecret }}{{ with getExtraResources . "trustedRoot" }}{{ $trustedRoot = dig "resource" "data" "trusted_root.json" "" (index . 0) | b64dec }}{{ end }}{{ end }}
+            {{- /* The organization's Secrets in pacto-environments, copied into the XR's namespace for vcluster to sync. */}}
+            {{- $recorderKeyData := dict }}
+            {{- $evidenceTrustData := dict }}
+            {{- if $provisions }}
+            {{- with getExtraResources . "recorderKey" }}{{ $recorderKeyData = dig "resource" "data" (dict) (index . 0) }}{{ end }}
+            {{- with getExtraResources . "evidenceTrust" }}{{ $evidenceTrustData = dig "resource" "data" (dict) (index . 0) }}{{ end }}
+            {{- end }}
             {{- $reasons := dict
                   "MemberChartUnread" "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"
                   "MemberChartUnpinned" "the member operator chart has no sha256 digest (platform.member.chartDigest): the member is pulled by digest only"
-                  "TrustedRootUnread" (printf "the hub's Sigstore trusted root (Secret %s/%s, key trusted_root.json) cannot be read" $ns $rootSecret) }}
+                  "TrustedRootUnread" (printf "the hub's Sigstore trusted root (Secret pacto-environments/%s, key trusted_root.json) cannot be read" $rootSecret)
+                  "MemberSecretsUnread" (printf "the member recorder key or Evidence Server trust (Secrets pacto-environments/%s and %s) cannot be read" $recorderKey $evidenceTrust) }}
             {{- if not (dig "chart" "" $member) }}
             {{- $reason = "MemberChartUnread" }}
             {{- else if not (regexMatch "^sha256:[0-9a-f]{64}$" (dig "digest" "" $member)) }}
             {{- $reason = "MemberChartUnpinned" }}
             {{- else if and $rootSecret (not $trustedRoot) }}
             {{- $reason = "TrustedRootUnread" }}
+            {{- else if and $provisions (or (not $recorderKeyData) (not $evidenceTrustData)) }}
+            {{- $reason = "MemberSecretsUnread" }}
             {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
@@ -269,8 +289,8 @@ spec:
                       enabled: true
                       mappings:
                         byName:
-                          {{ printf "/%s" $recorderKey | quote }}: pacto-delivery/pacto-recorder-key
-                          {{ printf "/%s" $evidenceTrust | quote }}: pacto-operator-system/pacto-operator-evidence-trust
+                          {{ printf "/%s-member-recorder-key" $name | quote }}: pacto-delivery/pacto-recorder-key
+                          {{ printf "/%s-member-evidence-trust" $name | quote }}: pacto-operator-system/pacto-operator-evidence-trust
                   {{- end }}
                 exportKubeConfig:
                   additionalSecrets:
@@ -359,6 +379,20 @@ spec:
               of: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
               by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-member}}
               replayDeletion: true
+            {{- if $provisions }}
+            {{- range $copy, $data := dict "member-recorder-key" $recorderKeyData "member-evidence-trust" $evidenceTrustData }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ printf "%s-%s" $name $copy }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $copy }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            data: {{ toJson $data }}
+            {{- end }}
+            {{- end }}
             {{- if $adminConfig }}
             ---
             apiVersion: v1

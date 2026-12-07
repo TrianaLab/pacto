@@ -18,9 +18,23 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
-// EnvironmentNamespace is the Pacto-managed namespace the composites of
-// environments live in.
+// EnvironmentNamespace is the Pacto-managed namespace the organization
+// provisions the Secrets every produced cluster shares in (the member
+// recorder key, the Evidence Server trust, the Sigstore trusted root). No
+// composite and no admin kubeconfig lives there.
 const EnvironmentNamespace = "pacto-environments"
+
+// EnvironmentNamespacePrefix starts the name of each environment's own
+// namespace.
+const EnvironmentNamespacePrefix = "pacto-env-"
+
+// EnvironmentNamespaceOf is the Pacto-managed namespace the composite of
+// environment env lives in, one per environment: the composition's
+// installer account and the vcluster there reach that environment alone,
+// never another one's admin kubeconfig (S-18).
+func EnvironmentNamespaceOf(env string) string {
+	return ResourceName("", "pacto", "env", env)
+}
 
 // EnvironmentOperationLabel names the environment a Stage-less provision operation
 // changes, on the Operation: one open operation per environment.
@@ -263,7 +277,7 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 // environmentChange is the change from what exists to what is wanted, and
 // false when nothing changes.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
-	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespace,
+	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
 	if in.Offering.Contract != nil {
 		c.Offering = in.Offering.Contract.Service.Offering

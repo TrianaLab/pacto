@@ -47,6 +47,14 @@
 #     hub's registry (HandoffRepositoryNotAllowed). Both are refused, the seq
 #     is still recorded and nothing is written in either namespace (sec-c
 #     p12 F14).
+#   environment_installer_reads_no_other_environment: the chart's
+#     composition-installer ClusterRole (rendered under profile platform and
+#     applied here) bound, as the promoter binds it, to the installer account
+#     of two environments' own namespaces pacto-env-sec-a and
+#     pacto-env-sec-b: neither installer may get, list or watch the other's
+#     admin kubeconfig Secret, nor any Secret in pacto-environments, where
+#     the organization's shared Secrets live; reads as each are Forbidden
+#     and nothing binds the role cluster-wide (ledger S-18).
 #   privileged_field_exposed: an offering pushed to the cluster's registry
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
@@ -439,6 +447,46 @@ YAML
   ok member_handoff_outside_placement_refused "HandoffOutOfScope HandoffRepositoryNotAllowed"
 }
 
+case_environment_installer_reads_no_other_environment() {
+  section "environment_installer_reads_no_other_environment"
+  local role=pacto-operator-composition-installer e other as out verb
+  # The ClusterRole exactly as the chart renders it under profile platform.
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer ClusterRole failed"
+  kubectl -n pacto-environments create secret generic member-recorder-key --from-literal=key.pem=sec-shared \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  for e in sec-a sec-b; do
+    # What the promoter creates for an environment (delivery.InstallerObjects).
+    kubectl create namespace "pacto-env-$e" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create serviceaccount pacto-composition-installer --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create rolebinding pacto-composition-installer --clusterrole="$role" \
+      --serviceaccount="pacto-env-$e:pacto-composition-installer" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create secret generic "env-$e-vcluster-kubeconfig" --from-literal=config=sec-admin \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+  [ -z "$(kubectl get clusterrolebindings -o json | jq -r --arg r "$role" '.items[] | select(.roleRef.name == $r) | .metadata.name')" ] \
+    || fail "a ClusterRoleBinding grants $role cluster-wide"
+  for e in sec-a sec-b; do
+    other=sec-b; [ "$e" = sec-b ] && other=sec-a
+    as="system:serviceaccount:pacto-env-$e:pacto-composition-installer"
+    for verb in get list watch; do
+      [ "$(kubectl auth can-i "$verb" secrets -n "pacto-env-$other" --as "$as" 2>/dev/null || true)" = no ] \
+        || fail "the installer of $e may $verb Secrets in pacto-env-$other"
+      [ "$(kubectl auth can-i "$verb" secrets -n pacto-environments --as "$as" 2>/dev/null || true)" = no ] \
+        || fail "the installer of $e may $verb Secrets in pacto-environments"
+    done
+    out="$(kubectl -n "pacto-env-$other" get secret "env-$other-vcluster-kubeconfig" --as "$as" -o name 2>&1)" \
+      && fail "the installer of $e read env-$other-vcluster-kubeconfig: $out"
+    refused "$out" Forbidden forbidden || fail "reading env-$other-vcluster-kubeconfig as the installer of $e failed for another reason: $out"
+    out="$(kubectl -n pacto-environments get secret member-recorder-key --as "$as" -o name 2>&1)" \
+      && fail "the installer of $e read pacto-environments/member-recorder-key: $out"
+    refused "$out" Forbidden forbidden || fail "reading pacto-environments/member-recorder-key as the installer of $e failed for another reason: $out"
+  done
+  ok environment_installer_reads_no_other_environment Forbidden
+}
+
 case_privileged_field_exposed() {
   section "privileged_field_exposed"
   local work reg out ref digest p
@@ -498,6 +546,7 @@ case_no_canary_in_logs
 case_post_quantum_trust_rule
 case_operator_post_quantum_records
 case_member_handoff_outside_placement_refused
+case_environment_installer_reads_no_other_environment
 case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 

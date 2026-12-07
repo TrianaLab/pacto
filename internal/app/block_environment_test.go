@@ -175,7 +175,7 @@ func TestEnvironmentPlanUnknownsAndReports(t *testing.T) {
 	partial := envSnapshot(nil, farFuture)
 	partial.Completeness, partial.Limitations = fleet.CompletenessPartial, []fleet.Limitation{{Code: "SOURCE_UNAVAILABLE", Message: "oci down"}}
 	reported := envSnapshot(nil, farFuture)
-	reported.Provisioning = []fleet.ProvisioningRecord{{Verified: true, ExternalRef: "XEnvironment " + delivery.EnvironmentNamespace + "/" + delivery.ResourceName("", "pr-482", "environment", "pr-482")}}
+	reported.Provisioning = []fleet.ProvisioningRecord{{Verified: true, ExternalRef: "XEnvironment pacto-env-pr-482/" + delivery.ResourceName("", "pr-482", "environment", "pr-482")}}
 	for name, snap := range map[string]*fleet.FleetSnapshot{"partial": partial, "reported": reported} {
 		ep, err := s.planEnvironment(envCtx(t, snap, &BlockSeen{}, nil), block.Change{Name: "pr-482"})
 		if err != nil || !ep.Plan.Floor.Human || len(ep.Reasons) == 0 {

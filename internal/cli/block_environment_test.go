@@ -45,7 +45,7 @@ func TestDeliveryPlanEnvironmentUX(t *testing.T) {
 	printPlanEnvironment(&buf, previewPlan())
 	want := `operation   provision Environment pr-482 (offering environment-vcluster@1.0.0 sha256:4b2a...)
 declared    by payments 0.9.0 (lifetime temporary, owner team-payments)
-produces    cluster pr-482  identity: kubeconfig secret pacto-environments/pr-482-kubeconfig + OIDC issuer
+produces    cluster pr-482  identity: kubeconfig secret pacto-env-pr-482/pr-482-kubeconfig + OIDC issuer
 target      in-cluster (no ProviderConfig needed)
 baseline    pacto-operator (member), flux, gateway, certificates
 join        automatic when ready, linked to Environment pr-482 and offering revision 1.0.0

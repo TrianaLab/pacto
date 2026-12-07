@@ -135,7 +135,7 @@ func provisioningEvidence(t *testing.T, at time.Time, keyID string) []byte {
 		Provisioning: []evidenceingest.ProvisioningDTO{{Subject: "s", Service: "payments", ContractRef: "oci://reg.example/acme/payments@sha256:" + strings.Repeat("c", 64),
 			Producer: "adapter", Kind: "configuration", Name: fleet.EnvironmentUse, Environment: provEnv, Phase: string(evidence.PhaseReady), Outcome: "Observed",
 			EvidenceAt: at, AcceptedAt: at, Cluster: &evidence.ProducedCluster{UID: provMember, MemberKeyID: keyID, OIDCIssuer: "https://" + provEnv,
-				KubeconfigSecret: "pacto-environments/" + provEnv + "-kubeconfig"}}}})
+				KubeconfigSecret: delivery.EnvironmentNamespaceOf(provEnv) + "/" + provEnv + "-kubeconfig"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -191,13 +191,16 @@ platform:
     # person. A contract's environment that is not temporary always waits. 0 sets no cap.
     maxUnattendedPerOwner: 3
   compositionInstaller:
-    # -- Namespaces, besides pacto-environments, where the chart renders the
-    # ServiceAccount pacto-composition-installer, its Role and RoleBinding:
-    # the account the HelmReleases of the vcluster, cache and
-    # pacto-installation starter compositions run as. List each namespace a
-    # Cache or PactoInstallation composite is written in; each must exist.
-    # Needs profile platform; under scope namespace the chart renders no
-    # installer, so this does nothing.
+    # -- Namespaces where the chart renders the ServiceAccount
+    # pacto-composition-installer and its RoleBinding to the
+    # <fullname>-composition-installer ClusterRole: the account the
+    # HelmReleases of the cache and pacto-installation starter compositions
+    # run as. List each namespace a Cache or PactoInstallation composite is
+    # written in; each must exist, and none may be pacto-environments. The
+    # promoter binds the same account in each environment's own namespace
+    # (pacto-env-<environment>) for the vcluster composition. Needs profile
+    # platform; under scope namespace the chart renders no installer, so this
+    # does nothing.
     namespaces: []
 
 crossplane:
@@ -302,8 +305,9 @@ hub:
   # certificate chains to a public CA.
   publicCAConfigMap: ""
   # -- The name of a Secret (key `key.pem`, a PKCS#8 PEM Ed25519 key) the
-  # organization provisions in `pacto-environments`, the namespace of each
-  # produced cluster, for that cluster's own delivery recorder. With
+  # organization provisions in `pacto-environments`, which the vcluster
+  # composition copies into each produced cluster's namespace, for that
+  # cluster's own delivery recorder. With
   # `memberEvidenceTrustSecret` it lets a produced cluster provision its own
   # offerings (its provider adapter runs). Every produced cluster signs with
   # this one key. Empty: a produced cluster provisions nothing.

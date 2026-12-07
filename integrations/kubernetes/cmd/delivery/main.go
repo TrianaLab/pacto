@@ -185,6 +185,9 @@ func runPromoter(args []string) error {
 			"deployer identity (profile platform). Needs --environment-deployer-role.")
 	deployerRole := fs.String("environment-deployer-role", "",
 		"The ClusterRole each service's deployer account is bound to in its own namespace by a RoleBinding.")
+	installerRole := fs.String("environment-installer-role", "",
+		"The ClusterRole the composition's installer account is bound to, by a RoleBinding, in the namespace of "+
+			"each environment Pacto provisions (profile platform). Empty binds none.")
 	createNamespaces := fs.Bool("environment-create-namespaces", false,
 		"Create the namespace a service is placed in when it does not exist: at once for a declared or observed "+
 			"placement, once a person's installation ladder confirmation allows it for any other.")
@@ -294,9 +297,9 @@ func runPromoter(args []string) error {
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
-		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
-		TrustedRoot: rootJSON, EnvironmentOfferings: rungs, ProvisionEnvironments: *provisionEnvironments,
-		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
+		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, InstallerRole: *installerRole,
+		CreateNamespaces: *createNamespaces, TrustedRoot: rootJSON, EnvironmentOfferings: rungs,
+		ProvisionEnvironments: *provisionEnvironments, RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
 	if err := firstErr(func() error { return readDeclarations(envs, *registry, recordOpts) },

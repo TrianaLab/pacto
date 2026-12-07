@@ -355,7 +355,11 @@ func TestNoClusterRoleGrantsSecrets(t *testing.T) {
 			for _, d := range parseRoles(t, tpl, chartDirective.ReplaceAll([]byte(doc), nil)) {
 				checked++
 				for _, r := range d.Rules {
-					if slices.Contains(r.Resources, "secrets") {
+					// A core wildcard grants Secrets too: only the composition installer's rule, which
+					// the chart and the promoter bind namespace by namespace and never cluster-wide
+					// (TestCompositionInstallerNeverBoundClusterWide), may hold one.
+					wildcard := slices.Contains(r.Resources, "*") && slices.Contains(r.APIGroups, "")
+					if slices.Contains(r.Resources, "secrets") || wildcard && !compositionInstallerRule(tpl, "ClusterRole", r) {
 						t.Errorf("%s: a ClusterRole grants %v on secrets", tpl, r.Verbs)
 					}
 					for _, g := range r.APIGroups {
@@ -467,13 +471,15 @@ func deployerBind(tpl string, r rbacRule) bool {
 		slices.Equal(r.Resources, []string{"clusterroles"}) && slices.Equal(r.APIGroups, []string{"rbac.authorization.k8s.io"})
 }
 
-// compositionInstallerRule reports whether r is the one wildcard rule the chart grants: the Role of
-// pacto-composition-installer, the account the starter compositions install a chart as (KB-S13-1, a
-// maintainer decision), in pacto-environments and the namespaces platform.compositionInstaller lists
-// and in none under scope namespace (helm-unittest pins both). Its groups, verbs and kind are exact:
-// a cluster-wide grant, one more group or one more verb is refused.
+// compositionInstallerRule reports whether r is the one wildcard rule the chart grants: the ClusterRole
+// <fullname>-composition-installer, bound only by RoleBindings to pacto-composition-installer, the account
+// the starter compositions install a chart as (KB-S13-1, a maintainer decision), in the namespaces
+// platform.compositionInstaller lists and in each environment's own namespace (S-18), never in
+// pacto-environments and in none under scope namespace (helm-unittest pins them;
+// TestCompositionInstallerNeverBoundClusterWide pins the bindings). Its groups, verbs and kind are
+// exact: one more group or one more verb is refused.
 func compositionInstallerRule(tpl, kind string, r rbacRule) bool {
-	return tpl == "idp/composition-installer.yaml" && kind == "Role" && len(r.ResourceNames) == 0 &&
+	return tpl == "idp/composition-installer.yaml" && kind == "ClusterRole" && len(r.ResourceNames) == 0 &&
 		slices.Equal(r.Resources, []string{"*"}) &&
 		slices.Equal(r.APIGroups, []string{"", "apps", "rbac.authorization.k8s.io", "policy", "networking.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "snapshot.storage.k8s.io"}) &&
 		slices.Equal(r.Verbs, []string{"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"})
@@ -493,14 +499,35 @@ func TestCompositionInstallerRuleIsExact(t *testing.T) {
 		r         rbacRule
 		want      bool
 	}{
-		"the composition installer's Role":  {"idp/composition-installer.yaml", "Role", exact, true},
-		"the same rule as a ClusterRole":    {"idp/composition-installer.yaml", "ClusterRole", exact, false},
-		"the same rule in another template": {"clusterrole.yaml", "Role", exact, false},
-		"one more group":                    {"idp/composition-installer.yaml", "Role", moreGroups, false},
-		"one more verb":                     {"idp/composition-installer.yaml", "Role", moreVerbs, false},
+		"the composition installer's ClusterRole": {"idp/composition-installer.yaml", "ClusterRole", exact, true},
+		"the same rule as a Role":                 {"idp/composition-installer.yaml", "Role", exact, false},
+		"the same rule in another template":       {"clusterrole.yaml", "ClusterRole", exact, false},
+		"one more group":                          {"idp/composition-installer.yaml", "ClusterRole", moreGroups, false},
+		"one more verb":                           {"idp/composition-installer.yaml", "ClusterRole", moreVerbs, false},
 	} {
 		if got := compositionInstallerRule(c.tpl, c.kind, c.r); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// TestCompositionInstallerNeverBoundClusterWide (S-18): no chart template binds the
+// composition installer's ClusterRole by a ClusterRoleBinding, and the chart binds it in no
+// namespace but those platform.compositionInstaller lists, never pacto-environments (helm-unittest
+// pins that), where the organization provisions the Secrets every produced cluster shares. The
+// promoter binds it in each
+// environment's own namespace (delivery.InstallerObjects), so an environment's installer reads no
+// other environment's admin kubeconfig.
+func TestCompositionInstallerNeverBoundClusterWide(t *testing.T) {
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for doc := range strings.SplitSeq(string(data), "\n---") {
+			if strings.Contains(doc, "kind: ClusterRoleBinding") && strings.Contains(doc, "composition-installer") {
+				t.Errorf("templates/%s binds the composition installer cluster-wide", tpl)
+			}
 		}
 	}
 }

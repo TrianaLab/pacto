@@ -17,6 +17,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -84,33 +85,43 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 	}
 	names, over := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
 	st.unread = append(st.unread, over...)
-	if len(names) > 0 {
-		r.ensureEnvironmentNamespace(ctx, st)
-	}
 	for _, name := range names {
+		r.ensureEnvironmentNamespace(ctx, st, name)
 		if err := r.raiseEnvironment(ctx, name, st, ops[name]); err != nil {
 			st.missed = append(st.missed, "the provision operation of environment "+name+": "+err.Error())
 		}
 	}
 }
 
-// ensureEnvironmentNamespace creates delivery.EnvironmentNamespace, where
-// the adapter writes the composites of environments, labelled as a
-// namespace Pacto manages so the namespace guard covers it. Pacto never
-// deletes it.
-func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, st *placementState) {
-	if st.namespaces[delivery.EnvironmentNamespace] {
+// ensureEnvironmentNamespace creates the namespace of environment name
+// (delivery.EnvironmentNamespaceOf), where the adapter writes its
+// composite, labelled as a namespace Pacto manages so the namespace guard
+// covers it, and in it, with InstallerRole, the composition's installer
+// account bound to that ClusterRole: the account reaches that environment
+// alone, never another one's admin kubeconfig (S-18). Pacto never deletes
+// the namespace.
+func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, st *placementState, name string) {
+	ns := delivery.EnvironmentNamespaceOf(name)
+	if !st.namespaces[ns] {
+		n := &corev1.Namespace{}
+		n.SetName(ns)
+		n.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
+		n.SetAnnotations(map[string]string{delivery.KeepAnnotation: "true"})
+		if why := r.store().createOwned(ctx, &st.state, n, kindNamespace, delivery.ServiceRef{}, name); why != "" {
+			st.missed = append(st.missed, why)
+			return
+		}
+		st.namespaces[ns] = true
+	}
+	if r.InstallerRole == "" {
 		return
 	}
-	n := &corev1.Namespace{}
-	n.SetName(delivery.EnvironmentNamespace)
-	n.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
-	n.SetAnnotations(map[string]string{delivery.KeepAnnotation: "true"})
-	if why := r.store().createOwned(ctx, &st.state, n, kindNamespace, delivery.ServiceRef{}, ""); why != "" {
-		st.missed = append(st.missed, why)
-		return
+	for _, o := range delivery.InstallerObjects(ns, r.InstallerRole) {
+		if why := r.store().createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), delivery.ServiceRef{}, name); why != "" {
+			st.missed = append(st.missed, why)
+			return
+		}
 	}
-	st.namespaces[delivery.EnvironmentNamespace] = true
 }
 
 // environmentNames are the environments to look at: declared on an

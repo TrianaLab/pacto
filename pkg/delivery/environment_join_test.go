@@ -48,7 +48,7 @@ func TestClusterJoinProvisionCheck(t *testing.T) {
 func envReport(env, phase, uid, key string, verified bool, at time.Time) fleet.RawProvisioning {
 	r := fleet.RawProvisioning{Kind: "configuration", Name: fleet.EnvironmentUse, Environment: env, Phase: phase, Verified: verified, ObservedAt: at}
 	if uid != "" {
-		r.Cluster = &evidence.ProducedCluster{UID: uid, MemberKeyID: key, OIDCIssuer: "https://pr-482", KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+		r.Cluster = &evidence.ProducedCluster{UID: uid, MemberKeyID: key, OIDCIssuer: "https://pr-482", KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}
 	}
 	return r
 }

@@ -17,7 +17,8 @@
 # Sigstore) signs the copied vcluster offering and every payments version;
 # the hub trusts that root (delivery.publishers.trustedRoot) and the
 # organization provisions it in pacto-environments, where the vcluster
-# composition reads it for the member.
+# composition reads it for the member; each environment's composite and
+# vcluster live in that environment's own namespace (pacto-env-<name>).
 #
 # ENV_OFFERINGS_PHASES picks the phases (CI runs one per leg, each within the
 # shared 50-minute step):
@@ -26,7 +27,7 @@
 #            plans it with no person; the promoter raises the provision
 #            Operation as the controller with requestedBy naming the
 #            payments publisher and no approval; the VCluster composite reads
-#            Ready in pacto-environments; the member joins with no manual
+#            Ready in pacto-env-pr-482; the member joins with no manual
 #            step, its join record naming provision:<op> and pr-482; the
 #            member's Pacto-created OCIRepository verifies against the hub's
 #            trusted root (spec.verify.trustedRootSecretRef); a payments
@@ -81,8 +82,12 @@ source "$(dirname "$0")/idp-catalog-lib.sh"
 source "$(dirname "$0")/member-request-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/environments"
-ENVNS=pacto-environments
+ENVNS=pacto-environments # the organization's shared member Secrets
 ENV=pr-482
+# envns ENV — the environment's own namespace its composite and vcluster live
+# in (delivery.EnvironmentNamespaceOf, for a short name).
+envns() { echo "pacto-env-$1"; }
+VCNS="$(envns "$ENV")"
 DETECTED=pacto-operator-detected
 VCXRD="vclusters.$GROUP"
 CLOUD_GROUP=e2e.pacto.trianalab.io
@@ -104,9 +109,9 @@ fi
 dump_environments() {
   echo "--- environment operations ($DNS) ---"
   kubectl -n "$DNS" get operations -l "$OP_LABEL" -o yaml || true
-  echo "--- composites ($ENVNS) and the member baseline ---"
-  kubectl -n "$ENVNS" get "$VCXRD,$CLOUD_XRD" -o yaml 2>/dev/null || true
-  kubectl -n "$ENVNS" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
+  echo "--- composites (pacto-env-*) and the member baseline ---"
+  kubectl get "$VCXRD,$CLOUD_XRD" -A -o yaml 2>/dev/null || true
+  kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
   if [ -n "${VC_KUBECONFIG:-}" ]; then
     echo "--- the member: operations, XRs, gateways and the adapter ---"
@@ -139,8 +144,8 @@ wait_env_op() {
   env_op "$1" "$2"
 }
 eop() { kubectl -n "$DNS" get operation "$1" -o json; }
-# composite KIND ENV — the composite of ENV the adapter wrote in pacto-environments.
-composite() { kubectl -n "$ENVNS" get "$1" -l "$ENV_LABEL=$2" -o json 2>/dev/null | jq -c '.items[0] // empty'; }
+# composite KIND ENV — the composite of ENV the adapter wrote in ENV's own namespace.
+composite() { kubectl -n "$(envns "$2")" get "$1" -l "$ENV_LABEL=$2" -o json 2>/dev/null | jq -c '.items[0] // empty'; }
 composite_ready() { composite "$1" "$2" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
 composite_gone() { [ -z "$(composite "$1" "$2")" ]; }
 # inventory — every claim, composite and managed resource in the cluster.
@@ -416,24 +421,25 @@ member_up() {
       || fail "the VCluster $XR lacks $p, an output the vcluster interface requires: $status"
   done < <(sed -n 's/.*{path: \([a-zA-Z.]*\), required: true}.*/\1/p' "$_PACTO_ROOT/catalog/starter/interfaces/vcluster/pacto.yaml")
   VC_KUBECONFIG="$WORK/$1.kubeconfig"
-  kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
+  kubectl -n "$(envns "$1")" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
   # The vcluster-small control plane (1 CPU) restarts under load, and a
   # port-forward dies with the pod it reached: this one forwards again.
   if [ -z "${VC_PF_LOOP:-}" ]; then
     port_open "$LOCAL_VC_PORT" && fail "127.0.0.1:$LOCAL_VC_PORT already answers before the port-forward to $XR started"
-    ( trap - EXIT; while :; do kubectl -n "$ENVNS" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
+    ( trap - EXIT; while :; do kubectl -n "$(envns "$1")" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
     VC_PF_LOOP=$!
   fi
   eventually 60 port_open "$LOCAL_VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
-  pass "VCluster $XR is Ready in $ENVNS: member $M_UID, key sha256:$M_KEY"
+  pass "VCluster $XR is Ready in $(envns "$1"): member $M_UID, key sha256:$M_KEY"
   kubeconfig_private "$XR-vcluster-kubeconfig" "$(composite "$VCXRD" "$1" | jq -r '.status.kubeconfigSecret // empty')"
 }
 
-# kubeconfig_private SECRET... — KB-S13-1: no ServiceAccount of the Pacto
-# chart and nothing in the service namespace may read a produced cluster's
-# admin kubeconfig; only the composition's installer holds it: the chart
-# renders pacto-composition-installer in pacto-environments for the
-# compositions, which compose no RBAC, and it installs the vcluster there.
+# kubeconfig_private SECRET... — KB-S13-1, S-18: no ServiceAccount of the
+# Pacto chart and nothing in the service namespace may read a produced
+# cluster's admin kubeconfig in the environment's own namespace; only the
+# composition's installer there holds it: the promoter binds
+# pacto-composition-installer in that namespace for the compositions, which
+# compose no RBAC, and it installs the vcluster there.
 # The Flux controllers the chart vendors are not Pacto accounts: the member
 # HelmRelease's spec.kubeConfig is read by helm-controller itself, as Flux
 # reads every remote kubeconfig, before it impersonates the installer. Only
@@ -446,14 +452,14 @@ kubeconfig_private() {
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
     # shellcheck disable=SC2046 # the -e pairs split on purpose
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vxF -e "$ENVNS:pacto-composition-installer" $(printf -- '-e %s ' $FLUX_VENDORED_SAS)) "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vxF -e "$VCNS:pacto-composition-installer" $(printf -- '-e %s ' $FLUX_VENDORED_SAS)) "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
-      ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
+      ans="$(kubectl auth can-i get "secret/$s" -n "$VCNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
-      [ "$ans" = no ] || fail "$ns/$sa may read the produced cluster's kubeconfig Secret $ENVNS/$s"
+      [ "$ans" = no ] || fail "$ns/$sa may read the produced cluster's kubeconfig Secret $VCNS/$s"
     done
   done
-  pass "no Pacto ServiceAccount and nothing in $APP_NS may read $* in $ENVNS"
+  pass "no Pacto ServiceAccount and nothing in $APP_NS may read $* in $VCNS"
 }
 # vc ARGS... — kubectl against the virtual cluster through the port-forward.
 # member_diag — what the member's promoter did: its Stages, its placement
@@ -485,7 +491,7 @@ member_placed() {
 # member_trust_row — what the hub reads of the member's recorder key and
 # streams, which verify the intent records a person approves.
 member_trust_row() { echo "  hub reads $M_UID: $(member_row "$M_UID" | jq -c '{state, recorderKey: (.recorderKey // null | if . then {name, keyId: (.keyId // .keyID), streams} else null end), streamsRepository, streams}')"; }
-vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
+vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$VCNS.svc" "$@"; }
 
 # joined ENV OP — the member joined with no person: pacto cluster list reads
 # it approved by provision:<op> for ENV.
@@ -589,9 +595,9 @@ member_package_diag() {
   local pod
   echo "  -- member package revisions:"
   { vc get configurationrevisions.pkg.crossplane.io -o json 2>/dev/null | jq -c '[.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
-  pod="$(kubectl -n "$ENVNS" get pods -o name 2>/dev/null | grep -m1 -- '/crossplane-[^r].*-x-pacto-operator-system-x-' || true)"
+  pod="$(kubectl -n "$VCNS" get pods -o name 2>/dev/null | grep -m1 -- '/crossplane-[^r].*-x-pacto-operator-system-x-' || true)"
   echo "  -- member Crossplane log ($pod):"
-  { [ -n "$pod" ] && kubectl -n "$ENVNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
+  { [ -n "$pod" ] && kubectl -n "$VCNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
 }
 # member_platform — what the platform team adds in the member, as on the hub:
 # the Configurations of the offerings it consumes, the ClusterIssuer e2e-ca and the

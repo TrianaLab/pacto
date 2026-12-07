@@ -1318,7 +1318,7 @@
   "TestUnacceptedRevisionRaisesNoEnvironment": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
-    "create *v1.Namespace /pacto-environments",
+    "create *v1.Namespace /pacto-env-pr-482",
     "create *v1.Operation pacto-delivery/",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"

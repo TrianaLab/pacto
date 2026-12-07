@@ -150,24 +150,28 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 // chart: the hub's member baseline, the member's detection ConfigMap as
 // vcluster syncs it to the host namespace, and vcluster's kubeconfig export.
 const (
-	envXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: VCluster\nmetadata: {name: env-pr-482, namespace: pacto-environments, labels: {pacto.trianalab.io/environment: pr-482}}\n" +
+	envXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: VCluster\nmetadata: {name: env-pr-482, namespace: pacto-env-pr-482, labels: {pacto.trianalab.io/environment: pr-482}}\n" +
 		"spec: {kubernetesVersion: '1.36', crossplane: {compositionRef: {name: vcluster-small}}}"
 	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
 		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
 		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: 'ghcr.io/acme/policy:current', policySigners: 'keys: []'}, " +
 		"trustedRootRef: {secret: member-trusted-root}}"
 	// trustedRootSecret is the Secret the baseline names, as the organization
-	// provisions it in the XR's namespace: trusted_root.json is {"mediaType":"root"}.
+	// provisions it in pacto-environments: trusted_root.json is {"mediaType":"root"}.
 	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-trusted-root, namespace: pacto-environments}\n" +
 		"data: {trusted_root.json: eyJtZWRpYVR5cGUiOiJyb290In0=}"
-	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
+	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-env-pr-482}\ndata: {config: a3ViZWNvbmZpZw==}"
 	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
+	// recorderKeySecret and evidenceTrustSecret are the member Secrets the
+	// organization provisions in pacto-environments.
+	recorderKeySecret   = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-recorder-key, namespace: pacto-environments}\ndata: {key.pem: a2V5}"
+	evidenceTrustSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-evidence-trust, namespace: pacto-environments}\ndata: {acme.pub: cHVi}"
 )
 
 // syncedConfigMap is the member's ConfigMap name in pacto-operator-system as
 // vcluster env-pr-482 syncs it to the host, holding detected.json.
 func syncedConfigMap(name, detected string) string {
-	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "-x-pacto-operator-system-x-env-pr-482\n  namespace: pacto-environments\n" +
+	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "-x-pacto-operator-system-x-env-pr-482\n  namespace: pacto-env-pr-482\n" +
 		"  labels: {vcluster.loft.sh/managed-by: env-pr-482, vcluster.loft.sh/namespace: pacto-operator-system}\n" +
 		"  annotations: {vcluster.loft.sh/object-name: " + name + ", vcluster.loft.sh/object-namespace: pacto-operator-system}\n" +
 		"data:\n  detected.json: '" + detected + "'"
@@ -212,7 +216,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 	s := r.xr["status"].(map[string]any)
 	cluster := s["cluster"].(map[string]any)
 	if s["kubeconfigSecret"] != "pr-482-kubeconfig" || cluster["uid"] != memberUID || cluster["memberKeyID"] != "sha256:abc" ||
-		cluster["oidcIssuer"] != "https://env-pr-482.pacto-environments.svc" {
+		cluster["oidcIssuer"] != "https://env-pr-482.pacto-env-pr-482.svc" {
 		t.Errorf("status %v", s)
 	}
 	if sec := r.byName("Secret", "pr-482-kubeconfig"); sec == nil || sec["data"].(map[string]any)["kubeconfig"] != "a3ViZWNvbmZpZw==" {
@@ -256,24 +260,32 @@ const recorderPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAIB61oRkdV
 
 // TestVClusterProvisionsWithOrganizationSecrets: when the baseline names
 // the recorder key and Evidence Server trust Secrets the organization
-// provisions in the XR's namespace, vcluster syncs both into the member by
-// name (the composition never reads them) and the member's recorder and
-// Evidence Server use them, so its own provider adapter runs; the delivery
-// namespace is created with the vcluster, so the synced key and the member
-// chart never race for it. Without either, the member gets neither.
+// provisions in pacto-environments, the composition copies both into the
+// XR's namespace, the environment's own, and vcluster syncs the copies into
+// the member by name, so the member's recorder and Evidence Server use them
+// and its own provider adapter runs; the delivery namespace is created with
+// the vcluster, so the synced key and the member chart never race for it.
+// Without either named, the member gets neither; with one unreadable,
+// nothing is composed (S-18: no environment's vcluster reads the shared
+// namespace).
 func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
 		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key, publicKey: "+strconv.Quote(recorderPublicKey)+"}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
 	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
 		xr := strings.Replace(envXR, "vcluster-small", c, 1)
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
-			required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig}})
+			required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig, recorderKeySecret, evidenceTrustSecret}})
 		vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
 		secrets, _ := vc["sync"].(map[string]any)["fromHost"].(map[string]any)["secrets"].(map[string]any)
 		byName, _ := secrets["mappings"].(map[string]any)["byName"].(map[string]any)
-		if secrets["enabled"] != true || byName["/member-recorder-key"] != "pacto-delivery/pacto-recorder-key" ||
-			byName["/member-evidence-trust"] != "pacto-operator-system/pacto-operator-evidence-trust" || len(byName) != 2 {
+		if secrets["enabled"] != true || byName["/env-pr-482-member-recorder-key"] != "pacto-delivery/pacto-recorder-key" ||
+			byName["/env-pr-482-member-evidence-trust"] != "pacto-operator-system/pacto-operator-evidence-trust" || len(byName) != 2 {
 			t.Errorf("%s: vcluster syncs %v", c, secrets)
+		}
+		for name, key := range map[string]string{"env-pr-482-member-recorder-key": "key.pem", "env-pr-482-member-evidence-trust": "acme.pub"} {
+			if sec := r.byName("Secret", name); sec == nil || sec["data"].(map[string]any)[key] == nil {
+				t.Errorf("%s: no copy %s holding %s in %v", c, name, key, r.all)
+			}
 		}
 		manifests := vc["experimental"].(map[string]any)["deploy"].(map[string]any)["vcluster"].(map[string]any)["manifests"].(string)
 		if !strings.Contains(manifests, "metadata: {name: pacto-delivery}") {
@@ -293,6 +305,9 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 			t.Errorf("%s: member values %v", c, values)
 		}
 	}
+	// Both named, one not readable in pacto-environments: nothing is composed.
+	render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig, recorderKeySecret}}).refused(t, "MemberSecretsUnread")
 	// Only one of the two named: nothing is synced and the member gets neither.
 	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
 		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
@@ -307,10 +322,11 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 	}
 }
 
-// TestVClusterKubeconfigReaders (KB-S13-1): the admin kubeconfig vcluster
-// exports and its copy <environment>-kubeconfig stay in the XR's namespace,
-// and the composition composes no binding: the installer ServiceAccount
-// the chart binds there installs the vcluster and member charts, and the
+// TestVClusterKubeconfigReaders (KB-S13-1, S-18): the admin kubeconfig
+// vcluster exports and its copy <environment>-kubeconfig stay in the XR's
+// namespace, the environment's own, and the composition composes no
+// binding: the installer ServiceAccount the promoter binds there installs
+// the vcluster and member charts, and the
 // composition grants no Pacto ServiceAccount and no service namespace a
 // read of either Secret. The chart side (Pacto reads no Secret cluster-wide,
 // and in pacto-environments only the member recorder key it is named) is
@@ -322,7 +338,7 @@ func TestVClusterKubeconfigReaders(t *testing.T) {
 		md := m["metadata"].(map[string]any)
 		switch m["kind"] {
 		case "Secret":
-			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-environments") {
+			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-env-pr-482") {
 				t.Errorf("composed Secret %v", md)
 			}
 		case "ClusterRoleBinding", "ClusterRole", "RoleBinding", "Role":

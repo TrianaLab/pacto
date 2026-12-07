@@ -72,8 +72,7 @@ signed delivery policy with its signers' public keys and, when the hub
 verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
 The organization provisions what the baseline names: the CA ConfigMap and the
 pull Secret in the produced cluster, and the trusted-root Secret
-`member-trusted-root` (key `trusted_root.json`) in the namespace of the
-composite. It is a Secret of its own because only the promoter or
+`member-trusted-root` (key `trusted_root.json`) in `pacto-environments`. It is a Secret of its own because only the promoter or
 break-glass writes `pacto-trusted-root` in a namespace Pacto manages. The composition
 passes the trusted root and the policy to the member chart
 (`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
@@ -89,18 +88,26 @@ A produced cluster provisions its own offerings, such as an `http-route` or a
 `hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
 both Secrets in `pacto-environments`: the recorder's Ed25519 key (key
 `key.pem`) and the trusted producer public keys (`*.pub`). The baseline names
-them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`, and the vcluster
-composition has vcluster sync both into the member by name, without reading
-them. Every produced cluster signs with that one recorder key.
+them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`. The vcluster
+composition copies both into the namespace of the composite and has vcluster
+sync the copies into the member by name. It composes nothing while either
+cannot be read (`MemberSecretsUnread`). Every produced cluster signs with that
+one recorder key.
 
 The member chart is pulled from OCI by digest only: set
 `platform.member.chartDigest` on the hub. Without it the vcluster composition
-composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
-`<environment>-kubeconfig` stay in the namespace of the composite, where
-Pacto reads no Secret; the composition composes no RBAC. Its HelmReleases run
-as `pacto-composition-installer`, which the chart renders there with its Role
-and RoleBinding (list other namespaces in
-`platform.compositionInstaller.namespaces`).
+composes nothing (`MemberChartUnpinned`).
+
+Each environment's composite lives in a namespace of its own,
+`pacto-env-<environment>`, which the promoter creates. The admin kubeconfig
+and its copy `<environment>-kubeconfig` stay there, where Pacto reads no
+Secret; the composition composes no RBAC. Its HelmReleases run as
+`pacto-composition-installer`, which the promoter binds there to the chart's
+`<release>-composition-installer` ClusterRole by a RoleBinding. That account
+and the vcluster reach their own environment alone, never another
+environment's admin kubeconfig. For the Cache and PactoInstallation
+compositions, list the namespaces their composites are written in under
+`platform.compositionInstaller.namespaces`.
 
 ## The vcluster reference composition
 

@@ -794,7 +794,7 @@ func TestExpiresAtDecodeFailureUnknown(t *testing.T) {
 // printable and free of URL credentials, the kubeconfig Secret namespace/name.
 func TestProducedClusterBounded(t *testing.T) {
 	ok := ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
-		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+		KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}
 	base := ProvisionedObservation{Provider: "environment-vcluster", Phase: PhaseReady, Environment: "pr-482", Cluster: &ok}
 	if err := ValidateProvisioned(base); err != nil {
 		t.Fatalf("a complete cluster refused: %v", err)
@@ -819,7 +819,7 @@ func TestProducedClusterBounded(t *testing.T) {
 		}
 	}
 	raw, _ := json.Marshal(base)
-	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-environments/pr-482-kubeconfig"}`) {
+	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-env-pr-482/pr-482-kubeconfig"}`) {
 		t.Errorf("wire form = %s", raw)
 	}
 }

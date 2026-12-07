@@ -303,7 +303,7 @@ func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
 // reported reports whether a verified provisioning report names the
 // resource of environment name.
 func reported(snap *fleet.FleetSnapshot, name string) bool {
-	object := delivery.EnvironmentNamespace + "/" + delivery.ResourceName("", name, "environment", name)
+	object := delivery.EnvironmentNamespaceOf(name) + "/" + delivery.ResourceName("", name, "environment", name)
 	return slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool {
 		_, obj, _ := strings.Cut(r.ExternalRef, " ")
 		return r.Verified && obj == object

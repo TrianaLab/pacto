@@ -62,11 +62,13 @@
 # (idp/provider-config-reader.yaml) lets the operator get, list and watch
 # exactly the listed ProviderConfig resources, through explicit rules and no
 # aggregation, to check environment targets: `platform provider-config reader`.
-# Profile platform (idp/composition-installer.yaml) renders pacto-environments and,
-# there and in each namespace platform.compositionInstaller.namespaces lists, the
-# ServiceAccount pacto-composition-installer the starter compositions'
-# HelmReleases run as, a Role on the kinds the vcluster and Valkey charts install
-# (Secrets among them: Helm's release storage) and its RoleBinding.
+# Profile platform (idp/composition-installer.yaml) renders pacto-environments,
+# the ClusterRole <fullname>-composition-installer on the kinds the vcluster and
+# Valkey charts install (Secrets among them: Helm's release storage), bound only
+# by RoleBindings, and in each namespace platform.compositionInstaller.namespaces
+# lists the ServiceAccount pacto-composition-installer the starter compositions'
+# HelmReleases run as with its RoleBinding. The promoter binds the same account
+# in each environment's own namespace (S-18); none is bound in pacto-environments.
 # With the Crossplane adapter on and hub.memberRecorderKeySecret set
 # (role.yaml), the operator may get that one Secret by name in
 # pacto-environments, to publish the member recorder key's public half in the
@@ -510,8 +512,10 @@ tests:
       - failedTemplate:
           errorPattern: must not hold the node agent namespace
 
-  # S-18: every environment cluster's admin kubeconfig lives in
-  # pacto-environments; no watch Role or inventory list reaches it.
+  # S-18: the organization's shared member Secrets live in
+  # pacto-environments and each environment cluster's admin kubeconfig in
+  # that environment's own namespace (pacto-env-<environment>); no watch Role
+  # or inventory list reaches either.
   - it: watching pacto-environments fails
     template: templates/watch-namespaces.yaml
     set:
@@ -528,6 +532,23 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: must not hold pacto-environments
+
+  - it: watching an environment's own namespace fails
+    template: templates/watch-namespaces.yaml
+    set:
+      controller.watchNamespaces: [pacto-env-pr-482]
+    asserts:
+      - failedTemplate:
+          errorPattern: must not hold an environment's namespace
+
+  - it: listing Secrets in an environment's own namespace fails
+    template: templates/cluster-inventory-rbac.yaml
+    set:
+      clusterInventory.enabled: true
+      clusterInventory.secretNamespaces: [pacto-env-pr-482]
+    asserts:
+      - failedTemplate:
+          errorPattern: must not hold an environment's namespace
 
   # The pinned renders below run without the Istio API: these two add the
   # ServiceEntry read the externals list needs when the cluster serves it.
@@ -5885,7 +5906,7 @@ tests:
           resources: [rolebindings]
           verbs: [get, create, patch, delete]
         - apiGroups: [rbac.authorization.k8s.io]
-          resourceNames: [pacto-operator-delivery-deployer]
+          resourceNames: [pacto-operator-delivery-deployer, pacto-operator-composition-installer]
           resources: [clusterroles]
           verbs: [bind]
       documentIndex: 1
@@ -7766,7 +7787,7 @@ tests:
           resources: [rolebindings]
           verbs: [get, create, patch, delete]
         - apiGroups: [rbac.authorization.k8s.io]
-          resourceNames: [pacto-operator-delivery-deployer]
+          resourceNames: [pacto-operator-delivery-deployer, pacto-operator-composition-installer]
           resources: [clusterroles]
           verbs: [bind]
       documentIndex: 1
@@ -9492,66 +9513,56 @@ tests:
     template: templates/idp/composition-installer.yaml
     set: {profile: platform}
     asserts:
-    - hasDocuments: {count: 4}
+    - hasDocuments: {count: 2}
     - equal: {path: kind, value: Namespace}
       documentIndex: 0
     - equal: {path: metadata.name, value: pacto-environments}
       documentIndex: 0
-    - equal: {path: kind, value: ServiceAccount}
+    - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
-    - equal: {path: metadata.name, value: pacto-composition-installer}
+    - equal: {path: metadata.name, value: pacto-operator-composition-installer}
       documentIndex: 1
-    - equal: {path: metadata.namespace, value: pacto-environments}
-      documentIndex: 1
-    - equal: {path: kind, value: Role}
-      documentIndex: 2
-    - equal: {path: metadata.name, value: pacto-composition-installer}
-      documentIndex: 2
-    - equal: {path: metadata.namespace, value: pacto-environments}
-      documentIndex: 2
     - equal:
         path: rules
         value:
         - apiGroups: ['', apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
           resources: ['*']
           verbs: [get, list, watch, create, update, patch, delete, deletecollection]
-      documentIndex: 2
-    - equal: {path: kind, value: RoleBinding}
-      documentIndex: 3
-    - equal: {path: metadata.name, value: pacto-composition-installer}
-      documentIndex: 3
-    - equal: {path: metadata.namespace, value: pacto-environments}
-      documentIndex: 3
-    - equal:
-        path: roleRef
-        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-composition-installer}
-      documentIndex: 3
-    - equal:
-        path: subjects
-        value:
-        - {kind: ServiceAccount, name: pacto-composition-installer, namespace: pacto-environments}
-      documentIndex: 3
-  - it: 'platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other'
+      documentIndex: 1
+  # S-18: no installer account, binding or rule in pacto-environments, where
+  # the organization provisions the Secrets every produced cluster shares;
+  # each environment's composite lives in a namespace of its own, where the
+  # promoter binds the installer account to the ClusterRole above by a
+  # RoleBinding (delivery_environments_test.yaml pins that bind), so an
+  # environment's installer reads no other environment's admin kubeconfig.
+  - it: 'platform: idp/composition-installer.yaml binds no installer in pacto-environments, and never cluster-wide'
     template: templates/idp/composition-installer.yaml
     set: {profile: platform, platform.compositionInstaller.namespaces: [payments]}
     asserts:
-    - hasDocuments: {count: 7}
-    - equal: {path: kind, value: Role}
-      documentIndex: 5
+    - hasDocuments: {count: 4}
+    - equal: {path: kind, value: ServiceAccount}
+      documentIndex: 2
     - equal: {path: metadata.namespace, value: payments}
-      documentIndex: 5
+      documentIndex: 2
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: payments}
+      documentIndex: 3
     - equal:
-        path: rules
-        value:
-        - apiGroups: ['', apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
-          resources: ['*']
-          verbs: [get, list, watch, create, update, patch, delete, deletecollection]
-      documentIndex: 5
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-composition-installer}
+      documentIndex: 3
     - equal:
         path: subjects
         value:
         - {kind: ServiceAccount, name: pacto-composition-installer, namespace: payments}
-      documentIndex: 6
+      documentIndex: 3
+  - it: 'platform: pacto-environments listed in compositionInstaller.namespaces fails'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: platform, platform.compositionInstaller.namespaces: [pacto-environments]}
+    asserts:
+    - failedTemplate:
+        errorPattern: "must not hold pacto-environments"
   - it: 'default: idp/composition-installer.yaml renders nothing'
     template: templates/idp/composition-installer.yaml
     asserts:

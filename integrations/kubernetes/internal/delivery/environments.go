@@ -113,6 +113,9 @@ type EnvironmentReconciler struct {
 	// deployer identity, bound to the ClusterRole DeployerRole.
 	CreateAppliers bool
 	DeployerRole   string
+	// InstallerRole is the ClusterRole the composition's installer account
+	// is bound to in each environment's own namespace; empty binds none.
+	InstallerRole string
 	// TrustedRoot is delivery.publishers.trustedRoot, the private Sigstore
 	// root the pointers it creates verify against through the Secret
 	// delivery.TrustedRootSecretName in their namespace. Empty uses

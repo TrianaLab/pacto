@@ -5,24 +5,37 @@ Each composes a HelmRelease that runs as the ServiceAccount
 pacto-composition-installer of its own namespace (the chart's Flux runs
 helm-controller with --default-service-account=default) and composes no
 RBAC: the producer installer's composed-access policy refuses a composed
-ServiceAccount, Role or RoleBinding. The chart renders it, a Role and a
-RoleBinding in pacto-environments, where the adapter writes the composites
-of environments, and in each namespace platform.compositionInstaller.namespaces
-lists. The chart creates pacto-environments (kept on uninstall, labelled as
-a namespace Pacto manages); a listed namespace must exist. Under scope
-namespace (formerly profile hardened) it renders none of it, as it renders
-no Crossplane adapter and no producer installer there: no environment is
-provisioned, so compositionInstaller.namespaces does nothing.
+ServiceAccount, Role or RoleBinding.
 
-The Role is what the vcluster and Valkey charts install in that namespace,
-Helm's release storage among it, so the installer reads Secrets there,
-the produced clusters' admin kubeconfigs too: it is the composition's own
-account (KB-S13-1), and no other chart ServiceAccount reads them.
+The chart renders the ClusterRole <fullname>-composition-installer, which
+nothing binds cluster-wide: in each namespace
+platform.compositionInstaller.namespaces lists, the chart renders the
+account and its RoleBinding to it; in the namespace of each environment the
+promoter provisions (pacto-env-<environment>), the promoter creates them,
+with bind on that one ClusterRole (delivery/rbac.yaml), never escalate.
+Under scope namespace (formerly profile hardened) it renders none of it, as
+it renders no Crossplane adapter and no producer installer there: no
+environment is provisioned, so compositionInstaller.namespaces does nothing.
+
+The rule covers what the vcluster and Valkey charts install in that
+namespace, Helm's release storage among it, so the installer reads Secrets
+there, the admin kubeconfig of the cluster it installs too: it is the
+composition's own account (KB-S13-1). Each environment's cluster runs in a
+namespace of its own, so an environment's installer, and its vcluster's
+syncer, reach no other environment's admin kubeconfig or CA (S-18). The
+chart creates pacto-environments (kept on uninstall, labelled as a
+namespace Pacto manages), where the organization provisions the Secrets
+every produced cluster shares; no installer is bound there, so it must not
+be listed.
 */}}
 {{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
 {{- $name := "pacto-composition-installer" }}
+{{- $installerRole := printf "%s-composition-installer" (include "pacto-operator.fullname" .) }}
 {{- $labels := include "pacto-operator.labels" . }}
-{{- $namespaces := uniq (prepend (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) "pacto-environments") }}
+{{- $namespaces := uniq (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) }}
+{{- if has "pacto-environments" $namespaces }}
+{{- fail "platform.compositionInstaller.namespaces must not hold pacto-environments: the organization provisions the Secrets every produced cluster shares there, and each environment's installer is bound in its own namespace" }}
+{{- end }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -33,22 +46,35 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
     delivery.pacto.trianalab.io/managed-by: pacto
-{{- range $ns := $namespaces }}
----
-{{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" $ns "labels" $labels "sa" dict) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
-  name: {{ $name }}
-  namespace: {{ $ns }}
+  name: {{ $installerRole }}
   labels:
     {{- $labels | nindent 4 }}
 rules:
   - apiGroups: ["", apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
     resources: ["*"]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+{{- range $ns := $namespaces }}
 ---
-{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $name "namespace" $ns "labels" $labels "serviceAccount" $name "serviceAccountNamespace" $ns) }}
+{{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" $ns "labels" $labels "sa" dict) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $installerRole }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $ns }}
 {{- end }}
 {{- end }}

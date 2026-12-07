@@ -705,7 +705,7 @@ func TestFleetKeepsProducedCluster(t *testing.T) {
 	plain := svc24("ledger", "1.0.0", "")
 	base := &Collection{Revisions: []RawRevision{ociRev(acme, declaring, nil), ociRev(acme, plain, nil)}}
 	cluster := &evidence.ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
-		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+		KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}
 	env := func(svc, version string) RawProvisioning {
 		return report(func(r *RawProvisioning) {
 			r.Service, r.Digest, r.Name, r.Environment, r.Provider = svc, testDigest(acme, svc, version), EnvironmentUse, "pr-482", "environment-vcluster"
