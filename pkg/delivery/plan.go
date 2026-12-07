@@ -216,9 +216,11 @@ type PlanInput struct {
 	// the limits a Stage's gates.vulnerabilities may only tighten.
 	VulnerabilityDefaults VulnerabilityDefaults
 	// Running is the consumer contract reference running in the Stage's
-	// environment (RunningRevision) for a provision, and RunningWhy why it
-	// is unknown.
-	Running, RunningWhy string
+	// environment (RunningRevision) for a provision, RunningWhy why it is
+	// unknown and RunningCause the failed call behind it, which the verdict
+	// that says RunningWhy carries in its cause (sec-c p12 fixL; the same
+	// for ProvisionBaseCause and ProvisionedCause).
+	Running, RunningWhy, RunningCause string
 	// LastProvisioned is the consumer contract reference the Stage's last
 	// succeeded provision handed off ("" for none): the only From a
 	// provision may plan from (PlanSources.LastProvisioned).
@@ -228,8 +230,8 @@ type PlanInput struct {
 	// raises plans from it, so its preview does too. Nil when it is unknown
 	// (ProvisionBaseWhy says why) or not read; the preview then plans from
 	// From.
-	ProvisionBase    *Revision
-	ProvisionBaseWhy string
+	ProvisionBase                        *Revision
+	ProvisionBaseWhy, ProvisionBaseCause string
 	// RestoreTarget is a restore's target namespace as the reader sees it
 	// (PlanSources.Namespace); nil when it was not read.
 	RestoreTarget *NamespaceView
@@ -242,7 +244,7 @@ type PlanInput struct {
 	Adapters []AdapterProofs
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
-	ProvisionedWhy string
+	ProvisionedWhy, ProvisionedCause string
 	// Allowed are the lists of the installation the Stage runs in (the
 	// promoter's --allowed-* flags) that a provision's values are judged
 	// against; nil when none was read, which leaves every field closed
@@ -303,8 +305,42 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		return p
 	}
 	planByType(ctx, in, &p)
+	inputCauses(in, &p)
 	conclude(ctx, in, &p)
 	return p
+}
+
+// inputCauses puts each failed call the plan input collected on the
+// verdicts that say its why (sec-c p12 fixL), so the person running Pacto
+// and the promoter's plan read why and a remote caller reads fixed words
+// (refusal.HideCauses). A promote's provision preview is no verdict, so the
+// provision base's cause rides on its impact verdict, or on its last verdict
+// when the plan stopped before the impact gate.
+// ponytail: matches a verdict by the why text it embeds; a gate that
+// rewords a why loses its cause, which TestPlanInputCausesReachTheVerdicts
+// catches.
+func inputCauses(in PlanInput, p *Plan) {
+	add := func(v *Verdict, cause string) {
+		if !strings.Contains(v.Cause, cause) {
+			v.Cause = strings.TrimPrefix(v.Cause+"; "+cause, "; ")
+		}
+	}
+	for _, c := range [][2]string{{in.RunningWhy, in.RunningCause}, {in.ProvisionedWhy, in.ProvisionedCause}} {
+		for i := range p.Verdicts {
+			if c[1] != "" && strings.Contains(p.Verdicts[i].Message, c[0]) {
+				add(&p.Verdicts[i], c[1])
+			}
+		}
+	}
+	if in.ProvisionBaseCause != "" && p.Provision != nil && slices.ContainsFunc(p.Provision.Unknown, func(u string) bool { return strings.Contains(u, in.ProvisionBaseWhy) }) {
+		i := slices.IndexFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateImpact })
+		if i < 0 {
+			i = len(p.Verdicts) - 1
+		}
+		if i >= 0 {
+			add(&p.Verdicts[i], in.ProvisionBaseCause)
+		}
+	}
 }
 
 // planByType fills p with the gates and floor the operation's type plans.

@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -47,6 +48,9 @@ type fakeSources struct {
 	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
+	// provisionedErr, when set, is a failed read Provisioned says why of
+	// through refusal.Cause, as the Evidence Server reader does.
+	provisionedErr error
 	// lastProvisioned and lastErr are what LastProvisioned answers; read
 	// lists every reference Contract was asked.
 	lastProvisioned string
@@ -97,7 +101,10 @@ func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []str
 
 func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
 
-func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
+func (f *fakeSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if f.provisionedErr != nil {
+		return f.provisioned, "the Evidence Server could not be read (" + refusal.Cause(ctx, f.provisionedErr) + ")"
+	}
 	return f.provisioned, f.provisionedWhy
 }
 
@@ -223,10 +230,67 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 	}
 	stage.Status = StageStatus{}
 	src.pactos, src.pactosErr = nil, errors.New("forbidden")
-	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: forbidden") {
-		t.Errorf("unlisted: got %q", in.RunningWhy)
+	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: "+refusal.CauseInVerdict) || in.RunningCause != "forbidden" {
+		t.Errorf("unlisted: got %q, cause %q", in.RunningWhy, in.RunningCause)
 	}
 	listingInFixedWords(t, src, spec, stage, now)
+}
+
+// TestPlanInputCausesReachTheVerdicts (sec-c p12 fixL): the running
+// revision's, the provisioning reports' and the provision base's failed
+// calls stay out of their why, in fixed words, and reach the cause of the
+// verdict that says it: raw for the person running Pacto and the promoter's
+// plan, CauseHidden for a restricted remote caller, which HideCauses keeps
+// in fixed words on what the promoter persisted.
+func TestPlanInputCausesReachTheVerdicts(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	to := consumer(c2, "", offeringRef(dC, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
+	cause := func(p Plan, gate string) string {
+		for _, v := range p.Verdicts {
+			if v.Gate == gate {
+				return v.Cause
+			}
+		}
+		return "no " + gate + " verdict"
+	}
+	for _, remote := range []bool{false, true} {
+		ctx, want := context.Background(), func(raw string) string { return raw }
+		if remote {
+			ctx, want = refusal.Remote(ctx), func(string) string { return refusal.CauseHidden }
+		}
+		running := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
+			pactosErr: errors.New("dial tcp 10.0.0.9:443: forbidden"), lastProvisioned: from.ContractRef}
+		in, _ := AssemblePlanInput(ctx, running, spec, stage, ClassController, now, false)
+		if strings.Contains(in.RunningWhy, "10.0.0.9") || in.RunningCause != want("dial tcp 10.0.0.9:443: forbidden") {
+			t.Errorf("remote %v: running why %q, cause %q", remote, in.RunningWhy, in.RunningCause)
+		}
+		if got := cause(PlanFor(ctx, in), GateProvisionTarget); got != in.RunningCause {
+			t.Errorf("remote %v: provision target cause %q, want %q", remote, got, in.RunningCause)
+		}
+
+		reports := &fakeSources{contracts: running.contracts, lastProvisioned: from.ContractRef,
+			pactos:         []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+			provisionedErr: errors.New("dial tcp 10.0.0.8:443: connection refused")}
+		in, _ = AssemblePlanInput(ctx, reports, spec, stage, ClassController, now, false)
+		if strings.Contains(in.ProvisionedWhy, "10.0.0.8") || in.ProvisionedCause != want("dial tcp 10.0.0.8:443: connection refused") {
+			t.Errorf("remote %v: provisioned why %q, cause %q", remote, in.ProvisionedWhy, in.ProvisionedCause)
+		}
+		p := PlanFor(ctx, in)
+		if got := cause(p, GateImpact); got != in.ProvisionedCause {
+			t.Errorf("remote %v: impact cause %q, want %q", remote, got, in.ProvisionedCause)
+		}
+		if b, _ := json.Marshal(refusal.HideCauses(p)); strings.Contains(string(b), "10.0.0.8") {
+			t.Errorf("remote %v: a remote caller reads the persisted cause: %s", remote, b)
+		}
+
+		base, why, baseCause := provisionBase(ctx, &fakeSources{lastErr: errors.New("dial tcp 10.0.0.7:443: i/o timeout")}, stage, Revision{})
+		if base != nil || strings.Contains(why, "10.0.0.7") || baseCause != want("dial tcp 10.0.0.7:443: i/o timeout") {
+			t.Errorf("remote %v: provision base %v, why %q, cause %q", remote, base, why, baseCause)
+		}
+	}
 }
 
 // listingInFixedWords: a restricted remote caller reads the listing
@@ -235,7 +299,7 @@ func listingInFixedWords(t *testing.T, src *fakeSources, spec OperationSpec, sta
 	t.Helper()
 	src.stagesErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
 	in, _ := AssemblePlanInput(refusal.Remote(context.Background()), src, spec, stage, ClassController, now, false)
-	if strings.Contains(in.RunningWhy, "forbidden") || !strings.Contains(in.RunningWhy, refusal.CauseHidden) ||
+	if strings.Contains(in.RunningWhy, "forbidden") || !strings.Contains(in.RunningWhy, refusal.CauseInVerdict) || in.RunningCause != refusal.CauseHidden ||
 		in.StagesErr == nil || in.StagesErr.Error() != refusal.CauseHidden {
 		t.Errorf("remote: got %q, stages %v", in.RunningWhy, in.StagesErr)
 	}
@@ -307,23 +371,24 @@ func TestProvisionBase(t *testing.T) {
 	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
 	older := consumer(c2, "", offeringRef(c3, pgSchema, true))
 	src := &fakeSources{contracts: map[string]Revision{older.ContractRef: older}, lastProvisioned: from.ContractRef}
-	got, why := provisionBase(context.Background(), src, StageObject{}, from)
+	got, why, _ := provisionBase(context.Background(), src, StageObject{}, from)
 	if why != "" || got == nil || got.ContractRef != from.ContractRef || len(src.read) != 0 {
 		t.Fatalf("same: got %+v %q, read %v", got, why, src.read)
 	}
 	src.lastProvisioned = older.ContractRef
-	if got, why = provisionBase(context.Background(), src, StageObject{}, from); why != "" || got.ContractRef != older.ContractRef {
+	if got, why, _ = provisionBase(context.Background(), src, StageObject{}, from); why != "" || got.ContractRef != older.ContractRef {
 		t.Fatalf("older: got %+v %q", got, why)
 	}
 	src.lastErr = errors.New("forbidden")
-	if got, why = provisionBase(context.Background(), src, StageObject{}, from); got != nil || !strings.Contains(why, "forbidden") {
-		t.Fatalf("unlisted: got %+v %q", got, why)
+	got, why, cause := provisionBase(context.Background(), src, StageObject{}, from)
+	if got != nil || strings.Contains(why, "forbidden") || cause != "forbidden" {
+		t.Fatalf("unlisted: got %+v %q %q", got, why, cause)
 	}
 	// A restricted remote caller reads the listing failure in fixed words
 	// (sec-c p12 fixI).
 	src.lastErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
-	if _, why = provisionBase(refusal.Remote(context.Background()), src, StageObject{}, from); strings.Contains(why, "10.0.0.1") || !strings.Contains(why, refusal.CauseHidden) {
-		t.Fatalf("remote: got %q", why)
+	if _, why, cause = provisionBase(refusal.Remote(context.Background()), src, StageObject{}, from); strings.Contains(why, "10.0.0.1") || cause != refusal.CauseHidden {
+		t.Fatalf("remote: got %q %q", why, cause)
 	}
 }
 
