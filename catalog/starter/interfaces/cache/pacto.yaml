@@ -23,7 +23,6 @@ interface:
       - {path: passwordSecretName, required: true}
   conditions: [Ready]
   creates:
-    - {group: "", kind: Secret}
     - {group: source.toolkit.fluxcd.io}
     - {group: helm.toolkit.fluxcd.io}
 state:

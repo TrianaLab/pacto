@@ -366,3 +366,21 @@ func TestUnreadableCanonicalFilesAreLeftToTheFileChecks(t *testing.T) {
 		t.Fatalf("%v", r.Errors)
 	}
 }
+
+// TestInterfaceCreatesRefusesTheCoreSecret: a core Secret in an
+// interface's creates, where it has no effect, is ProducerResourceNotAllowed
+// at its entry, naming outputs.keys as the way a Secret comes; a Secret of
+// another group is no core Secret.
+func TestInterfaceCreatesRefusesTheCoreSecret(t *testing.T) {
+	c, fsys := interfaceWith(t, coreSchema())
+	c.Interface.Creates = append(c.Interface.Creates, contract.InterfaceResource{Group: "", Kind: "Secret"},
+		contract.InterfaceResource{Group: "secrets.example.io", Kind: "Secret"})
+	var r ValidationResult
+	interfaceFindings(c, fsys, &r)
+	if len(r.Errors) != 1 || r.Errors[0].Code != string(refusal.ProducerResourceNotAllowed) ||
+		r.Errors[0].Path != "interface.creates[1]" ||
+		!strings.Contains(r.Errors[0].Message, "Next: remove it from interface.creates: a Secret comes through "+
+			"outputs.keys") {
+		t.Fatalf("%+v", r.Errors)
+	}
+}

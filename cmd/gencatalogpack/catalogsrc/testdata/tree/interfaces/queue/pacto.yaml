@@ -14,6 +14,5 @@ interface:
   conditions: [Ready]
   creates:
     - {group: jetstream.nats.io}
-    - {group: "", kind: Secret}
 configurations:
   - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}

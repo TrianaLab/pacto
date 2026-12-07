@@ -345,7 +345,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		// Capped apart, so a long verdict never hides what was not applied.
 		sig.Reason = strings.TrimSuffix(sig.Reason, ".") + ". " + capReason(upperFirst(note)+".")
 	}
-	return sig, verifiedSigners(signers, t.classes)
+	return sig, delivery.VerifiedSigners(signers, t.classes)
 }
 
 // operatorKeySigned reports whether the installation operator's key k
@@ -364,22 +364,6 @@ func (p *ProvenanceChecker) operatorKeySigned(ctx context.Context, k *delivery.T
 		return delivery.PublisherIdentity{}, false
 	}
 	return delivery.PublisherIdentity{Subject: signing.Hint(pol.Key)}, true
-}
-
-// verifiedSigners is ids as the fleet lists them: classified by the verified
-// installation policy's signer rules (else the default rule), sorted by
-// issuer, subject and class, without duplicates. The fleet bounds the list
-// once it has matched a declaration's signer against all of it.
-func verifiedSigners(ids []delivery.PublisherIdentity, classes []delivery.SignerClassRule) []fleet.VerifiedSigner {
-	var out []fleet.VerifiedSigner
-	for _, id := range ids {
-		id = delivery.Classified(id, classes)
-		out = append(out, fleet.VerifiedSigner{Subject: id.Subject, Issuer: id.Issuer, Class: string(id.Class)})
-	}
-	slices.SortFunc(out, func(a, b fleet.VerifiedSigner) int {
-		return cmp.Or(strings.Compare(a.Issuer, b.Issuer), strings.Compare(a.Subject, b.Subject), strings.Compare(a.Class, b.Class))
-	})
-	return slices.Compact(out)
 }
 
 // installTrust is what a signature is judged against: rules from source,

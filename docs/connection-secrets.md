@@ -25,10 +25,23 @@ outputs:
 A file that declares only `outputs` names no producer: a catalog package the
 platform team installs makes the offering. An offering that implements an
 interface declares no `outputs`; its adapters do. The adapters of the
-starter `postgresql`, `oidc-auth` and `cache` interfaces declare
-`<resource>-app`, `<resource>-oidc-client` and `<resource>-valkey-auth`. A hosted producer
+starter `postgresql`, `oidc-auth`, `cache`, `bucket` and `vcluster`
+interfaces declare `<resource>-app`, `<resource>-oidc-client`,
+`<resource>-valkey-auth`, `<resource>-s3` and `<resource>-kubeconfig`. A hosted producer
 composes the Secret named from the composite's `metadata.name`, so its
 offering declares `secret: "{name}"`.
+
+The connection Secret `outputs.secret` names is the only core Secret a
+producer may compose. The offering plan checks it before apply, the
+conformance kit checks it in its render and live legs, and the provider
+adapter checks it after apply. Any other composed Secret, an internal one
+too, is `ProducerResourceNotAllowed`. Outputs that name keys but no `secret`
+allow no composed Secret.
+
+The live leg reads the keys of that same Secret, whichever status field
+reports it, such as `secretName` or vcluster's `kubeconfigSecret`. For
+outputs that name no `secret` it reads the Secret at the composite's
+`secretName` status, else its `writeConnectionSecretToRef`.
 
 A configuration whose offering declares no keys and Secret, no identity and
 no secrets-store gets no connection. `pacto check`, `pacto validate` and the

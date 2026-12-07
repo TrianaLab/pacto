@@ -115,8 +115,21 @@ dump_environments() {
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
   if [ -n "${VC_KUBECONFIG:-}" ]; then
     echo "--- the member: operations, XRs, gateways and the adapter ---"
+    # One line per member Operation first: the YAML below is cut to its tail.
+    vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c '.items[]
+      | {op: "\(.metadata.namespace)/\(.metadata.name)", type: .spec.type, to: .spec.params.to,
+      phase: .status.phase, outcome: .status.outcome, reason: .status.reason,
+      message: .status.message, floor: .status.plan.floor.decision,
+      notPassed: [.status.verdicts[]? | select(.result != "Pass") | {gate, result, message}]}' 2>/dev/null || true
     vc get operations.delivery.pacto.trianalab.io -A -o yaml 2>/dev/null | tail -200 || true
-    vc get "$XR_KINDS,configurations.pkg.crossplane.io" -A -o wide 2>/dev/null || true
+    # The member serves only the route and certificate kinds: a get naming
+    # another of XR_KINDS fails whole.
+    vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>/dev/null \
+      | jq -c '.items[]? | {k: .kind, n: "\(.metadata.namespace)/\(.metadata.name)",
+        c: [.status.conditions[]? | {type, status, reason, message}]}' 2>/dev/null || true
+    vc get configurations.pkg.crossplane.io,compositions.apiextensions.crossplane.io -o wide 2>/dev/null || true
+    vc -n "$ENV" get pactos.pacto.trianalab.io -o json 2>/dev/null | jq -c '.items[]? | {n: .metadata.name,
+      status: .status.contractStatus, findings: [.status.findings[]? | {code, severity, subject, message}]}' 2>/dev/null || true
     vc get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o wide 2>/dev/null || true
     vc -n "$IDP_NS" get deploy -o wide 2>/dev/null || true
     vc -n "$IDP_NS" logs "deploy/$ADAPTER" --tail=100 2>/dev/null || true
@@ -361,7 +374,8 @@ member_values() {
 
 # The people: the hub lists each request signer, and so does the member
 # through the hub's member values (the composition renders them into the
-# member's chart).
+# member's chart). joinsign_person lists a request signer on both, the
+# member first, and a decision signer (approve-intent) on the member alone.
 HUB_SIGNERS='[]'
 add_signer() { # hub|member ISSUER ROOT_FILE
   local entry; entry="$(jq -nc --arg i "$2" --rawfile r "$3" '{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}')"
@@ -369,18 +383,21 @@ add_signer() { # hub|member ISSUER ROOT_FILE
     HUB_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$HUB_SIGNERS")"
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$HUB_SIGNERS" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the signer of $2"
+    # The hub reads the member's requests from its next detection snapshot,
+    # published every 5 minutes: a request before it reads
+    # MemberTakesNoRequests or IssuerNotAccepted. A decision on an intent
+    # record never asks the hub which issuers the member takes, so only a
+    # request signer, listed on the member just before, waits for it.
+    if [ -n "${M_UID:-}" ]; then
+      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
+        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
+    fi
   else
     MEMBER_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$MEMBER_SIGNERS")"
     member_values
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
-    # The hub reads the member's requests from its next detection snapshot:
-    # a request before it reads MemberTakesNoRequests.
-    if [ -n "${M_UID:-}" ]; then
-      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
-        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
-    fi
   fi
 }
 # member_lists_signer ISSUER — the member's published identity policy lists
@@ -556,7 +573,11 @@ payments_route() {
 }
 # member_provisioning — the organization provisions, in pacto-environments,
 # the recorder key and the Evidence Server trust each produced cluster
-# provisions with, and the member allows the run's domain and issuer.
+# provisions with, and the member allows the run's domain and issuer. The
+# member trusts the upstream key as the attester of adapters, as the hub
+# does: payments' route and tls render through the catalog's adapters, and
+# a member that lists no attester refuses every adapter's conformance proof
+# (AdapterNotConformant), so nothing would provision.
 member_provisioning() {
   local pubs=() f
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -566,7 +587,9 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" --rawfile k "$KEYS/upstream.pub" \
+    '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}},
+      blocks: {publishers: [{key: $k, kinds: ["interface", "adapter"], attests: ["adapter"]}]}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_namespace — the platform team creates the environment's namespace
@@ -603,19 +626,23 @@ member_package_diag() {
 # the Configurations of the offerings it consumes, the ClusterIssuer e2e-ca and the
 # kinds the starter Compositions compose; then the member runs its adapter.
 # member_configurations — the Configurations of the offerings payments
-# consumes in the member, its route and certificate: the vcluster-small
-# control plane (1 CPU, 1Gi) restarts under the CRDs of all fifteen.
+# consumes in the member, its route and certificate: each interface's
+# package, which installs its XRD, and the package of the adapter its
+# provisions render through, which installs the Composition they name. The
+# vcluster-small control plane (1 CPU, 1Gi) restarts under the CRDs of all
+# fifteen.
 member_configurations() {
   idp_configurations "$WORK/catalog-plan.json" | awk '
     /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
     { doc = doc $0 "\n" }
-    /^  name: (http-route|certificate)$/ { keep = 1 }
+    /^  name: (http-route|http-route-gateway-api|certificate|certificate-cert-manager)$/ { keep = 1 }
     END { if (keep) printf "%s", doc }
   ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
 }
 member_platform() {
   member_namespace
-  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 2 ] || fail "the catalog plan holds no http-route and certificate Configurations: $(member_configurations)"
+  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 4 ] \
+    || fail "the catalog plan holds no http-route and certificate Configurations with their adapters' packages: $(member_configurations)"
   member_configurations | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
   vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
     || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
@@ -702,22 +729,43 @@ applied_after_break_glass() {
     || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
   echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
   # Once applied, the member provisions payments' route and tls, bob
-  # approving each provision the member holds for a person. Their offerings
-  # give the workload no keys, so the member's Pacto reads them through the
-  # adapter's signed provisioning reports: Compliant once both are Ready, and
-  # the promote concludes Verified with no person accepting an unknown.
+  # deciding, on its intent record, each provision the member holds for a
+  # person, as its floor asks. Their offerings give the workload no keys, so
+  # the member's Pacto reads them through the adapter's signed provisioning
+  # reports: Compliant once both are Ready, and the promote concludes
+  # Verified with no person accepting an unknown.
+  #
+  # The promote is the one alice's request raised, as the hub's member plan
+  # names it: the member's Stage asks a person to approve every promote, so
+  # the promote its controller raised for the same digest stays held, and
+  # nobody answers it.
+  PROMOTE_OP=
   promote_json() {
-    vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c --arg d "$digest" \
-      'first(.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.params.to == $d)) // empty'
+    [ -n "$PROMOTE_OP" ] || PROMOTE_OP="$(member_plan | jq -r --arg u "$M_UID" \
+      'first(.members.members[]? | select(.uid == $u) | .operation // empty) // empty')"
+    [ -n "$PROMOTE_OP" ] || return 0
+    vc -n "${PROMOTE_OP%%/*}" get operations.delivery.pacto.trianalab.io "${PROMOTE_OP#*/}" -o json 2>/dev/null \
+      | jq -c --arg d "$digest" 'select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.params.to == $d)'
+  }
+  # held_provisions — "<intent record> <decision>" of each provision of the
+  # Stage the member holds for a person.
+  held_provisions() {
+    vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "payments-$ENV" \
+      '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s)
+      | select(.status.phase == "Held" and .status.intentRecord.ref != null)
+      | "\(.status.intentRecord.ref) \(.status.plan.floor.decision // "approve")"'
   }
   verified() {
-    local id
-    id="$(intent)"
-    if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
+    local held row id
+    mapfile -t held < <(held_provisions)
+    for row in "${held[@]}"; do
+      id="${row%% *}"
+      [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
       member_trust_row
-      joinsign_person "provision-${version//./}-${#APPROVED}" member approve-intent -email bob@acme.test -intent "$id"
-    fi
+      joinsign_person "provision-${version//./}-${#APPROVED}" member approve-intent -email bob@acme.test \
+        -intent "$id" -decision "${row#* }"
+    done
     promote_json | jq -e '.status.phase == "Concluded" and .status.outcome == "Succeeded"
       and .status.verification == "Verified"' >/dev/null
   }
@@ -729,9 +777,14 @@ applied_after_break_glass() {
   pacto_json | jq -e '[.status.findings[]?
     | select(.subject == "configuration/route" or .subject == "configuration/tls")] | length == 0' >/dev/null || fail "payments' route and tls do not read Compliant in $ENV:" \
       "$(pacto_json | jq -c '[.status.findings[]? | select(.subject | startswith("configuration/"))]')"
-  member_plan | jq -e --arg u "$M_UID" \
-    'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null \
-    || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
+  # The member writes the concluded outcome the hub reads on its next
+  # request poll (every 30s) after the promote concludes, so the hub's plan
+  # trails the Operation by up to a poll.
+  applied() {
+    member_plan | jq -e --arg u "$M_UID" \
+      'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null
+  }
+  eventually 40 applied || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments $version applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" \
     'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
 }

@@ -18,7 +18,6 @@ interface:
   creates:
     - {group: rds.aws.upbound.io}
     - {group: postgresql.cnpg.io}
-    - {group: "", kind: Secret}
 configurations:
   - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
 state:

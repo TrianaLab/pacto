@@ -51,9 +51,10 @@ func (pl *declarePlanner) adapterSource(ctx context.Context, b *contract.Bundle)
 		names = append(names, c.Name)
 	}
 	iface := adapterkit.Bundle{Ref: ref, Contract: ib.Contract, Files: adapterkit.FilesOf(ib.FS)}
+	keys, secret := pl.connectionSecret(ctx, names)
 	d := adapterkit.DraftAdapter(adapterkit.DraftInput{Interface: iface,
 		ImplementsRef: contract.OCIScheme + ref, Name: pl.offer, Version: pl.req.Version, Owner: pl.req.Owner, Key: adapterkit.KeyOf(pl.offer),
-		XRD: files[inferredObjectFile], Compositions: names, SecretKeys: pl.secretKeys(ctx, names)})
+		XRD: files[inferredObjectFile], Compositions: names, SecretKeys: keys, SecretName: secret})
 	if len(d.Refusals) > 0 {
 		r := d.Refusals[0]
 		return &r
@@ -76,20 +77,21 @@ func (pl *declarePlanner) adapterSource(ctx context.Context, b *contract.Bundle)
 	return nil
 }
 
-// secretKeys are the connection Secret keys the Compositions named, as the
-// caller's cluster holds them, write; nil without a cluster or when they
-// cannot be read.
-func (pl *declarePlanner) secretKeys(ctx context.Context, names []string) []string {
+// connectionSecret is the keys the connection Secret the Compositions
+// named write, as the caller's cluster holds them, and its name as
+// outputs.secret spells it (adapterkit.SecretNameOf); nil and "" without a
+// cluster or when they cannot be read.
+func (pl *declarePlanner) connectionSecret(ctx context.Context, names []string) (keys []string, name string) {
 	if pl.req.Dynamic == nil {
-		return nil
+		return nil, ""
 	}
 	var comps []map[string]any
 	for _, n := range names {
 		u, err := pl.req.Dynamic.Resource(gvrCompositions).Get(ctx, n, metav1.GetOptions{})
 		if err != nil {
-			return nil
+			return nil, ""
 		}
 		comps = append(comps, u.Object)
 	}
-	return adapterkit.SecretKeysOf(comps)
+	return adapterkit.SecretKeysOf(comps), adapterkit.SecretNameOf(comps)
 }

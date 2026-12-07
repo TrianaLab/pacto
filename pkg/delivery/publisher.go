@@ -106,6 +106,24 @@ func Classified(id PublisherIdentity, rules []SignerClassRule) PublisherIdentity
 	return id
 }
 
+// VerifiedSigners is ids as the fleet lists them: classified by rules (the
+// verified installation policy's signer class rules, else the default rule),
+// sorted by issuer, subject and class, without duplicates. The client and
+// the promoter both list a revision's signers with it, so a gate that asks
+// whether a person signed reads the same answer on either side.
+func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.VerifiedSigner {
+	var out []fleet.VerifiedSigner
+	for _, id := range ids {
+		id = Classified(id, rules)
+		out = append(out, fleet.VerifiedSigner{Subject: id.Subject, Issuer: id.Issuer, Class: string(id.Class)})
+	}
+	slices.SortFunc(out, func(a, b fleet.VerifiedSigner) int {
+		return cmp.Or(strings.Compare(a.Issuer, b.Issuer), strings.Compare(a.Subject, b.Subject),
+			strings.Compare(a.Class, b.Class))
+	})
+	return slices.Compact(out)
+}
+
 // ReadsAsDecision reports whether a record signed by class decides: only a
 // person's does. An agent's or a CI workload's acceptance, approval, claim or
 // owner setting is a proposal.

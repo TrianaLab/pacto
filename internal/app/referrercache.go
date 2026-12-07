@@ -47,6 +47,14 @@ func withReferrerCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, referrerCacheKey{}, &referrerCache{lists: map[string]referrerList{}, layers: map[string]cachedLayer{}})
 }
 
+// uncached is ctx with no referrer cache, for the read a cache entry makes:
+// a registry under it that shares the cache too (a cachingRegistry wrapped
+// again) would wait inside the entry's singleflight call on that same call,
+// forever, and hang the whole read.
+func uncached(ctx context.Context) context.Context {
+	return context.WithValue(ctx, referrerCacheKey{}, (*referrerCache)(nil))
+}
+
 // list is repo@digest's listing, read from reg once per cache. A failed
 // listing is not kept: the next caller asks again.
 func (c *referrerCache) list(ctx context.Context, reg provenanceRegistry, repo, digest string) (referrerList, error) {
@@ -58,7 +66,7 @@ func (c *referrerCache) list(ctx context.Context, reg provenanceRegistry, repo, 
 		if ok {
 			return l, nil
 		}
-		descs, err := reg.ReferrerDescriptors(ctx, repo, digest)
+		descs, err := reg.ReferrerDescriptors(uncached(ctx), repo, digest)
 		if err != nil && !errors.Is(err, publish.ErrReferrersPartial) {
 			return nil, err
 		}
@@ -131,7 +139,7 @@ func (r cachingRegistry) Layer(ctx context.Context, repo, digest string) ([]byte
 		if ok {
 			return l, nil
 		}
-		body, ann, err := r.provenanceRegistry.Layer(ctx, repo, digest)
+		body, ann, err := r.provenanceRegistry.Layer(uncached(ctx), repo, digest)
 		if err != nil {
 			return nil, err
 		}

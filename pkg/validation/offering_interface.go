@@ -16,10 +16,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
-// interfaceFindings adds to result each InterfaceRefusals of c.
+// interfaceFindings adds to result each InterfaceRefusals of c, with its
+// next step.
 func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
 	for _, r := range InterfaceRefusals(c, fsys) {
-		addOfferingFinding(result.AddError, r.Path, r.Code, r.Message)
+		result.AddError(r.Path, string(r.Code), r.Message+". Next: "+r.CLI)
 	}
 }
 
@@ -30,14 +31,23 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 // that only names other configurations needs neither, see namesOnly), or
 // is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
-// status path the XRD cannot report. A core file that does not read is
-// the file and bounds checks' to report. Nil for a contract that is no
-// interface.
+// status path the XRD cannot report; and, with ProducerResourceNotAllowed,
+// a core Secret in its creates, which no adapter composes through creates.
+// A core file that does not read is the file and bounds checks' to report.
+// Nil for a contract that is no interface.
 func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if c.Interface == nil || fsys == nil {
 		return nil
 	}
 	var out []refusal.Refusal
+	for i, r := range c.Interface.Creates {
+		if r.Group == "" && r.Kind == "Secret" {
+			at := fmt.Sprintf("interface.creates[%d]", i)
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
+				at+" lists the core Secret, which no adapter composes through creates").
+				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
+		}
+	}
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
 	p := c.SchemaOf(contract.CoreConfiguration)
 	if p == "" {

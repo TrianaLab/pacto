@@ -30,7 +30,6 @@ interface:
     - {group: source.toolkit.fluxcd.io}
     - {group: helm.toolkit.fluxcd.io}
     - {group: protection.crossplane.io, kind: Usage}
-    - {group: "", kind: Secret}
 state:
   type: stateful
   persistence:

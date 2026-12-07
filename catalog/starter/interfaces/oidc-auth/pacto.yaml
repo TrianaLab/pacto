@@ -21,7 +21,6 @@ interface:
     status: []
   conditions: [Ready]
   creates:
-    - {group: "", kind: Secret}
     - {group: gateway.envoyproxy.io}
 state:
   type: stateless

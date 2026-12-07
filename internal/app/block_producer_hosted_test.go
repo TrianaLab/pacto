@@ -157,7 +157,8 @@ func TestProducerPlanOwnYAMLValidatedLive(t *testing.T) {
 
 // TestProducerPlanConnectionSecretNeedsOfferingOutputs: a scratch producer
 // composing its offering's connection Secret plans only when the values
-// pass the offering's outputs, which never reach the declaration.
+// pass the offering's outputs, keys and the Secret ({name}), which never
+// reach the declaration.
 func TestProducerPlanConnectionSecretNeedsOfferingOutputs(t *testing.T) {
 	k := hostedKernel(producerReg{}, nil)
 	dir := scratchDir(t, map[string]string{"composition.yaml": `apiVersion: apiextensions.crossplane.io/v1
@@ -189,7 +190,14 @@ spec:
 	if _, err := k.PlanChange(t.Context(), hostedChange(map[string]any{hostedOutputs: "endpoint"}, start)); !isCodeErr(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
-	p, err := k.PlanChange(t.Context(), hostedChange(map[string]any{hostedOutputs: map[string]any{"keys": []any{"endpoint"}}}, start))
+	// Keys with no outputs.secret declare no Secret: the composed one is refused.
+	keysOnly := map[string]any{hostedOutputs: map[string]any{"keys": []any{"endpoint"}}}
+	_, err := k.PlanChange(t.Context(), hostedChange(keysOnly, start))
+	if !isCodeErr(err, refusal.ProducerResourceNotAllowed) {
+		t.Fatal(err)
+	}
+	declared := map[string]any{hostedOutputs: map[string]any{"keys": []any{"endpoint"}, "secret": "{name}"}}
+	p, err := k.PlanChange(t.Context(), hostedChange(declared, start))
 	if err != nil || strings.Contains(string(p.Declarations), hostedOutputs) {
 		t.Fatal(err, string(p.Declarations))
 	}

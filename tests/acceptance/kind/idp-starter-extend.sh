@@ -333,8 +333,9 @@ IFACE_VERSION="$(entry_version interface postgresql)"
 IFACE_REF="oci://$REG_HOST/acme/interfaces/postgresql:$IFACE_VERSION@$(digest_at acme/interfaces/postgresql "$IFACE_VERSION")"
 CNPG="$_PACTO_ROOT/catalog/starter/adapters/postgresql/cloudnativepg"
 AD="$WORK/acme-postgres"
-mkdir -p "$AD/configuration" "$AD/crossplane"
+mkdir -p "$AD/configuration" "$AD/crossplane" "$AD/docs/setup"
 cp "$CNPG/configuration/extensions.schema.json" "$AD/configuration/"
+cp "$CNPG/docs/setup/generic.md" "$AD/docs/setup/"
 sed -e 's/postgresql-cloudnativepg-small/acme-postgres-small/' -e 's/"extensions" "cloudnativepg"/"extensions" "acmePostgres"/' \
   "$CNPG/crossplane/composition-postgresql-cloudnativepg-small.yaml" >"$AD/crossplane/composition-acme-postgres-small.yaml"
 cat >"$AD/pacto.yaml" <<YAML
@@ -351,6 +352,17 @@ state:
   dataCriticality: high
 configurations:
   - {name: extensions, schema: configuration/extensions.schema.json, required: false}
+# The interface's readiness binds every adapter: the static leg refuses one
+# that lacks a claim the interface makes.
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - {id: docs, type: document, category: documentation, status: done, evidence: docs/setup/generic.md, weight: 40,
+       description: What the adapter composes and how to install the operator it needs}
+    - {id: point-in-time-recovery, type: document, category: backup-recovery, status: done,
+       evidence: docs/setup/generic.md, weight: 60,
+       description: Write-ahead log archive and daily base backups into the backupBucket bucket}
 YAML
 cat >"$AD/producers.yaml" <<YAML
 target: {apiVersion: $GROUP/v1, kind: PostgreSQL}
@@ -460,10 +472,12 @@ to_dex() { [[ "$(https_via "$LOCAL_PUBLIC_PORT")" == "302 $DEX_ISSUER/"* ]]; }
 eventually 100 to_dex || fail "an unauthenticated GET https://$HOST/ on Envoy Gateway was not sent to Dex: $(https_via "$LOCAL_PUBLIC_PORT")"
 pass "$P_INV: invoices serves https://$HOST/ on Envoy Gateway with the run's CA, sends a visitor to Dex, and its redis-cache reads Ready"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
-# invoices' and orders' own revisions too: each provisioning report names
-# its consumer's, and the fleet notes a report whose revision it never read
-# as PROVISIONING_UNMATCHED.
-REFS=(--oci "$(c invoices 0.1.0)" --oci "$(c orders 0.1.0)" --oci "$(own redis-cache 1.0.0)")
+# invoices', orders' and reports' own revisions too, with the postgresql
+# binding reports resolves: each provisioning report names its consumer's,
+# and the fleet notes a report whose revision or use it never read as
+# PROVISIONING_UNMATCHED.
+REFS=(--oci "$(c invoices 0.1.0)" --oci "$(c orders 0.1.0)" --oci "$(c reports 0.1.0)" --oci "$PG_REF"
+  --oci "$(own redis-cache 1.0.0)")
 for e in http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
 provisioning_items() { fleet attention --service invoices --output-format json | jq -c '[.. | objects | select((.code? // "") | startswith("PROVISIONING_")) | {code, label}]' 2>/dev/null; }

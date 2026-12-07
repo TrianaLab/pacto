@@ -55,7 +55,8 @@ func draftIn(t *testing.T) DraftInput {
 	iface := load(t, "interface")
 	iface.Ref = ifaceRef
 	return DraftInput{Interface: iface, ImplementsRef: "oci://" + ifaceRef, Name: "acme-xpostgres", Owner: "platform", Key: "acmeXpostgres",
-		XRD: []byte(brownfieldXRD), Compositions: []string{"pg-small", "pg-large"}, SecretKeys: []string{"host", "port", "username", "password"}}
+		XRD: []byte(brownfieldXRD), Compositions: []string{"pg-small", "pg-large"},
+		SecretKeys: []string{"host", "port", "username", "password"}, SecretName: "{name}-conn"}
 }
 
 func refusalCodes(rs []refusal.Refusal) []string {
@@ -68,7 +69,8 @@ func refusalCodes(rs []refusal.Refusal) []string {
 
 // TestDraftAdapter: the draft targets the claim kind, matches core fields
 // by name, camelCase suffix and unit stem under spec.parameters, maps
-// user through keyMap and secretName by suffix, serves small and large
+// user through keyMap and secretName by suffix, declares the connection
+// Secret the Compositions name, serves small and large
 // from pg-small and pg-large, makes the rest platform-owned extensions
 // (the required one with no default required) and passes the static leg,
 // which notes the class it leaves out.
@@ -96,7 +98,8 @@ func TestDraftAdapter(t *testing.T) {
 			t.Errorf("fields[%s] = %+v, want %+v", k, doc.Fields[k], v)
 		}
 	}
-	if len(doc.Fields) != len(want) || doc.Outputs.KeyMap["user"] != "username" || doc.Outputs.Status["secretName"] != "connection.secretName" {
+	if len(doc.Fields) != len(want) || doc.Outputs.KeyMap["user"] != "username" ||
+		doc.Outputs.Status["secretName"] != "connection.secretName" || doc.Outputs.Secret != "{name}-conn" {
 		t.Errorf("fields %v outputs %+v", doc.Fields, doc.Outputs)
 	}
 	if doc.Classes["small"] != "pg-small" || doc.Classes["large"] != "pg-large" || len(doc.Classes) != 2 {
@@ -189,5 +192,22 @@ func TestDraftAdapterOverFixtures(t *testing.T) {
 	doc, _ := producer.ParseBinding(d.Files[AdapterFile])
 	if doc.Target.Kind != "XPostgres" || doc.Outputs.KeyMap["user"] != "username" {
 		t.Errorf("brownfield draft %s", d.Files[AdapterFile])
+	}
+}
+
+// TestDraftAdapterCreatesNoSecret: a ceiling that names a Secret drafts
+// creates without it, since a Secret comes only through outputs.keys.
+func TestDraftAdapterCreatesNoSecret(t *testing.T) {
+	in := draftIn(t)
+	in.Interface = withInterface(in.Interface, func(ci *contract.CanonicalInterface) {
+		ci.Creates = append(ci.Creates, contract.InterfaceResource{Kind: "Secret"},
+			contract.InterfaceResource{Group: "rds.aws.upbound.io", Kind: "Instance"})
+	})
+	doc, err := producer.ParseBinding(DraftAdapter(in).Files[AdapterFile])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []producer.GVK{{Group: "rds.aws.upbound.io", Kind: "Instance"}}; !slices.Equal(doc.Creates, want) {
+		t.Errorf("creates %+v, want %+v", doc.Creates, want)
 	}
 }

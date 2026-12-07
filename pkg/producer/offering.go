@@ -245,6 +245,18 @@ func (b *Binding) WorkloadSecret(resource string) (string, bool) {
 	return strings.Replace(b.Outputs.Secret, SecretNamePlaceholder, resource, 1), true
 }
 
+// ComposedSecretAllowed is the one rule for a core Secret a producer
+// composes, which Allowed (before apply), the conformance kit's render and
+// live legs and the provider adapter (after apply) all apply: the Secret
+// named name is allowed only when it is connection, the connection Secret
+// the outputs declare for the claim (WorkloadSecret, "" when they declare
+// none). Any other composed Secret, an internal one included, is
+// ProducerResourceNotAllowed: a producer writes no Secret its outputs do
+// not name.
+func ComposedSecretAllowed(name, connection string) bool {
+	return connection != "" && name == connection
+}
+
 // UndeclaredOutputs is why an offering with the producers file b (nil for
 // none) gives the workload nothing Pacto can wire, "" when its outputs
 // declare what a claim gives: keys and their Secret, an identity binding or

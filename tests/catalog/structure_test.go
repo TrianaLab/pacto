@@ -35,7 +35,11 @@ var shapeRoots = map[string]bool{tree: true, "../../cmd/gencatalogpack/catalogsr
 // the starter catalog every interface has docs/overview.md, every adapter
 // docs/setup/generic.md and agent-prompt.md, every offering implements
 // an interface (none keeps a package of its own) and every golden path
-// claims each configuration on a canonical interface's core (MQ1).
+// claims each configuration on a canonical interface's core (MQ1). No
+// interface or adapter lists in creates a kind no adapter may create: a
+// core Secret reaches a consumer only through outputs.keys (the
+// connection Secret), never through creates, nor does a kind that grants
+// access.
 func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 	for root, strict := range shapeRoots {
 		bundles := map[string]*contract.Contract{}
@@ -108,6 +112,22 @@ func interfaceShape(t *testing.T, rel, dir string, c *contract.Contract, strict 
 	case strict && !exists(filepath.Join(dir, "docs", "overview.md")):
 		t.Errorf("%s: no docs/overview.md", rel)
 	}
+	var creates []producer.GVK
+	for _, r := range c.Interface.Creates {
+		creates = append(creates, producer.GVK{Group: r.Group, Kind: r.Kind})
+	}
+	deniedCreates(t, rel+": interface.creates", creates)
+}
+
+// deniedCreates fails for each kind of creates no adapter may create
+// (producer.Denied): a Secret comes only through outputs.keys.
+func deniedCreates(t *testing.T, rel string, creates []producer.GVK) {
+	t.Helper()
+	for i, g := range creates {
+		if why := producer.Denied(g); why != "" {
+			t.Errorf("%s[%d] lists %s: %s", rel, i, producer.KindName(g), why)
+		}
+	}
 }
 
 // preservesExtensions reports whether every version of xrd keeps
@@ -153,6 +173,7 @@ func adapterShape(t *testing.T, rel, dir string, c *contract.Contract, strict bo
 	case strict && (!exists(filepath.Join(dir, "docs", "setup", "generic.md")) || !exists(filepath.Join(dir, "docs", "setup", "agent-prompt.md"))):
 		t.Errorf("%s: no docs/setup/generic.md and agent-prompt.md", rel)
 	}
+	deniedCreates(t, rel+": creates", b.Creates)
 	for class, comp := range b.Classes {
 		if comp != prefix && comp != prefix+"-"+class {
 			t.Errorf("%s: class %s picks %s, not %s[-%s]", rel, class, comp, prefix, class)

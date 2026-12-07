@@ -20,7 +20,7 @@ import (
 )
 
 // Offerings is Cluster.Offerings: who signed the offering each reference
-// names, judged as NewestAccepted judges a version (the rule or the verified
+// names (listed and classified), judged as NewestAccepted judges a version (the rule or the verified
 // policy). A reference with no digest is not checked; a signature that
 // cannot be read is unknown, never refused.
 //
@@ -52,7 +52,9 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 			v := b.unknownIfDegraded(publish.JudgeRead(digest, signers, err, delivery.ServiceRef{}, "", b.rules, b.source, b.pins, nil))
 			sig := signing.BundleSignatureFor(v, "")
 			sig.Reason = v.Reason
-			o.Signature = &fleet.BundleProvenance{Signature: sig}
+			// Who signed, as the client lists it: the provision gate reads
+			// a person's signature of the binding from it.
+			o.Signature = &fleet.BundleProvenance{Signature: sig, Signers: delivery.VerifiedSigners(signers, b.classes)}
 		}
 		out = append(out, o)
 	}

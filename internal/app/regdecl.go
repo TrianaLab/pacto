@@ -253,7 +253,7 @@ func (t *declarationTrust) signers(ctx context.Context, reg publish.Registry, re
 		}
 		ids = append(ids, got...)
 	}
-	return verifiedSigners(ids, nil), "", nil
+	return delivery.VerifiedSigners(ids, nil), "", nil
 }
 
 // notAccepted is why a declaration whose asker DeclarationAccepted refused
@@ -451,7 +451,7 @@ func (t *declarationTrust) historyRevision(ctx context.Context, reg publish.Regi
 		if err != nil && !errors.Is(err, publish.ErrNoSignature) && !errors.Is(err, publish.ErrSignatureInvalid) {
 			return nil, fmt.Errorf("reading the signatures of %s@%s: %w", repo, r.Digest, err)
 		}
-		r.Provenance.Signers = verifiedSigners(append(identitiesOf(r.Provenance.Signers), ids...), nil)
+		r.Provenance.Signers = delivery.VerifiedSigners(append(identitiesOf(r.Provenance.Signers), ids...), nil)
 	}
 	return r, nil
 }
