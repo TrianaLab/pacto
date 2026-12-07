@@ -720,3 +720,38 @@ func templateRules(t *testing.T, visit func(where string, r rbacRule)) int {
 	}
 	return read
 }
+
+// TestBreakGlassIsTheOnlyElevation pins S-07: no render binds a built-in
+// elevated role (edit, admin, cluster-admin) but break-glass's own fixed
+// list, and the only ServiceAccount tokens the chart lets anyone mint are
+// the break-glass accounts' and the read-only pacto-viewer's, each by name.
+// With no bind, escalate or impersonate anywhere (TestNoRenderGrantsImpersonate)
+// a break-glass operation is the one path to more rights.
+func TestBreakGlassIsTheOnlyElevation(t *testing.T) {
+	roleRef := regexp.MustCompile(`roleRef:[ \t]*\n(?:[ \t]+\S.*\n){0,3}?[ \t]+name:[ \t]*(.+)`)
+	token := regexp.MustCompile(`(?m)^.*resources:\s*\[serviceaccounts/token\].*\n(?:.*\n){0,2}`)
+	elevated := regexp.MustCompile(`^(edit|admin|cluster-admin|\{\{ \$role \}\})$`)
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range roleRef.FindAllSubmatch(data, -1) {
+			if name := strings.TrimSpace(string(m[1])); elevated.MatchString(name) && tpl != "delivery/break-glass.yaml" {
+				t.Errorf("templates/%s binds the elevated role %s outside break-glass", tpl, name)
+			}
+		}
+		for _, m := range token.FindAll(data, -1) {
+			if !bytes.Contains(m, []byte("resourceNames: [pacto-viewer]")) && !bytes.Contains(m, []byte("pacto-break-glass-{{ $role }}")) {
+				t.Errorf("templates/%s lets a token be minted for an account it does not name: %s", tpl, m)
+			}
+		}
+	}
+	bg, err := os.ReadFile(filepath.Join(chartTemplates, "delivery/break-glass.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(bg, []byte(`{{- $roles := list "view" "edit" }}`)) {
+		t.Error("break-glass elevates only to the fixed roles view and edit (pkg/delivery BreakGlassRoles)")
+	}
+}

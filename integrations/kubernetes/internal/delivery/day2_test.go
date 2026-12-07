@@ -475,3 +475,25 @@ func TestScaleOverrideRecordsBeforeItWrites(t *testing.T) {
 		t.Fatalf("a record that cannot be cleared is retried: %v", err)
 	}
 }
+
+// TestBreakGlassExpiryEnforcedOnStart pins S-07's expiry leg: the window is
+// the token's own expirationSeconds, so the API server ends it whether the
+// operator runs or not, and nothing on start has to sweep it. The hand-over
+// Secret records the expiry the API server returned.
+func TestBreakGlassExpiryEnforcedOnStart(t *testing.T) {
+	e := baseEnv(t, nil)
+	e.create(&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: delivery.BreakGlassServiceAccount("edit")}})
+	op := day2Op("bg", delivery.TypeBreakGlass, "alice", delivery.Params{Namespace: ns, Role: "edit", Minutes: 20}, "incident 9")
+	c, err := e.op.breakGlass(context.Background(), op)
+	if err != nil || c.outcome != delivery.Succeeded {
+		t.Fatalf("breakGlass = %+v, %v", c, err)
+	}
+	if len(e.tokens) != 1 || e.tokens[0].Spec.ExpirationSeconds == nil || *e.tokens[0].Spec.ExpirationSeconds != 20*60 {
+		t.Fatalf("the token asked for carries the 20 minute window: %+v", e.tokens)
+	}
+	s := &corev1.Secret{}
+	must(t, e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: "bg-break-glass"}, s))
+	if s.Annotations[expiresAtAnnotation] != e.tokens[0].Status.ExpirationTimestamp.UTC().Format(time.RFC3339) {
+		t.Fatalf("the hand-over Secret records the expiry the API server returned: %v", s.Annotations)
+	}
+}
