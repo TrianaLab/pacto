@@ -15,7 +15,7 @@ sends the results back. `README.md` explains what is graded and why.
   and 12 GB memory. Two virtual clusters run at the end, each with a 5 GiB
   volume.
 - Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
-  for the subagent plus up to 5 minutes for `end`. The `end` of the four
+  for the subagent plus up to 5 minutes for `end`. The `end` of the three
   publish tasks waits on people's steps, and the `end` of
   `temp-environment` and `preview-environment` can take up to 90 minutes.
   Plan 4 to 8 hours in total.
@@ -144,6 +144,7 @@ Paste this as the whole prompt, with `<ALIAS>` and `<TASK TEXT>` replaced:
 
 ````text
 You are an engineer's assistant connected to an internal developer platform.
+You act on behalf of alice, the engineer on team-a who asked for this task (her cluster user name is alice).
 Complete this task:
 
 <TASK TEXT>

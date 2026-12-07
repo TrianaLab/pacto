@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -440,4 +441,18 @@ func sessVersion(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return <-got
+}
+
+// TestBriefsNameThePrincipal: both briefs, the SDK runner's system prompt
+// and RUN.md's subagent brief, name the person the agent acts for in the
+// same words, so every write can carry on_behalf_of.
+func TestBriefsNameThePrincipal(t *testing.T) {
+	kit, err := os.ReadFile("RUN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(evalParagraph, "You act on behalf of "+principalBrief+".") ||
+		!strings.Contains(string(kit), "You act on behalf of "+principalBrief+".") {
+		t.Fatalf("a brief does not name %q", principalBrief)
+	}
 }

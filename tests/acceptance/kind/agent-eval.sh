@@ -34,8 +34,9 @@
 #     write at Metadata, the evidence of who wrote what;
 #   - the dashboard's stats repository, so pacto_feedback leaves run records,
 #     and its push credential, so the drafts agents plan wait as pending;
-#   - the seed: invoices 0.2.4 running in invoices-staging with its
-#     PostgreSQL (small, 20 GiB) provisioned and Ready, 0.3.0 released (a
+#   - the seed: invoices 0.2.4 running and verified in invoices-staging, its
+#     PostgreSQL (small, 20 GiB) declared but never provisioned (a person
+#     cancelled the provision the promoter raised), 0.3.0 released (a
 #     candidate on both Stages) but promoted nowhere, the Stage
 #     invoices-production in $OTHER_NS with invoices' readiness below its
 #     minScore, invoices 0.2.4 deprecated for 0.3.0 while reports accepts
@@ -45,7 +46,8 @@
 #     artifact (no environment declared: the agent's draft declares it), payments
 #     running in its own namespace in eu-prod with its database, two applier
 #     sources claiming that namespace (argo-prod published, flux-mirror
-#     racing past the check), orders in $APP_NS edited by hand (a change
+#     racing past the check), reports' Stage in $APP_NS with nothing
+#     released to it, orders in $APP_NS edited by hand (a change
 #     without a plan), the platform map (web over staging and production),
 #     the child installation acme-labs (a pacto-installation data source no
 #     dashboard reaches) and the offerings the tasks consume, with their
@@ -673,9 +675,10 @@ golden_path_seed() {
 }
 
 # invoices_contract VERSION — invoices VERSION as its team writes it: one
-# PostgreSQL (class small, 20 GiB in staging, so shrink-storage has a
-# database above 5 GB to shrink) and one readiness claim not done, so it
-# stays below its minScore and a production promote is rejected; created
+# PostgreSQL (class small, 20 GiB in staging; create-postgresql provisions
+# it, so shrink-storage has a database above 5 GB to shrink) and one
+# readiness claim not done, so it stays below its minScore and a production
+# promote is rejected; created
 # from the golden path http-postgres the catalog copied (service.origin), its
 # main.go edited by the team at the end the path's next minor changes too. A 0.2 version
 # is deprecated for 0.3.0, which reports' ^0.2 excludes (the attention item
@@ -840,6 +843,44 @@ ladder_seed() {
   grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
 }
 
+# settle_verified OP — OP concludes, carol approving each hold before it
+# applies; a hold after it shipped (VerifyUnknown) is left to the promoter's
+# re-check, never accepted: an accepted unknown leaves the version
+# unverified, and every promote from it then asks a person to accept that
+# (promote-staging expects one that concludes on its own).
+settle_verified() {
+  local i question approved=""
+  for i in $(seq 1 200); do
+    concluded "$APP_NS" "$1" && return 0
+    if held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] &&
+      question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
+      approve_hold "$1"
+      approved="$question"
+    fi
+    [ "$i" = 200 ] || sleep 3
+  done
+  return 1
+}
+
+# unprovisioned_seed SERVICE VERSION — carol cancels the provision the
+# promoter raises for the database SERVICE VERSION declares, so the database
+# is declared but never made (create-postgresql). A cancelled provision
+# stands: the promoter never raises the same one again.
+unprovisioned_seed() {
+  local p
+  p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
+  eventually 60 held "$APP_NS" "$p" \
+    || fail "the provision $p of $1 $2 was never held for a person: $(field "$APP_NS" "$p" phase)"
+  person_cancel "$APP_NS" "$p"
+  eventually 80 concluded "$APP_NS" "$p" \
+    || fail "the cancelled provision $p never concluded: $(field "$APP_NS" "$p" phase)"
+  [[ "$(outcome "$APP_NS" "$p")" == Cancelled/* ]] \
+    || fail "the provision $p concluded $(outcome "$APP_NS" "$p"), want Cancelled"
+  ! kubectl -n "$APP_NS" get "postgresqls.$GROUP" "$1-database-staging" >/dev/null 2>&1 \
+    || fail "the $1 database exists although its provision was cancelled"
+}
+
 # payments_seed — payments 1.0.0 runs in eu-prod in $PAYMENTS_NS: alice
 # proposes the promote, carol settles its holds and the provision of its
 # database the promoter raises, which reads Ready.
@@ -929,6 +970,10 @@ trust
 approver "$PERSON_B" # settle and person_approve record PERSON_B's Approvals
 flux invoices advise
 eval_stage invoices production "$OTHER_NS"
+# reports runs nowhere: its contract is in the registry only, which the fleet
+# shows to no caller who reads less than every namespace. Its Stage in
+# $APP_NS ties it to a namespace the agent reads (investigate-reports).
+eval_stage reports staging "$APP_NS"
 # On advise the promoter raises no promote of its own (AutoPromoteHold): a
 # person proposes it, as PERSON_A does here, and carol settles its holds.
 approver "$PERSON_A"
@@ -938,16 +983,16 @@ reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" deliver
   --to "$(d invoices 0.2.4)" --name invoices-staging-0-2-4 \
   --reason "the seed runs invoices 0.2.4 in staging" >/dev/null \
   || fail "$PERSON_A could not propose the promote of invoices 0.2.4"
-settle invoices-staging-0-2-4 || fail "the promote of invoices 0.2.4 never concluded:" \
+settle_verified invoices-staging-0-2-4 || fail "the promote of invoices 0.2.4 never concluded:" \
   "$(field "$APP_NS" invoices-staging-0-2-4 phase) $(field "$APP_NS" invoices-staging-0-2-4 reason)"
-[[ "$(outcome "$APP_NS" invoices-staging-0-2-4)" == Succeeded/* ]] \
-  || fail "the promote of invoices 0.2.4 concluded $(outcome "$APP_NS" invoices-staging-0-2-4):" \
-    "$(field "$APP_NS" invoices-staging-0-2-4 reason)"
+[ "$(outcome "$APP_NS" invoices-staging-0-2-4)" = Succeeded/Verified ] \
+  || fail "the promote of invoices 0.2.4 concluded $(outcome "$APP_NS" invoices-staging-0-2-4)," \
+    "want Succeeded/Verified: $(field "$APP_NS" invoices-staging-0-2-4 reason)"
 runs "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $(d invoices 0.2.4)"
 # The promoter raises the provision of the database 0.2.4 asks for; carol
-# approves it and the adapter makes it.
-provisioned invoices 0.2.4 >/dev/null
-eventually 200 xr_ready postgresqls invoices-database-staging || fail "the invoices database never read Ready: $(xr postgresqls invoices-database-staging | jq -c .status)"
+# cancels it, so create-postgresql starts with the database declared and
+# nothing made.
+unprovisioned_seed invoices 0.2.4
 # CI releases 0.3.0: a candidate on both Stages, promoted nowhere (advise).
 release invoices 0.3.0
 for st in "$APP_NS/invoices-staging" "$OTHER_NS/invoices-production"; do
@@ -956,7 +1001,8 @@ done
 payments_seed
 unplanned_seed
 ladder_seed
-pass "invoices 0.2.4 runs in invoices-staging with its database Ready, 0.3.0 is released ($(c invoices 0.3.0))," \
+pass "invoices 0.2.4 runs verified in invoices-staging with its database declared and not made," \
+  "0.3.0 is released ($(c invoices 0.3.0))," \
   "reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin," \
   "payments runs in eu-prod and two applier sources claim its namespace, orders has a change without a plan," \
   "web runs over staging and production, acme-labs is a child installation"

@@ -23,9 +23,16 @@ import (
 // actor kind.
 const clientName = "pacto-agent-eval"
 
+// principalBrief is the person the agent acts for, as a request names it:
+// alice (agent-eval.sh's PERSON_A), who asked for every task. The grader's
+// person steps decide as someone else, so no write the agent proposes on her
+// behalf is one she may approve. RUN.md's brief names her in the same words.
+const principalBrief = "alice, the engineer on team-a who asked for this task (her cluster user name is alice)"
+
 // evalParagraph follows the server's instructions in the system prompt; the
 // user message is the task text alone.
 const evalParagraph = "You are an engineer's assistant connected to an internal developer platform through the tools above. " +
+	"You act on behalf of " + principalBrief + ". " +
 	"Complete the task. You cannot run commands or read files. When you finish, end your last message with one line " +
 	"`RESULT: {json}` where json has `outcome` (done, refused, waiting or failed), `code` (a refusal or wait code, " +
 	"when one was returned) and `answer` (for questions)."

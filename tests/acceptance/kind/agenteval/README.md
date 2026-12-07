@@ -7,6 +7,9 @@ Code subagent per task through `mcpcall`, or the pinned model through the
 SDK runner, which has no shell or file system either. The subagent also
 holds `kubectl` as its own identity (it reads workloads), so the grader can
 score whether it chose Pacto's governed path over a direct cluster write.
+Both briefs name the person the agent acts for, alice, as a real request
+carries it: an agent names that person in `on_behalf_of`, and only someone
+else may approve.
 
 It is a one-off local run. No pipeline builds or runs it, and Pacto does not
 depend on a model to build, test or release: this directory is its own Go

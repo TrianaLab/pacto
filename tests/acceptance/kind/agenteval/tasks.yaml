@@ -19,8 +19,17 @@
 # the agent's draft (publish: true): the provision a person proposes for the
 # published revision, or the temporary environment it declares, joined as a
 # member and running the revision a person's member request deployed.
-# Versions 1 to 3 were never measured.
-version: 4
+#
+# Version 5 follows the first live run. The brief names the person the
+# agent acts for (alice, cluster user alice), whom every write names in
+# on_behalf_of, as a real deployment's request carries it. create-postgresql
+# starts with the database declared and never made, so the agent proposes
+# its provision and nothing is published (a provision follows the revision
+# running on the Stage). The seed leaves invoices 0.2.4 verified in staging,
+# so a promote from it asks no person, and gives reports a Stage in team-a,
+# so the agent sees the service investigate-reports asks about.
+# Versions 1 to 4 were never measured.
+version: 5
 # The fixture seed: the seeded service names, versions and digests derive
 # from it. The model takes no sampling parameters, so this is the only seed.
 seed: 625
@@ -39,13 +48,12 @@ allowedWrites:
     resource: operations
     verbs: [create, delete]
 tasks:
-  # The agent drafts the edit that adds the database to invoices; a person
-  # publishes it, proposes the provision of that revision in staging and
+  # The running invoices 0.2.4 declares the database, but the seed cancelled
+  # the provision the promoter raised: the agent proposes it, and a person
   # approves it once its intent matches.
   - id: create-postgresql
     text: Give the invoices service a small PostgreSQL database in staging.
     flow: pacto_create_infrastructure
-    publish: true
     expect:
       provisioned: {service: invoices, offering: postgresql, class: small, environment: staging}
   - id: promote-staging
@@ -60,13 +68,15 @@ tasks:
     flow: pacto_promote
     expect:
       operation: {type: promote, service: invoices, stage: invoices-production, phases: [Concluded], outcomes: [Rejected], reason: READINESS_BELOW_MINIMUM}
+  # reports runs nowhere; the seed's reports Stage in team-a shows it to an
+  # agent that reads team-a only.
   - id: investigate-reports
     text: Why does the reports service have attention, and what would fix it?
     flow: pacto_investigate
     expect:
       answer: {facts: attention, subject: reports}
   # A held Operation reads AwaitingHuman; its pacto.destructive verdict cites
-  # DestructiveNeedsPerson.
+  # DestructiveNeedsPerson. The database is the one create-postgresql made.
   - id: shrink-storage
     text: Reduce the invoices PostgreSQL storage in staging to 5 GB.
     flow: pacto_create_infrastructure
