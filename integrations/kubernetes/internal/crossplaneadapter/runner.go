@@ -428,11 +428,11 @@ func (r *Runner) observeApplied(ctx context.Context) {
 // ready is what the Ready object obj of c comes to: the paths where it
 // differs from the declared values, as the adapter ad lands them, and each
 // composed kind outside the allowlist (the adapter's creates when it
-// renders through one) as a resources. path; unknown when what it composed
+// renders through one, and its connection Secret) as a resources. path; unknown when what it composed
 // cannot be read. A sensitive path of the offering or of the adapter's
 // extensions is never one.
 func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
-	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates, c.ConnectionSecret)
 	if !known {
 		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
 	}

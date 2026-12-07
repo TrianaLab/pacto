@@ -64,13 +64,40 @@ func TestAdapterReportsComposedKindOutsideAllowlist(t *testing.T) {
 	if !slices.Equal(p.Mismatches, []string{"resources.ConfigMap", "resources.rbac.authorization.k8s.io.Role"}) || !e.logged("ProducerResourceNotAllowed") {
 		t.Fatalf("report %+v", p)
 	}
-	if extra, known := ComposedOutsideAllowlist(&unstructured.Unstructured{Object: map[string]any{}}, nil); extra != nil || !known {
+	if extra, known := ComposedOutsideAllowlist(&unstructured.Unstructured{Object: map[string]any{}}, nil, ""); extra != nil || !known {
 		t.Fatal("no allowlist compares nothing")
 	}
 	legacy := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"resourceRefs": []any{
 		map[string]any{"apiVersion": "s3.aws.upbound.io/v1beta1", "kind": "Bucket"}}}}}
-	if extra, known := ComposedOutsideAllowlist(legacy, []string{"s3.aws.upbound.io/Bucket"}); extra != nil || !known {
+	if extra, known := ComposedOutsideAllowlist(legacy, []string{"s3.aws.upbound.io/Bucket"}, ""); extra != nil || !known {
 		t.Fatalf("a v1 XR inside its allowlist: %v %v", extra, known)
+	}
+}
+
+// TestAdapterAllowsOnlyTheConnectionSecret: the oidc-auth shape, an adapter
+// whose creates lists Secret beside SecurityPolicy and whose outputs.keys
+// land in the connection Secret it composes, reads Ready with no mismatch;
+// any other composed Secret is resources.Secret whatever creates lists, the
+// rule of producer.Allowed.
+func TestAdapterAllowsOnlyTheConnectionSecret(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.composing(map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "login-oidc-client"},
+		map[string]any{"apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": "SecurityPolicy", "name": "login"})
+	p := allowing("Secret", "gateway.envoyproxy.io/SecurityPolicy")
+	p.Changes[0].ConnectionSecret = "login-oidc-client"
+	e.push(e.key, p)
+	e.tick()
+	if got := provisioned(t, e.reports()[0]); got.Mismatches != nil {
+		t.Fatalf("the connection Secret is a mismatch: %+v", got)
+	}
+	stray := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"crossplane": map[string]any{"resourceRefs": []any{
+		map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "login-oidc-client"},
+		map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "other"}}}}}}
+	for _, conn := range []string{"login-oidc-client", ""} {
+		extra, known := ComposedOutsideAllowlist(stray, []string{"Secret"}, conn)
+		if !known || !slices.Equal(extra, []string{"resources.Secret"}) {
+			t.Fatalf("connection %q: a Secret other than the connection Secret: %v %v", conn, extra, known)
+		}
 	}
 }
 
@@ -153,7 +180,7 @@ func TestConformanceAfterApplyComposed(t *testing.T) {
 		xr := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"crossplane": map[string]any{"resourceRefs": []any{
 			map[string]any{"apiVersion": "kubernetes.m.crossplane.io/v1alpha1", "kind": "Object"},
 			map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRole"}}}}}}
-		extra, known := ComposedOutsideAllowlist(xr, []string{"kubernetes.m.crossplane.io/Object"})
+		extra, known := ComposedOutsideAllowlist(xr, []string{"kubernetes.m.crossplane.io/Object"}, "")
 		if !known || !slices.Equal(extra, []string{"resources.rbac.authorization.k8s.io.ClusterRole"}) {
 			t.Fatalf("%s: got %v %v", row.Name, extra, known)
 		}
