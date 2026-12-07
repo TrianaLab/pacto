@@ -412,16 +412,22 @@ func deliveryRefusalOf(err error) error {
 	if errors.As(err, &who) {
 		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
 	}
-	if r, ok := refusal.Of(err); ok {
-		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
-		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
-	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
 		// The API server's message names the identity it judged and what it
-		// holds: a cause, kept apart from the refusal (sec-c p12 fixF).
-		return dashboard.FromRefusal(int(st.Code), refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message)))
+		// holds: a cause, kept apart from the refusal (sec-c p12 fixF). A
+		// typed refusal that wraps it keeps its words and the status code.
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message))
+		}
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(int(st.Code), r)
+	}
+	if r, ok := refusal.Of(err); ok {
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
 	}
 	var netErr net.Error
 	switch {

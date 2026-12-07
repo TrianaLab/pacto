@@ -3407,3 +3407,19 @@
     - tests/catalog.TestVClusterProducesCluster
     - tests/catalog.TestVClusterKubeconfigReaders
   mutation: 'Before the fixes the helm case was red (no idp installer in the exemption) and CI''s tests/catalog read kubeconfigSecret env-pr-482-kubeconfig where pr-482-kubeconfig is expected; the kind idp-share-blocks-federation leg failed on ProducerResourceNotAllowed for the cert-manager Namespace.'
+- id: SEC-C-274
+  source: p12-independent
+  severity: low
+  actor: A1
+  scenario: 'A create or delete of an Operation the API server refused (RBAC or admission) reached the MCP and dashboard as an untyped error, which the remote-caller redaction turned into CallFailed ("whether it wrote anything is unknown") with fixed words -> an agent refused a propose or cancel for lack of rights read an unknown outcome, never that the cluster refused it.'
+  owner: 510-S10
+  files: [internal/app/delivery.go, internal/cli/dashboard_delivery.go]
+  status: fixed
+  fix: "#648"
+  tests:
+    - internal/app.TestDeliveryWritesTheClusterRefusesAreTyped
+  mutation: 'Before the fix TestDeliveryWritesTheClusterRefusesAreTyped was red on create and cancel (no refusal, the raw forbidden error), and CI''s kind day-one read "refused: CallFailed" for the agent''s propose. Restored green.'
+  # The refusal is ClusterRefused with the API reason (forbidden) in its own
+  # words; the server's message, which names the identity it judged, is the
+  # cause, and the refusal still wraps the API error so the dashboard
+  # answers 403.

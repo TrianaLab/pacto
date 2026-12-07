@@ -758,11 +758,13 @@ break_glass() {
 # The apply-ref label makes the OCIRepository a delivery pointer, which
 # admission lets only the GitOps controller or break-glass create; the
 # harness stands in for the organization's GitOps repository under
-# break-glass. The Stage starts at LEVEL (default auto-nonbreaking).
+# break-glass. The Kustomization goes under break-glass too: where
+# platform.compositionInstaller.namespaces lists $APP_NS only Pacto's writers
+# or break-glass write a Flux object there (sec-c p12 fixK, fixL). The Stage starts at LEVEL (default auto-nonbreaking).
 flux() {
   local bg
   mapfile -t bg < <(break_glass)
-  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository $1 under break-glass was refused"
+  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository and Kustomization $1 under break-glass was refused"
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -774,6 +776,19 @@ spec:
   url: oci://$REG_HOST/acme/apps/$1
   insecure: true
   ref: {tag: unreleased}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: $1, namespace: $APP_NS}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: $1}
+  path: ./
+  prune: true
+  targetNamespace: $APP_NS
+  serviceAccountName: $1-deployer
+  wait: true
+  timeout: 2m
 YAML
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
@@ -795,19 +810,6 @@ kind: RoleBinding
 metadata: {name: $1-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
 subjects: [{kind: ServiceAccount, name: $1-deployer}]
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: $1, namespace: $APP_NS}
-spec:
-  interval: 10m
-  sourceRef: {kind: OCIRepository, name: $1}
-  path: ./
-  prune: true
-  targetNamespace: $APP_NS
-  serviceAccountName: $1-deployer
-  wait: true
-  timeout: 2m
 ---
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
