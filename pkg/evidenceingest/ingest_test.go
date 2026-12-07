@@ -1183,7 +1183,7 @@ func TestAdmittedRecordsOnRead(t *testing.T) {
 		"another repo":     {rec("k-b", "ci-b", ref), false},
 		"another producer": {rec("k-a", "ci-b", ref), false},
 		"untrusted key":    {rec("k-gone", "ci-a", ref), false},
-		"a contribution":   {rec("k-any", "x", "oci://ghcr.io/acme/" + contract.InferredRepository + "/orders@sha256:" + strings.Repeat("a", 64)), false},
+		"a contribution":   {rec("k-any", "x", "oci://ghcr.io/acme/"+contract.InferredRepository+"/orders@sha256:"+strings.Repeat("a", 64)), false},
 	} {
 		if Admitted(trust, c.r) != c.ok {
 			t.Errorf("%s: admitted %v", name, !c.ok)

@@ -77,7 +77,9 @@ func TestOlderDeclarationsAreNeverRead(t *testing.T) {
 	}
 	var mapB, gateB, placeB []byte
 	r := &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss), ClusterName: "team-a",
-		Platform:   func(context.Context) ([]byte, string, error) { return mapB, "sha256:" + string(mapB[len(mapB)-8:]), nil },
+		Platform: func(context.Context) ([]byte, string, error) {
+			return mapB, "sha256:" + string(mapB[len(mapB)-8:]), nil
+		},
 		Gate:       func(context.Context, string) ([]byte, string, error) { return gateB, "reg/pacto-gates@sha256:g", nil },
 		Placements: func(context.Context) (map[string][]byte, error) { return map[string][]byte{"staging-a": placeB}, nil }}
 	mapB, gateB, placeB = ladder("ladder-2"), gate("prod-approval-2"), place("staging-a-2")

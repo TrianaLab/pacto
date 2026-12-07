@@ -122,12 +122,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	var was map[string]any
 	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
 	values, tag, changed, why := r.open(ctx, bundle, was)
-	if appliedTag := cm.Annotations[TagAnnotation]; why == "" && core.TagSeq(tag) <= core.TagSeq(appliedTag) && appliedTag != "" {
-		why = string(refusal.DeclarationReplayed) + ": " + tag + " is not newer than the applied " + appliedTag + ": a rollback publishes the old values again at a higher number"
-	}
-	if why == "" {
-		why = gitopsOwned(deploy)
-	}
+	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]), gitopsOwned(deploy))
 	if why != "" {
 		r.write(ctx, deploy, cm, "refused "+digest+": "+why+keep)
 		return nil
@@ -202,6 +197,16 @@ func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.Setting
 		err = errors.New(who.Subject + " is no approver the policy names")
 	}
 	return d, err
+}
+
+// older is why the declaration signed for tag is not applied after the one
+// signed for applied: its sequence is not higher, "" when it is or nothing
+// was applied yet.
+func older(tag, applied string) string {
+	if applied == "" || core.TagSeq(tag) > core.TagSeq(applied) {
+		return ""
+	}
+	return string(refusal.DeclarationReplayed) + ": " + tag + " is not newer than the applied " + applied + ": a rollback publishes the old values again at a higher number"
 }
 
 // chartRef is the chart a person upgrades Pacto's release from.

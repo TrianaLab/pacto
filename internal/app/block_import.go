@@ -650,16 +650,10 @@ func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, 
 	case len(refs) > maxImportReferrers || len(overlays) > maxImportReferrers:
 		return nil, fmt.Errorf("%w: it carries more than %d import records, more than Pacto reads", errOverlayMissing, maxImportReferrers)
 	}
-	var best importAcceptance
 	var tm root.TrustedMaterial
-	for _, d := range refs {
-		acc, ok, err := s.personAccepted(ctx, reg, r.Repo, d, &tm)
-		if err != nil {
-			return nil, err
-		}
-		if ok && acc.AcceptedAt > best.AcceptedAt {
-			best = acc
-		}
+	best, err := s.newestPersonAccepted(ctx, reg, r.Repo, refs, &tm)
+	if err != nil {
+		return nil, err
 	}
 	if best.State == "" {
 		for _, d := range overlays {
@@ -681,6 +675,23 @@ func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, 
 		return nil, fmt.Errorf("%w: %s", errOverlayMissing, refused[0].Message)
 	}
 	return doc, nil
+}
+
+// newestPersonAccepted is the newest of the acceptance referrers digests of
+// repo that a person accepted (personAccepted), the zero acceptance when
+// none is.
+func (s *Service) newestPersonAccepted(ctx context.Context, reg publish.Registry, repo string, digests []string, tm *root.TrustedMaterial) (importAcceptance, error) {
+	var best importAcceptance
+	for _, d := range digests {
+		acc, ok, err := s.personAccepted(ctx, reg, repo, d, tm)
+		if err != nil {
+			return importAcceptance{}, err
+		}
+		if ok && acc.AcceptedAt > best.AcceptedAt {
+			best = acc
+		}
+	}
+	return best, nil
 }
 
 // newestAcceptance is the newest accepted import among the acceptance

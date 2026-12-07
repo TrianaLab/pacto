@@ -738,8 +738,12 @@ func TestInstallerRefusesReplayedDeclarations(t *testing.T) {
 	if _, held, _ := e.r.Read(t.Context(), repoAWS); held == nil || held.Code != refusal.DeclarationReplayed {
 		t.Fatalf("a copied declaration: %+v", held)
 	}
-	// 1.14.0 is installed; the newer tags are deleted so 1.13.0 reads as
-	// the newest, and a removal published at 1.14.0 is no newer.
+}
+
+// TestInstallerRefusesDowngradesAndStaleRemovals: with 1.14.0 installed, a
+// signed 1.13.0 read as the newest once the newer tags are deleted, and a
+// removal published at 1.14.0, change nothing (sec-c p12 F6, F17).
+func TestInstallerRefusesDowngradesAndStaleRemovals(t *testing.T) {
 	installed := func() *env {
 		e := newEnv(t, providerYAML)
 		if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil {
@@ -747,7 +751,7 @@ func TestInstallerRefusesReplayedDeclarations(t *testing.T) {
 		}
 		return e
 	}
-	e = installed()
+	e := installed()
 	e.reg.tags[repoAWS] = []string{"1.13.0"}
 	e.reg.files = map[string][]byte{producer.File: []byte(strings.Replace(providerYAML, "version: 1.14.0", "version: 1.13.0", 1))}
 	before := e.writes()

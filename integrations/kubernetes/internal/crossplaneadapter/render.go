@@ -63,7 +63,7 @@ const (
 	// object: only that stream updates or deletes it, and its intent-seq
 	// orders that stream's intents alone.
 	AnnotationIntentStream = "pacto.trianalab.io/intent-stream"
-	AnnotationIntentRecord   = "pacto.trianalab.io/intent-record"
+	AnnotationIntentRecord = "pacto.trianalab.io/intent-record"
 )
 
 // ponytail: the Crossplane field paths are constants; P12 Step 0 checks them

@@ -285,15 +285,6 @@ func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
 	if b, d, err := read(t.Context()); string(b) != string(two) || !strings.HasPrefix(d, "sha256:") || err != nil {
 		t.Fatalf("%s %s %v", b, d, err)
 	}
-	// The declaration signed for settings-1, re-tagged settings-9, is a
-	// replay, never the newest (sec-c p12 F1).
-	one := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 1\n", Tag: "settings-1"})
-	if err := ocireferrer.PushWriteOnce(t.Context(), repo, ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, one, nil, nil), "settings-9"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _, err := read(t.Context()); b != nil || !errors.Is(err, core.ErrDeclarationRetagged) {
-		t.Fatalf("a re-tagged declaration: %v", err)
-	}
 	other := ocireferrer.Build("application/x-other", "application/x-other", []byte("x"), nil, nil)
 	if err := ocireferrer.PushWriteOnce(t.Context(), repo, other, core.SettingsTagPrefix+"10"); err != nil {
 		t.Fatal(err)
@@ -312,6 +303,22 @@ func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
 		if b, _, err := Newest(r)(t.Context()); b != nil || (err != nil) != want {
 			t.Fatalf("listing answered %d: %v", status, err)
 		}
+	}
+}
+
+// TestNewestRefusesARetaggedDeclaration: the declaration signed for
+// settings-1, re-tagged settings-9, is a replay, never the newest
+// (sec-c p12 F1).
+func TestNewestRefusesARetaggedDeclaration(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsRepository), ocireferrer.Options{})
+	one := newSigstore(t).sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 1\n", Tag: "settings-1"})
+	if err := ocireferrer.PushWriteOnce(t.Context(), repo, ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, one, nil, nil), "settings-9"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := Newest(repo)(t.Context()); b != nil || !errors.Is(err, core.ErrDeclarationRetagged) {
+		t.Fatalf("a re-tagged declaration: %v", err)
 	}
 }
 
