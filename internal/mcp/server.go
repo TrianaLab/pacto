@@ -260,9 +260,11 @@ func servedCauses(out *mcpsdk.CallToolResult) *mcpsdk.CallToolResult {
 	if _, same := hid.(json.RawMessage); same {
 		return out
 	}
-	served, _ := jsonResult(hid) // HideCauses decoded it from JSON
-	served.IsError, served.Meta = out.IsError, out.Meta
-	return served
+	hidden, _ := jsonResult(hid) // HideCauses decoded it from JSON
+	// A copy keeps IsError and Meta as the handler set them.
+	served := *out
+	served.Content, served.StructuredContent = hidden.Content, hidden.StructuredContent
+	return &served
 }
 
 func hasRefusal(res *mcpsdk.CallToolResult) bool {
