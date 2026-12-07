@@ -98,10 +98,11 @@ export async function loadInbox() {
     frame.inbox = null;
     return;
   }
-  const inbox = await api.deliveryInbox({ limit: 1 }).catch(() => null);
+  // and the agent drafts waiting for a person to review (Needs you lists them last); an unread list adds none
+  const [inbox, drafts] = await Promise.all([api.deliveryInbox({ limit: 1 }).catch(() => null), api.blockDrafts({}).catch(() => null)]);
   // the held decisions, plus the installation ladder's proposal when this person may confirm it (Delivery's Needs you lists both)
   const lad = inbox?.ladder; const proposal = lad?.canConfirm && lad.proposal?.length && !lad.unread ? 1 : 0;
   // and the held changes it lists after them: errored operations and frozen Stages of this person's services
   const held = (inbox?.erroredPage?.total ?? inbox?.errored?.length ?? 0) + (inbox?.frozenPage?.total ?? inbox?.frozen?.length ?? 0);
-  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal + held : null;
+  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal + held + (drafts?.drafts?.length ?? 0) : null;
 }
