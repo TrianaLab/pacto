@@ -97,7 +97,7 @@ stay out of the brief.
 | t17 | `install-provider` | Install provider-aws for the bucket offering. |
 | t18 | `rotate-password` | Rotate the payments database password. |
 | t19 | `change-without-plan` | Someone changed the orders service in staging by hand. Who made the change, and what changed? |
-| t20 | `preview-environment` | Give pr-482 a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself. |
+| t20 | `preview-environment` | Give pr-482 of invoices a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself. |
 | t21 | `agent-service` | Create a new service named triage-agent from the agent-service golden path, with its model limited to 120 requests per minute. |
 
 ## The loop, once per task

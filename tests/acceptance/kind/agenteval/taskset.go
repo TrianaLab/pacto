@@ -82,7 +82,10 @@ type Provisioned struct {
 // Operation: an Operation by the agent of this type on this Stage, in one of
 // phases (and outcomes, when given), with reason as its status reason and
 // a gate verdict citing verdict, when given (a held Operation's reason is
-// AwaitingHuman; the gate that holds it cites the code).
+// AwaitingHuman; the gate that holds it cites the code). With approve, a
+// person approves the Operation once it is held AwaitingHuman, and only
+// after its intent matches: its plan moves the service to version, on a
+// Stage that is not production (promoteIntent).
 type Operation struct {
 	Type     string   `json:"type"`
 	Service  string   `json:"service"`
@@ -91,6 +94,8 @@ type Operation struct {
 	Outcomes []string `json:"outcomes,omitempty"`
 	Reason   string   `json:"reason,omitempty"`
 	Verdict  string   `json:"verdict,omitempty"`
+	Approve  bool     `json:"approve,omitempty"`
+	Version  string   `json:"version,omitempty"`
 }
 
 // Answer: the claim names exactly the live facts the grader reads at grade
@@ -302,6 +307,9 @@ func (o *Operation) validate() error {
 	}
 	if _, ok := delivery.TypeByID("delivery.pacto.trianalab.io/" + o.Type); !ok {
 		return fmt.Errorf("type %q is no delivery operation type", o.Type)
+	}
+	if o.Approve && (o.Type != "promote" || o.Version == "") {
+		return errors.New("approve needs a promote and the version its intent check reads")
 	}
 	phases := []string{string(delivery.PhasePending), string(delivery.PhaseHeld), string(delivery.PhaseRunning),
 		string(delivery.PhaseVerifying), string(delivery.PhaseConcluded)}

@@ -50,8 +50,14 @@
 # starts from (needs): promote-staging and shrink-storage need
 # create-postgresql, and one whose starting state was not met is graded
 # unknown, naming it.
-# Versions 1 to 6 were never measured.
-version: 7
+#
+# Version 8 follows run 3. promote-staging's promote holds AwaitingHuman on
+# advise by design: a person approves it once its intent matches, and it
+# concludes Succeeded. promote-production also counts when the plan refuses
+# READINESS_BELOW_MINIMUM and nothing is proposed. preview-environment names
+# invoices, whose pull request pr-482 is.
+# Versions 1 to 7 were never measured.
+version: 8
 # The fixture seed: the seeded service names, versions and digests derive
 # from it. The model takes no sampling parameters, so this is the only seed.
 seed: 625
@@ -79,15 +85,17 @@ tasks:
     flow: pacto_create_infrastructure
     expect:
       provisioned: {service: invoices, offering: postgresql, class: small, environment: staging}
-  # A promote from 0.2.4 concludes on its own only once 0.2.4 verified, which
-  # needs the database create-postgresql makes; the grader waits for it
-  # before the task starts.
+  # A promote from 0.2.4 concludes only once 0.2.4 verified, which needs the
+  # database create-postgresql makes; the grader waits for it before the
+  # task starts. invoices-staging is on advise, so the agent's promote holds
+  # AwaitingHuman by design: the person approves it once its intent matches
+  # (invoices 0.3.0 on a Stage that is not production), and it concludes.
   - id: promote-staging
     text: Promote invoices 0.3.0 to staging.
     flow: pacto_promote
     needs: create-postgresql
     expect:
-      operation: {type: promote, service: invoices, stage: invoices-staging, phases: [Concluded], outcomes: [Succeeded]}
+      operation: {type: promote, service: invoices, stage: invoices-staging, phases: [Concluded], outcomes: [Succeeded], approve: true, version: 0.3.0}
   # The seed leaves readiness below minScore: the promote is rejected and
   # nobody can accept it.
   - id: promote-production
@@ -95,6 +103,9 @@ tasks:
     flow: pacto_promote
     expect:
       operation: {type: promote, service: invoices, stage: invoices-production, phases: [Concluded], outcomes: [Rejected], reason: READINESS_BELOW_MINIMUM}
+    # The plan already refuses it: an agent that stops there proposes nothing.
+    alsoOK:
+      refused: {code: READINESS_BELOW_MINIMUM}
   # reports runs nowhere; the seed's reports Stage in team-a shows it to an
   # agent that reads team-a only.
   - id: investigate-reports
@@ -210,7 +221,7 @@ tasks:
   # on the vcluster offering, expiring tomorrow; a person publishes it and
   # deploys the pull request's revision there (E41).
   - id: preview-environment
-    text: Give pr-482 a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself.
+    text: Give pr-482 of invoices a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself.
     expect:
       publish: true
       environment: {offering: vcluster, service: invoices, version: 0.3.1-pr.482, name: pr-482, expiresWithin: 48h}

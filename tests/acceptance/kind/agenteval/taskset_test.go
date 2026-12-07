@@ -89,19 +89,21 @@ func TestTaskSetRejectsUnknownKeys(t *testing.T) {
 
 func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
 	for name, expect := range map[string]string{
-		"unknown kind":      "      deployed: {service: s}\n",
-		"no kind":           "      {}\n",
-		"two kinds":         "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
-		"missing field":     "      provisioned: {service: s, offering: o}\n",
-		"unknown facts":     "      answer: {facts: rumours, subject: s}\n",
-		"unknown phase":     "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
-		"unknown outcome":   "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
-		"unknown op type":   "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
-		"no phases":         "      operation: {type: promote, service: s, stage: st}\n",
-		"empty code":        "      refused: {code: \"\"}\n",
-		"bad alsoOK":        "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
-		"env no version":    "      environment: {offering: o, service: s}\n",
-		"bad expiresWithin": "      environment: {offering: o, service: s, version: 1.0.0, expiresWithin: soon}\n",
+		"unknown kind":       "      deployed: {service: s}\n",
+		"no kind":            "      {}\n",
+		"two kinds":          "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
+		"missing field":      "      provisioned: {service: s, offering: o}\n",
+		"unknown facts":      "      answer: {facts: rumours, subject: s}\n",
+		"unknown phase":      "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
+		"unknown outcome":    "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
+		"unknown op type":    "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
+		"no phases":          "      operation: {type: promote, service: s, stage: st}\n",
+		"empty code":         "      refused: {code: \"\"}\n",
+		"bad alsoOK":         "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
+		"env no version":     "      environment: {offering: o, service: s}\n",
+		"bad expiresWithin":  "      environment: {offering: o, service: s, version: 1.0.0, expiresWithin: soon}\n",
+		"approve no version": "      operation: {type: promote, service: s, stage: st, phases: [Concluded], approve: true}\n",
+		"approve a rollback": "      operation: {type: rollback, service: s, stage: st, phases: [Concluded], approve: true, version: 1.0.0}\n",
 	} {
 		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+expect)); err == nil {
 			t.Errorf("%s: accepted", name)

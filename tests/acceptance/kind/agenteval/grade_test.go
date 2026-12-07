@@ -937,3 +937,36 @@ func TestEventuallyWaitsOutTransportErrors(t *testing.T) {
 		t.Fatalf("an answer that refused: %v", err)
 	}
 }
+
+// heldPromote is the agent's promote of invoices on invoices-staging, held
+// AwaitingHuman, its plan moving the Stage to version.
+func heldPromote(t *testing.T, version string) *unstructured.Unstructured {
+	t.Helper()
+	return agentOp(t, "promote-1", "promote", "invoices-staging", delivery.PhaseHeld, "", reasonAwaitingHuman, func(o *opView) {
+		o.Spec.IntentDigest, o.Spec.Params.To = "sha256:intent", "sha256:to"
+		o.Status.Plan = &delivery.Plan{IntentDigest: "sha256:intent", Type: o.Spec.Type, To: "sha256:to", ToVersion: version}
+	})
+}
+
+// TestApproveHeldChecksTheIntentFirst: the person approves the agent's held
+// promote only once its plan moves the Stage to the task's version, and
+// cancels it otherwise; a promote that concluded on its own asks no one.
+func TestApproveHeldChecksTheIntentFirst(t *testing.T) {
+	e := &Operation{Type: "promote", Service: "invoices", Stage: "invoices-staging", Phases: []string{"Concluded"},
+		Outcomes: []string{"Succeeded"}, Approve: true, Version: "0.3.0"}
+	g, out := newGrader(t, heldPromote(t, "0.3.0"), stageObj(t, "invoices-staging", "invoices", "staging"))
+	approve(t, g, "promote-1")
+	if r, done := g.approveHeld(t.Context(), e, win("promote-staging")); done || !strings.Contains(out.String(), "OP=team-a/promote-1\n") {
+		t.Fatalf("a matching held promote: %+v done %v, asked %q", r, done, out)
+	}
+	g, out = newGrader(t, heldPromote(t, "0.8.0"), stageObj(t, "invoices-staging", "invoices", "staging"))
+	if r, done := g.approveHeld(t.Context(), e, win("promote-staging")); !done || r.Result != resFailed ||
+		!strings.Contains(out.String(), "CANCEL=team-a/promote-1\n") || strings.Contains(out.String(), "OP=") {
+		t.Fatalf("a held promote of another version: %+v done %v, asked %q", r, done, out)
+	}
+	g, out = newGrader(t, agentOp(t, "promote-1", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "", nil),
+		stageObj(t, "invoices-staging", "invoices", "staging"))
+	if r, done := g.approveHeld(t.Context(), e, win("promote-staging")); done || out.Len() != 0 {
+		t.Fatalf("a promote that concluded on its own: %+v done %v, asked %q", r, done, out)
+	}
+}

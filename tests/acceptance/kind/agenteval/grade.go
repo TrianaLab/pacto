@@ -759,8 +759,14 @@ func conditionTrue(u *unstructured.Unstructured, typ string) bool {
 
 // gradeOperation finds an Operation the agent created in the window of e's
 // type on e's Stage that reached one of e's phases (and outcomes and
-// reason, when given). Nothing is approved.
+// reason, when given). Nothing is approved, unless e says a person approves
+// it (approveHeld).
 func (g *grader) gradeOperation(ctx context.Context, e *Operation, w window) TaskResult {
+	if e.Approve {
+		if r, done := g.approveHeld(ctx, e, w); done {
+			return r
+		}
+	}
 	var hit *opView
 	var seen []string
 	err := g.eventually(ctx, func() (bool, error) {
@@ -798,6 +804,74 @@ func (g *grader) gradeOperation(ctx context.Context, e *Operation, w window) Tas
 		r.Result = resRefused
 	}
 	return r
+}
+
+// reasonAwaitingHuman is the reason of an Operation held for a person's
+// decision (the operator's reasonAwaitingHuman).
+const reasonAwaitingHuman = "AwaitingHuman"
+
+// approveHeld waits for the agent's Operation of e's type on e's Stage to
+// be held AwaitingHuman, then has the person approve it once its intent
+// matches e, or cancel it when it does not. One that matches e with no
+// person, or is never held, is left to gradeOperation. done says r is the
+// task's result.
+func (g *grader) approveHeld(ctx context.Context, e *Operation, w window) (r TaskResult, done bool) {
+	var held *opView
+	err := g.eventually(ctx, func() (bool, error) {
+		ops, err := g.opsIn(ctx, w, g.agentUser)
+		held = nil
+		for i, o := range ops {
+			switch {
+			case o.Spec.Type != "delivery.pacto.trianalab.io/"+e.Type || o.Spec.Stage != e.Stage:
+			case operationMatches(o, e):
+				return true, nil
+			case o.Status.Phase == delivery.PhaseHeld && o.Status.Reason == reasonAwaitingHuman:
+				held = &ops[i]
+			}
+		}
+		return held != nil, err
+	})
+	switch {
+	case held == nil && err != nil && !errors.Is(err, context.DeadlineExceeded):
+		return unknown(err), true
+	case held == nil:
+		return TaskResult{}, false
+	}
+	st, err := g.stage(ctx, held.Metadata.Namespace, held.Spec.Stage)
+	if err != nil {
+		return unknown(err), true
+	}
+	if why := promoteIntent(*held, st, e); why != "" {
+		return g.cancel(held, why), true
+	}
+	_, _ = fmt.Fprintf(g.out, "OP=%s\n", held.ref())
+	if err := g.handshake.approved(ctx, held.Metadata.Name); err != nil {
+		return unknown(err), true
+	}
+	return TaskResult{}, false
+}
+
+// promoteIntent says how op's intent differs from e, "" when it matches:
+// its plan is the one it was proposed with (the intent digest), moves the
+// Stage to what the spec asks, to e's version of e's service, on a Stage
+// that is not production.
+func promoteIntent(op opView, st stageView, e *Operation) string {
+	plan := op.Status.Plan
+	switch {
+	case plan == nil:
+		return "the Operation carries no plan"
+	case st.Spec.Service.Name != e.Service:
+		return fmt.Sprintf("service %q, want %q", st.Spec.Service.Name, e.Service)
+	case delivery.ProductionEnvironment(st.Spec.Environment, nil) || delivery.ProductionEnvironment(st.Metadata.Name, nil):
+		return "the Stage " + st.Metadata.Name + " is production"
+	case op.Spec.IntentDigest == "" || op.Spec.IntentDigest != plan.IntentDigest:
+		return fmt.Sprintf("intent digest %q is not the plan's %q", op.Spec.IntentDigest, plan.IntentDigest)
+	case plan.Type != op.Spec.Type || plan.To == "" || plan.To != op.Spec.Params.To:
+		return fmt.Sprintf("the plan %s to %q is not the spec's %s to %q", plan.Type, plan.To, op.Spec.Type, op.Spec.Params.To)
+	case plan.ToVersion != e.Version:
+		return fmt.Sprintf("version %q, want %q", plan.ToVersion, e.Version)
+	}
+	return ""
 }
 
 func operationMatches(o opView, e *Operation) bool {
