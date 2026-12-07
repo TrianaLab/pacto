@@ -12,7 +12,8 @@
 #     owner: 511-S9        # owner story
 #     files: [pkg/delivery/gate.go]
 #     status: open | fixed | refuted
-#     fix: <commit sha>    # required when fixed; must be an ancestor of HEAD
+#     fix: "#646"          # required when fixed: the merged PR that carried the fix
+#                          # (quoted), or a commit reachable from HEAD until it merges
 #     tests:               # at least one when fixed or refuted:
 #       - pkg/delivery.TestName                        # Go: func TestName( in that package directory
 #       - kind:security-attacks#name                   # case_name in tests/acceptance/kind/security-attacks.sh
@@ -35,7 +36,7 @@
   owner: 511-S9
   files: [pkg/netguard/netguard.go, pkg/delivery/gate.go, integrations/kubernetes/internal/loader/resolver.go, integrations/kubernetes/charts/pacto-operator/values.schema.json]
   status: fixed
-  fix: d1dea04b2
+  fix: "#646"
   tests:
     - pkg/delivery.TestGatesRefuseInternalAddresses
     - pkg/netguard.TestControlRefusesInternalAddresses
@@ -55,7 +56,7 @@
   owner: 510-S2
   files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml, integrations/kubernetes/internal/dashboard/reconciler.go, integrations/kubernetes/config/rbac/role.yaml]
   status: fixed
-  fix: 28ed98df5
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/dashboard.TestOperatorRBACWritesOnlyTheDashboardsOwn
     - integrations/kubernetes/internal/dashboard.TestDashboardClusterRoleWithinOperatorRole
@@ -78,7 +79,7 @@
   owner: 515-S13
   files: [.github/workflows/release.yml, .github/workflows/pacto.yml, .github/actions/ci/action.yml]
   status: fixed
-  fix: 5b90212d6
+  fix: "#646"
   tests:
     - tests/release.TestNoUntrustedExpressionInRunBlocks
     - tests/release.TestReleaseRecoveryValidatesSourceSHAFirst
@@ -93,7 +94,7 @@
   owner: '#600'
   files: [pkg/dashboard/security.go, pkg/dashboard/server.go, internal/authn/guard.go]
   status: fixed
-  fix: 121040dc5
+  fix: "#646"
   tests:
     - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
   mutation: the declareSecurity call removed from RegisterOperations; TestOpenAPIDeclaresWhatTheGuardChecks went red (12 state-changing routes declared no session with its CSRF token).
@@ -105,7 +106,7 @@
   owner: '#600'
   files: [internal/authn/guard.go, pkg/dashboard/security.go]
   status: fixed
-  fix: b908f87dc
+  fix: "#646"
   tests:
     - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
     - pkg/dashboard.TestOpenDashboardRefusesCrossOriginStateChanges
@@ -118,7 +119,7 @@
   owner: 511-S9
   files: [pkg/netguard/netguard.go]
   status: fixed
-  fix: 86af2e8df
+  fix: "#646"
   tests:
     - pkg/netguard.TestControlRefusesInternalAddresses
   mutation: InternalIP restored to the net.IP predicates alone; TestControlRefusesInternalAddresses went red for 0.1.2.3, 100.64.0.1, 100.100.100.200, 64:ff9b::a9fe:a9fe, 64:ff9b::7f00:1, 64:ff9b:1::1, 2002:a9fe:a9fe::1 and 2002:a00:7::1.
@@ -130,7 +131,7 @@
   owner: 511-S9
   files: [pkg/delivery/gate.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/docs/delivery-health.md]
   status: fixed
-  fix: ad76160b3
+  fix: "#646"
   tests:
     - pkg/delivery.TestGatesRefuseAProxiedProvider
   mutation: providerClient's proxy wrapper removed (the base Proxy kept); TestGatesRefuseAProxiedProvider went red (the refused provider read Pass through the proxy).
@@ -143,7 +144,7 @@
   owner: 512-S7
   files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/building-blocks.md]
   status: fixed
-  fix: 1cb017ff0
+  fix: "#646"
   tests:
     - pkg/block.TestPrivilegedTunableIsTierNotTunable
     - pkg/block.TestOpenObjectOverPrivilegedIsTierNotTunable
@@ -164,7 +165,7 @@
   owner: 515-S5
   files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml:153, integrations/kubernetes/charts/pacto-operator/templates/idp/crossplane-adapter-rbac.yaml:50, integrations/kubernetes/config/rbac/role.yaml:50, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer.yaml]
   status: fixed
-  fix: 777b26705
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/controller.TestCoreHoldsNoInstallRBAC
     - 'chart:tests/rbac_inventory_test.yaml#default: every rule, roleRef and subject of clusterrole.yaml is pinned'
@@ -187,7 +188,7 @@
   owner: 515-S5
   files: [pkg/schemax/privileged.go:17, pkg/producer/inventory.go:154, pkg/producer/offering.go:143, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml]
   status: fixed
-  fix: 84c801610
+  fix: "#646"
   tests:
     - pkg/schemax.TestPrivilegedPaths
     - pkg/producer.TestObjectManifestKindIsInventoried
@@ -215,7 +216,7 @@
   owner: 515-S5
   files: [integrations/kubernetes/internal/idpinstalls/installs.go:169]
   status: fixed
-  fix: 4df05acb4
+  fix: "#641"
   tests:
     - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
     - integrations/kubernetes/internal/producerinstaller.TestProducerInstallSkipsDependencyResolution
@@ -241,7 +242,7 @@
   owner: 512-S7
   files: [pkg/block/inuse.go:162, pkg/block/inuse.go:203, pkg/block/inuse.go:206, pkg/block/kernel.go:512]
   status: fixed
-  fix: ee3962e83
+  fix: "#641"
   tests:
     - pkg/block.TestPublishRefusesStaleBase
     - pkg/block.TestDeleteRechecksInUseAtPublish
@@ -255,7 +256,7 @@
   owner: 512-S7
   files: [integrations/kubernetes/internal/component/labels.go:54, pkg/block/labels.go:29, internal/app/block_touched.go:32, MIGRATION.md:629]
   status: fixed
-  fix: b89080625
+  fix: "#646"
   tests:
     - tests/architecture.TestMigrationNamesTheManagedByWindow
     - integrations/kubernetes/internal/component.TestOwnedSelectsBothValues
@@ -273,7 +274,7 @@
   owner: 512-S7
   files: [pkg/block/render.go:83, pkg/block/render.go:94, integrations/kubernetes/internal/crossplaneadapter/sweep.go:28]
   status: fixed
-  fix: 0c26f3768
+  fix: "#646"
   tests:
     - pkg/block.TestRenderScrubsSecretsAndWriteOnly
     - pkg/block.TestPlanRenderIsScrubbed
@@ -288,7 +289,7 @@
   owner: 515-S5
   files: [pkg/block/kinds.go:97]
   status: fixed
-  fix: fd183a6b2
+  fix: "#641"
   tests:
     - pkg/producer.TestProducerDowngradeRefusesStrandedStorageVersion
     - pkg/block.TestProducerUpgradePlanRefusesRemovedFieldAndStrandedVersion
@@ -310,7 +311,7 @@
   owner: 511-S9
   files: [pkg/delivery/gate.go:342, pkg/delivery/gate.go:389, pkg/delivery/mira.go:27, pkg/delivery/model.go:228, pkg/netguard/netguard.go]
   status: fixed
-  fix: d213ef057
+  fix: "#646"
   tests:
     - pkg/delivery.TestGatesReadAnAnswerOverOneMiBAsUnknown
     - pkg/delivery.TestRunChecks
@@ -335,7 +336,7 @@
   owner: 511-S9
   files: [integrations/kubernetes/charts/pacto-operator/values.yaml:466, integrations/kubernetes/charts/pacto-operator/values.schema.json]
   status: fixed
-  fix: 1db8efe4c
+  fix: "#641"
   tests:
     - internal/app.TestSelfAdoptionPublishesNoSecret
     - internal/app.TestSettingsPlanRefusesACredentialLiteral
@@ -402,7 +403,7 @@
   owner: 511-S9
   files: [pkg/delivery/plan.go:1199, pkg/delivery/model.go:264]
   status: fixed
-  fix: a13afbed3
+  fix: "#641"
   tests:
     - pkg/delivery.TestImpactGateUnresolvedConfigRef
     - pkg/delivery.TestPlanUnreconciledConsumerMakesTheGraphPartial
@@ -440,7 +441,7 @@
   owner: 511-S9
   files: [integrations/kubernetes/charts/pacto-operator/values.schema.json]
   status: fixed
-  fix: f3ab6624a
+  fix: "#641"
   tests:
     - internal/app.TestSettingsPlanLoweringTheLevel
     - internal/app.TestLoweringTheLevelHandsObjectsOverFirst
@@ -457,7 +458,7 @@
   owner: 511-S9
   files: [integrations/kubernetes/internal/delivery/environments.go:322, integrations/kubernetes/internal/delivery/environments.go:360, integrations/kubernetes/internal/delivery/publishers.go:508]
   status: fixed
-  fix: 36a5c22f1
+  fix: "#641"
   tests:
     - integrations/kubernetes/internal/delivery.TestRecordListingFailureKeepsLastLadder
     - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
@@ -478,7 +479,7 @@
   owner: 511-S9
   files: [pkg/block/kinds.go:92]
   status: fixed
-  fix: f476c469f
+  fix: "#641"
   tests:
     - pkg/block.TestCheckDocumentJudgesAGateByItsType
     - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
@@ -571,7 +572,7 @@
   owner: 515-S8
   files: [pkg/block/template.go:46, pkg/block/template.go:62, pkg/block/upgrade.go:66, internal/pactify/template.go:230, internal/pactify/pactify.go:442, internal/app/template.go:117, internal/app/template.go:178, internal/app/block_goldenpath.go:53, internal/app/declare_template.go:78]
   status: fixed
-  fix: 36468da29
+  fix: "#646"
   tests:
     - pkg/block.TestCheckTemplatePath
     - pkg/block.TestUpgradeFiles
@@ -685,7 +686,7 @@
   owner: 515-S8
   files: [catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:141, catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:156, catalog/starter/crossplane/model/composition-gpt-oss-20b.yaml, catalog/starter/crossplane/model/composition-granite-3-1-8b.yaml, catalog/starter/offerings/model/docs/setup/generic.md]
   status: fixed
-  fix: 257924285
+  fix: "#646"
   tests:
     - tests/catalog.TestModelQuotaKeyedByIdentity
   mutation: "Hard-code gotemplating.fn.crossplane.io/ready: \"True\" on the quota resource of one class (composition-gpt-oss-20b.yaml:145) and the class's caller-identity-accepted, quota-pending case goes red; hard-code it on caller-identity instead (composition-gpt-oss-20b.yaml:125) and the quota-accepted, caller-identity-pending case goes red. Not run locally: Docker Desktop did not answer, so crossplane render cannot start the function; CI's ci-gates job runs the render, and the closing pass reruns both mutations there."
@@ -707,7 +708,7 @@
   owner: 515-S14
   files: [pkg/block/kinds.go:100, pkg/refusal/catalog.go:65]
   status: fixed
-  fix: 49bf271bf
+  fix: "#641"
   tests:
     - internal/app.TestMemberUses
     - internal/app.TestMemberUsesNamesPlacements
@@ -743,7 +744,7 @@
   owner: 515-S8
   files: [pkg/delivery/restore.go:170, pkg/delivery/restore.go:194]
   status: fixed
-  fix: ba78ef2e0
+  fix: "#641"
   tests:
     - pkg/delivery.TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects
     - pkg/delivery.TestRestoreTargetBounds
@@ -762,7 +763,7 @@
   owner: 510-S10
   files: [internal/cli/mcp.go]
   status: fixed
-  fix: ff515f914
+  fix: "#646"
   tests:
     - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
   mutation: isSelfAPI replaced by the service-name check alone; TestMCPRefusesSelfBundleWithoutAllowSelfAPI went red (renamed copy served).
@@ -778,7 +779,7 @@
   owner: 510-S10
   files: [.github/workflows/ci.yml, tests/release/required_gate_test.go]
   status: fixed
-  fix: 1af9e8dd2
+  fix: "#646"
   tests:
     - tests/release.TestAgentPathChecksAreInTheRequiredGate
   mutation: the agent-paths.yaml line removed from the dashboard filter; TestAgentPathChecksAreInTheRequiredGate went red.
@@ -790,7 +791,7 @@
   owner: 511-S9
   files: [pkg/delivery/lifecycle.go]
   status: fixed
-  fix: abd198ccc
+  fix: "#646"
   tests:
     - pkg/delivery.TestApprovalGateRefusesAuthorAndAuthorAliases
   mutation: samePerson reduced to the exact lower-cased comparison; TestApprovalGateRefusesAuthorAndAuthorAliases went red (4 cases).
@@ -942,7 +943,7 @@
   owner: 511-S9
   files: [integrations/kubernetes/charts/pacto-operator/templates]
   status: fixed
-  fix: a2bd27296
+  fix: "#641"
   tests:
     - "chart:tests/profile_test.yaml#observe renders no write verb in any ClusterRole or Role outside the release namespace"
     - "chart:tests/profile_test.yaml#observe with watched namespaces renders no write verb in their Roles"
@@ -965,7 +966,7 @@
   owner: 515-S5
   files: [integrations/kubernetes/charts/pacto-operator/templates/idp/installer.yaml]
   status: fixed
-  fix: 4df05acb4
+  fix: "#641"
   tests:
     - "chart:tests/producer_installer_test.yaml#installer only at platform"
     - "chart:tests/producer_installer_test.yaml#no installer under govern"
@@ -985,7 +986,7 @@
   owner: 510-S10
   files: [pkg/delivery]
   status: fixed
-  fix: 68b694669
+  fix: "#641"
   tests:
     - integrations/kubernetes/internal/delivery.TestChangeWithoutPlan
     - integrations/kubernetes/internal/delivery.TestChangeWithoutPlanErrors
@@ -1005,7 +1006,7 @@
   owner: '#600'
   files: [internal/authn/guard.go, internal/cli/dashboard.go, internal/cli/dashboard_identity.go, pkg/dashboard/config.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/dashboard/apply.go]
   status: fixed
-  fix: d6fd7366d
+  fix: "#646"
   tests:
     - internal/authn.TestDashboardRefusesARebindingHost
     - internal/cli.TestAllowAnonymousServesOpen
@@ -1025,7 +1026,7 @@
   owner: 511-S9
   files: [pkg/netguard/netguard.go, integrations/kubernetes/internal/loader/resolver.go]
   status: fixed
-  fix: c9d119b49
+  fix: "#646"
   tests:
     - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
     - pkg/netguard.TestProxyHosts
@@ -1040,7 +1041,7 @@
   owner: 511-S9
   files: [pkg/netguard/netguard.go]
   status: fixed
-  fix: c9d119b49
+  fix: "#646"
   tests:
     - pkg/netguard.TestControlRefusesInternalAddresses
   mutation: the v4compat case removed from InternalIP; TestControlRefusesInternalAddresses went red for [::a9fe:a9fe]:80 and [::a00:7]:80.
@@ -1052,7 +1053,7 @@
   owner: 510-S10
   files: [internal/mcp/capability.go, internal/cli/mcp.go]
   status: fixed
-  fix: 3be16aa4d
+  fix: "#646"
   tests:
     - internal/mcp.TestBundleServerIsKeptOffInternalAddresses
   mutation: the bundleServerClient call removed from registerInterface; TestBundleServerIsKeptOffInternalAddresses went red (the loopback service was called).
@@ -1067,7 +1068,7 @@
   owner: '#600'
   files: [pkg/doc/serve.go, pkg/doc/swagger.go]
   status: fixed
-  fix: d0c57af04
+  fix: "#646"
   tests:
     - pkg/doc.TestDocServersRefuseARebindingHost
   mutation: loopbackOnly made to call next unconditionally; TestDocServersRefuseARebindingHost went red (evil.example and 10.0.0.7 answered 418).
@@ -1079,7 +1080,7 @@
   owner: 515-S14
   files: [pkg/fleet/provenance.go, pkg/fleet/consumable.go, internal/app/provenance.go, pkg/dashboard/frontend/src/lib/publisher.ts, examples/demo/source_starter.go]
   status: fixed
-  fix: 30ad92128
+  fix: "#646"
   tests:
     - pkg/fleet.TestPublisherLabelEmailKeyUnsignedUnknown
     - pkg/fleet.TestConsumableUntrustedKeyNotAccepted
@@ -1100,7 +1101,7 @@
   owner: '#600'
   files: [pkg/dashboard/frontend/src/App.svelte]
   status: fixed
-  fix: 30ad92128
+  fix: "#646"
   tests:
     - frontend:src/App.gate.test.ts#shows the fleet with no sign-in screen on a local dashboard and where the session cannot be read
   mutation: the local-launch-hint block removed from App.svelte; the App.gate case went red (no hint on a signed-out local session).
@@ -1170,7 +1171,7 @@
   owner: 515-S14
   files: [pkg/fleet]
   status: fixed
-  fix: 903b1e43b
+  fix: "#641"
   tests:
     - internal/fleetsrc.TestFederationAnswerOverTheBoundIsNamed
     - pkg/fleet.TestFederationAnswerBoundedAtIngest
@@ -1204,7 +1205,7 @@
   owner: '#600'
   files: [tests/architecture/outbound_guard_test.go, pkg/doc/swaggerproxy.go, pkg/signing/signing.go, pkg/ocireferrer/probe.go]
   status: fixed
-  fix: 9fd590340
+  fix: "#646"
   tests:
     - tests/architecture.TestOutboundFetchesAreListed
     - tests/architecture.TestOutboundScannerFlags
@@ -1228,7 +1229,7 @@
   owner: '#600'
   files: [pkg/doc/swaggerproxy.go]
   status: fixed
-  fix: fdddc6090
+  fix: "#646"
   tests:
     - pkg/doc.TestProxyHandler_RedirectIsNotFollowed
   mutation: proxyClient.Do reverted to http.DefaultClient.Do; TestProxyHandler_RedirectIsNotFollowed went red (redirect target reached).
@@ -1240,7 +1241,7 @@
   owner: '#600'
   files: [pkg/signing/signing.go]
   status: fixed
-  fix: caf338070
+  fix: "#646"
   tests:
     - pkg/signing.TestGitHubTokenRefusesARedirect
   mutation: tokenClient.Do reverted to http.DefaultClient.Do; TestGitHubTokenRefusesARedirect went red (redirect target reached).
@@ -1252,7 +1253,7 @@
   owner: 515-S13
   files: [pkg/deliveryrecord/deliveryrecord.go, pkg/deliveryrecord/refusal.go]
   status: fixed
-  fix: 4f2f85cac
+  fix: "#646"
   tests:
     - pkg/deliveryrecord.TestListApplyRefusalsIgnoresAFutureOrUnreadableAt
     - pkg/deliveryrecord.TestListRefusalsIgnoresAFutureOrUnreadableAt
@@ -1271,7 +1272,7 @@
   owner: 515-S14
   files: [pkg/delivery/memberinstall.go, internal/cli/cluster_install.go, docs/install-members.md]
   status: fixed
-  fix: 0729402fb
+  fix: "#646"
   tests:
     - pkg/delivery.TestMemberChartIsPinnedOrVerified
     - pkg/delivery.TestMemberChartTagIsNamed
@@ -1325,7 +1326,7 @@
   owner: 515-S13
   files: [.github/workflows/release.yml, docs/installation.md, integrations/kubernetes/README.md]
   status: fixed
-  fix: 13ef4ca98
+  fix: "#646"
   tests:
     - tests/release.TestEveryImageAttestsAnSBOM
     - tests/release.TestImageSubjectsAreEveryReleasedImage
@@ -1361,7 +1362,7 @@
   owner: 515-S14
   files: [pkg/block/suite.go]
   status: fixed
-  fix: 3826a1516
+  fix: "#641"
   tests:
     - pkg/block.TestPublisherKinds
     - internal/app.TestImportIsKindAware
@@ -1399,7 +1400,7 @@
   owner: 515-S5
   files: [pkg/block/kinds.go]
   status: fixed
-  fix: 4df05acb4
+  fix: "#641"
   tests:
     - pkg/producer.TestProducerDependenciesPinnedAndListed
     - pkg/producer.TestManifestsPinPackagesWithDependencyResolutionOff
@@ -1437,7 +1438,7 @@
   owner: 515-S13
   files: [.github/workflows/ui-rebuild-commit.yml, .github/workflows/ui-rebuild.yml]
   status: fixed
-  fix: 6a37be77b
+  fix: "#646"
   tests:
     - tests/release.TestUIRebuildCommitPushesOnlyTheBuiltCommit
     - tests/release.TestWorkflowsNeverCheckoutPRHeadUnderPullRequestTarget
@@ -1455,7 +1456,7 @@
   owner: 515-S13
   files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild-commit.yml, .github/workflows/release.yml, .github/workflows/ci.yml, .github/workflows/delivery-demo.yml, .github/workflows/docs.yml, .github/workflows/pacto.yml, .github/workflows/security.yml]
   status: fixed
-  fix: 6a37be77b
+  fix: "#646"
   tests:
     - tests/release.TestEveryJobDeclaresLeastPermissions
   mutation: 'dependabot-auto-merge.yml and ui-rebuild-commit.yml restored to their workflow-level write maps; TestEveryJobDeclaresLeastPermissions went red (workflow-level permissions grant contents: write). The test''s own copies with no permissions map, write-all and an uncommented job write are refused.'
@@ -1467,7 +1468,7 @@
   owner: 515-S13
   files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild.yml]
   status: fixed
-  fix: 6a37be77b
+  fix: "#646"
   tests:
     - tests/release.TestDependabotGatedJobsCheckAuthorAndPusher
   mutation: both workflows restored to the actor-only gate; TestDependabotGatedJobsCheckAuthorAndPusher went red for auto-merge and build.
@@ -1479,7 +1480,7 @@
   owner: 515-S13
   files: [.github/workflows/release.yml, tests/release/run_injection_test.go]
   status: fixed
-  fix: 452054a39
+  fix: "#646"
   tests:
     - tests/release.TestNoUntrustedExpressionInRunBlocks
     - tests/release.TestRunInjectionsCases
@@ -1508,7 +1509,7 @@
   owner: 515-S8
   files: [.github/actions/setup-crossplane/action.yml, tests/release/workflow_security_test.go]
   status: fixed
-  fix: 763e55864
+  fix: "#641"
   tests:
     - tests/release.TestCrossplaneCLIBundleChecksumIsPinnedPerVersion
   mutation: CROSSPLANE_BUNDLE_SHA256_AMD64 changed by one hex digit; TestCrossplaneCLIBundleChecksumIsPinnedPerVersion went red.
@@ -1569,7 +1570,7 @@
   owner: 515-S13
   files: [tests/release/k8s_shared_steps_test.go]
   status: fixed
-  fix: a77cee9ae
+  fix: "#646"
   tests:
     - tests/release.TestDocsSupplyChainCheckBitesOnAMissingClaim
   mutation: the mutation restored to replace only " and SLSA build provenance"; TestDocsSupplyChainCheckBitesOnAMissingClaim went red (operator row without provenance changed nothing).
@@ -1593,7 +1594,7 @@
   owner: 508-S9
   files: [pkg/fleet]
   status: fixed
-  fix: ee66f7caf
+  fix: "#641"
   tests:
     - pkg/fleet.TestPactoActionsCallerIsOld
     - internal/cli.TestRepositoriesCLIAndMCPSameAnswer
@@ -1609,7 +1610,7 @@
   owner: '#600'
   files: [pkg/logging/logging.go, internal/ci/redact.go]
   status: fixed
-  fix: 65ab9fda7
+  fix: "#646"
   tests:
     - pkg/logging.TestLoggerRedactsCredentials
     - pkg/logging.TestRedactURLs
@@ -1630,7 +1631,7 @@
   owner: 515-S14
   files: [internal/app/fleet.go, internal/app/evidence.go]
   status: fixed
-  fix: 34d38716f
+  fix: "#646"
   tests:
     - internal/app.TestEvidenceURLWithCredentialsRefused
     - internal/app.TestSendEvidenceRefusesCredentialsInURL
@@ -1644,7 +1645,7 @@
   owner: 515-S14
   files: [integrations/kubernetes/internal/detection/inventory.go, integrations/kubernetes/internal/observer/configurations.go]
   status: fixed
-  fix: 61d93a92a
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/detection.TestInventoryKeepsNoSecretAnnotationButTheUID
   mutation: listMeta made to keep o.Annotations again; TestInventoryKeepsNoSecretAnnotationButTheUID went red (the last-applied annotation with the canary kept).
@@ -1660,7 +1661,7 @@
   owner: 515-S13
   files: [internal/ci/plan.go]
   status: fixed
-  fix: 12643610f
+  fix: "#646"
   tests:
     - internal/ci.TestPlanRedactsSourceShapedFields
     - tests/integration.TestNoSurfaceLeaksTheCanary
@@ -1673,7 +1674,7 @@
   owner: 515-S13
   files: [internal/ci/comment.go]
   status: fixed
-  fix: 12643610f
+  fix: "#646"
   tests:
     - internal/ci.TestRefusedRunWithNoRowRenders
   mutation: the heading put back to mdCode(cmp.Or(p.Refused, refusedReason(p))); TestRefusedRunWithNoRowRenders panicked (index out of range [-1]).
@@ -1723,7 +1724,7 @@
   owner: 515-S5
   files: [pkg/wrapgen]
   status: fixed
-  fix: fd183a6b2
+  fix: "#641"
   tests:
     - pkg/producer.TestGeneratedCloudPolicyMatchesAllowlist
     - pkg/fleet.TestStaticRefusedUnderIDPUnlessAllowed
@@ -1765,7 +1766,7 @@
   owner: 512-S7
   files: [pkg/block/kernel.go, internal/app/block.go, pkg/dashboard/block.go, internal/mcp/block.go]
   status: fixed
-  fix: 11a147415
+  fix: "#646"
   tests:
     - pkg/block.TestKernelListKeepsAViewedCallerInItsView
     - internal/app.TestBlockRegistryList
@@ -1805,7 +1806,7 @@
   owner: 515-S13
   files: [action.yml, integrations/github-action, internal/ci, .github/workflows]
   status: fixed
-  fix: 6ab0044a1
+  fix: "#646"
   tests:
     - internal/ci.TestPlanRedactsSourceShapedFields
     - tests/release.TestActionHasNoExpressionInRunSteps
@@ -1836,7 +1837,7 @@
   owner: 515-S14
   files: [pkg/ociindex, internal/fleetsrc]
   status: fixed
-  fix: 84c801610
+  fix: "#646"
   tests:
     - pkg/fleet.TestCheckFederation
     - pkg/fleet.TestFederationPrunesDescendants
@@ -1984,7 +1985,7 @@
   owner: 511-S9
   files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml, integrations/kubernetes/internal/delivery/provision.go, internal/app/delivery.go]
   status: fixed
-  fix: 2e8e25c04
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReserved
     - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReservedOnUpdate
@@ -1998,7 +1999,7 @@
   owner: 515-S8
   files: [pkg/block/template.go, docs/golden-path-templates.md]
   status: fixed
-  fix: 11702d68d
+  fix: "#646"
   tests:
     - pkg/block.TestSensitiveTemplateFile
   mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). In P11b .yarnrc (the Yarn 1 registry file) became a case of its own, named in docs/golden-path-templates.md; ".yarnrc" removed from ciFiles turned it red (.yarnrc false).
@@ -2010,7 +2011,7 @@
   owner: 510-S10
   files: [internal/cli/mcp.go]
   status: fixed
-  fix: f22092334
+  fix: "#646"
   tests:
     - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
     - internal/cli.TestMCPRefusesBundleServingDecisionRoute
@@ -2042,7 +2043,7 @@
   owner: 515-S13
   files: [action.yml, integrations/github-action, pkg/delivery]
   status: fixed
-  fix: 6ab0044a1
+  fix: "#646"
   tests:
     - internal/ci.TestPlanRedactsSourceShapedFields
     - pkg/delivery.TestTargetNotAllowedOnMarkedParameter
@@ -2078,7 +2079,7 @@
   owner: 515-S14
   files: [pkg/ociindex, pkg/fleet, integrations/kubernetes/internal/member]
   status: fixed
-  fix: 84c801610
+  fix: "#646"
   tests:
     - pkg/fleet.TestCheckFederation
     - pkg/fleet.TestFederationParentViewOfGrandchildren
@@ -2182,7 +2183,7 @@
   owner: 515-S13
   files: [internal/ci/plan.go, internal/ci/render.go]
   status: fixed
-  fix: 6ab0044a1
+  fix: "#646"
   tests:
     - internal/ci.TestPlanRedactsSourceShapedFields
   mutation: p.Environment dropped from Plan.redact; TestPlanRedactsSourceShapedFields went red (the environment's URL kept its token), restored green.
@@ -2196,7 +2197,7 @@
   owner: 512-S7
   files: [pkg/signing/signing.go]
   status: fixed
-  fix: e0a6173cd
+  fix: "#646"
   tests:
     - pkg/signing.TestKeyedRoundTrip
     - pkg/signing.TestLoadKey
@@ -2210,7 +2211,7 @@
   owner: 512-S7
   files: [pkg/delivery/trust.go, pkg/delivery/provision_record.go, internal/app/template.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/publishers.go, integrations/kubernetes/internal/delivery/peers.go, pkg/refusal/catalog.go]
   status: fixed
-  fix: e67b025dc
+  fix: "#646"
   tests:
     - pkg/delivery.TestTrustRequiresPostQuantum
     - pkg/delivery.TestTrustRequiresPostQuantumRunnersAndPolicy
@@ -2233,7 +2234,7 @@
   owner: 512-S7
   files: [internal/cli/key.go]
   status: fixed
-  fix: b3d65fcd0
+  fix: "#646"
   tests:
     - internal/cli.TestKeyGenerate
   mutation: the mlDsa65 entry removed from keyAlgorithms; TestKeyGenerate went red (--algorithm mlDsa65 refused), restored green.
@@ -2261,7 +2262,7 @@
   owner: 512-S7
   files: [docs/post-quantum.md, integrations/kubernetes/docs/delivery-record-keys.md]
   status: fixed
-  fix: d1c381a75
+  fix: "#646"
   tests:
     - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
     - pkg/signing.TestTrustRequiresPostQuantumBundles
@@ -2274,7 +2275,7 @@
   owner: 512-S7
   files: [pkg/evidenceenvelope/envelope.go, internal/app/evidence.go, internal/app/contributions.go, internal/fleetsrc/detection.go, integrations/kubernetes/internal/installkey/installkey.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/memberlink/hub.go, pkg/memberlink/member.go, pkg/delivery/clusterjoin.go, internal/cli/member_hub.go]
   status: fixed
-  fix: 7fc48f4e2
+  fix: "#646"
   tests:
     - pkg/evidenceenvelope.TestSignVerifyMLDSA
     - pkg/evidenceenvelope.TestPublicKeyBytesRoundTrip
@@ -2301,7 +2302,7 @@
   owner: 515-S13
   files: [internal/app/publish.go, internal/cli/publish.go, pkg/refusal/catalog.go]
   status: fixed
-  fix: 91d2a295e
+  fix: "#646"
   tests:
     - internal/app.TestPublishMLDSAKeyForFlux
     - internal/cli.TestPublishCommandPublish
@@ -2315,7 +2316,7 @@
   owner: 515-S14
   files: [pkg/delivery/trust.go, pkg/block/block.go, internal/app/block_import.go, internal/app/block_catalog.go, internal/app/block_catalogs.go, internal/app/declare_offering.go, internal/app/template.go, internal/cli/block_plan.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, pkg/detect/installation.go]
   status: fixed
-  fix: c18a5029b
+  fix: "#646"
   tests:
     - pkg/delivery.TestTrustRequiresPostQuantumPublisher
     - internal/app.TestImportRequiresPostQuantumPublisher
@@ -2334,7 +2335,7 @@
   owner: 515-S14
   files: [integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/delivery/main.go, internal/app/clusterjoin.go]
   status: fixed
-  fix: bdead2dd8
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/delivery.TestMemberRecorderKeyNamesHubStream
     - integrations/kubernetes/internal/crossplaneadapter.TestAdapterKeepsHandoffPostQuantumRule
@@ -2348,7 +2349,7 @@
   owner: 511-S9
   files: [pkg/delivery/adoption.go, pkg/delivery/memberrequest.go]
   status: fixed
-  fix: 414d44d95
+  fix: "#646"
   tests:
     - pkg/delivery.TestClusterStatementsKeepPostQuantumRule
     - pkg/delivery.TestRequestOutcomeRoundTrip
@@ -2361,7 +2362,7 @@
   owner: 452-R1
   files: [internal/fleetsrc/backstage.go, internal/fleetsrc/federation.go, internal/fleetsrc/opencost.go, internal/cli/dashboard.go, pkg/boundio/boundio.go]
   status: fixed
-  fix: ccaef2d5f
+  fix: "#646"
   tests:
     - internal/fleetsrc.TestTokenNeverTravelsOverPlainHTTP
     - internal/fleetsrc.TestFederationAnswerOverTheBoundIsNamed
@@ -2375,7 +2376,7 @@
   owner: 452-R1
   files: [pkg/publish/files.go, pkg/publish/registry.go, pkg/boundio/boundio.go]
   status: fixed
-  fix: 18411609c
+  fix: "#646"
   tests:
     - pkg/publish.TestClientFilesVerifiesLayerDigest
     - pkg/boundio.TestReadAll
@@ -2388,7 +2389,7 @@
   owner: 452-R1
   files: [internal/app/push.go, internal/app/ci_publish.go, pkg/contract/ociref.go]
   status: fixed
-  fix: e6cd21b92
+  fix: "#646"
   tests:
     - internal/app.TestPushSignsRepositoryOfTagAndDigestRef
     - pkg/contract.TestOCIRepository
@@ -2401,7 +2402,7 @@
   owner: 452-R1
   files: [pkg/secretshape/secretshape.go, pkg/delivery/record.go, internal/mcp/feedback.go]
   status: fixed
-  fix: e1a89831b
+  fix: "#646"
   tests:
     - pkg/secretshape.TestOneShapeListForRecordsAndFeedback
     - pkg/delivery.TestCheckRecord
@@ -2416,7 +2417,7 @@
   owner: 452-R1
   files: [pkg/fleet/usage.go, pkg/fleet/provisioning.go, pkg/fleet/extensions.go, pkg/fleet/build.go]
   status: fixed
-  fix: 06a66bc96
+  fix: "#646"
   tests:
     - pkg/fleet.TestUsageRefusesUnprintableProducer
   mutation: TestUsageRefusesUnprintableProducer ran on validUsage without the printable check and went red (all three producers kept), green with it.
@@ -2428,7 +2429,7 @@
   owner: 452-R1
   files: [pkg/fleet/restrict_guard_test.go, pkg/fleet/fleet.go, pkg/fleet/restrict.go]
   status: fixed
-  fix: 05cddbd24
+  fix: "#646"
   tests:
     - pkg/fleet.TestRestrictCoversEveryField
   mutation: a field Leaky added to FleetSnapshot; TestRestrictCoversEveryField went red (no restrictDisposition), removed green.
@@ -2440,7 +2441,7 @@
   owner: 452-R1
   files: [integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/component/labels.go, integrations/kubernetes/internal/evidence/apply.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/installerworkload/installer.go, integrations/kubernetes/internal/dashboard/apply.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
   status: fixed
-  fix: 945d9a307
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/evidence.TestEvidenceServerPullsWithTheImagePullSecrets
     - integrations/kubernetes/internal/adapterworkload.TestAdapterPodGolden
@@ -2456,7 +2457,7 @@
   owner: 452-R1
   files: [integrations/kubernetes/internal/managerx/metrics.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/cmd/delivery/main.go, integrations/kubernetes/charts/pacto-operator/templates/delivery/metrics-auth.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml]
   status: fixed
-  fix: 7206d89e2
+  fix: "#646"
   tests:
     - integrations/kubernetes/internal/managerx.TestMetricsFlagsDefaultToHTTP2Off
     - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum

@@ -45,7 +45,7 @@ type ledgerRow struct {
 }
 
 // ledgerRepo is what the checker reads besides the ledger: the tree (for test
-// references) and git ancestry (for fix commits).
+// references) and git ancestry (for fix commits cited by SHA).
 type ledgerRepo struct {
 	tree       fs.FS
 	isAncestor func(sha string) bool
@@ -56,6 +56,10 @@ var (
 	ledgerStatuses   = []string{"open", "fixed", "refuted"}
 	ledgerSources    = regexp.MustCompile(`^(kind-baseline|threat-model:A(1[0-3]|[1-9])|security-review|codeql|govulncheck|npm-audit|trivy|dependency-review|red-team|p12-independent)$`)
 	ledgerID         = regexp.MustCompile(`^(S-(0[1-9]|1[0-9]|2[0-8])|SEC-C-[0-9]{3})$`)
+	// ledgerPR is a merged pull request's number. Every PR merges with
+	// squash, so a feature branch's commits never reach main; a fixed row
+	// cites the PR that carried its fix, accepted by syntax (sec-c p12 fixJ).
+	ledgerPR = regexp.MustCompile(`^#[1-9][0-9]*$`)
 )
 
 func parseLedger(data []byte) ([]ledgerRow, error) {
@@ -143,8 +147,10 @@ func statusProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
 			p = append(p, "only "+lastOpenRow+" may stay open")
 		}
 	case "fixed":
-		if r.Fix == "" || !repo.isAncestor(r.Fix) {
-			p = append(p, fmt.Sprintf("fix %q is not a commit on this branch", r.Fix))
+		// The evidence is the cited test in the tree; the fix reference is a
+		// merged PR or, before the PR merges, a commit reachable from HEAD.
+		if !ledgerPR.MatchString(r.Fix) && (r.Fix == "" || !repo.isAncestor(r.Fix)) {
+			p = append(p, fmt.Sprintf("fix %q is neither a commit reachable from HEAD nor a merged PR (#NNN)", r.Fix))
 		}
 	case "refuted":
 		if r.Refuter == "" {
@@ -294,7 +300,9 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"kind section prefix is no case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#x" })}, false, `no case "x"`},
 		{"unresolvable helm case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[2] = "chart:tests/rbac_test.yaml#gone" })}, false, `no case "gone"`},
 		{"missing test file", []ledgerRow{with(func(r *ledgerRow) { r.Tests[3] = "frontend:src/y.test.ts#a" })}, false, "y.test.ts"},
-		{"fix not on the branch", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "not a commit on this branch"},
+		{"fix neither reachable nor a PR", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
+		{"squash-merged row cites its PR", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "#646" })}, false, ""},
+		{"malformed PR reference", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "#64a" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
 		{"refuted without refuter", []ledgerRow{with(func(r *ledgerRow) { r.Status = "refuted"; r.Fix = "" })}, false, "without a refuter"},
 		{"missing owner", []ledgerRow{with(func(r *ledgerRow) { r.Owner = "" })}, false, "owner and files are required"},
 		{"unknown severity", []ledgerRow{with(func(r *ledgerRow) { r.Severity = "urgent" })}, false, "unknown severity"},
