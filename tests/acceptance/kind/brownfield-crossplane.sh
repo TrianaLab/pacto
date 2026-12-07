@@ -63,15 +63,23 @@
 #      outside the core's bounds are refused with ParameterOutOfRange, a
 #      medium consumer with ClassNotOffered and an unknown extension key with
 #      ParameterNotDeclared; the provision Operation of billing 0.1.0, which
-#      Argo CD runs and Pacto never promotes, creates billing-database-staging
+#      the platform's GitOps applies at its tag through the labelled Argo CD
+#      Application before any promote, creates billing-database-staging
 #      through acme-xpostgres and the platform's pg-small with the offering
 #      gate passing, it reads Ready, billing's pod reads user from the
 #      platform's username key (secretKeyRef, as the keyMap names it) and
-#      pacto fleet entity reads the resource Ready and signed; after the
-#      platform team edits pg-small the next provision is refused with
-#      AdapterNotConformant and the drift, and once the trust names dave, not
-#      carol, as the attester, carol's proof is signed by an untrusted
-#      identity and the next provision is refused with AdapterNotConformant;
+#      pacto fleet entity reads the resource Ready and signed. billing 0.2.0
+#      and 0.3.0, each asking for more storage, move the version the
+#      documented way: acme's release workflow signs each deploy artifact,
+#      the Stage's registry watch publishes it, the promoter promotes it at
+#      auto-nonbreaking and writes its digest on the Application's
+#      spec.source.targetRevision (admission refuses any direct edit of that
+#      pointer), and the promoter raises the provision of the revision that
+#      now runs. After the platform team edits pg-small the provision of
+#      0.2.0 is refused with AdapterNotConformant and the drift, and once the
+#      trust names dave, not carol, as the attester, carol's proof is signed
+#      by an untrusted identity and the provision of 0.3.0 is refused with
+#      AdapterNotConformant;
 #   7. leave_clean: helm uninstall; Crossplane, the XRD, both Compositions
 #      and the three XRs (the one Pacto provisioned too) are there and Ready
 #      with the uid and generation they had, and the audit log holds no write
@@ -504,13 +512,17 @@ check_refuses "$(billing 0.0.7 small 600)" ParameterOutOfRange
 check_refuses "$(billing 0.0.8 medium 20)" ClassNotOffered
 check_refuses "$(billing 0.0.9 small 20 'extensions: {nope: {tier: silver}}')" ParameterNotDeclared
 pass "values outside the core's bounds are refused with ParameterOutOfRange, a medium consumer with ClassNotOffered and an unknown extension key with ParameterNotDeclared"
-# ship_billing VERSION — billing VERSION (small, 20Gi) runs in staging through
-# Argo CD: its contract, its deploy artifact (a Deployment reading the XR's
-# connection Secret, user under the platform's key username as the adapter's
-# keyMap names it, and its Pacto) and its Application and Stage.
-ship_billing() {
+# billing_artifact VERSION STORAGE_GI — billing VERSION (small) published as a
+# release workflow publishes it: its contract and its deploy artifact
+# acme/apps/billing:VERSION (a Deployment reading the XR's connection Secret,
+# user under the platform's key username as the adapter's keyMap names it,
+# and its Pacto), annotated with its digest-pinned contract and its source
+# repository. Sets BILLING_C, the contract reference, and BILLING_D, the
+# artifact's digest; signs nothing.
+billing_artifact() {
   local digest tree
-  digest="$(bundle "$(billing "$1" small 20)" "billing:$1")"
+  digest="$(bundle "$(billing "$1" small "$2")" "billing:$1")"
+  BILLING_C="oci://$REG_HOST/acme/billing@$digest"
   tree="$(mktemp -d)"
   cat > "$tree/billing.yaml" <<YAML
 apiVersion: apps/v1
@@ -534,19 +546,31 @@ kind: Pacto
 metadata: {name: billing, labels: {delivery.pacto.trianalab.io/environment: staging}}
 spec:
   checkIntervalSeconds: 30
-  contractRef: {oci: "oci://$REG_HOST/acme/billing@$digest"}
+  contractRef: {oci: "$BILLING_C"}
   target: {workloadRef: {name: billing, kind: Deployment}}
 YAML
   tar -czf "$WORK/billing.tgz" -C "$tree" .
-  oras push --plain-http --disable-path-validation "$LREG/acme/apps/billing:$1" "$WORK/billing.tgz:$ARGO_LAYER_TYPE" >/dev/null \
+  BILLING_D="$(oras push --plain-http --disable-path-validation --format go-template='{{.digest}}' \
+    --annotation "delivery.pacto.trianalab.io/contract=$BILLING_C" \
+    --annotation "org.opencontainers.image.source=$SOURCE" \
+    "$LREG/acme/apps/billing:$1" "$WORK/billing.tgz:$ARGO_LAYER_TYPE")" \
     || fail "pushing billing's deploy artifact $1 failed"
-  kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+  [ -n "$BILLING_D" ] || fail "pushing billing's deploy artifact $1 resolved no digest"
+}
+# billing 0.1.0 runs as Argo CD applies it: the platform's GitOps creates the
+# labelled Application (admission lets a GitOps user create the delivery
+# pointer) at the tag 0.1.0, and the Stage takes its candidates from the
+# Application's registry. 0.1.0 is not signed, so no promote picks it up.
+approver carol
+billing_artifact 0.1.0 20
+BILLING_REF="$BILLING_C"
+kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: billing, labels: {delivery.pacto.trianalab.io/apply-ref: billing-staging}}
 spec:
   project: default
-  source: {repoURL: "oci://${REG_HOST}/acme/apps/billing", targetRevision: "$1", path: .}
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/billing", targetRevision: "0.1.0", path: .}
   destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
   syncPolicy: {automated: {}}
 ---
@@ -558,12 +582,36 @@ spec:
   environment: staging
   applyRef: {kind: Application, name: billing}
   workload: {kind: Deployment, name: billing}
+  candidates: {registry: {}}
   startLevel: auto-nonbreaking
+  gates: {verify: {window: 20s}}
 YAML
-  echo "oci://$REG_HOST/acme/billing@$digest"
+# ship_billing VERSION STORAGE_GI — billing VERSION, asking for STORAGE_GI
+# (a change of its request, so the running revision has resources to
+# provision), reaches staging through a promote:
+# acme's release workflow publishes it and signs its deploy artifact
+# keylessly, the Stage's registry watch accepts the signature
+# (status.published, which pacto.published admits), the promoter raises the
+# promote of that newest eligible candidate on its own (auto-nonbreaking),
+# carol approves each hold, and the promote writes the digest on the
+# Application's spec.source.targetRevision, the pointer admission lets only
+# the promoter or break-glass move. Sets BILLING_C and BILLING_D.
+ship_billing() {
+  local op target st=billing-staging
+  billing_artifact "$1" "$2"
+  "$SIGN_BIN" -root "$KEYS/trusted_root.json" -fulcio "$FULCIO_URL" -tsa "$TSA_URL" -registry "$LREG" \
+    -subject "$CI_SUBJECT" -repository "$SOURCE" "acme/apps/billing@$BILLING_D" >/dev/null \
+    || fail "signing billing's deploy artifact $1 as $CI_SUBJECT failed"
+  eventually 90 published_in "$APP_NS" "$st" "$BILLING_D" \
+    || fail "billing $1 was never published: $(kubectl -n "$APP_NS" get stage "$st" -o jsonpath='{.status.publisher}')"
+  op="$(wait_op "$APP_NS" "$st" "$BILLING_D")"
+  settle "$op" || fail "the promote $op of billing $1 never concluded: $(field "$APP_NS" "$op" phase) $(plan_of "$op")"
+  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
+    || fail "the promote $op of billing $1 concluded $(outcome "$APP_NS" "$op"): $(plan_of "$op")"
+  runs "$APP_NS" "$st" "$BILLING_D" || fail "the promote $op of billing $1 left $st at $(pointer "$APP_NS" "$st")"
+  target="$(kubectl -n "$APP_NS" get application billing -o jsonpath='{.spec.source.targetRevision}')"
+  [ "$target" = "$BILLING_D" ] || fail "the promote $op of billing $1 left spec.source.targetRevision at $target"
 }
-approver carol
-BILLING_REF="$(ship_billing 0.1.0)"
 evaluated() { [ "$(kubectl -n "$APP_NS" get pacto billing -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "${BILLING_REF##*@}" ]; }
 eventually 120 evaluated || fail "the billing Pacto Argo CD applied never evaluated billing 0.1.0: $(kubectl -n "$APP_NS" get pacto billing -o jsonpath='{.status}' 2>&1)"
 P1="$(wait_prov billing-staging "$BILLING_REF")"
@@ -585,12 +633,16 @@ eventually 60 reported_ready || fail "pacto fleet entity does not read billing's
 [ "$(fingerprint)" = "$BEFORE" ] || fail "provisioning changed the platform's Crossplane, XRD, Compositions or XRs: $(diff <(echo "$BEFORE") <(fingerprint) || true)"
 pass "$P1 created billing-database-staging through the postgresql offering, acme-xpostgres and the platform's pg-small: Ready, billing reads user from the platform's username key and the resource is reported signed; the platform's objects are unchanged"
 # The platform team edits pg-small after the proof: the detection reads the
-# new hash and the gate refuses the next provision with the drift.
+# new hash, and once the promote of 0.2.0 runs it, the gate refuses the
+# provision the promoter raises for it with the drift. A promote previews
+# the resource change and runs no offering gate: the provision Operation is
+# where the product judges the adapter, as it did for 0.1.0.
 kubectl patch compositions.apiextensions.crossplane.io pg-small --type json \
   -p '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "edited"}]' >/dev/null \
   || fail "editing pg-small failed"
 redetect
-P3="$(wait_prov billing-staging "$(ship_billing 0.2.0)")"
+ship_billing 0.2.0 30
+P3="$(wait_prov billing-staging "$BILLING_C")"
 drift_refused() {
   kubectl -n "$APP_NS" get operation "$P3" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant")) and (.message | contains("drifted")))] | length > 0' >/dev/null 2>&1
 }
@@ -602,7 +654,7 @@ kubectl patch compositions.apiextensions.crossplane.io pg-small --type json \
 BEFORE="$(fingerprint)" # the platform team's own edit bumped pg-small's generation
 # The organization moves the attestation of adapters from carol to dave:
 # carol's proof is now signed by an identity the trust does not list with
-# attests: [adapter], and the next provision is refused for it.
+# attests: [adapter], and the provision of 0.3.0 is refused for it.
 jq -n --rawfile org "$KEYS/org.pub" --arg iss "$OIDC_ISSUER" \
   '{blocks: {publishers: [{key: $org, kinds: ["interface", "adapter"]}, {identity: "carol@example.com", issuer: $iss, kinds: ["adapter"]},
     {identity: "dave@example.com", issuer: $iss, kinds: ["adapter"], attests: ["adapter"]}]}}' >"$WORK/untrusted-values.yaml"
@@ -613,7 +665,8 @@ carol_untrusted() {
   detected_json | jq -e '[.installation.blocks.publishers[]? | select((.attests // []) | index("adapter")) | .identity] == ["dave@example.com"]' >/dev/null 2>&1
 }
 eventually 60 carol_untrusted || fail "the detection does not advertise dave alone as the attester of adapters: $(detected_json | jq -c .installation.blocks)"
-P4="$(wait_prov billing-staging "$(ship_billing 0.3.0)")"
+ship_billing 0.3.0 40
+P4="$(wait_prov billing-staging "$BILLING_C")"
 untrusted_refused() {
   kubectl -n "$APP_NS" get operation "$P4" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant"))
     and (.message | contains("attests: [adapter]")) and (.message | contains("drifted") | not))] | length > 0' >/dev/null 2>&1
