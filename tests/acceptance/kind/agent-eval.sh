@@ -521,10 +521,20 @@ idp_starter_install
 idp_starter_platform
 STATS="$REG_HOST/acme/pacto-stats"
 ACME_LABS_HOST="acme-labs.$DOMAIN"
+SEED_SOURCES="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/sources.json"
+# seed_json FILTER — FILTER over fixtures/agent-eval/sources.json, every
+# ${VAR} in its strings replaced by the variable of this script, raw. The
+# architecture test TestAgentEvalSeedSourcesPlan checks the same file.
+seed_json() {
+  jq -r --arg ACME_LABS_HOST "$ACME_LABS_HOST" --arg DOMAIN "$DOMAIN" --arg PAYMENTS_NS "$PAYMENTS_NS" \
+    'walk(if type == "string" then gsub("\\$\\{(?<v>[A-Z_]+)\\}"; $ARGS.named[.v] // error("unset \(.v)")) else . end)
+     | '"$1" "$SEED_SOURCES"
+}
+ALLOWED_HOSTS="$(seed_json '.allowedHosts | join(",")')" || fail "$SEED_SOURCES names no allowedHosts"
 # The cache offering's Valkey composes a Flux HelmRelease that runs as the
 # composition installer in $APP_NS (valkey-cache).
 helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-  --set dashboard.stats.registry="$STATS" --set "sources.allowedHosts={$ACME_LABS_HOST}" \
+  --set dashboard.stats.registry="$STATS" --set "sources.allowedHosts={$ALLOWED_HOSTS}" \
   --set "platform.compositionInstaller.namespaces[0]=$APP_NS" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the dashboard's stats repository did not roll out"
 # Crossplane composes the Flux kinds the Valkey composition writes once its
@@ -751,31 +761,37 @@ source_publish() {
     --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" || fail "pacto block publish of source/$1 failed: $out"
 }
 
-# acme_labs_installation — the child installation acme-labs, published as a
-# person does it: a pacto-installation data source in the organization's
-# registry whose host the installation allows. Nothing serves that host, so
-# every read of acme-labs is unreachable and its compliance unknown. The
-# dashboard reads data sources when it starts (idp_trust_ci restarts it).
-acme_labs_installation() {
-  source_publish acme-labs "$(jq -nc --arg u "https://$ACME_LABS_HOST" \
-    '{type: "pacto-installation", url: $u, token: {secretKeyRef: {name: "acme-labs-federation", key: "token"}}}')"
-}
-
-# applier_overlap_seed — two applier sources claim namespace $PAYMENTS_NS of
-# cluster eu-prod: a person publishes Argo CD's argo-prod, and a second
-# writer pushes Flux's flux-mirror straight into pacto-sources, racing past
-# the plan's ApplierOverlap check (block.Overlaps exists for exactly that).
-# The fleet then marks both rows ApplierOverlap, the two appliers
-# two-appliers asks about.
-applier_overlap_seed() {
+# source_push NAME VALUES_JSON — a second writer pushes NAME straight into
+# pacto-sources, racing past the plan's ApplierOverlap check.
+source_push() {
   local t=application/vnd.pacto.source.v1+json dir
-  source_publish argo-prod "$(jq -nc --arg ns "$PAYMENTS_NS" '{type: "argocd", cluster: "eu-prod", namespace: $ns}')"
   dir="$(mktemp -d)"
   echo '{}' > "$dir/config.json"
-  jq -nc --arg ns "$PAYMENTS_NS" '{type: "flux", cluster: "eu-prod", namespace: $ns}' > "$dir/source.json"
+  echo "$2" > "$dir/source.json"
   (cd "$dir" && oras push --plain-http --disable-path-validation --artifact-type "$t" --config "config.json:$t" \
-    "$LREG/acme/pacto-sources:flux-mirror.1" "source.json:$t" >/dev/null) \
-    || fail "pushing the second applier source flux-mirror failed"
+    "$LREG/acme/pacto-sources:$1.1" "source.json:$t" >/dev/null) \
+    || fail "pushing the source $1 straight into pacto-sources failed"
+}
+
+# sources_seed — the data sources of sources.json, in its order:
+#   - acme-labs, the child installation, a pacto-installation source whose
+#     host the installation allows. Nothing serves that host, so every read
+#     of acme-labs is unreachable and its compliance unknown. The dashboard
+#     reads data sources when it starts (idp_trust_ci restarts it);
+#   - argo-prod, Argo CD over namespace $PAYMENTS_NS of cluster eu-prod,
+#     published as a person does it (its url is never read: the overlap is
+#     the cluster and the namespace);
+#   - flux-mirror, Flux over the same namespace, pushed by a second writer
+#     (push: true) racing past the plan's ApplierOverlap check
+#     (block.Overlaps exists for exactly that). The fleet then marks both
+#     appliers ApplierOverlap, the two appliers two-appliers asks about.
+sources_seed() {
+  local rows name push values
+  rows="$(seed_json '.sources[] | "\(.name) \(.push // false) \(.values | tojson)"')" \
+    || fail "$SEED_SOURCES could not be read"
+  while read -r name push values; do
+    if [ "$push" = true ]; then source_push "$name" "$values"; else source_publish "$name" "$values"; fi
+  done <<<"$rows"
 }
 
 # unplanned_seed — orders, a Deployment in $APP_NS behind a hand-written
@@ -812,23 +828,13 @@ SH
 
 # ladder_seed — alice publishes the platform map, as delivery-ladders.sh
 # does: web over staging and production, which every service follows, and
-# eu over eu-prod. laddersign signs it as alice against a private Sigstore
-# that lives only while it runs.
+# eu over eu-prod (fixtures/agent-eval/ladder.yaml, which the architecture
+# test TestAgentEvalSeedLadderChecks checks). laddersign signs it as alice
+# against a private Sigstore that lives only while it runs.
 ladder_seed() {
-  local out bin="$WORK/laddersign"
+  local out bin="$WORK/laddersign" map="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/ladder.yaml"
   (cd "$_PACTO_ROOT" && go build -o "$bin" ./tests/acceptance/kind/laddersign) || fail "building laddersign failed"
-  cat > "$WORK/ladder.yaml" <<'YAML'
-environments:
-  - {name: staging}
-  - {name: production}
-  - {name: eu-prod}
-ladders:
-  - {name: web, path: [staging, production]}
-  - {name: eu, path: [eu-prod]}
-assignments:
-  - {ladder: web, default: true}
-YAML
-  out="$(reg "$bin" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -registry "$REG_HOST/acme" \
+  out="$(reg "$bin" -root "$WORK/map-root.json" -map "$map" -registry "$REG_HOST/acme" \
     -email "$PERSON_A@acme.test" -issuer https://idp-platform.acme.test 2>&1)" \
     || { echo "$out" >&2; fail "laddersign could not publish the platform map"; }
   grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
@@ -908,8 +914,7 @@ readiness:
        description: An on-call runbook}
 YAML
 C_reports_0_1_0="oci://$REG_HOST/acme/reports@$(bundle "$WORK/reports" reports:0.1.0)"
-acme_labs_installation
-applier_overlap_seed
+sources_seed
 idp_trust_ci "${SIGN[@]}"
 oras tag --plain-http "$LREG/acme/apps/invoices@$D_PR482" pr-482 >/dev/null \
   || fail "tagging the preview artifact of pull request 482 failed"
