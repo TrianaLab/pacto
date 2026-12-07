@@ -2037,7 +2037,7 @@
   status: refuted
   refuter: Every one of the 1970 P11 rows has a row in /tmp/sec-c/claims.md. The trust claims (top-level table, long tail parts 1 and 2, about 80 claims on approvals, writes, refusals, credentials, admission, keys and the network edge) are each backed by a file:line or a test and none contradicted the code. The rest are dispositioned per file (P11 dispositions, /tmp/sec-c/scripts/dispose.py) as generated from code with a drift gate, the emitting code itself, functional behaviour owned by named tests, a process statement, or text gone since P0 (the replaced MCP declare and create tools' HTTP and on-behalf-of guards now live in remoteBlockPlan and the block kernel). Unbacked rows 0.
   tests:
-    - internal/cli.TestRemoteBlockCallerReadsNoServerState
+    - internal/cli.TestRemoteBlockCallerPinsTheRegistry
     - internal/cli.TestDashboardMCPToolsPerCaller
     - internal/cli.TestLoopbackHTTPNeedsLaunchBearer
     - internal/cli.TestOwnedByNeedsEveryDraftsOwner
@@ -2338,3 +2338,149 @@
     - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
     - chart:tests/metrics_auth_test.yaml#serves the promoter's metrics securely under delivery.metrics.secure
   mutation: managerx.Options made to leave HTTP/2 on by default; TestMetricsFlagsDefaultToHTTP2Off went red (no TLS option), restored green.
+# P12 independent round (fresh chunk reviewers and attackers on #646, then
+# refuters), fixed on feat/sec2-surfaces (P12-fixB). Ids are SEC-C-2<F>.
+- id: SEC-C-202
+  source: p12-independent
+  severity: high
+  actor: A2
+  scenario: On a shared dashboard POST /api/block/drafts/publish with no serviceKey published a pending service, offering or golden path draft through PublishPending, which never ran the workload update, owner or template checks the subject path runs, and wrote it with the dashboard's push credential -> anyone who could read a service could write to its bundle repository (F2).
+  owner: 510-S10
+  files: [internal/cli/dashboard_block.go, pkg/dashboard/block_drafts.go]
+  status: fixed
+  fix: a2dfca0ba
+  tests:
+    - internal/cli.TestDashboardBlocksSharedPendingRefusals
+  mutation: the pendingKind call in pendingCaller replaced by nil; TestDashboardBlocksSharedPendingRefusals went red (a service draft with no subject reached the plan and answered PlanStale instead of ArgumentInvalid), restored green.
+- id: SEC-C-204
+  source: p12-independent
+  severity: medium
+  actor: A1
+  scenario: The dashboard's /mcp pacto_block_plan copied the caller's registry into the plan unchecked -> a settings, ladder, policy, placement or source plan read any registry the caller named with the dashboard's own OCI credentials and answered its content or raw transport error (F4).
+  owner: 510-S10
+  files: [internal/cli/mcp.go, internal/cli/dashboard_mcp.go, internal/mcp/block.go]
+  status: fixed
+  fix: 3d137f381
+  tests:
+    - internal/cli.TestRemoteBlockCallerPinsTheRegistry
+    - internal/mcp.TestRemoteUnreadableHidesTheTransportError
+  mutation: the two registry cases removed from remoteStart; TestRemoteBlockCallerPinsTheRegistry went red (attacker.example/x planned); remoteUnreadable made to return r; TestRemoteUnreadableHidesTheTransportError went red. Both restored green.
+- id: SEC-C-207
+  source: p12-independent
+  severity: medium
+  actor: A2
+  scenario: Under the default chart (teamGroupPrefix null, TeamNarrowing off) InTeams answered true for any groups, so one approval by anyone who may update the workload answered every approver a declared approval gate listed -> the gate's "teams, people or roles" never held (F7).
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go, pkg/delivery/declared_gates.go, integrations/kubernetes/internal/delivery/approval.go, examples/demo/source_delivery.go]
+  status: fixed
+  fix: a7ebe1892
+  tests:
+    - pkg/delivery.TestDeclaredApproversCountWithoutNarrowing
+  mutation: mayAnswer's case in approverMay reverted to p.InTeams(a.Groups, owners); TestDeclaredApproversCountWithoutNarrowing went red (dave@acme.com in devs counted), restored green.
+- id: SEC-C-208
+  source: p12-independent
+  severity: medium
+  actor: A2
+  scenario: Shared PublishPending required mayChangeInstallation only for the document kinds -> a source, catalog, producer, cluster-member, environment or adoption draft was published with the dashboard's push credential by anyone who could read it (F8).
+  owner: 510-S10
+  files: [internal/cli/dashboard_block.go]
+  status: fixed
+  fix: a2dfca0ba
+  tests:
+    - internal/cli.TestDashboardBlocksSharedPendingRefusals
+    - internal/cli.TestDashboardBlocksSharedPendingKinds
+  mutation: pendingKind made to return nil for every kind; TestDashboardBlocksSharedPendingRefusals went red (a ladder, source, adoption, environment and catalog draft passed without update pactos), restored green.
+- id: SEC-C-209
+  source: p12-independent
+  severity: low
+  actor: A5
+  scenario: The dashboard Create service plan dropped CreatePlan.Sensitive and cut the preview at 64 sorted files -> a golden path's workflow was signed with nothing marking it sensitive, or hidden past the cap (F9).
+  owner: 515-S8
+  files: [internal/cli/dashboard_create_service.go, pkg/dashboard/create_service.go, pkg/dashboard/frontend/src/components/CreateServicePanel.svelte]
+  status: fixed
+  fix: e471cf336
+  tests:
+    - internal/cli.TestCreatePlanViewListsSensitiveFirst
+    - frontend:src/components/CreateServicePanel.svelte.test.ts#lists the sensitive files a person reviews, ahead of the preview
+  mutation: the sensitive-first ordering in createFiles removed; TestCreatePlanViewListsSensitiveFirst went red (.github/workflows/x.yml fell past 64 padding files), restored green.
+- id: SEC-C-210
+  source: p12-independent
+  severity: low
+  actor: A5
+  scenario: SensitiveTemplateFile matched CI paths only at the bundle root -> the golden-path CI comment said "no sensitive template file changes" for skeletons/<id>/.github/workflows/pr.yml (F10).
+  owner: 515-S8
+  files: [pkg/block/template.go]
+  status: fixed
+  fix: e471cf336
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+    - internal/app.TestSensitiveTemplateFileFlagged
+  mutation: the skeletons/<id>/ prefix cut removed from SensitiveTemplateFile; both tests went red (skeletons/go/.github/workflows/pr.yml read false), restored green.
+- id: SEC-C-211
+  source: p12-independent
+  severity: low
+  actor: A5
+  scenario: The sensitive list left out Gitea and Forgejo Actions, Semaphore, AppVeyor, Cirrus and Bitrise -> a golden path's .forgejo/workflows/release.yml was written with no confirmation and no hold for a person (F11).
+  owner: 515-S8
+  files: [pkg/block/template.go, docs/golden-path-templates.md]
+  status: fixed
+  fix: e471cf336
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+  mutation: the new ciDirs and ciFiles entries removed; TestSensitiveTemplateFile went red (.forgejo/workflows/release.yml and appveyor.yml read false), restored green.
+- id: SEC-C-212
+  source: p12-independent
+  severity: high
+  actor: A3
+  scenario: A release recovery dispatch published whatever commit source_sha named, checked only against its own transaction file -> anyone with actions access published unreviewed code as an official signed release, and the action installed a release attested by a release.yml run from any ref (F12).
+  owner: 452-R1
+  files: [release/orchestrator/detect.mjs, .github/workflows/release.yml, integrations/github-action/install.sh, release/README.md]
+  status: fixed
+  fix: c2213a26e
+  tests:
+    - tests/release.TestInstallVerifiesChecksumAndAttestation
+  mutation: the onMain and prevTxn checks removed from decideRecovery; the node test "recovery publishes only a commit on main that introduced the transaction" (release/orchestrator/detect.test.mjs, run by ci.mk) went red; --source-ref dropped from install.sh turned TestInstallVerifiesChecksumAndAttestation red. Both restored green.
+- id: SEC-C-213
+  source: p12-independent
+  severity: medium
+  actor: A3
+  scenario: The environment owner cap counted only temporary entries, bucketed by the owner each entry names -> an accepted CI-published contract created unlimited persistent or undeclared-lifetime environment clusters with no person (F13).
+  owner: 511-S9
+  files: [pkg/delivery/environment_plan.go, docs/environment-compositions.md, integrations/kubernetes/charts/pacto-operator/values.yaml]
+  status: fixed
+  fix: 8ef21d651
+  tests:
+    - pkg/delivery.TestOwnerCapCountsEveryLifetimeByServiceOwner
+  mutation: OpenUnattended's lifetime filter restored and its bucket set back to the entry's owner; TestOwnerCapCountsEveryLifetimeByServiceOwner went red (no owner held 3), restored green.
+- id: SEC-C-221
+  source: p12-independent
+  severity: medium
+  actor: A1
+  scenario: Any authenticated /mcp caller named a registry for an installation document kind, which blockdraft.Outside never scopes -> the dashboard opened registry connections (plain HTTP to private hosts) to a host the caller chose (F21).
+  owner: 510-S10
+  files: [internal/cli/mcp.go, internal/cli/dashboard_mcp.go]
+  status: fixed
+  fix: 3d137f381
+  tests:
+    - internal/cli.TestRemoteBlockCallerPinsTheRegistry
+  mutation: remoteStart's registry cases removed; TestRemoteBlockCallerPinsTheRegistry went red (10.0.0.1:5000/acme and reg.io/acme-evil planned, and pacto mcp over HTTP read a named registry), restored green.
+- id: SEC-C-222
+  source: p12-independent
+  severity: medium
+  actor: A1
+  scenario: Over stdio sourcePlanner.Publish ignored Approval.Agent, and a url change on a child installation or cost source needed no person -> an agent created or repointed a data source live, so the dashboard sent a child's fleet-read token to an address it chose (F22, write side).
+  owner: 515-S14
+  files: [internal/app/block_source.go]
+  status: fixed
+  fix: 0518dcc7e
+  tests:
+    - internal/app.TestSourceAgentNeverRepoints
+  mutation: the agentSourcePerson check in Publish removed; TestSourceAgentNeverRepoints went red (an agent's create published); repointPerson made to return nil turned it red as well (a repoint planned no person). Restored green.
+- id: SEC-C-223
+  source: p12-independent
+  severity: medium
+  actor: A11
+  scenario: The dashboard trusts every document under <registry>/pacto-sources with no signature check and applies only CheckSourceURL to cost and child installation URLs -> a registry writer repoints a child installation source and the dashboard sends that child's fleet-read token to it (F22, read side).
+  owner: 515-S14
+  files: [internal/app/block_source.go, internal/app/sources_fleet.go]
+  status: open
