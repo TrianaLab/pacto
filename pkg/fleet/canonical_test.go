@@ -143,6 +143,30 @@ func TestOfferingImplementation(t *testing.T) {
 	}
 }
 
+// TestOfferingImplementationJoinsXRs: the XRs of the platform's XRD that an
+// adapter targets are the offering's resources, beside a managed resource of
+// the same type and never twice when both read one; another type is not.
+func TestOfferingImplementationJoinsXRs(t *testing.T) {
+	col := testutil.CanonicalCollection(t)
+	col.OfferingResources = []fleet.RawOfferingResource{
+		{Offering: "xpostgres", Type: "platform.acme.io/XPostgres", Namespace: "team-shop", Name: "orders-db", Ready: "True"},
+		{Offering: "xpostgres", Type: "platform.acme.io/XPostgres", Namespace: "finance", Name: "ledger-db"},
+		{Offering: "xcache", Type: "platform.acme.io/XCache", Namespace: "team-shop", Name: "orders-cache"},
+	}
+	res := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Resources
+	var got []string
+	for _, r := range res.Items {
+		got = append(got, r.Namespace+"/"+r.Name)
+	}
+	if want := []string{"finance/ledger-db", "team-shop/orders-db"}; res.Total != 2 || !slices.Equal(got, want) {
+		t.Fatalf("resources = %+v, want %v", res, want)
+	}
+	r := res.Items[1]
+	if r.Source != "crossplane" || r.Type != "platform.acme.io/XPostgres" || r.Provenance != fleet.ProvenanceInferred {
+		t.Errorf("the joined XR = %+v", r)
+	}
+}
+
 // TestOfferingImplementationConformance: each bound adapter carries the
 // conformance its proofs earn.
 func TestOfferingImplementationConformance(t *testing.T) {

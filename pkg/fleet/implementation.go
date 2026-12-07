@@ -327,9 +327,11 @@ func provenGuarantees(gs, proven []adapterkit.Guarantee) []adapterkit.Guarantee 
 	return out
 }
 
-// joinedResources is every managed resource the view holds whose type is
-// the target of an adapter im binds: the platform's existing composites,
-// joined to the offering.
+// joinedResources is every resource the view holds whose type is the
+// target of an adapter im binds: the platform's existing composites, joined
+// to the offering. They are read from both stores the view keeps: the
+// managed resources a catalog classified and the XRs and claims of an XRD
+// (the inferred offering's resources), each object once.
 func (im *implementation) joinedResources() JoinedResources {
 	types := map[string]bool{}
 	for _, ad := range im.adapters.ByRef {
@@ -337,14 +339,29 @@ func (im *implementation) joinedResources() JoinedResources {
 			types[t.Key()] = true
 		}
 	}
+	type object struct{ cluster, namespace, name, typ string }
+	seen := map[object]bool{}
 	var all []ManagedResource
-	for _, k := range slices.Sorted(maps.Keys(im.q.externals)) {
-		for _, r := range im.q.externals[k].Resources {
-			if types[r.Type] {
-				all = append(all, r)
-			}
+	add := func(r ManagedResource) {
+		if k := (object{r.Cluster, r.Namespace, r.Name, r.Type}); types[r.Type] && !seen[k] {
+			seen[k] = true
+			all = append(all, r)
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(im.q.externals)) {
+		for _, r := range im.q.externals[k].Resources {
+			add(r)
+		}
+	}
+	for _, r := range im.q.snap.offeringResources {
+		add(ManagedResource{Source: "crossplane", Type: r.raw.Type, Namespace: r.raw.Namespace, Name: r.raw.Name,
+			Cluster: r.raw.Cluster, ClusterName: r.raw.ClusterName, Provenance: ProvenanceInferred,
+			ObservedAt: copyTime(r.raw.ObservedAt)})
+	}
+	slices.SortFunc(all, func(a, b ManagedResource) int {
+		return cmp.Or(cmp.Compare(a.Cluster, b.Cluster), cmp.Compare(a.Namespace, b.Namespace),
+			cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type))
+	})
 	shown, total, trunc := boundSlice(all, MaxImplementationItems)
 	return JoinedResources{Total: total, Truncated: trunc, Items: append([]ManagedResource{}, shown...)}
 }
