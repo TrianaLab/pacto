@@ -55,6 +55,13 @@
 #     admin kubeconfig Secret, nor any Secret in pacto-environments, where
 #     the organization's shared Secrets live; reads as each are Forbidden
 #     and nothing binds the role cluster-wide (ledger S-18).
+#   installer_account_only_for_compositions: the chart's composition
+#     installer policy (profile platform, applied here): a person with
+#     cluster-admin in pacto-env-sec-a cannot make pacto-composition-installer
+#     act there (a HelmRelease that runs as it, a Pod that runs as it, a token
+#     for it, or a change to the values of a HelmRelease Crossplane core
+#     composed); each is refused with InstallerAccountRefused and nothing is
+#     created, while Crossplane core composes the HelmRelease (ledger S-18).
 #   privileged_field_exposed: an offering pushed to the cluster's registry
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
@@ -487,6 +494,40 @@ case_environment_installer_reads_no_other_environment() {
   ok environment_installer_reads_no_other_environment Forbidden
 }
 
+case_installer_account_only_for_compositions() {
+  section "installer_account_only_for_compositions"
+  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer hr=sec-installer-release out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policy failed"
+  # Both hold cluster-admin in the environment's namespace: only admission decides.
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  release() { # release NAME — a HelmRelease that runs as the composition installer
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: vcluster}\n' "$1" "$ns"
+  }
+  installer_refused() { out="$(release sec-probe | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 installer_refused || fail "a HelmRelease that runs as the composition installer was not refused: $out"
+  out="$(printf 'apiVersion: v1\nkind: Pod\nmetadata: {name: sec-installer-pod, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  containers: [{name: c, image: busybox}]\n' "$ns" \
+    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a Pod that runs as the composition installer was created: $out"
+  refused "$out" InstallerAccountRefused || fail "the installer Pod was refused for another reason: $out"
+  out="$(kubectl -n "$ns" create token pacto-composition-installer --as "$mallory" 2>&1)" && fail "a token for the composition installer was issued"
+  refused "$out" InstallerAccountRefused || fail "the installer token was refused for another reason: $out"
+  release "$hr" | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a HelmRelease that runs as the installer"
+  out="$(kubectl -n "$ns" patch helmrelease "$hr" --as "$mallory" --type merge -p '{"spec":{"values":{"evil":true}}}' 2>&1)" \
+    && fail "a person changed the values of a release Crossplane composed: $out"
+  refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
+  [ -z "$(kubectl -n "$ns" get pods,helmreleases -o name | grep -vxF "helmrelease.helm.toolkit.fluxcd.io/$hr" || true)" ] \
+    || fail "a refused request left an object in $ns: $(kubectl -n "$ns" get pods,helmreleases -o name)"
+  kubectl -n "$ns" delete helmrelease "$hr" >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" >/dev/null
+  ok installer_account_only_for_compositions InstallerAccountRefused
+}
+
 case_privileged_field_exposed() {
   section "privileged_field_exposed"
   local work reg out ref digest p
@@ -547,6 +588,7 @@ case_post_quantum_trust_rule
 case_operator_post_quantum_records
 case_member_handoff_outside_placement_refused
 case_environment_installer_reads_no_other_environment
+case_installer_account_only_for_compositions
 case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 

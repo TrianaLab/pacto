@@ -1,0 +1,97 @@
+{{- /*
+Who makes the composition installer act (S-18). pacto-composition-installer
+owns each cluster a starter composition installs in its namespace: it reads
+the admin kubeconfig there, as it must to install the vcluster chart. So the
+boundary is who can make that account act. In every namespace this policy
+refuses, from anyone but Crossplane core (which composes the compositions'
+HelmReleases) and Pacto's own identities (the Crossplane adapter and the
+promoter): a Flux HelmRelease or Kustomization that runs as it, a Pod or the
+pod template of a workload that runs as it, a token Secret for it and a token
+request for it. An update that keeps the spec (Flux's finalizer, a label)
+is not checked, so a person cannot change the chart or values of a release
+Crossplane composed, nor move another release onto the account. Crossplane
+core is the ServiceAccount crossplane of the Crossplane namespace: the
+release namespace with platform.crossplane.install, else
+platform.namespaceGuard.crossplaneNamespace, else crossplane-system.
+*/}}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
+{{- $name := printf "%s-composition-installer" (include "pacto-operator.fullname" .) }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $installer := "pacto-composition-installer" }}
+{{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
+{{- $allowed := list (printf "'system:serviceaccount:%s:crossplane'" $crossplane) (printf "'system:serviceaccount:%s:%s'" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (printf "'%s'" (include "pacto-operator.delivery.controllerUser" .)) }}
+{{- $sa := printf "(has(%%[1]s.serviceAccountName) && %%[1]s.serviceAccountName == '%s' || has(%%[1]s.serviceAccount) && %%[1]s.serviceAccount == '%s')" $installer $installer }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [secrets, pods, serviceaccounts/token]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [helmreleases]
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [kustomizations]
+  matchConditions:
+    - name: not-crossplane-or-pacto
+      expression: "!(request.userInfo.username in [{{ join ", " $allowed }}])"
+    - name: changes-spec
+      expression: >-
+        request.operation == 'CREATE' || request.resource.resource == 'secrets' ||
+        (has(object.spec) ? object.spec : {}) != (has(oldObject.spec) ? oldObject.spec : {})
+  validations:
+    - expression: >-
+        !(request.resource.resource in ['helmreleases', 'kustomizations']) ||
+        !(has(object.spec.serviceAccountName) && object.spec.serviceAccountName == '{{ $installer }}')
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' runs as the composition installer, which only the compositions of accepted offerings use" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'pods' || !{{ printf $sa "object.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a Pod that runs as the composition installer holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: >-
+        !(request.resource.resource in ['deployments', 'statefulsets', 'daemonsets', 'replicasets', 'jobs']) ||
+        !{{ printf $sa "object.spec.template.spec" }}
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' runs Pods as the composition installer, which holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'cronjobs' || !{{ printf $sa "object.spec.jobTemplate.spec.template.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a CronJob that runs as the composition installer holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: >-
+        request.resource.resource != 'secrets' || !(has(object.type) && object.type == 'kubernetes.io/service-account-token' &&
+        has(object.metadata.annotations) && 'kubernetes.io/service-account.name' in object.metadata.annotations &&
+        object.metadata.annotations['kubernetes.io/service-account.name'] == '{{ $installer }}')
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a token Secret for the composition installer never expires" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'serviceaccounts' || request.name != '{{ $installer }}'"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a token for the composition installer acts as the owner of every cluster it installs" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+{{- end }}

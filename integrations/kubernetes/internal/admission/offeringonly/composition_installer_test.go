@@ -1,0 +1,131 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package offeringonly
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+	authnv1 "k8s.io/api/authentication/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// envNS is an environment's own namespace, where the promoter binds the
+// composition installer.
+const (
+	envNS     = "pacto-env-sec"
+	installer = "pacto-composition-installer"
+)
+
+// applyInstallerPolicy renders the composition installer policy for release d
+// under profile platform, Crossplane in crossplane-system, and applies it.
+func applyInstallerPolicy(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/idp/composition-installer-admission.yaml",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
+		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
+		"--set", "platform.namespaceGuard.crossplaneNamespace=crossplane-system",
+		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("helm template: %w: %s", err, stderr.String())
+	}
+	return apply(ctx, out)
+}
+
+func helmRelease(sa string) *unstructured.Unstructured {
+	return object("helm.toolkit.fluxcd.io/v2", "HelmRelease", envNS, uniq("hr"),
+		map[string]any{"serviceAccountName": sa, "chartRef": map[string]any{"kind": "OCIRepository", "name": "vcluster"}})
+}
+
+func installerPod(sa string) *corev1.Pod {
+	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("p")}, Spec: bgPodSpec(sa)}
+}
+
+// installerRefused fails unless err is an InstallerAccountRefused refusal
+// that ends with the catalog's next step.
+func installerRefused(t *testing.T, err error) {
+	t.Helper()
+	e, _ := refusal.Lookup(refusal.InstallerAccountRefused)
+	if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "InstallerAccountRefused: ") || !strings.Contains(err.Error(), "Next: "+e.Next) {
+		t.Fatalf("got %v, want an InstallerAccountRefused refusal", err)
+	}
+}
+
+// TestCompositionInstallerActsOnlyForCompositions (S-18): only Crossplane
+// core, which composes the starter compositions' HelmReleases, and Pacto's
+// own identities make pacto-composition-installer act. Anyone else's
+// HelmRelease or Kustomization that runs as it, a change to the spec of one
+// Crossplane composed, a Pod, Deployment or CronJob that runs as it, a token
+// Secret for it and a token request for it are refused; the same objects for
+// another ServiceAccount, and a metadata-only update of a composed release
+// (Flux's finalizer), are not.
+func TestCompositionInstallerActsOnlyForCompositions(t *testing.T) {
+	ctx := context.Background()
+	alice := as("alice")
+
+	installerRefused(t, alice.Create(ctx, helmRelease(installer)))
+	allowed(t, alice.Create(ctx, helmRelease("worker")))
+	allowed(t, as(adapter).Create(ctx, helmRelease(installer)))
+	allowed(t, as(promoter).Create(ctx, helmRelease(installer)))
+
+	composed := helmRelease(installer)
+	allowed(t, as(core, xpGroup).Create(ctx, composed))
+	allowed(t, update(as(kustomize), composed, func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"finalizers.fluxcd.io"}) }))
+	installerRefused(t, update(alice, composed, setSpec("values", map[string]any{"evil": true})))
+	allowed(t, update(as(core, xpGroup), composed, setSpec("values", map[string]any{"replicas": int64(2)})))
+	// Another Crossplane-namespace account (a provider) is not Crossplane core.
+	installerRefused(t, as(provider, xpGroup).Create(ctx, helmRelease(installer)))
+	// A release that runs as another account cannot be moved onto the installer.
+	other := helmRelease("worker")
+	allowed(t, alice.Create(ctx, other))
+	installerRefused(t, update(alice, other, setSpec("serviceAccountName", installer)))
+
+	installerRefused(t, alice.Create(ctx, object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", envNS, uniq("k"),
+		map[string]any{"serviceAccountName": installer, "path": "./", "prune": true})))
+
+	installerRefused(t, alice.Create(ctx, installerPod(installer)))
+	legacy := installerPod("")
+	legacy.Spec.DeprecatedServiceAccount = installer
+	installerRefused(t, alice.Create(ctx, legacy))
+	allowed(t, alice.Create(ctx, installerPod("worker")))
+	labels := map[string]string{"app": "x"}
+	deploy := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("d")},
+		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: labels},
+			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: bgPodSpec(installer)}}}
+	installerRefused(t, alice.Create(ctx, deploy))
+	job := &batchv1.CronJob{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("c")}, Spec: batchv1.CronJobSpec{Schedule: "@daily",
+		JobTemplate: batchv1.JobTemplateSpec{Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: bgPodSpec(installer)}}}}}
+	job.Spec.JobTemplate.Spec.Template.Spec.RestartPolicy = corev1.RestartPolicyNever
+	installerRefused(t, alice.Create(ctx, job))
+
+	installerRefused(t, alice.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("token"),
+		Annotations: map[string]string{corev1.ServiceAccountNameKey: installer}}, Type: corev1.SecretTypeServiceAccountToken}))
+
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: installer}}
+	secs := int64(600)
+	installerRefused(t, alice.SubResource("token").Create(ctx, sa, &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}))
+	tr := &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}
+	allowed(t, as(promoter).SubResource("token").Create(ctx, sa, tr))
+	worker := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: "worker"}}
+	allowed(t, alice.SubResource("token").Create(ctx, worker, &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}))
+}

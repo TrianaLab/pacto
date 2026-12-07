@@ -229,6 +229,7 @@ ControllerOutOfBounds
 PostQuantumSignatureRequired
 DeclarationReplayed
 BreakGlassCredentialRefused
+InstallerAccountRefused
 HandoffOutOfScope
 HandoffRepositoryNotAllowed
 AdoptionDeclarationInvalid

@@ -20,6 +20,7 @@ var admissionPaths = []string{
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/break-glass-admission.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/namespace-guard.yaml",
+	"integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml",
 }
 

@@ -1,0 +1,88 @@
+# The composition installer (S-18): the starter compositions' HelmReleases run
+# as pacto-composition-installer, the owner of each cluster they install. The
+# policy refuses every other way to make that account act: a HelmRelease or
+# Kustomization that runs as it, a Pod or pod template, a token Secret and a
+# token request, from anyone but Crossplane core and Pacto's own identities.
+# internal/admission/offeringonly runs it on a real apiserver.
+suite: idp composition installer admission
+templates:
+  - templates/idp/composition-installer-admission.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing outside profile platform
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing under scope namespace
+    set:
+      profile: platform
+      scope: namespace
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: under platform only Crossplane core and Pacto's identities make the composition installer act
+    set:
+      profile: platform
+      platform.namespaceGuard.crossplaneNamespace: crossplane-system
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].resources
+          content: serviceaccounts/token
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [helmreleases]
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [kustomizations]
+        documentIndex: 0
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'InstallerAccountRefused: "
+        documentIndex: 0
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 1
+  - it: with Crossplane installed by the chart, its core runs in the release namespace
+    set:
+      profile: platform
+      platform.crossplane.install: true
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:pacto-operator-system:crossplane'"
+        documentIndex: 0
+  - it: with the Crossplane namespace unset, Crossplane core is read from crossplane-system
+    set:
+      profile: platform
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane'"
+        documentIndex: 0

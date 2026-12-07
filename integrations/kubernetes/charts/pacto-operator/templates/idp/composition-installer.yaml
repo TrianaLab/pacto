@@ -22,7 +22,9 @@ namespace, Helm's release storage among it, so the installer reads Secrets
 there, the admin kubeconfig of the cluster it installs too: it is the
 composition's own account (KB-S13-1). Each environment's cluster runs in a
 namespace of its own, so an environment's installer, and its vcluster's
-syncer, reach no other environment's admin kubeconfig or CA (S-18). The
+syncer, reach no other environment's admin kubeconfig or CA (S-18), and
+composition-installer-admission.yaml lets only Crossplane core and Pacto's
+own identities make the account act. The
 chart creates pacto-environments (kept on uninstall, labelled as a
 namespace Pacto manages), where the organization provisions the Secrets
 every produced cluster shares; no installer is bound there, so it must not

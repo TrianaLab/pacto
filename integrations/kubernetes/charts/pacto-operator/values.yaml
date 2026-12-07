@@ -198,9 +198,12 @@ platform:
     # run as. List each namespace a Cache or PactoInstallation composite is
     # written in; each must exist, and none may be pacto-environments. The
     # promoter binds the same account in each environment's own namespace
-    # (pacto-env-<environment>) for the vcluster composition. Needs profile
-    # platform; under scope namespace the chart renders no installer, so this
-    # does nothing.
+    # (pacto-env-<environment>) for the vcluster composition. Only Crossplane
+    # core and Pacto's own identities make the account act: an admission
+    # policy refuses anyone else's HelmRelease, Kustomization, Pod or pod
+    # template that runs as it and any token for it (`InstallerAccountRefused`).
+    # Needs profile platform; under scope namespace the chart renders no
+    # installer, so this does nothing.
     namespaces: []
 
 crossplane:
