@@ -88,7 +88,10 @@ Unknown while unread. A hosted producer is installed only when the cluster
 holds its XRDs and Compositions with the content of the artifact the offering
 pins, never by label alone. A control-plane offering names
 `outputs.secretStore` or an `identity` output, since its keys never cross the
-member link.
+member link. The hub's adapter stamps each claim with the intent stream that
+wrote it: a member's control-plane changes update or delete only the claims
+that member created (`HandoffOutOfScope` otherwise), and a member's stream
+that skips an intent is applied no further until the missing one is readable.
 
 An `identity` output sets the bound claim field to the workload's
 ServiceAccount. Once a claim is Ready the adapter compares the kinds it

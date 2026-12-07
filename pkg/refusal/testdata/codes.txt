@@ -229,6 +229,7 @@ ControllerOutOfBounds
 PostQuantumSignatureRequired
 DeclarationReplayed
 BreakGlassCredentialRefused
+HandoffOutOfScope
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent

@@ -1344,3 +1344,88 @@ func TestRunnerReportsAnAppliedObjectAgainWhenItChanges(t *testing.T) {
 		t.Fatalf("an unchanged object past wrapReportEvery: %d reports", n)
 	}
 }
+
+// writeHandoffTrust writes the hand-off trust file trusting each member's
+// key for its own hand-off stream only.
+func (e *adapterEnv) writeHandoffTrust(keys map[string]ed25519.PrivateKey) {
+	e.t.Helper()
+	var t delivery.TrustConfig
+	for m, key := range keys {
+		der, _ := x509.MarshalPKIXPublicKey(key.Public())
+		t.Keys = append(t.Keys, delivery.TrustedKey{PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+			Streams: []string{delivery.ProvisionHandoffStream(cid, m)}})
+	}
+	b, _ := json.Marshal(t)
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), b, 0o600))
+}
+
+// handoffChange is member m's hand-off intent at seq with one control-plane
+// change of action on invoices' database.
+func handoffChange(m string, seq int64, action string, vals map[string]any) delivery.ProvisionIntent {
+	p := intent(seq, action, vals)
+	p.Cluster, p.Hub = m, cid
+	p.Changes[0].RendersOn, p.Changes[0].Cluster = "control-plane", cid
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	return p
+}
+
+// TestHandoffStreamChangesOnlyWhatItWrote: a member's hand-off stream never
+// updates or deletes an object the hub's own stream or another member wrote,
+// whatever seq it claims; it changes what it created itself; and a hand-off
+// stream that skips seqs is applied no further (sec-c p12 F14).
+func TestHandoffStreamChangesOnlyWhatItWrote(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, m1, _ := ed25519.GenerateKey(rand.Reader)
+	_, m2, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	e.runner = e.newRunner()
+	// The hub's own stream creates the database.
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	hub := e.object()
+	if hub == nil || hub.GetAnnotations()[AnnotationIntentStream] != delivery.ProvisionIntentStream(cid) {
+		t.Fatalf("the hub's object: %v", hub)
+	}
+	// m2 updates and deletes it with seqs past the hub's: refused.
+	e.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	e.push(m2, handoffChange("m2", 2, delivery.ProvisionUpdate, values(500)))
+	e.push(m2, handoffChange("m2", 3, delivery.ProvisionDelete, nil))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatalf("a member changed the hub's object: %v", got)
+	}
+	// The hub's own stream still updates it afterwards: m2's seq locked nothing.
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "2" {
+		t.Fatalf("the hub's own update after a member's claimed seq: %v", got)
+	}
+
+	// A member changes what it created itself, and nothing another wrote.
+	f := newAdapterEnv(t)
+	f.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	f.runner = f.newRunner()
+	f.push(m1, handoffChange("m1", 1, delivery.ProvisionCreate, values(20)))
+	f.tick()
+	f.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	f.push(m2, handoffChange("m2", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() == nil {
+		t.Fatal("another member deleted m1's object")
+	}
+	f.push(m1, handoffChange("m1", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() != nil {
+		t.Fatal("m1 could not delete what it created")
+	}
+
+	// A hand-off stream that skips seqs is applied no further.
+	g := newAdapterEnv(t)
+	g.writeTrust(HandoffTrustFile, m1, []string{delivery.ProvisionHandoffStream(cid, "m1")})
+	g.runner = g.newRunner()
+	g.push(m1, handoffChange("m1", 3, delivery.ProvisionCreate, values(20)))
+	g.tick()
+	if g.object() != nil {
+		t.Fatal("a hand-off intent past a gap was applied")
+	}
+}
