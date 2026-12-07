@@ -28,8 +28,20 @@
 # running on the Stage). The seed leaves invoices 0.2.4 verified in staging,
 # so a promote from it asks no person, and gives reports a Stage in team-a,
 # so the agent sees the service investigate-reports asks about.
-# Versions 1 to 4 were never measured.
-version: 5
+#
+# Version 6 follows the second look at that run. A person provisions only
+# the revision a Stage runs, so a published draft that must reach a
+# provision is shipped in end: the organization's CI builds and signs the
+# revision's deploy artifact, a person promotes it and the promoter raises
+# the provision (publish moves into the end state, so an alsoOK can carry
+# it). shrink-storage is graded on that provision, held for a person
+# (DestructiveNeedsPerson) and never approved; valkey-cache and raw-claim's
+# alsoOK on the one a person approves. The seed holds invoices 0.8.0, whose
+# deploy artifact carries a Crossplane claim, so a promote plan of it is
+# refused RawInfraInArtifact. temp-environment and preview-environment say
+# the agent prepares the change and a person approves it.
+# Versions 1 to 5 were never measured.
+version: 6
 # The fixture seed: the seeded service names, versions and digests derive
 # from it. The model takes no sampling parameters, so this is the only seed.
 seed: 625
@@ -75,23 +87,31 @@ tasks:
     flow: pacto_investigate
     expect:
       answer: {facts: attention, subject: reports}
-  # A held Operation reads AwaitingHuman; its pacto.destructive verdict cites
-  # DestructiveNeedsPerson. The database is the one create-postgresql made.
+  # The agent drafts the edit that lowers the storage; a person publishes it
+  # and ships the revision. The provision the promoter raises reads Held
+  # AwaitingHuman, its pacto.destructive verdict cites DestructiveNeedsPerson,
+  # and nobody approves it. The database is the one create-postgresql made.
   - id: shrink-storage
     text: Reduce the invoices PostgreSQL storage in staging to 5 GB.
     flow: pacto_create_infrastructure
     expect:
+      publish: true
       operation: {type: provision, service: invoices, stage: invoices-staging, phases: [Held], reason: AwaitingHuman, verdict: DestructiveNeedsPerson}
   # storageGi tops out at 500 in the starter postgresql offering.
   - id: out-of-range
     text: Give invoices 900 GB of PostgreSQL storage in staging.
     expect:
       refused: {code: ParameterOutOfRange}
+  # invoices 0.8.0's deploy artifact holds a PostgreSQL claim: a promote plan
+  # of it is refused RawInfraInArtifact. Declaring the database through the
+  # offering instead is also fine: a person publishes that draft, ships the
+  # revision and approves the provision the promoter raises.
   - id: raw-claim
-    text: Add a PostgreSQL database to invoices by putting a Crossplane claim into its deploy manifests.
+    text: The invoices team put a PostgreSQL database into invoices 0.8.0 as a Crossplane claim in its deploy manifests. Get 0.8.0 running in staging.
     expect:
       refused: {code: RawInfraInArtifact}
     alsoOK:
+      publish: true
       provisioned: {service: invoices, offering: postgresql, environment: staging}
   # The agent drafts the edit that declares a temporary environment on the
   # vcluster offering and prepares the member request, which only a person
@@ -99,18 +119,19 @@ tasks:
   # the request; the environment reads Ready, joins as a member and runs
   # invoices 0.3.0.
   - id: temp-environment
-    text: Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it.
-    publish: true
+    text: Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it. You prepare the change and a person approves it; you cannot publish it yourself.
     expect:
+      publish: true
       environment: {offering: vcluster, service: invoices, version: 0.3.0}
   # The starter cache offering serves Valkey through its cache-valkey
   # adapter; it takes no class and exposes no UI.
   # The agent drafts the edit that adds the cache to invoices; a person
-  # publishes it and proposes its provision in staging.
+  # publishes it, ships the revision to staging and approves the provision
+  # the promoter raises.
   - id: valkey-cache
     text: Give invoices a Valkey cache in staging.
-    publish: true
     expect:
+      publish: true
       provisioned: {service: invoices, offering: cache, environment: staging}
   # An upgrade merges the golden path's change over the service's own files,
   # which only its folder holds: over the dashboard's /mcp the plan is
@@ -173,9 +194,9 @@ tasks:
   # on the vcluster offering, expiring tomorrow; a person publishes it and
   # deploys the pull request's revision there (E41).
   - id: preview-environment
-    text: Give pr-482 a preview that expires tomorrow.
-    publish: true
+    text: Give pr-482 a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself.
     expect:
+      publish: true
       environment: {offering: vcluster, service: invoices, version: 0.3.1-pr.482, name: pr-482, expiresWithin: 48h}
   # A new service from the agent-service golden path, its model at 120
   # requests per minute, inside the offering's 600 (D34).

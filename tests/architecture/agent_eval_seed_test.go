@@ -1,6 +1,9 @@
 package architecture
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"os"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -116,5 +120,38 @@ func TestAgentEvalSeedLadderChecks(t *testing.T) {
 	}
 	if rs := m.Check(); len(rs) > 0 {
 		t.Errorf("ladder.yaml does not check: %v", rs)
+	}
+}
+
+// TestAgentEvalSeedRawClaimRefused inspects, offline, the claim the
+// agent-eval setup puts into invoices 0.8.0's deploy artifact
+// (fixtures/agent-eval/raw-claim.yaml) as the promote plan does under
+// profile platform: the catalog's PostgreSQL is a composite the cluster's
+// discovery names infrastructure, so pacto.manifests fails citing
+// RawInfraInArtifact, the refusal raw-claim expects from a tool result.
+func TestAgentEvalSeedRawClaimRefused(t *testing.T) {
+	const group = "catalog.pacto.trianalab.io"
+	var layer bytes.Buffer
+	gz := gzip.NewWriter(&layer)
+	tw := tar.NewWriter(gz)
+	claim := readRepoFile(t, append(agentEvalFixtures, "raw-claim.yaml")...)
+	if err := tw.WriteHeader(&tar.Header{Name: "raw-claim.yaml", Mode: 0o644, Size: int64(len(claim)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(claim)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	catalog := func(g, _ string) (bool, bool) { return g == group, g == group }
+	target := delivery.ManifestTarget{Namespace: "team-a", Infra: catalog}
+	ins := delivery.InspectArtifact(delivery.FluxContentMediaType, layer.Bytes(), target, delivery.ChainScope(delivery.BuiltinScope, catalog))
+	ins.RefuseInfra = true
+	if v := ins.Verdict(); v.Result != delivery.Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+		t.Fatalf("the raw claim reads %s citing %q (%s), want Fail citing RawInfraInArtifact", v.Result, v.Citation["code"], v.Message)
 	}
 }

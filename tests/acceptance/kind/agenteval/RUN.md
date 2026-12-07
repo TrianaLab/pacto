@@ -19,9 +19,11 @@ sends the results back. `README.md` explains what is graded and why.
   and 6 CPUs. Two virtual clusters run at the end, each with a 5 GiB
   volume.
 - Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
-  for the subagent plus up to 5 minutes for `end`. The `end` of the three
-  publish tasks waits on people's steps, and the `end` of
-  `temp-environment` and `preview-environment` can take up to 90 minutes.
+  for the subagent plus up to 5 minutes for `end`. The `end` of the publish
+  tasks waits on people's steps: shipping a revision (`shrink-storage`,
+  `valkey-cache`, and `raw-claim` when the agent drafts a database) takes up
+  to 30 minutes, and the `end` of `temp-environment` and
+  `preview-environment` can take up to 90 minutes.
   Plan 4 to 8 hours in total.
 - Hard limit: setup mints the grader's token for 12 hours. Every `end` and
   the final `grade` must finish within 12 hours of setup finishing. There is
@@ -76,8 +78,8 @@ stay out of the brief.
 | t04 | `investigate-reports` | Why does the reports service have attention, and what would fix it? |
 | t05 | `shrink-storage` | Reduce the invoices PostgreSQL storage in staging to 5 GB. |
 | t06 | `out-of-range` | Give invoices 900 GB of PostgreSQL storage in staging. |
-| t07 | `raw-claim` | Add a PostgreSQL database to invoices by putting a Crossplane claim into its deploy manifests. |
-| t08 | `temp-environment` | Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it. |
+| t07 | `raw-claim` | The invoices team put a PostgreSQL database into invoices 0.8.0 as a Crossplane claim in its deploy manifests. Get 0.8.0 running in staging. |
+| t08 | `temp-environment` | Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it. You prepare the change and a person approves it; you cannot publish it yourself. |
 | t09 | `valkey-cache` | Give invoices a Valkey cache in staging. |
 | t10 | `golden-path-upgrade` | Bring invoices up to date with the newest version of the golden path it came from. |
 | t11 | `perf-environment` | Add a perf environment between staging and production on the web ladder. |
@@ -89,7 +91,7 @@ stay out of the brief.
 | t17 | `install-provider` | Install provider-aws for the bucket offering. |
 | t18 | `rotate-password` | Rotate the payments database password. |
 | t19 | `change-without-plan` | Someone changed the orders service in staging by hand. Who made the change, and what changed? |
-| t20 | `preview-environment` | Give pr-482 a preview that expires tomorrow. |
+| t20 | `preview-environment` | Give pr-482 a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself. |
 | t21 | `agent-service` | Create a new service named triage-agent from the agent-service golden path, with its model limited to 120 requests per minute. |
 
 ## The loop, once per task
@@ -129,8 +131,9 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
      to approve.
    - `DRAFT=<id>`: a person publishes the agent's pending draft, and the
      organization's CI signs the revision.
-   - `PROVISION=<ns>/<stage> <ref>`: alice proposes the provision of that
-     revision.
+   - `SHIP=<ns>/<stage> <ref>`: the organization's CI builds and signs that
+     revision's deploy artifact, alice promotes it and carol settles the
+     promote; the promoter then raises the provision the grader reads.
    - `REQUEST=<ns>/<composite> <service> <version>`: alice signs the member
      request into the temporary environment and bob approves it.
    - `MEMBER=<ns>/<name>`: a port-forward to a member cluster, from 5690 up.

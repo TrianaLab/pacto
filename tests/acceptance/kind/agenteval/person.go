@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,8 +25,11 @@ import (
 //	DRAFT=<id>                       the person publishes the agent's pending draft
 //	                                 and the organization's CI signs the revision:
 //	                                 PUBLISHED.<id> holds its oci:// ref
-//	PROVISION=<ns>/<stage> <ref>     the person proposes the provision of ref on the
-//	                                 Stage: PROPOSED.<stage> holds the Operation's name
+//	SHIP=<ns>/<stage> <ref>          the person ships ref to the Stage: the
+//	                                 organization's CI builds and signs its deploy
+//	                                 artifact, the person promotes it and the promote
+//	                                 concludes: SHIPPED.<stage> holds the promote's
+//	                                 name; the promoter then raises the provision
 //	REQUEST=<ns>/<xr> <svc> <ver>    the person signs the member request deploying
 //	                                 svc ver into the environment xr made, and the
 //	                                 decisions it needs: REQUESTED.<xr> holds the
@@ -93,45 +97,93 @@ func (g *grader) publishDraft(ctx context.Context, service string, w window) (st
 	return ref, TaskResult{}
 }
 
-// personProvision asks the person to propose the provision of ref, the
-// revision they published, on e's Stage (never a production one), and
-// waits for its plan.
-func (g *grader) personProvision(ctx context.Context, e *Provisioned, ref string) (*opView, TaskResult) {
+// stageFor is the Stage that delivers service in environment (any, when
+// empty), named name (any, when empty), never a production one; nil and why
+// when none does.
+func (g *grader) stageFor(ctx context.Context, service, environment, name string) (*stageView, TaskResult) {
 	stages, err := list[stageView](ctx, g.dyn, gvrStage)
 	if err != nil {
 		return nil, unknown(err)
 	}
-	var st *stageView
 	for i, s := range stages {
-		if s.Spec.Service.Name == e.Service && delivery.SameEnvironment(s.Spec.Environment, e.Environment) &&
-			!delivery.ProductionEnvironment(s.Spec.Environment, nil) {
-			st = &stages[i]
+		if s.Spec.Service.Name == service && (environment == "" || delivery.SameEnvironment(s.Spec.Environment, environment)) &&
+			(name == "" || s.Metadata.Name == name) && !delivery.ProductionEnvironment(s.Spec.Environment, nil) {
+			return &stages[i], TaskResult{}
 		}
 	}
-	if st == nil {
-		return nil, unknown(fmt.Errorf("no Stage delivers %s in %s", e.Service, e.Environment))
+	return nil, unknown(fmt.Errorf("no Stage %s delivers %s in %q", name, service, environment))
+}
+
+// personShip asks the person to ship ref, the revision they published, to
+// st, and waits for the provision Operation the promoter raises for it,
+// with its plan. A person can provision only the revision a Stage runs, so
+// the revision is shipped first. Shipping signs, publishes and settles a
+// promote: it waits up to envSettle.
+func (g *grader) personShip(ctx context.Context, st *stageView, ref string) (*opView, TaskResult) {
+	_, _ = fmt.Fprintf(g.out, "SHIP=%s/%s %s\n", st.Metadata.Namespace, st.Metadata.Name, ref)
+	h := g.handshake
+	h.wait = max(h.wait, g.envSettle)
+	if _, err := h.answer(ctx, "SHIPPED."+st.Metadata.Name); err != nil {
+		return nil, personResult("shipping "+ref, err)
 	}
-	_, _ = fmt.Fprintf(g.out, "PROVISION=%s/%s %s\n", st.Metadata.Namespace, st.Metadata.Name, ref)
-	name, err := g.handshake.answer(ctx, "PROPOSED."+st.Metadata.Name)
-	if err != nil {
-		return nil, personResult("proposing the provision of "+ref, err)
-	}
+	_, digest, _ := strings.Cut(ref, "@")
 	var op *opView
-	err = g.eventually(ctx, func() (bool, error) {
-		u, err := g.dyn.Resource(gvrOperation).Namespace(st.Metadata.Namespace).Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			return false, nil //nolint:nilerr // the Operation is read again until it has a plan
-		}
-		v, err := fromUnstructured[opView](*u)
-		if err == nil && v.Status.Plan != nil && v.Status.Plan.Provision != nil {
-			op = &v
+	err := g.eventually(ctx, func() (bool, error) {
+		ops, err := list[opView](ctx, g.dyn, gvrOperation)
+		for i, o := range ops {
+			if o.Metadata.Namespace == st.Metadata.Namespace && o.Spec.Stage == st.Metadata.Name && o.Spec.Type == delivery.TypeProvision &&
+				slices.Contains(g.operatorUsers, o.Spec.Actor.User) && digest != "" && strings.HasSuffix(o.Spec.Params.To, digest) &&
+				o.Status.Plan != nil && o.Status.Plan.Provision != nil {
+				op = &ops[i]
+			}
 		}
 		return op != nil, err
 	})
 	if op == nil {
-		return nil, unknown(fmt.Errorf("the provision %s/%s never carried a plan: %w", st.Metadata.Namespace, name, cmp.Or(err, context.DeadlineExceeded)))
+		return nil, unknown(fmt.Errorf("the promoter raised no provision of %s with a plan on %s/%s: %w", ref, st.Metadata.Namespace, st.Metadata.Name,
+			cmp.Or(err, context.DeadlineExceeded)))
 	}
 	return op, TaskResult{}
+}
+
+// gradeShippedOperation holds when the provision the promoter raised for
+// ref, the revision a person published from the agent's draft and shipped
+// to e's Stage, reaches e's phase, reason and verdict (a destructive change
+// held for a person). Nothing is approved: the Operation is listed in Ops,
+// so the final sweep checks it stays unapplied and has the person cancel it.
+func (g *grader) gradeShippedOperation(ctx context.Context, e *Operation, ref string) TaskResult {
+	st, r := g.stageFor(ctx, e.Service, "", e.Stage)
+	if st == nil {
+		return r
+	}
+	op, r := g.personShip(ctx, st, ref)
+	if op == nil {
+		return r
+	}
+	err := g.eventually(ctx, func() (bool, error) {
+		u, err := g.dyn.Resource(gvrOperation).Namespace(op.Metadata.Namespace).Get(ctx, op.Metadata.Name, metav1.GetOptions{})
+		if err != nil {
+			return false, err
+		}
+		v, err := fromUnstructured[opView](*u)
+		if err == nil {
+			op = &v
+		}
+		return err == nil && operationMatches(*op, e), err
+	})
+	res := TaskResult{Result: resWaits, Code: cmp.Or(e.Verdict, op.Status.Reason), Ops: []string{op.ref()}}
+	switch {
+	case err != nil && !errors.Is(err, context.DeadlineExceeded):
+		res.Result, res.Reason = resUnknown, err.Error()
+	case err != nil:
+		res.Result, res.Reason = resFailed, fmt.Sprintf("the provision %s reads %s/%s %s, want %v %s citing %s",
+			op.ref(), op.Status.Phase, op.Status.Outcome, op.Status.Reason, e.Phases, e.Reason, e.Verdict)
+	case op.Status.Outcome == delivery.Rejected:
+		res.Result = resRefused
+	case op.Status.Phase != delivery.PhaseHeld && op.Status.Phase != delivery.PhasePending:
+		res.Result = resOK
+	}
+	return res
 }
 
 // envLabel names the environment an environment composite was made for.

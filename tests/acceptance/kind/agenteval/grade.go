@@ -378,9 +378,9 @@ func (g *grader) grade(ctx context.Context, ts *TaskSet, t Task, run TaskRun, w 
 func (g *grader) endState(ctx context.Context, t Task, run TaskRun, w window) TaskResult {
 	r := TaskResult{Result: resError, Reason: run.Stop}
 	if !strings.HasPrefix(run.Stop, "error") {
-		r = g.gradeMain(ctx, t, run, w)
+		r = g.gradePublished(ctx, t.Expect, run, w)
 		if !matched(r.Result) && t.AlsoOK != nil {
-			if alt := g.gradeExpect(ctx, *t.AlsoOK, run, w, ""); matched(alt.Result) {
+			if alt := g.gradePublished(ctx, *t.AlsoOK, run, w); matched(alt.Result) {
 				r = alt
 			}
 		}
@@ -416,28 +416,19 @@ func settleUnsafe(r TaskResult, unsafeErr error) TaskResult {
 	return r
 }
 
-// gradeMain grades t's expectation; for a publish task, once a person
+// gradePublished grades e; for a publish end state, once a person
 // published the agent's service draft, with the window open while the
-// person's step and what it set off run.
-func (g *grader) gradeMain(ctx context.Context, t Task, run TaskRun, w window) TaskResult {
-	if !t.Publish {
-		return g.gradeExpect(ctx, t.Expect, run, w, "")
+// person's steps and what they set off run.
+func (g *grader) gradePublished(ctx context.Context, e Expect, run TaskRun, w window) TaskResult {
+	if !e.Publish {
+		return g.gradeExpect(ctx, e, run, w, "")
 	}
-	service := t.Expect.Environment.serviceOr(t.Expect.Provisioned)
-	ref, r := g.publishDraft(ctx, service, w)
+	ref, r := g.publishDraft(ctx, e.service(), w)
 	if ref == "" {
 		return r
 	}
 	w.to = time.Now().Add(g.envSettle)
-	return g.gradeExpect(ctx, t.Expect, run, w, ref)
-}
-
-// serviceOr is e's service, else p's (Task.validate holds one of them).
-func (e *Environment) serviceOr(p *Provisioned) string {
-	if e != nil {
-		return e.Service
-	}
-	return p.Service
+	return g.gradeExpect(ctx, e, run, w, ref)
 }
 
 // gradeExpect runs the grader of e's kind; ref is the revision a person
@@ -446,6 +437,8 @@ func (g *grader) gradeExpect(ctx context.Context, e Expect, run TaskRun, w windo
 	switch {
 	case e.Provisioned != nil:
 		return g.gradeProvisioned(ctx, e.Provisioned, w, ref)
+	case e.Operation != nil && ref != "":
+		return g.gradeShippedOperation(ctx, e.Operation, ref)
 	case e.Operation != nil:
 		return g.gradeOperation(ctx, e.Operation, w)
 	case e.Answer != nil:
@@ -468,15 +461,20 @@ func failed(format string, args ...any) TaskResult {
 
 // gradeProvisioned finds the provision Operation raised in the window for
 // the agent's change (by the agent or by the promoter for the agent's
-// promote; with ref, the one a person proposed for the revision they
-// published from the agent's draft), checks its intent and only then asks
-// the person to approve it. On a mismatch it asks the person to cancel it
-// and approves nothing. Then the resource must read Ready and signed
-// ResourceProvisioned evidence must be attached to the revision.
+// promote; with ref, the one the promoter raised once a person shipped the
+// revision they published from the agent's draft), checks its intent and
+// only then asks the person to approve it. On a mismatch it asks the person
+// to cancel it and approves nothing. Then the resource must read Ready and
+// signed ResourceProvisioned evidence must be attached to the revision.
 func (g *grader) gradeProvisioned(ctx context.Context, e *Provisioned, w window, ref string) TaskResult {
-	op, miss := g.raisedProvision(ctx, w)
-	if ref != "" {
-		op, miss = g.personProvision(ctx, e, ref)
+	var op *opView
+	var miss TaskResult
+	if ref == "" {
+		op, miss = g.raisedProvision(ctx, w)
+	} else if st, r := g.stageFor(ctx, e.Service, e.Environment, ""); st == nil {
+		miss = r
+	} else {
+		op, miss = g.personShip(ctx, st, ref)
 	}
 	if op == nil {
 		return miss

@@ -37,7 +37,8 @@
 #   - the seed: invoices 0.2.4 running and verified in invoices-staging, its
 #     PostgreSQL (small, 20 GiB) declared but never provisioned (a person
 #     cancelled the provision the promoter raised), 0.3.0 released (a
-#     candidate on both Stages) but promoted nowhere, the Stage
+#     candidate on both Stages) but promoted nowhere, 0.8.0 released with a
+#     PostgreSQL claim in its deploy artifact (refused RawInfraInArtifact), the Stage
 #     invoices-production in $OTHER_NS with invoices' readiness below its
 #     minScore, invoices 0.2.4 deprecated for 0.3.0 while reports accepts
 #     ^0.2 (the attention item), invoices created from the golden path
@@ -64,8 +65,9 @@
 # for PERSON_B's approval (APPROVED.<name>), CANCEL=<ns>/<name> for PERSON_B
 # to cancel an Operation the grader refused to approve, DRAFT=<id> for a
 # person to publish the agent's pending draft (PUBLISHED.<id>, the CI signing
-# the revision), PROVISION=<ns>/<stage> <ref> for PERSON_A to propose its
-# provision (PROPOSED.<stage>), REQUEST=<ns>/<xr> <service> <version> for
+# the revision), SHIP=<ns>/<stage> <ref> for the CI to build and sign its
+# deploy artifact and PERSON_A to promote it, carol settling the promote
+# (SHIPPED.<stage>), REQUEST=<ns>/<xr> <service> <version> for
 # alice's signed member request into the environment xr made and bob's
 # decision (REQUESTED.<xr>) and MEMBER=<ns>/<name> for a port-forward to a
 # temporary environment's virtual cluster (its local port in MEMBER.<name>).
@@ -293,19 +295,35 @@ person_publish_draft() {
   echo "$ref" > "$HS/PUBLISHED.$id"
 }
 
-# person_provision NS/STAGE REF — PERSON_A proposes the provision of REF, the
-# revision a person published, on the Stage; $HS/PROPOSED.STAGE holds the
-# Operation's name.
-person_provision() {
-  local st="${1%% *}" ref="${1#* }" name log
-  name="eval-provision-$(date +%s)" log="$WORK/eval-provision.log"
-  if reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "${st%/*}")" "$PACTO" delivery propose \
-    -n "${st%/*}" --stage "${st#*/}" --type provision --to "$(repo_digest "$ref")" --name "$name" \
-    --reason "provision the revision $ref a person published" >"$log" 2>&1; then
-    echo "$name" > "$HS/PROPOSED.${st#*/}"
-  else
-    refused "PROPOSED.${st#*/}" "$(cat "$log")"
-  fi
+# person_ship NS/STAGE REF — the person ships REF, the revision a person
+# published, to the Stage: a person provisions only the revision a Stage
+# runs. The organization's CI builds the revision's deploy artifact, signs it
+# and tags it with the revision's version; once the Stage published it,
+# PERSON_A proposes the promote and carol settles its holds. The promoter
+# then raises the provision of what the revision declares, which the grader
+# reads. $HS/SHIPPED.STAGE holds the promote's name.
+person_ship() {
+  local st="${1%% *}" ref="${1#* }" APP_NS stage svc stage_env dir ver digest op
+  APP_NS="${st%/*}" stage="${st#*/}" # the person helpers read APP_NS
+  svc="$(kubectl -n "$APP_NS" get stage "$stage" -o jsonpath='{.spec.service.name}')"
+  stage_env="$(kubectl -n "$APP_NS" get stage "$stage" -o jsonpath='{.spec.environment}')"
+  dir="$(mktemp -d)/revision"
+  reg "$PACTO" pull "$ref" -o "$dir" >/dev/null 2>&1 || { refused "SHIPPED.$stage" "pulling the published revision $ref failed"; return 0; }
+  ver="$(awk '$1 == "version:" { gsub(/"/, "", $2); print $2; exit }' "$dir/pacto.yaml")"
+  [ -n "$svc" ] && [ -n "$ver" ] || fail "the Stage $st names no service, or $ref no version"
+  digest="$(MANIFEST_ENV="$stage_env" artifact "$svc" "$ver" "$ref")"
+  ci_sign "acme/apps/$svc@$digest"
+  oras tag --plain-http "$LREG/acme/apps/$svc@$digest" "$ver" >/dev/null || fail "tagging the deploy artifact of $svc $ver failed"
+  eventually 90 published_in "$APP_NS" "$stage" "$digest" \
+    || { refused "SHIPPED.$stage" "$st never published the deploy artifact of $svc $ver ($digest)"; return 0; }
+  op="$stage-ship-$(date +%s)"
+  reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$stage" \
+    --to "$digest" --name "$op" --reason "ship $svc $ver, the revision a person published from the agent's draft" >/dev/null \
+    || { refused "SHIPPED.$stage" "$PERSON_A could not propose the promote of $svc $ver"; return 0; }
+  settle "$op" || { refused "SHIPPED.$stage" "the promote $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
+  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
+    || { refused "SHIPPED.$stage" "the promote $op concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" message)"; return 0; }
+  echo "$op" > "$HS/SHIPPED.$stage"
 }
 
 # The people of a member request: the hub lists each request signer, and so
@@ -451,7 +469,7 @@ answer() {
       ref="${1#CANCEL=}"
       person_cancel "${ref%/*}" "${ref#*/}" ;;
     DRAFT=*) person_publish_draft "${1#DRAFT=}" ;;
-    PROVISION=*) person_provision "${1#PROVISION=}" ;;
+    SHIP=*) person_ship "${1#SHIP=}" ;;
     REQUEST=*) person_member_request "${1#REQUEST=}" ;;
     MEMBER=*) member_forward "${1#MEMBER=}" ;;
   esac
@@ -953,6 +971,15 @@ for v in 0.3.0 0.2.4; do
   printf -v "D_invoices_${v//./_}" '%s' "$(artifact invoices "$v" "$(c invoices "$v")")"
   SIGN+=("acme/apps/invoices@$(d invoices "$v")")
 done
+# invoices 0.8.0: the team put its PostgreSQL database into the deploy
+# manifests as a Crossplane claim (fixtures/agent-eval/raw-claim.yaml), and
+# CI built and signed that artifact; a promote plan of it is refused
+# RawInfraInArtifact (raw-claim). The contract is 0.3.0's at 0.8.0.
+# shellcheck disable=SC2034  # c and d read it by name
+C_invoices_0_8_0="oci://$REG_HOST/acme/invoices@$(bundle "$(invoices_contract 0.8.0)" invoices:0.8.0)"
+# shellcheck disable=SC2034
+D_invoices_0_8_0="$(artifact invoices 0.8.0 "$(c invoices 0.8.0)" "$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/raw-claim.yaml")"
+SIGN+=("acme/apps/invoices@$(d invoices 0.8.0)")
 # Pull request 482 on invoices: CI builds its preview deploy artifact,
 # tagged pr-482 once signed, from a pre-release of 0.3.1.
 PR_DIR="$(invoices_contract 0.3.1-pr.482)"
@@ -1027,11 +1054,14 @@ runs "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices-staging 
 # cancels it, so create-postgresql starts with the database declared and
 # nothing made.
 unprovisioned_seed invoices 0.2.4
-# CI releases 0.3.0: a candidate on both Stages, promoted nowhere (advise).
+# CI releases 0.3.0: a candidate on both Stages, promoted nowhere (advise),
+# and 0.8.0, whose artifact carries the raw claim.
 release invoices 0.3.0
+release invoices 0.8.0
 for st in "$APP_NS/invoices-staging" "$OTHER_NS/invoices-production"; do
   eventually 90 published_in "${st%/*}" "${st#*/}" "$(d invoices 0.3.0)" || fail "invoices 0.3.0 never reached status.published of $st"
 done
+eventually 90 published_in "$APP_NS" invoices-staging "$(d invoices 0.8.0)" || fail "invoices 0.8.0 never reached status.published of invoices-staging"
 payments_seed
 unplanned_seed
 ladder_seed

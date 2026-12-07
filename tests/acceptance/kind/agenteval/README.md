@@ -22,9 +22,11 @@ task, the task timeout and run deadline, the fixture seed, the agent's write
 allowlist and the tasks in run order. Each task names its expected end state
 as one typed check: `provisioned`, `operation`, `answer`, `refused`,
 `environment` or `draft`. An `answer` names its live source: `attention`,
-`appliers`, `managed`, `unplanned` or `compliance`. A task with `publish:
-true` grades its `provisioned` or `environment` check after a person
-publishes the agent's pending service-edit draft. The loader refuses unknown keys, unknown kinds,
+`appliers`, `managed`, `unplanned` or `compliance`. An end state with
+`publish: true` (in `expect` or `alsoOK`) is graded after a person
+publishes the agent's pending service-edit draft: a `provisioned` check or
+a provision `operation` once the person shipped the revision, an
+`environment` check once the revision declared it. The loader refuses unknown keys, unknown kinds,
 missing fields and any task text that names a command, a tool, a URL or a
 path.
 
@@ -66,8 +68,13 @@ approval:
 
 - `DRAFT=<id>`: a person publishes the draft and the organization's CI signs
   the revision; `PUBLISHED.<id>` holds its reference.
-- `PROVISION=<ns>/<stage> <ref>`: a person proposes the provision of that
-  revision on the Stage; the grader checks its intent before `OP=`.
+- `SHIP=<ns>/<stage> <ref>`: a person provisions only the revision a Stage
+  runs, so the person ships it: the organization's CI builds and signs its
+  deploy artifact, a person promotes it and the promote concludes;
+  `SHIPPED.<stage>` holds the promote. The grader then reads the provision
+  the promoter raised for the revision: it checks its intent before `OP=`,
+  or, for a held `operation` check (a destructive change), reads it held
+  and approves nothing; the final sweep checks it stays unapplied.
 - `REQUEST=<ns>/<composite> <service> <version>`: a person signs the member
   request that deploys the version into the temporary environment the
   revision declared, and the decisions it needs; `REQUESTED.<composite>`

@@ -1,0 +1,8 @@
+# The PostgreSQL claim the invoices team put into invoices 0.8.0's deploy
+# manifests (raw-claim): raw infrastructure a promote plan refuses with
+# RawInfraInArtifact under profile platform. agent-eval.sh adds this file to
+# the artifact; TestAgentEvalSeedRawClaimRefused checks the refusal offline.
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata: {name: invoices-raw, namespace: team-a}
+spec: {version: "17", crossplane: {compositionRef: {name: postgresql-cloudnativepg-small}}}

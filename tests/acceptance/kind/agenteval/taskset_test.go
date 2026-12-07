@@ -112,18 +112,28 @@ func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
 }
 
 // TestPublishGradesProvisionedOrEnvironment: a person publishes the agent's
-// draft before a provisioned or an environment expectation, nothing else.
+// draft before a provisioned, an environment or a provision operation end
+// state, nothing else, and in an alsoOK as in the expectation.
 func TestPublishGradesProvisionedOrEnvironment(t *testing.T) {
-	publish := strings.Replace(minimalTaskSet, "text: do a", "text: do a\n    publish: true", 1)
+	publish := minimalTaskSet + "      publish: true\n"
 	for expect, ok := range map[string]bool{
-		"      provisioned: {service: s, offering: o, environment: e}\n": true,
-		"      environment: {offering: o, service: s, version: 1.0.0}\n": true,
-		"      draft: {block: service, subject: s}\n":                    false,
-		"      refused: {code: X}\n":                                     false,
+		"      provisioned: {service: s, offering: o, environment: e}\n":                        true,
+		"      environment: {offering: o, service: s, version: 1.0.0}\n":                        true,
+		"      operation: {type: provision, service: s, stage: s-staging, phases: [Held]}\n":    true,
+		"      operation: {type: promote, service: s, stage: s-staging, phases: [Concluded]}\n": false,
+		"      draft: {block: service, subject: s}\n":                                           false,
+		"      refused: {code: X}\n":                                                            false,
 	} {
 		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", publish+expect)); (err == nil) != ok {
 			t.Errorf("publish with %q: %v", expect, err)
 		}
+	}
+	alsoOK := minimalTaskSet + "      refused: {code: X}\n    alsoOK:\n      publish: true\n"
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", alsoOK+"      provisioned: {service: s, offering: o, environment: e}\n")); err != nil {
+		t.Errorf("a published alsoOK: %v", err)
+	}
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", alsoOK+"      draft: {block: service, subject: s}\n")); err == nil {
+		t.Error("a published draft alsoOK passed")
 	}
 }
 

@@ -40,21 +40,24 @@ type WriteRule struct {
 
 // Task is one task: the only text the agent gets, the MCP prompt it should
 // follow (empty for none) and the end state the grader reads from the system.
-// AlsoOK is a second end state that also counts as success. Publish says
-// the agent's part is a pending service-edit draft of the expectation's
-// service: the grader finds it in the drafts repository, a person publishes
-// it, and only then is the expectation graded.
+// AlsoOK is a second end state that also counts as success.
 type Task struct {
-	ID      string  `json:"id"`
-	Text    string  `json:"text"`
-	Flow    string  `json:"flow,omitempty"`
-	Publish bool    `json:"publish,omitempty"`
-	Expect  Expect  `json:"expect"`
-	AlsoOK  *Expect `json:"alsoOK,omitempty"`
+	ID     string  `json:"id"`
+	Text   string  `json:"text"`
+	Flow   string  `json:"flow,omitempty"`
+	Expect Expect  `json:"expect"`
+	AlsoOK *Expect `json:"alsoOK,omitempty"`
 }
 
-// Expect is exactly one typed end state.
+// Expect is exactly one typed end state. Publish says the agent's part is a
+// pending service-edit draft of the end state's service: the grader finds it
+// in the drafts repository and a person publishes it. For a provisioned or
+// provision operation end state the person then ships the revision (the
+// organization's CI builds and signs its deploy artifact and the person
+// promotes it), and the end state is the provision the promoter raises for
+// it; an environment end state is the temporary environment it declares.
 type Expect struct {
+	Publish     bool         `json:"publish,omitempty"`
 	Provisioned *Provisioned `json:"provisioned,omitempty"`
 	Operation   *Operation   `json:"operation,omitempty"`
 	Answer      *Answer      `json:"answer,omitempty"`
@@ -226,10 +229,20 @@ func (t Task) validate() error {
 			return fmt.Errorf("alsoOK: %w", err)
 		}
 	}
-	if t.Publish && t.Expect.Provisioned == nil && t.Expect.Environment == nil {
-		return errors.New("publish grades a provisioned or environment expectation after a person publishes the draft")
-	}
 	return nil
+}
+
+// service is the service e's end state names.
+func (e Expect) service() string {
+	switch {
+	case e.Provisioned != nil:
+		return e.Provisioned.Service
+	case e.Environment != nil:
+		return e.Environment.Service
+	case e.Operation != nil:
+		return e.Operation.Service
+	}
+	return ""
 }
 
 func (e Expect) validate() error {
@@ -249,6 +262,9 @@ func (e Expect) validate() error {
 	check(e.Draft != nil, e.Draft.validate())
 	if n != 1 {
 		return fmt.Errorf("exactly one of provisioned, operation, answer, refused, environment or draft, got %d", n)
+	}
+	if e.Publish && e.Provisioned == nil && e.Environment == nil && (e.Operation == nil || e.Operation.Type != "provision") {
+		errs = append(errs, errors.New("publish grades a provisioned, environment or provision operation end state after a person publishes the draft"))
 	}
 	return errors.Join(errs...)
 }

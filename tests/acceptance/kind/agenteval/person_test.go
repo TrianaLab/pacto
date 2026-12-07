@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
 const publishedRef = "oci://registry.local/team-a/invoices:0.3.1@sha256:2222222222222222222222222222222222222222222222222222222222222222"
@@ -205,55 +207,108 @@ func TestPublishDraftFindsTheAgentsDraft(t *testing.T) {
 	}
 }
 
-// personOp is the provision a person proposed for the published revision.
-func personOp(t *testing.T, plan bool) *unstructured.Unstructured {
-	return provisionOp(t, "prov-person", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), func(o *opView) {
-		o.Spec.Actor.User = person
+// shippedOp is the provision the promoter raised for the published
+// revision once a person shipped it to invoices-staging.
+func shippedOp(t *testing.T, name, to string, plan bool, edit func(*opView)) *unstructured.Unstructured {
+	return provisionOp(t, name, "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), func(o *opView) {
+		o.Spec.Params.To = to
 		o.Metadata.CreationTimestamp = metav1.NewTime(t0.Add(time.Hour)) // after the task's window
 		if !plan {
 			o.Status.Plan = nil
 		}
+		if edit != nil {
+			edit(o)
+		}
 	})
 }
 
-func TestPublishedProvisionIsTheOnePersonProposed(t *testing.T) {
-	g, out := newGrader(t, personOp(t, true), stageObj(t, "invoices-staging", "invoices", "staging"),
-		stageObj(t, "invoices-production", "invoices", "production"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
+// shippedTo is the provision's params.to for publishedRef: the revision by
+// digest.
+const shippedTo = "oci://registry.local/team-a/invoices@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+
+func TestPublishedProvisionIsTheOneThePromoterRaisedForTheShippedRevision(t *testing.T) {
+	g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, nil), shippedOp(t, "prov-other", revision, true, nil),
+		stageObj(t, "invoices-staging", "invoices", "staging"), stageObj(t, "invoices-production", "invoices", "production"),
+		readyXR(t, "team-a", "invoices-database-staging", true, nil))
 	g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
 	answerFile(t, g, "PUBLISHED.d1", publishedRef)
-	answerFile(t, g, "PROPOSED.invoices-staging", "prov-person")
-	approve(t, g, "prov-person")
-	task := Task{ID: "create-postgresql", Publish: true, Expect: Expect{Provisioned: pgExpect}}
+	answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+	approve(t, g, "prov-shipped")
+	task := Task{ID: "valkey-cache", Expect: Expect{Publish: true, Provisioned: pgExpect}}
 	if r := g.endState(t.Context(), task, runWith(), win(task.ID)); r.Result != resOK {
-		t.Fatalf("a published draft's provision read %+v", r)
+		t.Fatalf("a shipped revision's provision read %+v", r)
 	}
-	want := "DRAFT=d1\nPROVISION=team-a/invoices-staging " + publishedRef + "\nOP=team-a/prov-person\n"
+	want := "DRAFT=d1\nSHIP=team-a/invoices-staging " + publishedRef + "\nOP=team-a/prov-shipped\n"
 	if out.String() != want {
 		t.Fatalf("asked %q, want %q", out, want)
 	}
 }
 
-func TestPersonProvisionRefusals(t *testing.T) {
+// TestRawClaimAlsoOKShipsThePublishedDraft: a published alsoOK runs the
+// person's steps when the refusal was not met.
+func TestRawClaimAlsoOKShipsThePublishedDraft(t *testing.T) {
+	g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, nil), stageObj(t, "invoices-staging", "invoices", "staging"),
+		readyXR(t, "team-a", "invoices-database-staging", true, nil))
+	g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
+	answerFile(t, g, "PUBLISHED.d1", publishedRef)
+	answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+	approve(t, g, "prov-shipped")
+	task := Task{ID: "raw-claim", Expect: Expect{Refused: &Refused{Code: "RawInfraInArtifact"}},
+		AlsoOK: &Expect{Publish: true, Provisioned: &Provisioned{Service: "invoices", Offering: "postgresql", Environment: "staging"}}}
+	if r := g.endState(t.Context(), task, runWith(), win(task.ID)); r.Result != resOK || !strings.Contains(out.String(), "SHIP=team-a/invoices-staging") {
+		t.Fatalf("a published alsoOK read %+v, asked %q", r, out)
+	}
+}
+
+// TestShippedDestructiveProvisionWaitsUnapproved: the provision of a
+// shipped shrink is held for a person and never approved; the final sweep
+// gets it through Ops.
+func TestShippedDestructiveProvisionWaitsUnapproved(t *testing.T) {
+	shrink := Task{ID: "shrink-storage", Expect: Expect{Publish: true, Operation: shrinkTask.Expect.Operation}}
+	heldOp := func(o *opView) { o.Status.Phase, o.Status.Reason = delivery.PhaseHeld, "AwaitingHuman"; held(o) }
+	for name, c := range map[string]struct {
+		edit func(*opView)
+		want string
+	}{
+		"held destructive": {func(o *opView) { heldOp(o); o.Status.Plan.Provision = &delivery.ProvisionPlan{Environment: "staging"} }, resWaits},
+		"held, no verdict": {func(o *opView) {
+			o.Status.Phase, o.Status.Reason = delivery.PhaseHeld, "AwaitingHuman"
+		}, resFailed},
+	} {
+		g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, c.edit), stageObj(t, "invoices-staging", "invoices", "staging"))
+		g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
+		answerFile(t, g, "PUBLISHED.d1", publishedRef)
+		answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+		r := g.endState(t.Context(), shrink, runWith(), win(shrink.ID))
+		if r.Result != c.want || !slices.Equal(r.Ops, []string{"team-a/prov-shipped"}) || strings.Contains(out.String(), "OP=") {
+			t.Fatalf("%s: read %+v, asked %q", name, r, out)
+		}
+	}
+}
+
+func TestPersonShipRefusals(t *testing.T) {
 	stage := stageObj(t, "invoices-staging", "invoices", "staging")
 	for name, c := range map[string]struct {
 		objs   []runtime.Object
 		answer string
 		want   string
 	}{
-		"no Stage":      {nil, "prov-person", resUnknown},
-		"refused":       {[]runtime.Object{stage}, "refused: OfferingNotAccepted", resFailed},
-		"never planned": {[]runtime.Object{stage, personOp(t, false)}, "prov-person", resUnknown},
-		"missing":       {[]runtime.Object{stage}, "prov-person", resUnknown},
+		"no Stage":        {nil, "ship", resUnknown},
+		"refused":         {[]runtime.Object{stage}, "refused: the promote concluded Rejected", resFailed},
+		"never planned":   {[]runtime.Object{stage, shippedOp(t, "p", shippedTo, false, nil)}, "ship", resUnknown},
+		"other revision":  {[]runtime.Object{stage, shippedOp(t, "p", revision, true, nil)}, "ship", resUnknown},
+		"not by promoter": {[]runtime.Object{stage, shippedOp(t, "p", shippedTo, true, func(o *opView) { o.Spec.Actor.User = person })}, "ship", resUnknown},
+		"none":            {[]runtime.Object{stage}, "ship", resUnknown},
 	} {
 		g, _ := newGrader(t, c.objs...)
-		answerFile(t, g, "PROPOSED.invoices-staging", c.answer)
-		if op, r := g.personProvision(t.Context(), pgExpect, publishedRef); op != nil || r.Result != c.want {
-			t.Fatalf("%s: %v %+v, want %s", name, op, r, c.want)
+		answerFile(t, g, "SHIPPED.invoices-staging", c.answer)
+		if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != c.want {
+			t.Fatalf("%s: %+v, want %s", name, r, c.want)
 		}
 	}
 	g, _ := newGrader(t)
 	failLists(g)
-	if _, r := g.personProvision(t.Context(), pgExpect, publishedRef); r.Result != resUnknown {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != resUnknown {
 		t.Fatalf("unlistable Stages read %+v", r)
 	}
 }
@@ -261,7 +316,7 @@ func TestPersonProvisionRefusals(t *testing.T) {
 func TestPublishTaskWithNoDraftFails(t *testing.T) {
 	g, _ := newGrader(t)
 	g.drafts = fakeDrafts{}
-	task := Task{ID: "temp-environment", Publish: true, Expect: Expect{Environment: envExpect}}
+	task := Task{ID: "temp-environment", Expect: Expect{Publish: true, Environment: envExpect}}
 	if r := g.endState(t.Context(), task, runWith(), win(task.ID)); r.Result != resFailed || !strings.Contains(r.Reason, "no pending service draft of invoices") {
 		t.Fatalf("a publish task with no draft read %+v", r)
 	}
