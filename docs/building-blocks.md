@@ -35,10 +35,9 @@ or `holdAndNotify`; both hold. The
 [vulnerability gate](vulnerabilities.md#the-stage-gate) is set on a Stage. A
 `policy` gate naming a provider or `team:<name>` approver absent from Settings
 is refused with `NotFound`; its plan counts the changes it would hold now and
-over the last 30 days. An `approval` gate's change waits for each listed
-approver: an approval counts only from a listed person or a member of a listed
-team (its group, with `identities.teamGroupPrefix` when set), whether team
-narrowing is on or off, and one approval answers one approver. A `progressive` gate judges
+over the last 30 days. An `approval` gate counts one approval per listed
+approver, from that person or a member of that team, whatever
+`identities.teamGroupPrefix` says. A `progressive` gate judges
 [waves](integrations/kubernetes/delivery-waves.md) and the
 [error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's
 gates do. An `agent-access` grant names only tools `tools/list` holds at the
@@ -47,7 +46,7 @@ a widening change; an agent may publish a narrowing one.
 
 `pacto block get <ref> --detail schema --path <field>` explains a field from
 the kind's schema: type, enum, bounds, default, description, deprecation, the
-field a parameter binds to and the reference page its schema source declares.
+field a parameter binds to and its reference page.
 `pacto block plan --explain <field>` answers the same for the block a start
 pins, without planning. `--detail consumers` pages who uses any revision of a
 block, each with its source revision, and `--detail history` pages published
@@ -67,8 +66,7 @@ pacto block plan source/argo-prod --registry ghcr.io/acme \
 ```
 
 A source URL must name a host the chart value `sources.allowedHosts` lists;
-with the installation's settings unread, the plan refuses it with
-`HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
+otherwise, or with the settings unread, it is `HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
 and namespace (`*` claims them all): the second is refused with
 `ApplierOverlap`, which names both. A published source is signed and pinned by
 digest under `<registry>/pacto-sources`. Deleting the registry the
@@ -76,11 +74,10 @@ installation publishes to, the only CI identity a Stage trusts, a source a
 progressive gate reads or the applier Pacto delivers through is refused with
 `BlockInUse`, as is a delete Pacto cannot yet judge. Deleting a
 `pacto-installation` source or the last Flux or Argo CD source needs a
-person; deleting any other source does not.
+person.
 
 `pacto block list --kind source --registry ghcr.io/acme` lists the instances,
-each at its newest version with its document, a page at a time: two Argo CD
-sources are two rows. A cost source's spend is read with
+each at its newest version, a page at a time. A cost source's spend is read with
 [`pacto fleet cost`](fleet-tools.md#actual-spend).
 
 ## Canonical interfaces and adapters

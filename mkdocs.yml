@@ -246,6 +246,7 @@ nav:
       - Operational graph: operational-graph.md
       - The fleet map: fleet-map.md
       - Fleet views: fleet-tools.md
+      - Read child installations: fleet-federation.md
       - Impact analysis: impact.md
       - Impact consumers and evidence: impact-consumers.md
       - Ask what happens if: impact-what-if.md
