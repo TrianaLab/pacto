@@ -813,7 +813,7 @@ func publishGates(t *testing.T, reg string) {
 	}
 	r.PlainHTTP = true
 	for _, name := range []string{"release", "cab"} {
-		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy"})
+		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy", Tag: name + "-1"})
 		if err == nil {
 			err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), name+"-1")
 		}
@@ -844,7 +844,7 @@ func TestGateInUseParity(t *testing.T) {
 	}
 	r.PlainHTTP = true
 	m := "environments: [{name: dev}, {name: prod}]\nladders: [{name: web, path: [dev, prod], gates: {dev>prod: [release]}}]\n"
-	bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: m, Kind: "ladder"})
+	bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: m, Kind: "ladder", Tag: delivery.LadderTagPrefix + "1"})
 	if err == nil {
 		err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), delivery.LadderTagPrefix+"1")
 	}
