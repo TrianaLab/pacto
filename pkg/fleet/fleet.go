@@ -178,6 +178,12 @@ func (s *FleetSnapshot) ObservedNameResolver() func(string) (ServiceKey, Observe
 	byName := map[string][]ServiceKey{}
 	byWorkload := map[workloadName][]ServiceKey{}
 	for k, svc := range s.Services {
+		// An interface or adapter runs nowhere: the offering that implements
+		// it often shares its name, and telemetry naming it names that
+		// offering.
+		if svc.Canonical != "" {
+			continue
+		}
 		byName[svc.Name] = append(byName[svc.Name], k)
 		if w := svc.Workload; w != nil {
 			wn := workloadName{namespace: w.Namespace, name: w.Name}
