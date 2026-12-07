@@ -167,9 +167,20 @@ found_row() {
   crossplane_row | jq -e '.value == "Crossplane v2.4.3" and .completeness == "complete" and (.evidence | endswith("found, not installed by Pacto"))' >/dev/null 2>&1
 }
 # redetect — detection runs at start and every five minutes: a restart reads now.
+# A Ready pod is not yet a new detection: the elected replica detects, and the
+# new pod waits out the old one's lease first, so it waits for a detection read
+# after the restart (asOf, to the second); a gate judged before then reads the
+# old one.
 redetect() {
+  REDETECT_SINCE="$(date -u +%s)"
   kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
   wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
+  eventually 60 detected_since_restart \
+    || fail "the restarted operator never wrote a detection read after the restart: asOf $(detected_json | jq -r .asOf)"
+}
+detected_since_restart() {
+  detected_json | jq -e --argjson s "$REDETECT_SINCE" \
+    '(.asOf | sub("\\.[0-9]+"; "") | fromdateiso8601) >= $s' >/dev/null 2>&1
 }
 # no_pacto_crossplane — the release renders no Crossplane object and no
 # Crossplane Deployment runs in the release namespace.
