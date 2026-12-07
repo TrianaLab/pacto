@@ -51,6 +51,9 @@
     try { await api.fleetClusterApprove(c.uid, 'sha256:' + c.keyID); forget(); location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(clName(c)); }
     catch (e) { const x = e as Error & { code?: string }; apErr = { code: x.code || 'Unknown', message: x.message }; } finally { apBusy = false; }
   }
+  // the joined clusters (the hub too) no Crossplane instance Pacto reads covers: where its inspector offers Install it.
+  // With no instance read at all, where Crossplane runs is unknown, so no cluster is named
+  const xpBare = $derived.by(() => { const I = byId.crossplane?.I ?? []; if (!I.length) return []; return [CL?.hub.name, ...members.filter((c) => c.state === 'approved').map(clName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n))); });
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
   // the touched lens (and its tab) counts what Pacto manages and observes on each cluster the inventory names, by its id (the
@@ -119,7 +122,7 @@
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
         {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
-        {#if k.id === 'crossplane'}<Producers />{/if}
+        {#if k.id === 'crossplane'}<Producers bare={xpBare} />{/if}
     {/if}
   </section>
 {/snippet}
