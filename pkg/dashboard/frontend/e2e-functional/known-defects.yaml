@@ -24,8 +24,8 @@ asymmetry:
   - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
-  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^delivery extra button:Review and publish( > .+)?$' }
-  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^delivery extra button:Withdraw( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy) extra button:Review and publish( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^(delivery|delivery-stages|delivery-autonomy) extra button:Withdraw( > .+)?$' }
   - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
@@ -48,8 +48,9 @@ asymmetry:
   - { spec: UC-SECURITY-LENS, asserts: 'Notify \d+ owners?', match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
   - { spec: UC-SECURITY-LENS, asserts: ': vulnerabilities$', match: '^(build|build-code) extra button:vulnerabilities$|^build-envs copy button:Gate into <env>: readiness # => button:Gate into <env>: vulnerabilities$' }
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
-  - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) (button:.+? > )?button:Gate into <env>: waves' }
-  - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }
+  # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
+  # waves gate where the mockup's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
+  - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: waves( > button:Close)?$' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,

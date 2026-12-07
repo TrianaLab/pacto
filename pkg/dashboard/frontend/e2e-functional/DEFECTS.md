@@ -7,8 +7,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 
 | id | area | defect | found by |
 |----|------|--------|----------|
-| D-82.3 | delivery | No waves gate on the ladders: the promoter has no wave gate type (a step's gates are check, impact, readiness, person, verify and soak) and no story designs one. | asym delivery*, build-envs |
-| D-82.4 | delivery | No error-budget marker on the ladders: a budget gate needs an applier that splits traffic and an observability source for the budget; no story designs either. | asym delivery*, build-envs |
 
 ## Blind audit 2026-12-03 (M12c)
 

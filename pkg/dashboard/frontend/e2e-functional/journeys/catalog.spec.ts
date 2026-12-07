@@ -2,7 +2,7 @@
 // UC-AGENT-DRAFTS, UC-SERVICE). The demo's postgresql 17.1.0 implements the catalog's postgresql interface and binds
 // cloudnativepg 1.0.0 by default (conformant), cloudnativepg 1.0.1 in test (not conformant) and awsRds in prod (unknown).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, unknownEntity } from './lib';
+import { test, expect, open, view, api, unknownEntity, opensDialog } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 
@@ -63,5 +63,21 @@ test.describe('UC-SERVICE error budgets', () => {
     await expect(view(page).locator('.svc-budget'), 'the budget the promoter read').toContainText(/% left|overspent/);
     await open(page, '#/services/shipping-rates');
     await expect(view(page).locator('.svc-budget'), 'unknown, never a pass').toContainText('Unknown');
+  });
+});
+
+test.describe('UC-PROMOTE waves and error budget', () => {
+  // The demo's waves and budget Stages (shipping-rates, carrier-gateway) belong to logistics-team, so the map draws their
+  // gates for the whole fleet; Delivery's Now page shows the reader's team, payments, whose ladders run neither gate.
+  test('[UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule', async ({ page }) => {
+    await open(page, '#/delivery/stages');
+    for (const [name, rule] of [['Gate into prod: waves', 'waves, each verified before the next'], ['Gate into prod: budget', 'of the error budget remains']]) {
+      // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
+      const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+      if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click(); // one fold holds both
+      const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
+      await expect(d, `${name} names its rule`).toContainText(rule);
+      await d.getByRole('button', { name: 'Close' }).click();
+    }
   });
 });

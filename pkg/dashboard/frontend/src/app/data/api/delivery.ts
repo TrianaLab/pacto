@@ -61,15 +61,14 @@ export type DlvModel = {
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
-// The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
+// The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person, budget, waves), read from
+// its rule; the budget's minimum and the number of waves stay in the rule the gate's dialog shows.
 // The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
 export function gateLabel(type: string, full: string): string {
   const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
   // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
   if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
-  if (type === 'budget') { const m = rule.match(/(\d+)%/); return m ? `budget ${m[1]}%` : 'error budget'; }
-  if (type === 'waves') { const m = rule.match(/(\d+) waves/); return m ? `${m[1]} waves` : 'waves'; }
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
   return type;
 }

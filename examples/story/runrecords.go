@@ -67,8 +67,8 @@ type StatsEvent struct {
 // records, receipts, whose Stages Pacto created, on test then prod, and
 // search-indexer, which climbs test, prod-eu then prod-us while the tab is
 // open (the demo's source_delivery_rollout.go), shipping-rates, whose two
-// production Stages move in waves, and carrier-gateway, whose production Stage
-// reads its error budget (the demo's source_delivery_waves.go).
+// production Stages fed by test move in waves, and carrier-gateway, whose
+// production Stage fed by test reads its error budget (the demo's source_delivery_waves.go).
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -110,10 +110,14 @@ func StatsServices() []StatsService {
 			{Namespace: "prod-us", Name: "search-indexer", Environment: "prod-us", Upstream: "stage:prod-eu/search-indexer"},
 		}},
 		StatsService{Name: "shipping-rates", Stages: []StatsStage{
-			{Namespace: "shipping-eu", Name: "shipping-rates", Environment: Prod, Upstream: "artifact"},
-			{Namespace: "shipping-us", Name: "shipping-rates", Environment: Prod, Upstream: "artifact"},
+			{Namespace: Test, Name: "shipping-rates", Environment: Test, Upstream: "artifact"},
+			{Namespace: "shipping-eu", Name: "shipping-rates", Environment: Prod, Upstream: "stage:" + Test + "/shipping-rates"},
+			{Namespace: "shipping-us", Name: "shipping-rates", Environment: Prod, Upstream: "stage:" + Test + "/shipping-rates"},
 		}},
-		StatsService{Name: "carrier-gateway", Stages: []StatsStage{{Namespace: Prod, Name: "carrier-gateway", Environment: Prod, Upstream: "artifact"}}})
+		StatsService{Name: "carrier-gateway", Stages: []StatsStage{
+			{Namespace: Test, Name: "carrier-gateway", Environment: Test, Upstream: "artifact"},
+			{Namespace: Prod, Name: "carrier-gateway", Environment: Prod, Upstream: "stage:" + Test + "/carrier-gateway"},
+		}})
 }
 
 // promoteRefused are the published story versions no Stage ever runs: a gate
@@ -512,10 +516,12 @@ func storyEvents() []StatsEvent {
 		promote(ago(9, 5), "search-indexer", Test, -1, -1),
 		promote(ago(9, 4), "search-indexer", "prod-eu", -1, -1),
 		promote(ago(9, 3), "search-indexer", "prod-us", -1, -1),
-		// shipping-rates moves through its two production Stages in waves, and carrier-gateway's
-		// production Stage, which reads its error budget, asks alice once.
+		// shipping-rates verifies in test, then moves through its two production Stages in waves, and
+		// carrier-gateway's production Stage, which reads its error budget, asks alice once.
+		promote(ago(9, 2)+30*time.Minute, "shipping-rates", Test, -1, -1),
 		promote(ago(9, 2), "shipping-rates", "shipping-eu", -1, -1),
 		promote(ago(9, 1), "shipping-rates", "shipping-us", -1, -1),
+		promote(ago(8, 21), "carrier-gateway", Test, -1, -1),
 		held(promote(ago(8, 20), "carrier-gateway", Prod, -1, -1), 30*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),

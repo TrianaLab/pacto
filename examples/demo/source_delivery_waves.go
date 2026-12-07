@@ -10,7 +10,9 @@ import (
 )
 
 // The waves and the error budget on Delivery's map (#600 M15a, owed to
-// #640). wavesService runs two Stages in production, one per region, each
+// #640). Both services take each version from their test Stage, as every
+// story service does, so the map draws their gates on the step into
+// production. wavesService runs two Stages in production, one per region, each
 // gated by pacto.waves: its newest version verified in the first wave, and
 // the second wave's promote waits for the first wave's wait to pass. budgetService's production Stage
 // reads its error budget, and the promoter holds its newest promote
@@ -50,9 +52,19 @@ func simRevision(service, digest string) (delivery.Revision, bool) {
 	return delivery.Revision{Digest: digest, ContractRef: "oci://registry.example/shipping/" + service + "@" + digest, Bundle: &contract.Bundle{Contract: c}}, true
 }
 
+// simTestStage adds service's test Stage, which verified both versions, runs
+// the newer and offers both to production.
+func (d *demoDelivery) simTestStage(service, old, cur string) {
+	s := newStage(service, story.Test)
+	s.Status.Conditions = []delivery.Condition{ready}
+	s.Status.Pointer, s.Status.Verified, s.Status.Published, s.Status.Offered = cur, []string{old, cur}, []string{old, cur}, []string{old, cur}
+	d.stages = append(d.stages, s)
+}
+
 // wavesStages adds both services' Stages and the two held promotes.
 func (d *demoDelivery) wavesStages() {
 	old, cur := simDigest(wavesService, "2.3.0"), simDigest(wavesService, "2.4.0")
+	d.simTestStage(wavesService, old, cur)
 	plan := &delivery.WavePlan{Current: 2, Waves: []delivery.Wave{
 		{Number: 1, State: "verified", Stages: []delivery.WaveTarget{{Stage: stageKey(wavesRegions[0], wavesService), State: "verified"}}},
 		{Number: 2, State: "pending", Stages: []delivery.WaveTarget{{Stage: stageKey(wavesRegions[1], wavesService), State: "pending"}}}}}
@@ -60,7 +72,6 @@ func (d *demoDelivery) wavesStages() {
 		s := newStage(wavesService, story.Prod)
 		s.Metadata.Namespace, s.Metadata.UID = ns, "stage-"+ns+"-"+wavesService
 		s.Spec.Gates.Waves = &delivery.WavesGate{Waves: len(wavesRegions)}
-		s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
 		s.Status.Conditions = []delivery.Condition{ready}
 		s.Status.Pointer, s.Status.Verified, s.Status.Published = old, []string{old}, []string{old, cur}
 		if i == 0 { // the first wave verified the new version
@@ -79,9 +90,9 @@ func (d *demoDelivery) wavesStages() {
 	o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhasePending, "", ""
 
 	was, next := simDigest(budgetService, "3.1.0"), simDigest(budgetService, "3.2.0")
+	d.simTestStage(budgetService, was, next)
 	s := newStage(budgetService, story.Prod)
 	s.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: budgetMin}
-	s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
 	s.Status.Conditions = []delivery.Condition{ready}
 	s.Status.Pointer, s.Status.Verified, s.Status.Published = was, []string{was}, []string{was, next}
 	left := budgetLeft
