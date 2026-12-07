@@ -352,7 +352,9 @@ func TestInstallReadsTheShippedVersion(t *testing.T) {
 func TestInstallVerifiesChecksumAndAttestation(t *testing.T) {
 	rel := newFakeRelease(t, "4.5.0", "")
 	r := runInstall(t, rel, 0, "PACTO_VERSION_INPUT=v4.5.0")
-	want := "attestation verify checksums.txt --repo TrianaLab/pacto --signer-workflow TrianaLab/pacto/.github/workflows/release.yml "
+	// --source-ref pins the run to main: a copy of release.yml dispatched from
+	// another branch attests nothing the action installs (p12-independent F12).
+	want := "attestation verify checksums.txt --repo TrianaLab/pacto --signer-workflow TrianaLab/pacto/.github/workflows/release.yml --source-ref refs/heads/main "
 	if r.err != nil || r.ghArgs != want || r.output != "version=v4.5.0\n" {
 		t.Fatalf("err %v, gh %q, output %q:\n%s", r.err, r.ghArgs, r.output, r.out)
 	}

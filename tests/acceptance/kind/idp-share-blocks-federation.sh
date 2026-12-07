@@ -17,7 +17,9 @@
 # The parent reads the child the way an operator-mounted pacto-installation
 # source does: a pacto dashboard on the runner with the data source block
 # published in the parent's registry and the token in
-# PACTO_FEDERATION_TOKEN_FED_CHILD. A source URL is https only, so the
+# PACTO_FEDERATION_TOKEN_FED_CHILD, bound to its host by
+# PACTO_FEDERATION_HOST_FED_CHILD and trusted through a detection file that
+# names the signing key for kind source. A source URL is https only, so the
 # child's port-forwarded dashboard is served behind tlsfront with a
 # certificate for localhost, signed by a CA the parent trusts.
 #
@@ -260,11 +262,18 @@ printf 'sources:\n  allowedHosts: [localhost]\n' > "$WORK/trust-sources.yaml"
 SOURCE_VALUES="$(jq -nc --arg u "https://localhost:$LOCAL_FRONT_PORT" '{type: "pacto-installation", url: $u, token: {secretKeyRef: {name: "fed-child-token", key: "token"}}}')"
 out="$(reg "$PACTO" block publish source/fed-child --registry "$REG_HOST/acme" --trust-file "$WORK/trust-sources.yaml" \
   --sign-key "$KEYS/fed.key" --rekor-url= -o json --values-json "$SOURCE_VALUES" 2>&1)" || fail "the parent could not publish the pacto-installation source fed-child: $out"
-# The token reaches the parent's reader as the env the operator fills from
-# the source's secretKeyRef.
+# The parent reads a source only when its installation trusts who signed it
+# for kind source and lists its host in sources.allowedHosts: the runner's
+# dashboard reads both from a detection file, as an operator advertises
+# them. The token reaches the reader as the env the operator fills from the
+# source's secretKeyRef, bound to the host a person approved it for.
+# ponytail: the file reads stale (and holds every source) 15 minutes after
+# asOf; the steps below finish well inside that.
+jq -n --rawfile k "$KEYS/fed.pub" '{schemaVersion: "1", asOf: (now | todate), installation: {registry: "", blocks: {publishers: [{key: $k, kinds: ["source"]}],
+  sources: {allowedHosts: ["localhost"]}}}}' >"$WORK/parent-detected.json"
 ( cd "$WORK" && exec env HTTP_PROXY="http://$LREG" NO_PROXY="" no_proxy="" PACTO_INSECURE_REGISTRIES="$REG_HOST" \
-    PACTO_FEDERATION_TOKEN_FED_CHILD="$FED_TOKEN" SSL_CERT_FILE="$KEYS/fed-ca.crt" \
-    "$PACTO" dashboard --no-cache --port "$LOCAL_PARENT_PORT" --registry "$REG_HOST/acme" ) >"$WORK/parent-dashboard.log" 2>&1 &
+    PACTO_FEDERATION_TOKEN_FED_CHILD="$FED_TOKEN" PACTO_FEDERATION_HOST_FED_CHILD="localhost:$LOCAL_FRONT_PORT" SSL_CERT_FILE="$KEYS/fed-ca.crt" \
+    "$PACTO" dashboard --no-cache --port "$LOCAL_PARENT_PORT" --registry "$REG_HOST/acme" --detected "$WORK/parent-detected.json" ) >"$WORK/parent-dashboard.log" 2>&1 &
 PARENT_PID=$!
 PARENT="http://127.0.0.1:$LOCAL_PARENT_PORT"
 installations() { curl -fsS --max-time 30 "$PARENT/api/fleet/installations$1"; }

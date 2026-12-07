@@ -232,7 +232,15 @@ Two delivery appliers claiming one cluster and namespace both show
 A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
 `PACTO_FEDERATION_TOKEN_<NAME>`, sent over plain `http://` only as the
-OpenCost token is. List the catalogs this installation reads from the child under the source's
+OpenCost token is. Set `PACTO_FEDERATION_HOST_<NAME>` to the host[:port]
+you approved the token for: the token goes to that host only.
+
+A fleet read uses a data source, child or cost, only when a publisher
+`blocks.publishers` lists with kind `source`, or a person the installation
+signer policy allows, signed it, and `sources.allowedHosts` lists its host.
+It dials an internal address only for a host an entry names exactly, never
+for one a `*.<domain>` entry matches. Anything else is a row with
+`BlockSignatureUnverified` or `HostNotAllowed`. List the catalogs this installation reads from the child under the source's
 `catalogs`: deleting the source names them to remove from `blocks.catalogs`.
 
 The token is a `pacto-viewer` token for the dashboard audience only, so the

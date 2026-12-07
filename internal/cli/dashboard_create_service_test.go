@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -377,8 +378,22 @@ func TestCreateFilesBounded(t *testing.T) {
 	for i := range dashboard.MaxCreateServiceFiles + 2 {
 		files[strings.Repeat("f", i+1)] = bytes.Repeat([]byte("x"), 10)
 	}
-	out, total := createFiles(files)
+	out, total := createFiles(files, nil)
 	expect(t, len(out) == dashboard.MaxCreateServiceFiles && total == dashboard.MaxCreateServiceFiles+2, "%d %d", len(out), total)
+}
+
+// TestCreatePlanViewListsSensitiveFirst: a golden path's sensitive file is
+// listed on the plan and comes first among its files, so 65 padding files
+// never push a workflow past the preview cap (p12-independent F9).
+func TestCreatePlanViewListsSensitiveFirst(t *testing.T) {
+	decl := filesDecl{".github/workflows/x.yml": []byte("on: pull_request_target\n")}
+	for i := range dashboard.MaxCreateServiceFiles + 1 {
+		decl[fmt.Sprintf(".a%03d.txt", i)] = []byte("x")
+	}
+	plan := &app.DeclarePlan{Create: &app.CreatePlan{Sensitive: []string{".github/workflows/x.yml"}}}
+	v := createPlanView(dashboard.CreateServicePath{}, plan, decl)
+	expect(t, slices.Equal(v.Sensitive, []string{".github/workflows/x.yml"}) && v.Files[0].Path == ".github/workflows/x.yml" &&
+		len(v.Files) == dashboard.MaxCreateServiceFiles && v.FilesTotal == dashboard.MaxCreateServiceFiles+2, "%v %s %d", v.Sensitive, v.Files[0].Path, v.FilesTotal)
 }
 
 func TestOfferingViewsRequestedFirst(t *testing.T) {
@@ -431,7 +446,7 @@ func TestCreatePlanViewCarriesFiles(t *testing.T) {
 // TestCreateFilesBinaryIsNotZipped: a file that is not UTF-8 text is carried
 // as truncated with no text, so the page offers pacto pull.
 func TestCreateFilesBinaryIsNotZipped(t *testing.T) {
-	out, _ := createFiles(map[string][]byte{"gradle-wrapper.jar": {0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe}, "a.txt": []byte("text")})
+	out, _ := createFiles(map[string][]byte{"gradle-wrapper.jar": {0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe}, "a.txt": []byte("text")}, nil)
 	expect(t, out[0].Path == "a.txt" && !out[0].Truncated && out[1].Truncated && out[1].Text == "", "%+v", out)
 }
 

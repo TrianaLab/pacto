@@ -152,7 +152,7 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 	if out = schemaRefusals(schema, s.Doc); out != nil {
 		return out, nil
 	}
-	if r := hostRefusal(s, f); r != nil {
+	if r := HostRefusal(s, f); r != nil {
 		out = append(out, *r)
 	}
 	if !slices.Contains(appliers, s.Type()) {
@@ -208,9 +208,9 @@ func scope(a, b Source) string {
 	return b.str("namespace")
 }
 
-// hostRefusal refuses a source URL whose host sources.allowedHosts does
+// HostRefusal refuses a source URL whose host sources.allowedHosts does
 // not list, or any URL when the settings were not read.
-func hostRefusal(s Source, f Facts) *refusal.Refusal {
+func HostRefusal(s Source, f Facts) *refusal.Refusal {
 	raw := s.str("url")
 	if raw == "" {
 		return nil

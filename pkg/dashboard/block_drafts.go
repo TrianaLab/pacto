@@ -54,7 +54,7 @@ type blockDraftsOutput struct{ Body BlockDraftList }
 // your view its change starts from.
 type BlockDraftInput struct {
 	ID         string `json:"id" minLength:"1" maxLength:"128" doc:"The draft's id"`
-	ServiceKey string `json:"serviceKey,omitempty" maxLength:"1024" doc:"Optional: the subject in your view the change starts from, as POST /api/block/publish takes it; without it the draft is published as pacto block publish --pending publishes it, whatever its kind"`
+	ServiceKey string `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/block/publish takes it. A shared dashboard needs it for a service, offering or golden path draft; without it any other kind is published as pacto block publish --pending publishes it, by a person who may update pactos in the installation namespace"`
 }
 
 type blockDraftInput struct{ Body BlockDraftInput }
@@ -125,7 +125,7 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 		huma.Register(api, huma.Operation{
 			OperationID: "block-draft-publish", Method: http.MethodPost, Path: "/api/block/drafts/publish", Tags: []string{"Blocks"},
 			Summary:     "Publish a pending agent draft",
-			Description: "Publishes a pending draft in your view through the path pacto block publish --pending takes, whatever its kind, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan. Once written, the draft leaves the pending list.",
+			Description: "Publishes a pending draft in your view through the path pacto block publish --pending takes, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan; a service, offering or golden path draft is published only from its subject (serviceKey), and any other kind only by a person who may update pactos in the installation namespace. Once written, the draft leaves the pending list.",
 		}, func(ctx context.Context, in *blockDraftInput) (*blockDraftClosedOutput, error) {
 			return s.publishDraft(ctx, st, w, in.Body)
 		})

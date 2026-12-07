@@ -28,9 +28,9 @@ type PolicySigner struct {
 // declaration's cluster facts.
 const noSignerPolicy = "no installation signer policy was given to this reader"
 
-// allows is why s may not declare under p, "" when it may: an unread or
+// Allows is why s may not declare under p, "" when it may: an unread or
 // absent policy allows nobody, unknown is never positive.
-func (p *DeclarationSignerPolicy) allows(s contract.InferredSigner) string {
+func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner) string {
 	switch {
 	case p == nil:
 		return noSignerPolicy
@@ -96,7 +96,7 @@ func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, p
 	case !signedBy(prov, d.Asker):
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerUnverified, Message: "no signature this reader verified names its declarer as a person"}, false
 	}
-	if why := policy.allows(d.Asker); why != "" {
+	if why := policy.Allows(d.Asker); why != "" {
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerNotAllowed, Message: why}, false
 	}
 	return VerifiedSigner{Subject: d.Asker.Subject, Issuer: d.Asker.Issuer, Class: contract.SignerClassHuman}, Limitation{}, true

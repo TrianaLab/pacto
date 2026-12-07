@@ -125,9 +125,9 @@ func (b dashboardBlocks) PlanPending(r *http.Request, c block.Change) (block.Pla
 // PublishPending implements dashboard.BlockWriter: on a local dashboard
 // as Publish publishes a change (a draft on the person's behalf), on a
 // shared one as pacto block publish --pending publishes it, whatever its
-// kind: planned again for the person and refused when it moved, an
-// installation document only by a person who may change the installation,
-// then signed by their fresh login, taken once, and written through the
+// platform kind: planned again for the person and refused when it moved,
+// only by a person who may change the installation (pendingKind), then
+// signed by their fresh login, taken once, and written through the
 // push credential scoped to the one repository the plan writes, inside the
 // dashboard's registry. An environment or an adoption proposes its
 // operation with the person's own token.
@@ -137,9 +137,6 @@ func (b dashboardBlocks) PublishPending(r *http.Request, reviewed block.Plan) (b
 	}
 	d, c := b.d, reviewed.Change
 	ctx, bc, err := b.pendingCaller(r, &c)
-	if err == nil && app.IsDocument(c.Kind) {
-		err = d.mayChangeInstallation(ctx, "publishing a "+string(c.Kind), "pacto block publish --pending <id> --registry "+d.registry)
-	}
 	if err != nil {
 		return block.Ref{}, false, err
 	}
@@ -172,6 +169,22 @@ func (b dashboardBlocks) PublishPending(r *http.Request, reviewed block.Plan) (b
 	return ref, false, err
 }
 
+// pendingKind refuses a pending draft a shared dashboard cannot check the
+// person's right to with no subject. A service, an offering or a golden
+// path is written to its subject's repository, so it is published from
+// that subject (serviceKey), where the workload update, the owner and the
+// template checks run; any other kind changes the installation, so only a
+// person who may change it publishes one (p12-independent F2, F8).
+func (b dashboardBlocks) pendingKind(ctx context.Context, c block.Change) error {
+	d, cmd := b.d, "pacto block publish --pending <id> --registry "+b.d.registry
+	switch c.Kind {
+	case block.KindService, block.KindOffering, block.KindGoldenPath:
+		return refusal.New(refusal.ArgumentInvalid, "serviceKey", "a shared dashboard publishes a "+string(c.Kind)+" draft only from its subject, where your right to change it is checked: "+
+			"name its serviceKey, or run "+cmd).WithCLI(cmd)
+	}
+	return d.mayChangeInstallation(ctx, "publishing a "+string(c.Kind), cmd)
+}
+
 // pendingCaller is what a pending draft's change c reads when a person
 // plans it on a shared dashboard: the person signs with a fresh login
 // here, c lies in the dashboard's registry, and the cluster is read with
@@ -181,6 +194,9 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 	if m := d.mode(r); m.Mode != signModeFreshLogin {
 		return ctx, app.BlockCaller{}, refusal.New(refusal.NotAllowed, "id", "a shared dashboard publishes a draft signed by your fresh login, and you cannot sign here: "+m.Reason).
 			WithCLI("pacto block publish --pending <id> --registry " + d.registry)
+	}
+	if err := b.pendingKind(ctx, *c); err != nil {
+		return ctx, app.BlockCaller{}, err
 	}
 	c.Registry = cmp.Or(c.Registry, d.registry)
 	if err := d.inRegistry(c.Registry); err != nil {

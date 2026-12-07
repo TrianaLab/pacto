@@ -48,6 +48,10 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 			v.Citation = map[string]string{}
 		}
 		v.Citation["block"], v.Citation["type"] = g.Ref, gateType(g)
+		if gateType(g) == "approval" {
+			// The approvers count whatever TeamNarrowing says (mayAnswer).
+			v.Citation["approvers"] = strings.Join(stringList(g.Values["approvers"]), "\n")
+		}
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
 		case v.Result != Unknown:

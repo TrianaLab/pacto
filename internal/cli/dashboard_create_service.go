@@ -249,7 +249,8 @@ func createPlanView(p dashboard.CreateServicePath, plan *app.DeclarePlan, decl d
 	files := decl.Files()
 	delete(files, app.DefaultContractPath)
 	delete(files, contract.InferredRecordFile)
-	out.Files, out.FilesTotal = createFiles(files)
+	out.Files, out.FilesTotal = createFiles(files, cp.Sensitive)
+	out.Sensitive = cp.Sensitive[:min(len(cp.Sensitive), dashboard.MaxCreateServiceFiles)]
 	return out
 }
 
@@ -324,7 +325,11 @@ func (c *dashboardCreator) write(ctx context.Context, req app.DeclareRequest, wh
 	}
 	auditDeclare(ctx, "dashboard", who, req, res.Plan.Service, res.Tag, res.Published)
 	ans.Published, ans.Tag, ans.Draft, ans.Signed, ans.AcceptURL = res.Published, res.Tag, res.Draft, res.Signed, res.Plan.AcceptURL
-	ans.Files, ans.FilesTotal = createFiles(res.Files)
+	var sensitive []string
+	if res.Plan.Create != nil {
+		sensitive = res.Plan.Create.Sensitive
+	}
+	ans.Files, ans.FilesTotal = createFiles(res.Files, sensitive)
 	if cr := res.Created; cr != nil {
 		ans.InitCLI, ans.GitCLI, ans.PullCLI, ans.Index = res.Plan.Create.InitCLI, cr.GitCLI, cr.PullCLI, cr.Index
 		ans.ValuesFile = createValuesFile(res.Plan.Create.ValuesFile)
@@ -336,12 +341,15 @@ func (c *dashboardCreator) write(ctx context.Context, req app.DeclareRequest, wh
 	return ans, nil
 }
 
-// createFiles is files by path, at most MaxCreateServiceFiles, each cut at
-// MaxDeclareText, and how many there are. A file that is not UTF-8 text (a
+// createFiles is files by path, the sensitive ones first so the cap never
+// hides one, at most MaxCreateServiceFiles, each cut at MaxDeclareText, and
+// how many there are. A file that is not UTF-8 text (a
 // jar, an image) is carried as truncated with no text: JSON would mangle it,
 // so the page offers pacto pull instead of a zip.
-func createFiles(files map[string][]byte) ([]dashboard.CreateServiceFile, int) {
+func createFiles(files map[string][]byte, sensitive []string) ([]dashboard.CreateServiceFile, int) {
 	names := slices.Sorted(maps.Keys(files))
+	isSensitive := func(n string) bool { return slices.Contains(sensitive, n) }
+	names = append(slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !isSensitive(n) }), slices.DeleteFunc(names, isSensitive)...)
 	out := make([]dashboard.CreateServiceFile, 0, min(len(names), dashboard.MaxCreateServiceFiles))
 	for _, name := range names[:min(len(names), dashboard.MaxCreateServiceFiles)] {
 		text := dashboard.DeclareText{Truncated: true}

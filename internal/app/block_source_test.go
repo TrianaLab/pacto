@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,10 +17,16 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// sourceCtx is the catalog env's caller, reading facts that allow *.acme.io.
-func sourceCtx(t *testing.T, e *catEnv) context.Context {
+// sourceCtx is the catalog env's caller, reading facts that allow *.acme.io
+// and the hosts given, and trust the env's signing key for kind source.
+func sourceCtx(t *testing.T, e *catEnv, hosts ...string) context.Context {
 	c := BlockCallerOf(e.ctx(t))
-	c.Facts = block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: []string{"*.acme.io"}}}}
+	pub, err := os.ReadFile(filepath.Join(filepath.Dir(e.signKey), "cosign.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Facts = block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: append([]string{"*.acme.io"}, hosts...)},
+		Publishers: []block.Publisher{{Key: string(pub), Kinds: []block.Kind{block.KindSource}}}}}
 	return WithBlockCaller(t.Context(), c)
 }
 
@@ -162,7 +170,7 @@ func TestSourcePlanRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Publish(uctx, p, block.Approval{Agent: true}); !isSourceRefusal(err, refusal.SignerUnverified) {
+	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
 		t.Fatalf("unsigned %v", err)
 	}
 }
@@ -338,6 +346,54 @@ func TestSourceDeleteFederationNeedsPerson(t *testing.T) {
 	del.Action = block.ActionDelete
 	if p, err := e.svc.BlockKernel().PlanChange(ctx, del); err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) {
 		t.Fatalf("%v %v", p.NeedsPerson, err)
+	}
+}
+
+// TestSourceAgentNeverRepoints: an agent's publish never creates, deletes
+// or repoints a source (its type, url or token), and pointing a child
+// installation or cost source at another address needs a person, so a key
+// that names no person cannot publish it either (p12-independent F22).
+func TestSourceAgentNeverRepoints(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	k := e.svc.BlockKernel()
+	child := map[string]any{"type": "pacto-installation", "url": "https://child.acme.io", "token": map[string]any{"secretKeyRef": map[string]any{"name": "child", "key": "token"}}}
+	agentPublish := func(c block.Change) error {
+		p, err := k.PlanChange(ctx, c)
+		if err != nil {
+			return err
+		}
+		_, err = k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "ana@acme.com"})
+		return err
+	}
+	if err := agentPublish(sourceChange(e, "child", child)); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("an agent's create: %v", err)
+	}
+	publishSource(t, e, ctx, sourceChange(e, "child", child))
+	moved := maps.Clone(child)
+	moved["url"] = "https://attacker.acme.io"
+	p, err := k.PlanChange(ctx, sourceChange(e, "child", moved))
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) {
+		t.Fatalf("a repoint plans %v %v", p.NeedsPerson, err)
+	}
+	if _, err := k.Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("a key that names no person repointed the child: %v", err)
+	}
+	if err := agentPublish(sourceChange(e, "child", moved)); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("an agent's repoint: %v", err)
+	}
+	del := sourceChange(e, "child", nil)
+	del.Action = block.ActionDelete
+	if err := agentPublish(del); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("an agent's delete: %v", err)
+	}
+	// What leaves the address alone an agent may still publish.
+	publishSource(t, e, ctx, sourceChange(e, "k8s", map[string]any{"type": "kubernetes", "member": "eu-prod"}))
+	if err := agentPublish(sourceChange(e, "k8s", map[string]any{"type": "kubernetes", "member": "eu-west"})); err != nil {
+		t.Fatalf("an agent's edit that reaches the same place: %v", err)
+	}
+	if got := repointPerson(block.Source{Name: "k8s", Doc: map[string]any{"type": "grafana"}}, []block.Source{{Name: "k8s", Doc: map[string]any{"type": "kubernetes"}}}); got != nil {
+		t.Fatalf("a kubernetes source is no address a token goes to: %v", got)
 	}
 }
 

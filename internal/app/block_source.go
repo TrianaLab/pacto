@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -48,6 +50,8 @@ type sourceDraft struct {
 	repo, tag string
 	body      []byte
 	deleted   bool
+	// all are the instances the plan read.
+	all []block.Source
 }
 
 func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, sourceDraft, error) {
@@ -63,7 +67,7 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	if err != nil {
 		return block.Plan{}, sourceDraft{}, refusal.New(refusal.RegistryUnreadable, repo, "the data sources could not be read: "+err.Error())
 	}
-	d := sourceDraft{repo: repo, tag: c.Name + "." + strconv.Itoa(head[c.Name]+1), deleted: c.Action == block.ActionDelete, body: []byte("{}")}
+	d := sourceDraft{repo: repo, tag: c.Name + "." + strconv.Itoa(head[c.Name]+1), deleted: c.Action == block.ActionDelete, body: []byte("{}"), all: all}
 	p := block.Plan{Name: c.Name}
 	if i := slices.IndexFunc(all, func(x block.Source) bool { return x.Name == c.Name }); d.deleted && i >= 0 {
 		p.NeedsPerson, p.Notes = block.SourcePerson(all[i], all), childReleaseNotes(all[i])
@@ -75,7 +79,7 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 		}
 		src := block.Source{Name: c.Name, Doc: values}
 		refused, person := block.CheckSource(src, all, BlockCallerOf(ctx).Facts)
-		p.NeedsPerson = person
+		p.NeedsPerson = append(person, repointPerson(src, all)...)
 		if len(refused) > 0 {
 			p.Refusals = refused
 			return p, d, &refused[0]
@@ -85,6 +89,39 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	p.Declarations = d.body
 	p.IntentDigest = filesDigest(map[string][]byte{d.tag: d.body, "deleted": []byte(strconv.FormatBool(d.deleted))})
 	return p, d, nil
+}
+
+// repointPerson is DestructiveNeedsPerson when src points an existing
+// child installation or cost source somewhere else: the installation would
+// send that child's fleet-read token, or read cost, from the new address
+// (p12-independent F22).
+func repointPerson(src block.Source, all []block.Source) []refusal.Code {
+	i := slices.IndexFunc(all, func(x block.Source) bool { return x.Name == src.Name })
+	if i < 0 || all[i].Type() != fleet.SourceKindInstallation && all[i].Type() != "cost" || !reaches(all[i], src) {
+		return nil
+	}
+	return []refusal.Code{refusal.DestructiveNeedsPerson}
+}
+
+// reaches reports whether next changes what was reaches: its type, url or
+// token.
+func reaches(was, next block.Source) bool {
+	return slices.ContainsFunc([]string{"type", "url", "token"}, func(k string) bool { return !reflect.DeepEqual(was.Doc[k], next.Doc[k]) })
+}
+
+// agentSourcePerson is SettingNeedsPerson when an agent's publish would
+// create a source or change where one reaches (its type, url or token): an
+// agent changes nothing a person has not approved there. nil otherwise.
+func agentSourcePerson(c block.Change, all []block.Source) *refusal.Refusal {
+	var values map[string]any
+	if c.Edit != nil {
+		values = c.Edit.Values
+	}
+	i := slices.IndexFunc(all, func(x block.Source) bool { return x.Name == c.Name })
+	if c.Action != block.ActionDelete && i >= 0 && !reaches(all[i], block.Source{Name: c.Name, Doc: values}) {
+		return nil
+	}
+	return refusal.New(refusal.SettingNeedsPerson, "values", "an agent never creates, deletes or repoints a data source (its type, url or token): hand the plan to a person, who publishes it")
 }
 
 // childReleaseNotes is what deleting a child installation's source leaves
@@ -122,12 +159,17 @@ func (pl sourcePlanner) Publish(ctx context.Context, p block.Plan, a block.Appro
 	if now.IntentDigest != p.IntentDigest {
 		return block.Ref{}, refusal.New(refusal.PlanStale, "--plan", "the sources changed since the plan was reviewed (now "+now.IntentDigest+"): plan again")
 	}
-	c, err := pl.s.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, a.Agent)
-	if err != nil {
-		return block.Ref{}, err
+	if rf := agentSourcePerson(p.Change, d.all); a.Agent && rf != nil {
+		return block.Ref{}, rf
 	}
-	if c.Source == signerNone {
+	c, err := pl.s.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, a.Agent)
+	switch {
+	case err != nil:
+		return block.Ref{}, err
+	case c.Source == signerNone:
 		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "a source is published signed: log in or pass --sign-key")
+	case len(now.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
+		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, string(now.NeedsPerson[0]), "only a person publishes this change of source "+p.Change.Name+": hand the plan to a person, who publishes it")
 	}
 	ann := map[string]string{ociindex.AnnAction: "source", ociindex.AnnActor: c.Identity.Subject, ociindex.AnnObject: p.Change.Name}
 	if a.OnBehalfOf != "" {

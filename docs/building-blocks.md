@@ -35,7 +35,10 @@ or `holdAndNotify`; both hold. The
 [vulnerability gate](vulnerabilities.md#the-stage-gate) is set on a Stage. A
 `policy` gate naming a provider or `team:<name>` approver absent from Settings
 is refused with `NotFound`; its plan counts the changes it would hold now and
-over the last 30 days. A `progressive` gate judges
+over the last 30 days. An `approval` gate's change waits for each listed
+approver: an approval counts only from a listed person or a member of a listed
+team (its group, with `identities.teamGroupPrefix` when set), whether team
+narrowing is on or off, and one approval answers one approver. A `progressive` gate judges
 [waves](integrations/kubernetes/delivery-waves.md) and the
 [error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's
 gates do. An `agent-access` grant names only tools `tools/list` holds at the

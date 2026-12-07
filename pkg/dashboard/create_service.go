@@ -131,6 +131,7 @@ type CreateServicePlan struct {
 	ValuesFile   *CreateServiceFile  `json:"valuesFile,omitempty" doc:"The values file InitCLI reads"`
 	Files        []CreateServiceFile `json:"files,omitempty" doc:"Every other file it would publish, the environment values files included"`
 	FilesTotal   int                 `json:"filesTotal,omitempty"`
+	Sensitive    []string            `json:"sensitive,omitempty" maxItems:"64" doc:"The files only a person approves (CI, a file a tool runs on clone, code owners, a Dockerfile or a secret reference), listed first among files"`
 	// ConsumableAsOf and ConsumableCompleteness are the consumable read's.
 	ConsumableAsOf         string      `json:"consumableAsOf,omitempty"`
 	ConsumableCompleteness string      `json:"consumableCompleteness"`

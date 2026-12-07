@@ -186,8 +186,9 @@ platform:
     # Empty means only targets with no ProviderConfig (such as a vcluster
     # in-cluster target); every other target waits for a person.
     unattendedTargets: []
-    # -- How many temporary environments one owner may hold with no person;
-    # past it, a new one waits for a person. 0 sets no cap.
+    # -- How many environments the accepted contracts of one service owner may declare with no
+    # person, whatever their lifetime or the owner an entry names; past it, a new one waits for a
+    # person. A contract's environment that is not temporary always waits. 0 sets no cap.
     maxUnattendedPerOwner: 3
   compositionInstaller:
     # -- Namespaces, besides pacto-environments, where the chart renders the
@@ -1122,7 +1123,8 @@ delivery:
       - pacto:break-glass
     # -- Set it to narrow who may answer to the owner teams: a contract owner team `T` is then
     # the group `T` (with `""`) or this prefix followed by `T` (for example `acme:`). A `system:`
-    # group is never a team. Unset, whoever may update the Stage's workload answers.
+    # group is never a team. Unset, whoever may update the Stage's workload answers, except for a
+    # declared approval gate: only its listed people and members of its listed teams answer it.
     teamGroupPrefix: null
     # -- A held question whose service and consumers declare no owner team is answered by nobody,
     # and only break-glass can override. False lets whoever may update the workload answer it.

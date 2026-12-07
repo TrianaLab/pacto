@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -313,6 +314,35 @@ func TestOverOwnerCapNeedsPerson(t *testing.T) {
 	in.Environment.Floor.MaxUnattendedPerOwner = 0
 	if p := planOf(in); p.Floor.Human {
 		t.Fatalf("no cap: %+v", p.Floor)
+	}
+}
+
+// TestOwnerCapCountsEveryLifetimeByServiceOwner: an accepted contract
+// that declares persistent or undeclared lifetimes, each under an owner its
+// entry picks, still fills its own service owner's cap, and a contract's
+// create that is not temporary waits for a person (p12-independent F13).
+func TestOwnerCapCountsEveryLifetimeByServiceOwner(t *testing.T) {
+	var envs []contract.Environment
+	for i, lifetime := range []string{"", contract.EnvironmentPersistent, ""} {
+		e := preview("qa-"+strconv.Itoa(i), "", nil)
+		e.Lifetime, e.Owner = lifetime, &contract.Owner{Team: "picked-" + strconv.Itoa(i)}
+		envs = append(envs, e)
+	}
+	revs := []AcceptedRevision{accepted("payments", now, append(envs, preview("pr-482", later, nil))...)}
+	open := OpenUnattended(revs, "pr-482")
+	if open["team-payments"] != 3 || len(open) != 1 {
+		t.Fatalf("counted %v", open)
+	}
+	in := unattendedIn(revs...)
+	in.Environment.Floor.OpenUnattended = open
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "owner team-payments holds 3 unattended environments") {
+		t.Fatalf("%+v %q", p.Floor, p.Question)
+	}
+	persistent := preview("pr-482", "", nil)
+	persistent.Lifetime = contract.EnvironmentPersistent
+	in = unattendedIn(accepted("payments", now, persistent))
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "no temporary lifetime") {
+		t.Fatalf("a persistent create: %+v %q", p.Floor, p.Question)
 	}
 }
 

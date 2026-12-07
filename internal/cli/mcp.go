@@ -250,7 +250,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), drafts), errors.Join(err, derr)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -298,10 +298,11 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // remoteBlocks serves the block tools over HTTP: the reads, narrowed by
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
-// publish, no approve.
-func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected string, drafts *draftstore.Store) *pactomcp.BlockMode {
+// publish, no approve. registry is the installation's (the dashboard's
+// --registry), "" for pacto mcp, which has none: a plan reads only it.
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected), drafts
+	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected, registry), drafts
 	return b
 }
 
@@ -328,12 +329,12 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // caller's own credential (nil for a token that reads the fleet only) and
 // the installation detected names; never this server's working tree,
 // kubeconfig or cluster credentials. So a start that reads a folder or
-// another registry is ExecuteNeedsStdio (remoteStart), and what only this
-// server's credentials read (a placement's target cluster, the objects
-// Pacto manages) stays unread.
-func remoteBlockCaller(svc *app.Service, detected string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+// another registry, or a registry other than the installation's, is
+// refused (remoteStart), and what only this server's credentials read (a
+// placement's target cluster, the objects Pacto manages) stays unread.
+func remoteBlockCaller(svc *app.Service, detected, registry string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
-		if rf := remoteStart(c.Start); rf != nil {
+		if rf := remoteStart(c, registry); rf != nil {
 			return ctx, rf
 		}
 		who := reviewedFrom(ctx)
@@ -352,12 +353,18 @@ func remoteBlockCaller(svc *app.Service, detected string) func(ctx context.Conte
 	}
 }
 
-// remoteStart refuses over HTTP a start that reads what only this server
-// holds: its folders, or another organization's registry (an import or a
-// catalog entry) with its registry credentials.
-func remoteStart(s *block.Start) *refusal.Refusal {
+// remoteStart refuses over HTTP a change that reads what only this server
+// holds: its folders, or a registry other than the installation's (an
+// import, a catalog entry or a registry the caller names) with its registry
+// credentials. registry is the installation's, "" when the server has none.
+func remoteStart(c block.Change, registry string) *refusal.Refusal {
 	next := ": plan it with pacto mcp --transport stdio beside you, or with pacto block plan on your machine"
+	s, reg := c.Start, contract.TrimOCIScheme(c.Registry)
 	switch {
+	case reg != "" && registry == "":
+		return refusal.New(refusal.ExecuteNeedsStdio, "registry", "over HTTP this server reads no registry you name, since it would read it with its own registry credentials"+next)
+	case reg != "" && reg != registry && !strings.HasPrefix(reg, registry+"/"):
+		return refusal.New(refusal.NotAllowed, "registry", "this server plans only under its installation's registry "+registry+", not "+reg+next)
 	case s == nil:
 		return nil
 	case s.Scratch != nil && s.Scratch.Dir != "":

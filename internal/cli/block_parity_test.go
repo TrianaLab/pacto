@@ -188,7 +188,7 @@ func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registr
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: revs})
 	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
 		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
-	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, nil)})
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, registry, nil)})
 	if err != nil {
 		t.Fatal(err)
 	}

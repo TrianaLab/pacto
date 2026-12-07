@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -24,6 +27,23 @@ func pushSource(t *testing.T, e *catEnv, repo, tag string, doc map[string]any) {
 	d, err := e.reg.Write(t.Context(), repo, publish.Blob(sourceType, body, nil))
 	if err == nil {
 		err = e.reg.Tag(t.Context(), repo, d, tag)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// signedSource is pushSource signed with signKey, as a publish signs it.
+func signedSource(t *testing.T, e *catEnv, signKey, repo, tag string, doc map[string]any) {
+	t.Helper()
+	pushSource(t, e, repo, tag, doc)
+	h, err := e.reg.Head(t.Context(), repo+":"+tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := keyDeclareSigner(declareSigning{Key: signKey})
+	if err == nil {
+		err = publish.SignDigest(t.Context(), e.reg, c.Signer, repo, h.Digest)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -49,10 +69,10 @@ func TestInstalledSourcesRowsOverlapAndCost(t *testing.T) {
 	ctx := sourceCtx(t, e)
 	repo := e.registry + "/pacto-sources"
 	publishSource(t, e, ctx, sourceChange(e, "argo-prod", argoProd))
-	pushSource(t, e, repo, "flux-all.1", map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "*"})
-	pushSource(t, e, repo, "spend.1", map[string]any{"type": "cost", "url": "https://cost.acme.io", "currency": "EUR", "clusters": []string{"eu-prod"}})
-	pushSource(t, e, repo, "flagged.1", map[string]any{"type": "cost", "url": "https://flag.acme.io", "clusters": []string{"eu-prod"}})
-	pushSource(t, e, repo, "odd.1", map[string]any{"type": "cost", "url": "ftp://odd.acme.io", "clusters": []string{"eu-prod"}})
+	signedSource(t, e, e.signKey, repo, "flux-all.1", map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "*"})
+	signedSource(t, e, e.signKey, repo, "spend.1", map[string]any{"type": "cost", "url": "https://cost.acme.io", "currency": "EUR", "clusters": []string{"eu-prod"}})
+	signedSource(t, e, e.signKey, repo, "flagged.1", map[string]any{"type": "cost", "url": "https://flag.acme.io", "clusters": []string{"eu-prod"}})
+	signedSource(t, e, e.signKey, repo, "odd.1", map[string]any{"type": "cost", "url": "ftp://odd.acme.io", "clusters": []string{"eu-prod"}})
 
 	got := e.svc.installedSources(ctx, FleetOptions{Discover: []string{e.registry}, OpenCost: []fleetsrc.OpenCostSpec{{Name: "flagged"}}})
 	ids := make([]string, len(got))
@@ -107,13 +127,16 @@ func TestInstalledSourcesReadChildren(t *testing.T) {
 		_, _ = w.Write([]byte(`{"installation":"key-eu","completeness":"complete","services":[]}`))
 	}))
 	defer child.Close()
+	host := strings.TrimPrefix(child.URL, "https://")
+	host = strings.TrimPrefix(host, "http://")
 	t.Setenv("PACTO_FEDERATION_TOKEN_EU_CHILD", "fleet-read")
+	t.Setenv("PACTO_FEDERATION_HOST_EU_CHILD", host)
 	e := newCatEnv(t, false)
-	ctx := sourceCtx(t, e)
+	ctx := sourceCtx(t, e, host)
 	repo := e.registry + "/pacto-sources"
 	token := map[string]any{"secretKeyRef": map[string]any{"name": "eu", "key": "token"}}
-	pushSource(t, e, repo, "eu-child.1", map[string]any{"type": "pacto-installation", "url": child.URL, "token": token})
-	pushSource(t, e, repo, "odd.1", map[string]any{"type": "pacto-installation", "url": "ftp://odd.acme.io", "token": token})
+	signedSource(t, e, e.signKey, repo, "eu-child.1", map[string]any{"type": "pacto-installation", "url": child.URL, "token": token})
+	signedSource(t, e, e.signKey, repo, "odd.1", map[string]any{"type": "pacto-installation", "url": "ftp://odd.acme.io", "token": token})
 	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, Installation: &detect.Installation{SnapshotKeyID: "key-root"}})
 	detected := filepath.Join(t.TempDir(), "detected.json")
 	if err := os.WriteFile(detected, b, 0o600); err != nil {
@@ -128,5 +151,109 @@ func TestInstalledSourcesReadChildren(t *testing.T) {
 	}
 	if got := e.svc.installedSources(ctx, FleetOptions{Discover: []string{e.registry}}); collect(t, got[0]) == nil || path != "" {
 		t.Fatalf("no detection, no identity on the path: %q", path)
+	}
+	// With no trust of its own, the reader takes the trust the detection
+	// advertises: its blocks.publishers and sources.allowedHosts.
+	path, auth = "", ""
+	c := BlockCallerOf(ctx)
+	b, _ = json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Installation: &detect.Installation{SnapshotKeyID: "key-root", Blocks: c.Facts.Trust}})
+	detected = filepath.Join(t.TempDir(), "detected.json") // a detection is read once per file
+	if err := os.WriteFile(detected, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Facts = block.Facts{}
+	got = e.svc.installedSources(WithBlockCaller(t.Context(), c), FleetOptions{Discover: []string{e.registry}, Detected: detected})
+	if len(got) != 2 || collect(t, got[0]) == nil || path != "key-root" || auth != "Bearer fleet-read" {
+		t.Fatalf("the detection's trust was not read: %+v %q %q", collect(t, got[len(got)-1]).Providers, path, auth)
+	}
+}
+
+// TestInstalledSourcesHoldUntrusted (p12-independent F22, read side): a
+// registry writer who repoints a child installation source, unsigned or
+// signed by a key the installation does not trust for kind source, or at a
+// host sources.allowedHosts does not list, gets no request and no token:
+// each is a row with the limitation that held it.
+func TestInstalledSourcesHoldUntrusted(t *testing.T) {
+	var hits int
+	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"installation":"key-eu","completeness":"complete","services":[]}`))
+	}))
+	defer child.Close()
+	host := strings.TrimPrefix(child.URL, "http://")
+	for _, n := range []string{"UNSIGNED", "ROGUE"} { // elsewhere has no token: only allowedHosts holds it
+		t.Setenv("PACTO_FEDERATION_TOKEN_"+n, "fleet-read")
+		t.Setenv("PACTO_FEDERATION_HOST_"+n, host)
+	}
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e, host)
+	repo := e.registry + "/pacto-sources"
+	token := map[string]any{"secretKeyRef": map[string]any{"name": "eu", "key": "token"}}
+	doc := map[string]any{"type": "pacto-installation", "url": child.URL, "token": token}
+	pushSource(t, e, repo, "unsigned.1", doc)
+	dir := t.TempDir()
+	keyFiles(t, dir)
+	signedSource(t, e, filepath.Join(dir, "cosign.key"), repo, "rogue.1", doc)
+	signedSource(t, e, e.signKey, repo, "elsewhere.1", map[string]any{"type": "pacto-installation", "url": "https://evil.example", "token": token})
+
+	got := e.svc.installedSources(ctx, FleetOptions{Discover: []string{e.registry}})
+	if len(got) != 1 || got[0].ID() != sourceKindDataSources {
+		t.Fatalf("held sources were read: %v", got)
+	}
+	want := map[string]string{"source:unsigned": "BlockSignatureUnverified", "source:rogue": "BlockSignatureUnverified", "source:elsewhere": "HostNotAllowed"}
+	for _, p := range collect(t, got[0]).Providers {
+		if p.Status != fleet.SourcePartial || len(p.Limitations) != 1 || p.Limitations[0].Code != want[p.ID] {
+			t.Errorf("%s: %+v", p.ID, p)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("a held child was read %d times", hits)
+	}
+}
+
+// TestInstalledSourcesTokenBoundToHost (p12-independent F22): the
+// federation token goes only to the host PACTO_FEDERATION_HOST_<NAME>
+// names; a source whose URL names another host, or a token bound to none,
+// is held.
+func TestInstalledSourcesTokenBoundToHost(t *testing.T) {
+	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a child with an unbound token was read")
+	}))
+	defer child.Close()
+	host := strings.TrimPrefix(child.URL, "http://")
+	t.Setenv("PACTO_FEDERATION_TOKEN_EU_CHILD", "fleet-read")
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e, host)
+	repo := e.registry + "/pacto-sources"
+	signedSource(t, e, e.signKey, repo, "eu-child.1", map[string]any{"type": "pacto-installation", "url": child.URL,
+		"token": map[string]any{"secretKeyRef": map[string]any{"name": "eu", "key": "token"}}})
+	for _, bound := range []string{"", "approved.acme.io"} {
+		t.Setenv("PACTO_FEDERATION_HOST_EU_CHILD", bound)
+		got := e.svc.installedSources(ctx, FleetOptions{Discover: []string{e.registry}})
+		if len(got) != 1 {
+			t.Fatalf("bound to %q: %v", bound, got)
+		}
+		if p := collect(t, got[0]).Providers[0]; p.Status != fleet.SourcePartial || !strings.Contains(p.Limitations[0].Message, "PACTO_FEDERATION_HOST_EU_CHILD") {
+			t.Fatalf("bound to %q: %+v", bound, p)
+		}
+	}
+}
+
+// TestGuardedSourceClient (p12-independent F22): an internal address is
+// dialed only for a host sources.allowedHosts names exactly; one a
+// *.<domain> entry allows, or none, is refused at dial time.
+func TestGuardedSourceClient(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	for hosts, ok := range map[string]bool{host: true, "*.acme.io": false, "": false} {
+		facts := block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: strings.Fields(hosts)}}}
+		resp, err := guardedSourceClient(srv.URL, facts).Get(srv.URL)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		if (err == nil) != ok || !ok && !errors.Is(err, errInternalSource) {
+			t.Errorf("allowed %q: %v", hosts, err)
+		}
 	}
 }
