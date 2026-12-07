@@ -959,7 +959,14 @@
   scenario: Removing a Pacto gate annotation from an Argo CD Application or Flux object went unrecorded -> a governed object left the gate silently.
   owner: 511-S9
   files: [pkg/delivery]
-  status: open
+  status: fixed
+  fix: 83708726c
+  tests:
+    - integrations/kubernetes/internal/targetsnapshot.TestAdoptionsRefreshArgoOncePerGateValue
+    - integrations/kubernetes/internal/delivery.TestFluxGateLiftsOnlyItsOwnHold
+    - integrations/kubernetes/internal/delivery.TestAnnotationsWriterNamesTheLastEditor
+    - pkg/delivery.TestGateRemovedReasonNamesTheEditor
+  mutation: the Application removal record dropped from TargetPublisher.adoption turns TestAdoptionsRefreshArgoOncePerGateValue red; the Flux gate returning no record when the removal lifts its hold turns TestFluxGateLiftsOnlyItsOwnHold red.
   # The gate annotation (pacto.trianalab.io/gate) is not on this branch.
   # Re-check after 511-S9 (27b gates) merges: write
   # TestGateAnnotationRemovalIsAFinding (a fake Application whose gate
@@ -984,7 +991,16 @@
   scenario: A write-scale level (observe, govern, platform) granted more than it needs (escalate, bind, impersonate, cluster-wide secrets, a wildcard, claim kinds outside accepted offerings) -> elevation through the chart RBAC.
   owner: 511-S9
   files: [integrations/kubernetes/charts/pacto-operator/templates]
-  status: open
+  status: fixed
+  fix: a2bd27296
+  tests:
+    - "chart:tests/profile_test.yaml#observe renders no write verb in any ClusterRole or Role outside the release namespace"
+    - "chart:tests/profile_test.yaml#observe with watched namespaces renders no write verb in their Roles"
+    - "chart:tests/rbac_inventory_test.yaml#platform: every rule, roleRef and subject of clusterrole.yaml is pinned"
+    - "chart:tests/rbac_inventory_test.yaml#observe: every rule, roleRef and subject of clusterrole.yaml is pinned"
+    - "chart:tests/no_impersonate_test.yaml#profile platform grants no impersonate, escalate or wildcard verb, and bind on the deployer role alone"
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+  mutation: patch added to the services rule of clusterrole.yaml turns the profile_test case observe renders no write verb in any ClusterRole or Role outside the release namespace red and the rbac_inventory default, platform and observe pinned renders red; every rule, roleRef and subject of each level's render is pinned, and no level grants impersonate, escalate, a wildcard or a bind outside the deployer role (no_impersonate helm case, TestNoRenderGrantsImpersonate).
   # Write-scale levels are not on this branch (values hold profile
   # default|hardened|idp only). Present and pinned: no render grants
   # impersonate, escalate, bind (but the -deployer resourceNames bind) or a
@@ -1026,7 +1042,13 @@
   scenario: A change an agent identity made to a workload outside a plan was not attributed to that agent -> an agent's direct write read as nobody's.
   owner: 510-S10
   files: [pkg/delivery]
-  status: open
+  status: fixed
+  fix: 68b694669
+  tests:
+    - integrations/kubernetes/internal/delivery.TestChangeWithoutPlan
+    - integrations/kubernetes/internal/delivery.TestChangeWithoutPlanErrors
+    - "chart:tests/delivery_chart_test.yaml#grants agents no write but proposing and cancelling operations"
+  mutation: the field manager dropped from the witnessed unplanned-change reason turns TestChangeWithoutPlan red. A live edit of a Stage's workload that no operation made is recorded once, signed, naming the field manager that wrote it; agents hold no workload write (SEC-C-015 helm cases), and the authenticated user of the write is in the Kubernetes audit log.
   # No code on this branch reports a change without a plan, and no doc
   # claims it; agents hold no workload write (SEC-C-015), so the path needs
   # an RBAC grant outside Pacto. Re-check after the story that ships the
@@ -1206,7 +1228,13 @@
   scenario: A child installation answered a federated query with 100 MiB or a deep chain of children -> the parent read it all, or read the child as complete.
   owner: 515-S14
   files: [pkg/fleet]
-  status: open
+  status: fixed
+  fix: 903b1e43b
+  tests:
+    - internal/fleetsrc.TestFederationAnswerOverTheBoundIsNamed
+    - pkg/fleet.TestFederationAnswerBoundedAtIngest
+    - pkg/fleet.TestCheckFederation
+  mutation: the 16 MiB read bound of a child's answer lifted in InstallationSource.read turns TestFederationAnswerOverTheBoundIsNamed red; the node, service and depth bounds at ingest are pinned by TestFederationAnswerBoundedAtIngest and the depth refusal by TestCheckFederation.
   # Absent on the branch: no parent reads a child installation (the
   # pacto-installation source is 515-S14). Member links (A7) are bounded:
   # 64 KiB frames (TestUnexpectedFrameClosesChannel). Re-check after 515-S14
@@ -1220,7 +1248,12 @@
   scenario: The OpenCost source fetched an endpoint outside the hosts a person allowed -> an outbound request to an address no setting named.
   owner: 515-S14
   files: [internal/fleetsrc]
-  status: open
+  status: fixed
+  fix: 3d1d8c2e3
+  tests:
+    - internal/app.TestGuardedSourceClient
+    - internal/fleetsrc.TestSourceClientRefusesRedirects
+  mutation: a redirect followed by guardedSourceClient, or a host outside the person's exact allowed hosts dialled, turns TestGuardedSourceClient red; the OpenCost source dials only through that client (sourcesFleet builds it per instance URL).
   # Absent on the branch: no OpenCost source. Re-check after 515-S14 (27l)
   # merges: the source dials only through a client a person configured and
   # refuses a redirect off its host; add the case beside the source's tests;
@@ -1414,6 +1447,13 @@
   owner: 515-S14
   files: [pkg/ociindex]
   status: open
+  tests:
+    - pkg/ociindex/registry.TestCheckpointsThatDoNotVerify
+    - pkg/ociindex.TestAForgedCheckpointIsSkippedAndLogged
+    - pkg/ociindex.TestACheckpointRestartsWithADelta
+    - pkg/ociindex.TestReconcileRereadsAndForgets
+    - pkg/ociindex.TestWebhookDistributionPush
+  mutation: a checkpoint whose signature does not verify loaded by registry.Checkpoints (VerifyDigest skipped) turns TestCheckpointsThatDoNotVerify red, which also refuses one signed with another installation's key; a forged or garbage checkpoint is skipped and logged (TestAForgedCheckpointIsSkippedAndLogged); a restart from a checkpoint reads the delta (TestACheckpointRestartsWithADelta) and reconcile forgets what was deleted (TestReconcileRereadsAndForgets); a webhook only marks a digest pending for the next registry read (TestWebhookDistributionPush).
   # Absent on the branch: no pkg/ociindex and no registry webhook receiver.
   # Re-check after 515-S14 (27j) merges: write
   # TestUnverifiedCheckpointIsIgnored, TestCheckpointFromAnotherInstallationIsIgnored
@@ -1434,7 +1474,13 @@
   scenario: A Crossplane Configuration package declared a dependency on an unpinned provider -> Crossplane resolved and installed a provider no person reviewed, with provider credentials.
   owner: 515-S5
   files: [pkg/block/kinds.go]
-  status: open
+  status: fixed
+  fix: 4df05acb4
+  tests:
+    - pkg/producer.TestProducerDependenciesPinnedAndListed
+    - pkg/producer.TestManifestsPinPackagesWithDependencyResolutionOff
+    - pkg/producer.TestProducerPackageMustBeDigestPinned
+  mutation: "the digest pin of each producer dependency skipped in producer.Check turns TestProducerDependenciesPinnedAndListed red; skipDependencyResolution false on the rendered package object turns TestManifestsPinPackagesWithDependencyResolutionOff red: Crossplane resolves no dependency, and every one is a pinned entry the producer lists."
   # Absent on the branch: the producer kind is pending (515-S5b) and Pacto
   # installs no Crossplane package. Re-check after 515-S5b merges: an
   # end-to-end plan case where a Configuration's dependency names a provider
@@ -1448,7 +1494,16 @@
   scenario: An artifact kind release C adds (settings declaration, import overlay, shared catalog, index checkpoint, hosted producer, external-check verdict) had a sign path but no verify-before-use, or a signed one was replayed onto another subject -> a forged or replayed record counted.
   owner: 515-S14
   files: [pkg/delivery/signature_kinds_test.go, pkg/delivery/replay_test.go]
-  status: open
+  status: fixed
+  fix: ef84a3550
+  tests:
+    - pkg/delivery.TestEverySignedRecordKindIsVerifiedBeforeUse
+    - internal/app.TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances
+    - pkg/ociindex/registry.TestCheckpointsThatDoNotVerify
+    - internal/app.TestCatalogRefusesUnverifiedPack
+    - integrations/kubernetes/internal/producerinstaller.TestPackagesFromVerifiedDeclarations
+    - pkg/delivery.TestUnsignedVerdictHoldsProduction
+  mutation: "the verify call dropped from OpenDeclaration turns the settings declaration row of TestEverySignedRecordKindIsVerifiedBeforeUse red; the person-signed overlay check skipped turns TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances red; VerifyDigest skipped on a checkpoint turns TestCheckpointsThatDoNotVerify red; the catalog pack's verifyDigest skipped turns TestCatalogRefusesUnverifiedPack red; the producer installer's verify returning nil turns TestPackagesFromVerifiedDeclarations red (hosted producers included); an external check's unsigned pass clearing production turns TestUnsignedVerdictHoldsProduction red (an external verdict is no record Pacto reads back: it is held advisory unless a runner key signs it)."
   # Not on the branch: settings declaration and external-check verdicts
   # (511-S9), overlay, shared catalog import and checkpoint (515-S14),
   # hosted producer (515-S5b). Re-check after each merges: add its row to
@@ -1619,7 +1674,12 @@
   scenario: A repository still calling TrianaLab/pacto-actions@* read as current -> callers kept a retired action with its own pinned CLI and nobody saw it.
   owner: 508-S9
   files: [pkg/fleet]
-  status: open
+  status: fixed
+  fix: ee66f7caf
+  tests:
+    - pkg/fleet.TestPactoActionsCallerIsOld
+    - internal/cli.TestRepositoriesCLIAndMCPSameAnswer
+  mutation: the pacto-actions signer classified as the repository's own workflow in repositoryCaller turns TestPactoActionsCallerIsOld red; the dashboard, CLI and MCP read the one fleet.Repositories answer (TestRepositoriesCLIAndMCPSameAnswer).
   # Absent on the branch: the repositories view (508-S9) is not merged.
   # Re-check after 508-S9 merges: a case in its repositories view test where
   # a caller of TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha> reads
@@ -1952,15 +2012,19 @@
   actor: A2
   scenario: P10 has no live case for a wrap of a running Deployment whose render differs from what runs (515-S5 wrap, WrapWouldChangeWorkload) -> the observe-only guard is checked by unit tests only, never against a live Crossplane composition.
   owner: 515-S5
-  files: [integrations/kubernetes/internal/crossplaneadapter/wrap.go, tests/acceptance/kind/security-attacks.sh]
-  status: open
+  files: [integrations/kubernetes/internal/crossplaneadapter/wrap.go, tests/acceptance/kind/agent-infra.sh]
+  status: fixed
+  fix: ec7d9b11a
+  tests:
+    - "kind:agent-infra#wrap_would_change_workload"
+    - integrations/kubernetes/internal/crossplaneadapter.TestWrapSwitchRefusedUntilRenderMatches
+    - integrations/kubernetes/internal/crossplaneadapter.TestWrapStaysObserveUntilRenderMatches
+  mutation: "the WrapWouldChangeWorkload case skipped in Runner.mayManage turns TestWrapSwitchRefusedUntilRenderMatches red; the live check runs in the agent-infra wrap phase, which holds Crossplane and the wrapped Helm release and Deployment (security-attacks installs no Crossplane): web-changed's switch is held and no pod of web or shop changes uid or restart count."
   # The guard is on the branch (mayManage, observeWrap); the case needs the
   # Crossplane flow of crossplane-provisioning.sh. P12 writes it: wrap a
   # running Deployment whose render differs, ask to manage it, assert
   # WrapWouldChangeWorkload in the adapter log and pod UIDs and restartCount
   # unchanged; then close this row with the case as its test.
-  live:
-    - kind:security-attacks#wrap_would_change_workload
 - id: SEC-C-079
   source: threat-model:A7
   severity: medium
@@ -1968,13 +2032,16 @@
   scenario: P10 has no live case for a cluster member's identity writing on the hub outside its own status -> the member RBAC the hub renders is checked by templates only, never by the API server of a second cluster.
   owner: 515-S14
   files: [tests/acceptance/kind/security-attacks.sh, tests/acceptance/kind/cluster-join.sh]
-  status: open
+  status: fixed
+  fix: 40cff3daa
+  tests:
+    - "kind:security-attacks#member_handoff_outside_placement_refused"
+    - integrations/kubernetes/internal/crossplaneadapter.TestHandoffCreatesOnlyWhatThePlacementPlaces
+  mutation: "the placement check skipped in the adapter's hand-off scope turns TestHandoffCreatesOnlyWhatThePlacementPlaces red. A member holds no Kubernetes identity on the hub (it joins through the registry with signed snapshots, cluster-join.sh claims 1 to 7): its only write on the hub is a signed hand-off intent the hub's adapter applies, and the live case member_handoff_outside_placement_refused runs it against a real API server with nothing written outside the placement or registry."
   # Needs two clusters (cluster-join.sh's hub and member). P12 writes it:
   # with the member's hub identity, kubectl create of an object outside its
   # status is Forbidden and nothing is created; then close this row with the
   # case as its test.
-  live:
-    - kind:security-attacks#member_cannot_write_hub
 # P11 (red team round, one defect review per actor A1 to A10; working reports
 # /tmp/sec-c/redteam-A<n>.md, never committed). Confirmed paths are fixed
 # below; refuted probes cite the test that pins the refusal in each report.
