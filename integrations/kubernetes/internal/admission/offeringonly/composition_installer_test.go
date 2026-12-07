@@ -194,10 +194,10 @@ func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	allowed(t, as("system:serviceaccount:kube-system:generic-garbage-collector").Delete(ctx, src))
 
 	// The installer writes what its charts install, Helm's release storage
-	// among it; the vcluster it installs writes the kubeconfig it exports,
-	// under whatever release name the composition gave it, and the Secrets
-	// and ConfigMaps it syncs, never a composed one; its workloads' account
-	// is no writer.
+	// among it. The vcluster writer is checked by name only: any vc-*
+	// account of the namespace but vc-workload-* writes a Secret or
+	// ConfigMap under any name, never a composed one; the policy does not
+	// tie the account to a release the installer installed.
 	allowed(t, sa(installer).Create(ctx, secretIn(envNS, "sh.helm.release.v1."+uniq("env")+".v1")))
 	// An object another writer created is never adopted, by Crossplane core
 	// either: the composition stays unready until it is removed.

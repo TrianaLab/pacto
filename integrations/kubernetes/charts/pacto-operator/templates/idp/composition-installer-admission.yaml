@@ -23,11 +23,14 @@ Flux source of any kind (HelmChart and ExternalArtifact included), a
 HelmRelease, a Kustomization, a ConfigMap or a Secret. Nobody else writes there, so no object another
 writer created ahead of a composition, and no reference a release reads
 (chartRef, sourceRef, valuesFrom, kubeConfig, substituteFrom), exists to win
-a race with it. The vcluster is the account vc-<release> of a release the
-installer installed, whatever the release is named and wherever it exports
-its kubeconfig; it writes the Secrets and ConfigMaps it exports and syncs,
-never a composed one, and its workloads' account vc-workload-<release> is no
-writer. The root CA publisher writes kube-root-ca.crt. The namespace
+a race with it. The vcluster writer is what the CEL checks, by name only:
+any ServiceAccount of the same namespace whose name starts with vc- (the
+vcluster chart names its account vc-<release>), except vc-workload-*, may
+write a Secret or ConfigMap that neither the new nor the old object marks
+composed (crossplane.io/composite), whatever the object is named. The policy
+reads no other object, so it does not check that a release the installer
+installed created that account: who may create a vc-* ServiceAccount, or a
+token for one, in pacto-env-<environment> is up to RBAC there. The root CA publisher writes kube-root-ca.crt. The namespace
 controller and garbage collector delete, and a metadata-only update (a
 controller's finalizer, a reconcile request) is not checked; an owner
 reference or the composed label is a change. Nobody, Crossplane core

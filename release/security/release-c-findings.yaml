@@ -3316,8 +3316,10 @@
     - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
     - kind:security-attacks#installer_namespace_writers
   mutation: 'Restricting the vcluster variable to no resource kinds turned TestCompositionInstallerNamespaceWriters red (vc-<release> could not write the kubeconfig it exports under a name of its own). Restored green.'
-  # The vcluster is the account vc-<release> of a release the installer
-  # installed in pacto-env-*, whatever the release is named and wherever
-  # it exports: vcluster names its ServiceAccount after the release, and
-  # only the namespace's writers create what installs it. vc-workload-*
-  # is no writer.
+  # What the CEL checks (softened by sec-c p12 fixL; a tie to the release
+  # needs a param or a lookup the policy does not have): in pacto-env-*,
+  # any ServiceAccount of that namespace named vc-*, except vc-workload-*,
+  # writes a ConfigMap or Secret that neither the new nor the old object
+  # marks composed, whatever it is named. It does not check that a release
+  # the installer installed created the account; RBAC decides who creates a
+  # vc-* ServiceAccount or its token there.
