@@ -136,10 +136,54 @@ func TestNoSurfaceLeaksTheCanary(t *testing.T) {
 			refused("evidence send", err)
 			return out
 		}},
+		{"OpenCost and child installation tokens in source state", func(t *testing.T) []byte {
+			// Each stub echoes the token it was sent: in a 200 that is no
+			// answer and in a 500 (SEC-C-067).
+			var out []byte
+			for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
+				echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(status)
+					_, _ = w.Write([]byte(`{"code":"` + r.Header.Get("Authorization") + `","message":"` + r.Header.Get("Authorization") + `"}`))
+				}))
+				now := func() time.Time { return time.Unix(0, 0) }
+				for _, src := range []fleet.Source{
+					fleetsrc.NewOpenCostSource(fleetsrc.OpenCostSpec{Name: "cost", URL: echo.URL, Token: canary}, nil, now),
+					fleetsrc.NewInstallationSource(fleetsrc.InstallationSpec{Name: "eu", URL: echo.URL, Token: canary}, nil, nil, now),
+				} {
+					col, err := src.Collect(t.Context())
+					out = append(append(out, mustJSON(t, col)...), errText(err)...)
+				}
+				echo.Close()
+			}
+			return out
+		}},
+		{"gate provider credential in verdicts", func(t *testing.T) []byte {
+			// The provider echoes its bearer credential in its answer (SEC-C-068).
+			const subject = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+			echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"subject": subject, "result": "Fail", "message": r.Header.Get("Authorization"),
+					"citation": map[string]string{"auth": r.Header.Get("Authorization")}})
+			}))
+			defer echo.Close()
+			gates, err := delivery.NewGates([]delivery.ProviderConfig{{Name: "checks", Type: delivery.ProviderHTTP, URL: echo.URL, AllowPrivate: true, Token: canary}}, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := delivery.RunChecks(t.Context(), gates, []delivery.GateCheck{{Name: "checks", Provider: "checks"}}, delivery.GateInput{Subjects: []string{subject}})
+			if len(v) != 1 || v[0].Result != delivery.Fail {
+				t.Fatalf("verdicts = %+v: the provider was not read", v)
+			}
+			return mustJSON(t, v)
+		}},
 		{"OpenAPI document", func(t *testing.T) []byte {
 			doc, err := os.ReadFile("../../pkg/dashboard/frontend/src/lib/generated/openapi.json")
 			if err != nil {
 				t.Fatal(err)
+			}
+			// No Audit log export is served yet (SEC-C-070): the route that
+			// adds one adds its NDJSON and CSV rows to this sweep.
+			if bytes.Contains(doc, []byte(`"/api/audit`)) {
+				t.Error("an Audit log route is served: add its export rows to TestNoSurfaceLeaksTheCanary")
 			}
 			for _, bad := range []string{"Bearer ", "://bot:", "token="} {
 				if bytes.Contains(doc, []byte(bad)) {
