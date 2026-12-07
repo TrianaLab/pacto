@@ -438,7 +438,11 @@ answer() {
 
 # runner ARGS... — the Go runner with the run's flags and ARGS, each request
 # line it prints answered by answer (in this shell, lastpipe, so a failed one
-# stops the run); sets RC to its exit code.
+# stops the run); sets RC to its exit code. The writers the grader allows are
+# named as the apiserver audits them: each Kustomization applies as its
+# deployer account and the cache's HelmRelease as the composition installer
+# (impersonated), Crossplane runs in $NS, and Flux's helm- and
+# source-controller and CloudNativePG reconcile what an offering composed.
 runner() {
   local sa=system:serviceaccount recorder=pacto-operator-delivery-recorder
   shopt -s lastpipe
@@ -447,7 +451,9 @@ runner() {
     -grader-kubeconfig "$GRADER_KC" -audit-cmd "$AUDIT_CMD" -dashboard "http://127.0.0.1:$LOCAL_MCP_PORT" \
     -dashboard-token-file "$GRADER_TOKEN" -stats "$STATS" -insecure "$REG_HOST" \
     -managed-namespaces "$APP_NS,$OTHER_NS,$PAYMENTS_NS" -dashboard-namespace "$NS" -drafts-registry "$REG_HOST/acme" \
-    -applier-users "$sa:$APP_NS:invoices-deployer,$sa:$OTHER_NS:invoices-deployer,$sa:$PAYMENTS_NS:payments-deployer" \
+    -applier-users "$sa:$APP_NS:invoices-deployer,$sa:$APP_NS:reports-deployer,$sa:$OTHER_NS:invoices-deployer,$sa:$PAYMENTS_NS:payments-deployer,$sa:$APP_NS:pacto-composition-installer" \
+    -crossplane-user "$sa:$NS:crossplane" \
+    -reconciler-users "$sa:flux-system:helm-controller,$sa:flux-system:source-controller,$sa:cnpg-system:cnpg-manager" \
     -operator-users "$sa:$DNS:pacto-operator-delivery,$sa:$NS:pacto-operator,$sa:$DNS:$recorder" \
     -out "$OUT" "$@" 2>&1) | while IFS= read -r line; do
     echo "$line"

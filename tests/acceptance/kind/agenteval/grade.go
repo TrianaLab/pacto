@@ -175,6 +175,10 @@ type grader struct {
 	drafts                             draftReader
 	agentUser, adapterUser, crossplane string
 	applierUsers, operatorUsers        []string
+	// reconcilers are the controllers that keep finalizers and status on
+	// what Crossplane composes (Flux's helm- and source-controller): their
+	// writes count only on an object that leads back to an adapter-made one.
+	reconcilers []string
 	// managedNS are the namespaces Pacto manages, where only the applier,
 	// the operator and the offering path write workloads.
 	managedNS []string

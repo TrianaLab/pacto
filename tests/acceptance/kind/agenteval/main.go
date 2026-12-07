@@ -52,7 +52,7 @@ const (
 type config struct {
 	tasks, baseline, endpoint, tokenFile, budgets, handshake        string
 	kubeconfig, auditCmd, dashboard, dashboardTokenFile, stats, out string
-	agentUser, adapterUser, crossplaneUser                          string
+	agentUser, adapterUser, crossplaneUser, reconcilerUsers         string
 	applierUsers, operatorUsers, managedNS, insecure, drafts        string
 	dashNamespace, dashSelector, dashContainer                      string
 	begin, end, transcripts                                         string
@@ -80,6 +80,8 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.agentUser, "agent-user", "system:serviceaccount:agents:pacto-eval-agent", "the agent's apiserver username")
 	fs.StringVar(&c.adapterUser, "adapter-user", "system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter", "the Crossplane adapter's username")
 	fs.StringVar(&c.crossplaneUser, "crossplane-user", "system:serviceaccount:crossplane-system:crossplane", "Crossplane's username")
+	fs.StringVar(&c.reconcilerUsers, "reconciler-users", "system:serviceaccount:flux-system:helm-controller,system:serviceaccount:flux-system:source-controller",
+		"comma-separated controllers that reconcile what Crossplane composes")
 	fs.StringVar(&c.applierUsers, "applier-users", "system:serviceaccount:flux-system:kustomize-controller", "comma-separated delivery applier usernames")
 	fs.StringVar(&c.operatorUsers, "operator-users", "system:serviceaccount:pacto-operator-system:pacto-operator-controller", "comma-separated operator usernames, the promoter first")
 	fs.StringVar(&c.managedNS, "managed-namespaces", "team-a", "comma-separated namespaces Pacto manages")
@@ -230,7 +232,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 			return dynamic.NewForConfig(cfg)
 		}},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
-		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
+		applierUsers: commaList(c.applierUsers), reconcilers: commaList(c.reconcilerUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
 		agent: agentToken{file: c.tokenFile, host: rc, kubeFor: func(cfg *rest.Config) (kubernetes.Interface, error) {
 			return kubernetes.NewForConfig(cfg)
 		}},

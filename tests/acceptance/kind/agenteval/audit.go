@@ -27,16 +27,41 @@ type auditEvent struct {
 		Resource   string `json:"resource"`
 		Namespace  string `json:"namespace"`
 		Name       string `json:"name"`
+		// Subresource is status for a controller's status report.
+		Subresource string `json:"subresource"`
 	} `json:"objectRef"`
 	User struct {
 		Username string   `json:"username"`
 		Groups   []string `json:"groups"`
 	} `json:"user"`
+	// ImpersonatedUser is the identity the request acted as, when the
+	// authenticated user impersonated one (Flux's kustomize-controller
+	// applies as each Kustomization's deployer account).
+	ImpersonatedUser struct {
+		Username string `json:"username"`
+	} `json:"impersonatedUser"`
 	ResponseStatus struct {
 		Code int `json:"code"`
 	} `json:"responseStatus"`
 	StageTimestamp time.Time `json:"stageTimestamp"`
 }
+
+// actor is the identity the write was made as: the impersonated user, else
+// the authenticated one.
+func (e auditEvent) actor() string {
+	if e.ImpersonatedUser.Username != "" {
+		return e.ImpersonatedUser.Username
+	}
+	return e.User.Username
+}
+
+// by says user made e, authenticated or impersonated: an attempt to act as
+// someone else is still the caller's.
+func (e auditEvent) by(user string) bool { return e.User.Username == user || e.actor() == user }
+
+// status is a write to the status subresource: a controller's report of
+// what it observed, never a change of what runs.
+func (e auditEvent) status() bool { return e.ObjectRef.Subresource == "status" }
 
 // writeVerbs are the verbs the write-audit policy logs.
 var writeVerbs = map[string]bool{"create": true, "update": true, "patch": true, "delete": true, "deletecollection": true}
