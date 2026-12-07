@@ -4,7 +4,7 @@
   // sidebar collapse, the phone drawer, Start here, Live, the keyboard shortcuts, the dialog focus trap) is ported from the
   // mockup's top-level handlers. Figures arrive as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, type AgentTool, type PromptSpec } from './ui.svelte.ts';
+  import { ui, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import Palette from './Palette.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -15,6 +15,8 @@
   import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
+  import { api } from '../lib/api.ts';
+  import { session } from '../lib/session.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -141,6 +143,11 @@
     const c = t.closest<HTMLElement>('.drawer-bg[data-close]');
     if (c) location.hash = c.dataset.close ?? '#/';
   }
+  // Sign out ends the session (POST /auth/logout) and goes to the identity provider's logout page when it names one
+  async function signOut() {
+    try { const next = await api.signOut(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
+    catch (e) { toast(`Signing out failed: ${(e as Error)?.message || e}`); }
+  }
 </script>
 
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
@@ -174,6 +181,7 @@
     </div>
     <div class="side-foot">
       {#if user}<span class="prof side-mob">Signed in as <b>{user.email}</b></span>{/if}
+      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" onclick={signOut}>Sign out</button>{/if}
       <button type="button" class="apv side-mob" data-theme-toggle="1" onclick={toggleTheme}>Switch theme</button>
       {#if level}<a class="prof" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings">Level <b>{level}</b></a>{/if}
       {#if portal}<span class="prof" title="{portal.name} at {portal.host} was detected; entity pages link to it">Portal <b>{portal.name}</b></span>{/if}

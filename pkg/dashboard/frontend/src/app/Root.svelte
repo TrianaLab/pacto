@@ -7,7 +7,12 @@
   import { route, DRILL } from './router.ts';
   import { frame } from './data/frame.svelte.ts';
   import { poll, setPaused } from './data/live.svelte.ts';
+  import SignIn from './SignIn.svelte';
+  import { session, hostSignsIn } from '../lib/session.svelte.ts';
 
+  // a shared dashboard people sign in to shows only its sign-in screen until they do; a host that signs people in itself
+  // (the browser demo) never gates
+  const gated = $derived(!!session.data && session.data.mode === 'shared' && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
   const res = $derived(route(nav.hash));
   $effect(() => {
     if (res.kind === 'redirect') location.replace(res.to);
@@ -17,7 +22,9 @@
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
+{#if gated}<SignIn />{:else}
 <Frame version={frame.version} user={frame.user} level={frame.level} portal={frame.portal} attention={frame.attention} inbox={frame.inbox} sources={frame.sources} bind:paused={() => poll.paused, setPaused} {overview}>
   {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>
+{/if}

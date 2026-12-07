@@ -13,7 +13,10 @@ import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installPalette } from './data/api/home.ts';
+import { takeSignInLink } from '../lib/signInLink.ts';
 
+// a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
+takeSignInLink();
 // a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
 if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)

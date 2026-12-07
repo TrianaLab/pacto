@@ -5,6 +5,7 @@ import { api, type ProductOverview, type Session, type MeAnswer } from '../../li
 import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
 import { promptCtx } from '../kit/prompts.ts';
+import { session as auth } from '../../lib/session.svelte.ts';
 
 type Caps = components['schemas']['CapabilitiesOutputBody'];
 
@@ -84,6 +85,8 @@ export async function loadFrame() {
     api.capabilities().catch(() => null),
   ]);
   frame.version = versionOf(health?.version);
+  // the sign-in gate (Root) and the Sign out control read the shared session store
+  auth.data = session; auth.loaded = true;
   frame.user = userOf(session, me);
   frame.caps = caps;
   frame.level = levelOf(caps);
