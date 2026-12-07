@@ -197,6 +197,13 @@ func refusedWith(r *refusal.Refusal, key string, v, before any) (*mcpsdk.CallToo
 
 // hasRefusal reports whether a result's structured content carries a
 // refusal, as refusalResult builds it.
+// serveRemote serves every refusal of an HTTP server (servedRefusals).
+func serveRemote(server *mcpsdk.Server, transport string) {
+	if transport == "http" {
+		server.AddReceivingMiddleware(servedRefusals)
+	}
+}
+
 // servedRefusals answers every tool's refusal over HTTP served
 // (refusal.Refusal.Served): a registry or cluster call's failure reads in
 // fixed words, so a remote caller never learns what answered at an address

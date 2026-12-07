@@ -177,7 +177,9 @@ func TestRevisionEnvironmentsBounded(t *testing.T) {
 	if n := len(w.envOps(fmt.Sprintf("pr-%03d", delivery.MaxRevisionEnvironments))); n != 0 {
 		t.Fatalf("an environment past the bound raised %d operations", n)
 	}
-	if !slices.ContainsFunc(st.unread, func(u string) bool { return strings.Contains(u, "declares 35 environments with an offering; only the first 32 are provisioned") }) {
+	if !slices.ContainsFunc(st.unread, func(u string) bool {
+		return strings.Contains(u, "declares 35 environments with an offering; only the first 32 are provisioned")
+	}) {
 		t.Fatalf("unread %q", st.unread)
 	}
 }

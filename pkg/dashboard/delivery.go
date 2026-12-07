@@ -146,7 +146,7 @@ func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, erro
 	switch e := v.(type) {
 	case *DeliveryError:
 		out := *e
-		out.Refusal = e.Refusal.Served()
+		out.Refusal = e.Served()
 		out.Detail, out.Refusals = out.Message, servedAll(e.Refusals)
 		return &out, nil
 	case *huma.ErrorModel:

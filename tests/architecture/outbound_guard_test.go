@@ -50,6 +50,7 @@ var outboundFetches = map[string]string{
 
 	"pkg/capability/invoke.go":              "a contract-declared server: redirects refused, 30 s timeout; the MCP caller dials through netguard (internal/mcp bundleServerClient)",
 	"pkg/delivery/budget.go":                "error budget sources dial through providerClient (netguard.Transport, as gate providers), redirects refused, 1 MiB answer cap, budgetTimeout",
+	"pkg/delivery/mira.go":                  "Mira gate and budget pages dial through the gate provider's client (netguard.Transport, as gate providers), asked uncompressed, rows counted as they stream, miraMaxPageBytes answer cap, the provider's CheckTimeout",
 	"pkg/delivery/gate.go":                  "gate providers dial through netguard.Transport, redirects re-checked at dial, 1 MiB answer cap, CheckTimeout",
 	"pkg/doc/swaggerproxy.go":               "the Try-it proxy forwards only to the --target URLs the person names (allowlist rebuilt from them) and hands redirects back to the browser",
 	"pkg/evidenceingest/provisioned.go":     "reads the provisioning reports of the Evidence Servers the installer (--evidence-url) or the person (--evidence-url, $PACTO_EVIDENCE_SOURCE_URL) names; every caller passes a 10 s client, body capped at MaxTargetsBodyBytes",
