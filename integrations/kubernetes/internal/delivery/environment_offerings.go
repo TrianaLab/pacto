@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"io/fs"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -81,7 +82,8 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 		st.unread = append(st.unread, "the environment operations: "+err.Error())
 		return
 	}
-	names := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
+	names, over := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
+	st.unread = append(st.unread, over...)
 	if len(names) > 0 {
 		r.ensureEnvironmentNamespace(ctx, st)
 	}
@@ -112,23 +114,32 @@ func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, 
 }
 
 // environmentNames are the environments to look at: declared on an
-// offering by an accepted revision or a rung, or changed by an operation.
-func environmentNames(accepted []delivery.AcceptedRevision, rungs map[string]contract.EnvironmentOffering, ops map[string][]dv1.Operation) []string {
-	names := map[string]bool{}
+// offering by an accepted revision, at most
+// delivery.MaxRevisionEnvironments of each (over says which revisions
+// declared more), or by a rung, or changed by an operation.
+func environmentNames(accepted []delivery.AcceptedRevision, rungs map[string]contract.EnvironmentOffering, ops map[string][]dv1.Operation) (names []string, over []string) {
+	set := map[string]bool{}
 	for _, a := range accepted {
+		n := 0
 		for _, e := range a.Contract.Environments {
-			if e.Offering != nil {
-				names[e.Name] = true
+			if e.Offering == nil {
+				continue
 			}
+			if n++; n <= delivery.MaxRevisionEnvironments {
+				set[e.Name] = true
+			}
+		}
+		if n > delivery.MaxRevisionEnvironments {
+			over = append(over, fmt.Sprintf("%s declares %d environments with an offering; only the first %d are provisioned", a.Revision, n, delivery.MaxRevisionEnvironments))
 		}
 	}
 	for n := range rungs {
-		names[n] = true
+		set[n] = true
 	}
 	for n := range ops {
-		names[n] = true
+		set[n] = true
 	}
-	return slices.Sorted(maps.Keys(names))
+	return slices.Sorted(maps.Keys(set)), over
 }
 
 // environmentOps are the environment operations in the delivery

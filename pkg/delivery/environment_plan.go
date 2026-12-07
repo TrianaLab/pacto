@@ -46,6 +46,12 @@ type AcceptedRevision struct {
 	Accepted             time.Time
 }
 
+// MaxRevisionEnvironments is the most environments with an offering one
+// accepted revision provisions, the 2.6 schema's environments maxItems: a
+// revision of an older version that declares more provisions the first ones
+// alone (sec-c p12 F13).
+const MaxRevisionEnvironments = 32
+
 // EnvironmentDeclaration is one declaration of an environment built from
 // an offering: by a service's newest accepted revision (Source contract)
 // or by a rung of the installation ladder (Source ladder, no Service).

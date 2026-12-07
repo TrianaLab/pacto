@@ -892,6 +892,7 @@
     },
     "environments": {
       "type": "array",
+      "maxItems": 32,
       "description": "The environments this service runs in, each with the configuration values it uses there and optionally its lifetime, expiry and owner. Pacto checks every environment's values against the schema of each configuration they name. It applies nothing.",
       "items": {
         "type": "object",

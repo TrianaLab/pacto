@@ -38,7 +38,8 @@ proceeds with no person; production, a rung, any other target, a contract's
 environment that is not temporary and an owner past
 `platform.environments.maxUnattendedPerOwner` wait for a person. The cap
 counts every environment the service's accepted contract declares, under the
-service's own owner. An agent drafts the same request with `pacto_edit add_environments`
+service's own owner. A contract declares at most 32 environments, and Pacto
+provisions at most 32 from one accepted revision. An agent drafts the same request with `pacto_edit add_environments`
 and `pacto_block_plan`. A rung of the installation ladder comes from the chart
 value `delivery.environments.offerings` instead
 ([Delivery reference: environments](integrations/kubernetes/delivery-environments.md#rungs-built-from-offerings)).

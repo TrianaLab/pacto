@@ -9,6 +9,8 @@ package delivery
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -152,6 +154,31 @@ func TestRaiseEnvironmentForContractDeclaration(t *testing.T) {
 		s.Actor.User != promoterSA || s.IntentDigest != delivery.IntentDigest(s, delivery.StageSpec{}) || s.Params.PlanDigest == "" ||
 		!strings.HasPrefix(s.Reason, "create environment pr-482") || !controllerutil.ContainsFinalizer(&o, dv1.RecordFinalizer) || o.Namespace != ns {
 		t.Fatalf("operation %+v", o)
+	}
+}
+
+// TestRevisionEnvironmentsBounded: one accepted revision raises the
+// provision operations of at most delivery.MaxRevisionEnvironments
+// environments; the pass says the rest were not read, so a contract of an
+// older version with no maxItems cannot flood the delivery namespace
+// (sec-c p12 F13).
+func TestRevisionEnvironmentsBounded(t *testing.T) {
+	var envs []contract.Environment
+	for i := range delivery.MaxRevisionEnvironments + 3 {
+		e := pr482(envLater, 2)
+		e.Name = fmt.Sprintf("pr-%03d", i)
+		envs = append(envs, e)
+	}
+	w := newEnvWorld(t, payments090("ci@acme", delivery.ClassCI, envs...))
+	st := w.raise()
+	if n := len(w.envOps("pr-000")); n != 1 {
+		t.Fatalf("the first environment raised %d operations", n)
+	}
+	if n := len(w.envOps(fmt.Sprintf("pr-%03d", delivery.MaxRevisionEnvironments))); n != 0 {
+		t.Fatalf("an environment past the bound raised %d operations", n)
+	}
+	if !slices.ContainsFunc(st.unread, func(u string) bool { return strings.Contains(u, "declares 35 environments with an offering; only the first 32 are provisioned") }) {
+		t.Fatalf("unread %q", st.unread)
 	}
 }
 
