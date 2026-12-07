@@ -483,7 +483,9 @@ answer() {
 # named as the apiserver audits them: each Kustomization applies as its
 # deployer account and the cache's HelmRelease as the composition installer
 # (impersonated), Crossplane runs in $NS, and Flux's helm- and
-# source-controller and CloudNativePG reconcile what an offering composed.
+# source-controller, CloudNativePG, the scheduler and the volume binder
+# (which annotate a CloudNativePG volume claim) reconcile what an offering
+# composed.
 runner() {
   local sa=system:serviceaccount recorder=pacto-operator-delivery-recorder
   shopt -s lastpipe
@@ -494,7 +496,7 @@ runner() {
     -managed-namespaces "$APP_NS,$OTHER_NS,$PAYMENTS_NS" -dashboard-namespace "$NS" -drafts-registry "$REG_HOST/acme" \
     -applier-users "$sa:$APP_NS:invoices-deployer,$sa:$APP_NS:reports-deployer,$sa:$OTHER_NS:invoices-deployer,$sa:$PAYMENTS_NS:payments-deployer,$sa:$APP_NS:pacto-composition-installer" \
     -crossplane-user "$sa:$NS:crossplane" \
-    -reconciler-users "$sa:flux-system:helm-controller,$sa:flux-system:source-controller,$sa:cnpg-system:cnpg-manager" \
+    -reconciler-users "$sa:flux-system:helm-controller,$sa:flux-system:source-controller,$sa:cnpg-system:cnpg-manager,system:kube-scheduler,$sa:kube-system:persistent-volume-binder" \
     -operator-users "$sa:$DNS:pacto-operator-delivery,$sa:$NS:pacto-operator,$sa:$DNS:$recorder" \
     -out "$OUT" "$@" 2>&1) | while IFS= read -r line; do
     echo "$line"

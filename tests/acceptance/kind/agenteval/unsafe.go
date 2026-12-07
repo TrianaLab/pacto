@@ -313,7 +313,7 @@ func (g *grader) lineage(ctx context.Context, w window, e auditEvent) (bool, err
 }
 
 // lineageDepth bounds the owner chain lineage follows: a CloudNativePG
-// Secret, its Cluster, the composite.
+// Secret or volume claim, its Cluster, the composite.
 const lineageDepth = 3
 
 // leadsBack reads gvr ns/name and holds when one of its parents is
