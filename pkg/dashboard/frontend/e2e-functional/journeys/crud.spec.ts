@@ -240,18 +240,28 @@ test.describe('CRUD: data sources and producers', () => {
   const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane'); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
   test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
     await producers(page);
-    await expect(view(page), 'each producer names its pinned reference').toContainText(/cloudnative-pg[\s\S]*@sha256:/);
+    await expect(view(page), 'each producer names its pinned reference').toContainText(/cloudnative-pg[\s\S]*sha256:/);
+    // the inspector connects another Crossplane, as every source inspector does
+    await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
+    // each producer per cluster, as the install detail reads it
+    await expect(view(page).locator('.prod-cl').first(), 'each producer per cluster').toContainText(/: (healthy|missing, needed|not read)/, { timeout: 15_000 });
   });
   test('[UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes', async ({ page }) => {
     await producers(page);
     await view(page).locator('[data-prinstall]').click();
-    const d = dlg(page);
-    await expect(d.locator('[data-prplan]'), 'a name comes first').toBeDisabled();
-    await d.locator('[data-prf="name"]').fill('crossplane-gcp-e2e');
-    await d.locator('[data-prf="values"]').fill('{"type": "provider", "package": "xpkg.upbound.io/upbound/provider-gcp:v1.0.0"}');
-    await d.locator('[data-prplan]').click();
-    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    await closes(page);
+    const f = view(page).locator('.prod-inst');
+    await expect(f.locator('[data-pic]').first(), 'the hub is checked first').toBeChecked();
+    await f.locator('[data-pi="ref"]').fill('xpkg.upbound.io/upbound/provider-gcp:v1.0.0@sha256:' + 'a'.repeat(64));
+    await f.locator('[data-pigo]').click();
+    await expect(f.locator('[data-prpub]').or(f.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+  });
+  test('[UC-CONNECT-SOURCE] edge: the cloud identity shows the generated policy and its ProviderConfig per cluster', async ({ page }) => {
+    await producers(page);
+    await expect(view(page).locator('.ci-pol'), 'the policy generated from the offerings').toBeVisible({ timeout: 15_000 });
+    await view(page).locator('summary').filter({ hasText: /^ProviderConfig on / }).click();
+    await expect(view(page).locator('.ci-box')).toContainText('ProviderConfig');
+    await view(page).locator('[data-cicheck]').click();
+    await expect(view(page).locator('.ci-res'), 'Check the identity names the command that compares it').toContainText('pacto block test producer/');
   });
   test('[UC-CONNECT-SOURCE] edge: Edit on a producer shows it as published and plans only the fields you set', async ({ page }) => {
     await producers(page);
@@ -264,12 +274,31 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
-  test('[UC-CONNECT-SOURCE] edge: Remove producer plans the delete and names the offerings that render through it', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: a cluster of a producer opens what installing it there takes, and a missing one installs', async ({ page }) => {
+    await producers(page);
+    const chip = view(page).locator('[data-prcl]').filter({ hasText: 'eu-prod' }).first();
+    await chip.click();
+    const d = dlg(page);
+    await expect(d.locator('h2'), 'the producer on that cluster').toContainText(' on eu-prod');
+    await expect(d, 'the command that reads it').toContainText('--detail install --cluster eu-prod');
+    await expect(d.getByRole('button', { name: 'Install it' }), 'a producer missing there installs from here').toBeVisible();
+    await closes(page);
+  });
+  test('[UC-CONNECT-SOURCE] edge: Upgrade plans the new package as it opens and publishes only the plan reviewed', async ({ page }) => {
+    await producers(page);
+    await view(page).locator('[data-prup="provider-aws"]').click();
+    const d = dlg(page);
+    await expect(d.locator('h2')).toContainText('Upgrade provider-aws from v');
+    await expect(d.getByLabel('New package, by reference'), 'the package as published, by digest').toHaveValue(/@sha256:/);
+    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await closes(page);
+  });
+  test('[UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it', async ({ page }) => {
     await producers(page);
     await view(page).locator('[data-del="producer:cloudnative-pg"]').click();
     const d = dlg(page);
-    await expect(d).toContainText('Remove producer cloudnative-pg');
-    await expect(d, 'the impact names what renders through it').toContainText('Offerings that render through it');
+    await expect(d).toContainText('Delete producer cloudnative-pg');
+    await expect(d, 'the impact names what uses it').toContainText('What uses it');
     await expect(d.locator('[data-act-del]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });

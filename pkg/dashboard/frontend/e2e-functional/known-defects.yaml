@@ -13,10 +13,7 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
-  - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ select:Add an environment to ' }
-  - { defect: D-184, finding: build-13 build-19, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-205, finding: catalog-25 catalog-26 catalog-27 catalog-29, match: '^(x-sources-crossplane@\d+ select:Cluster|x-sources-crossplane@\d+ select:Provider|x-sources-crossplane@\d+ select:\* on hub binds to|x-sources-crossplane@\d+ text:Add by referenceany OCI package \(\*, \* or|x-sources-crossplane@\d+ text:Role ARN|x-sources-crossplane@\d+ toggle:\*|x-sources-crossplane@\d+ toggle:hub \(control plane\)|x-sources-touched@\d+ text:Search by kind, name, cluster or block)$' }
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
@@ -28,8 +25,17 @@ asymmetry:
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:(Edit|Install a producer|Remove producer)( > .+)?$' }
-  - { spec: UC-CONNECT-SOURCE, asserts: 'Remove producer', match: '^x-sources-crossplane copy button:Code => button:Remove producer > button:Code$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
+  # every source inspector connects another instance of its kind; the mockup's Crossplane card has none
+  - { spec: UC-CONNECT-SOURCE, asserts: 'Connect another', match: '^x-sources-crossplane extra link:Connect another$' }
+  # the upgrade's confirm publishes only a plan the kernel answered with no refusal: disabled while the typed package is refused
+  - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(mockup [^,]+, real disabled\)$' }
+  # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
+  # manifests at the govern level, the agent's prompt and Install it where it is missing); the mockup's names are sw words
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt: Producer .+|Close|Code|Install it))?|effect button:<data rows> \(mockup [^,]+, real open[^)]*\))$' }
+  # an upgrade names the package it moves to: the mockup's dialog upgrades to a version its seeded catalog knows, the kernel
+  # reads no catalog of package versions, so the person names it by reference
+  - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
   - { spec: UC-GITOPS-GATE, asserts: 'Adopt', match: '^x-sources-touched extra button:(Adopt|Change step|Release)( > .+)?$' }
   - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
@@ -41,7 +47,6 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) (button:.+? > )?button:Gate into <env>: waves' }
   - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }
-  - { defect: D-184, finding: build-13 build-19, match: '^build-envs effect select:Add an environment to' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
@@ -53,13 +58,10 @@ asymmetry:
   - { spec: UC-REPO-BADGE, asserts: 'CI run', match: '^repository extra link:CI run$' }
   - { spec: UC-REPO-BADGE, asserts: 'pacto ci init', match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-184, finding: build-13 build-19, match: '^(build-envs missing button:<env> > button:Gate into <env>: waves|build-envs missing button:<env> > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:Gate into <env>: budget > button:Close|build-envs missing button:Why <env>\? > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:\* > button:Why is <env> \(<env>-<env>\) here\?)$' }
   # the real chart's keys the mockup's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
   # Secret and trusted-root names typed as text) and the settings declarations' chain blocks; UC-SETTINGS asserts them
   - { spec: UC-SETTINGS, asserts: 'Every chart value', match: '^(settings|x-settings-breakglass) extra (button:(\*@settings-#published · .*|AdvancedReplicas, leader election and metrics · |Every chart valuethe rest of \* · # settin|SecurityWhat admission refuses and where the vul)|link:The gates on the Build map|select:(\*|Argo CD|Cloud inventory|Flux)|text:(\*|\*#key|\*#secretName|\*\.\*|Agent groups|Backstage token|Public badges|Trusted root|delivery\.\*\.retireAfter|fullnameOverride|insecureRegistries|nameOverride|platform\.\*\.[A-Za-z]+|registryPullSecret))$' }
-  - { defect: D-205, finding: catalog-25 catalog-26 catalog-27, match: '^(x-sources-crossplane extra link:Connect another|x-sources-crossplane missing button:<data rows>|x-sources-crossplane missing button:Audit log# events about Crossplane|x-sources-crossplane missing button:Check the identity|x-sources-crossplane missing button:Code|x-sources-crossplane missing button:Delete|x-sources-crossplane missing button:Delete > button:Agent prompt: Prepare this deletion: delete prod|x-sources-crossplane missing button:Delete > button:Close|x-sources-crossplane missing button:Delete > button:Code|x-sources-crossplane missing button:Install a producer|x-sources-crossplane missing button:Install it|x-sources-crossplane missing button:Install on missing clusters|x-sources-crossplane missing button:Plan the install|x-sources-crossplane missing button:Provider|x-sources-crossplane missing button:ProviderConfig on hub|x-sources-crossplane missing button:Terraform and CLI|x-sources-crossplane missing button:Upgrade|x-sources-crossplane missing button:Upgrade > button:Agent prompt: Prepare this deletion: upgrade \* f|x-sources-crossplane missing button:Upgrade > button:Close|x-sources-crossplane missing button:Upgrade > button:Code|x-sources-crossplane missing button:Upgrade > button:Upgrade \* from v#|x-sources-crossplane missing button:claims|x-sources-crossplane missing button:digest|x-sources-crossplane missing button:provider|x-sources-crossplane missing button:providers|x-sources-crossplane missing button:renders|x-sources-crossplane missing link:Add a trusted publisher in Settings|x-sources-crossplane missing link:Open in Audit log|x-sources-crossplane missing select:Cluster|x-sources-crossplane missing select:Provider|x-sources-crossplane missing select:\* on hub binds to|x-sources-crossplane missing text:Add by referenceany OCI package \(\*, \* or|x-sources-crossplane missing text:Role ARN|x-sources-crossplane missing toggle:\*|x-sources-crossplane missing toggle:hub \(control plane\)|x-sources-touched missing button:(\* approval# managed · # observed|\* · live# managed · # observed))$' }
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
-  - { defect: D-184, finding: build-13 build-19, match: '^(build\-envs\ missing\ button:<data\ rows>\ >\ opens\-button:Gate\ into\ \*:\ check|build\-envs\ missing\ button:<data\ rows>\ >\ opens\-button:Gate\ into\ \*:\ impact|build\-envs\ missing\ button:<data\ rows>\ >\ opens\-button:Why\ is\ production\ \(\*\-\*\)\ here\?|build\-envs\ missing\ button:<data\ rows>\ >\ opens\-heading:\#\ target\ \#\ current|build\-envs\ missing\ button:<data\ rows>\ >\ opens\-heading:not\ grouped\ \#|build\-envs\ missing\ button:Why\ <env>\?\ >\ opens\-button:Why\ is\ production\ \(\*\-\*\)\ here\?)$' }
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----

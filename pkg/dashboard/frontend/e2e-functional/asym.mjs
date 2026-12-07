@@ -67,7 +67,7 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // is one name: how many clusters a placement spans is the fleet's data
 // a folded gate chip on a Delivery step adds ", N changes waiting" only when changes wait at that step (MetroCore's fold,
 // as the working mockup's): whether any wait is the fleet's state, so the chip is one control with or without it
-const counts = (k) => k.replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+const counts = (k) => k.replace(/^button:Audit log(# events? )?about /, 'button:Audit log about ').replace(/\b(toggle|text):[a-z0-9*-]+ \(control plane\)/, '$1:<hub> (control plane)').replace(/select:(\S+) on \S+ binds to/, 'select:$1 on <cluster> binds to').replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -82,6 +82,9 @@ const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstag
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
+  // a federated installation's node reads its name, its state mark and the words "read-only, federated": the mockup's name
+  // folds to *, the demo's retail stays a word, so one class for the node
+  if (k === 'button' && !key.includes(' > ') && /^[a-z0-9*-]+[✓?▲✕]\*, federated$/.test(l)) return 'button:<installation>, federated';
   if (ENV_MAP && k === 'button' && (l === '*' || l === 'Why *?')) return key.replace(/^button:(Why )?\*/, 'button:$1<env>');
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   // the map toolbar's #only-problems reads "Only problems" on both; the mockup's page links an address with problems= in it,
