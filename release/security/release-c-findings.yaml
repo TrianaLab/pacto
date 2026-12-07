@@ -2036,12 +2036,12 @@
   source: codeql
   severity: low
   actor: n/a
-  scenario: CodeQL, the Trivy image scans and dependency review analyse only a pull request ref, and this branch's commits are not on PR #641 yet -> the security fixes of P0 to P9 are unread by those scanners.
+  scenario: CodeQL, the Trivy image scans and dependency review analyse only a pull request ref, and this branch's commits are not on the integration PR #646 yet (PR #641 merged before they existed) -> the security fixes of P0 to P9 are unread by those scanners.
   owner: 515-S13
   files: [.github/workflows/security.yml]
   status: open
-  # Re-check after the orchestrator batch-merges this branch into PR #641:
-  # open CodeQL alerts on refs/pull/641/merge are 0 (read each SARIF code
+  # Re-check after the orchestrator batch-merges this branch into feat/452-adoption-w8b (PR #646):
+  # open CodeQL alerts on refs/pull/646/merge are 0 (read each SARIF code
   # flow, fix, never dismiss); security-required green; Trivy image
   # fixable HIGH/CRITICAL 0; dependency review lists no new dependency.
 - id: SEC-C-078
