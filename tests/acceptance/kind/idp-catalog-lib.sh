@@ -116,11 +116,35 @@ idp_catalog_up() {
 # idp_trust_ci REF... — the organization's CI signs every REF once
 # (sign_as_ci, agent-lib.sh) and the installation is upgraded to trust that
 # private Sigstore's root as its publishers' trusted root.
+# helm --wait covers the operator, not the dashboard it manages: the new
+# operator mounts the root into the dashboard only once it leads, and that
+# re-roll used to land after a scenario had forwarded the old pod.
 idp_trust_ci() {
+  local cm
   KEYDIR="$KEYS" sign_as_ci "$@"
   helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
     --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+  deploy_exists pacto-dashboard || return 0
+  cm="$(dashboard_root_configmap)"
+  [ -n "$cm" ] || fail "the upgraded operator passes the dashboard no --dashboard-trusted-root-configmap"
+  eventually 40 dashboard_trusts "$cm" || fail "the operator never mounted the trusted root $cm into the dashboard"
+  wait_ready pacto-dashboard >/dev/null || fail "the dashboard did not roll out with the trusted root $cm"
+}
+
+# dashboard_root_configmap — the ConfigMap the operator's
+# --dashboard-trusted-root-configmap names, or nothing.
+dashboard_root_configmap() {
+  local flag=--dashboard-trusted-root-configmap=
+  kubectl -n "$NS" get deploy -o json | jq -r --arg f "$flag" \
+    '[.items[].spec.template.spec.containers[].args[]? | select(startswith($f)) | ltrimstr($f)][0] // empty'
+}
+
+# dashboard_trusts CM — the dashboard's pod template mounts CM as its trusted
+# root.
+dashboard_trusts() {
+  [ "$(kubectl -n "$NS" get deploy pacto-dashboard \
+    -o jsonpath='{.spec.template.spec.volumes[?(@.name=="trusted-root")].configMap.name}')" = "$1" ]
 }
 
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
