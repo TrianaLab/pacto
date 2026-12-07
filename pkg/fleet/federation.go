@@ -193,6 +193,9 @@ func (b *federationBudget) bound(a FederationAnswer, depth int) FederationAnswer
 		a.Completeness = CompletenessPartial
 	}
 	if a.Refused != refusal.FederationCycle && a.Refused != refusal.FederationDepthExceeded {
+		if a.Refused != "" { // a code this Pacto does not know: part of the answer was not understood
+			a.Completeness = CompletenessPartial
+		}
 		a.Refused = ""
 	}
 	services := a.Services[:0:0] // nil stays nil, empty stays empty; never aliases a

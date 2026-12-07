@@ -330,3 +330,21 @@ func TestFederationReservedChildrenShareOneBudget(t *testing.T) {
 		t.Fatalf("re-served children carry %d services", services)
 	}
 }
+
+// TestUncataloguedChildCodeMarksPartial pins S-27: a descendant a newer
+// child left out with a code this Pacto does not catalogue reads partial,
+// never complete, and the unknown code is not re-served.
+func TestUncataloguedChildCodeMarksPartial(t *testing.T) {
+	child := FederationAnswer{Installation: "key-eu", Completeness: CompletenessComplete, Children: []FederationAnswer{
+		{Installation: "key-eu-1", Completeness: CompletenessComplete, Refused: "SomethingNew2099"},
+		{Installation: "key-eu-2", Completeness: CompletenessComplete, Refused: refusal.FederationCycle},
+	}}
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:c", SourceKindInstallation, &Collection{Installation: &child})))
+	got := q.snap.Installations[0].FederationAnswer.Children
+	if len(got) != 2 || got[0].Completeness != CompletenessPartial || got[0].Refused != "" {
+		t.Fatalf("an uncatalogued code reads complete: %+v", got)
+	}
+	if got[1].Refused != refusal.FederationCycle || got[1].Completeness != CompletenessComplete {
+		t.Fatalf("a catalogued code is kept as answered: %+v", got[1])
+	}
+}
