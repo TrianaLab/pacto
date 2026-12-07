@@ -117,7 +117,14 @@ dump_environments() {
       message: .status.message, floor: .status.plan.floor.decision,
       notPassed: [.status.verdicts[]? | select(.result != "Pass") | {gate, result, message}]}' 2>/dev/null || true
     vc get operations.delivery.pacto.trianalab.io -A -o yaml 2>/dev/null | tail -200 || true
-    vc get "$XR_KINDS,configurations.pkg.crossplane.io" -A -o wide 2>/dev/null || true
+    # The member serves only the route and certificate kinds: a get naming
+    # another of XR_KINDS fails whole.
+    vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>/dev/null \
+      | jq -c '.items[]? | {k: .kind, n: "\(.metadata.namespace)/\(.metadata.name)",
+        c: [.status.conditions[]? | {type, status, reason, message}]}' 2>/dev/null || true
+    vc get configurations.pkg.crossplane.io,compositions.apiextensions.crossplane.io -o wide 2>/dev/null || true
+    vc -n "$ENV" get pactos.pacto.trianalab.io -o json 2>/dev/null | jq -c '.items[]? | {n: .metadata.name,
+      status: .status.contractStatus, findings: [.status.findings[]? | {code, severity, subject, message}]}' 2>/dev/null || true
     vc get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o wide 2>/dev/null || true
     vc -n "$IDP_NS" get deploy -o wide 2>/dev/null || true
     vc -n "$IDP_NS" logs "deploy/$ADAPTER" --tail=100 2>/dev/null || true
@@ -613,19 +620,23 @@ member_package_diag() {
 # the Configurations of the offerings it consumes, the ClusterIssuer e2e-ca and the
 # kinds the starter Compositions compose; then the member runs its adapter.
 # member_configurations — the Configurations of the offerings payments
-# consumes in the member, its route and certificate: the vcluster-small
-# control plane (1 CPU, 1Gi) restarts under the CRDs of all fifteen.
+# consumes in the member, its route and certificate: each interface's
+# package, which installs its XRD, and the package of the adapter its
+# provisions render through, which installs the Composition they name. The
+# vcluster-small control plane (1 CPU, 1Gi) restarts under the CRDs of all
+# fifteen.
 member_configurations() {
   idp_configurations "$WORK/catalog-plan.json" | awk '
     /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
     { doc = doc $0 "\n" }
-    /^  name: (http-route|certificate)$/ { keep = 1 }
+    /^  name: (http-route|http-route-gateway-api|certificate|certificate-cert-manager)$/ { keep = 1 }
     END { if (keep) printf "%s", doc }
   ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
 }
 member_platform() {
   member_namespace
-  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 2 ] || fail "the catalog plan holds no http-route and certificate Configurations: $(member_configurations)"
+  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 4 ] \
+    || fail "the catalog plan holds no http-route and certificate Configurations with their adapters' packages: $(member_configurations)"
   member_configurations | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
   vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
     || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
