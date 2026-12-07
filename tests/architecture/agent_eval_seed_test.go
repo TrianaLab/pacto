@@ -133,6 +133,41 @@ func TestAgentEvalSeedLadderChecks(t *testing.T) {
 	}
 }
 
+// TestAgentEvalSeedLadderSignerListed reads, offline, ladder_seed in
+// agent-eval.sh: alice signs the platform map under the issuer and root the
+// hub then lists among its approver signers, with a subject pattern her
+// email matches. Run 3 left the signer out: the map never verified, the
+// delivery board read empty and partial and every promote waited on a gate
+// that read unknown.
+func TestAgentEvalSeedLadderSignerListed(t *testing.T) {
+	script := []string{"tests", "acceptance", "kind", "agent-eval.sh"}
+	if issuer := shellVar(t, nil, "MAP_ISSUER", script...); !strings.HasPrefix(issuer, "https://") {
+		t.Fatalf("MAP_ISSUER %q is no issuer URL", issuer)
+	}
+	src := readRepoFile(t, script...)
+	start := strings.Index(src, "\nladder_seed() {")
+	if start < 0 {
+		t.Fatal("agent-eval.sh defines no ladder_seed")
+	}
+	body := src[start : start+strings.Index(src[start:], "\n}\n")]
+	for _, want := range []string{
+		`-root "$WORK/map-root.json"`, `-issuer "$MAP_ISSUER"`, `-email "$PERSON_A@acme.test"`,
+		`--arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json"`, `delivery.identities.signers=`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("ladder_seed does not hold %s", want)
+		}
+	}
+	m := regexp.MustCompile(`subjects: "([^"]+)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("ladder_seed lists the map signer with no subject pattern")
+	}
+	email := shellVar(t, nil, "PERSON_A", "tests", "acceptance", "kind", "agent-lib.sh") + "@acme.test"
+	if !regexp.MustCompile(`^(?:` + strings.ReplaceAll(m[1], `\\`, `\`) + `)$`).MatchString(email) {
+		t.Errorf("the map signer's subjects %q do not match %s", m[1], email)
+	}
+}
+
 // TestAgentEvalSeedRawClaimRefused inspects, offline, the claim the
 // agent-eval setup puts into invoices 0.8.0's deploy artifact
 // (fixtures/agent-eval/raw-claim.yaml) as the promote plan does under

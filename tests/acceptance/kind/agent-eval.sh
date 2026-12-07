@@ -122,6 +122,9 @@ AGENT_NS=agents
 AGENT_SA=pacto-eval-agent
 GRADER_NS=agent-eval-grader
 PAYMENTS_NS=payments
+# The issuer of the private Sigstore alice signs the platform map under
+# (ladder_seed), listed among the hub's approver signers.
+MAP_ISSUER=https://idp-platform.acme.test
 TASKS="$_PACTO_ROOT/tests/acceptance/kind/agenteval/tasks.yaml"
 # A fresh token per task outlives the task by five minutes; a subagent's
 # token lives two hours, refreshed by begin.
@@ -940,14 +943,29 @@ SH
 # does: web over staging and production, which every service follows, and
 # eu over eu-prod (fixtures/agent-eval/ladder.yaml, which the architecture
 # test TestAgentEvalSeedLadderChecks checks). laddersign signs it as alice
-# against a private Sigstore that lives only while it runs.
+# against a private Sigstore that lives only while it runs, and the hub
+# lists that Sigstore's issuer and root among its approver signers: without
+# it the map never verifies, the delivery board reads empty and partial and
+# every promote waits on a gate that reads unknown
+# (TestAgentEvalSeedLadderSignerListed).
 ladder_seed() {
-  local out bin="$WORK/laddersign" map="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/ladder.yaml"
+  local out bin="$WORK/laddersign" map="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/ladder.yaml" list="$WORK/hub-signers.json"
   (cd "$_PACTO_ROOT" && go build -o "$bin" ./tests/acceptance/kind/laddersign) || fail "building laddersign failed"
   out="$(reg "$bin" -root "$WORK/map-root.json" -map "$map" -registry "$REG_HOST/acme" \
-    -email "$PERSON_A@acme.test" -issuer https://idp-platform.acme.test 2>&1)" \
+    -email "$PERSON_A@acme.test" -issuer "$MAP_ISSUER" 2>&1)" \
     || { echo "$out" >&2; fail "laddersign could not publish the platform map"; }
   grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
+  jq -c --arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json" \
+    '. + [{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]' "$list" > "$list.new" && mv "$list.new" "$list"
+  hub_upgrade --set-json "delivery.identities.signers=$(cat "$list")" || fail "the hub did not take alice's platform map signer"
+  eventually 60 map_declared || fail "the promoter does not declare the platform map:" \
+    "$(environments_view | jq -c '{declared, completeness, completenessReason}' 2>/dev/null)"
+}
+# environments_view — the installation ladder the promoter publishes.
+environments_view() { kubectl -n "$DNS" get configmap pacto-delivery-environments -o jsonpath='{.data.view\.json}' 2>/dev/null; }
+# map_declared — the promoter declares the published map's rungs, verified.
+map_declared() {
+  environments_view | jq -e '(.declared | length > 0) and all(.declared[]; .source | startswith("the platform map"))' >/dev/null 2>&1
 }
 
 # settle_shipped OP — OP ships, carol approving each hold before it applies,
