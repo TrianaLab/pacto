@@ -771,9 +771,14 @@ applied_after_break_glass() {
   pacto_json | jq -e '[.status.findings[]?
     | select(.subject == "configuration/route" or .subject == "configuration/tls")] | length == 0' >/dev/null || fail "payments' route and tls do not read Compliant in $ENV:" \
       "$(pacto_json | jq -c '[.status.findings[]? | select(.subject | startswith("configuration/"))]')"
-  member_plan | jq -e --arg u "$M_UID" \
-    'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null \
-    || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
+  # The member writes the concluded outcome the hub reads on its next
+  # request poll (every 30s) after the promote concludes, so the hub's plan
+  # trails the Operation by up to a poll.
+  applied() {
+    member_plan | jq -e --arg u "$M_UID" \
+      'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null
+  }
+  eventually 40 applied || fail "payments $version was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments $version applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" \
     'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
 }
