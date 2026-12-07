@@ -79,29 +79,31 @@ privileged: a parameter that exposes it waits for a person
 (`ParameterPrivileged`).
 
 A claim names an offering in `configurations[]` and sets its values in the
-file each environment names, the same shape on every path that reads one.
+file each environment names.
 
 A provision records where each change renders, the Stage's cluster or the
 hub for `control-plane`, and waits for that cluster to hold the
 environment's producer: `ProducerNotInstalled` when its inventory lacks it,
 Unknown while unread. A hosted producer is installed only when the cluster
-holds its XRDs and Compositions with the content of the artifact the offering
-pins, never by label alone. A control-plane offering names
-`outputs.secretStore` or an `identity` output, since its keys never cross the
-member link. The hub's adapter stamps each claim with the intent stream that
-wrote it: a member's control-plane changes update or delete only the claims
-that member created (`HandoffOutOfScope` otherwise), and a member's stream
-that skips an intent is applied no further until the missing one is readable.
-A member's control-plane change creates a claim only in the namespace a rule
-of the hub's signed `placement` block places that service and environment on
-that member, and with no placement block it creates none
-(`HandoffOutOfScope`). Its offering and adapter must sit under the hub's
-`registry` (`HandoffRepositoryNotAllowed` otherwise).
+holds its XRDs and Compositions with the content the offering pins, never by
+label alone.
 
 An `identity` output sets the bound claim field to the workload's
 ServiceAccount. Once a claim is Ready the adapter compares the kinds it
 composed with `creates` and reports each extra kind as
 `ProducerResourceNotAllowed`.
+
+### A control-plane offering
+
+A control-plane offering names `outputs.secretStore` or an `identity` output,
+since its keys never cross the member link. The hub's adapter stamps each
+claim with the intent stream that wrote it. A member's control-plane changes
+update or delete only the claims that member created, and create one only in
+the namespace a rule of the hub's signed `placement` block places that
+service and environment on, none without a placement block
+(`HandoffOutOfScope` otherwise). A stream that skips an intent stops until
+the missing one is readable. The offering and adapter sit
+under the hub's `registry` (`HandoffRepositoryNotAllowed` otherwise).
 
 ### An offering that implements an interface
 
@@ -175,8 +177,8 @@ the kind `producer` and the chart's sha256, and the published declaration
 names the chart in your registry by digest. A chart with no `.prov` waits
 until a person accepts its digest (`BlockSignatureUnverified`); one signed by
 a publisher not trusted for producers is `BlockPublisherNotTrusted`.
-Pacto reads a repository on public addresses only. For an internal
-repository, list it in the chart value `blocks.helmRepositories` as
+Pacto reads a repository on public addresses only. List an internal
+repository in the chart value `blocks.helmRepositories` as
 `{url: https://charts.internal.example, allowPrivate: true}`; only a person
 changes that list.
 

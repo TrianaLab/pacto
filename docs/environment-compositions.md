@@ -98,6 +98,8 @@ The member chart is pulled from OCI by digest only: set
 `platform.member.chartDigest` on the hub. Without it the vcluster composition
 composes nothing (`MemberChartUnpinned`).
 
+### Who writes in an environment's namespace
+
 Each environment's composite lives in a namespace of its own,
 `pacto-env-<environment>`, which the promoter creates. The admin kubeconfig
 and its copy `<environment>-kubeconfig` stay there, where Pacto reads no
