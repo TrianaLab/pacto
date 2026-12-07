@@ -189,6 +189,24 @@ func Overlaps(all []Source) map[string][]refusal.Refusal {
 	return out
 }
 
+// OverlapsOn are the applier overlaps among all whose pair claims
+// namespace (one names it, or both claim every namespace): what a Stage in
+// namespace is applied by twice, on whichever cluster the message names.
+func OverlapsOn(all []Source, namespace string) []refusal.Refusal {
+	var out []refusal.Refusal
+	for i, s := range all {
+		if !slices.Contains(appliers, s.Type()) {
+			continue
+		}
+		for _, o := range all[i+1:] {
+			if claimsSame(s, o) && (scope(s, o) == namespace || scope(s, o) == "*") {
+				out = append(out, overlap(s, o))
+			}
+		}
+	}
+	return out
+}
+
 func overlap(s, o Source) refusal.Refusal {
 	return *refusal.New(refusal.ApplierOverlap, "values.namespace",
 		fmt.Sprintf("%s %s and %s %s both claim namespace %s of cluster %s: give each applier its own namespaces",

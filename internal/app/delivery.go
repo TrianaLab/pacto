@@ -21,6 +21,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -122,6 +123,10 @@ type Delivery struct {
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
 	Vulnerabilities func(ctx context.Context, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// ApplierSources reads the data source instances the installation's
+	// registry holds (Service.ApplierSources), for the applier overlaps a
+	// status row names; nil reads none.
+	ApplierSources func(ctx context.Context) ([]block.Source, error)
 	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
 	// verifies offering signatures with, the installation's
 	// delivery.publishers.trustedRoot the promoter verifies with; empty is

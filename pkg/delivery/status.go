@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Listing is how complete a list of delivery objects is: what could not be
@@ -89,6 +91,9 @@ type StageRow struct {
 	SourceRevision string `json:"sourceRevision,omitempty" doc:"The source revision pacto publish stamped on the running artifact (org.opencontainers.image.revision). An annotation, not signed"`
 
 	Applier *ApplierStatus `json:"applier,omitempty" doc:"Who manages the workloads the Stage delivers, as the promoter observed it against spec.applyRef (status.applier); absent when the promoter has not reported it"`
+	// ApplierOverlap is each pair of applier sources the installation reads
+	// that both claim the Stage's namespace.
+	ApplierOverlap []refusal.Refusal `json:"applierOverlap,omitempty" doc:"Each pair of applier data sources (Flux, Argo CD) that both claim the Stage's namespace: two writers race on what it runs"`
 
 	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty" doc:"The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log"`
 

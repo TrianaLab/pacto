@@ -19,6 +19,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -541,5 +542,26 @@ func TestStatusPausedWhenHeartbeatUnread(t *testing.T) {
 	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterUnknown || s.Completeness != "partial" ||
 		!slices.Contains(s.Unreadable, "the promoter heartbeat (lease elsewhere/"+delivery.HeartbeatLease+"): leases is forbidden") {
 		t.Fatalf("unread: %+v %+v", s, p)
+	}
+}
+
+// TestStatusNamesApplierOverlaps: the two-appliers run read one applier on
+// the Stage. Two applier sources claiming its namespace are on its row;
+// sources that cannot be read leave the answer partial.
+func TestStatusNamesApplierOverlaps(t *testing.T) {
+	t.Parallel()
+	d, _ := statusFixture(t)
+	argo := block.Source{Name: "argo-prod", Doc: map[string]any{"type": "argocd", "cluster": "eu-prod", "namespace": "*"}}
+	flux := block.Source{Name: "flux-mirror", Doc: map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "*"}}
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return []block.Source{argo, flux}, nil }
+	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || len(s.Stages) != 1 || len(s.Stages[0].ApplierOverlap) != 1 || s.Stages[0].ApplierOverlap[0].Code != refusal.ApplierOverlap ||
+		!strings.Contains(s.Stages[0].ApplierOverlap[0].Message, "argocd argo-prod and flux flux-mirror") {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return nil, errors.New("registry down") }
+	s, err = d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || s.Completeness != "partial" || len(s.Stages[0].ApplierOverlap) != 0 || !strings.Contains(strings.Join(s.Unreadable, ";"), "registry down") {
+		t.Fatalf("unread sources = %+v, %v", s, err)
 	}
 }
