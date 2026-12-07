@@ -957,6 +957,9 @@ upgrade from a release without the key rendering. Empty means cluster-wide.
 {{- if eq . $.Values.nodeAgent.namespace }}
 {{- fail (printf "controller.watchNamespaces must not hold the node agent namespace %s: the operator already holds its own rules there" .) }}
 {{- end }}
+{{- if eq . "pacto-environments" }}
+{{- fail "controller.watchNamespaces must not hold pacto-environments: the admin kubeconfig of every environment cluster lives there, and a watch Role reads Secrets" }}
+{{- end }}
 {{- end }}
 {{- toYaml $list }}
 {{- end }}

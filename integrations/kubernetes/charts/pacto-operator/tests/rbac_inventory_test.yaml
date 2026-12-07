@@ -510,6 +510,25 @@ tests:
       - failedTemplate:
           errorPattern: must not hold the node agent namespace
 
+  # S-18: every environment cluster's admin kubeconfig lives in
+  # pacto-environments; no watch Role or inventory list reaches it.
+  - it: watching pacto-environments fails
+    template: templates/watch-namespaces.yaml
+    set:
+      controller.watchNamespaces: [pacto-environments]
+    asserts:
+      - failedTemplate:
+          errorPattern: must not hold pacto-environments
+
+  - it: listing Secrets in pacto-environments fails
+    template: templates/cluster-inventory-rbac.yaml
+    set:
+      clusterInventory.enabled: true
+      clusterInventory.secretNamespaces: [pacto-environments]
+    asserts:
+      - failedTemplate:
+          errorPattern: must not hold pacto-environments
+
   # The pinned renders below run without the Istio API: these two add the
   # ServiceEntry read the externals list needs when the cluster serves it.
   - it: the Istio API adds the ServiceEntry read to the ClusterRole

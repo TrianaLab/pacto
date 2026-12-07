@@ -3,6 +3,9 @@
 {{- $fullname := include "pacto-operator.fullname" . }}
 {{- $labels := include "pacto-operator.labels" . }}
 {{- range dig "secretNamespaces" list $inventory | uniq | sortAlpha }}
+{{- if eq . "pacto-environments" }}
+{{- fail "clusterInventory.secretNamespaces must not hold pacto-environments: the admin kubeconfig of every environment cluster lives there, and the operator reads no Secret there but the member recorder key by name" }}
+{{- end }}
 # clusterInventory.secretNamespaces names {{ . }}: the operator lists Secret
 # metadata here for Argo CD cluster Secrets and Flux kubeconfig Secrets.
 # list only, never get. A list grant permits Secret data; the operator
