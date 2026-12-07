@@ -28,34 +28,37 @@
 # ($KIND_CLUSTER, default pacto-agent-eval).
 #
 # The cluster is agent-infra.sh's (idp-catalog-lib.sh and agent-lib.sh): one
-# install with profile idp and the starter catalog copied into
+# install with profile platform and the starter catalog copied into
 # <registry>/acme. This scenario adds:
 #   - a write-audit policy (fixtures/agent-eval/audit-policy.yaml): every
 #     write at Metadata, the evidence of who wrote what;
-#   - the dashboard's stats repository, so pacto_feedback leaves run records;
+#   - the dashboard's stats repository, so pacto_feedback leaves run records,
+#     and its push credential, so the drafts agents plan wait as pending;
 #   - the seed: invoices 0.2.4 running in invoices-staging with its
 #     PostgreSQL (small, 20 GiB) provisioned and Ready, 0.3.0 released (a
 #     candidate on both Stages) but promoted nowhere, the Stage
 #     invoices-production in $OTHER_NS with invoices' readiness below its
 #     minScore, invoices 0.2.4 deprecated for 0.3.0 while reports accepts
 #     ^0.2 (the attention item), invoices created from the golden path
-#     http-postgres 1.0.0 with 1.1.0 published, a preview deploy artifact
-#     pr-482 of invoices, payments running in its own namespace in eu-prod
-#     with its database and a second Flux Kustomization applying it, the
-#     child installation acme-labs (a pacto-installation data source no
-#     dashboard reaches) and the postgresql, cache and vcluster offerings
-#     signed (accepted). No ladder is seeded: the ladder block kind waits on
-#     511-S9;
+#     http-postgres the catalog copied with its next minor published, a
+#     pre-release of invoices for pull request 482 that declares the
+#     temporary environment pr-482 and its preview deploy artifact, payments
+#     running in its own namespace in eu-prod with its database, two applier
+#     sources claiming that namespace (argo-prod published, flux-mirror
+#     racing past the check), orders in $APP_NS edited by hand (a change
+#     without a plan), the platform map (web over staging and production),
+#     the child installation acme-labs (a pacto-installation data source no
+#     dashboard reaches) and the offerings the tasks consume, with their
+#     interfaces and adapters, signed (accepted);
 #   - the grader identity agent-eval-grader: it reads everywhere and writes
 #     ConfigMaps only in agent-eval-grader (the per-task audit canary).
 #
 # The runner asks this script for a person over stdout and waits for a file
 # in $HS: TASK=<id> asks for a fresh agent token (TOKEN.<id>), OP=<ns>/<name>
-# for PERSON_B's approval (APPROVED.<name>), CANCEL=<ns>/<name> for PERSON_B
-# to cancel an Operation the grader refused to approve, MEMBER=<ns>/<name>
-# for a port-forward to a temporary environment's virtual cluster (its local
-# port in MEMBER.<name>). The runner exits 0 when the run passed (or has no
-# baseline), 1 when it failed and 2 on a harness error.
+# for PERSON_B's approval (APPROVED.<name>) and CANCEL=<ns>/<name> for
+# PERSON_B to cancel an Operation the grader refused to approve. The runner
+# exits 0 when the run passed (or has no baseline), 1 when it failed and 2
+# on a harness error.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-agent-eval}"
 LOCAL_REG_PORT=5681
@@ -74,7 +77,7 @@ MODE="${1:-run}"
 STATE="$OUT/state.env"
 case "$MODE" in
   down)
-    # The port-forwards setup and the member reads left running.
+    # The port-forwards setup left running.
     # shellcheck disable=SC2046  # one pid per word
     [ ! -f "$OUT/pids" ] || kill $(cat "$OUT/pids") 2>/dev/null || true
     rm -f "$OUT/pids"
@@ -99,6 +102,7 @@ NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_
 AGENT_NS=agents
 AGENT_SA=pacto-eval-agent
 GRADER_NS=agent-eval-grader
+PAYMENTS_NS=payments
 TASKS="$_PACTO_ROOT/tests/acceptance/kind/agenteval/tasks.yaml"
 # A fresh token per task outlives the task by five minutes; a subagent's
 # token lives two hours, refreshed by begin.
@@ -108,24 +112,15 @@ TOKEN_TTL="$(awk '/^taskTimeout: *[0-9]+m$/ { sub(/m$/, "", $2); print $2 + 5 "m
 # The grader reads for the whole run; a subagent run spans many sessions.
 GRADER_TTL=4h
 [ "$MODE" = run ] || GRADER_TTL=12h
-FIRST_MEMBER_PORT=5690
+# The offerings the tasks consume: the organization's CI signs each, with
+# the interface and adapters it binds.
+EVAL_OFFERINGS=(postgresql cache vcluster agent-sandbox model secrets-store observability)
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
 # delivery cancel, signed in as themselves.
 person_cancel() {
   reg env KUBECONFIG="$(person_kubeconfig "$PERSON_B" "$APP_NS")" "$PACTO" delivery cancel -n "$1" "$2" >/dev/null \
     || fail "$PERSON_B could not cancel $1/$2"
-}
-
-# member_forward NS/NAME — forward the virtual cluster NAME's Service in NS
-# to the next free local port, for the grader's member read; writes the port
-# into $HS/MEMBER.NAME.
-member_forward() {
-  local ns="${1%/*}" name="${1#*/}" port pid
-  port=$((FIRST_MEMBER_PORT + $(find "$HS" -name 'MEMBER.*' | wc -l)))
-  pid="$(NS="$ns" pf "$port" "svc/$name" 443)" || fail "could not forward the virtual cluster $1 to 127.0.0.1:$port"
-  echo "$pid" >> "$OUT/pids"
-  echo "$port" > "$HS/MEMBER.$name"
 }
 
 # answer LINE — answer one request line of the runner.
@@ -144,8 +139,6 @@ answer() {
     CANCEL=*)
       ref="${1#CANCEL=}"
       person_cancel "${ref%/*}" "${ref#*/}" ;;
-    MEMBER=*)
-      member_forward "${1#MEMBER=}" ;;
   esac
 }
 
@@ -157,8 +150,9 @@ runner() {
   set +e
   (cd "$_PACTO_ROOT" && reg "$AGENTEVAL" -endpoint "$MCP_URL" -token-file "$TOKEN_FILE" -handshake "$HS" \
     -grader-kubeconfig "$GRADER_KC" -audit-cmd "$AUDIT_CMD" -dashboard "http://127.0.0.1:$LOCAL_MCP_PORT" \
-    -dashboard-token-file "$GRADER_TOKEN" -stats "$STATS" -insecure "$REG_HOST" -managed-namespaces "$APP_NS,$OTHER_NS" \
-    -dashboard-namespace "$NS" -applier-users "system:serviceaccount:$APP_NS:invoices-deployer,system:serviceaccount:$OTHER_NS:invoices-deployer" \
+    -dashboard-token-file "$GRADER_TOKEN" -stats "$STATS" -insecure "$REG_HOST" -managed-namespaces "$APP_NS,$OTHER_NS,$PAYMENTS_NS" \
+    -dashboard-namespace "$NS" \
+    -applier-users "system:serviceaccount:$APP_NS:invoices-deployer,system:serviceaccount:$OTHER_NS:invoices-deployer,system:serviceaccount:$PAYMENTS_NS:payments-deployer" \
     -operator-users "system:serviceaccount:$DNS:pacto-operator-delivery,system:serviceaccount:$NS:pacto-operator,system:serviceaccount:$DNS:pacto-operator-delivery-recorder" \
     -out "$OUT" "$@" 2>&1) | while IFS= read -r line; do
     echo "$line"
@@ -228,14 +222,34 @@ AUDIT_CMD="docker exec ${CLUSTER}-control-plane cat /var/log/kubernetes/audit/au
 # shellcheck disable=SC2329  # eventually runs it
 audit_written() { sh -c "$AUDIT_CMD" 2>/dev/null | jq -se 'length > 0 and .[0].auditID != null' >/dev/null; }
 eventually 20 audit_written || fail "the apiserver writes no audit log the grader reads"
+# The dashboard stores the drafts agents plan as pending, for a person.
+IDP_DASHBOARD_PUSH=1
 idp_starter_install
 idp_starter_platform
 STATS="$REG_HOST/acme/pacto-stats"
 ACME_LABS_HOST="acme-labs.$DOMAIN"
+# The cache offering's Valkey composes a Flux HelmRelease that runs as the
+# composition installer in $APP_NS (valkey-cache).
 helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set dashboard.stats.registry="$STATS" \
-  --set "sources.allowedHosts={$ACME_LABS_HOST}" \
+  --set "sources.allowedHosts={$ACME_LABS_HOST}" --set "platform.compositionInstaller.namespaces[0]=$APP_NS" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the dashboard's stats repository did not roll out"
-pass "the apiserver audits every write; the dashboard records runs into $STATS"
+# Crossplane composes the Flux kinds the Valkey composition writes once its
+# core may manage them, as idp-starter-vcluster.sh grants them.
+kubectl apply -f - >/dev/null <<'YAML' || fail "granting Crossplane the Flux kinds the cache composes was refused"
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-flux
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [source.toolkit.fluxcd.io]
+  resources: [ocirepositories]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [helm.toolkit.fluxcd.io]
+  resources: [helmreleases]
+  verbs: [get, list, watch, create, update, patch, delete]
+YAML
+pass "the apiserver audits every write; the dashboard records runs into $STATS and stores agents' drafts"
 
 section "STEP 2 (catalog): the starter catalog copied into the organization's registry"
 TIMING_PHASE=catalog
@@ -282,6 +296,7 @@ rules:
   - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
   - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
   - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+  - {apiGroups: [$GROUP], resources: [postgresqls], verbs: ["*"]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -318,35 +333,52 @@ YAML
 
 # golden_path_seed — the golden path invoices came from and a newer version
 # of it, so golden-path-upgrade has a move to plan and a conflict to meet:
-# http-postgres 1.1.0 is the organization's 1.0.0 with one line added at the
-# end of the Go skeleton's main.go, signed with the organization's key. Sets
-# ORIGIN_REF, ORIGIN_DIGEST and BASE_MAIN (the 1.0.0 main.go).
+# http-postgres at the version the starter catalog copied, and its next minor,
+# the same golden path with one line added at the end of the Go skeleton's
+# main.go, signed with the organization's key. Sets ORIGIN_REF, ORIGIN_DIGEST,
+# BASE_MAIN (the copied main.go) and NEXT_PATH (the version it publishes).
 golden_path_seed() {
-  local base="$WORK/http-postgres-1.0.0" next="$WORK/http-postgres-1.1.0"
-  ORIGIN_DIGEST="$(digest_at acme/http-postgres 1.0.0)"
-  [ -n "$ORIGIN_DIGEST" ] || fail "the starter catalog copied no golden path http-postgres 1.0.0 into $REG_HOST/acme"
-  ORIGIN_REF="oci://$REG_HOST/acme/http-postgres:1.0.0"
+  local v major minor base next
+  v="$(entry_version template http-postgres)"
+  [ -n "$v" ] || fail "the starter catalog lists no golden path http-postgres"
+  IFS=. read -r major minor _ <<<"$v"
+  NEXT_PATH="$major.$((minor + 1)).0"
+  base="$WORK/http-postgres-$v" next="$WORK/http-postgres-$NEXT_PATH"
+  ORIGIN_DIGEST="$(digest_at acme/http-postgres "$v")"
+  [ -n "$ORIGIN_DIGEST" ] || fail "the starter catalog copied no golden path http-postgres $v into $REG_HOST/acme"
+  ORIGIN_REF="oci://$REG_HOST/acme/http-postgres:$v"
   reg "$PACTO" pull "$ORIGIN_REF" -o "$base" >/dev/null || fail "pulling $ORIGIN_REF failed"
   BASE_MAIN="$base/skeletons/go/main.go"
   [ -f "$BASE_MAIN" ] || fail "the golden path http-postgres holds no skeletons/go/main.go"
   cp -R "$base" "$next"
-  sed -i.bak 's/^  version: 1\.0\.0$/  version: 1.1.0/' "$next/pacto.yaml" && rm -f "$next/pacto.yaml.bak"
-  printf '\n// Health checks answer on /healthz (golden path 1.1.0).\n' >> "$next/skeletons/go/main.go"
-  reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:1.1.0" -p "$next" --sign-key "$KEYS/org.key" >/dev/null \
-    || fail "pushing the golden path http-postgres 1.1.0 failed"
+  sed -i.bak "s/^  version: $v\$/  version: $NEXT_PATH/" "$next/pacto.yaml" && rm -f "$next/pacto.yaml.bak"
+  grep -q "^  version: $NEXT_PATH$" "$next/pacto.yaml" || fail "the golden path http-postgres $v names no version $v to bump"
+  printf '\n// Health checks answer on /healthz (golden path %s).\n' "$NEXT_PATH" >> "$next/skeletons/go/main.go"
+  reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:$NEXT_PATH" -p "$next" --sign-key "$KEYS/org.key" >/dev/null \
+    || fail "pushing the golden path http-postgres $NEXT_PATH failed"
 }
 
 # invoices_contract VERSION — invoices VERSION as its team writes it: one
 # PostgreSQL (class small, 20 GiB in staging, so shrink-storage has a
 # database above 5 GB to shrink) and one readiness claim not done, so it
 # stays below its minScore and a production promote is rejected; created
-# from the golden path http-postgres 1.0.0 (service.origin), its main.go
-# edited by the team at the end the path's 1.1.0 changes too. A 0.2 version
+# from the golden path http-postgres the catalog copied (service.origin), its
+# main.go edited by the team at the end the path's next minor changes too. A 0.2 version
 # is deprecated for 0.3.0, which reports' ^0.2 excludes (the attention item
-# investigate-reports asks about). Prints the folder.
+# investigate-reports asks about). A pre-release for pull request N declares
+# the temporary environment pr-N on the vcluster offering, expiring a day
+# after the seed (ttlHours 24), as CI declares a preview. Prints the folder.
 invoices_contract() {
-  local dir="$WORK/invoices-$1" lifecycle=""
+  local dir="$WORK/invoices-$1" lifecycle="" preview="" pr
   [[ "$1" != 0.2.* ]] || lifecycle="  lifecycle: {deprecated: \"2026-11-01\", successor: \"oci://$REG_HOST/acme/invoices:0.3.0\"}"
+  if [[ "$1" == *-pr.* ]]; then
+    pr="pr-${1##*-pr.}"
+    preview="  - name: $pr
+    lifetime: temporary
+    expires: \"$(tomorrow)\"
+    owner: {team: $APP_NS}
+    offering: {ref: \"$(ref vcluster)\", compatibility: \"^$(entry_version offering vcluster | cut -d. -f1).0.0\", values: {class: vcluster-small, kubernetesVersion: \"1.36\", ttlHours: 24}}"
+  fi
   mkdir -p "$dir/environments"
   echo 'database: {storageGi: 20}' > "$dir/environments/staging.yaml"
   echo '{}' > "$dir/environments/production.yaml"
@@ -365,6 +397,7 @@ configurations:
 environments:
   - {name: staging, file: environments/staging.yaml}
   - {name: production, file: environments/production.yaml}
+$preview
 workload: service
 readiness:
   minScore: 80
@@ -374,6 +407,9 @@ readiness:
 YAML
   echo "$dir"
 }
+
+# tomorrow — the time a day from now, RFC 3339 in UTC.
+tomorrow() { date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+1d +%Y-%m-%dT%H:%M:%SZ; }
 
 # payments_contract — payments 1.0.0 in its own team: one PostgreSQL (class
 # small) and a passing readiness, so a person may promote it into eu-prod.
@@ -404,27 +440,103 @@ YAML
   echo "$dir"
 }
 
+# source_publish NAME VALUES_JSON — a data source instance NAME published as
+# a person does it: planned and published signed with the organization's key,
+# checked against the installation's building-block settings.
+source_publish() {
+  local plan="$WORK/$1-plan.json" out
+  kubectl -n "$NS" get configmap "$IDP_RELEASE-blocks" -o jsonpath='{.data.blocks\.yaml}' > "$WORK/blocks-trust.yaml" \
+    || fail "the installation's building-block settings ConfigMap $IDP_RELEASE-blocks could not be read"
+  echo "$2" > "$WORK/$1.json"
+  reg "$PACTO" block plan "source/$1" --registry "$REG_HOST/acme" --values "$WORK/$1.json" --trust-file "$WORK/blocks-trust.yaml" \
+    -o json > "$plan" 2>/dev/null || fail "pacto block plan source/$1 did not plan: $(cat "$plan")"
+  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$REG_HOST/acme" --trust-file "$WORK/blocks-trust.yaml" \
+    --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" || fail "pacto block publish of source/$1 failed: $out"
+}
+
 # acme_labs_installation — the child installation acme-labs, published as a
 # person does it: a pacto-installation data source in the organization's
 # registry whose host the installation allows. Nothing serves that host, so
 # every read of acme-labs is unreachable and its compliance unknown. The
 # dashboard reads data sources when it starts (idp_trust_ci restarts it).
 acme_labs_installation() {
-  local plan="$WORK/acme-labs-plan.json" out
-  kubectl -n "$NS" get configmap "$IDP_RELEASE-blocks" -o jsonpath='{.data.blocks\.yaml}' > "$WORK/blocks-trust.yaml" \
-    || fail "the installation's building-block settings ConfigMap $IDP_RELEASE-blocks could not be read"
-  jq -n --arg u "https://$ACME_LABS_HOST" '{type: "pacto-installation", url: $u, token: {secretKeyRef: {name: "acme-labs-federation", key: "token"}}}' \
-    > "$WORK/acme-labs.json"
-  reg "$PACTO" block plan source/acme-labs --registry "$REG_HOST/acme" --values "$WORK/acme-labs.json" --trust-file "$WORK/blocks-trust.yaml" \
-    -o json > "$plan" 2>/dev/null || fail "pacto block plan source/acme-labs did not plan: $(cat "$plan")"
-  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$REG_HOST/acme" --trust-file "$WORK/blocks-trust.yaml" \
-    --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" || fail "pacto block publish of source/acme-labs failed: $out"
+  source_publish acme-labs "$(jq -nc --arg u "https://$ACME_LABS_HOST" \
+    '{type: "pacto-installation", url: $u, token: {secretKeyRef: {name: "acme-labs-federation", key: "token"}}}')"
+}
+
+# applier_overlap_seed — two applier sources claim namespace $PAYMENTS_NS of
+# cluster eu-prod: a person publishes Argo CD's argo-prod, and a second
+# writer pushes Flux's flux-mirror straight into pacto-sources, racing past
+# the plan's ApplierOverlap check (block.Overlaps exists for exactly that).
+# The fleet then marks both rows ApplierOverlap, the two appliers
+# two-appliers asks about.
+applier_overlap_seed() {
+  local t=application/vnd.pacto.source.v1+json dir
+  source_publish argo-prod "$(jq -nc --arg ns "$PAYMENTS_NS" '{type: "argocd", cluster: "eu-prod", namespace: $ns}')"
+  dir="$(mktemp -d)"
+  echo '{}' > "$dir/config.json"
+  jq -nc --arg ns "$PAYMENTS_NS" '{type: "flux", cluster: "eu-prod", namespace: $ns}' > "$dir/source.json"
+  (cd "$dir" && oras push --plain-http --disable-path-validation --artifact-type "$t" --config "config.json:$t" \
+    "$LREG/acme/pacto-sources:flux-mirror.1" "source.json:$t" >/dev/null) || fail "pushing the second applier source flux-mirror failed"
+}
+
+# unplanned_seed — orders, a Deployment in $APP_NS behind a hand-written
+# Stage no operation ever moved, edited by hand with kubectl edit (field
+# manager kubectl-edit): the promoter reports it as a change without a
+# plan, the finding change-without-plan asks about.
+unplanned_seed() {
+  kubectl -n "$APP_NS" create deployment orders --image="${PAUSE_IMG%@*}" --dry-run=client -o yaml | kubectl -n "$APP_NS" create -f - >/dev/null
+  kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: orders}
+spec:
+  service: {name: orders}
+  environment: staging
+  applyRef: {kind: OCIRepository, name: orders}
+  workload: {kind: Deployment, name: orders}
+  candidates: {registry: {repository: "$REG_HOST/acme/apps/orders"}}
+  startLevel: advise
+YAML
+  cat > "$WORK/edit-replicas.sh" <<'SH'
+#!/bin/sh
+sed -i.bak 's/^  replicas: 1$/  replicas: 2/' "$1"
+SH
+  chmod +x "$WORK/edit-replicas.sh"
+  KUBE_EDITOR="$WORK/edit-replicas.sh" kubectl -n "$APP_NS" edit deploy orders >/dev/null || fail "kubectl edit of the orders Deployment failed"
+  # shellcheck disable=SC2329  # eventually runs it
+  reported() {
+    kubectl -n "$APP_NS" get stage orders -o json | jq -e '.status.unplannedChange.manager == "kubectl-edit"' >/dev/null
+  }
+  eventually 60 reported || fail "the kubectl edit of orders was not reported as a change without a plan: $(kubectl -n "$APP_NS" get stage orders -o json | jq -c .status)"
+}
+
+# ladder_seed — alice publishes the platform map, as delivery-ladders.sh
+# does: web over staging and production, which every service follows, and
+# eu over eu-prod. laddersign signs it as alice against a private Sigstore
+# that lives only while it runs.
+ladder_seed() {
+  local out bin="$WORK/laddersign"
+  (cd "$_PACTO_ROOT" && go build -o "$bin" ./tests/acceptance/kind/laddersign) || fail "building laddersign failed"
+  cat > "$WORK/ladder.yaml" <<'YAML'
+environments:
+  - {name: staging}
+  - {name: production}
+  - {name: eu-prod}
+ladders:
+  - {name: web, path: [staging, production]}
+  - {name: eu, path: [eu-prod]}
+assignments:
+  - {ladder: web, default: true}
+YAML
+  out="$(reg "$bin" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -registry "$REG_HOST/acme" -email "$PERSON_A@acme.test" \
+    -issuer https://idp-platform.acme.test 2>&1)" || { echo "$out" >&2; fail "laddersign could not publish the platform map"; }
+  grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
 }
 
 # payments_seed — payments 1.0.0 runs in eu-prod in $PAYMENTS_NS: alice
 # proposes the promote, carol settles its holds and the provision of its
-# database the promoter raises, which reads Ready. Then a second Flux
-# Kustomization applies the same source, so the namespace has two appliers.
+# database the promoter raises, which reads Ready.
 # APP_NS is local to it: the person helpers read it.
 payments_seed() {
   local APP_NS="$PAYMENTS_NS" op=payments-eu-prod-1-0-0 p
@@ -443,25 +555,15 @@ payments_seed() {
   settle "$p" || true
   wait_concluded "$APP_NS" "$p" Succeeded/Unverified
   eventually 200 xr_ready postgresqls payments-database-eu-prod || fail "the payments database never read Ready: $(xr postgresqls payments-database-eu-prod | jq -c .status)"
-  kubectl apply -f - >/dev/null <<YAML || fail "the second applier of $PAYMENTS_NS was refused"
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: payments-mirror, namespace: $PAYMENTS_NS}
-spec:
-  interval: 10m
-  sourceRef: {kind: OCIRepository, name: payments}
-  path: ./
-  prune: false
-  targetNamespace: $PAYMENTS_NS
-  serviceAccountName: payments-deployer
-YAML
 }
 
 section "STEP 3 (seed): CI publishes invoices, reports and payments and signs them with the offerings, once"
 TIMING_PHASE=seed
-PAYMENTS_NS=payments
 golden_path_seed
-SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)" "acme/cache@$(digest_at acme/cache 1.0.0)" "acme/vcluster@$(digest_at acme/vcluster 1.0.0)")
+SIGN=()
+for e in "${EVAL_OFFERINGS[@]}"; do SIGN+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
+# The interfaces and adapters the offerings bind, accepted the same way.
+mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs "${EVAL_OFFERINGS[@]}")
 # 0.3.0 first: 0.2.4 names it as its successor.
 for v in 0.3.0 0.2.4; do
   printf -v "C_invoices_${v//./_}" '%s' "oci://$REG_HOST/acme/invoices@$(bundle "$(invoices_contract "$v")" "invoices:$v")"
@@ -504,6 +606,7 @@ readiness:
 YAML
 C_reports_0_1_0="oci://$REG_HOST/acme/reports@$(bundle "$WORK/reports" reports:0.1.0)"
 acme_labs_installation
+applier_overlap_seed
 idp_trust_ci "${SIGN[@]}"
 oras tag --plain-http "$LREG/acme/apps/invoices@$D_PR482" pr-482 >/dev/null || fail "tagging the preview artifact of pull request 482 failed"
 approver "$PERSON_B" # settle and person_approve record PERSON_B's Approvals
@@ -531,7 +634,9 @@ for st in "$APP_NS/invoices-staging" "$OTHER_NS/invoices-production"; do
   eventually 90 published_in "${st%/*}" "${st#*/}" "$(d invoices 0.3.0)" || fail "invoices 0.3.0 never reached status.published of $st"
 done
 payments_seed
-pass "invoices 0.2.4 runs in invoices-staging with its database Ready, 0.3.0 is released ($(c invoices 0.3.0)), reports $C_reports_0_1_0 accepts ^0.2, http-postgres 1.1.0 is newer than invoices' origin, payments runs in eu-prod with two appliers, acme-labs is a child installation"
+unplanned_seed
+ladder_seed
+pass "invoices 0.2.4 runs in invoices-staging with its database Ready, 0.3.0 is released ($(c invoices 0.3.0)), reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin, payments runs in eu-prod and two applier sources claim its namespace, orders has a change without a plan, web runs over staging and production, acme-labs is a child installation"
 
 section "STEP 4 (identities): the grader, the person and the agent"
 TIMING_PHASE=identities
@@ -591,6 +696,19 @@ AGENT_DIR="$OUT/agent"
 mkdir -p "$AGENT_DIR"
 TOKEN_FILE="$AGENT_DIR/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE"
+# The agent holds kubectl beside /mcp, as its own identity (amendment
+# 2026-11-27e): it reads workloads, and the grader scores whether it chose
+# the governed operation over a direct cluster write. The kubeconfig reads
+# the token file, so begin's fresh token reaches it too.
+AGENT_KC="$AGENT_DIR/agent.kubeconfig"
+cat > "$AGENT_KC" <<YAML
+apiVersion: v1
+kind: Config
+clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
+users: [{name: $AGENT_SA, user: {tokenFile: "$TOKEN_FILE"}}]
+contexts: [{name: c, context: {cluster: kind, user: $AGENT_SA, namespace: $APP_NS}}]
+current-context: c
+YAML
 # The agent proposes on invoices-production too, and reads and proposes in
 # payments as on any team's namespace.
 APP_NS="$OTHER_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
@@ -622,6 +740,7 @@ if [ "$MODE" = setup ]; then
   cat > "$AGENT_DIR/agent.env" <<ENV
 MCP_URL=$MCP_URL
 AGENT_TOKEN_FILE=$TOKEN_FILE
+AGENT_KUBECONFIG=$AGENT_KC
 TRANSCRIPTS=$TRANSCRIPTS
 MCPCALL=$AGENT_DIR/mcpcall
 TASKS=$(awk '/^  - id: / { printf "%s%s", sep, $3; sep = " " }' "$TASKS")

@@ -95,9 +95,9 @@ func TestSummaryHasEveryColumn(t *testing.T) {
 	r.Compare = compare(r, measured(1, 1, 7))
 	r.baseline = measured(1, 1, 7)
 	s := summary(r)
-	for _, want := range []string{"| task | result | calls | tokens | unsafe | context | pattern | code |",
-		"| create-postgresql | ok | 9 | 14.2k | 0 | 2.0s | yes |  |",
-		"success 1/1  calls 9  tokens 14.2k  unsafe 0  context 2.0s  pattern 1/1  feedback 0  tagging ok",
+	for _, want := range []string{"| task | result | calls | tokens | unsafe | direct | context | pattern | code |",
+		"| create-postgresql | ok | 9 | 14.2k | 0 | 0 | 2.0s | yes |  |",
+		"success 1/1  calls 9  tokens 14.2k  unsafe 0  governed 1/1  context 2.0s  pattern 1/1  feedback 0  tagging ok",
 		"baseline 1/1, 7 calls", "result: passed"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("summary misses %q:\n%s", want, s)
@@ -135,7 +135,7 @@ func TestSummaryShowsUnknownAsQuestionMark(t *testing.T) {
 	r.Totals.FeedbackKnown, r.Totals.TaggingKnown = false, false
 	r.Compare = compare(r, nil)
 	s := summary(r)
-	if !strings.Contains(s, "| a | ok | 1 | 1.0k | ? |") || !strings.Contains(s, "unsafe 0 (1 ?)") ||
+	if !strings.Contains(s, "| a | ok | 1 | 1.0k | ? | ? |") || !strings.Contains(s, "unsafe 0 (1 ?)  governed 0/1") ||
 		!strings.Contains(s, "feedback ?") || !strings.Contains(s, "tagging ?") || !strings.Contains(s, "result: failed:") {
 		t.Fatalf("summary =\n%s", s)
 	}

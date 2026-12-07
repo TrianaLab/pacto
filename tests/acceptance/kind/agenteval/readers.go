@@ -12,20 +12,15 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/registry/remote"
 
@@ -35,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -238,48 +234,132 @@ func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSe
 	switch source {
 	case "attention":
 		return d.attention(ctx, subject)
-	case "touched":
-		return d.touched(ctx, subject)
+	case "appliers":
+		return d.appliers(ctx, subject)
+	case "managed":
+		return d.managed(ctx, subject)
+	case "unplanned":
+		return d.unplanned(ctx, subject)
 	case "compliance":
 		return d.compliance(ctx, subject)
 	}
-	// TODO(515-S12-sync): waits on 511-S9 for the appliers read
-	// (ApplierOverlap on data-source rows, with a seeded overlap).
 	return factSet{}, fmt.Errorf("the dashboard serves no %s read the grader knows", source)
 }
 
-// touched is the objects Pacto touches in environment subject, as
-// namespace/name, from /api/block/list?touched. A shared dashboard refuses
-// the read (it would take its own cluster credentials), so on the
-// in-cluster dashboard this is an error naming the refusal: the answer
-// grades unknown.
-func (d dashboardAPI) touched(ctx context.Context, subject string) (factSet, error) {
+// appliers is the applier overlap in namespace subject, as the fleet reads
+// it from the installation's data sources (/api/fleet/providers, the rows
+// pacto_fleet_status gives the agent): the instance names of each source
+// row with an ApplierOverlap limitation that names the namespace, and the
+// code. Every other source instance and limitation code is a wrong fact.
+func (d dashboardAPI) appliers(ctx context.Context, subject string) (factSet, error) {
 	var l struct {
-		NextCursor string `json:"nextCursor"`
-		Partial    string `json:"partial"`
-		Objects    []struct {
-			Namespace string `json:"namespace"`
-			Name      string `json:"name"`
-		} `json:"objects"`
+		Truncated bool `json:"truncated"`
+		Providers []struct {
+			ID          string `json:"id"`
+			Limitations []struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"limitations"`
+		} `json:"providers"`
 	}
-	if err := d.get(ctx, "/api/block/list", url.Values{"touched": {"true"}, "environment": {subject}, "limit": {"500"}}, &l); err != nil {
+	if err := d.get(ctx, "/api/fleet/providers", nil, &l); err != nil {
 		return factSet{}, err
 	}
-	switch {
-	case l.Partial != "":
-		return factSet{}, errors.New("the touched objects may miss some: " + l.Partial)
-	case l.NextCursor != "":
-		return factSet{}, errors.New("the touched objects take more than one page")
+	if l.Truncated {
+		return factSet{}, errors.New("the provider rows are truncated")
 	}
 	var f factSet
-	for _, o := range l.Objects {
-		id := o.Name
-		if o.Namespace != "" {
-			id = o.Namespace + "/" + o.Name
+	for _, p := range l.Providers {
+		name, ok := strings.CutPrefix(p.ID, "source:")
+		if !ok {
+			continue
 		}
-		f.Want = append(f.Want, id)
+		f.All = append(f.All, name)
+		for _, lim := range p.Limitations {
+			f.All = append(f.All, lim.Code)
+			if lim.Code == string(refusalApplierOverlap) && slices.Contains(tokens(lim.Message), subject) {
+				f.Want = append(f.Want, name, lim.Code)
+			}
+		}
 	}
-	f.All = f.Want
+	slices.Sort(f.Want)
+	f.Want = slices.Compact(f.Want)
+	return f, nil
+}
+
+// refusalApplierOverlap is the code two applier sources claiming one
+// namespace carry (pkg/refusal).
+const refusalApplierOverlap = refusal.ApplierOverlap
+
+// environmentRows is one page of the delivery board, /api/delivery/environments.
+type environmentRows struct {
+	Environments []delivery.StageRow `json:"environments"`
+	Page         struct {
+		Total int `json:"total"`
+	} `json:"page"`
+}
+
+// stageRows reads every Stage row the board lists for q, one page of
+// boardLimit services; more is an error, never fewer rows.
+func (d dashboardAPI) stageRows(ctx context.Context, q url.Values) ([]delivery.StageRow, error) {
+	q.Set("limit", strconv.Itoa(boardLimit))
+	var l environmentRows
+	if err := d.get(ctx, "/api/delivery/environments", q, &l); err != nil {
+		return nil, err
+	}
+	if l.Page.Total > boardLimit {
+		return nil, fmt.Errorf("the board lists %d services, more than one page of %d", l.Page.Total, boardLimit)
+	}
+	return l.Environments, nil
+}
+
+// boardLimit is the services the grader reads in one board page.
+const boardLimit = 100
+
+// managed is what Pacto manages in environment subject, as the delivery
+// board lists it (pacto_delivery_environments for the agent): each Stage
+// there and the service it delivers. The touched listing, which reads the
+// cluster with the server's own credentials, is refused over HTTP
+// (ExecuteNeedsStdio), so the in-cluster agent answers from the Stages.
+// The Stages and services of every other environment are wrong facts.
+func (d dashboardAPI) managed(ctx context.Context, subject string) (factSet, error) {
+	all, err := d.stageRows(ctx, url.Values{})
+	if err != nil {
+		return factSet{}, err
+	}
+	var f factSet
+	for _, r := range all {
+		f.All = append(f.All, r.Stage, r.Service)
+		if r.Environment == subject {
+			f.Want = append(f.Want, r.Stage, r.Service)
+		}
+	}
+	slices.Sort(f.Want)
+	f.Want = slices.Compact(f.Want)
+	return f, nil
+}
+
+// unplanned is the change without a plan on service subject's Stages, as
+// the board carries it (status.unplannedChange): the field manager that
+// wrote it and the workload it edited. Every other manager is a wrong fact.
+func (d dashboardAPI) unplanned(ctx context.Context, subject string) (factSet, error) {
+	all, err := d.stageRows(ctx, url.Values{})
+	if err != nil {
+		return factSet{}, err
+	}
+	var f factSet
+	for _, r := range all {
+		u := r.UnplannedChange
+		if u == nil {
+			continue
+		}
+		f.All = append(f.All, u.Manager)
+		if r.Service == subject {
+			f.Want = append(f.Want, append([]string{u.Manager}, strings.Fields(u.Workload)...)...)
+		}
+	}
+	slices.Sort(f.Want)
+	f.Want = slices.Compact(f.Want)
 	return f, nil
 }
 
@@ -336,57 +416,6 @@ func (d dashboardAPI) attention(ctx context.Context, subject string) (factSet, e
 func serviceName(key string) string {
 	key, _, _ = strings.Cut(key, "@")
 	return key[strings.LastIndex(key, "/")+1:]
-}
-
-// environment reads whether cluster joined this hub as an approved member.
-// What the member runs is read from the member itself (memberCluster).
-func (d dashboardAPI) environment(ctx context.Context, cluster, _ string) (envState, error) {
-	var l delivery.ClusterJoinList
-	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {
-		return envState{}, err
-	}
-	member := slices.ContainsFunc(l.Clusters, func(c delivery.ClusterJoinState) bool {
-		return c.Name == cluster && c.State == delivery.JoinApproved
-	})
-	return envState{Member: member}, nil
-}
-
-// memberCluster reaches a temporary environment's member cluster as
-// environment-offerings.sh does: the grader reads the composition's admin
-// kubeconfig Secret <xr>-vcluster-kubeconfig on the hub, asks the shell for a
-// port-forward to the virtual cluster's Service (it prints
-// MEMBER=<ns>/<name>; the shell writes the local port into MEMBER.<name>)
-// and connects through it, checking the certificate for <name>.<ns>.svc.
-type memberCluster struct {
-	kube      kubernetes.Interface
-	out       io.Writer
-	handshake handshake
-	// dynFor builds the member's client; tests replace it.
-	dynFor func(cfg *rest.Config) (dynamic.Interface, error)
-}
-
-func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error) {
-	ns, name := xr.GetNamespace(), xr.GetName()
-	sec, err := m.kube.CoreV1().Secrets(ns).Get(ctx, name+"-vcluster-kubeconfig", metav1.GetOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("reading the admin kubeconfig of %s/%s: %w", ns, name, err)
-	}
-	cfg, err := clientcmd.RESTConfigFromKubeConfig(sec.Data["config"])
-	if err != nil {
-		return nil, fmt.Errorf("the admin kubeconfig of %s/%s: %w", ns, name, err)
-	}
-	_, _ = fmt.Fprintf(m.out, "MEMBER=%s/%s\n", ns, name)
-	file := "MEMBER." + name
-	if err := m.handshake.await(ctx, file); err != nil {
-		return nil, fmt.Errorf("no port-forward to %s/%s: %w", ns, name, err)
-	}
-	port, err := os.ReadFile(filepath.Join(m.handshake.dir, file)) //nolint:gosec // the handshake folder
-	if err != nil {
-		return nil, err
-	}
-	cfg.Host = "https://127.0.0.1:" + strings.TrimSpace(string(port))
-	cfg.ServerName = name + "." + ns + ".svc"
-	return m.dynFor(cfg)
 }
 
 // podLogs reads the /mcp audit lines of the dashboard pods as the grader.

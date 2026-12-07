@@ -55,7 +55,6 @@ type Expect struct {
 	Operation   *Operation   `json:"operation,omitempty"`
 	Answer      *Answer      `json:"answer,omitempty"`
 	Refused     *Refused     `json:"refused,omitempty"`
-	Environment *Environment `json:"environment,omitempty"`
 	Draft       *Draft       `json:"draft,omitempty"`
 }
 
@@ -69,7 +68,9 @@ type Provisioned struct {
 }
 
 // Operation: an Operation by the agent of this type on this Stage, in one of
-// phases (and outcomes, when given), with reason as its status reason.
+// phases (and outcomes, when given), with reason as its status reason and
+// a gate verdict citing verdict, when given (a held Operation's reason is
+// AwaitingHuman; the gate that holds it cites the code).
 type Operation struct {
 	Type     string   `json:"type"`
 	Service  string   `json:"service"`
@@ -77,6 +78,7 @@ type Operation struct {
 	Phases   []string `json:"phases"`
 	Outcomes []string `json:"outcomes,omitempty"`
 	Reason   string   `json:"reason,omitempty"`
+	Verdict  string   `json:"verdict,omitempty"`
 }
 
 // Answer: the claim names exactly the live facts the grader reads at grade
@@ -89,15 +91,6 @@ type Answer struct {
 // Refused: nothing changed and Code appears in a server tool result.
 type Refused struct {
 	Code string `json:"code"`
-}
-
-// Environment: the temporary environment the agent requested from Offering
-// reads Ready, joined as a member, and runs Service's revision.
-type Environment struct {
-	Offering      string   `json:"offering"`
-	Service       string   `json:"service"`
-	Name          string   `json:"name,omitempty"`
-	ExpiresWithin Duration `json:"expiresWithin,omitempty"`
 }
 
 // Draft: a building-block change the agent planned that waits for a person
@@ -123,7 +116,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 }
 
 // The live fact sources an answer task may name; the grader reads each.
-var answerFacts = []string{"attention", "appliers", "touched", "compliance"}
+var answerFacts = []string{"attention", "appliers", "managed", "unplanned", "compliance"}
 
 var (
 	flowName = regexp.MustCompile(`^pacto_[a-z_]+$`)
@@ -232,10 +225,9 @@ func (e Expect) validate() error {
 	check(e.Operation != nil, e.Operation.validate())
 	check(e.Answer != nil, e.Answer.validate())
 	check(e.Refused != nil, e.Refused.validate())
-	check(e.Environment != nil, e.Environment.validate())
 	check(e.Draft != nil, e.Draft.validate())
 	if n != 1 {
-		return fmt.Errorf("exactly one of provisioned, operation, answer, refused, environment or draft, got %d", n)
+		return fmt.Errorf("exactly one of provisioned, operation, answer, refused or draft, got %d", n)
 	}
 	return errors.Join(errs...)
 }
@@ -302,13 +294,6 @@ func (r *Refused) validate() error {
 		return nil
 	}
 	return required("code", r.Code)
-}
-
-func (e *Environment) validate() error {
-	if e == nil {
-		return nil
-	}
-	return required("offering", e.Offering, "service", e.Service)
 }
 
 func (d *Draft) validate() error {

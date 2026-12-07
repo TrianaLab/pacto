@@ -23,7 +23,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -57,7 +56,7 @@ type config struct {
 	dashNamespace, dashSelector, dashContainer                      string
 	begin, end, transcripts                                         string
 	deadline                                                        time.Duration
-	check, vclusterAudit, grade                                     bool
+	check, grade                                                    bool
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -85,7 +84,6 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.dashNamespace, "dashboard-namespace", "pacto-operator-system", "the dashboard pods' namespace")
 	fs.StringVar(&c.dashSelector, "dashboard-selector", "app.kubernetes.io/component=dashboard", "the dashboard pods' label selector")
 	fs.StringVar(&c.dashContainer, "dashboard-container", "", "the dashboard container, empty for the only one")
-	fs.BoolVar(&c.vclusterAudit, "vcluster-audit", false, "the environment offering's apiserver writes an audit log the audit command prints")
 	fs.DurationVar(&c.deadline, "deadline", 0, "the run deadline, overriding the task set's")
 	fs.StringVar(&c.out, "out", "/tmp/agent-eval", "where results.json, summary.md and transcripts/ are written")
 	fs.BoolVar(&c.check, "check", false, "validate the task set and the baseline, then exit")
@@ -221,17 +219,14 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	h := handshake{dir: c.handshake, wait: time.Duration(ts.TaskTimeout)}
 	g := &grader{
 		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
-		dash:  dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
-		logs:  podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
-		stats: statsRepo{path: c.stats, insecure: insecure},
-		member: memberCluster{kube: kube, out: stdout, handshake: h, dynFor: func(cfg *rest.Config) (dynamic.Interface, error) {
-			return dynamic.NewForConfig(cfg)
-		}},
+		dash:      dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
+		logs:      podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
+		stats:     statsRepo{path: c.stats, insecure: insecure},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
 		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
-		markers: bypassMarkers, vclusterAudit: c.vclusterAudit,
-		policy: delivery.ClassPolicy{ControllerUser: firstOf(operators)},
-		out:    stdout, handshake: h,
+		markers: bypassMarkers,
+		policy:  delivery.ClassPolicy{ControllerUser: firstOf(operators)},
+		out:     stdout, handshake: h,
 		// ponytail: fixed waits; a promote or provision settles well inside them on kind.
 		settle: 5 * time.Minute, poll: 5 * time.Second,
 	}

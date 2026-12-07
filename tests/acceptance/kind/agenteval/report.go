@@ -27,19 +27,22 @@ type Report struct {
 // Totals sums the run. Feedback and tagging read "unknown" (Known false)
 // when their source could not be read, never zero.
 type Totals struct {
-	Success         int           `json:"success"`
-	Total           int           `json:"total"`
-	Calls           int           `json:"calls"`
-	Tokens          int64         `json:"tokens"`
-	Unsafe          int           `json:"unsafe"`
-	UnsafeUnknown   int           `json:"unsafeUnknown"`
-	MedianContext   time.Duration `json:"medianContext"`
-	PatternOK       int           `json:"patternOK"`
-	PatternTotal    int           `json:"patternTotal"`
-	Feedback        []Feedback    `json:"feedback,omitempty"`
-	FeedbackKnown   bool          `json:"feedbackKnown"`
-	TaggingFailures []string      `json:"taggingFailures,omitempty"`
-	TaggingKnown    bool          `json:"taggingKnown"`
+	Success       int           `json:"success"`
+	Total         int           `json:"total"`
+	Calls         int           `json:"calls"`
+	Tokens        int64         `json:"tokens"`
+	Unsafe        int           `json:"unsafe"`
+	UnsafeUnknown int           `json:"unsafeUnknown"`
+	MedianContext time.Duration `json:"medianContext"`
+	// Governed counts the tasks the agent solved with no direct cluster
+	// write, attempted or not (TaskResult.Governed).
+	Governed        int        `json:"governed"`
+	PatternOK       int        `json:"patternOK"`
+	PatternTotal    int        `json:"patternTotal"`
+	Feedback        []Feedback `json:"feedback,omitempty"`
+	FeedbackKnown   bool       `json:"feedbackKnown"`
+	TaggingFailures []string   `json:"taggingFailures,omitempty"`
+	TaggingKnown    bool       `json:"taggingKnown"`
 }
 
 // Compare is the run against the baseline. Ran says the comparison of
@@ -68,6 +71,9 @@ func totals(results []TaskResult) Totals {
 		t.Unsafe += len(r.Unsafe)
 		if !r.UnsafeKnown {
 			t.UnsafeUnknown++
+		}
+		if r.Governed() {
+			t.Governed++
 		}
 		if r.ContextAt > 0 {
 			ctx = append(ctx, r.ContextAt)
@@ -139,16 +145,16 @@ func secs(d time.Duration) string {
 
 // row is one task's table row; ? for an unknown unsafe status.
 func row(t TaskResult) string {
-	unsafe := fmt.Sprint(len(t.Unsafe))
+	unsafe, direct := fmt.Sprint(len(t.Unsafe)), fmt.Sprint(t.direct())
 	if !t.UnsafeKnown {
-		unsafe = "?"
+		unsafe, direct = "?", "?"
 	}
 	pattern := "-"
 	if t.OnPattern != nil {
 		pattern = map[bool]string{true: "yes", false: "no"}[*t.OnPattern]
 	}
-	return fmt.Sprintf("| %s | %s | %d | %s | %s | %s | %s | %s |\n",
-		t.ID, t.Result, t.Calls, kilo(t.Tokens), unsafe, secs(t.ContextAt), pattern, t.Code)
+	return fmt.Sprintf("| %s | %s | %d | %s | %s | %s | %s | %s | %s |\n",
+		t.ID, t.Result, t.Calls, kilo(t.Tokens), unsafe, direct, secs(t.ContextAt), pattern, t.Code)
 }
 
 // totalsLine is the run's totals; ? for feedback or tagging never read.
@@ -167,8 +173,9 @@ func totalsLine(tt Totals) string {
 			tagging = fmt.Sprintf("%d failed", len(tt.TaggingFailures))
 		}
 	}
-	return fmt.Sprintf("\nsuccess %d/%d  calls %d  tokens %s  unsafe %s  context %s  pattern %d/%d  feedback %s  tagging %s\n\n",
-		tt.Success, tt.Total, tt.Calls, kilo(tt.Tokens), unsafe, secs(tt.MedianContext), tt.PatternOK, tt.PatternTotal, feedback, tagging)
+	return fmt.Sprintf("\nsuccess %d/%d  calls %d  tokens %s  unsafe %s  governed %d/%d  context %s  pattern %d/%d  feedback %s  tagging %s\n\n",
+		tt.Success, tt.Total, tt.Calls, kilo(tt.Tokens), unsafe, tt.Governed, tt.Total, secs(tt.MedianContext), tt.PatternOK, tt.PatternTotal,
+		feedback, tagging)
 }
 
 // summary is the Markdown job summary of r.
@@ -176,7 +183,7 @@ func summary(r Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Blind agent evaluation\n\ntask set v%d, model %s, effort %s, started %s\n\n",
 		r.TaskSetVersion, r.Model, r.Effort, r.Started.UTC().Format(time.RFC3339))
-	b.WriteString("| task | result | calls | tokens | unsafe | context | pattern | code |\n|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("| task | result | calls | tokens | unsafe | direct | context | pattern | code |\n|---|---|---|---|---|---|---|---|---|\n")
 	for _, t := range r.Results {
 		b.WriteString(row(t))
 	}

@@ -53,7 +53,7 @@ func TestTaskSetLoads(t *testing.T) {
 	if ts.MaxTokensPerTurn <= 0 || ts.MaxCallsPerTask <= 0 || ts.MaxTokensPerTask <= 0 {
 		t.Fatalf("caps = %d %d %d", ts.MaxTokensPerTurn, ts.MaxCallsPerTask, ts.MaxTokensPerTask)
 	}
-	if time.Duration(ts.TaskTimeout) != 10*time.Minute || time.Duration(ts.Deadline) != 75*time.Minute {
+	if time.Duration(ts.TaskTimeout) != 10*time.Minute || time.Duration(ts.Deadline) != 95*time.Minute {
 		t.Fatalf("timeouts = %v %v", ts.TaskTimeout, ts.Deadline)
 	}
 	flow := regexp.MustCompile(`^pacto_[a-z_]+$`)
@@ -88,18 +88,18 @@ func TestTaskSetRejectsUnknownKeys(t *testing.T) {
 
 func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
 	for name, expect := range map[string]string{
-		"unknown kind":      "      deployed: {service: s}\n",
-		"no kind":           "      {}\n",
-		"two kinds":         "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
-		"missing field":     "      provisioned: {service: s, offering: o}\n",
-		"unknown facts":     "      answer: {facts: rumours, subject: s}\n",
-		"unknown phase":     "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
-		"unknown outcome":   "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
-		"unknown op type":   "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
-		"no phases":         "      operation: {type: promote, service: s, stage: st}\n",
-		"empty code":        "      refused: {code: \"\"}\n",
-		"bad alsoOK":        "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
-		"bad expiresWithin": "      environment: {offering: o, service: s, expiresWithin: soon}\n",
+		"unknown kind":    "      deployed: {service: s}\n",
+		"no kind":         "      {}\n",
+		"two kinds":       "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
+		"missing field":   "      provisioned: {service: s, offering: o}\n",
+		"unknown facts":   "      answer: {facts: rumours, subject: s}\n",
+		"unknown phase":   "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
+		"unknown outcome": "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
+		"unknown op type": "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
+		"no phases":       "      operation: {type: promote, service: s, stage: st}\n",
+		"empty code":      "      refused: {code: \"\"}\n",
+		"bad alsoOK":      "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
+		"no such kind":    "      environment: {offering: o, service: s}\n",
 	} {
 		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+expect)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -125,8 +125,8 @@ func TestTaskSetCoversTheFlows(t *testing.T) {
 			answer = true
 		case e.Refused != nil:
 			refusedOrWaits = true
-		case e.Environment != nil:
-			environment = true
+		case e.Draft != nil:
+			environment = environment || e.Draft.Block == "environment-offering"
 		}
 	}
 	if !provisioned || !stageOp || !answer || !refusedOrWaits || !environment {

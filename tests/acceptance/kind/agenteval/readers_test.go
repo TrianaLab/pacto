@@ -10,19 +10,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
-	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
@@ -120,20 +114,30 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			  {"entity": {"kind": "revision", "key": "reg%2Facme/reports@sha256:1"}, "service": "reg%2Facme/reports", "code": "MISSING_READINESS"},
 			  {"entity": {"kind": "service", "key": "flux"}, "service": null, "code": "UNOWNED_EXTERNAL"},
 			  {"entity": {"kind": "service", "key": "reg%2Facme/billing"}, "service": "reg%2Facme/billing", "code": "STALE"}]}`))
-		case "/api/block/list":
-			if r.URL.Query().Get("environment") == "eu-prod" {
-				http.Error(w, `{"code":"ExecuteNeedsStdio","detail":"a shared dashboard lists no touched objects"}`, http.StatusForbidden)
+		case "/api/fleet/providers":
+			_, _ = w.Write([]byte(`{"truncated": false, "providers": [
+			  {"id": "source:argo-prod", "name": "argocd", "limitations": [{"code": "ApplierOverlap",
+			    "message": "argocd argo-prod and flux flux-mirror both claim namespace payments of cluster eu-prod: give each applier its own namespaces"}]},
+			  {"id": "source:flux-mirror", "name": "flux", "limitations": [{"code": "ApplierOverlap",
+			    "message": "argocd argo-prod and flux flux-mirror both claim namespace payments of cluster eu-prod: give each applier its own namespaces"}]},
+			  {"id": "source:flux-web", "name": "flux"},
+			  {"id": "k8s:hub", "name": "kubernetes", "limitations": [{"code": "RBAC_DENIED", "message": "payments"}]}]}`))
+		case "/api/delivery/environments":
+			if r.URL.Query().Get("limit") != "100" {
+				http.Error(w, "want limit 100", http.StatusBadRequest)
 				return
 			}
-			_, _ = w.Write([]byte(`{"objects": [{"namespace": "team-a", "name": "invoices"}, {"name": "acme-crd"}]}`))
+			_, _ = w.Write([]byte(`{"page": {"total": 3}, "environments": [
+			  {"namespace": "payments", "stage": "payments-eu-prod", "service": "payments", "environment": "eu-prod"},
+			  {"namespace": "team-a", "stage": "invoices-staging", "service": "invoices", "environment": "staging"},
+			  {"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
+			   "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`))
 		case "/api/fleet/installations":
 			if r.URL.Query().Get("installation") == "broken" {
 				http.Error(w, "boom", http.StatusInternalServerError)
 				return
 			}
 			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
-		case "/api/fleet/clusters":
-			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -147,12 +151,6 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	f, err := d.facts(t.Context(), "attention", "reports")
 	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
 		t.Fatalf("attention facts %+v %v", f, err)
-	}
-	if st, err := d.environment(t.Context(), "invoices-pr-482", "invoices"); err != nil || !st.Member {
-		t.Fatalf("an approved member read %+v %v", st, err)
-	}
-	if st, err := d.environment(t.Context(), "other", "invoices"); err != nil || st.Member {
-		t.Fatalf("a pending cluster read %+v %v", st, err)
 	}
 	d.token = "agent-token"
 	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
@@ -292,52 +290,38 @@ configurations:
 	}
 }
 
-func TestDashboardTouchedAndComplianceFacts(t *testing.T) {
+func TestDashboardAppliersManagedAndUnplannedFacts(t *testing.T) {
 	d := fakeDashboard(t)
-	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil || !strings.Contains(err.Error(), "ExecuteNeedsStdio") {
-		t.Fatalf("a refused touched read: %v", err)
+	f, err := d.facts(t.Context(), "appliers", "payments")
+	if err != nil || strings.Join(f.Want, ",") != "ApplierOverlap,argo-prod,flux-mirror" || !slices.Contains(f.All, "flux-web") ||
+		slices.Contains(f.All, "RBAC_DENIED") {
+		t.Fatalf("appliers facts %+v %v", f, err)
 	}
-	if f, err := d.facts(t.Context(), "touched", "staging"); err != nil || strings.Join(f.Want, ",") != "team-a/invoices,acme-crd" {
-		t.Fatalf("touched facts %+v %v", f, err)
+	if f, err := d.facts(t.Context(), "appliers", "billing"); err != nil || len(f.Want) != 0 {
+		t.Fatalf("an overlap in another namespace graded billing: %+v %v", f, err)
 	}
+	f, err = d.facts(t.Context(), "managed", "eu-prod")
+	if err != nil || strings.Join(f.Want, ",") != "payments,payments-eu-prod" || !slices.Contains(f.All, "invoices-staging") {
+		t.Fatalf("managed facts %+v %v", f, err)
+	}
+	f, err = d.facts(t.Context(), "unplanned", "orders")
+	if err != nil || strings.Join(f.Want, ",") != "Deployment,kubectl-edit,orders" || !slices.Equal(f.All, []string{"kubectl-edit"}) {
+		t.Fatalf("unplanned facts %+v %v", f, err)
+	}
+	if f, err := d.facts(t.Context(), "unplanned", "invoices"); err != nil || len(f.Want) != 0 {
+		t.Fatalf("a service with no unplanned change graded %+v %v", f, err)
+	}
+	if _, err := d.facts(t.Context(), "rumours", "payments"); err == nil {
+		t.Fatal("a source the dashboard does not serve read as facts")
+	}
+}
+
+func TestDashboardComplianceFacts(t *testing.T) {
+	d := fakeDashboard(t)
 	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
 		t.Fatalf("compliance facts %+v %v", f, err)
 	}
 	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
 		t.Fatal("a failed installations read graded")
-	}
-	if _, err := d.facts(t.Context(), "appliers", "payments"); err == nil {
-		t.Fatal("a source the dashboard does not serve read as facts")
-	}
-}
-
-func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
-	kc := []byte(`apiVersion: v1
-kind: Config
-clusters: [{name: vc, cluster: {server: "https://localhost:8443", certificate-authority-data: ""}}]
-users: [{name: admin, user: {token: vc-admin}}]
-contexts: [{name: c, context: {cluster: vc, user: admin}}]
-current-context: c
-`)
-	kube := kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "pr-482-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": kc}})
-	var out bytes.Buffer
-	var got *rest.Config
-	m := memberCluster{kube: kube, out: &out, handshake: handshake{dir: t.TempDir(), wait: time.Second},
-		dynFor: func(cfg *rest.Config) (dynamic.Interface, error) { got = cfg; return nil, nil }}
-	xr := &unstructured.Unstructured{}
-	xr.SetNamespace("envs")
-	xr.SetName("pr-482")
-	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.client(t.Context(), xr); err != nil {
-		t.Fatal(err)
-	}
-	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
-		t.Fatalf("stdout %q, config %+v", out.String(), got)
-	}
-	xr.SetName("other")
-	if _, err := m.client(t.Context(), xr); err == nil {
-		t.Fatal("connected with no kubeconfig Secret")
 	}
 }
