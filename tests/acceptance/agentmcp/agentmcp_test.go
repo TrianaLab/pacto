@@ -478,6 +478,7 @@ func TestLoadBudgetsDefaultsARowWithoutBytes(t *testing.T) {
 		t.Fatal("a broken table loaded")
 	}
 }
+
 // memServer is a server with instructions and one described tool, reached
 // over in-memory transports through Connect; it records the client name.
 func memServer(t *testing.T) (*Session, *string) {
