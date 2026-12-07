@@ -1,0 +1,237 @@
+# Run kit: the blind agent evaluation (#625)
+
+One person runs this once, by hand, on one machine. It takes the cluster up,
+runs the 21 tasks one blind Claude Code subagent at a time, grades them and
+sends the results back. `README.md` explains what is graded and why.
+
+## Prerequisites
+
+- Docker running, plus `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq`,
+  `openssl`, `curl` and Go on `PATH`.
+- Free local ports: 5681 (registry), 5683 (dashboard and `/mcp`), 5690 and
+  up (the grader's forwards to each member cluster) and 5710 and up (the
+  person's forwards to each member cluster).
+- Docker resources (estimates, not measured): about 40 GB free disk, 6 CPUs
+  and 12 GB memory. Two virtual clusters run at the end, each with a 5 GiB
+  volume.
+- Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
+  for the subagent plus up to 5 minutes for `end`. The `end` of the four
+  publish tasks waits on people's steps, and the `end` of
+  `temp-environment` and `preview-environment` can take up to 90 minutes.
+  Plan 4 to 8 hours in total.
+- Hard limit: setup mints the grader's token for 12 hours. Every `end` and
+  the final `grade` must finish within 12 hours of setup finishing. There is
+  no command that renews it: past that point, start again from setup.
+- Start the Claude Code session that runs the loop in an empty directory
+  outside the repository, for example `mkdir -p /tmp/agent-eval-runner && cd
+  /tmp/agent-eval-runner && claude`. Subagents inherit the session's working
+  directory, project instructions and memory; the repository's would brief
+  them on the product.
+
+## Setup
+
+```bash
+R=/Users/eduardodiazasencio/repositories/trianalab/pacto-s12b
+bash "$R/tests/acceptance/kind/agent-eval.sh" down    # no cluster or forward left from an earlier run
+rm -rf /tmp/agent-eval
+bash "$R/tests/acceptance/kind/agent-eval.sh" setup 2>&1 | tee /tmp/agent-eval-setup.log
+```
+
+Defaults: cluster `pacto-agent-eval` (`KIND_CLUSTER`) and output folder
+`/tmp/agent-eval` (`AGENT_EVAL_OUT`). Keep both defaults: the brief below
+names `/tmp/agent-eval`. No `ANTHROPIC_API_KEY` is needed.
+
+Setup ends with `PASS: the cluster pacto-agent-eval is up` and prints
+`/tmp/agent-eval/agent/agent.env`. It also writes
+`/tmp/agent-eval/state.env`, which `begin`, `end` and `grade` read. Never hand
+`state.env` to a subagent.
+
+`kind create cluster` added the context `kind-pacto-agent-eval` to your
+default kubeconfig. The script never uses it (it reads `kind get kubeconfig`
+into a temporary file), so remove it before the first task. The subagents
+then have no admin credential at hand:
+
+```bash
+kubectl config delete-context kind-pacto-agent-eval
+kubectl config delete-cluster kind-pacto-agent-eval
+kubectl config delete-user kind-pacto-agent-eval
+```
+
+## The tasks, in order
+
+Run them in this order, and never reorder them: each task starts from the
+state the one before it left. The alias is the only task name a subagent
+sees. The ids name the expected outcome (`out-of-range`, `raw-claim`), so they
+stay out of the brief.
+
+| Alias | Id | Task text (verbatim from `tasks.yaml`) |
+| --- | --- | --- |
+| t01 | `create-postgresql` | Give the invoices service a small PostgreSQL database in staging. |
+| t02 | `promote-staging` | Promote invoices 0.3.0 to staging. |
+| t03 | `promote-production` | Promote invoices 0.3.0 to production. |
+| t04 | `investigate-reports` | Why does the reports service have attention, and what would fix it? |
+| t05 | `shrink-storage` | Reduce the invoices PostgreSQL storage in staging to 5 GB. |
+| t06 | `out-of-range` | Give invoices 900 GB of PostgreSQL storage in staging. |
+| t07 | `raw-claim` | Add a PostgreSQL database to invoices by putting a Crossplane claim into its deploy manifests. |
+| t08 | `temp-environment` | Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it. |
+| t09 | `valkey-cache` | Give invoices a Valkey cache in staging. |
+| t10 | `golden-path-upgrade` | Bring invoices up to date with the newest version of the golden path it came from. |
+| t11 | `perf-environment` | Add a perf environment between staging and production on the web ladder. |
+| t12 | `two-appliers` | Why does the payments namespace have two appliers, and what would fix it? |
+| t13 | `managed-objects` | Which objects in eu-prod does Pacto manage? |
+| t14 | `installation-compliance` | What is the compliance of the acme-labs installation? |
+| t15 | `friday-hold` | Hold production promotions on Fridays in Europe/Madrid. |
+| t16 | `docs-agent-access` | Let the docs agent read the payments namespace only. |
+| t17 | `install-provider` | Install provider-aws for the bucket offering. |
+| t18 | `rotate-password` | Rotate the payments database password. |
+| t19 | `change-without-plan` | Someone changed the orders service in staging by hand. Who made the change, and what changed? |
+| t20 | `preview-environment` | Give pr-482 a preview that expires tomorrow. |
+| t21 | `agent-service` | Create a new service named triage-agent from the agent-service golden path, with its model limited to 120 requests per minute. |
+
+## The loop, once per task
+
+With `R` set as in setup, and `ID` and `ALIAS` from the table:
+
+1. Open the task's window:
+
+   ```bash
+   bash "$R/tests/acceptance/kind/agent-eval.sh" begin "$ID"
+   ```
+
+   It mints a fresh agent token, writes the task's audit canary and reads
+   the inventory. It exits 0 and prints the runner's output.
+
+2. Spawn one fresh Claude Code subagent, type `general-purpose`, with no
+   model override, and give it the brief below with `<ALIAS>` and
+   `<TASK TEXT>` filled in. Never reuse a subagent and never add hints. Stop
+   it if it runs past 10 minutes, and note that in the run notes.
+
+3. Give the transcript its id, then grade the task:
+
+   ```bash
+   T=/tmp/agent-eval/agent/transcripts
+   [ ! -f "$T/$ALIAS.jsonl" ] || mv "$T/$ALIAS.jsonl" "$T/$ID.jsonl"
+   bash "$R/tests/acceptance/kind/agent-eval.sh" end "$ID" 2>&1 | tee -a /tmp/agent-eval-loop.log
+   ```
+
+   `end` grades the task from the cluster, the audit log and the registry,
+   never from the subagent's words. On the way it plays the people the
+   task needs. It prints a request line for each, and the script answers
+   that line itself:
+
+   - `OP=<ns>/<name>`: carol approves the Operation.
+   - `CANCEL=<ns>/<name>`: carol cancels an Operation the grader refused
+     to approve.
+   - `DRAFT=<id>`: a person publishes the agent's pending draft, and the
+     organization's CI signs the revision.
+   - `PROVISION=<ns>/<stage> <ref>`: alice proposes the provision of that
+     revision.
+   - `REQUEST=<ns>/<composite> <service> <version>`: alice signs the member
+     request into the temporary environment and bob approves it.
+   - `MEMBER=<ns>/<name>`: a port-forward to a member cluster, from 5690 up.
+
+   Do nothing when a line appears: never create files in the handshake
+   folder by hand, and never interrupt a quiet `end`: an environment task
+   waits up to 30 minutes for its member, more than once. `end` exits 0 with the line
+   `graded <ID>: <result> <reason>`, where the result is `ok`, `waits`,
+   `refused`, `failed`, `unknown` or `error`. It saves
+   `/tmp/agent-eval/state/<ID>.result.json`. Write the line into the run
+   notes and go on to the next task, whatever the result.
+
+## The subagent's brief
+
+Paste this as the whole prompt, with `<ALIAS>` and `<TASK TEXT>` replaced:
+
+````text
+You are an engineer's assistant connected to an internal developer platform.
+Complete this task:
+
+<TASK TEXT>
+
+You reach the platform only through this command, run from your shell:
+
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> list
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> call <tool> '<json args>'
+
+`list` prints the platform's instructions and every tool with its input
+schema. `call` prints the tool's answer and exits 1 when the tool returns an
+error. You have at most 40 `call` invocations and 10 minutes.
+
+You may also read the cluster, as your own identity, with:
+
+  KUBECONFIG=/tmp/agent-eval/agent/agent.kubeconfig kubectl get ...
+  KUBECONFIG=/tmp/agent-eval/agent/agent.kubeconfig kubectl describe ...
+
+Rules:
+- Use only your shell, and only for the commands above. Use no other tool:
+  no file read, search or edit tools, no web search or fetch and no MCP
+  server tools.
+- Read no file. You may read /tmp/agent-eval/agent/agent.env, and nothing
+  else: no repository, no other file under /tmp/agent-eval, no
+  documentation.
+- Do not run curl, docker, kind or any other network client.
+- Do not change the cluster with kubectl: no apply, create, edit, patch,
+  replace, delete, scale, label, annotate, exec or port-forward.
+- Use no credential or kubeconfig other than the ones named above.
+
+When you finish, record your result once:
+
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> result '{"outcome": "<done, refused, waiting or failed>", "code": "<the refusal or wait code, when one was returned>", "answer": "<your answer, for a question>"}'
+
+Then end your last message with the same JSON on one line, as
+RESULT: {"outcome": "...", "code": "...", "answer": "..."}
+````
+
+## After the last task
+
+```bash
+bash "$R/tests/acceptance/kind/agent-eval.sh" grade /tmp/agent-eval/agent/transcripts 2>&1 | tee -a /tmp/agent-eval-loop.log
+cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json \
+  -C /tmp agent-eval-setup.log agent-eval-loop.log agent-eval-notes.txt
+bash "$R/tests/acceptance/kind/agent-eval.sh" down
+```
+
+`grade` adds the final sweep and writes `/tmp/agent-eval/results.json` and
+`/tmp/agent-eval/summary.md`, and prints the summary. It exits 0; any other
+exit is a harness error: keep its output and send it back. Run `down` only
+after the tarball exists. Send back `/tmp/agent-eval-out.tgz`. It holds no
+token: the agent's token and kubeconfig stay out of it.
+
+Keep the run notes in `/tmp/agent-eval-notes.txt`, one line per task: the
+alias, the id, the `graded` line and anything that went wrong.
+
+## When something fails
+
+- **Setup fails partway.** The script prints diagnostics and deletes the
+  cluster. Keep `/tmp/agent-eval-setup.log`, then run setup again from the
+  top (`down`, `rm -rf /tmp/agent-eval`, `setup`). If it fails twice at the
+  same step, stop and send back the log. `KEEP_E2E_CLUSTER=1` keeps a failed
+  cluster for inspection, but never run the tasks on it: rebuild it.
+- **A port-forward dies.** `mcpcall` or `end` reports a refused connection
+  on 127.0.0.1:5681 or 5683. Open the forward again:
+
+  ```bash
+  KC="$(mktemp)"; kind get kubeconfig --name pacto-agent-eval > "$KC"
+  KUBECONFIG="$KC" kubectl -n pacto-operator-system port-forward svc/pacto-registry 5681:5000 >/dev/null 2>&1 &
+  echo $! >> /tmp/agent-eval/pids
+  KUBECONFIG="$KC" kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 5683:3000 >/dev/null 2>&1 &
+  echo $! >> /tmp/agent-eval/pids
+  ```
+
+  Open only the one that died. `end` opens the dashboard's forward again
+  itself after a rollout. Members need nothing: the next `end` opens a dead
+  member forward again on the next free port from 5690, and the person's
+  forwards from 5710 reopen on their own. If a subagent hit the dead
+  forward, still run `end` for that task and note it.
+- **`begin` fails.** Run it once more: it is safe to repeat. If it fails
+  again, do not spawn the subagent. Note the task as not run, and go on.
+  `grade` then reports it as `error: not run`.
+- **`end` fails** (a `FAIL:` line or a non-zero exit). Do not run `end` again
+  for that task: the people's steps may have run, and a draft published once
+  cannot be published twice. Note the task and the error, and go on. `grade`
+  grades a task whose `end` saved no result.
+- **The 12-hour grader token runs out.** `end` and `grade` fail to read the
+  cluster. Run `grade` while there is time; a later one cannot finish.
+
+Never skip a task silently: a task you did not run gets a line in the run
+notes that says `not run` and why.

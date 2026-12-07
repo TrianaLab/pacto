@@ -112,8 +112,9 @@ Go. From the repository root:
    fixture and writes `agent/agent.env` into `AGENT_EVAL_OUT` (default
    `/tmp/agent-eval`): the MCP URL, the agent's token file (two hours), its
    kubeconfig (`AGENT_KUBECONFIG`, which reads that token file), the
-   transcripts folder, `mcpcall` and the task ids, all in `agent/`; the
-   grader's credentials stay elsewhere.
+   transcripts folder and `mcpcall`, all in `agent/`; the grader's
+   credentials stay elsewhere. `RUN.md` is the run kit: the ordered tasks,
+   the subagent's brief and what to send back.
 
 2. Run each task in file order:
 

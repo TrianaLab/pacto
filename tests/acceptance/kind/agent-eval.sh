@@ -14,8 +14,8 @@
 #                            touches a cluster without it;
 #   agent-eval.sh setup      bring the cluster up, seed it and write
 #                            $AGENT_EVAL_OUT/agent/agent.env (the MCP URL, the agent
-#                            token file, the transcripts folder, mcpcall and
-#                            the task ids) for one blind Claude Code subagent
+#                            token file, its kubeconfig, the transcripts folder
+#                            and mcpcall) for one blind Claude Code subagent
 #                            per task, which calls /mcp through mcpcall;
 #   agent-eval.sh begin ID   before task ID's subagent: a fresh agent token,
 #                            the task's canary and the inventory before;
@@ -1058,14 +1058,14 @@ if [ "$MODE" = setup ]; then
     done
   } > "$STATE"
   # What a subagent's mcpcall reads: the endpoint, its token and where its
-  # transcript goes. No repository path, no grader credential.
+  # transcript goes. No repository path, no grader credential and no task
+  # ids, which would name what the tasks expect (RUN.md lists them).
   cat > "$AGENT_DIR/agent.env" <<ENV
 MCP_URL=$MCP_URL
 AGENT_TOKEN_FILE=$TOKEN_FILE
 AGENT_KUBECONFIG=$AGENT_KC
 TRANSCRIPTS=$TRANSCRIPTS
 MCPCALL=$AGENT_DIR/mcpcall
-TASKS=$(awk '/^  - id: / { printf "%s%s", sep, $3; sep = " " }' "$TASKS")
 ENV
   SETUP_DONE=1
   pass "the cluster $CLUSTER is up: $AGENT_DIR/agent.env for the subagents;" \
