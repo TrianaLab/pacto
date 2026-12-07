@@ -548,8 +548,13 @@ test.describe('CRUD: Stages and autonomy', () => {
 });
 
 test.describe('CRUD: operations (Delivery decisions)', () => {
-  const MINE = 'payments-worker-rollback-9d1413505c'; // a day-2 request the demo user may withdraw (its actions include cancel)
+  // a day-2 request the demo user may withdraw (its actions include cancel): payments-worker's held rollback, whose name
+  // carries a digest of the demo's data, read from the link Delivery draws to it
   const withdraw = async (page: Page) => {
+    await open(page, '#/delivery');
+    const link = view(page).locator('a[href*="#/delivery/decisions/payments-worker-rollback-"]').first();
+    await expect(link, 'Delivery links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
+    const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
     await view(page).locator('[data-del^="withdraw:"]').click();
     const d = dlg(page);
@@ -842,5 +847,4 @@ test.describe('CRUD: catalogs', () => {
     await planShows(d, 'platform:1.5.0');
     await closes(page);
   });
-});
 });

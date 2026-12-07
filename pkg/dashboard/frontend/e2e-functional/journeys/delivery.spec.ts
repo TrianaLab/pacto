@@ -3,6 +3,13 @@
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity } from './lib';
+// unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
+// none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
+const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
+  await expect(view(page).locator('.mt-gfold, .gate, [data-gate], .gico, .gt').first()).toBeAttached();
+  const fold = view(page).locator('details.mt-gfold').filter({ has: page.getByRole('button', { name, includeHidden: true }) }).first();
+  if (await fold.count() && await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
+};
 
 const DECISION = 'pay-agent-promote-22'; // the demo's held promote alice may decide (names.mjs)
 const NS = 'payments';
@@ -25,6 +32,7 @@ test.describe('UC-PROMOTE', () => {
   });
   test('[UC-PROMOTE] happy: a ladder readiness gate names the minimum its contracts declare (readiness 70, or 70–90 by Stage)', async ({ page }) => {
     await open(page, '#/delivery');
+    await unfoldGates(page, /^Gate into \S+: readiness \d+(–\d+)?$/);
     await expect(view(page).getByRole('button', { name: /^Gate into \S+: readiness \d+(–\d+)?$/ }).first(), 'Gate into <env>: readiness #').toBeVisible();
   });
   test('[UC-PROMOTE] edge: planning a promotion into an unknown environment or without a namespace is refused', async ({ page }) => {
@@ -140,6 +148,7 @@ test.describe('UC-AUTONOMY', () => {
 test.describe('UC-GITOPS-GATE', () => {
   test('[UC-GITOPS-GATE] happy: a gate sits on its ladder step', async ({ page }) => {
     await open(page, '#/delivery');
+    await unfoldGates(page);
     await expect(view(page).locator('.gate, [data-gate], .gico, .gt').first()).toBeVisible();
   });
   test('[UC-GITOPS-GATE] edge: the stage of an unknown service gives an honest answer', async ({ page }) => {
