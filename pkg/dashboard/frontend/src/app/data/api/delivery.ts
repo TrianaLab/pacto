@@ -630,6 +630,8 @@ export type StageM = {
   life: string;
   // why the Stage does not move to its newest candidate (delivery-progress); empty when it would or when unread
   progress: string;
+  // the error budget the promoter last read on the Stage (status.errorBudget) in words; absent when it reported none
+  budget?: string;
 };
 
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
@@ -692,7 +694,8 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
   ]) : [null, null, null];
   rows.forEach((r) => (offers.set(`${r.namespace}/${r.stage}`, { svc, env: envName, to: r.offers?.find((o) => o.action === 'promote' && o.available)?.to || '' })));
-  return stageOf(svc, envName, env, H, { life, progress });
+  const budget = rows.find((r) => r.errorBudget)?.errorBudget;
+  return { ...stageOf(svc, envName, env, H, { life, progress }), ...(budget ? { budget: budgetText(budget) } : {}) };
 }
 
 // Request promotion: plan it (the server's plan), then propose it after the undo window; the floor decides who approves.
@@ -701,12 +704,25 @@ const offers = new Map<string, { svc: string; env: string; to: string }>();
 const TYPE_AUTONOMY = 'delivery.pacto.trianalab.io/autonomy';
 const parseP = (id: string) => { const m = id.match(/^(promote|raise):([^/]+)\/([^:]+)(?::(.+))?$/); return m ? { verb: m[1], ns: m[2], stage: m[3], level: m[4] || '' } : null; };
 const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => (p.verb === 'raise' ? { namespace: p.ns, stage: p.stage, type: TYPE_AUTONOMY, to: p.level } : { namespace: p.ns, stage: p.stage, to: offers.get(`${p.ns}/${p.stage}`)?.to || undefined });
+// The promote plan's waves and error budget (D-82.3, D-82.4): where the rollout stands wave by wave, and the budget the
+// promoter read, observed with its source and time; an unread budget is Unknown with why, never a pass.
+type PlanWaves = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['waves']>;
+type Budget = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['errorBudget']>;
+const WAVE_ST: Record<string, string> = { verified: '✓ verified', failed: '✕ failed', pending: '⧗ pending' };
+export const wavesText = (w: PlanWaves) => `wave ${w.current} of ${(w.waves ?? []).length}: ` + (w.waves ?? []).map((x) => `${x.number} ${WAVE_ST[x.state] ?? x.state} (${plural((x.stages ?? []).length, 'Stage')})`).join(', ');
+export const budgetText = (b: Budget) => b.completeness === 'complete' && b.remaining != null
+  ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} at ${localStamp(b.asOf)}`
+  : `Unknown: ${b.why || 'no source answered'}`;
+export const waveFacts = (pl: { waves?: PlanWaves; errorBudget?: Budget }): [string, string][] => [
+  ...(pl.waves?.waves?.length ? [['Waves', wavesText(pl.waves)] as [string, string]] : []),
+  ...(pl.errorBudget ? [['Error budget', budgetText(pl.errorBudget)] as [string, string]] : []),
+];
 export async function promotePlan(id: string, plan = api.deliveryPlan): Promise<ActionPlan | null> {
   const p = parseP(id); if (!p) return null;
   const o = offers.get(`${p.ns}/${p.stage}`); if (p.verb === 'promote' && !o) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: p.verb === 'raise' ? `Ask: ${p.stage} goes to ${levelWords(p.level)}` : `Request promotion: ${o!.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o!.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: p.verb === 'raise' ? `Asked: ${p.stage} to ${levelWords(p.level)}` : `Requested: ${o!.svc} to ${o!.env}`, facts: (pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]) };
+  return { refused: refusedTo || undefined, title: p.verb === 'raise' ? `Ask: ${p.stage} goes to ${levelWords(p.level)}` : `Request promotion: ${o!.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o!.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: p.verb === 'raise' ? `Asked: ${p.stage} to ${levelWords(p.level)}` : `Requested: ${o!.svc} to ${o!.env}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 export function promoteConfirm(id: string, propose = api.deliveryPropose): Done {
   const p = parseP(id)!;

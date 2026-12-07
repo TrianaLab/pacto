@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -481,6 +481,20 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 refused');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
+});
+
+describe('waves and the error budget (D-82.3, D-82.4)', () => {
+  it('says where a rollout stands wave by wave, and the budget observed with its source; an unread one is Unknown', () => {
+    const waves = { current: 2, waves: [{ number: 1, state: 'verified' as const, stages: [{ stage: 'a', state: 'verified' as const }] }, { number: 2, state: 'pending' as const, stages: [{ stage: 'b', state: 'pending' as const }, { stage: 'c', state: 'pending' as const }] }] };
+    const budget = { asOf: '2026-12-07T10:00:00Z', completeness: 'complete' as const, provenance: 'observed' as const, remaining: 12, source: 'prometheus' };
+    expect(waveFacts({ waves, errorBudget: budget })).toEqual([
+      ['Waves', 'wave 2 of 2: 1 ✓ verified (1 Stage), 2 ⧗ pending (2 Stages)'],
+      ['Error budget', `12% left, observed by prometheus at ${localStamp('2026-12-07T10:00:00Z')}`],
+    ]);
+    expect(budgetText({ ...budget, remaining: -3 })).toMatch(/^overspent by 3%/);
+    expect(budgetText({ asOf: '', completeness: 'unknown', provenance: 'observed', why: 'prometheus: 503' })).toBe('Unknown: prometheus: 503');
+    expect(waveFacts({})).toEqual([]);
   });
 });
 
