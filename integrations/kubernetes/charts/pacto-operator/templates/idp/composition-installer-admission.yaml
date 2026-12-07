@@ -13,6 +13,20 @@ Crossplane composed, nor move another release onto the account. Crossplane
 core is the ServiceAccount crossplane of the Crossplane namespace: the
 release namespace with platform.crossplane.install, else
 platform.namespaceGuard.crossplaneNamespace, else crossplane-system.
+
+The second policy guards what those releases install from (sec-c p12
+fixH). In each namespace the installer is bound in (the environments'
+pacto-env-<environment> and platform.compositionInstaller.namespaces), a Flux
+OCIRepository, HelmRepository or GitRepository, a ConfigMap or a Secret that
+Crossplane composed (label crossplane.io/composite) changes only through
+Crossplane core and Pacto's own identities: anyone else's create, or update
+that changes its spec, data or that label, is refused, so a person cannot
+repoint a composed release's chart or values. Nobody, Crossplane core
+included, turns an object another writer created into a composed one: a
+source or values object created ahead of the composition under the name a
+composed release references is refused when Crossplane would adopt it, and
+the composition stays unready until it is removed. A metadata-only update
+(a controller's finalizer) is not checked.
 */}}
 {{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
 {{- $name := printf "%s-composition-installer" (include "pacto-operator.fullname" .) }}
@@ -20,6 +34,10 @@ platform.namespaceGuard.crossplaneNamespace, else crossplane-system.
 {{- $installer := "pacto-composition-installer" }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
 {{- $allowed := list (printf "'system:serviceaccount:%s:crossplane'" $crossplane) (printf "'system:serviceaccount:%s:%s'" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (printf "'%s'" (include "pacto-operator.delivery.controllerUser" .)) }}
+{{- $namespaces := uniq (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) }}
+{{- $quoted := list }}
+{{- range $namespaces }}{{ $quoted = append $quoted (printf "'%s'" .) }}{{ end }}
+{{- $composed := "(has(%[1]s.metadata.labels) && 'crossplane.io/composite' in %[1]s.metadata.labels ? %[1]s.metadata.labels['crossplane.io/composite'] : '')" }}
 {{- $sa := printf "(has(%%[1]s.serviceAccountName) && %%[1]s.serviceAccountName == '%s' || has(%%[1]s.serviceAccount) && %%[1]s.serviceAccount == '%s')" $installer $installer }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -93,5 +111,56 @@ metadata:
     {{- $labels | nindent 4 }}
 spec:
   policyName: {{ $name }}
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-sources
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [ocirepositories, helmrepositories, gitrepositories]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [configmaps, secrets]
+  matchConditions:
+    - name: installer-namespace
+      expression: "request.namespace.startsWith('pacto-env-') || request.namespace in [{{ join ", " $quoted }}]"
+    - name: composed
+      expression: {{ printf "%s != '' || oldObject != null && %s != ''" (printf $composed "object") (printf $composed "oldObject") | quote }}
+  variables:
+    - name: trusted
+      expression: "request.userInfo.username in [{{ join ", " $allowed }}]"
+    - name: keeps
+      expression: >-
+        request.operation == 'UPDATE' &&
+        {{ printf $composed "object" }} == {{ printf $composed "oldObject" }} &&
+        (has(object.spec) ? object.spec : {}) == (has(oldObject.spec) ? oldObject.spec : {}) &&
+        (has(object.data) ? object.data : {}) == (has(oldObject.data) ? oldObject.data : {}) &&
+        (has(object.binaryData) ? object.binaryData : {}) == (has(oldObject.binaryData) ? oldObject.binaryData : {})
+  validations:
+    - expression: variables.trusted || variables.keeps
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' is one Crossplane composed for a release that runs as the composition installer, which only Crossplane core and Pacto change" | printf "'%s'" | quote }}
+    - expression: {{ printf "request.operation != 'UPDATE' || %s != ''" (printf $composed "oldObject") | quote }}
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' was created by another writer, so it never becomes one a release that runs as the composition installer installs from; remove it and the composition creates its own" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-sources
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}-sources
   validationActions: [Deny]
 {{- end }}

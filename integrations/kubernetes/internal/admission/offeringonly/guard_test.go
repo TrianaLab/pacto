@@ -126,6 +126,16 @@ spec:
   scope: Namespaced
   versions:
   - {name: v2, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: ocirepositories.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: OCIRepository, plural: ocirepositories, singular: ocirepository, listKind: OCIRepositoryList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
 `
 
 // cluster holds the namespaces, the writers' grant and the adapter's. The
@@ -294,6 +304,9 @@ func setup() error {
 	}
 	probes["the composition installer policy"] = func() error {
 		return as("alice").Create(ctx, installerPod(installer))
+	}
+	probes["the composition installer sources policy"] = func() error {
+		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {

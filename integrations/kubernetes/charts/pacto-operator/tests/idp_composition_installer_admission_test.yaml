@@ -32,7 +32,7 @@ tests:
       platform.namespaceGuard.crossplaneNamespace: crossplane-system
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
       - equal:
           path: spec.failurePolicy
           value: Fail
@@ -86,3 +86,63 @@ tests:
           path: spec.matchConditions[0].expression
           pattern: "'system:serviceaccount:crossplane-system:crossplane'"
         documentIndex: 0
+  - it: only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound
+    set:
+      profile: platform
+      platform.namespaceGuard.crossplaneNamespace: crossplane-system
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.name
+          value: pacto-operator-composition-installer-sources
+        documentIndex: 2
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [source.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [ocirepositories, helmrepositories, gitrepositories]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [configmaps, secrets]
+        documentIndex: 2
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "request.namespace.startsWith\\('pacto-env-'\\) \\|\\| request.namespace in \\['team-cache'\\]"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "'crossplane.io/composite' in object.metadata.labels"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[0].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'InstallerAccountRefused: "
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "oldObject.metadata.labels"
+        documentIndex: 2
+      - equal:
+          path: spec.policyName
+          value: pacto-operator-composition-installer-sources
+        documentIndex: 3
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 3

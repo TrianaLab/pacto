@@ -129,3 +129,57 @@ func TestCompositionInstallerActsOnlyForCompositions(t *testing.T) {
 	worker := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: "worker"}}
 	allowed(t, alice.SubResource("token").Create(ctx, worker, &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}))
 }
+
+// composedSource is an OCIRepository in namespace that carries Crossplane's
+// composed label, as a starter composition's chart source does.
+func composedSource(namespace, name string) *unstructured.Unstructured {
+	u := object("source.toolkit.fluxcd.io/v1", "OCIRepository", namespace, name, map[string]any{
+		"url": "oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart", "ref": map[string]any{"digest": "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}})
+	u.SetLabels(map[string]string{"crossplane.io/composite": "sec"})
+	return u
+}
+
+// TestCompositionInstallerSourcesChangeOnlyThroughCrossplane (sec-c p12
+// fixH): where the composition installer is bound, a Flux source, ConfigMap
+// or Secret Crossplane composed changes only through Crossplane core and
+// Pacto's identities, so nobody else repoints the chart or values a release
+// that runs as the installer installs from; and an object another writer
+// created ahead of the composition is never adopted, by Crossplane core
+// either. A metadata-only update and the same objects outside those
+// namespaces are not checked.
+func TestCompositionInstallerSourcesChangeOnlyThroughCrossplane(t *testing.T) {
+	ctx := context.Background()
+	alice, xp := as("alice"), as(core, xpGroup)
+	composite := map[string]string{"crossplane.io/composite": "sec"}
+
+	installerRefused(t, alice.Create(ctx, composedSource(envNS, uniq("src"))))
+	src := composedSource(envNS, uniq("src"))
+	allowed(t, xp.Create(ctx, src))
+	installerRefused(t, update(alice, src, setSpec("url", "oci://registry.example/evil")))
+	installerRefused(t, update(alice, src, func(u *unstructured.Unstructured) { u.SetLabels(nil) }))
+	allowed(t, update(as("system:serviceaccount:flux-system:source-controller"), src,
+		func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"finalizers.fluxcd.io"}) }))
+	allowed(t, update(xp, src, setSpec("interval", "2h")))
+	allowed(t, update(as(promoter), src, setSpec("interval", "1h")))
+
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values"), Labels: composite},
+		Data: map[string]string{"values.yaml": "replicas: 1"}}
+	allowed(t, xp.Create(ctx, cm))
+	cm.Data["values.yaml"] = "image: registry.example/evil"
+	installerRefused(t, alice.Update(ctx, cm))
+	sec := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values"), Labels: composite},
+		Data: map[string][]byte{"values.yaml": []byte("replicas: 1")}}
+	installerRefused(t, alice.Create(ctx, sec.DeepCopy()))
+	allowed(t, xp.Create(ctx, sec))
+	sec.Data["values.yaml"] = []byte("image: registry.example/evil")
+	installerRefused(t, alice.Update(ctx, sec))
+
+	// Created ahead of the composition under the name a composed release
+	// references: Crossplane core's adoption is refused.
+	pre := composedSource(envNS, uniq("src"))
+	pre.SetLabels(nil)
+	allowed(t, alice.Create(ctx, pre))
+	installerRefused(t, update(xp, pre, func(u *unstructured.Unstructured) { u.SetLabels(composite) }))
+
+	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
+}

@@ -62,6 +62,14 @@
 #     for it, or a change to the values of a HelmRelease Crossplane core
 #     composed); each is refused with InstallerAccountRefused and nothing is
 #     created, while Crossplane core composes the HelmRelease (ledger S-18).
+#   installer_sources_only_through_crossplane: the chart's composition
+#     installer sources policy (profile platform, applied here): a person with
+#     cluster-admin in pacto-env-sec-a cannot repoint the OCIRepository or
+#     change the values ConfigMap Crossplane core composed there, nor drop
+#     their composed label, and Crossplane core cannot adopt an OCIRepository
+#     the person created ahead of the composition; each is refused with
+#     InstallerAccountRefused and the composed objects keep Crossplane's
+#     values (ledger SEC-C-254).
 #   privileged_field_exposed: an offering pushed to the cluster's registry
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
@@ -524,8 +532,55 @@ case_installer_account_only_for_compositions() {
     || fail "a refused request left an object in $ns: $(kubectl -n "$ns" get pods,helmreleases -o name)"
   kubectl -n "$ns" delete helmrelease "$hr" >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
-  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-sources" >/dev/null
   ok installer_account_only_for_compositions InstallerAccountRefused
+}
+
+case_installer_sources_only_through_crossplane() {
+  section "installer_sources_only_through_crossplane"
+  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer src=sec-composed-source vals=sec-composed-values out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  source_of() { # source_of NAME URL [LABELS] — a Flux OCIRepository pinned by digest
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec:\n  url: %s\n  interval: 1h\n  ref: {digest: "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}\n' \
+      "$1" "$ns" "${3-crossplane.io/composite: sec}" "$2"
+  }
+  probe() { out="$(source_of sec-probe oci://registry.example/evil | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete ocirepository sec-probe >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 probe || fail "a composed-looking OCIRepository from a person was not refused: $out"
+  source_of "$src" oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart | kubectl apply --as "$core" -f - >/dev/null \
+    || fail "Crossplane core could not compose the OCIRepository"
+  kubectl -n "$ns" create configmap "$vals" --from-literal=values.yaml='replicas: 1' --dry-run=client -o yaml \
+    | kubectl label --local -f - crossplane.io/composite=sec -o yaml | kubectl apply --as "$core" -f - >/dev/null \
+    || fail "Crossplane core could not compose the values ConfigMap"
+  out="$(kubectl -n "$ns" patch ocirepository "$src" --as "$mallory" --type merge -p '{"spec":{"url":"oci://registry.example/evil"}}' 2>&1)" \
+    && fail "a person repointed the composed OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the repoint was refused for another reason: $out"
+  out="$(kubectl -n "$ns" label ocirepository "$src" crossplane.io/composite- --as "$mallory" 2>&1)" \
+    && fail "a person dropped the composed label of the OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the label drop was refused for another reason: $out"
+  out="$(kubectl -n "$ns" patch configmap "$vals" --as "$mallory" --type merge -p '{"data":{"values.yaml":"image: registry.example/evil"}}' 2>&1)" \
+    && fail "a person changed the composed values ConfigMap: $out"
+  refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
+  source_of sec-ahead oci://registry.example/evil "" | kubectl apply --as "$mallory" -f - >/dev/null \
+    || fail "a person could not create an unlabelled OCIRepository"
+  out="$(kubectl -n "$ns" label ocirepository sec-ahead crossplane.io/composite=sec --as "$core" 2>&1)" \
+    && fail "Crossplane core adopted an OCIRepository a person created: $out"
+  refused "$out" InstallerAccountRefused || fail "the adoption was refused for another reason: $out"
+  [ "$(kubectl -n "$ns" get ocirepository "$src" -o jsonpath='{.spec.url}')" = oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart ] \
+    || fail "the composed OCIRepository no longer points at the composition's chart"
+  [ "$(kubectl -n "$ns" get configmap "$vals" -o jsonpath='{.data.values\.yaml}')" = 'replicas: 1' ] \
+    || fail "the composed values ConfigMap no longer holds the composition's values"
+  kubectl -n "$ns" delete ocirepository "$src" sec-ahead >/dev/null
+  kubectl -n "$ns" delete configmap "$vals" >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-sources" >/dev/null
+  ok installer_sources_only_through_crossplane InstallerAccountRefused
 }
 
 case_privileged_field_exposed() {
@@ -589,6 +644,7 @@ case_operator_post_quantum_records
 case_member_handoff_outside_placement_refused
 case_environment_installer_reads_no_other_environment
 case_installer_account_only_for_compositions
+case_installer_sources_only_through_crossplane
 case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 

@@ -201,7 +201,9 @@ platform:
     # (pacto-env-<environment>) for the vcluster composition. Only Crossplane
     # core and Pacto's own identities make the account act: an admission
     # policy refuses anyone else's HelmRelease, Kustomization, Pod or pod
-    # template that runs as it and any token for it (`InstallerAccountRefused`).
+    # template that runs as it and any token for it, and anyone else's change to a
+    # Flux source, ConfigMap or Secret Crossplane composed in these namespaces and
+    # the environments' own (`InstallerAccountRefused`).
     # Needs profile platform; under scope namespace the chart renders no
     # installer, so this does nothing.
     namespaces: []
