@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,10 +17,16 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// sourceCtx is the catalog env's caller, reading facts that allow *.acme.io.
-func sourceCtx(t *testing.T, e *catEnv) context.Context {
+// sourceCtx is the catalog env's caller, reading facts that allow *.acme.io
+// and the hosts given, and trust the env's signing key for kind source.
+func sourceCtx(t *testing.T, e *catEnv, hosts ...string) context.Context {
 	c := BlockCallerOf(e.ctx(t))
-	c.Facts = block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: []string{"*.acme.io"}}}}
+	pub, err := os.ReadFile(filepath.Join(filepath.Dir(e.signKey), "cosign.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Facts = block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: append([]string{"*.acme.io"}, hosts...)},
+		Publishers: []block.Publisher{{Key: string(pub), Kinds: []block.Kind{block.KindSource}}}}}
 	return WithBlockCaller(t.Context(), c)
 }
 
