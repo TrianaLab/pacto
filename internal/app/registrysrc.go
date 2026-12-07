@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -149,10 +150,13 @@ func discoveredOwnerRights(owners fleetsrc.OwnerRightsFunc) fleetsrc.OwnerRights
 	}
 }
 
-// boundToRepository reports whether ref's repository is named name.
+// boundToRepository reports whether ref's repository is named name, or is
+// where a catalog places the adapter name (catalogpack.Entry.Path):
+// adapters/<interface>/<adapter>, named <interface>-<adapter>.
 func boundToRepository(ref, name string) bool {
 	repo, _ := contract.SplitOCIDigest(contract.TrimOCIScheme(ref))
-	return contract.DependencyName(repo) == name
+	base, dir := contract.DependencyName(repo), path.Dir(repo)
+	return base == name || path.Base(path.Dir(dir)) == "adapters" && path.Base(dir)+"-"+base == name
 }
 
 // keepDiscovered drops every revision the listing cannot vouch for, with
