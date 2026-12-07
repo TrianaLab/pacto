@@ -319,6 +319,12 @@ func TestProvisionBase(t *testing.T) {
 	if got, why = provisionBase(context.Background(), src, StageObject{}, from); got != nil || !strings.Contains(why, "forbidden") {
 		t.Fatalf("unlisted: got %+v %q", got, why)
 	}
+	// A restricted remote caller reads the listing failure in fixed words
+	// (sec-c p12 fixI).
+	src.lastErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
+	if _, why = provisionBase(refusal.Remote(context.Background()), src, StageObject{}, from); strings.Contains(why, "10.0.0.1") || !strings.Contains(why, refusal.CauseHidden) {
+		t.Fatalf("remote: got %q", why)
+	}
 }
 
 // TestAssembleReadsVulnerabilitiesOnlyWhenGated: a promote into a Stage that

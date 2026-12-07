@@ -175,6 +175,13 @@ func TestAssemblePlanInputRestore(t *testing.T) {
 	if !strings.Contains(in.RunningWhy, "could not be listed: forbidden") || in.To.Bundle != nil || len(src.read) != 0 {
 		t.Fatalf("unknown: got why %q, to %+v, read %v", in.RunningWhy, in.To, src.read)
 	}
+	// A restricted remote caller reads the listing failure in fixed words
+	// (sec-c p12 fixI).
+	src.pactosErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
+	in, _ = AssemblePlanInput(refusal.Remote(context.Background()), src, spec, stage, ClassHuman, now, false)
+	if strings.Contains(in.RunningWhy, "10.0.0.1") || !strings.Contains(in.RunningWhy, refusal.CauseHidden) {
+		t.Fatalf("remote: got why %q", in.RunningWhy)
+	}
 }
 
 // TestRestorePlanDigestIgnoresWhatEachReaderSees: what a restore replaces

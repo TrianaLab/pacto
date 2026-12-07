@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func pactoIn(ns, name string) PactoView {
@@ -160,6 +161,12 @@ func paymentsDep(rng string) contract.Dependency {
 
 func orderPlan(t *testing.T, in PlanInput, pactos []PactoView, from, to Revision) Plan {
 	t.Helper()
+	return orderPlanIn(t, context.Background(), in, pactos, from, to)
+}
+
+// orderPlanIn is orderPlan for the caller of ctx.
+func orderPlanIn(t *testing.T, ctx context.Context, in PlanInput, pactos []PactoView, from, to Revision) Plan {
+	t.Helper()
 	pactos = keep(EnvironmentPactos(pactos, in.Stages, appliedHere(in.Stages), in.StagesErr, "prod"))
 	snap, err := Snapshot(context.Background(), pactos, nil, []Revision{from, to}, now, Members{})
 	if err != nil {
@@ -167,7 +174,8 @@ func orderPlan(t *testing.T, in PlanInput, pactos []PactoView, from, to Revision
 	}
 	in.Spec, in.Stage, in.From, in.To, in.Snapshot, in.Class = promote(from.Digest, to.Digest), stageSpec(), from, to, snap, ClassAgent
 	in.Status = StageStatus{Pointer: from.Digest, Verified: []string{from.Digest}, Published: []string{to.Digest}}
-	return autonomousPlan(in)
+	in.Status.Level, in.Now = LevelAutonomous, now
+	return PlanFor(ctx, in)
 }
 
 func onlyMove(t *testing.T, p Plan) MoveFirst {
@@ -248,6 +256,12 @@ func TestOrderSaysWhatItCannotRead(t *testing.T) {
 		!strings.Contains(m.Unknown, `its range "whatever" on payments cannot be read`) ||
 		!strings.Contains(m.Message, "Pacto cannot tell what would move it first: Pacto could not read every version test/orders verified") {
 		t.Fatalf("unreadable: %+v", m)
+	}
+	// A restricted remote caller reads why a verified version could not be
+	// judged in fixed words (sec-c p12 fixI).
+	remote := orderPlanIn(t, refusal.Remote(context.Background()), in, pactos, payments2, payments3)
+	if m := onlyMove(t, remote); strings.Contains(m.Unknown, "whatever") || !strings.Contains(m.Unknown, refusal.CauseHidden) {
+		t.Fatalf("remote: %+v", m)
 	}
 	in.Candidates = nil
 	if m := onlyMove(t, orderPlan(t, in, pactos, payments2, payments3)); !strings.Contains(m.Unknown, "no registry access was given") {

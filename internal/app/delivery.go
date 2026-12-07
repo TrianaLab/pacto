@@ -759,7 +759,7 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 		var obj *unstructured.Unstructured
 		if obj, err = d.applierObject(ctx, ns, stage.Spec.ApplyRef); err == nil {
 			ks, ksErr := d.kustomizations(ctx)
-			target := delivery.ManifestTargetOf(stage, obj.Object, ks, ksErr)
+			target := delivery.ManifestTargetOf(stage, obj.Object, ks, refusal.CauseErr(ctx, ksErr))
 			target.Infra = d.Infra
 			scope := delivery.BuiltinScope
 			if d.Scope != nil {
@@ -768,7 +768,7 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 			return delivery.InspectRevision(ctx, reg, repo, digest, target, scope)
 		}
 	}
-	return delivery.ManifestInspection{Namespace: ns, Unread: []string{"the applier: " + err.Error()}}
+	return delivery.ManifestInspection{Namespace: ns, Unread: []string{"the applier: " + refusal.Cause(ctx, err)}}
 }
 
 // applierObject reads the object the Stage's applyRef names.
