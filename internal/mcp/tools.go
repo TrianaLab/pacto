@@ -7,6 +7,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -172,7 +173,7 @@ func environmentNames(list string) ([]string, error) {
 	names := strings.Split(list, ",")
 	for i, name := range names {
 		if names[i] = strings.TrimSpace(name); names[i] == "" {
-			return nil, fmt.Errorf("environments %q holds an empty name; separate names with one comma, as in test,production", list)
+			return nil, refusal.New(refusal.ArgumentInvalid, "environments", fmt.Sprintf("environments %q holds an empty name; separate names with one comma, as in test,production", list))
 		}
 	}
 	return names, nil

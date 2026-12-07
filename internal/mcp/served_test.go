@@ -63,3 +63,39 @@ func TestHTTPServerHidesPlainErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryRemoteToolHidesTheCauseAndKeepsTheArgumentRefusal walks every
+// tool an HTTP server lists, each on a fleet whose read fails with an
+// address the server dialed: no answer carries it. A caller's own mistake is
+// a typed refusal and reads its message, so the caller can fix the call
+// (sec-c p12 fixE item 2).
+func TestEveryRemoteToolHidesTheCauseAndKeepsTheArgumentRefusal(t *testing.T) {
+	src := func(context.Context) (*fleet.Query, error) { return nil, errors.New(internalCause) }
+	server := mustNew("test", Authoring{}, Modes{Transport: "http", Fleet: &FleetMode{Src: src}})
+	ctx := t.Context()
+	st, ct := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "remote", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil || len(tools.Tools) < 10 {
+		t.Fatalf("tools/list = %d tools, %v", len(tools.Tools), err)
+	}
+	for _, tool := range tools.Tools {
+		res, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool.Name, Arguments: map[string]any{}})
+		raw, _ := json.Marshal(res)
+		if strings.Contains(string(raw), "10.0.0.1") || err != nil && strings.Contains(err.Error(), "10.0.0.1") {
+			t.Errorf("%s answers the cause: %s %v", tool.Name, raw, err)
+		}
+	}
+	res, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_check", Arguments: map[string]any{"environments": "test,,production"}})
+	raw, _ := json.Marshal(res)
+	if err != nil || !res.IsError || !strings.Contains(string(raw), "ArgumentInvalid") || !strings.Contains(string(raw), "holds an empty name") {
+		t.Fatalf("the caller's own mistake reads its message: %s %v", raw, err)
+	}
+}

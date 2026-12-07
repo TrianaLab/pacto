@@ -689,7 +689,7 @@ var clusterProperty = property{Type: "string", Description: "The cluster id of t
 // shape it answers its own cluster in.
 func clusterRead(ctx context.Context, reads DeliveryReads, route string, q url.Values, out any) error {
 	if reads == nil {
-		return errors.New("this server reads no other cluster")
+		return refusal.New(refusal.ArgumentInvalid, "cluster", "this server reads no other cluster")
 	}
 	body, err := reads(ctx, route, q)
 	if err != nil {
