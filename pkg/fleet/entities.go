@@ -342,7 +342,9 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 	if want[KindExternal] {
 		meta = q.externalProductMeta(derived)
 	}
-	if hasLimitation(derived, LimitationOfferingAcceptanceUnknown) || repoPartial {
+	offeringPartial := hasLimitation(derived, LimitationOfferingAcceptanceUnknown) ||
+		hasLimitation(derived, LimitationOfferingInvalid)
+	if offeringPartial || repoPartial {
 		meta.Completeness = partialOf(meta.Completeness)
 	}
 	res := &EntityList{
@@ -576,6 +578,9 @@ func (q *Query) entityLimitations(f EntityFilter, consumers map[ServiceKey]bool,
 	if f.Cluster != "" && len(x.clusterServices) == 0 && !q.clusterKnown(f.Cluster) {
 		derived = append(derived, Limitation{Code: LimitationClusterFilterUnknown,
 			Message: "no cluster this answer knows has id " + f.Cluster + ", so an empty list says nothing about it; meta.clusters lists the ids"})
+	}
+	if slices.Contains(f.Kinds, KindOffering) && f.Declaration != DeclarationInferred {
+		derived = append(derived, q.invalidOfferings()...)
 	}
 	return derived
 }

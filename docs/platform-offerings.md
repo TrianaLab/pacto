@@ -181,7 +181,9 @@ An invalid newest revision reads `acceptance-unknown`. Inferred and contributed 
 `OfferingNotAccepted` counts the known exclusions per reason.
 `OFFERING_ACCEPTANCE_UNKNOWN` counts the providers Pacto could not check and
 makes the answer `partial`, so a missing offering means unknown. Discovered,
-user-authored and starter offerings follow the same rule. A person
+user-authored and starter offerings follow the same rule. A service that
+declares an offering only in revisions that do not validate gives no row:
+`OFFERING_INVALID` names it and makes any offering list `partial`. A person
 turns an inferred offering into one you may consume with
 [Accept an inferred offering](inferred-offerings.md#accept-an-inferred-offering).
 

@@ -41,6 +41,30 @@ type offeringFacts struct {
 	uses                      []OfferingUse
 }
 
+// invalidOfferings is one OFFERING_INVALID limitation per service that
+// declares an offering only in revisions that do not validate, sorted by
+// service key: offeringOf reads no offering from an invalid revision, so
+// without it the offering would drop out of the list unnamed.
+func (q *Query) invalidOfferings() []Limitation {
+	var out []Limitation
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
+		if s.Offering != "" || s.Inferred() || s.Template {
+			continue
+		}
+		for _, r := range q.revisionsOf(s) {
+			if r.Contract != nil && r.Contract.Service.Offering != "" && !readableRevision(r) {
+				out = append(out, Limitation{Code: LimitationOfferingInvalid, Source: "fleet", Message: s.Name +
+					" declares the offering " + r.Contract.Service.Offering +
+					" only in revisions that do not validate, so no offering row reads from it: " +
+					"pacto fleet get " + string(k) + " names the findings"})
+				break
+			}
+		}
+	}
+	return out
+}
+
 // offeringFactsByName gathers the facts of every offering row in one pass over
 // the services and one pass over the uses, so a list stays linear in the
 // relationships.
