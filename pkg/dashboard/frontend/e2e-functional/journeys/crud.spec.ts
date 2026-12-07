@@ -3,6 +3,7 @@
 // plans it through the kernel, reads the plan (the diff) and publishes or cancels. TestCRUDMatrix holds each cell's
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { test, expect, open, view, api, settled } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
@@ -704,5 +705,47 @@ test.describe('CRUD: vulnerability exceptions', () => {
     await expect(d.locator('[data-excuntil]'), 'a withdrawal names no until').toHaveCount(0);
     await d.locator('[data-excreason]').fill('fixed in the next release');
     await excPublished(page, '"withdrawn":true');
+  });
+});
+
+// ---- VEX statements: the owner's statement is a vex/ document pacto ci scan attaches signed; the newest trusted one wins ----
+const VEXP = '#/vulnerabilities/CVE-2026-48213?do=vex';
+// vexDownloads: the drawer downloads the OpenVEX document and says where it goes
+const vexDownloads = async (page: Page, text: RegExp) => {
+  const d = excDrawer(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), d.locator('[data-vexdl]').click()]);
+  expect(dl.suggestedFilename()).toBe('cve-2026-48213.openvex.json');
+  const body = await readFile(await dl.path(), 'utf8');
+  expect(body, 'the document names the advisory and the status').toMatch(text);
+  await expect(d.locator('[role=status]').filter({ hasText: 'pacto ci scan attaches it' })).toBeVisible();
+};
+test.describe('CRUD: VEX statements', () => {
+  test('[UC-SECURITY-LENS] happy: Record a VEX statement downloads the vex/ document pacto ci scan attaches', async ({ page }) => {
+    await open(page, VEXP);
+    const d = excDrawer(page);
+    await expect(d.locator('[data-vexform="add"]')).toBeVisible();
+    await d.locator('[data-vexwhy]').fill('the parser path never runs');
+    await vexDownloads(page, /"name": "CVE-2026-48213"[\s\S]*"status": "not_affected"[\s\S]*the parser path never runs/);
+  });
+  test('[UC-SECURITY-LENS] happy: the VEX statements in force name their status and justification', async ({ page }) => {
+    await open(page, VEXP);
+    const row = excDrawer(page).locator('[data-vexrow="payments-ledger"]').first();
+    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('notAffected');
+    await expect(row).toContainText('vulnerable_code_not_in_execute_path');
+  });
+  test('[UC-SECURITY-LENS] edge: Change status downloads a newer statement that supersedes the last', async ({ page }) => {
+    await open(page, VEXP);
+    const d = excDrawer(page);
+    await d.locator('[data-vexedit="payments-ledger"]').first().click();
+    await expect(d.locator('[data-vexform="update"]')).toBeVisible();
+    await pick(page, d, 'Status', /^fixed$/);
+    await vexDownloads(page, /"status": "fixed"/);
+  });
+  test('[UC-SECURITY-LENS] edge: Withdraw downloads a statement under investigation that ends the last', async ({ page }) => {
+    await open(page, VEXP);
+    const d = excDrawer(page);
+    await d.locator('[data-vexwd="payments-ledger"]').first().click();
+    await expect(d.locator('[data-vexform="withdraw"]')).toBeVisible();
+    await vexDownloads(page, /"status": "under_investigation"/);
   });
 });

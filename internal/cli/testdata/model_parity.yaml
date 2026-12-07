@@ -876,11 +876,34 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Withdraw plans the record that ends the exception"
 
   vex-statement:
-    block: "n/a: a VEX statement is an evidence referrer pacto publish attaches from the contract's vex/ folder"
-    create: {pending: "600-M15b: the VEX cell after the merge of the VEX backend"}
-    read: {pending: "600-M15b: the VEX cell after the merge of the VEX backend"}
-    update: {pending: "600-M15b: the VEX cell after the merge of the VEX backend"}
-    delete: {pending: "600-M15b: the VEX cell after the merge of the VEX backend"}
+    block: "n/a: a VEX statement is an evidence referrer pacto ci scan (or pacto ci --publish) attaches from the contract's vex/ folder"
+    create:
+      api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
+      mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
+      cli: ci scan
+      # Record a VEX statement downloads the OpenVEX document for the vex/ folder; pacto ci scan attaches it signed
+      dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexdl}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Record a VEX statement downloads the vex/ document pacto ci scan attaches"
+    read:
+      api: fleet-affected
+      mcp: pacto_fleet_affected
+      cli: fleet affected
+      dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: "VEX statements in force"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: the VEX statements in force name their status and justification"
+    update:
+      api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
+      mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
+      cli: ci scan
+      # the newest trusted statement wins (pkg/vuln cover): Change status downloads a newer one that supersedes the last
+      dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexedit}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Change status downloads a newer statement that supersedes the last"
+    delete:
+      api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
+      mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
+      cli: ci scan
+      as: "supersede: a newer statement with status affected or under_investigation ends the last one"
+      dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexwd}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Withdraw downloads a statement under investigation that ends the last"
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
