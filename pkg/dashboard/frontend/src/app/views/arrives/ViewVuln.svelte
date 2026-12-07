@@ -81,7 +81,7 @@
   // each action writes: the VEX statement, the exception's plan and the gate the Stages declare
   const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [
     { name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) },
-    ...(A[0] ? [{ name: 'vex-statement.yaml', kind: 'VexStatement (record a VEX statement)', text: vexDoc(A[0]) }] : []),
+    ...(A[0] ? [{ name: `vex/${id.toLowerCase()}.openvex.json`, kind: "OpenVEX document (the contract directory's vex/ folder; the next publish attaches it signed)", text: vexDoc(A[0]) }] : []),
     { name: 'exception.yaml', kind: 'VulnerabilityException (add an exception, a person approves)', text: `# the block plan body (POST /api/block/plan, pacto_block_plan); a person who owns the service signs it\n# ${excCmd}\nkind: service\nname: ${excFor?.service ?? '<service>'}\nacceptVulnerability:\n  id: ${id}\n  until: <date, at most 30 days ahead>\n  reason: <the owner's mitigation>` },
     ...(G0 ? [{ name: 'gate.yaml', kind: `Stage gate (the way into ${G0.into})`, text: `# the Stages into ${G0.into}: ${G0.rule}\nspec:\n  gates:\n    vulnerabilities:\n      minSeverity: ${G0.min}\n      maxScanAge: ${G0.age}` }] : []),
   ] } : null);

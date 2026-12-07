@@ -553,8 +553,8 @@ kinds:
       vulnerability: {to: "vulnerability", card: "1", dir: "out", stored_in: "VexStatement.spec.vulnerability"}
     must_not_offer: ["a free-text revision", "a VEX statement without a justification when the status is notAffected"]
     checks:
-      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: vex-statement.yaml, requires: ['^kind: VexStatement', 'status: notAffected', 'justification: vulnerableCodeNotInExecutePath', 'subject: oci://'], why: "#639: the VEX statement is a block whose subject is the image digest; values are identifiers"}
-      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213?do=vex', selector: '.drawer', requires: ['Revision', 'Status', 'Justification', 'referrer of the image'], why: "#639: a VEX statement names the revision, a status and a justification"}
+      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: vex/cve-2026-48213.openvex.json, requires: ['"@context": "https://openvex.dev', '"status": "not_affected"', '"justification": ', '"@id": '], why: "#600 M15a: a VEX statement is an OpenVEX document in the contract directory's vex/ folder that pacto publish attaches to the image digest; the format's own values"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213?do=vex', selector: '.drawer', requires: ['vex/', 'not affected', 'attaches it to the image signed'], why: "#600 M15a: the VEX statement is written in vex/ and the next publish attaches it signed"}
 
   vulnerability-exception:
     id: vulnerability-exception
