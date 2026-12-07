@@ -15,6 +15,8 @@
   const T = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel) : []);
   const tMax = $derived(Math.max(1, ...T.map((x) => x.n)));
   const none = $derived((void hash, SCOPE.get() === 'fleet' ? unownedOf(map) : 0));
+  // a service whose owners disagree ranks under no team: its OWNER_CONFLICT limitation says why and names the owners
+  const disputes = $derived(group === 'team' ? (map.meta?.limitations ?? []).filter((l) => l.code === 'OWNER_CONFLICT').map((l) => l.message.charAt(0).toUpperCase() + l.message.slice(1)) : []);
   const all = $derived(map.groups ?? []);
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
   const K: Record<string, string> = { domain: 'dom', team: 'team', cluster: 'cl', env: 'stage' };
@@ -33,6 +35,7 @@
   {:else if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order</span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><span class="t1">{nm(g)}</span><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
   {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more">{plural(T.length, 'team')}</span></h2>
     {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={withQ(pathOf(), { lens: 'unowned' })}>{plural(none, 'service')} declare no owner</a></p>{/if}
+    {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}
     <PagedList items={T} key="olp" per={8} label="teams">{#snippet row(x)}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label="{x.n} services"><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{#if x.err == null}<span class="more">unknown</span>{:else}{@render sev(x.err, x.warn ?? 0)}{/if}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</PagedList>
     {#if T.some((x) => x.err)}<div class="ofoot"><b>Most errors</b><span class="chips">{#each T.filter((x) => x.err).slice(0, 5) as x (x.k)}<a class="chipl" href={detailHref('team', x.k)} data-ent="team:{x.k}"><span class="g g-err" aria-hidden="true">✕</span>{x.err} · {x.k}</a>{/each}</span></div>{/if}
   {:else}<h2 class="h2" id="ml-h">{group === 'team' ? 'Teams' : 'Domains'} by attention <span class="more">{plural(G.length, group === 'team' ? 'team' : 'domain')}</span></h2><div class="ml-g"><div><ol class="rows ranked">{#each G.slice(0, 7) as g (g.key)}{@render row(g)}{/each}</ol>{#if G.length > 7}<details class="bmore"><summary>{G.length - 7} more {group === 'team' ? 'teams' : 'domains'}</summary><ol class="rows ranked" start="8">{#each G.slice(7) as g (g.key)}{@render row(g)}{/each}</ol></details>{/if}</div>
