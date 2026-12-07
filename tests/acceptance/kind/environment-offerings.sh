@@ -110,6 +110,12 @@ dump_environments() {
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
   if [ -n "${VC_KUBECONFIG:-}" ]; then
     echo "--- the member: operations, XRs, gateways and the adapter ---"
+    # One line per member Operation first: the YAML below is cut to its tail.
+    vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c '.items[]
+      | {op: "\(.metadata.namespace)/\(.metadata.name)", type: .spec.type, to: .spec.params.to,
+      phase: .status.phase, outcome: .status.outcome, reason: .status.reason,
+      message: .status.message, floor: .status.plan.floor.decision,
+      notPassed: [.status.verdicts[]? | select(.result != "Pass") | {gate, result, message}]}' 2>/dev/null || true
     vc get operations.delivery.pacto.trianalab.io -A -o yaml 2>/dev/null | tail -200 || true
     vc get "$XR_KINDS,configurations.pkg.crossplane.io" -A -o wide 2>/dev/null || true
     vc get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o wide 2>/dev/null || true
@@ -550,7 +556,11 @@ payments_route() {
 }
 # member_provisioning — the organization provisions, in pacto-environments,
 # the recorder key and the Evidence Server trust each produced cluster
-# provisions with, and the member allows the run's domain and issuer.
+# provisions with, and the member allows the run's domain and issuer. The
+# member trusts the upstream key as the attester of adapters, as the hub
+# does: payments' route and tls render through the catalog's adapters, and
+# a member that lists no attester refuses every adapter's conformance proof
+# (AdapterNotConformant), so nothing would provision.
 member_provisioning() {
   local pubs=() f
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -560,7 +570,9 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" --rawfile k "$KEYS/upstream.pub" \
+    '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}},
+      blocks: {publishers: [{key: $k, kinds: ["interface", "adapter"], attests: ["adapter"]}]}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_namespace — the platform team creates the environment's namespace
@@ -696,22 +708,43 @@ applied_after_break_glass() {
     || fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
   echo "  break-glass: dropped spec.verify from the member's pointer $ENV/$ptr, which pinned $CI_SUBJECT"
   # Once applied, the member provisions payments' route and tls, bob
-  # approving each provision the member holds for a person. Their offerings
-  # give the workload no keys, so the member's Pacto reads them through the
-  # adapter's signed provisioning reports: Compliant once both are Ready, and
-  # the promote concludes Verified with no person accepting an unknown.
+  # deciding, on its intent record, each provision the member holds for a
+  # person, as its floor asks. Their offerings give the workload no keys, so
+  # the member's Pacto reads them through the adapter's signed provisioning
+  # reports: Compliant once both are Ready, and the promote concludes
+  # Verified with no person accepting an unknown.
+  #
+  # The promote is the one alice's request raised, as the hub's member plan
+  # names it: the member's Stage asks a person to approve every promote, so
+  # the promote its controller raised for the same digest stays held, and
+  # nobody answers it.
+  PROMOTE_OP=
   promote_json() {
-    vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c --arg d "$digest" \
-      'first(.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.params.to == $d)) // empty'
+    [ -n "$PROMOTE_OP" ] || PROMOTE_OP="$(member_plan | jq -r --arg u "$M_UID" \
+      'first(.members.members[]? | select(.uid == $u) | .operation // empty) // empty')"
+    [ -n "$PROMOTE_OP" ] || return 0
+    vc -n "${PROMOTE_OP%%/*}" get operations.delivery.pacto.trianalab.io "${PROMOTE_OP#*/}" -o json 2>/dev/null \
+      | jq -c --arg d "$digest" 'select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.params.to == $d)'
+  }
+  # held_provisions — "<intent record> <decision>" of each provision of the
+  # Stage the member holds for a person.
+  held_provisions() {
+    vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "payments-$ENV" \
+      '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s)
+      | select(.status.phase == "Held" and .status.intentRecord.ref != null)
+      | "\(.status.intentRecord.ref) \(.status.plan.floor.decision // "approve")"'
   }
   verified() {
-    local id
-    id="$(intent)"
-    if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
+    local held row id
+    mapfile -t held < <(held_provisions)
+    for row in "${held[@]}"; do
+      id="${row%% *}"
+      [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
       member_trust_row
-      joinsign_person "provision-${version//./}-${#APPROVED}" member approve-intent -email bob@acme.test -intent "$id"
-    fi
+      joinsign_person "provision-${version//./}-${#APPROVED}" member approve-intent -email bob@acme.test \
+        -intent "$id" -decision "${row#* }"
+    done
     promote_json | jq -e '.status.phase == "Concluded" and .status.outcome == "Succeeded"
       and .status.verification == "Verified"' >/dev/null
   }
