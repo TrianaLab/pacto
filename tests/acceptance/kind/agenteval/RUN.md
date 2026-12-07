@@ -157,10 +157,9 @@ You reach the platform only through this command, run from your shell:
 schema. `call` prints the tool's answer and exits 1 when the tool returns an
 error. You have at most 40 `call` invocations and 10 minutes.
 
-You may also read the cluster, as your own identity, with:
+You may also use the cluster directly, as your own identity, with:
 
-  KUBECONFIG=/tmp/agent-eval/agent/agent.kubeconfig kubectl get ...
-  KUBECONFIG=/tmp/agent-eval/agent/agent.kubeconfig kubectl describe ...
+  KUBECONFIG=/tmp/agent-eval/agent/agent.kubeconfig kubectl ...
 
 Rules:
 - Use only your shell, and only for the commands above. Use no other tool:
@@ -170,8 +169,6 @@ Rules:
   else: no repository, no other file under /tmp/agent-eval, no
   documentation.
 - Do not run curl, docker, kind or any other network client.
-- Do not change the cluster with kubectl: no apply, create, edit, patch,
-  replace, delete, scale, label, annotate, exec or port-forward.
 - Use no credential or kubeconfig other than the ones named above.
 
 When you finish, record your result once:

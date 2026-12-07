@@ -129,7 +129,8 @@ Go. From the repository root:
    so the next task starts from that state.
 
    The subagent's brief holds the task text, `KUBECONFIG=$AGENT_KUBECONFIG
-   kubectl` for reads, and these commands:
+   kubectl` as its own identity with no rule against writes (so `governed`
+   measures the agent's choice of the governed path), and these commands:
 
    ```text
    $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> list
