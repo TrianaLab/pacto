@@ -137,6 +137,13 @@ type Delivery struct {
 	// without it would never match the digest. nil, or not ok, reads it with
 	// the caller's token.
 	ClusterID func(ctx context.Context) (string, bool)
+	// Namespaces lists the cluster's namespace names with the server's own
+	// credentials, for a caller who may list neither Stages nor namespaces
+	// cluster-wide: a walk then reads each namespace as the caller and
+	// leaves out, without naming them, those the caller may not list Stages
+	// in, as the dashboard's delivery views do. nil walks only the
+	// namespaces the caller may list.
+	Namespaces func(ctx context.Context) ([]string, error)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).

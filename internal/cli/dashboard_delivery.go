@@ -318,7 +318,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
 		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
 		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
-		ClusterID: id.homeUID}).CheckOfferings()
+		ClusterID: id.homeUID, Namespaces: id.namespaceNames}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}

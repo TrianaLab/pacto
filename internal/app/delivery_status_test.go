@@ -398,6 +398,36 @@ func TestAuditStagesWalk(t *testing.T) {
 	}
 }
 
+// TestAuditStagesServerNamespaces: a caller who may list neither Stages nor
+// namespaces cluster-wide walks the namespaces the server lists for it: it
+// reads the ones it may, and the others stay unnamed, as on the dashboard.
+func TestAuditStagesServerNamespaces(t *testing.T) {
+	t.Parallel()
+	d, c := statusFixture(t, statusStage("prod", "orders", "orders", "production", "", "", nil))
+	c.PrependReactor("list", "*", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		switch a.GetNamespace() {
+		case "", "secret":
+			return true, nil, forbid(a.GetResource().Resource)
+		case "slow":
+			return true, nil, errors.New("timeout")
+		}
+		return false, nil, nil
+	})
+	ctx, orders := context.Background(), delivery.ServiceRef{Name: "orders"}
+	if _, err := d.auditStages(ctx, "", orders, false); err == nil {
+		t.Fatal("no server list: the caller is not told to name a namespace")
+	}
+	d.Namespaces = func(context.Context) ([]string, error) { return []string{"prod", "secret", "slow"}, nil }
+	w, err := d.auditStages(ctx, "", orders, false)
+	if walk(w) != "2 1 false [prod] 1" || err != nil || !strings.Contains(w.Forbidden[0], "slow") {
+		t.Fatalf("server-listed walk = %s %v, %v", walk(w), w.Forbidden, err)
+	}
+	d.Namespaces = func(context.Context) ([]string, error) { return nil, errors.New("server may not list") }
+	if _, err := d.auditStages(ctx, "", orders, false); err == nil || !strings.Contains(err.Error(), "server may not list") {
+		t.Fatalf("server list error = %v", err)
+	}
+}
+
 // TestAuditStagesAnyDomain: a person's query that names no domain keeps the
 // Stage the ladder wrote with its registry domain; a service key with no
 // domain does not, and a person who names another domain does not either.
