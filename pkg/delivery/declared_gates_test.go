@@ -37,6 +37,26 @@ func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 	}
 }
 
+// TestChangeWindowRequiresIANATimezone pins S-25: a change window is judged
+// in the IANA zone it names, across a DST change, and a window with no zone
+// or the promoter's own zone never opens.
+func TestChangeWindowRequiresIANATimezone(t *testing.T) {
+	// 2026-03-29 07:30 UTC is 09:30 in Madrid after the DST change (08:30 before it).
+	at := time.Date(2026, 3, 29, 7, 30, 0, 0, time.UTC)
+	window := map[string]any{"timezone": "Europe/Madrid", "hours": "09:00-17:00"}
+	if v := windowVerdict(window, at); v.Result != Pass {
+		t.Fatalf("09:30 in Madrid after the DST change is inside 09:00-17:00: %+v", v)
+	}
+	if v := windowVerdict(window, at.Add(-24*time.Hour)); v.Result != Unknown {
+		t.Fatalf("08:30 in Madrid the day before the DST change is outside 09:00-17:00: %+v", v)
+	}
+	for _, tz := range []string{"", "Local"} {
+		if v := windowVerdict(map[string]any{"timezone": tz, "hours": "00:00-23:59"}, at); v.Result != Unknown || !strings.Contains(v.Message, "IANA") {
+			t.Errorf("timezone %q never opens the window: %+v", tz, v)
+		}
+	}
+}
+
 func TestDeclaredGatesJudgeEachType(t *testing.T) {
 	sat := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) // a Saturday
 	cases := []struct {
@@ -62,6 +82,8 @@ func TestDeclaredGatesJudgeEachType(t *testing.T) {
 			map[string]any{"from": "2026-12-01T00:00:00Z", "to": "2026-12-31T00:00:00Z", "reason": "holidays"}}}}, Unknown, nil},
 		{"window open overnight", DeclaredGate{Values: map[string]any{"type": "window", "timezone": "UTC", "hours": "22:00-11:00"}}, Pass, nil},
 		{"window zone unreadable", DeclaredGate{Values: map[string]any{"type": "window", "timezone": "Nowhere/Land"}}, Unknown, nil},
+		{"window zone missing", DeclaredGate{Values: map[string]any{"type": "window", "hours": "00:00-23:59"}}, Unknown, nil},
+		{"window zone of the promoter", DeclaredGate{Values: map[string]any{"type": "window", "timezone": "Local", "hours": "00:00-23:59"}}, Unknown, nil},
 	}
 	for _, c := range cases {
 		c.g.Name = "g"

@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -171,6 +172,9 @@ func readinessAtLeast(in PlanInput, g DeclaredGate) Verdict {
 func windowVerdict(values map[string]any, now time.Time) Verdict {
 	tz, _ := values["timezone"].(string)
 	loc, err := time.LoadLocation(tz)
+	if tz == "" || tz == "Local" { // LoadLocation reads both as UTC or the promoter's own zone
+		err = errors.New("a change window names an IANA time zone such as Europe/Madrid")
+	}
 	switch {
 	case now.IsZero():
 		return Verdict{Result: Unknown, Message: "Pacto has no clock to judge the change window by"}
