@@ -3195,3 +3195,16 @@
   tests:
     - tests/architecture.TestInstallerPreCreatedObjectIsDocumented
   mutation: 'Against the parent commit''s docs TestInstallerPreCreatedObjectIsDocumented was red (environment-compositions.md did not say it nor link the entry). Restored green.'
+- id: SEC-C-262
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'TestReleaseCSecurityLedgerIsClosed required every fixed row''s commit to be an ancestor of HEAD, but every PR merges with squash, so the fix commits of #641 and #646 never reached main -> the release gate failed on origin/main with every row correct.'
+  owner: 515-S13
+  files: [tests/release/security_ledger_test.go, release/security/release-c-findings.yaml]
+  status: fixed
+  fix: 9218cb4c3
+  tests:
+    - tests/release.TestReleaseCSecurityLedgerSelfTest
+    - tests/release.TestReleaseCSecurityLedgerIsClosed
+  mutation: 'Restored the ancestor-only rule in statusProblems: the self-test case "squash-merged row cites its PR" went red and TestReleaseCSecurityLedgerIsClosed failed on the 86 rows that cite #641 or #646. Restored green.'
