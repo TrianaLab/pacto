@@ -22,14 +22,17 @@ func TestRestrictedCallersReadNoTransportError(t *testing.T) {
 	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
 	a := &authed{state: AuthState{SignedIn: true}}
 	f := &fakeDelivery{caller: person(), callerErr: Refuse(http.StatusBadGateway, refusal.RegistryUnreadable, cause)}
-	for _, view := range []func(context.Context, *fleet.Query) (*fleet.Query, error){nil, shopView} {
-		local := view == nil
-		base := startServer(t, NewServer(Options{UI: testUI(), Auth: a.auth(false, true), View: view,
+	// The person running a local dashboard reads the cause; a signed-in
+	// viewer of a shared dashboard does not, with or without a view (sec-c
+	// p12 fixE).
+	for _, c := range callerModes(shopView) {
+		local, view := c.local, c.view
+		base := startServer(t, NewServer(Options{UI: testUI(), Auth: a.auth(local, !local), View: view,
 			Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }}))
 		code, body := call(t, http.MethodGet, base+"/api/delivery/caller", nil)
 		expect(t, body["code"] == "RegistryUnreadable" && strings.Contains(fmt.Sprint(body), "10.0.0.1") == local,
 			"registry (local %v): %d %v", local, code, body)
-		down := startServer(t, NewServer(Options{UI: testUI(), Auth: a.auth(false, true), View: view,
+		down := startServer(t, NewServer(Options{UI: testUI(), Auth: a.auth(local, !local), View: view,
 			DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New(cause) },
 			Delivery:          func(*http.Request) (DeliveryAPI, error) { return f, nil }}))
 		code, body = call(t, http.MethodGet, down+"/api/delivery/caller", nil)
@@ -62,14 +65,14 @@ func TestRestrictedCallersReadNoCauseInReasons(t *testing.T) {
 		func(f *fakeDelivery) { f.stageErr = err }, func(f *fakeDelivery) { f.caller.PolicyErr = cause },
 		func(f *fakeDelivery) { f.accessErr = cause },
 	}
-	for _, view := range []func(context.Context, *fleet.Query) (*fleet.Query, error){nil, everyone} {
-		local := view == nil
+	for _, c := range callerModes(everyone) {
+		local, view := c.local, c.view
 		seen := false
 		for i, fault := range faults {
 			f := &fakeDelivery{caller: person(), stages: []delivery.StageObject{stage("prod", "payments", "payments", delivery.StageStatus{})}}
 			f.ops = []delivery.OperationObject{operation("prod", "op-1", "payments", held("team-payments"))}
 			fault(f)
-			base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), View: view, Auth: (&authed{state: AuthState{SignedIn: true}}).auth(false, true)}, true, nil)
+			base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), View: view, Auth: (&authed{state: AuthState{SignedIn: true}}).auth(local, !local)}, true, nil)
 			for _, path := range routes {
 				code, body := call(t, http.MethodGet, base+path, nil)
 				leaked := strings.Contains(fmt.Sprint(body), "10.0.0.1")
@@ -81,6 +84,17 @@ func TestRestrictedCallersReadNoCauseInReasons(t *testing.T) {
 		}
 		expect(t, seen == local, "the local caller reads the cause: %v", seen)
 	}
+}
+
+type callerMode struct {
+	local bool
+	view  func(context.Context, *fleet.Query) (*fleet.Query, error)
+}
+
+// callerModes is the local caller, then a shared dashboard's viewer without
+// and with a view.
+func callerModes(view func(context.Context, *fleet.Query) (*fleet.Query, error)) []callerMode {
+	return []callerMode{{local: true}, {}, {view: view}}
 }
 
 // TestServedReasonsHideTheCause: a restricted caller's access review failure

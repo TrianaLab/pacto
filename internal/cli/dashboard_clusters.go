@@ -14,6 +14,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // joinListTTL is how long a served join list is kept: each read lists the
@@ -73,14 +74,14 @@ func (id *dashboardIdentity) clusterJoins(list func(context.Context) delivery.Cl
 	return func(ctx context.Context) (delivery.ClusterJoinList, error) {
 		l := list(ctx)
 		if id.viewer == nil {
-			return visibleJoins(l, true, nil), nil
+			return visibleJoins(ctx, l, true, nil), nil
 		}
 		who, err := id.subject(ctx)
 		may := false
 		if err == nil {
 			may, err = id.shared.may(ctx, who, authn.ClusterJoinResource.Verb, clusterJoinsGVR, "", "")
 		}
-		return visibleJoins(l, may, err), nil
+		return visibleJoins(ctx, l, may, err), nil
 	}
 }
 
@@ -95,7 +96,7 @@ func mcpClusters(svc *app.Service, d deps, joins *app.JoinOptions, restricted bo
 	}
 	if !restricted {
 		return func(ctx context.Context) (delivery.ClusterJoinList, error) {
-			return visibleJoins(list(ctx), true, nil), nil
+			return visibleJoins(ctx, list(ctx), true, nil), nil
 		}
 	}
 	cluster, _ := d.clusterConfig()
@@ -104,10 +105,10 @@ func mcpClusters(svc *app.Service, d deps, joins *app.JoinOptions, restricted bo
 		l := list(ctx)
 		p, ok := personFrom(ctx)
 		if !ok {
-			return visibleJoins(l, false, errNobodyReviewed), nil
+			return visibleJoins(ctx, l, false, errNobodyReviewed), nil
 		}
 		may, err := review(ctx, p, "", authn.ClusterJoinResource)
-		return visibleJoins(l, may, err), nil
+		return visibleJoins(ctx, l, may, err), nil
 	}
 }
 
@@ -121,7 +122,7 @@ const approverReview = "cluster-join-approver"
 // passes true), otherwise counted in Hidden and HiddenCandidates. A review
 // that failed (err) hides and counts them too and makes the list partial:
 // a reader is never shown an empty list for a forbidden one.
-func visibleJoins(l delivery.ClusterJoinList, may bool, err error) delivery.ClusterJoinList {
+func visibleJoins(ctx context.Context, l delivery.ClusterJoinList, may bool, err error) delivery.ClusterJoinList {
 	l.CanApprove = may && err == nil
 	if l.CanApprove {
 		return l
@@ -146,7 +147,7 @@ func visibleJoins(l delivery.ClusterJoinList, may bool, err error) delivery.Clus
 	l.Limitations = slices.DeleteFunc(slices.Clone(l.Limitations), func(lim fleet.Limitation) bool { return lim.Source == delivery.CandidatesID })
 	if err != nil {
 		l.Limitations = append(slices.Clone(l.Limitations), fleet.Limitation{Code: fleet.LimitationSourceUnavailable, Source: approverReview,
-			Message: "whether you may approve clusterjoins could not be checked, so pending and removed clusters are hidden: " + err.Error()})
+			Message: "whether you may approve clusterjoins could not be checked, so pending and removed clusters are hidden: " + refusal.Cause(ctx, err)})
 		l.Completeness = fleet.CompletenessPartial
 	}
 	return l

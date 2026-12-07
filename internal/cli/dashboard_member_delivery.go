@@ -150,7 +150,7 @@ func (m *memberRecordDelivery) Unreadable() []string {
 func (m *memberRecordDelivery) stage(ctx context.Context, s memberStream) *delivery.StageObject {
 	repo, err := m.records(m.member.StreamsRepository)
 	if err != nil {
-		m.note(s.namespace + "/" + s.name + ": " + err.Error())
+		m.note(s.namespace + "/" + s.name + ": " + refusal.Cause(ctx, err))
 		return nil
 	}
 	ctx, cancel := delivery.WithRegistryTimeout(ctx)
@@ -159,7 +159,7 @@ func (m *memberRecordDelivery) stage(ctx context.Context, s memberStream) *deliv
 	l, err := m.reader.ListStream(ctx, repo, s.Stream)
 	switch {
 	case err != nil:
-		m.note(where + ": reading the records: " + err.Error())
+		m.note(where + ": reading the records: " + refusal.Cause(ctx, err))
 		return nil
 	case len(l.Unreadable) > 0:
 		m.note(fmt.Sprintf("%s: %d records did not verify under member-recorder:%s", where, len(l.Unreadable), m.member.Name))

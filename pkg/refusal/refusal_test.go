@@ -3,6 +3,7 @@ package refusal
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
@@ -268,5 +269,16 @@ func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
 	ctx := Remote(t.Context())
 	if got := Cause(ctx, err); got != CauseHidden || strings.Contains(got, "10.0.0.1") || !IsRemote(ctx) {
 		t.Fatalf("remote: %q", got)
+	}
+	// A typed refusal is the caller's to act on: its message stays, unless
+	// its code carries a transport error, which reads the catalog meaning
+	// (sec-c p12 fixE).
+	refused := fmt.Errorf("listing: %w", New(ClusterRefused, "", "namespaces is forbidden"))
+	if got := Cause(ctx, refused); got != "namespaces is forbidden" {
+		t.Fatalf("remote typed: %q", got)
+	}
+	unreachable := New(ClusterUnreachable, "", err.Error())
+	if got := Cause(ctx, unreachable); strings.Contains(got, "10.0.0.1") || got != unreachable.Served().Message {
+		t.Fatalf("remote transport: %q", got)
 	}
 }

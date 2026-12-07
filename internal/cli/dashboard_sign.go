@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -106,7 +107,7 @@ func (s *dashboardSigning) trusted(ctx context.Context) (bool, string) {
 	ttl := fulcioTrustTTL
 	switch {
 	case err != nil:
-		reason, ttl = "Pacto could not check whether Fulcio issues certificates for the dashboard's signing login ("+err.Error()+")", fulcioErrorTTL
+		reason, ttl = "Pacto could not check whether Fulcio issues certificates for the dashboard's signing login ("+refusal.Cause(ctx, err)+")", fulcioErrorTTL
 	case !ok:
 		reason = "Fulcio does not issue certificates for the dashboard's signing login (" + reason + ")"
 	}

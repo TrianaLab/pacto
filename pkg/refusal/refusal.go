@@ -305,9 +305,14 @@ func IsRemote(ctx context.Context) bool { return ctx.Value(remoteKey{}) != nil }
 // itself for the person running Pacto, and CauseHidden for a restricted
 // remote caller, so no caller learns what answered at an address the server
 // dialed with its own credentials (sec-c p12 F4). The server logs the cause.
+// A typed refusal is what the caller acts on, so a remote caller reads its
+// message as Served answers it (sec-c p12 fixE).
 func Cause(ctx context.Context, err error) string {
 	if !IsRemote(ctx) {
 		return err.Error()
+	}
+	if r := (*Refusal)(nil); errors.As(err, &r) {
+		return r.Served().Message
 	}
 	slog.WarnContext(ctx, "a call failed for a remote caller", "error", err)
 	return CauseHidden

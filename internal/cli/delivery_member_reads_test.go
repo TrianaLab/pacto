@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -171,9 +172,19 @@ func TestRefusalsMembersUnread(t *testing.T) {
 	if r, _ := (dashDelivery{d: &app.Delivery{}, id: &dashboardIdentity{}}).PublishRefusals(t.Context(), ""); r != nil {
 		t.Errorf("no records, no members: %+v", r)
 	}
-	broken := dashDelivery{d: &app.Delivery{}, id: &dashboardIdentity{members: failingMembers(errors.New("hub down"))}}
+	broken := dashDelivery{d: &app.Delivery{}, id: &dashboardIdentity{members: failingMembers(errors.New("hub down")), now: time.Now}}
 	if r, _ := broken.PublishRefusals(t.Context(), ""); r.Completeness != "partial" || !strings.Contains(strings.Join(r.Unreadable, ";"), "hub down") {
 		t.Errorf("%+v", r)
+	}
+	// A remote caller reads the members unread in fixed words, in the
+	// refusals and in the member plans (sec-c p12 fixE).
+	remote := refusal.Remote(t.Context())
+	if r, _ := broken.PublishRefusals(remote, ""); strings.Contains(strings.Join(r.Unreadable, ";"), "hub down") ||
+		!strings.Contains(strings.Join(r.Unreadable, ";"), refusal.CauseHidden) {
+		t.Errorf("remote refusals: %+v", r)
+	}
+	if plans := broken.Members(remote, "billing", nil); len(plans) != 1 || strings.Contains(fmt.Sprint(plans), "hub down") {
+		t.Errorf("remote members: %+v", plans)
 	}
 	// A registry that does not answer leaves the members unread.
 	down := dashDelivery{d: &app.Delivery{}, id: &dashboardIdentity{members: newMemberDelivery(app.NewService(nil, nil), &app.JoinOptions{

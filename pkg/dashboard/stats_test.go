@@ -315,7 +315,7 @@ func TestStatsReadErrorIs503(t *testing.T) {
 	failing := func(context.Context, []string) (stats.RecordSet, error) {
 		return stats.RecordSet{}, errors.New("dial tcp: secret.internal")
 	}
-	srv := statsServer(t, Options{Stats: failing, StatsRegistry: "ghcr.io/acme/stats"})
+	srv := statsServer(t, Options{Stats: failing, StatsRegistry: "ghcr.io/acme/stats", Auth: localAuth()})
 	code, raw := fetch(t, srv, "/api/stats")
 	if code != http.StatusServiceUnavailable || !strings.Contains(raw, "ghcr.io/acme/stats") || !strings.Contains(raw, "secret.internal") {
 		t.Fatalf("local read failure = %d %s", code, raw)

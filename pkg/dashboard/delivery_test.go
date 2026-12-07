@@ -363,6 +363,10 @@ func (a *authed) auth(local, login bool) *Auth {
 		State:      func(*http.Request) AuthState { return a.state }}
 }
 
+// localAuth is the person running a local dashboard: the only caller that
+// reads a call's error as it is (sec-c p12 fixE).
+func localAuth() *Auth { return (&authed{state: AuthState{SignedIn: true}}).auth(true, false) }
+
 func startDelivery(t *testing.T, f *fakeDelivery, auth *Auth, installed bool, factoryErr error) string {
 	t.Helper()
 	return startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth}, installed, factoryErr)
@@ -1759,7 +1763,7 @@ func TestHistoryUndoOffers(t *testing.T) {
 	f.stages, f.callerErr = historyFake(person()).stages, errors.New("whoami down")
 	_, body = call(t, http.MethodGet, one, nil)
 	h = body["histories"].([]any)[0].(map[string]any)
-	expect(t, h["undoOffers"] == nil && strings.Contains(h["note"].(string), "whoami down"), "unread caller %v", h)
+	expect(t, h["undoOffers"] == nil && strings.Contains(h["note"].(string), refusal.CauseHidden), "unread caller %v", h)
 }
 
 // TestHistoryUndoOffersEveryStage: without a stage each paged Stage's newest

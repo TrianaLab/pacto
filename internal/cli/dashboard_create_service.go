@@ -88,7 +88,7 @@ func (c *dashboardCreator) mayCreate(ctx context.Context, in dashboard.CreateSer
 	case errors.Is(err, authn.ErrClusterNotReviewable):
 		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster of "+in.Namespace+", so it creates nothing there")
 	case err != nil:
-		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may create services in "+in.Namespace+" failed: "+err.Error())
+		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may create services in "+in.Namespace+" failed: "+refusal.Cause(ctx, err))
 	case !ok:
 		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, who.User+" may not create services in "+in.Namespace)
 	}

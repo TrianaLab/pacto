@@ -141,7 +141,7 @@ func FromRefusal(status int, r *refusal.Refusal) *DeliveryError {
 // address the server dialed with its own credentials (sec-c p12 F4). The
 // person running a local dashboard reads the cause, as on the CLI.
 func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, error) {
-	if !s.statsRestricted(ctx.Context()) {
+	if !s.remoteCaller(ctx.Context()) {
 		return v, nil
 	}
 	switch e := v.(type) {
@@ -160,6 +160,13 @@ func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, erro
 	return v, nil
 }
 
+// remoteCaller reports whether the caller is anyone but the person running a
+// local dashboard: a signed-in viewer of a shared dashboard is remote too, so
+// a call's error reaches them in fixed words only (sec-c p12 fixE).
+func (s *Server) remoteCaller(ctx context.Context) bool {
+	return s.authSummary(ctx).Mode != "local"
+}
+
 func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 	if s.opts.DeliveryInstalled == nil {
 		return true, nil
@@ -173,7 +180,7 @@ func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 	switch installed, err := s.deliveryInstalled(ctx); {
 	case err != nil:
 		r := refusal.New(refusal.ClusterUnreachable, RequestPath, "cannot reach the cluster to tell whether it serves delivery: "+err.Error())
-		if s.statsRestricted(ctx) {
+		if s.remoteCaller(ctx) {
 			*r = r.Served() // it also reads as a reason in fleet answers
 		}
 		return nil, FromRefusal(http.StatusServiceUnavailable, r)

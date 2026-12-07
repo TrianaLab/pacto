@@ -375,10 +375,11 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	}
 	cfg.Transformers = append(cfg.Transformers, s.servedErrors)
 	api := humago.New(mux, cfg)
-	// A restricted caller's request reads a call's error in fixed words in
-	// every reason and note (refusal.Cause, sec-c p12 F4).
+	// Every caller but the person running a local dashboard reads a call's
+	// error in fixed words in every reason and note (refusal.Cause, sec-c p12
+	// F4): a signed-in viewer of a shared dashboard is remote too.
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
-		if s.statsRestricted(ctx.Context()) {
+		if s.remoteCaller(ctx.Context()) {
 			ctx = huma.WithContext(ctx, refusal.Remote(ctx.Context()))
 		}
 		next(ctx)
@@ -570,7 +571,7 @@ func (s *Server) getSources(ctx context.Context, _ *struct{}) (*getSourcesOutput
 func (s *Server) refresh(ctx context.Context, _ *struct{}) (*refreshOutput, error) {
 	if s.opts.Refresh != nil {
 		if err := s.opts.Refresh(ctx); err != nil {
-			return nil, huma.Error502BadGateway(err.Error())
+			return nil, huma.Error502BadGateway(refusal.Cause(ctx, err))
 		}
 	}
 	out := &refreshOutput{}

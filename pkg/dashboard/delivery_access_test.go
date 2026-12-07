@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // accessCluster holds one change for team-checkout on prod/payments.
@@ -94,7 +95,7 @@ func TestInboxPartialWhenAccessUnverified(t *testing.T) {
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, len(inbox["held"].([]any)) == 0 && inbox["completeness"] == "partial" &&
-		slices.Contains(toStrings(inbox["unreadable"]), "prod/payments: could not check update rights (the SelfSubjectAccessReview failed: timeout)"),
+		slices.Contains(toStrings(inbox["unreadable"]), "prod/payments: could not check update rights ("+refusal.CauseHidden+")"),
 		"unverified access is unknown, never none: %v", inbox)
 	f.accessErr = ""
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
@@ -145,9 +146,9 @@ func TestUnreadPolicyIsUnknown(t *testing.T) {
 	f.caller.PolicyErr = "configmaps is forbidden"
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, c := call(t, http.MethodGet, base+"/api/delivery/caller", nil)
-	expect(t, c["policyError"] == "configmaps is forbidden", "caller: %v", c)
+	expect(t, c["policyError"] == refusal.CauseHidden, "caller: %v", c)
 	_, out := call(t, http.MethodGet, base+"/api/delivery/operations/prod/held", nil)
 	expect(t, out["decisionRefusal"] == "PolicyUnknown" && !slices.Contains(toStrings(out["actions"]), "approve"), "operation: %v", out)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
-	expect(t, inbox["completeness"] == "partial" && slices.Contains(toStrings(inbox["unreadable"]), "delivery identity policy: configmaps is forbidden"), "inbox: %v", inbox)
+	expect(t, inbox["completeness"] == "partial" && slices.Contains(toStrings(inbox["unreadable"]), "delivery identity policy: "+refusal.CauseHidden), "inbox: %v", inbox)
 }

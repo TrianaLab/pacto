@@ -569,12 +569,12 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+refusal.Cause(ctx, err))
 		}
 	}
 	for _, ref := range refs {
 		if err := a.applyRefusalsOf(ctx, ref, streams[ref], listed, out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+refusal.Cause(ctx, err))
 		}
 	}
 	return a.memberRefusals(ctx, out), nil
@@ -597,7 +597,7 @@ func (a dashDelivery) refusalStages(ctx context.Context, ns string) ([]delivery.
 	for _, n := range nss {
 		s, err := a.d.Stages(ctx, n)
 		if err != nil {
-			unread = append(unread, n+": "+err.Error())
+			unread = append(unread, n+": "+refusal.Cause(ctx, err))
 			continue
 		}
 		stages = append(stages, s...)

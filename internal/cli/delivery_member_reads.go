@@ -128,7 +128,7 @@ func (a dashDelivery) Members(ctx context.Context, service string, envs []string
 	case !ok:
 		return nil
 	case err != nil:
-		return []delivery.MemberPlan{app.UnreadMemberPlan(service, a.id.now(), "the members could not be read: "+err.Error())}
+		return []delivery.MemberPlan{app.UnreadMemberPlan(service, a.id.now(), "the members could not be read: "+refusal.Cause(ctx, err))}
 	}
 	return a.id.members.svc.MemberPlans(ctx, service, envs, o)
 }
@@ -150,7 +150,7 @@ func (a dashDelivery) memberRefusals(ctx context.Context, out *dashboard.Publish
 	}
 	out.Note += memberRefusalsNote
 	if err != nil {
-		out.Completeness, out.Unreadable = "partial", append(out.Unreadable, "members: "+err.Error())
+		out.Completeness, out.Unreadable = "partial", append(out.Unreadable, "members: "+refusal.Cause(ctx, err))
 		return out
 	}
 	r := a.id.members.svc.MemberRefusals(ctx, o)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func lifecycleFake() *fakeDelivery {
@@ -42,7 +43,7 @@ func expectLifecycleDegraded(t *testing.T, f *fakeDelivery, base string) {
 	t.Helper()
 	f.historyErr = errors.New("records unreadable")
 	_, b := call(t, http.MethodGet, base+"/api/delivery/lifecycle?service=payments&digest="+dRun, nil)
-	expect(t, b["completeness"] == "partial" && strings.Contains(fmt.Sprint(b["unreadable"]), "prod/payments: records unreadable"), "history error %v", b)
+	expect(t, b["completeness"] == "partial" && strings.Contains(fmt.Sprint(b["unreadable"]), "prod/payments: "+refusal.CauseHidden), "history error %v", b)
 	f.historyErr = nil
 
 	f.forbid = map[string]bool{"": true}

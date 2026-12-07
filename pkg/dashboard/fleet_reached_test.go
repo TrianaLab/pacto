@@ -107,7 +107,7 @@ func TestEntityReachedPartialNamespaces(t *testing.T) {
 	f = reachedFake()
 	f.historyErr = errors.New("records down")
 	h = entityChanges(t, startReached(t, f), "&reached=true")
-	expect(t, h.Times == fleet.TimesPartial && strings.Contains(h.TimesUnreadable[0], "prod/payments: records down"), "changes %+v", h)
+	expect(t, h.Times == fleet.TimesPartial && strings.Contains(h.TimesUnreadable[0], "prod/payments: "+refusal.CauseHidden), "changes %+v", h)
 }
 
 // What was read but leaves a time in doubt is partial and named, never
@@ -138,12 +138,12 @@ func TestEntityReachedDeliveryForErrorNotRead(t *testing.T) {
 		DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New("connection refused") },
 		Delivery:          func(*http.Request) (DeliveryAPI, error) { return reachedFake(), nil }}))
 	h := entityChanges(t, base, "&reached=true")
-	expect(t, h.Times == fleet.TimesNotRead && strings.Contains(h.TimesReason, "connection refused"), "changes %+v", h)
+	expect(t, h.Times == fleet.TimesNotRead && !strings.Contains(h.TimesReason, "connection refused") && h.TimesReason != "", "changes %+v", h)
 	// Any other list error reads nothing either.
 	f := reachedFake()
 	f.listErr = errors.New("apiserver down")
 	h = entityChanges(t, startReached(t, f), "&reached=true")
-	expect(t, h.Times == fleet.TimesNotRead && strings.Contains(h.TimesReason, "apiserver down"), "changes %+v", h)
+	expect(t, h.Times == fleet.TimesNotRead && strings.Contains(h.TimesReason, refusal.CauseHidden), "changes %+v", h)
 }
 
 func TestEntityReachedNoDeliveryHost(t *testing.T) {
@@ -191,12 +191,12 @@ func TestServiceErrorBudgetsReadAsCaller(t *testing.T) {
 	f = reachedFake()
 	f.listErr = errors.New("apiserver down")
 	b = serviceBudgets(t, startReached(t, f))
-	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "apiserver down"), "list error %+v", b)
+	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, refusal.CauseHidden), "list error %+v", b)
 	base := startServer(t, NewServer(Options{UI: testUI(), Fleet: revisionFleet(t, contractRev("payments", dContract)),
 		DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New("connection refused") },
 		Delivery:          func(*http.Request) (DeliveryAPI, error) { return reachedFake(), nil }}))
 	b = serviceBudgets(t, base)
-	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "connection refused"), "deliveryFor %+v", b)
+	expect(t, b.Read == fleet.BudgetsNotRead && b.Reason != "" && !strings.Contains(b.Reason, "connection refused"), "deliveryFor %+v", b)
 	base = startServer(t, NewServer(Options{UI: testUI(), Fleet: revisionFleet(t, contractRev("payments", dContract))}))
 	b = serviceBudgets(t, base)
 	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "no cluster"), "no host %+v", b)

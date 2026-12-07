@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -30,7 +31,7 @@ func (d *Delivery) PublisherTrust(ctx context.Context, stages []delivery.StageOb
 	t := &trustReads{}
 	cfg, cfgErr := d.publisherConfig(ctx)
 	if cfgErr != nil {
-		t.add("the publisher trust config: " + cfgErr.Error())
+		t.add("the publisher trust config: " + refusal.Cause(ctx, cfgErr))
 	}
 	pins := d.readPins(ctx, cfg, trustKeys(stages), t)
 	v := delivery.TrustOf(cfg, stages, ops, func(ns string, s delivery.ServiceRef) []delivery.IdentityPin {
@@ -44,7 +45,7 @@ func (d *Delivery) PublisherTrust(ctx context.Context, stages []delivery.StageOb
 	})
 	if cfgErr != nil {
 		v.Rule, v.Policy, v.RuleSource = nil, nil, delivery.PublisherSourceUnknown
-		v.NoRule = "the publisher trust config could not be read, so the rule is unknown: " + cfgErr.Error()
+		v.NoRule = "the publisher trust config could not be read, so the rule is unknown: " + refusal.Cause(ctx, cfgErr)
 	}
 	v.AsOf, v.Completeness, v.Unreadable = d.Now().UTC().Format(time.RFC3339), "complete", append(v.Unreadable, t.unreadable...)
 	if len(v.Unreadable) > 0 {
@@ -114,7 +115,7 @@ func (d *Delivery) InstallationTrust(ctx context.Context) (Installation, error) 
 	pinAt := map[pinKey]time.Time{}
 	stages, serr := d.Stages(ctx, "")
 	if serr != nil {
-		in.Unguarded = "the Stages could not be listed (" + serr.Error() + "), so the promoter's no-rollback guards were not applied"
+		in.Unguarded = "the Stages could not be listed (" + refusal.Cause(ctx, serr) + "), so the promoter's no-rollback guards were not applied"
 	}
 	for _, st := range stages {
 		p := st.Status.Publisher
@@ -198,7 +199,7 @@ func (d *Delivery) DetectionTrust(ctx context.Context) (Installation, error) {
 func (d *Delivery) installationSigners(ctx context.Context) ([]delivery.PersonSigner, string) {
 	pol, err := d.classPolicy(ctx)
 	if err != nil {
-		return nil, err.Error()
+		return nil, refusal.Cause(ctx, err)
 	}
 	return pol.Signers, ""
 }
@@ -259,7 +260,7 @@ func (d *Delivery) readPins(ctx context.Context, cfg delivery.PublisherConfig, k
 	}
 	read, err := d.pinsReader(ctx, cfg)
 	if err != nil {
-		t.add("pins: " + err.Error())
+		t.add("pins: " + refusal.Cause(ctx, err))
 	}
 	if read == nil {
 		return nil
@@ -272,7 +273,7 @@ func (d *Delivery) readPins(ctx context.Context, cfg delivery.PublisherConfig, k
 		g.Go(func() error {
 			l, err := read(ctx, k.ns, k.svc)
 			if err != nil {
-				t.add("pins of " + k.svc.Name + " in " + k.ns + ": " + err.Error())
+				t.add("pins of " + k.svc.Name + " in " + k.ns + ": " + refusal.Cause(ctx, err))
 				return nil
 			}
 			if note := cutNote(k.svc, l.Cut); note != "" {
@@ -337,7 +338,7 @@ func (d *Delivery) personApprovals(ctx context.Context) func([]byte) (delivery.A
 	policy, perr := d.classPolicy(ctx)
 	return func(bundle []byte) (delivery.ApprovalStatement, string, error) {
 		if perr != nil {
-			return delivery.ApprovalStatement{}, "", errors.New("the installation's approver signers could not be read: " + perr.Error())
+			return delivery.ApprovalStatement{}, "", errors.New("the installation's approver signers could not be read: " + refusal.Cause(ctx, perr))
 		}
 		a, err := signing.OpenPersonApproval(bundle, policy)
 		if err == nil && !delivery.ReadsAsDecision(a.Class) {

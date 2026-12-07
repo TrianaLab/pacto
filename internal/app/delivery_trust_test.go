@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 var (
@@ -197,6 +198,32 @@ func TestTrustPinsPartialOnReadFailure(t *testing.T) {
 	v := e.d.PublisherTrust(context.Background(), stages, nil)
 	if len(v.Services[0].Pins) != 0 || !strings.Contains(strings.Join(v.Unreadable, "; "), "approver signers could not be read") {
 		t.Fatalf("unreadable signers: %+v", v)
+	}
+}
+
+// TestTrustRemoteCallerReadsNoCause: a remote caller reads every unread
+// listing, pin and rule in fixed words, never what the registry or cluster
+// answered (sec-c p12 fixE).
+func TestTrustRemoteCallerReadsNoCause(t *testing.T) {
+	t.Parallel()
+	e := newAtEnv(t, testutil.ReferrersOptions{})
+	stages := []delivery.StageObject{trustStage("payments-prod", "payments", nil)}
+	streams := e.host + "/delivery/streams"
+	for _, set := range []func(){
+		func() { e.publishingRaw("{") },
+		func() {
+			e.publishing(&delivery.PublisherConfig{StreamsRepository: streams, PinSigner: e.pinSigner()})
+			e.d.Records = func(string, ...string) (*remote.Repository, error) { return nil, errors.New("records down 10.0.0.1") }
+		},
+	} {
+		records := e.d.Records
+		set()
+		v := e.d.PublisherTrust(refusal.Remote(context.Background()), stages, nil)
+		if text := fmt.Sprint(v.Unreadable, v.NoRule); strings.Contains(text, "10.0.0.1") || strings.Contains(text, "invalid character") ||
+			!strings.Contains(text, refusal.CauseHidden) {
+			t.Errorf("remote: %s", text)
+		}
+		e.d.Records = records
 	}
 }
 

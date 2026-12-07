@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const ladderDigest = "sha256:5be1"
@@ -87,7 +88,7 @@ func TestEnvironmentsLadderUnreadableIsPartial(t *testing.T) {
 	f.ladder, f.ladderErr = nil, errors.New("forbidden")
 	envs := environmentsOf(t, f, "")
 	_, hasSource := rowOf(t, envs, "payments")["source"]
-	expect(t, !hasSource && envs["completeness"] == "partial" && slices.Contains(toStrings(envs["unreadable"]), "the installation ladder: forbidden"),
+	expect(t, !hasSource && envs["completeness"] == "partial" && slices.Contains(toStrings(envs["unreadable"]), "the installation ladder: "+refusal.CauseHidden),
 		"an unread ladder is unknown: %v", envs)
 }
 

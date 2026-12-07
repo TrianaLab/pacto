@@ -78,7 +78,7 @@ func clusterInstall(cmd *cobra.Command, svc *app.Service, d deps) (memberInstall
 	o := delivery.MemberInstallOptions{Engine: flag("from"), HubURL: flag("hub-url"), Chart: flag("chart"), ChartVersion: flag("chart-version"),
 		ChartDigest: flag("chart-digest"), Digest: flag("digest"), InsecureRegistry: insecure}
 	matched := func(ctx context.Context) delivery.ClusterJoinList {
-		return visibleJoins(svc.ClusterJoins(ctx, opts), true, nil)
+		return visibleJoins(ctx, svc.ClusterJoins(ctx, opts), true, nil)
 	}
 	if err := installInputs(ctx, dyn, opts, flag("detected"), &o, matched); err != nil {
 		return memberInstall{}, err
