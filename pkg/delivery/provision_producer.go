@@ -28,7 +28,8 @@ func producerNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigR
 	subject := "offering " + c.Offering + " of configuration " + c.Configuration
 	var out []note
 	var ref string
-	if ad, ok := changeAdapter(r, c); ok {
+	ad, isPackage := changeAdapter(r, c)
+	if isPackage {
 		if ref = ad.Binding.Producer; ref == "" {
 			return nil
 		}
@@ -51,7 +52,7 @@ func producerNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigR
 	case c.Cluster == "":
 		return append(out, note{result: Unknown, msg: subject + " renders on the Stage's cluster, and Pacto cannot tell which cluster that is"})
 	}
-	return append(out, installedNote(in.Place, c.Cluster, ref, subject))
+	return append(out, installedNote(in.Place, c.Cluster, ref, subject, isPackage))
 }
 
 // installedNote is whether the cluster place.Producers lists reports the
@@ -61,8 +62,10 @@ func producerNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigR
 // hosted producer counts only with ref's artifact as its Source, the one
 // whose content the cluster's objects match; a package producer only when
 // the cluster lists ref's own digest or the package digest its artifact
-// declares.
-func installedNote(place RenderPlace, cluster, ref, subject string) note {
+// declares. When isPackage, ref is the package itself (an adapter's
+// producer), never an artifact that declares one, so a cluster that lists
+// neither its source nor its digest does not hold it.
+func installedNote(place RenderPlace, cluster, ref, subject string, isPackage bool) note {
 	r := block.ParseRef(ref)
 	name, source := path.Base(r.Repo), r.Repo+"@"+r.Digest
 	next := "pacto block get " + ref + " --detail install --cluster " + cluster
@@ -75,6 +78,11 @@ func installedNote(place RenderPlace, cluster, ref, subject string) note {
 	if slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Source == source || p.Digest == r.Digest }) {
 		return note{}
 	}
+	notInstalled := note{Fail, refusal.ProducerNotInstalled, next,
+		subject + " needs producer " + name + " on cluster " + cluster + ", which does not report it installed"}
+	if isPackage {
+		return notInstalled
+	}
 	pkg, err := "", errors.New("no reader of producer artifacts is configured")
 	if place.Package != nil {
 		pkg, err = place.Package(ref)
@@ -85,5 +93,5 @@ func installedNote(place RenderPlace, cluster, ref, subject string) note {
 	case pkg != "" && slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Digest == pkg }):
 		return note{}
 	}
-	return note{Fail, refusal.ProducerNotInstalled, next, subject + " needs producer " + name + " on cluster " + cluster + ", which does not report it installed"}
+	return notInstalled
 }

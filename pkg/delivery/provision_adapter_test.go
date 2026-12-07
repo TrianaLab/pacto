@@ -544,6 +544,26 @@ func TestBrownfieldAdapterNeedsNoProducer(t *testing.T) {
 	}
 }
 
+// TestAdapterProducerNotInstalledFails: an adapter's producer is the
+// Crossplane package itself, so a cluster whose inventory was read and lists
+// neither its source nor its digest does not hold it. The plan refuses it
+// ProducerNotInstalled and never reads the package as a producer artifact,
+// which a Crossplane package is not.
+func TestAdapterProducerNotInstalledFails(t *testing.T) {
+	cnpg := cnpgFixture(t)
+	in := adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Place.Producers["c1"] = []block.InstalledProducer{{Name: "provider-other", Digest: c1}}
+	in.Place.Package = func(ref string) (string, error) {
+		t.Fatalf("read the package %s as a producer artifact", ref)
+		return "", nil
+	}
+	in.Adapters = []AdapterProofs{{Ref: cnpgRepo + "@" + cnpgDigest, Proofs: []SignedProof{{Proof: proofOf(t, cnpg), Signer: "release@acme", Attests: true}}}}
+	v := verdictOf(t, planOf(in), GateOffering)
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ProducerNotInstalled) {
+		t.Fatalf("got %+v", v)
+	}
+}
+
 // TestOpenConformance: a conformance proof opens only when its statement
 // is a conformance statement and its signature verifies; a field a newer
 // kit adds is ignored; a statement with no sha256 subject never opens.
