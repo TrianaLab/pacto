@@ -4,7 +4,7 @@
   import { ENV_G, targetWhy } from './delivery.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import type { Target } from '../../data/api/delivery.ts';
-  let { e, rid = '', env = null }: { e: Target; rid?: string; env?: { name: string; prov: string } | null } = $props();
+  let { e, rid = '', env = null, hide = false }: { e: Target; rid?: string; env?: { name: string; prov: string } | null; hide?: boolean } = $props();
   const w = $derived(targetWhy(e));
   // a target Pacto read only as a namespace names no cluster, so it opens none (a cluster page of that name is not found)
   const cl = $derived(e.group.startsWith('cluster ') ? `#/clusters/${encodeURIComponent(e.name)}` : '');
@@ -12,4 +12,4 @@
 </script>
 
 {#snippet why()}<h2 tabindex="-1">Why does {env?.name ?? rid} run on {e.name}?</h2><dl class="kvg"><dt>Because</dt><dd>{w?.text}</dd><dt>Decided by</dt><dd>{w?.by}</dd>{#if w?.confirmed}<dt>Confirmed by</dt><dd>{w.confirmed}</dd>{/if}<dt>Cluster labels</dt><dd class="mono">{e.labels && Object.keys(e.labels).length ? Object.entries(e.labels).map(([a, b]) => `${a}=${b}`).join(', ') : 'unknown: no GitOps or cluster manager the hub reads labels it'}</dd><dt>Running {env?.name ?? rid} since</dt><dd>unknown: Pacto reads no start time for a target</dd>{#if env}<dt>The environment</dt><dd>{env.name}, {env.prov}</dd>{/if}</dl><div class="actions">{#if cl}<a class="btn" href={cl}>Open the cluster</a>{/if}<a class="btn" href="#/build/environments?focus=targets">See it in Build › Environments</a><button type="button" class="btn" data-dclose="1">Close</button></div>{/snippet}
-<span class="envw">{#snippet chip()}<span class="g g-{ENV_G[e.st][0]}" aria-hidden="true">{ENV_G[e.st][1]}</span>{e.name}<span class="visually-hidden">, {e.st}</span>{/snippet}{#if cl}<a class="envc" href={cl} title="{e.name}: {e.why || e.st}{w ? ' · ' + w.text : ''}" data-envn={e.name}>{@render chip()}</a>{:else}<span class="envc" title="{e.name}: {e.why || e.st}{w ? ' · ' + w.text : ''}" data-envn={e.name}>{@render chip()}</span>{/if}{#if w}<button type="button" class="why-b" data-envwhy="{rid}|{e.name}" aria-label="Why is {e.name} here?" title="Why is this here?" onclick={open}>?</button>{/if}</span>
+<span class="envw" hidden={hide}>{#snippet chip()}<span class="g g-{ENV_G[e.st][0]}" aria-hidden="true">{ENV_G[e.st][1]}</span>{e.name}<span class="visually-hidden">, {e.st}</span>{/snippet}{#if cl}<a class="envc" href={cl} title="{e.name}: {e.why || e.st}{w ? ' · ' + w.text : ''}" data-envn={e.name}>{@render chip()}</a>{:else}<span class="envc" title="{e.name}: {e.why || e.st}{w ? ' · ' + w.text : ''}" data-envn={e.name}>{@render chip()}</span>{/if}{#if w}<button type="button" class="why-b" data-envwhy="{rid}|{e.name}" aria-label="Why is {e.name} here?" title="Why is this here?" onclick={open}>?</button>{/if}</span>

@@ -7,7 +7,9 @@
   let { id, envs, env = null, own = false }: { id: string; envs: Target[]; env?: { name: string; prov: string } | null; own?: boolean } = $props();
   let s = $state('');
   const byOwn = (ts: Target[]) => { const m = new Map<string, Target[]>(); for (const e of ts) (m.get(e.group) || m.set(e.group, []).get(e.group)!).push(e); return [...m]; };
-  const groups = $derived((own ? byOwn(envs) : targetGroups(envs)).map(([g, l]) => [g, l.filter((e) => !s || e.name.includes(s.trim().toLowerCase()))] as const));
+  // the find box hides what does not match, as the mockup's does: every chip stays in the page, so a control in it keeps its place
+  const hit = (e: Target) => !s.trim() || e.name.includes(s.trim().toLowerCase());
+  const groups = $derived(own ? byOwn(envs) : targetGroups(envs));
 </script>
 
-<input class="tsearch envf" type="search" data-envf={id} placeholder="Find among {envs.length}" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.length}><h4>{g} <span class="more">{l.length}</span></h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} />{/each}</div></div>{/each}
+<input class="tsearch envf" type="search" data-envf={id} placeholder="Find among {envs.length}" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.some(hit)}><h4>{g} <span class="more">{l.length}</span></h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} hide={!hit(e)} />{/each}</div></div>{/each}
