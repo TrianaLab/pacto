@@ -2558,8 +2558,8 @@
   fix: 3d137f381
   tests:
     - internal/cli.TestRemoteBlockCallerPinsTheRegistry
-    - internal/mcp.TestRemoteUnreadableHidesTheTransportError
-  mutation: the two registry cases removed from remoteStart; TestRemoteBlockCallerPinsTheRegistry went red (attacker.example/x planned); remoteUnreadable made to return r; TestRemoteUnreadableHidesTheTransportError went red. Both restored green.
+    - internal/mcp.TestHTTPServerServesRefusals
+  mutation: the two registry cases removed from remoteStart; TestRemoteBlockCallerPinsTheRegistry went red (attacker.example/x planned). The transport error half moved to every HTTP tool in SEC-C-244 (servedRefusals), whose mutation turns TestHTTPServerServesRefusals red. Restored green.
 - id: SEC-C-233
   source: p12-independent
   severity: medium
@@ -2687,3 +2687,73 @@
     - internal/app.TestInstalledSourcesReadChildren
     - pkg/detect.TestResultDeclared
   mutation: the signature check in heldSources disabled; TestInstalledSourcesHoldUntrusted went red (an unsigned and a rogue-key child read). The HostRefusal check removed turned it red too (a child at an unlisted host read), unboundToken made to return "" turned TestInstalledSourcesTokenBoundToHost red, and dialing every allowed host unguarded turned TestGuardedSourceClient red. Restored green.
+# P12 fixC: the partials of fixA and fixB closed on one branch.
+- id: SEC-C-240
+  source: p12-independent
+  severity: medium
+  actor: A11
+  scenario: 'The promoter kept the newest verified ladder, gate and placement tags in memory only -> after a restart, a registry writer who deleted the newer tags had an older approver-signed declaration read as the newest (p12 F1, F5).'
+  owner: 511-S9
+  files: [integrations/kubernetes/internal/delivery/environments_platform.go, integrations/kubernetes/internal/delivery/environments.go, integrations/kubernetes/internal/delivery/environments_stages.go, integrations/kubernetes/internal/delivery/declared_gates.go]
+  status: fixed
+  fix: 90c06dc85
+  tests:
+    - integrations/kubernetes/internal/delivery.TestNewestDeclarationTagsSurviveARestart
+    - integrations/kubernetes/internal/delivery.TestOlderDeclarationsAreNeverRead
+  mutation: 'writePlacements made to drop the kept tags; TestNewestDeclarationTagsSurviveARestart went red (a restarted promoter read ladder-1 after ladder-2), restored green.'
+- id: SEC-C-241
+  source: p12-independent
+  severity: low
+  actor: A5
+  scenario: 'A Helm https producer import refused every internal address with no way to list one -> a platform with an internal chart repository could not import from it except by turning the guard off (p12 F19 follow-up).'
+  owner: 515-S5
+  files: [pkg/block/trust.go, pkg/block/block.go, internal/app/block_producer_helm.go, pkg/detect/installation.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/values.schema.json, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  status: fixed
+  fix: 89ddb781c
+  tests:
+    - internal/app.TestHelmFetchDialsAListedPrivateRepository
+    - internal/app.TestHelmFetchRefusesInternalAddresses
+    - pkg/block.TestPrivateHelmAddrs
+    - 'chart:tests/blocks_test.yaml#blocks.helmRepositories renders the internal Helm repositories a person lists'
+  mutation: 'PrivateHelmAddrs made to return every listed repository whatever allowPrivate says; TestPrivateHelmAddrs and TestHelmFetchDialsAListedPrivateRepository went red (an entry without allowPrivate dialed), restored green.'
+- id: SEC-C-242
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'The member hub took a handshake slot before the connection proved any key -> anonymous sockets from many addresses still filled the global bound and hid every member (p12 F16 follow-up).'
+  owner: 514-S4
+  files: [pkg/memberlink/hub.go, pkg/memberlink/frames.go, pkg/memberlink/member.go]
+  status: fixed
+  fix: d2362d52f
+  tests:
+    - pkg/memberlink.TestUnprovenHandshakeTakesNoSlot
+    - pkg/memberlink.TestPendingHandshakesCappedPerSource
+  mutation: 'the admit check in Hub.ServeHTTP skipped; TestUnprovenHandshakeTakesNoSlot went red (an unproven request answered and held a slot), restored green.'
+- id: SEC-C-243
+  source: p12-independent
+  severity: medium
+  actor: A3
+  scenario: 'environments[] had no maxItems and the promoter raised a provision operation for every environment with an offering one accepted revision declared -> one CI-published contract flooded the delivery namespace with Operations (p12 F13 follow-up).'
+  owner: 511-S9
+  files: [pkg/validation/schema/pacto-v2.6.schema.json, pkg/delivery/environment_plan.go, integrations/kubernetes/internal/delivery/environment_offerings.go]
+  status: fixed
+  fix: a8fb05b1c
+  tests:
+    - integrations/kubernetes/internal/delivery.TestRevisionEnvironmentsBounded
+    - pkg/validation.TestValidateStructural_V26EnvironmentsBounded
+  mutation: 'the per-revision bound in environmentNames removed; TestRevisionEnvironmentsBounded went red (pr-032 raised an operation), restored green.'
+- id: SEC-C-244
+  source: p12-independent
+  severity: medium
+  actor: A1
+  scenario: 'Only an HTTP pacto_block_plan hid a registry transport error -> every other remote MCP tool, and a shared dashboard refusal or 5xx detail, passed err.Error() of a registry or cluster call through, telling a remote caller what answered at an address the server dialed (p12 F4 follow-up).'
+  owner: 510-S10
+  files: [pkg/refusal/refusal.go, pkg/dashboard/delivery.go, pkg/dashboard/server.go, internal/mcp/server.go, internal/mcp/compose.go]
+  status: fixed
+  fix: 4c2115cc9
+  tests:
+    - pkg/dashboard.TestRestrictedCallersReadNoTransportError
+    - internal/mcp.TestHTTPServerServesRefusals
+    - internal/mcp.TestServedRefusalsMiddleware
+    - pkg/refusal.TestServedHidesTransportErrors
+  mutation: 'the servedRefusals middleware left unregistered on an HTTP server turned TestHTTPServerServesRefusals red; servedErrors made to return every answer as it is turned TestRestrictedCallersReadNoTransportError red. Restored green.'
