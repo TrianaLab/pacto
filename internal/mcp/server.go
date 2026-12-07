@@ -215,8 +215,11 @@ func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
 		res, err := next(refusal.Remote(ctx), method, req)
 		out, ok := res.(*mcpsdk.CallToolResult)
-		if !ok || out == nil || !hasRefusal(out) {
+		if !ok || out == nil {
 			return res, err
+		}
+		if !hasRefusal(out) {
+			return servedCauses(out), err
 		}
 		sc := out.StructuredContent.(map[string]any)
 		if rs, ok := sc["refusals"].([]refusal.Refusal); ok {
@@ -240,6 +243,26 @@ func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		}
 		return out, err
 	}
+}
+
+// servedCauses is a JSON tool answer with every gate verdict's cause in
+// fixed words (refusal.HideCauses): the promoter persists a failed call's
+// error there, in Stage and Operation status (sec-c p12 fixI).
+func servedCauses(out *mcpsdk.CallToolResult) *mcpsdk.CallToolResult {
+	if len(out.Content) != 1 {
+		return out
+	}
+	t, ok := out.Content[0].(*mcpsdk.TextContent)
+	if !ok || !json.Valid([]byte(t.Text)) {
+		return out
+	}
+	hid := refusal.HideCauses(json.RawMessage(t.Text))
+	if _, same := hid.(json.RawMessage); same {
+		return out
+	}
+	served, _ := jsonResult(hid) // HideCauses decoded it from JSON
+	served.IsError, served.Meta = out.IsError, out.Meta
+	return served
 }
 
 func hasRefusal(res *mcpsdk.CallToolResult) bool {

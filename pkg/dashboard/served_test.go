@@ -154,3 +154,29 @@ func TestNoAuthCallerIsLocalUnlessRemote(t *testing.T) {
 			"remote %v: %d %s", remote, w.Code, w.Body.String())
 	}
 }
+
+// TestRestrictedCallersReadNoVerdictCause: a gate verdict the promoter
+// persisted in Operation and Stage status keeps a failed call's error in
+// its cause; a restricted caller reads fixed words in its place, and the
+// person running a local dashboard reads it (sec-c p12 fixI).
+func TestRestrictedCallersReadNoVerdictCause(t *testing.T) {
+	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+	everyone := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }
+	for _, c := range callerModes(everyone) {
+		op := operation("prod", "op-1", "payments", held("team-payments"))
+		op.Status.Verdicts = []delivery.Verdict{{Gate: "health", Phase: "verify", Result: delivery.Unknown, Message: refusal.CauseInVerdict, Cause: cause}}
+		f := &fakeDelivery{caller: person(), stages: []delivery.StageObject{stage("prod", "payments", "payments", delivery.StageStatus{})},
+			ops: []delivery.OperationObject{op}}
+		base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), View: c.view, Auth: (&authed{state: AuthState{SignedIn: true}}).auth(c.local, !c.local)}, true, nil)
+		code, body := call(t, http.MethodGet, base+"/api/delivery/operations/prod/op-1", nil)
+		s := fmt.Sprint(body)
+		expect(t, code == http.StatusOK && strings.Contains(s, "10.0.0.1") == c.local && strings.Contains(s, refusal.CauseHidden) != c.local,
+			"local %v: %d %v", c.local, code, body)
+		if !c.local {
+			continue
+		}
+		// The listed operation the host shares is never changed by a
+		// remote caller's answer.
+		expect(t, f.ops[0].Status.Verdicts[0].Cause == cause, "shared operation: %+v", f.ops[0].Status.Verdicts)
+	}
+}

@@ -298,6 +298,19 @@ func TestWebhook(t *testing.T) {
 	if v := g.Check(refusal.Remote(context.Background()), gateIn(), nil); v.Result != Unknown || v.Message != refusal.CauseHidden {
 		t.Errorf("remote: %+v", v)
 	}
+	// Through RunChecks, as the promoter persists it in Stage and Operation
+	// status, the failed call is the verdict's cause and its message reads
+	// fixed words; a remote caller's cause reads fixed words too (sec-c p12
+	// fixI).
+	run := func(ctx context.Context) Verdict {
+		return RunChecks(ctx, map[string]Gate{"w": g}, []GateCheck{{Name: "w", Provider: "w"}}, gateIn())[0]
+	}
+	if v := run(context.Background()); v.Result != Unknown || v.Message != refusal.CauseInVerdict || !strings.Contains(v.Cause, "answered 503") {
+		t.Errorf("persisted: %+v", v)
+	}
+	if v := run(refusal.Remote(context.Background())); v.Message != refusal.CauseInVerdict || v.Cause != refusal.CauseHidden {
+		t.Errorf("remote persisted: %+v", v)
+	}
 }
 
 // TestWebhookNeverLeaks: a provider's url and answer never reach a verdict

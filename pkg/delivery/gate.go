@@ -332,8 +332,18 @@ var CheckTimeout = time.Minute
 
 // checkWithin runs one check, giving up on it after CheckTimeout even when the
 // gate ignores its context. A gate that panics is Unknown: a bug in one
-// provider must not take the whole promoter down.
+// provider must not take the whole promoter down. A call the gate could not
+// complete is the verdict's cause, apart from its message (refusal.Cause):
+// the promoter persists the verdict, which remote callers read in fixed
+// words (sec-c p12 fixI).
 func checkWithin(ctx context.Context, g Gate, in GateInput, params map[string]string) Verdict {
+	ctx, causes := refusal.CollectCauses(ctx)
+	v := checkOrTimeout(ctx, g, in, params)
+	v.Cause = causes()
+	return v
+}
+
+func checkOrTimeout(ctx context.Context, g Gate, in GateInput, params map[string]string) Verdict {
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
 	done := make(chan Verdict, 1)

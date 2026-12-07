@@ -28,6 +28,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // baseEnv is a prod Stage running A, its OCIRepository pinned to A and applied,
@@ -869,6 +870,15 @@ func TestVerdictUnknownReasons(t *testing.T) {
 	e.fails["get/Stage"] = true
 	if m := check(); !strings.Contains(m, "reading the Stage") {
 		t.Fatal(m)
+	}
+	// As the promoter runs it (its context logs every cause, RunChecks
+	// keeps the gate's), the failed read is the verdict's cause: the
+	// message it persists in status, which remote callers read, carries
+	// none (sec-c p12 fixI).
+	v := delivery.RunChecks(refusal.LogCauses(context.Background()), e.op.Gates,
+		[]delivery.GateCheck{{Name: "contract", Provider: delivery.GateContract}}, in)[0]
+	if v.Message != "reading the Stage: "+refusal.CauseInVerdict || !strings.Contains(v.Cause, "injected get failure") {
+		t.Fatalf("persisted: %+v", v)
 	}
 }
 

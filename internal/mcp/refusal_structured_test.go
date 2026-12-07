@@ -256,8 +256,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // namespace arguments of pacto_block_test. Merging them with the wave-8
 // follow-ups' codes added 2 KB. The release-C security round merged
 // DeclarationReplayed and the other refusals both its branches added, 1.5 KB;
-// HandoffRepositoryNotAllowed added 1.4 KB.
-const toolsListCeiling = 488_000
+// HandoffRepositoryNotAllowed added 1.4 KB. A gate verdict's cause, the
+// failed call kept apart from its message (sec-c p12 fixI), added 1.3 KB.
+const toolsListCeiling = 489_500
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

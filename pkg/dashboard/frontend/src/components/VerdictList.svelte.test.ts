@@ -4,6 +4,19 @@ import { mount, unmount } from 'svelte';
 import VerdictList from './VerdictList.svelte';
 
 describe('VerdictList', () => {
+  it('folds the cause of a verdict that could not complete a call into its proof', () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const c = mount(VerdictList, { target, props: { verdicts: [{ gate: 'health', phase: 'verify', result: 'Unknown',
+      message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }] } });
+    const cause = target.querySelector('[data-testid="verdict-cause"]');
+    expect(cause?.textContent).toBe('Cause: dial tcp 10.0.0.1:5000: connect: connection refused');
+    expect(cause?.closest('details')).not.toBeNull();
+    expect(target.querySelector('.vl-msg')?.textContent).not.toContain('10.0.0.1');
+    unmount(c);
+    target.remove();
+  });
+
   it('shows the objects and refusals of a pacto.manifests verdict', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);

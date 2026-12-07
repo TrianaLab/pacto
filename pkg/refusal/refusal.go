@@ -6,11 +6,14 @@
 package refusal
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Code is a stable refusal code. Codes are never renamed or removed.
@@ -326,24 +329,126 @@ func IsRemote(ctx context.Context) bool { return ctx.Value(remoteKey{}) != nil }
 // remote caller, so no caller learns what answered at an address the server
 // dialed with its own credentials (sec-c p12 F4). The server logs the cause.
 // A typed refusal is what the caller acts on, so a remote caller reads its
-// message as Served answers it (sec-c p12 fixE).
+// message as Served answers it (sec-c p12 fixE). On a context that collects
+// causes (CollectCauses, LogCauses) the text is fixed words, or a typed
+// refusal's served message, and the cause goes to the collector (sec-c p12
+// fixI).
 func Cause(ctx context.Context, err error) string {
-	if !IsRemote(ctx) {
+	sink, _ := ctx.Value(sinkKey{}).(*causeSink)
+	if !IsRemote(ctx) && sink == nil {
 		return err.Error()
+	}
+	cause := err.Error()
+	if IsRemote(ctx) {
+		slog.WarnContext(ctx, "a call failed for a remote caller", "error", err)
+		cause = CauseHidden
+	}
+	text := CauseHidden
+	if sink != nil {
+		text = sink.take(ctx, cause)
 	}
 	if r := (*Refusal)(nil); errors.As(err, &r) {
 		return r.Served().Message
 	}
-	slog.WarnContext(ctx, "a call failed for a remote caller", "error", err)
-	return CauseHidden
+	return text
 }
 
 // CauseErr is err as Cause reads it, kept an error for a plan input or a
 // source that holds one: err itself for the person running Pacto, fixed
-// words for a restricted remote caller (sec-c p12 fixH). A nil err is nil.
+// words for a restricted remote caller (sec-c p12 fixH) or on a context
+// that collects causes (sec-c p12 fixI). A nil err is nil.
 func CauseErr(ctx context.Context, err error) error {
-	if err == nil || !IsRemote(ctx) {
+	if err == nil || !IsRemote(ctx) && ctx.Value(sinkKey{}) == nil {
 		return err
 	}
 	return errors.New(Cause(ctx, err))
+}
+
+// CauseInVerdict and CauseLogged are what a failed call's text reads on a
+// context that collects causes: a gate verdict keeps the cause in its own
+// field, and state a server persists leaves it to the server's log.
+const (
+	CauseInVerdict = "the call failed; the verdict's cause says why"
+	CauseLogged    = "the call failed; the server's log says why"
+)
+
+type sinkKey struct{}
+
+// causeSink takes the causes Cause reads on its context. log is a sink that
+// keeps nothing and logs each cause.
+type causeSink struct {
+	mu     sync.Mutex
+	causes []string
+	log    bool
+}
+
+func (s *causeSink) take(ctx context.Context, cause string) string {
+	if s.log {
+		slog.WarnContext(ctx, "a call failed", "error", cause)
+		return CauseLogged
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.causes = append(s.causes, cause)
+	return CauseInVerdict
+}
+
+// CollectCauses is ctx on which every failed call Cause reads is kept apart
+// from the text it returns; causes joins them, raw for the person running
+// Pacto and CauseHidden for a remote caller. A gate verdict carries them in
+// its cause field, which a remote caller reads in fixed words (HideCauses).
+func CollectCauses(ctx context.Context) (_ context.Context, causes func() string) {
+	s := &causeSink{}
+	return context.WithValue(ctx, sinkKey{}, s), func() string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return strings.Join(s.causes, "; ")
+	}
+}
+
+// LogCauses is ctx for a server whose state remote callers read later, such
+// as the promoter's Stage and Operation status: every failed call Cause
+// reads is logged and its text is fixed words. A gate verdict's collector
+// inside it still keeps its cause.
+func LogCauses(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sinkKey{}, &causeSink{log: true})
+}
+
+// HideCauses is v as a remote caller reads it: every gate verdict in it
+// (an object with a gate, a result and a cause) has its cause in fixed
+// words, at any depth, so the error a server persisted reaches only the
+// person running Pacto. v itself when it holds no such cause; otherwise a
+// JSON copy, so a value the server shares stays as it is.
+func HideCauses(v any) any {
+	b, err := json.Marshal(v)
+	if err != nil || !bytes.Contains(b, []byte(`"cause"`)) {
+		return v
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var x any
+	_ = d.Decode(&x) // json.Marshal wrote it
+	if !hideCauses(x) {
+		return v
+	}
+	return x
+}
+
+// hideCauses replaces every verdict's cause in x, reporting whether it did.
+func hideCauses(x any) bool {
+	hid := false
+	switch t := x.(type) {
+	case map[string]any:
+		if c, ok := t["cause"].(string); ok && c != "" && t["gate"] != nil && t["result"] != nil {
+			t["cause"], hid = CauseHidden, true
+		}
+		for _, v := range t {
+			hid = hideCauses(v) || hid
+		}
+	case []any:
+		for _, v := range t {
+			hid = hideCauses(v) || hid
+		}
+	}
+	return hid
 }

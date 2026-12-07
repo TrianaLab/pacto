@@ -91,6 +91,13 @@ spec:
                     description: Verdict is one gate's answer plus a citation that
                       can be re-run.
                     properties:
+                      cause:
+                        description: |-
+                          Cause is the error of the registry, network or cluster call the
+                          verdict could not complete, kept apart from Message: the person
+                          running Pacto reads it, and a remote caller of the dashboard or an
+                          HTTP MCP server reads fixed words in its place.
+                        type: string
                       citation:
                         additionalProperties:
                           type: string
@@ -1277,6 +1284,13 @@ spec:
                       description: Verdict is one gate's answer plus a citation that
                         can be re-run.
                       properties:
+                        cause:
+                          description: |-
+                            Cause is the error of the registry, network or cluster call the
+                            verdict could not complete, kept apart from Message: the person
+                            running Pacto reads it, and a remote caller of the dashboard or an
+                            HTTP MCP server reads fixed words in its place.
+                          type: string
                         citation:
                           additionalProperties:
                             type: string
@@ -1808,6 +1822,13 @@ spec:
                   description: Verdict is one gate's answer plus a citation that can
                     be re-run.
                   properties:
+                    cause:
+                      description: |-
+                        Cause is the error of the registry, network or cluster call the
+                        verdict could not complete, kept apart from Message: the person
+                        running Pacto reads it, and a remote caller of the dashboard or an
+                        HTTP MCP server reads fixed words in its place.
+                      type: string
                     citation:
                       additionalProperties:
                         type: string
@@ -1926,6 +1947,13 @@ spec:
                     description: Verdict is one gate's answer plus a citation that
                       can be re-run.
                     properties:
+                      cause:
+                        description: |-
+                          Cause is the error of the registry, network or cluster call the
+                          verdict could not complete, kept apart from Message: the person
+                          running Pacto reads it, and a remote caller of the dashboard or an
+                          HTTP MCP server reads fixed words in its place.
+                        type: string
                       citation:
                         additionalProperties:
                           type: string
@@ -3112,6 +3140,13 @@ spec:
                       description: Verdict is one gate's answer plus a citation that
                         can be re-run.
                       properties:
+                        cause:
+                          description: |-
+                            Cause is the error of the registry, network or cluster call the
+                            verdict could not complete, kept apart from Message: the person
+                            running Pacto reads it, and a remote caller of the dashboard or an
+                            HTTP MCP server reads fixed words in its place.
+                          type: string
                         citation:
                           additionalProperties:
                             type: string
@@ -3643,6 +3678,13 @@ spec:
                   description: Verdict is one gate's answer plus a citation that can
                     be re-run.
                   properties:
+                    cause:
+                      description: |-
+                        Cause is the error of the registry, network or cluster call the
+                        verdict could not complete, kept apart from Message: the person
+                        running Pacto reads it, and a remote caller of the dashboard or an
+                        HTTP MCP server reads fixed words in its place.
+                      type: string
                     citation:
                       additionalProperties:
                         type: string

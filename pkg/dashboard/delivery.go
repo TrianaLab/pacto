@@ -138,8 +138,11 @@ func FromRefusal(status int, r *refusal.Refusal) *DeliveryError {
 // says a registry or cluster call's failure in fixed words
 // (refusal.Refusal.Served), and a server error (5xx) keeps its message and
 // drops the errors behind it, so no caller learns what answered at an
-// address the server dialed with its own credentials (sec-c p12 F4). The
-// person running a local dashboard reads the cause, as on the CLI.
+// address the server dialed with its own credentials (sec-c p12 F4). Any
+// other answer reads every gate verdict's cause in fixed words
+// (refusal.HideCauses): the promoter persists it in Stage and Operation
+// status (sec-c p12 fixI). The person running a local dashboard reads the
+// cause, as on the CLI.
 func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, error) {
 	if !s.remoteCaller(ctx.Context()) {
 		return v, nil
@@ -149,15 +152,18 @@ func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, erro
 		out := *e
 		out.Refusal = e.Served()
 		out.Detail, out.Refusals = out.Message, servedAll(e.Refusals)
-		return &out, nil
+		return refusal.HideCauses(&out), nil // a PlanStale carries the fresh plan's verdicts
 	case *huma.ErrorModel:
 		if e.Status >= http.StatusInternalServerError {
 			out := *e
 			out.Errors = nil
 			return &out, nil
 		}
+		return v, nil
 	}
-	return v, nil
+	// ponytail: one extra JSON encoding of a remote caller's answer; walk
+	// the typed answer if it ever shows in a profile.
+	return refusal.HideCauses(v), nil
 }
 
 // remoteCaller reports whether the caller is anyone but the person running a

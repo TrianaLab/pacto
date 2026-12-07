@@ -63,6 +63,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -590,7 +591,11 @@ func startPromoter(mgr manager.Manager, user string) error {
 		return err
 	}
 	ctrl.Log.Info("starting the Pacto delivery promoter", "version", version, "controllerUser", user)
-	return mgr.Start(ctrl.SetupSignalHandler())
+	// What the promoter writes in Stage and Operation status, remote callers
+	// of the dashboard and an HTTP MCP server read: a failed call's error is
+	// logged, never written there, but a gate verdict keeps it in its cause
+	// (sec-c p12 fixI).
+	return mgr.Start(refusal.LogCauses(ctrl.SetupSignalHandler()))
 }
 
 // promoterPolicy resolves the promoter's own apiserver username (derived from

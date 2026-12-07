@@ -47,6 +47,23 @@ func TestServedRefusalsMiddleware(t *testing.T) {
 			t.Errorf("%s: %s", name, raw)
 		}
 	}
+	// A gate verdict the promoter persisted with a failed call's error as
+	// its cause, as pacto_delivery_get or explain answers it, reads fixed
+	// words in its text and structured content (sec-c p12 fixI).
+	for name, v := range map[string]any{"object": map[string]any{"verdicts": []map[string]string{{"gate": "health", "result": "Unknown", "cause": internalCause}}},
+		"list": []map[string]string{{"gate": "health", "result": "Unknown", "cause": internalCause}}} {
+		res, _ := jsonResult(v)
+		out, _ := servedRefusals(func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) { return res, nil })(t.Context(), "tools/call", nil)
+		raw, _ := json.Marshal(out)
+		if strings.Contains(string(raw), "10.0.0.1") || !strings.Contains(string(raw), refusal.CauseHidden) {
+			t.Errorf("verdict cause (%s): %s", name, raw)
+		}
+	}
+	for _, res := range []*mcpsdk.CallToolResult{{}, {Content: []mcpsdk.Content{&mcpsdk.ImageContent{}}}} {
+		if servedCauses(res) != res {
+			t.Errorf("an answer with no JSON text is kept: %+v", res)
+		}
+	}
 }
 
 // TestHTTPServerHidesPlainErrors: over HTTP a tool's plain error (no

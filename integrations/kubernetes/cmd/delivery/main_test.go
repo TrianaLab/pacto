@@ -1,10 +1,17 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
+
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestManagerSettings (452-R1, operator-05) pins what the promoter and the
@@ -52,5 +59,32 @@ func TestPeerTrustNamesTheFlag(t *testing.T) {
 	}
 	if signer, rule, err := peerTrust("", ""); signer != nil || rule != nil || err != nil {
 		t.Errorf("none named: %v %v %v", signer, rule, err)
+	}
+}
+
+// startedManager records the context the promoter starts its manager with.
+type startedManager struct {
+	manager.Manager
+	ctx context.Context
+}
+
+func (m *startedManager) Add(manager.Runnable) error                   { return nil }
+func (m *startedManager) AddReadyzCheck(string, healthz.Checker) error { return nil }
+func (m *startedManager) Start(ctx context.Context) error              { m.ctx = ctx; return nil }
+func (m *startedManager) GetAPIReader() client.Reader                  { return nil }
+func (m *startedManager) GetClient() client.Client                     { return nil }
+
+// TestPromoterLogsCauses (sec-c p12 fixI): every reconcile runs on a
+// context that keeps a failed call's error out of the Stage and Operation
+// status remote callers read, logging it instead; a gate verdict keeps it
+// in its cause.
+func TestPromoterLogsCauses(t *testing.T) {
+	m := &startedManager{}
+	if err := startPromoter(m, "promoter"); err != nil {
+		t.Fatal(err)
+	}
+	err := errors.New("dial tcp 10.0.0.1:443: connect: connection refused")
+	if got := refusal.Cause(m.ctx, err); got != refusal.CauseLogged {
+		t.Fatalf("a failed call in the promoter reads %q", got)
 	}
 }

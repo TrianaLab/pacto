@@ -79,6 +79,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.operation` | `string` | no |  |  | Operation is the uid of the operation that caused this one. |
 | `spec.cause.reason` | `string` | no |  |  |  |
 | `spec.cause.verdict` | `object` | no |  |  | Verdict is one gate's answer plus a citation that can be re-run. |
+| `spec.cause.verdict.cause` | `string` | no |  |  | Cause is the error of the registry, network or cluster call the verdict could not complete, kept apart from Message: the person running Pacto reads it, and a remote caller of the dashboard or an HTTP MCP server reads fixed words in its place. |
 | `spec.cause.verdict.citation` | `object` | no |  |  |  |
 | `spec.cause.verdict.gate` | `string` | yes |  |  |  |
 | `spec.cause.verdict.message` | `string` | no |  |  |  |
@@ -320,6 +321,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.toVersion` | `string` | no |  |  | ToVersion is the contract service.version of To, when it could be read. |
 | `status.plan.type` | `string` | yes |  |  |  |
 | `status.plan.verdicts` | `[]object` | no |  |  |  |
+| `status.plan.verdicts[].cause` | `string` | no |  |  | Cause is the error of the registry, network or cluster call the verdict could not complete, kept apart from Message: the person running Pacto reads it, and a remote caller of the dashboard or an HTTP MCP server reads fixed words in its place. |
 | `status.plan.verdicts[].citation` | `object` | no |  |  |  |
 | `status.plan.verdicts[].gate` | `string` | yes |  |  |  |
 | `status.plan.verdicts[].message` | `string` | no |  |  |  |
@@ -410,6 +412,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.times.started` | `string` | no |  |  |  |
 | `status.times.verifyDeadline` | `string` | no |  |  |  |
 | `status.verdicts` | `[]object` | no |  |  |  |
+| `status.verdicts[].cause` | `string` | no |  |  | Cause is the error of the registry, network or cluster call the verdict could not complete, kept apart from Message: the person running Pacto reads it, and a remote caller of the dashboard or an HTTP MCP server reads fixed words in its place. |
 | `status.verdicts[].citation` | `object` | no |  |  |  |
 | `status.verdicts[].gate` | `string` | yes |  |  |  |
 | `status.verdicts[].message` | `string` | no |  |  |  |
@@ -542,6 +545,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.lastCheck.digest` | `string` | yes |  |  |  |
 | `status.lastCheck.operation` | `string` | yes |  |  | Operation is the uid of the operation that shipped the version. |
 | `status.lastCheck.verdicts` | `[]object` | no |  |  |  |
+| `status.lastCheck.verdicts[].cause` | `string` | no |  |  | Cause is the error of the registry, network or cluster call the verdict could not complete, kept apart from Message: the person running Pacto reads it, and a remote caller of the dashboard or an HTTP MCP server reads fixed words in its place. |
 | `status.lastCheck.verdicts[].citation` | `object` | no |  |  |  |
 | `status.lastCheck.verdicts[].gate` | `string` | yes |  |  |  |
 | `status.lastCheck.verdicts[].message` | `string` | no |  |  |  |
