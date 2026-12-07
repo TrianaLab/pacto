@@ -8,6 +8,13 @@ import yaml from 'js-yaml';
 import { lint, hrefLint } from '../copy-lint.mjs';
 
 export const LIVE = !!process.env.BASE_URL;
+// fx(name): a demo fixture's name on the dashboard the journey runs against. The live kind demo publishes the story's
+// services and the organization export-fleet writes, not the WebAssembly demo's hand-written bundles, so a journey that
+// runs live (tests/acceptance/kind/delivery-demo.sh crud_beat) names the kind fixture that plays the same part.
+const KIND: Record<string, string> = {
+  'payments-service': 'payments-reconciler', // a team and a contact route, as payments-service has
+};
+export const fx = (name: string): string => (LIVE ? KIND[name] : undefined) ?? name;
 export { expect };
 
 // The guard every journey runs under (blind audit 2026-12-03, suite change 4): a page error or a console error (the

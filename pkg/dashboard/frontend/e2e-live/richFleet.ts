@@ -19,7 +19,7 @@ const COUNTS: Count[] = [
   { name: 'audit', path: '/api/audit', min: 1, read: (b) => (b.events ?? []).length },
 ];
 
-async function dexLogin(page: Page, user: string): Promise<void> {
+export async function dexLogin(page: Page, user: string): Promise<void> {
   await page.goto('./');
   await page.getByRole('link', { name: 'Sign in with OIDC', exact: true }).first().click({ timeout: T });
   await page.locator('input[name="login"]').fill(`${user}@example.com`, { timeout: T });

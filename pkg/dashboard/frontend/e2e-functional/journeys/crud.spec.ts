@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled } from './lib';
+import { test, expect, open, view, api, settled, fx } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -29,7 +29,7 @@ const delPlanned = async (page: Page, button: RegExp) => {
   await expect(d.locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0);
   await expect(d.getByRole('button', { name: button }), 'the reviewed plan can be published').toBeEnabled({ timeout: 15_000 });
 };
-const SVC = 'payments-service';
+const SVC = fx('payments-service');
 const OFFER = 'postgresql';
 const GP = 'http-service';
 

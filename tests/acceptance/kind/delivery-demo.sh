@@ -1200,6 +1200,20 @@ rich_fleet_beat() {
     || fail "the dashboard does not show the organization's fleet"
   pass "the dashboard shows the organization's services and domains, a change moving, its feed and audit events, work to fix and the decisions waiting"
 }
+# crud_beat — the CRUD journeys whose cell is live here
+# (e2e-functional/journeys/crud.spec.ts), signed in as alice: a service's
+# owner and its contact routes plan the service's next version. Each journey
+# plans and closes, so nothing publishes and no later beat sees a change. The
+# journeys name the kind fixture that plays each demo fixture's part (fx in
+# e2e-functional/journeys/lib.ts).
+crud_beat() {
+  echo; echo "== in Chromium: a service's owner and contact routes plan its next version"
+  browser_ready
+  ( cd "$ROOT/pkg/dashboard/frontend" && BASE_URL="$DASH_URL/next.html" PW_LOGIN=alice \
+    timeout 600 npx playwright test --config playwright.functional.config.ts crud.spec.ts --grep '\[UC-OWNERS\]' ) \
+    || fail "the CRUD journeys failed on the live dashboard"
+  pass "editing a service's owner and its contact routes plans its next version on the live dashboard"
+}
 # preview_move — a change in flight that no story beat reads: checkout's
 # newest candidate (1.9.0) moves into a preview environment of its own, on
 # autonomous. Its health check asks Mira for preview's spans, which the span
@@ -1470,6 +1484,7 @@ cmd_browser() {
   b9
   history_beat
   metrics_beat
+  crud_beat
   registry_pf
   b10
   b_agent
@@ -1859,7 +1874,7 @@ SHARDS="story browser rollback reach freeze agent"
 shard() {
   case "$1" in
     story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
-    browser) echo "all seed_held b6 rich_fleet_beat b7 b8 b9 history_beat metrics_beat" ;;
+    browser) echo "all seed_held b6 rich_fleet_beat b7 b8 b9 history_beat metrics_beat crud_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
     reach) echo "payments us_bg reach_follow" ;;
     freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;
