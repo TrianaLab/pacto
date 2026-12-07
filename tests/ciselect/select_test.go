@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -108,35 +110,35 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 		want    want
 	}{
 		{"the workflow runs everything", []string{".github/workflows/ci.yml"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 13}},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"go.work runs everything", []string{"go.work"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 13}},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"a shared kind helper runs everything", []string{"tests/acceptance/kind/lib.sh"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 13}},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the schedule runs everything", []string{"docs/index.md"}, event{Name: "schedule"},
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 13}},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", HeadRef: "changeset-release/main"},
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 13}},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/gitops-kargo.sh"}, pr,
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"a fixture runs the scenarios that read it", []string{"tests/acceptance/kind/fixtures/environments/crossplane-compose-vcluster.yaml"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-lifecycle": allKind["environment-offerings-lifecycle"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}}, vitest: []string{"none"}}},
-		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/App.svelte"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/App.svelte"}, e2e: 13, goLacks: []string{rootModule + "/cmd/pacto"}}},
-		{"a view runs the layout matrix, the stress harness and the specs of its routes in one rest shard", []string{frontend + "src/views/DeliveryPublishView.svelte"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/views/DeliveryPublishView.svelte"}, e2e: 11, goLacks: []string{rootModule + "/cmd/pacto"}}},
-		{"the router is shared UI code: every browser shard", []string{frontend + "src/lib/router.ts"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.ts"}, e2e: 13, goLacks: []string{rootModule + "/cmd/pacto"}}},
-		{"the design system is shared UI code: every browser shard", []string{frontend + "src/styles/tokens.css"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/styles/tokens.css"}, e2e: 13, goLacks: []string{rootModule + "/cmd/pacto"}}},
-		{"a unit test runs no browser shard", []string{frontend + "src/lib/router.test.ts"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.test.ts"}, e2e: 0, goLacks: []string{rootModule + "/cmd/pacto"}}},
-		{"a browser spec runs only itself", []string{frontend + "e2e/settings.spec.ts"}, pr,
+		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/app/Root.svelte"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/Root.svelte"}, e2e: 6, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"an area runs the specs of its routes in one rest shard", []string{frontend + "src/app/views/delivery/ViewDelivery.svelte"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/views/delivery/ViewDelivery.svelte"}, e2e: 1, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the router is shared UI code: every browser shard", []string{frontend + "src/app/router.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/router.ts"}, e2e: 6, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the stylesheet is shared UI code: every browser shard", []string{frontend + "src/app/styles.css"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/styles.css"}, e2e: 6, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a unit test runs no browser shard", []string{frontend + "src/app/router.test.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/router.test.ts"}, e2e: 0, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a browser spec runs only itself", []string{frontend + "e2e/settings-vulnerabilities.spec.ts"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"none"}, e2e: 1, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"the stress harness runs every scale shard and nothing else", []string{frontend + "e2e/stress.spec.ts"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"none"}, e2e: 4, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"the dashboard route map runs every browser shard, not everything", []string{dashFile}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, e2e: 13, goLacks: []string{appPkg}}},
+			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, e2e: 6, goLacks: []string{appPkg}}},
 		{"a doc generator runs its package and no cluster", []string{"cmd/gendocs/main.go"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{rootModule + "/cmd/gendocs"}, goLacks: []string{appPkg}}},
 		{"the domain model runs every unit and every cluster", []string{"pkg/contract/contract.go"}, pr,
@@ -316,39 +318,92 @@ func TestCIWiresTheSelection(t *testing.T) {
 	}
 }
 
-// TestAViewRunsTheSpecsOfItsRoutes: a change to one view runs the specs that
+// TestAViewRunsTheSpecsOfItsRoutes: a change to one area runs the specs that
 // open its routes and the ones that name no route, and leaves the others.
 func TestAViewRunsTheSpecsOfItsRoutes(t *testing.T) {
-	r := selectJobs([]string{frontend + "src/views/DeliveryPublishView.svelte"}, event{Name: "pull_request"}, realIndex(t), realMap(t))
+	r := selectJobs([]string{frontend + "src/app/views/delivery/ViewDelivery.svelte"}, event{Name: "pull_request"}, realIndex(t), realMap(t))
 	var specs []string
 	for _, s := range r.DashboardE2E {
 		if s.Leg == "rest" {
 			specs = strings.Fields(s.Specs)
 		}
 	}
-	for _, want := range []string{"e2e/delivery.spec.ts", "e2e/settings.spec.ts"} {
+	for _, want := range []string{"e2e/delivery-vulnerability-gate.spec.ts", "e2e/webkit.spec.ts"} {
 		if !slices.Contains(specs, want) {
-			t.Errorf("a DeliveryPublishView change does not run %s: %v", want, specs)
+			t.Errorf("a Delivery change does not run %s: %v", want, specs)
 		}
 	}
-	if slices.Contains(specs, "e2e/fleet-map.spec.ts") {
-		t.Errorf("a DeliveryPublishView change runs the fleet map spec: %v", specs)
+	if slices.Contains(specs, "e2e/audit-evidence.spec.ts") {
+		t.Errorf("a Delivery change runs the audit spec: %v", specs)
 	}
 }
 
-// TestEveryViewIsOnARoute: generate refuses a view no route names and a route
-// naming a view that does not exist, so a new page cannot leave its specs
-// unselected.
-func TestEveryViewIsOnARoute(t *testing.T) {
-	saved := routeViews["delivery/publish"]
-	t.Cleanup(func() { routeViews["delivery/publish"] = saved; delete(routeViews, "ghost") })
-	routeViews["delivery/publish"] = nil
-	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "DeliveryPublishView") {
-		t.Errorf("a view on no route passed: %v", err)
+// TestAnAreaRunsTheJourneysOfItsUseCases: dashboard-functional runs the
+// journeys of the use cases whose routes a changed area renders, every
+// journey for shared code and none for a unit test.
+func TestAnAreaRunsTheJourneysOfItsUseCases(t *testing.T) {
+	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
+	got := selectJobs([]string{frontend + "src/app/views/delivery/ViewDelivery.svelte"}, pr, idx, m).DashboardJourneys
+	if !slices.Contains(got, "UC-PROMOTE") || slices.Contains(got, "UC-HOME") {
+		t.Errorf("a Delivery change runs %v", got)
 	}
-	routeViews["delivery/publish"] = saved
-	routeViews["ghost"] = []string{"GhostView"}
-	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "GhostView") {
-		t.Errorf("a route naming a missing view passed: %v", err)
+	if got := selectJobs([]string{frontend + "src/app/router.ts"}, pr, idx, m).DashboardJourneys; got != nil {
+		t.Errorf("shared code runs %v, want every journey", got)
+	}
+	if got := selectJobs([]string{frontend + "src/app/router.test.ts"}, pr, idx, m).DashboardJourneys; got == nil || len(got) > 0 {
+		t.Errorf("a unit test runs %v, want none", got)
+	}
+	if got := journeyGrep([]string{"UC-A", "UC-B"}); got != `\[(UC-A|UC-B)\]` {
+		t.Errorf("grep %q", got)
+	}
+}
+
+// TestRouteViewsAreTheRouter: every area the router imports is on its route
+// in routeViews, so a new page cannot leave its specs and journeys unselected.
+func TestRouteViewsAreTheRouter(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, frontend, "src/app/router.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	src = src[strings.Index(src, "export const AREAS"):strings.Index(src, "export const DRILL")]
+	got := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?:'([a-z/*-]*)'|([a-z]+)):\s*\(\)\s*=>\s*import\('\./views/([a-z]+)/`).FindAllStringSubmatch(src, -1) {
+		got[m[1]+m[2]] = m[3]
+	}
+	for _, m := range regexp.MustCompile(`\[((?:'[a-z-]+',?\s*)+)\]\.map\(\(s\) => \[s, \(\) => import\('\./views/([a-z]+)/`).FindAllStringSubmatch(src, -1) {
+		for _, k := range regexp.MustCompile(`'([a-z-]+)'`).FindAllStringSubmatch(m[1], -1) {
+			got[k[1]] = m[2]
+		}
+	}
+	if len(got) < 20 {
+		t.Fatalf("read %d routes from AREAS, want them all: %v", len(got), got)
+	}
+	for r, area := range got {
+		if vs := routeViews[r]; !slices.Equal(vs, []string{area}) {
+			t.Errorf("AREAS renders %q with %s, routeViews says %v", r, area, vs)
+		}
+	}
+}
+
+// TestEveryViewIsOnARoute: generate refuses an area no route names and a
+// route naming an area that does not exist, so a new page cannot leave its
+// specs unselected.
+func TestEveryViewIsOnARoute(t *testing.T) {
+	saved := map[string][]string{}
+	for r, vs := range routeViews {
+		if slices.Contains(vs, "delivery") {
+			saved[r] = vs
+			delete(routeViews, r)
+		}
+	}
+	t.Cleanup(func() { maps.Copy(routeViews, saved); delete(routeViews, "ghost") })
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "delivery") {
+		t.Errorf("an area on no route passed: %v", err)
+	}
+	maps.Copy(routeViews, saved)
+	routeViews["ghost"] = []string{"ghost"}
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "ghost") {
+		t.Errorf("a route naming a missing area passed: %v", err)
 	}
 }

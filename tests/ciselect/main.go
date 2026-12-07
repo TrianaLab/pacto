@@ -96,7 +96,20 @@ func outputs(r result) [][2]string {
 		{"kind_delivery", fmt.Sprint(slices.Contains(r.KindOwn, "delivery"))},
 		{"vitest_related", strings.Join(r.VitestRelated, " ")},
 		{"dashboard_e2e", js(r.DashboardE2E)},
+		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},
 	}
+}
+
+// journeyGrep is the Playwright --grep over the journey titles ("[<use case>] happy: ..."): "" runs every journey,
+// "none" none.
+func journeyGrep(ucs []string) string {
+	switch {
+	case ucs == nil:
+		return ""
+	case len(ucs) == 0:
+		return "none"
+	}
+	return `\[(` + strings.Join(ucs, "|") + `)\]`
 }
 
 // pkgs is a GO_AFFECTED value: empty runs every package, so a selection that

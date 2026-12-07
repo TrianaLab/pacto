@@ -214,77 +214,69 @@ e2e-otel: test-acceptance-local
 #
 # PW_SHARD=i/n runs one Playwright slice (CI shards the suite to fit its timeout).
 # PW_SPECS runs only those spec files (ci.yml narrows a spec-only change to them).
-# PW_LEG=layout|scale|rest picks the layout matrix, the fleet map at real sizes with its
-# time budgets (one worker) or everything else (playwright.config.ts), so CI shards each
-# leg by its own weight; unset runs the whole suite.
+# PW_LEG=scale|rest picks the cardinality stress harness with its time budgets (one
+# worker) or everything else (playwright.config.ts), so CI shards each leg by its own
+# weight; unset runs the whole suite.
 # Every shard builds the demo and the doc export it needs; the engine smoke runs
-# only outside the layout leg when PW_SHARD is unset or names shard 1, so it is
-# neither duplicated nor dropped.
+# only in the rest leg when PW_SHARD is unset or names shard 1, so it is neither
+# duplicated nor dropped.
 PW_SHARD ?=
 PW_LEG ?=
 test-browser:
 	$(MAKE) -C examples/demo build
-# The legacy non-Fleet views ship in the same bundle but no live host serves them:
-# their only host is the offline `pacto doc --format html` export. The suite audits
-# them there, on a second origin, so build one. The layout leg never opens it
-# (playwright.config.ts starts no doc server for it), so its shards skip the
-# build: about two minutes each, most of it compiling cmd/pacto.
-	$(if $(filter layout scale,$(PW_LEG)),@echo "doc export unused by the $(PW_LEG) leg; skipped",$(MAKE) -C examples/demo doc-export)
-# The engine smoke rides the build this target already paid for. Until now it ran
-# only in the post-merge docs workflow: source_embed_test.go covers the same
-# fixtures under a required job, but nothing on a PR ran smoke.mjs itself, so a
-# fixture republish that updated the Go test and missed the smoke went green and
-# turned main red on the way out. The fixture tripwire is smoke.mjs's fleet impact
-# check -- `impact <old>→<new> is BREAKING` -- which fails the moment a republish
-# stops the two compared revisions from differing incompatibly. Before Playwright,
-# because a broken engine makes the browser failures downstream noise.
-	$(if $(filter layout scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
-# WebKit too outside the layout leg, for the webkit project's demo smoke (Safari's
+# The offline `pacto doc --format html` export is served on a second origin for
+# offline-export.spec.ts. The scale leg never opens it (playwright.config.ts starts
+# no doc server for it), so its shards skip the build.
+	$(if $(filter scale,$(PW_LEG)),@echo "doc export unused by the scale leg; skipped",$(MAKE) -C examples/demo doc-export)
+# The engine smoke rides the build this target already paid for: a broken engine
+# makes the browser failures downstream noise, so it runs before Playwright. Its
+# fleet impact check -- `impact <old>→<new> is BREAKING` -- is the fixture tripwire.
+	$(if $(filter scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
+# WebKit too outside the scale leg, for the webkit project's demo smoke (Safari's
 # smaller worker stack); on a CI runner it needs its system libraries as well.
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter layout scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
 e2e-dashboard-wasm: test-browser
 
-# The full SPEC 23 resolution matrix: every named viewport from a 320px phone to a
-# 3840px screen, the 40px width sweep, DPR 2 and 3 on phones and tablets, and the
-# default font beside Verdana. The PR suite (test-browser) runs the SPEC 24.6 subset of
-# the same spec. CI runs this one in .github/workflows/layout-full.yml: nightly on main
-# and on the changesets Version PR, where `required` gates the release on it.
-# PW_SHARD=i/n runs one Playwright slice, as in test-browser. The matrix carries the G1
-# gate too, and here both run in both themes: PRs gate geometry in dark only, so this is
-# where the light theme's geometry is gated. It also runs the fleet map at 400, 3000
-# and 10000 generated services (the map tests of stress.spec.ts), with its time budgets
-# asserted. Every view at every scale level runs on each PR, in the scale leg.
-# The budgets are wall-clock, so that spec runs alone on one worker in the first slice:
-# beside a layout-matrix worker the same build painted 10000 services in 2.5 s or 4.8 s.
+# The full resolution pass of the approved mockup's detector suite: the vqa matrix at
+# every width from 320 to 1920 and the collapsed-sidebar pass (e2e-mockup/run.sh without
+# FAST), then the fleet map at 400, 3000 and 10000 generated services (the map tests of
+# stress.spec.ts) with its time budgets asserted. Pull requests run the FAST tier (390
+# and 1440) in ci.yml's dashboard-mockup job. CI runs this one in
+# .github/workflows/layout-full.yml: nightly on main and on the changesets Version PR,
+# where `required` gates the release on it. The budgets are wall-clock, so that spec
+# runs alone on one worker in the first slice.
+# PW_SHARD=i/n runs one slice of the detector suite's jobs (SHARD in run.sh).
 test-browser-layout-full:
 	$(MAKE) -C examples/demo build
-	$(MAKE) -C examples/demo doc-export
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && PACTO_LAYOUT_FULL=1 npx playwright test e2e/layout-matrix.spec.ts --project=desktop$(if $(PW_SHARD), --shard=$(PW_SHARD))
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist $(if $(PW_SHARD),JOB_SHARD=$(PW_SHARD) )bash e2e-mockup/run.sh
 	$(if $(filter-out 1/%,$(PW_SHARD)),,cd pkg/dashboard/frontend && PACTO_LAYOUT_FULL=1 npx playwright test e2e/stress.spec.ts -g "the map draws" --project=desktop --workers=1)
 
 # The mockup detector suite (pkg/dashboard/frontend/e2e-mockup, #600) against the real
-# build: the demo's next.html, data-bound jobs on demo names (REAL=1). Not in CI yet.
+# build: the demo's index.html, data-bound jobs on demo names (REAL=1). CI runs the FAST tier
+# (the vqa matrix at 390 and 1440) in the dashboard-mockup job, PW_SHARD=i/n splitting the jobs.
 # ONLY="<jobs>" and FAST=1 pass through to run.sh; e2e-mockup/jobs.yaml lists the jobs.
 PW_MOCK_PORT ?= 4611
 test-browser-mockup:
 	$(MAKE) -C examples/demo build
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/next.html?live=0" SERVE=../../../examples/demo/dist bash e2e-mockup/run.sh
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install $(if $(CI),--with-deps )chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist $(if $(PW_SHARD),JOB_SHARD=$(PW_SHARD) )bash e2e-mockup/run.sh
 
 # The M12b end-to-end checks (#600, pkg/dashboard/frontend/e2e-functional): the use-case coverage gate, the
 # control-effect crawler over every parity route at 1440 and 390, and the journey specs (one happy and one edge
 # path per use case, plus the CLI/MCP parity journeys). M12c adds the copy lint, layout, console and link checks to the
 # crawler, the extra flow routes of e2e-functional/extra-routes.yaml and the audit journeys. FN_LEG picks gate, crawl, journeys or all; FN_SHARD=i/n
-# slices crawl and journeys. The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
+# slices crawl and journeys; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
+# computes it from the use-case catalog). The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
 FN_LEG ?= all
 FN_SHARD ?= 1/1
+FN_GREP ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
 	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
 	$(if $(filter crawl journeys all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
-	$(if $(filter journeys all,$(FN_LEG)),cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD))
+	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
 # demo at 1600x1000 in both themes, so they are reproducible rather than hand-made.

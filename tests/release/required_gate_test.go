@@ -40,7 +40,6 @@ var advisoryJobs = map[string]string{
 	"dependabot-auto-merge.yml:auto-merge": "acts ON the pull request (arms auto-merge) instead of judging it; failing can only leave auto-merge off",
 	"repowise.yml:repowise":                "advisory by design, and says so in its header: change-risk and health scores are noisy as hard gates, so a legitimate large refactor must not block",
 	"ui-rebuild.yml:build":                 "Dependabot-only convenience that rebuilds the committed UI bundle; the real gate on that bundle is ci-ui-drift inside the required ci-static leg",
-	"ci.yml:dashboard-functional":          "the M12b functional checks (#600) run advisory until the orchestrator adds them to required; known-open product defects are expected failures in e2e-functional/DEFECTS.md",
 	"security.yml:comment":                 "posts the scan summary as a pull request comment; the pass/fail lives in govulncheck and trivy-image, which security-required gates, so a flaky comment API call must not block a merge",
 }
 
@@ -254,14 +253,18 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 	if !strings.Contains(fullYML, "PACTO_SCALE_FULL=1 make test-fleet-budgets") {
 		t.Error("layout-full.yml does not run the fleet map budgets at 10000 services (PACTO_SCALE_FULL=1 make test-fleet-budgets)")
 	}
-	// PRs gate layout geometry in the dark theme only; light geometry for the
-	// matrix and the G1 gate it carries exists only in this target.
+	// PRs run the mockup suite's FAST tier (390 and 1440); every other width and
+	// the collapsed-sidebar pass exist only in this target, so it runs the suite
+	// without FAST.
 	_, recipe, _ := strings.Cut(readFile(t, repoRoot(t), "Makefile"), "\ntest-browser-layout-full:")
 	recipe, _, _ = strings.Cut(recipe, "\n\n")
-	for _, spec := range []string{"e2e/layout-matrix.spec.ts", "PACTO_LAYOUT_FULL=1"} {
+	for _, spec := range []string{"e2e-mockup/run.sh", "PACTO_LAYOUT_FULL=1"} {
 		if !strings.Contains(recipe, spec) {
-			t.Errorf("make test-browser-layout-full does not run %s, so the light theme's layout geometry is gated nowhere", spec)
+			t.Errorf("make test-browser-layout-full does not run %s, so the full widths are gated nowhere", spec)
 		}
+	}
+	if strings.Contains(recipe, "FAST=1") {
+		t.Error("make test-browser-layout-full runs the FAST tier, so the full widths are gated nowhere")
 	}
 	if !strings.Contains(recipe, "e2e/stress.spec.ts") {
 		t.Error("make test-browser-layout-full does not run e2e/stress.spec.ts, so the fleet map at 10000 services is proved nowhere")

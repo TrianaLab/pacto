@@ -42,6 +42,7 @@ jobs:
       kind_delivery: ${{ steps.select.outputs.kind_delivery }}
       vitest_related: ${{ steps.select.outputs.vitest_related }}
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
+      dashboard_journeys: ${{ steps.select.outputs.dashboard_journeys }}
       engine: ${{ steps.filter.outputs.engine }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
@@ -489,23 +490,21 @@ jobs:
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - run: make ci-dashboard
 
-  # Browser-level acceptance for the redesigned Operational Graph + Impact UI:
-  # build the WASM dashboard demo and drive it in a real (headless Chromium)
-  # browser with Playwright. No cluster required.
+  # Browser-level acceptance over the built WASM demo, driven in real Chromium and
+  # WebKit with Playwright, for what the mockup suite and the functional checks do
+  # not cover: the CSP, WebKit, the vulnerability evidence, the offline export and
+  # scale. No cluster required.
   #
-  # Sharded by weight: the layout matrix is most of the browser minutes, so
-  # it gets their own leg on 6 shards and the rest of the suite runs on 3; the
-  # cardinality stress harness (stress.spec.ts: every use-case route at x1, x10,
-  # x100 and x1000, and the fleet map at 400 and 3000 services) runs alone in the
-  # scale leg on 4 shards, where its time budgets are asserted (PW_LEG in playwright.config.ts;
-  # the legs partition the suite, so every spec runs once). Sharding the whole suite by test count left slow layout tests
-  # bunched on a few shards. Each shard builds the demo once and runs its
-  # Playwright slice; the engine smoke runs in rest shard 1 only (see
-  # test-browser in the Makefile). The `required` aggregate sees one
-  # dashboard-e2e result that is failure if any shard fails.
-  # The shards come from .github/ci-selection-dashboard.json: all nine, or the layout
-  # matrix and the specs of the routes the change touches (matrix.specs,
-  # PW_SPECS); shared UI code runs all nine.
+  # Two legs (PW_LEG in playwright.config.ts; they partition the suite, so every
+  # spec runs once): the cardinality stress harness (stress.spec.ts: every use-case
+  # route at x1, x10, x100 and x1000, and the fleet map at 400 and 3000 services)
+  # runs alone in the scale leg on 4 shards, where its time budgets are asserted,
+  # and the rest of the suite on 2. Each shard builds the demo once and runs its
+  # Playwright slice; the engine smoke runs in rest shard 1 only (see test-browser
+  # in the Makefile). The `required` aggregate sees one dashboard-e2e result that
+  # is failure if any shard fails. The shards come from
+  # .github/ci-selection-dashboard.json: all six, or the specs of the routes the
+  # change touches (matrix.specs, PW_SPECS); shared UI code runs all six.
   dashboard-e2e:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
@@ -547,9 +546,9 @@ jobs:
   # The M12b end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect
   # crawler (every control of every parity and extra route at 1440 and 390, with its copy, layout, console and link
   # checks, compared with the approved mockup) on 8 shards and
-  # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. Known-open
-  # product defects are expected failures listed in e2e-functional/DEFECTS.md, so the leg turns green as fixes land.
-  # Not in `required` yet: tests/release/required_gate_test.go lists it as advisory until the orchestrator promotes it.
+  # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. The journeys run
+  # the use cases the change can alter (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a
+  # --grep over their titles; empty runs every journey). The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
@@ -584,6 +583,8 @@ jobs:
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Functional checks over the built WASM demo
         timeout-minutes: 35
+        env:
+          FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
         if: failure()
@@ -597,11 +598,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The pre-release gate for the full SPEC 23 layout matrix. It runs on the
+  # The approved mockup's detector suite (#600, pkg/dashboard/frontend/e2e-mockup) against the built WASM demo: parity
+  # with the approved mockup on every parity route, the domain model, the vqa matrix (FAST tier: 390 and 1440; the full
+  # widths and the collapsed-sidebar pass run in layout-full.yml), axe, the taint and CSP jobs. Its jobs split over two
+  # shards (JOB_SHARD in e2e-mockup/run.sh). The `required` aggregate needs it.
+  dashboard-mockup:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Mockup detector suite over the built WASM demo
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+        run: make test-browser-mockup PW_SHARD=${{ matrix.shard }}/2
+      - name: Upload the suite's findings
+        if: failure()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-mockup-${{ matrix.shard }}
+          path: pkg/dashboard/frontend/e2e-mockup/.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The pre-release gate for the full resolution pass of the mockup suite. It runs on the
   # changesets Version PR only: merging that PR cuts the release, so `required`
-  # holds the release until the full matrix is green. Every other pull request
-  # skips it (skipped does not fail `required`) and keeps the SPEC 24.6 subset in
-  # dashboard-e2e; the same workflow also runs nightly on main.
+  # holds the release until the full pass is green. Every other pull request
+  # skips it (skipped does not fail `required`) and keeps the FAST tier in
+  # dashboard-mockup; the same workflow also runs nightly on main.
   layout-full:
     if: startsWith(github.head_ref, 'changeset-release/')
     uses: ./.github/workflows/layout-full.yml
@@ -1197,6 +1238,10 @@ jobs:
       # now the demo engine smoke, which is the check whose absence let a fixture
       # rename turn main red.
       - dashboard-e2e
+      # The functional checks of every dashboard feature (#600): the use-case gate, the crawler and the journeys.
+      - dashboard-functional
+      # The approved mockup's detector suite (#600): parity, the domain model and the vqa matrix.
+      - dashboard-mockup
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full
