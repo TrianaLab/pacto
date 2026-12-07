@@ -1065,8 +1065,8 @@ fields:
     meaning: One group, and optionally kind, an adapter may compose.
     runtime: static-only
     evidence: 'none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on'
-    rule: 'schema: group required'
-    outcomes: SCHEMA_VIOLATION
+    rule: 'schema: group required; a core Secret is refused, since a Secret comes through outputs.keys'
+    outcomes: SCHEMA_VIOLATION, ProducerResourceNotAllowed
     limitations: the provider adapter and the conformance kit read it from later phases of release C
     tests:
       unit:
@@ -1074,6 +1074,7 @@ fields:
       integration:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/core-secret
       e2e: []
   interface.creates[].group:
     meaning: The API group, empty for the core group.
