@@ -24,7 +24,7 @@
       {#if canon.cat}<li><span class="t1">Category</span><span class="r">{canon.cat}{canon.fam ? ` · ${canon.fam}` : ''}</span></li>{/if}
       {#if kind === 'adapter'}<li><span class="t1">Implements</span><span class="r">{#if f.interface}<a href="#/interfaces/{encodeURIComponent(f.interface)}">{f.interface}</a>{:else}<span class="more">unknown</span>{/if}</span>{#if f.implements}<span class="s mono">{f.implements}</span>{/if}</li>
         <li><span class="t1">Writes</span><span class="r mono">{f.target || 'unknown'}</span>{#if f.adapter}<span class="s">adapter key {f.adapter}</span>{/if}</li>{/if}
-      {#if kind === 'interface'}<li><span class="t1">Adapters</span><span class="r">{#each f.adapters ?? [] as a, i (a)}{i ? ', ' : ''}<a href="#/adapters/{encodeURIComponent(a)}">{a}</a>{:else}<span class="more">none you can see</span>{/each}</span></li>{/if}
+      {#if kind === 'interface'}<li><span class="t1">Adapters</span><span class="r">{#each f.adapters ?? [] as a, i (a)}{i ? ', ' : ''}<a href="#/adapters/{encodeURIComponent(a)}">{a.slice(a.lastIndexOf('/') + 1)}</a>{:else}<span class="more">none you can see</span>{/each}</span></li>{/if}
       <li><span class="t1">Offerings</span><span class="r">{#each f.offerings ?? [] as o, i (o)}{i ? ', ' : ''}<a href="#/offerings/{encodeURIComponent(o)}">{o}</a>{:else}<span class="more">none yet</span>{/each}</span></li>
     </ul></section>
   <section class="sec" aria-labelledby="cn-b"><h2 class="h4" id="cn-b">Where it is bound <span class="more">{plural(canon.bindings.length, 'binding')}{#each tally as [s, n] (s)} · {n} {confOf(s)[2]}{/each}</span></h2>

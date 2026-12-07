@@ -52,11 +52,13 @@ export async function bindingsOf(offerings: readonly string[], keep: (b: Binding
   return { bindings: out, unread: unread.sort() };
 }
 
-// An interface's or an adapter's page by its name (or key), or null when none has it.
+// An interface's or an adapter's page by its name, key or (an adapter) its adapter key, the name an offering's binding
+// links it by, or null when none has it.
 export function readCanonical(kind: 'interface' | 'adapter', name: string): Promise<CanonicalPage | null> {
   return cached(`canonical:${kind}:${name}`, async () => {
     const l = await api.fleetEntities({ kinds: [kind], text: name, limit: 20 });
-    const r = (l.entities ?? []).find((x) => x.label === name) ?? (l.entities ?? []).find((x) => x.key === name);
+    const rs = l.entities ?? [];
+    const r = rs.find((x) => x.label === name) ?? rs.find((x) => x.key === name) ?? rs.find((x) => kind === 'adapter' && x.canonical?.adapter === name);
     if (!r) return null;
     const d = await api.fleetEntityDetail(kind, r.key).catch(() => null);
     const e = d?.entity ?? r;

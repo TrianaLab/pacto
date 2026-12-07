@@ -32,6 +32,12 @@ describe('interfaces and adapters', () => {
     expect(p.bindings.map((x) => [x.offering, x.b.environment, x.b.conformance.state])).toEqual([['postgresql', 'prod', 'conformant']]);
   });
 
+  it('opens an adapter by the adapter key an offering binding links it by', async () => {
+    entities.mockResolvedValueOnce(list([adapter]));
+    detail.mockImplementation(async (k: string) => (k === 'adapter' ? { meta: meta(), entity: adapter } : offering([binding('cloudnativepg')])));
+    expect((await readCanonical('adapter', 'cloudnativepg'))?.n).toBe('postgresql-cloudnativepg');
+  });
+
   it('reads an interface page with every binding, and an offering whose bindings it could not read as unknown', async () => {
     entities.mockResolvedValueOnce(list([iface]));
     detail.mockImplementation(async (k: string) => (k === 'interface' ? { meta: meta(), entity: iface } : offering([], 'producers.yaml: forbidden')));
