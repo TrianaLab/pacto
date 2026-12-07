@@ -258,7 +258,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // DeclarationReplayed and the other refusals both its branches added, 1.5 KB;
 // HandoffRepositoryNotAllowed added 1.4 KB. A gate verdict's cause, the
 // failed call kept apart from its message (sec-c p12 fixI), added 1.3 KB.
-const toolsListCeiling = 489_500
+// Merging main's ForeignWriter into the code enum every tool repeats added
+// 0.6 KB.
+const toolsListCeiling = 490_200
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
