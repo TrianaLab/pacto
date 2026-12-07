@@ -619,8 +619,15 @@
   owner: 515-S13
   files: [catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml, pkg/delivery/environment_plan.go, integrations/kubernetes/internal/delivery/environment_offerings.go, integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer.yaml, integrations/kubernetes/charts/pacto-operator/templates/watch-namespaces.yaml:25, integrations/kubernetes/internal/delivery/environments_retire.go:113]
   status: fixed
-  fix: 2ef08e78a
+  fix: a7ad7ee5e
   tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerActsOnlyForCompositions
+    - "chart:tests/idp_composition_installer_admission_test.yaml#under platform only Crossplane core and Pacto's identities make the composition installer act"
+    - "chart:tests/idp_composition_installer_admission_test.yaml#with the Crossplane namespace unset, Crossplane core is read from crossplane-system"
+    - kind:security-attacks#installer_account_only_for_compositions
+    - tests/catalog.TestVClusterProducesCluster
+    - pkg/envoffering.TestCheckInterfaceNeedsKubeconfigKey
+    - tests/architecture.TestKubeconfigPrivacySkipsOnlyVendoredFlux
     - integrations/kubernetes/internal/delivery.TestExpiredEnvironmentsRetiredOnStart
     - pkg/delivery.TestEnvironmentNamespaceOf
     - integrations/kubernetes/internal/delivery.TestRaiseEnvironmentCreatesItsNamespace
@@ -636,7 +643,7 @@
     - "chart:tests/delivery_environments_test.yaml#under platform the promoter binds the composition installer in each environment's namespace"
     - tests/catalog.TestVClusterKubeconfigReaders
     - kind:security-attacks#environment_installer_reads_no_other_environment
-  mutation: "EnvironmentNamespaceOf made to return the shared pacto-environments turns TestEnvironmentNamespaceOf and TestPlanEnvironmentCreate red; the installer binding skipped in ensureEnvironmentNamespace turns TestRaiseEnvironmentCreatesItsNamespace and TestRaiseEnvironmentInstallerRetried red; pacto-environments prepended back to the chart's installer namespaces (with its refusal removed) turns the three composition-installer helm cases red; retiringSince made to start the grace at the pass that first sees an expired environment turns TestExpiredEnvironmentsRetiredOnStart red."
+  mutation: "The composition installer policy's spec-change match made true only on CREATE turns TestCompositionInstallerActsOnlyForCompositions red (a person changed the values of a release Crossplane composed); EnvironmentNamespaceOf made to return the shared pacto-environments turns TestEnvironmentNamespaceOf and TestPlanEnvironmentCreate red; the installer binding skipped in ensureEnvironmentNamespace turns TestRaiseEnvironmentCreatesItsNamespace and TestRaiseEnvironmentInstallerRetried red; pacto-environments prepended back to the chart's installer namespaces (with its refusal removed) turns the three composition-installer helm cases red; retiringSince made to start the grace at the pass that first sees an expired environment turns TestExpiredEnvironmentsRetiredOnStart red."
   # Expiry leg (c41e1203a): a temporary environment that expired while the
   # operator was down retires on the first pass after start. Credentials leg
   # (sec-c p12 fixF): each environment's composite, vcluster and admin
@@ -654,6 +661,22 @@
   # bound only by RoleBindings. The composition renders run in CI (crossplane
   # render needs Docker); the template was checked locally with a sprig
   # render of both classes.
+  # Closed with option (a) plus hardening (sec-c p12 fixG, the maintainer's
+  # release-C decision): the installer is the composition's own account and
+  # already owns every cluster it installs, so reading the admin kubeconfig
+  # in its own environment's namespace grants nothing new; the boundary is
+  # who makes it act. templates/idp/composition-installer-admission.yaml
+  # refuses, from anyone but Crossplane core and Pacto's adapter and
+  # promoter, a HelmRelease or Kustomization that runs as it, a change to
+  # the spec of one Crossplane composed, a Pod or pod template that runs as
+  # it, a token Secret and a token request for it (InstallerAccountRefused).
+  # The copy <environment>-kubeconfig is kept: it is the environment
+  # interface's connection output (CheckInterface requires the kubeconfig
+  # key; Pacto records it as ProducedCluster.KubeconfigSecret), which people
+  # and a PactoInstallation's cluster.kubeconfigRef (read by Flux's
+  # helm-controller with its own role) use. Pacto binds no reader of it, so
+  # no Role is added: environment-offerings.sh's kubeconfig_private checks
+  # that no Pacto account and nothing in the service namespace reads it.
 - id: S-21
   source: kind-baseline
   severity: medium
@@ -866,7 +889,7 @@
     - integrations/kubernetes/internal/controller.TestCompositionInstallerNeverBoundClusterWide
     - "chart:tests/rbac_inventory_test.yaml#platform under scope namespace: idp/composition-installer.yaml renders nothing, compositionInstaller.namespaces included"
   mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red; apiextensions.k8s.io added to the composition installer's Role turned it red.
-  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the <fullname>-composition-installer ClusterRole (KB-S13-1, a maintainer decision), exact in groups and verbs, bound only by RoleBindings in the listed namespaces and, by the promoter with bind on that one role, in each environment's own namespace (S-18), never cluster-wide or in pacto-environments and in none at scope namespace. The break-glass operation itself is S-07's re-check after 511-S9.
+  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the <fullname>-composition-installer ClusterRole (KB-S13-1, a maintainer decision), exact in groups and verbs, bound only by RoleBindings in the listed namespaces and, by the promoter with bind on that one role, in each environment's own namespace (S-18), never cluster-wide or in pacto-environments and in none at scope namespace. The break-glass operation itself is S-07's row, rechecked once 511-S9 merged.
 - id: SEC-C-018
   source: threat-model:A12
   severity: high
@@ -1754,10 +1777,8 @@
 # P10 (kind attack scenario): tests/acceptance/kind/security-attacks.sh, run by
 # `make test-acceptance-kind-security-attacks` in the ci-e2e-kind matrix.
 # Docker Desktop cannot run kind on the audit host, so it runs in CI on the
-# batch (PR #641); P10 is accepted only on that green run with one `ok` line
-# per case. Cases on this branch: operator_creates_only_its_dashboard_rbac_by_name
-# (SEC-C-002 live), pacto_identities_never_write_workloads,
-# dashboard_anonymous_write_refused, spec_verify_edit_refused, no_canary_in_logs.
+# release-C security PR; P10 is accepted only on that green run with one `ok`
+# line per case. Each row cites its case (kind:security-attacks#<name>).
 # Groups another scenario already runs live (Decision 5, not duplicated):
 # forged operation actors, the digest pointer and an agent's squat in
 # delivery.sh, whose health phase also runs the hostile external checks
@@ -1766,19 +1787,16 @@
 # own change (case author_cannot_approve) and an agent acting for itself
 # (case agent_cannot_act_for_itself) in delivery-identity.sh;
 # the promoter's spec.verify writes in delivery-environments.sh; the MCP 401 in
-# dashboard-modes.sh. Groups whose story is not on this branch are named in the
-# re-check rows below (SEC-C-072 to SEC-C-076): their cases join
-# security-attacks.sh when the story merges, before P12. Groups on this
-# branch with no live case yet are `live:` entries on their rows (S-02, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
-# gate under SEC_C_FINAL until P12 writes them. A live entry or test may name
+# dashboard-modes.sh. The rows with `live:` entries (S-02, S-10, SEC-C-047,
+# SEC-C-078, SEC-C-079) name cases that now exist, and the ledger gate
+# resolves each under SEC_C_FINAL. A live entry or test may name
 # an existing scenario that runs the case inline as section "case_<name>"
 # (Decision 5): S-04 cites producer-install.sh, S-10 its producer case.
 # Re-check rows: the stories below were not on this branch when P9 ran.
-# Each names the scans P12 reruns over its diff after the wave-8 sync; a
-# finding there becomes its own row and this row closes on the rerun.
-# P11b reran them for 515-S13, 515-S14 and 515-S11 (merged at 7a06808e3)
-# and closed SEC-C-072, 073, 074, 084, 085 and 086 (one finding, SEC-C-089);
-# 511-S9 (SEC-C-075, 083) and 515-S15 (SEC-C-076, 087) stay open.
+# Each named the scans P12 reran over its diff after the wave-8 sync; a
+# finding there became its own row. P11b closed SEC-C-072, 073, 074, 084,
+# 085 and 086 for 515-S13, 515-S14 and 515-S11 (one finding, SEC-C-089);
+# P12 closed SEC-C-075 and 083 for 511-S9 and SEC-C-076 and 087 for 515-S15.
 - id: SEC-C-072
   source: security-review
   severity: low
@@ -2979,3 +2997,26 @@
     - pkg/dashboard.TestNoAuthCallerIsLocalUnlessRemote
     - pkg/dashboard.TestRestrictedCallersReadNoTransportError
   mutation: 'remoteCaller back to Mode != "local": TestNoAuthCallerIsLocalUnlessRemote went red on the local leg; remoteCaller ignoring refusal.IsRemote for mode none turns its remote leg red. Restored green.'
+- id: SEC-C-253
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'Refusals of codes outside the transport set still carried raw text of a verify, Backstage, parse or wrapped delivery call (SignerUnverified from VerifyKeyless, TemplateCatalogUnset and TemplateCatalogUnavailable from the Backstage source, ContractInvalid in pkg/block outputsCheck and producerDocCheck and in the producer installer, and the dashboard delivery adapter''s Refused fallback) -> a remote caller read the cause a refusal''s own words should hide.'
+  owner: '#600'
+  files: [internal/app/acceptance.go, internal/app/declare_template.go, pkg/block/suite.go, pkg/block/producer_inuse.go, integrations/kubernetes/internal/producerinstaller/runner.go, internal/cli/dashboard_delivery.go, pkg/delivery/manifests.go]
+  status: fixed
+  fix: 08c8e08b2
+  tests:
+    - pkg/block.TestRefusalsKeepTheCauseApart
+    - internal/app.TestAcceptDraftSignatureChecked
+    - internal/app.TestDeclareTemplateCatalogUnset
+    - internal/app.TestDeclareTemplateCatalogUnavailable
+    - integrations/kubernetes/internal/producerinstaller.TestInstallerHeldDeclarations
+    - internal/cli.TestDashDeliveryAdapterActions
+  mutation: 'Each emitter back to appending err.Error() to its message turned its test red (served message equal to the raw one); ownWords in deliveryRefusalOf back to the whole err.Error() turned TestDashDeliveryAdapterActions red (10.0.0.1 served). Restored green.'
+  # The Refused fallback splits the words a pkg/delivery error adds from the
+  # one error it wraps (%w) and keeps that error as the cause; the two
+  # artifact-layer errors in manifests.go now wrap with %w instead of
+  # concatenating. Verdict and note messages are served through the p12
+  # fixF redaction, not this fallback. An error that joins several causes
+  # (errors.Join) stays whole: ownWords splits only a single wrap.

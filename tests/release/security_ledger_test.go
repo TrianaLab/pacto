@@ -128,12 +128,19 @@ func fieldProblems(r ledgerRow) []string {
 	return p
 }
 
+// lastOpenRow is the one finding that stays open until SEC_C_FINAL.
+const lastOpenRow = "SEC-C-077"
+
 func statusProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
 	var p []string
 	switch r.Status {
 	case "open":
+		// Every finding is closed but SEC-C-077, which closes when the
+		// release-C security PR merges (sec-c p12 fixG).
 		if final {
 			p = append(p, "still open")
+		} else if r.ID != lastOpenRow {
+			p = append(p, "only "+lastOpenRow+" may stay open")
 		}
 	case "fixed":
 		if r.Fix == "" || !repo.isAncestor(r.Fix) {
@@ -292,7 +299,8 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"missing owner", []ledgerRow{with(func(r *ledgerRow) { r.Owner = "" })}, false, "owner and files are required"},
 		{"unknown severity", []ledgerRow{with(func(r *ledgerRow) { r.Severity = "urgent" })}, false, "unknown severity"},
 		{"bad id", []ledgerRow{with(func(r *ledgerRow) { r.ID = "S-29" })}, false, "neither S-01..S-28"},
-		{"open row allowed before final", []ledgerRow{with(func(r *ledgerRow) { r.Status = "open"; r.Tests = nil; r.Mutation = "" })}, false, ""},
+		{"open SEC-C-077 allowed before final", []ledgerRow{with(func(r *ledgerRow) { r.ID = "SEC-C-077"; r.Status = "open"; r.Tests = nil; r.Mutation = "" })}, false, ""},
+		{"any other open row", []ledgerRow{with(func(r *ledgerRow) { r.Status = "open"; r.Tests = nil; r.Mutation = "" })}, false, "only SEC-C-077 may stay open"},
 		{"open row under SEC_C_FINAL", append(allKB()[1:], with(func(r *ledgerRow) { r.ID = "S-01"; r.Status = "open" })), true, "still open"},
 		{"missing S-xx under SEC_C_FINAL", allKB()[1:], true, "S-01: kind-baseline finding missing"},
 		{"live check pending before final", []ledgerRow{with(func(r *ledgerRow) { r.Live = []string{"kind:security-attacks#later"} })}, false, ""},
