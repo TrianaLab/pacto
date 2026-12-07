@@ -340,7 +340,7 @@ func TestUncataloguedChildCodeMarksPartial(t *testing.T) {
 		{Installation: "key-eu-2", Completeness: CompletenessComplete, Refused: refusal.FederationCycle},
 	}}
 	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:c", SourceKindInstallation, &Collection{Installation: &child})))
-	got := q.snap.Installations[0].FederationAnswer.Children
+	got := q.snap.Installations[0].Children
 	if len(got) != 2 || got[0].Completeness != CompletenessPartial || got[0].Refused != "" {
 		t.Fatalf("an uncatalogued code reads complete: %+v", got)
 	}

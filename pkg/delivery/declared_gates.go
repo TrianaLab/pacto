@@ -171,10 +171,7 @@ func readinessAtLeast(in PlanInput, g DeclaredGate) Verdict {
 // plain Unknown.
 func windowVerdict(values map[string]any, now time.Time) Verdict {
 	tz, _ := values["timezone"].(string)
-	loc, err := time.LoadLocation(tz)
-	if tz == "" || tz == "Local" { // LoadLocation reads both as UTC or the promoter's own zone
-		err = errors.New("a change window names an IANA time zone such as Europe/Madrid")
-	}
+	loc, err := ianaZone(tz)
 	switch {
 	case now.IsZero():
 		return Verdict{Result: Unknown, Message: "Pacto has no clock to judge the change window by"}
@@ -213,6 +210,15 @@ func windowVerdict(values map[string]any, now time.Time) Verdict {
 		}
 	}
 	return Verdict{Result: Pass, Message: "inside the change window (" + tz + ")"}
+}
+
+// ianaZone is the IANA time zone tz names: "" and "Local", which
+// LoadLocation reads as UTC or the promoter's own zone, are refused.
+func ianaZone(tz string) (*time.Location, error) {
+	if tz == "" || tz == "Local" {
+		return nil, errors.New("a change window names an IANA time zone such as Europe/Madrid")
+	}
+	return time.LoadLocation(tz)
 }
 
 // stringList is v as a list of strings, nil when it is not one.

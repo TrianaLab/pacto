@@ -465,16 +465,7 @@ func TestAdoptionsRefreshArgoOncePerGateValue(t *testing.T) {
 	edit(func(anns map[string]string) { delete(anns, core.AnnotationGate) })
 	// SEC-C-019: the removal is recorded in the signed statement, never a
 	// silent pass, then the object reads observe as any other.
-	removed := e.p.adoptions(context.Background(), at("10:00")).Adoptions
-	if !slices.ContainsFunc(removed, func(a core.Adoption) bool {
-		return a.Object.Name == "payments" && a.Step == core.AdoptionObserve && strings.HasPrefix(a.GateReason, "GateRemoved:")
-	}) {
-		t.Fatalf("the gate's removal is not recorded: %+v", removed)
-	}
-	cycle()
-	if again := e.p.adoptions(context.Background(), at("10:00")).Adoptions; slices.ContainsFunc(again, func(a core.Adoption) bool { return a.Object.Name == "payments" }) {
-		t.Fatalf("the removal is recorded once: %+v", again)
-	}
+	wantGateRemovedOnce(t, e.p, cycle)
 	if len(patches) != 2 || patches[1] != `payments {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}` {
 		t.Fatalf("patches %v", patches)
 	}
@@ -486,5 +477,22 @@ func TestAdoptionsRefreshArgoOncePerGateValue(t *testing.T) {
 	cycle()
 	if len(patches) != 2 {
 		t.Fatalf("patched under observe: %v", patches)
+	}
+}
+
+// wantGateRemovedOnce: the cycle that sees the gate removed records it in
+// the statement, never a silent pass; the next one reads observe as any
+// other object (SEC-C-019).
+func wantGateRemovedOnce(t *testing.T, p *TargetPublisher, cycle func()) {
+	t.Helper()
+	removed := p.adoptions(context.Background(), at("10:00")).Adoptions
+	if !slices.ContainsFunc(removed, func(a core.Adoption) bool {
+		return a.Object.Name == "payments" && a.Step == core.AdoptionObserve && strings.HasPrefix(a.GateReason, "GateRemoved:")
+	}) {
+		t.Fatalf("the gate's removal is not recorded: %+v", removed)
+	}
+	cycle()
+	if again := p.adoptions(context.Background(), at("10:00")).Adoptions; slices.ContainsFunc(again, func(a core.Adoption) bool { return a.Object.Name == "payments" }) {
+		t.Fatalf("the removal is recorded once: %+v", again)
 	}
 }
