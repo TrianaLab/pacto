@@ -260,8 +260,9 @@ func TestOrderSaysWhatItCannotRead(t *testing.T) {
 	// A restricted remote caller reads why a verified version could not be
 	// judged in fixed words (sec-c p12 fixI).
 	remote := orderPlanIn(t, refusal.Remote(context.Background()), in, pactos, payments2, payments3)
-	if m := onlyMove(t, remote); strings.Contains(m.Unknown, "whatever") || !strings.Contains(m.Unknown, refusal.CauseHidden) {
-		t.Fatalf("remote: %+v", m)
+	if m := onlyMove(t, remote); strings.Contains(m.Unknown, "whatever") || !strings.Contains(m.Unknown, refusal.CauseInVerdict) ||
+		verdict(t, remote, GateImpact).Cause != refusal.CauseHidden {
+		t.Fatalf("remote: %+v %+v", m, verdict(t, remote, GateImpact))
 	}
 	in.Candidates = nil
 	if m := onlyMove(t, orderPlan(t, in, pactos, payments2, payments3)); !strings.Contains(m.Unknown, "no registry access was given") {
