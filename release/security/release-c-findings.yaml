@@ -2771,3 +2771,58 @@
     - 'integrations/kubernetes/internal/crossplaneadapter.TestLoadHandoffPlacement'
     - 'integrations/kubernetes/internal/delivery.TestMemberHandoffPublishesPlacement'
   mutation: 'Runner.handoffScope made to pass every change; TestHandoffCreatesOnlyWhatThePlacementPlaces went red (the hub pulled the foreign offering and applied out-of-placement claims), restored green.'
+- id: SEC-C-246
+  source: p12-independent
+  severity: high
+  actor: A1
+  scenario: 'Only some trust lists in the settings schema were x-pacto-tier sensitive-person -> an agent-signed settings declaration widened blocks.publishers, blocks.catalogs, sources.allowedHosts, the producer installer publishers, the hub trust Secrets or the insecure and private allow lists, and the operator applied it (p12 fixD item 1).'
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/values.schema.json, pkg/block/schema/settings.schema.json]
+  status: fixed
+  fix: e8edad859
+  tests:
+    - pkg/block.TestSettingsTrustListsNeedAPerson
+    - integrations/kubernetes/internal/settings.TestAgentNeverWidensTrust
+  mutation: 'pkg/block/schema/settings.schema.json restored to its previous copy; TestAgentNeverWidensTrust went red for 12 agent-signed lists (blocks.publishers, sources.allowedHosts, producers.installer.publishers and the rest applied) and TestSettingsTrustListsNeedAPerson named 21 unmarked keys, restored green.'
+- id: SEC-C-247
+  source: p12-independent
+  severity: medium
+  actor: A8
+  scenario: 'Refusals were served in fixed words but reasons and notes were not -> a viewer of a shared dashboard or an HTTP MCP caller read err.Error() of a registry or cluster call in /api/delivery/environments unreadable, TimesReason, block plan gate verdicts (consumers unread), member plan and carry notes, the caller policy error and a remote MCP tool''s plain error (p12 fixD item 2).'
+  owner: 510-S10
+  files: [pkg/refusal/refusal.go, pkg/dashboard/server.go, pkg/dashboard/delivery.go, pkg/dashboard/delivery_reads.go, pkg/dashboard/fleet_reached.go, pkg/dashboard/fleet_impact_event.go, pkg/dashboard/productview/installation.go, internal/mcp/server.go, internal/mcp/tool.go, internal/app/block_binding.go, internal/app/memberplan.go, internal/cli/mcp.go]
+  status: fixed
+  fix: a16840aa2
+  tests:
+    - pkg/refusal.TestCauseHidesTheErrorFromARemoteCaller
+    - pkg/dashboard.TestRestrictedCallersReadNoCauseInReasons
+    - pkg/dashboard.TestServedReasonsHideTheCause
+    - internal/mcp.TestHTTPServerHidesPlainErrors
+    - internal/app.TestBindingImpactHidesTheCauseFromARemoteCaller
+  mutation: 'block_binding.go restored to err.Error(): TestBindingImpactHidesTheCauseFromARemoteCaller went red; before the fix TestRestrictedCallersReadNoCauseInReasons named the ladder and heartbeat causes in /api/delivery/inbox and /api/delivery/environments and TestHTTPServerHidesPlainErrors read the dial error over HTTP. Restored green.'
+- id: SEC-C-248
+  source: p12-independent
+  severity: low
+  actor: n/a
+  scenario: 'integrations/kubernetes/internal/delivery/testdata/environment-writes.json.got, a golden test''s actual output, was tracked -> stale test output shipped in the source tree and hid the next golden diff (p12 fixD item 3).'
+  owner: 511-S9
+  files: [.gitignore, integrations/kubernetes/internal/delivery/testdata/environment-writes.json.got]
+  status: fixed
+  fix: e9c409847
+  tests:
+    - tests/release.TestNoTestOutputIsTracked
+  mutation: 'the file tracked again and *.got dropped from .gitignore; TestNoTestOutputIsTracked went red on both, restored green.'
+- id: SEC-C-249
+  source: p12-independent
+  severity: medium
+  actor: A7
+  scenario: 'The member hand-off refusals HandoffOutOfScope and HandoffRepositoryNotAllowed had unit tests only -> no live cluster ran the adapter binary against a member-signed hand-off outside its placement or registry (p12 fixD item 4).'
+  owner: 515-S5
+  files: [tests/acceptance/kind/security-attacks.sh, tests/acceptance/kind/hostile/handoff.go]
+  status: fixed
+  fix: 40cff3daa
+  tests:
+    - kind:security-attacks#member_handoff_outside_placement_refused
+    - tests/acceptance/kind/hostile.TestHandoffPushesIntentsTheHubVerifies
+    - integrations/kubernetes/internal/crossplaneadapter.TestHandoffCreatesOnlyWhatThePlacementPlaces
+  mutation: 'statically validated (bash -n, shellcheck); the kind case runs in CI. Runner.handoffScope made to pass every change turns TestHandoffCreatesOnlyWhatThePlacementPlaces red, and the kind case then logs neither code and fails.'
