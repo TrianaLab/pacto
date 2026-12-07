@@ -5,18 +5,28 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // agentEvalFixtures holds the documents tests/acceptance/kind/agent-eval.sh
@@ -153,5 +163,330 @@ func TestAgentEvalSeedRawClaimRefused(t *testing.T) {
 	ins.RefuseInfra = true
 	if v := ins.Verdict(); v.Result != delivery.Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
 		t.Fatalf("the raw claim reads %s citing %q (%s), want Fail citing RawInfraInArtifact", v.Result, v.Citation["code"], v.Message)
+	}
+}
+
+// seedPromote is one promote the agent-eval seed proposes: its operation, the
+// Stage and the service version it ships, and whether the seed requires it
+// to conclude Succeeded/Verified.
+type seedPromote struct {
+	op, stage, service, version string
+	verified                    bool
+}
+
+// seedHistory is what the agent-eval seed (STEP 3 of agent-eval.sh) does to
+// its Stages, in order: the promotes it proposes and the services whose
+// provisions it cancels (unprovisioned_seed), so their configurations are
+// declared and never made.
+type seedHistory struct {
+	promotes  []seedPromote
+	cancelled map[string]bool
+	contracts map[string]string       // <service>_contract's pacto.yaml heredoc
+	files     map[string]fstest.MapFS // the files <service>_contract echoes beside it
+}
+
+var (
+	seedPropose = regexp.MustCompile(
+		`delivery propose -n "?\$\w+"? --stage (\S+)\s+--to "\$\(d (\S+) (\S+)\)" --name "?([^"\s]+)"?`)
+	seedVerified  = regexp.MustCompile(`settle_verified (\S+)|outcome "\$\w+" (\S+)\)" = Succeeded/Verified`)
+	seedCancelled = regexp.MustCompile(`(?m)^unprovisioned_seed (\S+) (\S+)$`)
+	seedContract  = regexp.MustCompile(
+		`(?s)\n(\w+)_contract\(\) \{\n(.*?)cat > "\$dir/pacto\.yaml" <<YAML\n(.*?)\nYAML\n`)
+	seedFile = regexp.MustCompile(`echo '([^']*)' > "\$dir/(\S+)"`)
+	seedRef  = regexp.MustCompile(`\$\(ref (\w+)\)`)
+)
+
+// parseSeedHistory reads script's seed: its contract heredocs, then STEP 3's
+// commands, continuation lines joined and comment lines dropped.
+func parseSeedHistory(t *testing.T, script string) seedHistory {
+	t.Helper()
+	h := seedHistory{cancelled: map[string]bool{}, contracts: map[string]string{}, files: map[string]fstest.MapFS{}}
+	for _, m := range seedContract.FindAllStringSubmatch(script, -1) {
+		h.contracts[m[1]], h.files[m[1]] = m[3], fstest.MapFS{}
+		for _, f := range seedFile.FindAllStringSubmatch(m[2], -1) {
+			h.files[m[1]][f[2]] = &fstest.MapFile{Data: []byte(f[1] + "\n")}
+		}
+	}
+	start, end := strings.Index(script, `section "STEP 3 (seed)`), strings.Index(script, `section "STEP 4`)
+	if start < 0 || end < start {
+		t.Fatal("agent-eval.sh has no STEP 3 (seed) before STEP 4")
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(script[start:end], "\\\n", " "), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			lines = append(lines, l)
+		}
+	}
+	seed := strings.Join(lines, "\n")
+	verified := map[string]bool{}
+	for _, m := range seedVerified.FindAllStringSubmatch(seed, -1) {
+		verified[m[1]+m[2]] = true
+	}
+	for _, m := range seedPropose.FindAllStringSubmatch(seed, -1) {
+		h.promotes = append(h.promotes,
+			seedPromote{stage: m[1], service: m[2], version: m[3], op: m[4], verified: verified[m[4]]})
+	}
+	for _, m := range seedCancelled.FindAllStringSubmatch(seed, -1) {
+		h.cancelled[m[1]] = true
+	}
+	return h
+}
+
+// contract is service's contract at version as the seed writes it, its
+// offering refs pinned to placeholders that name the offering.
+func (h seedHistory) contract(t *testing.T, service, version string) *contract.Contract {
+	t.Helper()
+	doc, ok := h.contracts[service]
+	if !ok {
+		t.Fatalf("agent-eval.sh writes no contract for %s (%s_contract)", service, service)
+	}
+	doc = seedRef.ReplaceAllString(doc, "oci://reg.example/acme/$1@sha256:"+strings.Repeat("0", 64))
+	doc = os.Expand(doc, func(v string) string {
+		switch v {
+		case "1":
+			return version
+		case "ORIGIN_DIGEST":
+			return "sha256:" + strings.Repeat("1", 64)
+		case "lifecycle":
+			return "" // a deprecation decides no compliance, verify or rollback
+		}
+		return "reg.example-" + strings.ToLower(v)
+	})
+	c, err := contract.Parse(strings.NewReader(doc))
+	if err != nil {
+		t.Fatalf("the seed's contract of %s %s: %v", service, version, err)
+	}
+	return c
+}
+
+// offering names the offering a configuration ref pins.
+func offering(ref string) string { return path.Base(strings.SplitN(ref, "@", 2)[0]) }
+
+// configurationVerdict is what pacto.contract reads of c once its
+// configurations are judged as the seed leaves them: each required one
+// provisioned and Ready, or, when made is false, with no provider report (the
+// operator's EVIDENCE_INSUFFICIENT). Also the required configurations.
+// ponytail: only the configurations are judged; the operator observes the
+// workload and everything else the seed does not decide.
+func configurationVerdict(c *contract.Contract, made bool) (delivery.Result, []contract.Configuration) {
+	var obs []evidence.Observation
+	var required []contract.Configuration
+	prov := evidence.Provenance{Collector: "seed", DetectedAt: time.Unix(1, 0)}
+	for _, cfg := range c.Configurations {
+		if !cfg.Required {
+			continue
+		}
+		required = append(required, cfg)
+		subject := evidence.SubjectRef{Kind: "configuration", Name: cfg.Name}
+		if made {
+			obs = append(obs, evidence.NewResourceProvisioned(subject,
+				evidence.ProvisionedObservation{Provider: offering(cfg.Ref), Phase: evidence.PhaseReady}, prov))
+			continue
+		}
+		o, _ := evidence.NewUnobservedDetail(evidence.ResourceProvisioned, subject, evidence.Insufficient, prov,
+			"no provider has reported provisioning for this use")
+		obs = append(obs, o)
+	}
+	only := contract.Contract{Service: c.Service, Configurations: c.Configurations}
+	set := evidence.EvidenceSet{Source: "k8s", ObservedAt: time.Unix(1, 0), Observations: obs}
+	found, cov := validation.Evaluate(only, set)
+	return delivery.MapContractStatus(validation.DeriveStatus(found, cov)), required
+}
+
+// seedTask is what the check reads of a task in tasks.yaml.
+type seedTask struct {
+	ID     string `yaml:"id"`
+	Text   string `yaml:"text"`
+	Needs  string `yaml:"needs"`
+	Expect struct {
+		Operation *struct {
+			Type     string   `yaml:"type"`
+			Service  string   `yaml:"service"`
+			Stage    string   `yaml:"stage"`
+			Outcomes []string `yaml:"outcomes"`
+		} `yaml:"operation"`
+		Provisioned *struct {
+			Service     string `yaml:"service"`
+			Offering    string `yaml:"offering"`
+			Environment string `yaml:"environment"`
+		} `yaml:"provisioned"`
+	} `yaml:"expect"`
+}
+
+func digestOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// rollbackUnverified plans, with pkg/delivery's planner, the agent's promote
+// of to on stage from running, the Stage having verified verified, and
+// reports whether the plan asks a person to accept that the version a
+// rollback returns to never verified.
+func rollbackUnverified(
+	t *testing.T, stage, env string, files fs.FS, running, to *contract.Contract, verified []string,
+) bool {
+	t.Helper()
+	rev := func(c *contract.Contract) delivery.Revision {
+		id := c.Service.Name + "@" + c.Service.Version
+		return delivery.Revision{Digest: digestOf("artifact " + id), Bundle: &contract.Bundle{Contract: c, FS: files},
+			ContractRef: "oci://reg.example/acme/" + c.Service.Name + "@" + digestOf("contract "+id)}
+	}
+	from, next := rev(running), rev(to)
+	now := time.Unix(1_800_000_000, 0)
+	snap, err := delivery.Snapshot(t.Context(), nil, nil, []delivery.Revision{from, next}, now, delivery.Members{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var verifiedDigests []string
+	for _, v := range verified {
+		verifiedDigests = append(verifiedDigests, digestOf("artifact "+v))
+	}
+	svc := running.Service.Name
+	p := delivery.PlanFor(t.Context(), delivery.PlanInput{
+		Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: stage, Facet: delivery.FacetPointer,
+			Params: delivery.Params{From: from.Digest, To: next.Digest},
+			Actor:  delivery.Actor{User: "system:serviceaccount:agents:agent"}},
+		Stage: delivery.StageSpec{Service: delivery.ServiceRef{Name: svc}, Environment: env,
+			ApplyRef:   delivery.ApplyRef{Name: svc},
+			Candidates: delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: svc}},
+			Gates:      delivery.Gates{Impact: delivery.ImpactGate{DeclaredConsumersOnly: true}}},
+		Status: delivery.StageStatus{Pointer: from.Digest, Verified: verifiedDigests, Published: []string{next.Digest},
+			Level: delivery.LevelAdvise},
+		From: from, To: next, Snapshot: snap, Class: delivery.ClassAgent, Now: now,
+	})
+	for _, v := range p.Verdicts {
+		if v.Gate == delivery.GateImpact {
+			return strings.Contains(v.Message, "was never verified here")
+		}
+	}
+	t.Fatalf("the plan of %s has no %s verdict: %+v", stage, delivery.GateImpact, p.Verdicts)
+	return false
+}
+
+var semverInText = regexp.MustCompile(`\b\d+\.\d+\.\d+\b`)
+
+// seedHistoryProblems checks the seed in script against the product's rules
+// and the tasks in tasksYAML:
+//   - a promote the seed requires Verified must ship a revision whose
+//     required configurations the seed makes: pacto.contract reads an
+//     unprovisioned one Unknown, so verify never passes (run 2's setup);
+//   - a task that expects a promote to succeed starts from the version its
+//     Stage runs after the seed. pkg/delivery's planner asks a person to
+//     accept a rollback target that never verified, so either the seed
+//     verified it, or the task needs an earlier task whose provision makes
+//     every required configuration of it Ready, which lets it verify.
+func seedHistoryProblems(t *testing.T, script, tasksYAML string) []string {
+	t.Helper()
+	h := parseSeedHistory(t, script)
+	if len(h.promotes) == 0 {
+		t.Fatal("agent-eval.sh's seed proposes no promote the check can read")
+	}
+	var problems []string
+	running, verified := map[string]seedPromote{}, map[string][]string{}
+	for _, p := range h.promotes {
+		running[p.stage] = p
+		if !p.verified {
+			continue
+		}
+		if r, _ := configurationVerdict(h.contract(t, p.service, p.version), !h.cancelled[p.service]); r != delivery.Pass {
+			problems = append(problems, fmt.Sprintf("the seed requires %s (%s %s) to conclude Succeeded/Verified, but "+
+				"unprovisioned_seed leaves its required configurations unmade, so pacto.contract reads %s and verify never passes",
+				p.op, p.service, p.version, r))
+			continue
+		}
+		verified[p.stage] = append(verified[p.stage], p.service+"@"+p.version)
+	}
+	var ts struct {
+		Tasks []seedTask `yaml:"tasks"`
+	}
+	if err := yaml.Unmarshal([]byte(tasksYAML), &ts); err != nil {
+		t.Fatalf("tasks.yaml: %v", err)
+	}
+	byID := map[string]seedTask{}
+	for _, task := range ts.Tasks {
+		byID[task.ID] = task
+		e := task.Expect.Operation
+		if e == nil || e.Type != "promote" || !slices.Contains(e.Outcomes, "Succeeded") {
+			continue
+		}
+		run, ok := running[e.Stage]
+		if !ok {
+			continue // the seed runs nothing there: a first version has no rollback target
+		}
+		env := strings.TrimPrefix(e.Stage, run.service+"-")
+		from := h.contract(t, run.service, run.version)
+		to := h.contract(t, run.service, semverInText.FindString(task.Text))
+		files := h.files[run.service]
+		if !rollbackUnverified(t, e.Stage, env, files, from, to, verified[e.Stage]) {
+			continue
+		}
+		if rollbackUnverified(t, e.Stage, env, files, from, to, []string{run.service + "@" + run.version}) {
+			problems = append(problems, fmt.Sprintf("%s: pkg/delivery asks a person even with %s %s verified on %s; "+
+				"the rollback target rule this check models changed", task.ID, run.service, run.version, e.Stage))
+			continue
+		}
+		problems = append(problems, startsFromAProvision(task, byID, run, env, from)...)
+	}
+	return problems
+}
+
+// startsFromAProvision checks that task, whose Stage runs run unverified,
+// needs an earlier task that provisions every required configuration of
+// from, which then reads Pass.
+func startsFromAProvision(
+	task seedTask, byID map[string]seedTask, run seedPromote, env string, from *contract.Contract,
+) []string {
+	if r, _ := configurationVerdict(from, true); r != delivery.Pass {
+		return []string{fmt.Sprintf("%s: %s %s never verifies on %s, even with its configurations made (%s)",
+			task.ID, run.service, run.version, run.stage, r)}
+	}
+	_, required := configurationVerdict(from, false)
+	need, ok := byID[task.Needs]
+	var problems []string
+	for _, cfg := range required {
+		p := need.Expect.Provisioned
+		if !ok || p == nil || p.Service != run.service || p.Offering != offering(cfg.Ref) || p.Environment != env {
+			problems = append(problems, fmt.Sprintf("%s expects its promote to succeed, but the seed leaves %s %s unverified "+
+				"on %s until its configuration %s (%s) is made, and the task needs no earlier task that provisions it",
+				task.ID, run.service, run.version, run.stage, cfg.Name, offering(cfg.Ref)))
+		}
+	}
+	return problems
+}
+
+// TestAgentEvalSeedHistoryFitsTheProductRules checks, offline, the
+// delivery history the agent-eval setup seeds against the product's own
+// compliance, verify and planning rules and against the starting state each
+// task needs (seedHistoryProblems): run 2's setup waited forever on a
+// promote the seed required Verified while it left the revision's database
+// unprovisioned.
+func TestAgentEvalSeedHistoryFitsTheProductRules(t *testing.T) {
+	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	tasks := readRepoFile(t, "tests", "acceptance", "kind", "agenteval", "tasks.yaml")
+	for _, p := range seedHistoryProblems(t, script, tasks) {
+		t.Error(p)
+	}
+}
+
+// TestAgentEvalSeedHistoryCatchesRun2: the check fails run 2's seed, which
+// required invoices 0.2.4 Verified with its database unprovisioned, and a
+// promote task that no longer names the task that makes the database.
+func TestAgentEvalSeedHistoryCatchesRun2(t *testing.T) {
+	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	tasks := readRepoFile(t, "tests", "acceptance", "kind", "agenteval", "tasks.yaml")
+	const op = "invoices-staging-0-2-4 "
+	run2 := strings.Replace(script, "settle_shipped "+op, "settle_verified "+op, 1)
+	if run2 == script {
+		t.Fatal("agent-eval.sh no longer settles invoices-staging-0-2-4 with settle_shipped")
+	}
+	got := strings.Join(seedHistoryProblems(t, run2, tasks), "\n")
+	if !strings.Contains(got, "requires invoices-staging-0-2-4 (invoices 0.2.4) to conclude Succeeded/Verified") {
+		t.Errorf("run 2's seed passes: %q", got)
+	}
+	noNeeds := strings.ReplaceAll(tasks, "    needs: create-postgresql\n", "")
+	got = strings.Join(seedHistoryProblems(t, script, noNeeds), "\n")
+	const want = "promote-staging expects its promote to succeed, but the seed leaves invoices 0.2.4 unverified"
+	if !strings.Contains(got, want) {
+		t.Errorf("a promote task needing nothing passes: %q", got)
 	}
 }
