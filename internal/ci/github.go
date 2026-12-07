@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // DefaultAuthor is the login a GITHUB_TOKEN posts as: the only author whose
@@ -264,7 +266,7 @@ func (g GitHub) syncInline(ctx context.Context, ev Event, items []Inline, diff m
 	}
 	if len(post) > 0 {
 		review := map[string]any{"commit_id": ev.HeadSHA, "event": "COMMENT", "comments": post}
-		g.report(r, fmt.Sprintf("posted %s", count(len(post), "inline comment")), "inline comments",
+		g.report(r, fmt.Sprintf("posted %s", words.Count(len(post), "inline comment", "inline comments")), "inline comments",
 			g.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/pulls/%d/reviews", g.Repo, ev.PR), review, nil))
 	}
 	for k, id := range ours {

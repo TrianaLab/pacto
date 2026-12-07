@@ -40,6 +40,19 @@ var planElsewhere = map[string]string{
 	"version in use":                                           "pkg/block TestRetireVersionInUse",
 	"golden path in use":                                       "pkg/block TestGoldenPathDeleteInUseRetireAllowed",
 	"ladder in use":                                            "pending 511-S9",
+	"adapter interface mismatch":                               "pkg/block TestAdaptersOf",
+	"adapter key conflict":                                     "pkg/block TestAdaptersOf",
+	"extension shadows core":                                   "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter core unmapped":                                    "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter field target invalid":                             "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter output missing":                                   "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter output undeclared":                                "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter partial coverage":                                 "pkg/block TestOfferingPlanRerunsStaticLeg",
+	"adapter not conformant":                                   "TestAdapterProofGate",
+	"extension not applied":                                    "TestProvisionPicksTheAdapterPerEnvironment",
+	"extension owner mismatch":                                 "pkg/validation TestBindingValueFindings",
+	"composites unchecked":                                     "internal/app TestCatalogPlanWithNoClusterNotesUnknownUse",
+	"interface not served":                                     "TestProvisionInterfaceRefRefused",
 	"placement in use":                                         "pending 511-S9",
 	"catalog in use":                                           "pending 515-S14",
 	"block in use":                                             "pkg/block TestProducerDeleteInUseIsBlockInUse",
@@ -54,6 +67,7 @@ var planElsewhere = map[string]string{
 	"producer resource not allowed":                            "pkg/block TestOfferingInventoryAtPlanAndPublish",
 	"offering without producer for an environment":             "pkg/block TestOfferingProducersFallbackWithoutAvailability",
 	"producer change on a production member":                   "internal/app TestProducerPlanProductionNeedsPerson",
+	"offering binding needs a person":                          "tests/catalog TestStarterBindingGate",
 	"producer publisher not trusted":                           "internal/app TestProducerUntrustedPublisherHeld",
 	"producer not installed on a member":                       "TestProvisionProducerNotInstalledFails",
 	"environment offering produces no cluster":                 "TestEnvironmentOfferingGate",
@@ -200,7 +214,7 @@ func TestConformancePlan(t *testing.T) {
 		"offering acceptance unknown": {Consumable: []string{"redis"}},
 	}
 	for _, row := range doc.Rows {
-		if row.Plan == "n/a" || planElsewhere[row.Name] != "" {
+		if row.Plan == "n/a" || strings.HasPrefix(row.Plan, "pending: ") || planElsewhere[row.Name] != "" {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {

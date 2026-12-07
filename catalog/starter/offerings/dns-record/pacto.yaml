@@ -1,15 +1,19 @@
-# The dns-record offering: a DNS record for one name under the
-# installation's allowed domains, provisioned from the Composition its class
-# names (the dns-record package in the same catalog) and published by the
-# external-dns the platform team runs.
+# The dns-record offering: the organization's dns-record, one per service.
+# It implements the dns-record interface: its parameter schema is a
+# byte-identical copy of the interface's core, and producers.yaml binds the
+# adapter each environment provisions through (externalDns by default). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
 pactoVersion: "2.6"
 service:
   name: dns-record
-  version: 1.0.0
+  version: 2.0.0
   offering: dns-record
   summary: DNS records published by external-dns for a name under the allowed domains
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.0.0
 workload: service
 state:
   type: stateless
@@ -21,28 +25,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/<provider>.md, then the
-  # setup-dns-zone readiness claim checks it.
-  - name: dns-zone
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 100
-      description: What a consumer gets, which names it may use and when the record is removed
-    - id: setup-dns-zone
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: The DNS zone of the allowed domains is set up for external-dns and the check at the end of the setup steps passes

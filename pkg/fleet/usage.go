@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
@@ -47,8 +47,9 @@ func ingestUsage(snap *FleetSnapshot, src Source, raws []RawUsage, now time.Time
 // validUsage applies the ResourceUsage rules to a raw record, as
 // validProvisioning does for ResourceProvisioned.
 func validUsage(raw RawUsage, now time.Time) bool {
-	if raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
-		(raw.Kind != provisioningConfiguration && raw.Kind != provisioningDependency) || !evidence.Outcome(raw.Outcome).Valid() {
+	if raw.Service == "" || !digest.Valid(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
+		!slices.Contains([]string{provisioningConfiguration, provisioningDependency}, raw.Kind) ||
+		!evidence.Outcome(raw.Outcome).Valid() || !printable(raw.Producer) {
 		return false
 	}
 	if aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
@@ -67,33 +68,12 @@ func validUsage(raw RawUsage, now time.Time) bool {
 // one counted limitation per source, marks the stale ones and keeps the newest
 // MaxUsageRecords.
 func matchUsage(snap *FleetSnapshot) {
-	uses := useKeys(snap)
-	unmatched := map[string]int{}
-	snap.Usage = slices.DeleteFunc(snap.Usage, func(rec UsageRecord) bool {
-		if uses[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}] {
-			return false
-		}
-		unmatched[rec.Source]++
-		return true
-	})
-	for _, src := range slices.Sorted(maps.Keys(unmatched)) {
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationUsageUnmatched, Source: src,
-			Message: fmt.Sprintf("%d usage reports name no contract revision in this snapshot or a use it resolves", unmatched[src])})
-	}
+	snap.Usage = keepUsed(snap, snap.Usage, LimitationUsageUnmatched, "usage")
 	window := cmp.Or(snap.provisioningWindow, RecentEvidenceWindow)
 	for i := range snap.Usage {
 		snap.Usage[i].Stale = snap.GeneratedAt.Sub(snap.Usage[i].ObservedAt) > window
 	}
-	if len(snap.Usage) > MaxUsageRecords {
-		slices.SortStableFunc(snap.Usage, func(a, b UsageRecord) int { return b.at().Compare(a.at()) })
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationUsageTruncated,
-			Message: fmt.Sprintf("%d usage reports exceed the limit of %d; the oldest were dropped", len(snap.Usage), MaxUsageRecords)})
-		snap.usageDropped = map[ServiceKey]int{}
-		for _, rec := range snap.Usage[MaxUsageRecords:] {
-			snap.usageDropped[rec.ServiceKey]++
-		}
-		snap.Usage = snap.Usage[:MaxUsageRecords]
-	}
+	snap.Usage, snap.usageDropped = boundNewest(snap, snap.Usage, MaxUsageRecords, LimitationUsageTruncated, "usage")
 }
 
 func (r *UsageRecord) at() time.Time {
@@ -103,7 +83,11 @@ func (r *UsageRecord) at() time.Time {
 	return r.ObservedAt
 }
 func (r *UsageRecord) origin() string { return r.Source + "\x00" + r.Producer }
-func (r *UsageRecord) env() string    { return r.Environment }
+func (r *UsageRecord) source() string { return r.Source }
+func (r *UsageRecord) use() provisioningKey {
+	return provisioningKey{r.ServiceKey, r.Digest, r.Kind, r.Name}
+}
+func (r *UsageRecord) env() string { return r.Environment }
 
 func sortUsage(recs []UsageRecord) {
 	slices.SortFunc(recs, func(a, b UsageRecord) int {
@@ -120,13 +104,7 @@ func sortUsage(recs []UsageRecord) {
 // usageIndex groups the snapshot's usage reports by the consumer entry they
 // are about.
 func (q *Query) usageIndex() map[provisioningKey][]*UsageRecord {
-	idx := map[provisioningKey][]*UsageRecord{}
-	for i := range q.snap.Usage {
-		rec := &q.snap.Usage[i]
-		k := provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}
-		idx[k] = append(idx[k], rec)
-	}
-	return idx
+	return indexByUse(q.snap.Usage)
 }
 
 // usageFor joins the usage reports about a use's relationships into one

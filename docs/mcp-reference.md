@@ -7,7 +7,7 @@ walkthrough, start with [Drive Pacto from an agent](mcp-integration.md).
 
 | Family | Tools | What they do | Safety boundary |
 |--------|-------|--------------|-----------------|
-| **Authoring** | `pacto_edit`, `pacto_check`, `pacto_schema` and the `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish` and `pacto_block_test` tools | Edit and validate Pacto *contracts*, and plan and publish every block, a new contract included. | The contract-file tools operate on contract files only; `pacto_edit` writes only after validation. Over HTTP only `pacto_schema` is served from them, and `pacto_block_plan` drafts only a new contract. |
+| **Authoring** | `pacto_edit`, `pacto_check`, `pacto_schema` and the `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish` and `pacto_block_test` tools | Edit and validate Pacto *contracts*, and plan and publish every block, a new contract included. | The contract-file tools operate on contract files only; `pacto_edit` writes only after validation. Over HTTP only `pacto_schema` is served from them, and `pacto_block_plan` answers every plan as a draft that waits for a person. |
 | **Generated service** | Derived per operation from a bundle's OpenAPI interfaces (`getUser`, `createRefund`, …) | Invoke the *live service* the contract describes. | Read-only (`GET`/`HEAD`) unless you pass `--allow-writes`; every call has a 30-second timeout and follows no redirect, so a 3xx comes back to the agent as the result. |
 | **Fleet query** | `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, [`pacto_impact`](impact.md#the-mcp-tool-and-the-dashboard) | Read-only queries over the *operational system*: services, revisions, targets, owners, business domains, offerings, [external systems](external-catalog-reference.md), relationships and what needs attention. `pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take `external:<identity>`, and `pacto_fleet_entities` lists them with `kind: external`, or with `outside_contract: true` those with a [managed resource outside contract](operational-graph-tallies.md#resources-through-offerings). `pacto_impact` projects a contract diff onto that system to report which consumers a change affects, or asks what happens if a service becomes unavailable, is removed or regresses. `pacto_fleet_get` returns each revision's bundle signature check and OCI referrers as `provenance`, and the service's `ownerProvenance`: where its owner comes from, `declared`, `declared-via-target`, `attested` or `inferred`, with `ownerSource`, the file, commit and CI signer an `attested` owner was read from. `pacto_fleet_revision_document` reads one document a revision's bundle carries, as the dashboard's revision page does. `pacto_fleet_map` answers the whole fleet as groups by `group_by` (`domain`, `team` or `environment`), with the declared ↔ observed `match` and contract completeness per group and for the fleet; `group` pages one group's services and `focus` lists one service's callers and callees, as `pacto fleet map` and the dashboard's [fleet map](fleet-map.md) do. `pacto_fleet_get` and `pacto_fleet_entity` carry a service's `contractCompleteness`, and `pacto_fleet_status` the fleet's ([contract completeness](operational-graph-tallies.md#contract-completeness)). `pacto_fleet_overview` answers "how healthy is the organization and how much do we know" in one call, as `pacto fleet overview` does: a target is failing when its own health check reports it is not healthy and unknown when Pacto cannot tell, and a failing check leaves compliance `Unknown`; see [Organizational health and knowledge](operational-graph.md#organizational-health-and-knowledge). The fleet tools mark target evidence older than 24 hours as stale unless `--freshness` says otherwise. `pacto_fleet_entities` takes `consumes` to list the services that use an [offering](platform-offerings.md#consumers), and with `phase` and `environment` only those whose provisioning status in that phase is in that environment. `pacto_fleet_entities` takes `consumable` to list the [offerings you may consume](platform-offerings.md#offerings-you-may-consume) with their parameters and a snippet. For a service, `pacto_fleet_entity` lists the [resources it consumes](provision-infrastructure.md#resources-a-service-consumes) with `providerOwner`, `providerAvailability`, `requested` (declared) and `consumption`, plus `hiddenProviders`, and its `changes` in version order; `reached: true` on a stdio server adds when each change reached a Stage, from delivery records, and any other server answers `times: not-read`; `pacto_fleet_attention` and `pacto_fleet_status` report `PROVISIONING_FAILED`, `PROVISIONING_STALE`, `PROVISIONING_NONCONFORMANT` (a signed report lists paths where the resource differs from the request) and `PROVISIONING_EXPIRING` (the provider says the resource expires within 14 days, or it expired) in the `provisioning` category. `pacto_fleet_status` also carries `providers`, the [providers Pacto detected](operational-graph-providers.md) with their evidence, what each is used for and their status, and `providersTruncated` when the list was cut. With `--detected`, `pacto mcp --fleet` adds the [rows the operator detected](operational-graph-providers.md#detected-rows), each `provenance: inferred` with its `asOf` and without its `hint`. Each [trace backend](operational-graph-providers.md#trace-backends) is its own row with its own status, and a source marked `cautionOnly`, such as the OTLP receiver, never corroborates a declared dependency. | Always read-only: they write nothing. They still make network calls, and the server that hosts them may also register write tools; see [Fleet query safety](#fleet-query-safety). Catalog mode is the only server with no write tool. |
 | **Fleet query**: member clusters | `pacto_fleet_clusters` | Lists the member clusters that joined this hub through the registry: approved, pending with why and removed, and per approved member its `mappings`: the group mapping in force per issuer, with who approved it and when. Its `candidates` are the clusters the hub's Argo CD, Flux, Cluster API, OCM or Rancher know, each matched to a member only by a UID it states. See [Member clusters](member-clusters.md). | Always read-only; no tool approves or removes a member. It appears with `--fleet --k8s --detected k8s:<namespace>/<name>` when the operator advertises a registry. A signed-in caller who may not approve `clusterjoins` sees the approved members only, the rest counted in `hidden` and the candidates in `hiddenCandidates`. Only a person writes a group mapping, with `pacto cluster map-groups`. Its old name `pacto_cluster_list` answers as a deprecated alias until the next minor release ([MCP tool review](maintainers/mcp-tool-review.md)). |
@@ -113,6 +113,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_block_get consumers` | 16384 | 100 | 100 | with detail consumers: the first page (50 consumers with long names) of a block used by every service of the fleet; the uses read is the kind's in-use rule, bounded by the fleet read |
 | mcp | `pacto_block_get history` | 8192 | 100 | 100 | with detail history: one page of at most 20 versions; each version is one registry tag listing and one manifest read, bounded apart |
 | mcp | `pacto_block_plan` | 8192 | 100 | 150 | measured for kind environment-offering: the planner reads every newest accepted revision's declarations |
+| mcp | `pacto_block_drafts` | 16384 | 100 | 100 | the default page of 20 drafts, some 700 bytes each, at the bound of 500 pending ones; each draft is fetched once per server, whatever the fleet holds |
 | mcp | `pacto_stats` | 8192 | 100 | 100 | with metric: one page of the records behind a number; the registry read is bounded apart |
 | mcp | `pacto_export` | 262144 | 100 | 100 | the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files |
 | cli | `fleet search` | 53248 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
@@ -159,7 +160,7 @@ defaults.
 | Every part | - | Carries `source`, `asOf`, `provenance` and `completeness` |
 | `profile` | declared | The [chart's profile](integrations/kubernetes/profiles.md) names from the operator's detection; `null` with the reason in `source` without `--detected`, from an older operator, for a cluster your view hides or before a snapshot holds the cluster's Installation row |
 | `registry` | declared | The operator's `registry` value, empty when set to nothing |
-| `delivery` | observed | `enabled` says the cluster serves the delivery API, from this server's delivery probe (its `asOf` is when the probe last asked), `null` when it cannot tell; `partial` beside profile hardened, whose kept CRDs still serve it. `appliers` inferred from available Argo CD and Flux rows that count an Application, Kustomization or HelmRelease in the installation's cluster; `partial` when no snapshot or workload source read them |
+| `delivery` | observed | `enabled` says the cluster serves the delivery API, from this server's delivery probe (its `asOf` is when the probe last asked), `null` when it cannot tell; `partial` beside scope namespace, whose kept CRDs still serve it. `appliers` inferred from available Argo CD and Flux rows that count an Application, Kustomization or HelmRelease in the installation's cluster; `partial` when no snapshot or workload source read them |
 | `provisioning` | inferred | `engine` stays `unknown` until a source detects one |
 | `clusters` | observed | `joined` counts the clusters in your view of the snapshot; `pending` is `null` |
 | `mcp` | host | `served` is `true` on the MCP server and `false` on the dashboard |
@@ -369,7 +370,10 @@ path or any other kind the installation registers.
   `external` (a claim of an external system), `inferred` (an inferred
   offering or golden path) or `golden_path` (a service created from a golden
   path, with its offering values under `values` and `environments`).
-  `accept` takes the ranges a service accepts.
+  `accept` takes the ranges a service accepts. An answer over its cap
+  leaves the `files` out first and says so in `capped`: `omitted` counts
+  them, and `rest` is the same tool with `intent_digest` and `detail: full`,
+  which answers that plan again whole and plans nothing.
 - `pacto_block_publish` writes the plan the agent reviewed, by its
   `intent_digest`. Every MCP caller is an agent, so it writes a write-once
   draft that names the person in `on_behalf_of` (asserted, never verified);
@@ -377,10 +381,38 @@ path or any other kind the installation registers.
   --from-draft`. A plan that holds codes that need a person writes nothing and
   answers the decision to prepare for them.
 - Over stdio every start plans and `pacto_block_publish` writes. Over HTTP
-  `pacto_block_plan` plans only a new contract (kind `service`, start
-  `scratch` with no `dir`): every other start reads a cluster, a folder or a
-  registry with what the server holds, so it answers `ExecuteNeedsStdio` and
-  runs from `pacto mcp --transport stdio`.
+  (the dashboard's `/mcp` and `pacto mcp --transport http`)
+  `pacto_block_plan` plans every kind against what the registry publishes,
+  read in the caller's view of the fleet, and reads a cluster only with the
+  caller's own credential. Each answer is a draft: `draft` names the caller
+  as its author (`actorClass: agent`), `waitsFor: person` and how a person
+  accepts it, and `change` is what `pacto block publish --plan` reads from
+  the saved answer. Nothing over HTTP publishes or approves it. A start that
+  reads the server's folders (`scratch` with a `dir`) or another registry
+  (`import`, `catalog`) answers `ExecuteNeedsStdio` and runs from `pacto mcp
+  --transport stdio`. A block or a published subject outside the caller's
+  view is `NotFound`.
+- A server that stores drafts (the dashboard's `/mcp` with a push credential
+  for its registry, or
+  `pacto mcp --transport http --drafts-registry <registry>`) keeps each
+  draft pending in `<registry>/pacto-drafts`:
+  unsigned, with its author, `actorClass: agent`, its intent digest and the
+  whole change, never applied. `draft.id` names it and `draft.expiresAt`
+  says when it expires (7 days by default, at most 31, `--drafts-ttl` or the
+  chart's `dashboard.declare.draftsTTL`). A repository keeps at most 50
+  pending drafts per author and 500 in all; past either, `pacto_block_plan`
+  answers `NotAllowed` with the next step. An expired, published or
+  withdrawn draft stops counting at once, and the registry deletes its tags
+  where it allows DELETE.
+  `pacto_block_drafts` lists the pending drafts in the caller's view, 20 a
+  page, and reads one whole by `id`; `pacto_block_withdraw` withdraws one
+  the caller wrote. A person lists them with `pacto block drafts` or `GET
+  /api/block/drafts`, publishes one of any kind with their own signature
+  with `pacto block publish --pending <id>` or, on the dashboard, `POST
+  /api/block/drafts/plan` then `POST /api/block/drafts/publish` (signed by
+  their fresh login on a shared dashboard), and withdraws any of them with
+  `pacto block drafts --withdraw <id>` or `POST /api/block/drafts/withdraw`.
+  A withdraw records the identity the apiserver or the sign-in names.
 - On an installation with a private Sigstore, start the stdio server with
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an
@@ -406,7 +438,7 @@ catalog's:
 | `OfferingInvalid` | A claim's `offering` is not a lower-case slug of at most 63 characters, or differs from the offering its draft names |
 | `SignerUnverified` | The pushed signature does not name the planned signer; nothing was tagged |
 | `DraftNotFound` | The draft tag does not exist or holds no draft of the service |
-| `ExecuteNeedsStdio` | An HTTP server with no registry of its own only plans: run the `cli` command |
+| `ExecuteNeedsStdio` | Over HTTP, a start that reads the server's folders or another registry: run the `cli` command |
 | `BaselineNeedsMigration` | The baseline is below `pactoVersion: "2.5"`: run `pacto migrate` |
 | `BundleRepoMismatch` | The baseline publishes to another repository than `registry` |
 | `RepositoryUnknown` | A pull request was asked for and no source names the service's repository |

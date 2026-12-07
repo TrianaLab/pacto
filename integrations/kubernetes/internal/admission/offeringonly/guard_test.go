@@ -54,7 +54,7 @@ const (
 	managedBy  = "delivery.pacto.trianalab.io/managed-by"
 	iPromoter  = "system:serviceaccount:pacto-delivery:i-pacto-operator-delivery"
 	rootName   = "pacto-trusted-root"
-	// memberRootName is evidence.MemberTrustedRootSecretName.
+	// memberRootName is adapterworkload.MemberTrustedRootSecretName.
 	memberRootName = "member-trusted-root"
 )
 

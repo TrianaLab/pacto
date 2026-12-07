@@ -63,10 +63,14 @@ pass "no Secret value is in any rendered file"
 
 section "delete what Pacto installed, then install the export"
 helm uninstall pacto-operator -n "$NS" --wait --timeout 180s
-for sel in "app.kubernetes.io/managed-by in (pacto,pacto-operator,pacto-delivery-recorder)" "app.kubernetes.io/part-of=pacto"; do
-  kubectl delete clusterrole,clusterrolebinding -l "$sel" --ignore-not-found >/dev/null
-done
+# The namespace goes first: an operator still terminating in it could apply
+# its ClusterRole again after a cluster-scoped delete. Deleting the namespace
+# garbage-collects the dashboard's ClusterRole and binding (they name it as
+# their owner); the selector sweep then catches anything left unowned.
 kubectl delete ns "$NS" --wait --timeout=180s
+for sel in "app.kubernetes.io/managed-by in (pacto,pacto-operator,pacto-delivery-recorder)" "app.kubernetes.io/part-of=pacto"; do
+  kubectl delete clusterrole,clusterrolebinding -l "$sel" --ignore-not-found --wait >/dev/null
+done
 helm install pacto-installation "$WORK/first" -n "$NS" --create-namespace -f "$WORK/supplied.yaml" --wait --timeout 180s
 wait_ready pacto-operator
 pass "the exported chart installs"

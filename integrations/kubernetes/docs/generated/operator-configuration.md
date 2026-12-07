@@ -39,21 +39,23 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-crossplane-adapter-image` | `string` |  | chart value | The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto. |
 | `-crossplane-adapter-memory-limit` | `string` |  | chart value | Memory limit for the Crossplane provider adapter container. Empty uses the built-in default. |
 | `-crossplane-adapter-memory-request` | `string` |  | chart value | Memory request for the Crossplane provider adapter container. Empty uses the built-in default. |
-| `-crossplane-adapter-provider-repositories` | `string` |  | chart value | Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry. |
+| `-crossplane-adapter-provider-repositories` | `value` |  | chart value | Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry. |
 | `-crossplane-adapter-recorder-trust` | `string` |  | chart value | namespace/name of the ConfigMap the delivery recorder publishes its identity in. Required with --crossplane-adapter-auto. |
 | `-crossplane-adapter-records-repository` | `string` |  | chart value | The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto. |
 | `-crossplane-offerings` | `bool` | `true` | chart value | Push each Crossplane XRD as an inferred offering to &lt;registry&gt;/pacto-inferred/crossplane-&lt;clusterID&gt;/services. Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions. |
 | `-dashboard-allow-anonymous` | `bool` |  | chart value | Serve the dashboard without sign-in when neither an issuer nor token sign-in is set; everyone who reaches it reads what its ServiceAccount reads. |
+| `-dashboard-allowed-hosts` | `string` |  | chart value | With --dashboard-allow-anonymous, the comma-separated names the dashboard is reached on (its Ingress or HTTPRoute hosts); it answers no other Host beyond loopback, IP addresses and cluster-internal names. |
 | `-dashboard-backstage-token-key` | `string` | `token` | chart value | Key of the reader token in that Secret. |
 | `-dashboard-backstage-token-secret` | `string` |  | chart value | Secret in the operator namespace holding the catalog reader token, which the dashboard sends only to --dashboard-backstage-url; the operator never reads it. |
 | `-dashboard-backstage-url` | `string` |  | chart value | Base URL of a Backstage catalog whose owners, systems and dependencies the dashboard shows as inferred values. |
-| `-dashboard-badges` | `string` |  | chart value | Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. |
+| `-dashboard-badges` | `value` |  | chart value | Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. |
 | `-dashboard-cpu-limit` | `string` |  | chart value | CPU limit for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-cpu-request` | `string` |  | chart value | CPU request for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-declare-registry-secret` | `string` |  | chart value | An existing kubernetes.io/dockerconfigjson Secret in the operator namespace with push access to --dashboard-registry, mounted for the dashboard's Declare writer only. Empty: the dashboard plans only. |
 | `-dashboard-delivery-namespace` | `string` |  | chart value | Namespace Pacto delivery runs in, whose published identity policy the dashboard reads; empty means pacto-delivery. |
 | `-dashboard-delivery-trust-configmap` | `string` |  | chart value | ConfigMap in the operator namespace holding the trust config the dashboard verifies delivery records with, so History reads signed records. |
 | `-dashboard-delivery-trust-key` | `string` | `trust.yaml` | chart value | Key of the trust config in that ConfigMap. |
+| `-dashboard-drafts-ttl` | `duration` |  | chart value | How long a draft an agent plans over the dashboard's /mcp stays pending before it expires (at most 744h). Zero: the dashboard's default, 168h. |
 | `-dashboard-external-catalog` | `string` |  | chart value | Organization external catalog the dashboard merges over Pacto's default, as oci://REPOSITORY@sha256:DIGEST. |
 | `-dashboard-fingerprints-configmap` | `string` |  | chart value | ConfigMap in the operator namespace holding the workload manager and promoter fingerprints (fingerprints.yaml) the dashboard reads as --fingerprints. |
 | `-dashboard-fulcio-url` | `string` |  | chart value | Fulcio the dashboard gets a person's signing certificate from (empty: public-good Sigstore). |
@@ -72,7 +74,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-dashboard-oidc-client-secret-key` | `string` | `client-secret` | chart value | Key of the client secret in that Secret. |
 | `-dashboard-oidc-client-secret-name` | `string` |  | chart value | Secret in the operator namespace holding the client secret, passed to the dashboard by secretKeyRef. |
 | `-dashboard-oidc-display-name` | `string` |  | chart value | The identity provider's name on the dashboard's sign-in button, as in Sign in with Keycloak (empty: OIDC). |
-| `-dashboard-oidc-extra-scopes` | `string` |  | chart value | Comma-separated scopes beyond openid, profile and groups. |
+| `-dashboard-oidc-extra-scopes` | `value` |  | chart value | Comma-separated scopes beyond openid, profile and groups. |
 | `-dashboard-oidc-groups-claim` | `string` |  | chart value | ID token claim the API server takes the groups from; must match its claim mapping (empty: groups). |
 | `-dashboard-oidc-groups-prefix` | `string` |  | chart value | Prefix the API server puts before every group; must match its claim mapping. |
 | `-dashboard-oidc-internal-issuer-url` | `string` |  | chart value | Where the dashboard reaches the issuer when it differs from the public issuer URL browsers use, such as an in-cluster Service; ID tokens must still name the public issuer. |
@@ -130,14 +132,16 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-idp-namespace-guard` | `string` |  | chart value | Profile platform: what the chart decided about the namespace guard (on, off, adapter-disabled, crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on. |
 | `-idp-namespace-guard-binding` | `string` |  | chart value | Profile platform: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses. |
 | `-idp-recorder` | `string` |  | chart value | Profile platform: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on. |
+| `-image-pull-secret` | `value` |  | chart value | Secret the managed workloads (dashboard, Evidence Server, provider adapter, producer installer and node agent) pull their images with (repeatable). It must exist in each workload's namespace. |
+| `-installation-key-algorithm` | `string` | `ed25519` | chart value | Algorithm of the installation key the operator creates: ed25519, mlDsa44, mlDsa65, mlDsa87. mlDsa* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start. |
 | `-interface-name-match-discovery` | `bool` |  | chart value | Enable resolving an unbound interface's Service port by matching a Service port whose name equals the interface name (positive availability assist only; never produces an absent or error result). |
 | `-kernel-evidence-namespace` | `string` |  | chart value | Namespace the node agent publishes NodeRuntimeObservation objects and heartbeat Leases to. Empty uses --node-agent-namespace. |
 | `-kernel-evidence-staleness` | `duration` |  | chart value | How old a node's heartbeat (its Lease renewal, or the observation's lastPublished without a Lease) may be before its evidence reads stale. 0 uses three times the publish interval the node agent reports. |
 | `-kubeconfig` | `string` |  | no | Paths to a kubeconfig. Only required if out-of-cluster. |
 | `-leader-elect` | `bool` |  | chart value | Enable leader election for controller manager. Enabling this will ensure there is only one active controller manager. |
-| `-member-allow-environments` | `string` |  | chart value | Comma-separated environments member requests are taken for, among those the cluster name hosts; empty takes them all. |
-| `-member-allow-namespaces` | `string` |  | chart value | Comma-separated namespaces member requests are taken for, among the watched ones; empty takes every watched namespace. |
-| `-member-allow-services` | `string` |  | chart value | Comma-separated service name patterns member requests are taken for; empty takes every service. |
+| `-member-allow-environments` | `value` |  | chart value | Comma-separated environments member requests are taken for, among those the cluster name hosts; empty takes them all. |
+| `-member-allow-namespaces` | `value` |  | chart value | Comma-separated namespaces member requests are taken for, among the watched ones; empty takes every watched namespace. |
+| `-member-allow-services` | `value` |  | chart value | Comma-separated service name patterns member requests are taken for; empty takes every service. |
 | `-member-requests` | `bool` |  | chart value | Take member requests: the elected leader reads this cluster's request stream in &lt;registry&gt;/pacto-targets and raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's approver signers verify, its RBAC allows and its allowlist takes. Needs --registry and --delivery-policy-configmap. |
 | `-member-streams-repository` | `string` |  | chart value | The delivery recorder's streams repository: the join block names it and lists the Stages that record a stream. Empty lists no Stage. |
 | `-metrics-bind-address` | `string` | `:8080` | chart value | The address the metrics endpoint binds to. Use :8443 for HTTPS or :8080 for HTTP, or set to 0 to disable the metrics service. |
@@ -148,7 +152,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-node-agent-cpu-limit` | `string` |  | chart value | CPU limit for the node agent container. Empty uses the built-in default. |
 | `-node-agent-cpu-request` | `string` |  | chart value | CPU request for the node agent container. Empty uses the built-in default. |
 | `-node-agent-image` | `string` |  | chart value | Image the node agent runs pacto agent from. Empty uses the dashboard image this binary was built with, the runtime image the Evidence Server runs too. |
-| `-node-agent-image-pull-secret` | `value` |  | chart value | Secret the node agent's ServiceAccount pulls its image with (repeatable). |
+| `-node-agent-image-pull-secret` | `value` |  | no | Deprecated: use --image-pull-secret, which it adds to. |
 | `-node-agent-memory-limit` | `string` |  | chart value | Memory limit for the node agent container. Empty uses the built-in default. |
 | `-node-agent-memory-request` | `string` |  | chart value | Memory request for the node agent container. Empty uses the built-in default. |
 | `-node-agent-namespace` | `string` | `pacto-node-agent` | always on | Dedicated namespace the node agent runs and publishes in. The operator labels it privileged for Pod Security, so it must not be the operator namespace. |
@@ -177,6 +181,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-terraform-state` | `value` |  | chart value | A remote Terraform or OpenTofu state to read managed resources from (repeatable), written s3://&lt;bucket&gt;/&lt;key&gt;?region=&lt;region&gt;, gs://&lt;bucket&gt;/&lt;object&gt; or azurerm://&lt;account&gt;/&lt;container&gt;/&lt;key&gt;. Read through the operator's workload identity; only resource types, ids, regions and engines are kept. |
 | `-trusted-root` | `string` |  | chart value | File holding a Sigstore trusted root (trusted_root.json) that the signatures of an owner change must chain to. Empty fetches public-good Sigstore's root through TUF, caching nothing on disk. |
 | `-version` | `bool` |  | no | Print version information and exit. |
+| `-vulnerability-scan-max-age` | `string` |  | chart value | The chart value vulnerabilities.scanMaxAge, a Go duration, advertised in the detected ConfigMap: the scan age pacto fleet affected applies when a query names none. |
 | `-watch-namespace` | `string` |  | no | Deprecated: use --watch-namespaces. Merged into the --watch-namespaces list. |
 | `-watch-namespaces` | `string` |  | chart value | Restrict the controller and the managed dashboard to these namespaces (comma-separated). Empty (default) means cluster-wide. |
 | `-workload-identity` | `string` |  | chart value | The workload identity bound to the operator ServiceAccount, written &lt;cloud&gt;=&lt;value&gt;, the value being a role ARN, a service account email or a client id; the chart renders it from serviceAccount.annotations. Empty reads the identity webhooks' environment. |

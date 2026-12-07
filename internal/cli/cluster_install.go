@@ -54,6 +54,7 @@ func newClusterInstallCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.C
 	cmd.Flags().String("hub-url", "", "the hub's https:// or wss:// URL, set as hub.url on every member")
 	cmd.Flags().String("chart", delivery.DefaultMemberChart, "the chart reference, for a mirror")
 	cmd.Flags().String("chart-version", "", "the chart version to install (default the version the hub's operator advertises)")
+	cmd.Flags().String("chart-digest", "", "pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (--from flux only)")
 	cmd.Flags().Bool("push", false, "push the files to <registry>/pacto-targets with your registry credentials and pin the bootstrap to their digest")
 	cmd.Flags().String("digest", "", "pin the Flux bootstrap to an install pushed earlier, sha256:<64 hex> (--from flux only)")
 	cmd.Flags().Bool("insecure-registry", false, "members, and --push, reach the registry over plain HTTP, for a local registry only (the member list read follows PACTO_INSECURE_REGISTRIES)")
@@ -75,7 +76,7 @@ func clusterInstall(cmd *cobra.Command, svc *app.Service, d deps) (memberInstall
 		return memberInstall{}, err
 	}
 	o := delivery.MemberInstallOptions{Engine: flag("from"), HubURL: flag("hub-url"), Chart: flag("chart"), ChartVersion: flag("chart-version"),
-		Digest: flag("digest"), InsecureRegistry: insecure}
+		ChartDigest: flag("chart-digest"), Digest: flag("digest"), InsecureRegistry: insecure}
 	matched := func(ctx context.Context) delivery.ClusterJoinList {
 		return visibleJoins(svc.ClusterJoins(ctx, opts), true, nil)
 	}

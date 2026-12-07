@@ -265,8 +265,13 @@ func TestResultDeclared(t *testing.T) {
 	if res.Installation.Profile[0] != "hardened" {
 		t.Error("Declared shares the block's profile")
 	}
-	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Profile != nil {
-		t.Errorf("a block with no profile declared %v", d.Profile)
+	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Profile != nil || d.ScanMaxAge != 0 {
+		t.Errorf("a block with no profile or scan age declared %v %v", d.Profile, d.ScanMaxAge)
+	}
+	for adv, want := range map[string]time.Duration{"72h": 72 * time.Hour, "7d": 0, "-1h": 0} {
+		if d := (Result{Installation: &Installation{ScanMaxAge: adv}}).Declared("x"); d.ScanMaxAge != want {
+			t.Errorf("scan age %q declared %v, want %v", adv, d.ScanMaxAge, want)
+		}
 	}
 }
 
@@ -478,13 +483,16 @@ func TestProviderConfigsBounded(t *testing.T) {
 // an empty, read list; one that does not validate decodes as unread.
 func TestInstallationBlocksRoundTrip(t *testing.T) {
 	in := &block.Trust{Publishers: []block.Publisher{{Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
-		Catalogs: []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}}}
+		Catalogs:           []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
+		RequirePostQuantum: true}
 	res, err := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: in}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := res.Declared("x")
-	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" {
+	// blocks.requirePostQuantum reaches every surface that reads the
+	// advertisement: the dashboard, the MCP tools and pacto block --detected.
+	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" || !d.Trust.RequirePostQuantum {
 		t.Fatalf("trust = %+v", d.Trust)
 	}
 	d.Trust.Publishers[0].Identity = "changed"

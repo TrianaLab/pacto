@@ -135,6 +135,10 @@ func TestArgoCDFailures(t *testing.T) {
 		if !strings.Contains(o.Status.Message, "spec.source.targetRevision of Application payments") {
 			t.Fatalf("names the Argo CD field: %q", o.Status.Message)
 		}
+		if !strings.Contains(o.Status.Message, "Next: hand the field to Pacto") ||
+			!strings.Contains(o.Status.Message, "--stage payments-prod --type unfreeze") {
+			t.Fatalf("names the handover of the field, on this Stage: %q", o.Status.Message)
+		}
 	})
 	t.Run("a missing Application waits", func(t *testing.T) {
 		e := newEnv(t, argoStage(dA))

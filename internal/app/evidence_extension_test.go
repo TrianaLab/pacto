@@ -49,7 +49,7 @@ func extensionFixtureOn(t *testing.T, host string) extensionFixture {
 		trustPath: filepath.Join(t.TempDir(), "trust.yaml"), keys: map[string]KeyPair{}}
 	dir := filepath.Dir(f.trustPath)
 	for _, p := range []string{"acme-backup", "other"} {
-		if f.keys[p], err = (&Service{}).GenerateKey(dir, p, p, false); err != nil {
+		if f.keys[p], err = (&Service{}).GenerateKey(dir, p, p, "", false); err != nil {
 			t.Fatal(err)
 		}
 	}

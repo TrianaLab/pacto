@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -283,7 +284,7 @@ func walkFields(doc map[string]any, ref string) ([]FieldDetail, []string) {
 		}
 		props, _ := node["properties"].(map[string]any)
 		required, _ := node["required"].([]any)
-		for _, name := range sortedKeys(props) {
+		for _, name := range slices.Sorted(maps.Keys(props)) {
 			child, ok := props[name].(map[string]any)
 			if !ok {
 				continue

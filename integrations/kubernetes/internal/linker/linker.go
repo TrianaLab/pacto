@@ -35,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -304,7 +305,7 @@ func (l *Linker) judge(ctx context.Context, wk Workload, link Link, service stri
 		Status: pactov1.PactoStatus{ObservationWindows: l.windows[Key{wk.Namespace, wk.Kind, wk.Name}]},
 	}
 	evaluate := l.Evaluate
-	if link.Signal == fleet.LinkSignalAnnotation && !l.Index.Indexed(refRepository(link.Ref)) {
+	if link.Signal == fleet.LinkSignalAnnotation && !l.Index.Indexed(contract.OCIRepository(link.Ref)) {
 		evaluate = l.EvaluateAnonymous
 	}
 	evaluate(ctx, p)
@@ -537,15 +538,4 @@ func (l *Linker) listAll(ctx context.Context, list client.ObjectList, ns string)
 			return apimeta.SetList(list, items)
 		}
 	}
-}
-
-// refRepository is the repository of an oci:// reference, tag and digest
-// removed.
-func refRepository(ref string) string {
-	rest := strings.TrimPrefix(ref, "oci://")
-	rest, _, _ = strings.Cut(rest, "@")
-	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "/") {
-		rest = rest[:i]
-	}
-	return rest
 }

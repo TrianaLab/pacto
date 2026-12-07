@@ -6,7 +6,7 @@ The **default** server exposes the three contract-file tools below, the building
 | `pacto_check` | Validate a contract and return errors, warnings and actionable improvement suggestions. |
 | `pacto_schema` | Return the Pacto format explanation and full JSON Schema reference. |
 
-These three contract-file tools operate on local contract directories (they read and write `pacto.yaml` on disk) and accept no `oci://` refs. Over HTTP the server serves only `pacto_schema` of the three, and `pacto_block_plan` drafts only a new contract.
+These three contract-file tools operate on local contract directories (they read and write `pacto.yaml` on disk) and accept no `oci://` refs. Over HTTP the server serves only `pacto_schema` of the three, and `pacto_block_plan` answers every plan as a draft that waits for a person.
 
 ### Server modes
 

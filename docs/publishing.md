@@ -239,7 +239,7 @@ still succeeds; publishing the current version again writes a missing entry.
 - **Owner.** The owner is carried only when the
   [owner rule](owner-setting.md) accepts the declaration, which needs an owner
   policy CI can read. Otherwise the plan prints
-  `owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b), not carried: no owner policy readable from CI: <why>`.
+  `owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b…), not carried: no owner policy readable from CI: <why>`.
   Only a CI publish or a judged declaration sets the owner the rule starts
   from: a release pushed with registry write alone never does.
 - **Ranges.** A range is carried only when an owner of the service signed the

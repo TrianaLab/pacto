@@ -40,8 +40,9 @@
 #   8. once each Stage of payments shipped one verified promote with a person
 #      (spec.autonomy.proposeAfter=1) and production runs a passing readiness,
 #      the promoter raises exactly one autonomy-ramp operation; carol approves
-#      it once, staging and preview stop asking a person and production keeps
-#      approval.always;
+#      it once, staging and preview (a confirmed leaf beside the platform
+#      map's ladder, which ends none) stop asking a person and production,
+#      the end of the map's ladder, keeps approval.always;
 #  8b. day-2 on the hand-written orders Stage: a kubectl edit of its
 #      Deployment is reported as a change without a plan (status and Stage
 #      row, with its witnessed unplanned-change operation); alice's restart
@@ -358,6 +359,11 @@ flux_of() { # NS NAME — the Flux objects Pacto names NAME in NS
   kubectl -n "$1" get ocirepository,kustomization,helmrelease -o name 2>/dev/null | grep "/$2\$" || true
 }
 
+# seeded — the view offers the chart ladder as the seed draft of the platform map.
+seeded() { view | jq -e '.seed.ladders == [{name: "default", path: ["staging", "production"]}]' >/dev/null; }
+eventually 40 seeded || fail "with no platform map published the view offers no seed draft of the chart ladder: $(view)"
+pass "with no platform map published, the view offers the chart ladder as the seed draft a person signs"
+
 section "STEP 1: payments gets two managed Stages, each on suspended Flux objects, and no deployer yet"
 eventually 80 has_stage staging payments-staging || fail "no Stage staging/payments-staging appeared: $(row payments staging) $(view)"
 eventually 40 has_stage production payments-production || fail "no Stage production/payments-production appeared: $(row payments production)"
@@ -586,7 +592,9 @@ eventually 60 one_ramp || fail "the promoter did not raise exactly one autonomy-
 RAMP="$(ramps)"
 RNS="${RAMP%/*}" RAMP="${RAMP#*/}"
 # The anchor is payments' first Stage in ladder order: preview and staging
-# both take the registry, and preview/payments-preview sorts first.
+# both take the registry, and preview/payments-preview sorts first. preview
+# is a confirmed leaf beside the platform map's ladder: it ends none, so the
+# ramp lifts it.
 [ "$RNS" = preview ] && [[ "$RAMP" == payments-preview-ramp-* ]] || fail "the ramp is not raised on preview/payments-preview: $RNS/$RAMP"
 kubectl -n "$RNS" get operation "$RAMP" -o json | jq -e --arg c "system:serviceaccount:${DNS}:pacto-operator-delivery" \
   '.spec.params.stages == ["preview/payments-preview", "staging/payments-staging"] and .spec.actor.user == $c' >/dev/null \

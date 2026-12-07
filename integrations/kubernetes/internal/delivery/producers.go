@@ -9,7 +9,6 @@ package delivery
 
 import (
 	"context"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -17,7 +16,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/ucond"
 )
 
 // producerKinds are the producer package kinds a cluster can hold.
@@ -62,21 +63,16 @@ func InstalledProducers(ctx context.Context, c client.Reader, files HostedFiles)
 func installedProducer(u unstructured.Unstructured) block.InstalledProducer {
 	pkg, _, _ := unstructured.NestedString(u.Object, "spec", "package")
 	resolved, _, _ := unstructured.NestedString(u.Object, "status", "resolvedPackage")
-	_, digest, _ := strings.Cut(resolved, "@")
+	_, digest := contract.SplitOCIDigest(resolved)
 	if digest == "" {
-		_, digest, _ = strings.Cut(pkg, "@")
+		_, digest = contract.SplitOCIDigest(pkg)
 	}
 	health := "unknown"
-	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, c := range conds {
-		if m, _ := c.(map[string]any); m["type"] == "Healthy" {
-			switch m["status"] {
-			case "True":
-				health = "healthy"
-			case "False":
-				health = "unhealthy"
-			}
-		}
+	switch ucond.ByType(u.Object)["Healthy"].Status {
+	case "True":
+		health = "healthy"
+	case "False":
+		health = "unhealthy"
 	}
 	return block.InstalledProducer{Name: u.GetName(), Package: pkg, Digest: digest, Health: health}
 }

@@ -91,6 +91,8 @@ type StageRow struct {
 	Applier *ApplierStatus `json:"applier,omitempty" doc:"Who manages the workloads the Stage delivers, as the promoter observed it against spec.applyRef (status.applier); absent when the promoter has not reported it"`
 
 	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty" doc:"The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log"`
+
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty" doc:"The error budget the promoter last read (status.errorBudget)"`
 }
 
 // Watch is the Watched condition as a row shows it.
@@ -171,7 +173,8 @@ func RowOf(st StageObject, in RowInput) StageRow {
 		Environment: st.Spec.Environment, Pointer: ss.Pointer, Verified: slices.Contains(ss.Verified, ss.Pointer),
 		Failed: slices.Contains(ss.FailedDigests, ss.Pointer), Frozen: ss.Frozen, FrozenReason: ss.FrozenReason, AutoHold: ss.AutoHold,
 		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Actions: []string{},
-		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier, UnplannedChange: ss.UnplannedChange}
+		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier, UnplannedChange: ss.UnplannedChange,
+		ErrorBudget: ss.ErrorBudget}
 	if ss.Pointer != "" {
 		run := in.Read[ss.Pointer]
 		row.Version, row.ContractRef, row.SourceRevision = run.Version, run.Contract, run.Source
@@ -289,7 +292,7 @@ func promoteRefusal(st StageObject, class ActorClass, row *StageRow, ready *Cond
 	case ss.Candidate == ss.Pointer:
 		return "the Stage runs its newest candidate"
 	case !MayRaise(TypePromote, class, false):
-		return classPhrase(class) + " may not raise a promote"
+		return ClassPhrase(class) + " may not raise a promote"
 	}
 	return ""
 }
@@ -301,7 +304,7 @@ func unfreezeOffer(caller Caller, running Described) Offer {
 	o := Offer{Action: "unfreeze"}
 	switch {
 	case !MayRaise(TypeUnfreeze, caller.Class, false):
-		o.Reason = classPhrase(caller.Class) + " may not raise an unfreeze"
+		o.Reason = ClassPhrase(caller.Class) + " may not raise an unfreeze"
 	case mayUnfreeze(caller, running.Team):
 		o.Available, o.Reason = true, "unfreezes the Stage"
 	case running.Team != "":
@@ -318,7 +321,7 @@ func unfreezeOffer(caller Caller, running Described) Offer {
 
 func freezeOffer(class ActorClass, pointer, version string) Offer {
 	if !MayRaise(TypeFreeze, class, false) {
-		return Offer{Action: "freeze", Reason: classPhrase(class) + " may not raise a freeze"}
+		return Offer{Action: "freeze", Reason: ClassPhrase(class) + " may not raise a freeze"}
 	}
 	return Offer{Action: "freeze", Available: true, Reason: "freezes the Stage on " + cmp.Or(version, short(pointer))}
 }
@@ -339,8 +342,8 @@ func mayUnfreeze(caller Caller, team string) bool {
 	return caller.Policy.InTeams(caller.Groups, teams)
 }
 
-// classPhrase names a class in a sentence.
-func classPhrase(c ActorClass) string {
+// ClassPhrase names a class in a sentence, with its article ("an agent").
+func ClassPhrase(c ActorClass) string {
 	switch c {
 	case ClassHuman:
 		return "a person"
@@ -465,7 +468,7 @@ func undoRunning(status StageStatus, e HistoryEntry, class ActorClass) (bool, st
 	const gone = "; if its Operation is gone from the cluster, undo is a promote back: open undo for the plan"
 	switch {
 	case !MayRaise(TypeRollback, class, false):
-		return false, classPhrase(class) + " may not raise a rollback; break-glass moves the pointer with an override: pacto delivery propose --type override" + gone
+		return false, ClassPhrase(class) + " may not raise a rollback; break-glass moves the pointer with an override: pacto delivery propose --type override" + gone
 	case !mayUndo(e.Type, class):
 		return false, "only a person or break-glass undoes a rollback or an override; propose a promote to " + short(before) + " instead" + gone
 	case before == "":
@@ -494,7 +497,7 @@ func undoMovedOn(st StageObject, before string, class ActorClass) (bool, string)
 	case CurrentLevel(st.Spec, status) == LevelObserve:
 		return false, "the Stage observes: GitOps owns the applyRef, so going back is a promote it refuses; propose an autonomy change to advise first"
 	case !MayRaise(TypePromote, class, false):
-		return false, classPhrase(class) + " may not raise the promote back"
+		return false, ClassPhrase(class) + " may not raise the promote back"
 	}
 	return true, "the Stage changed since; going back to " + short(before) + " is a promote, and every gate runs"
 }

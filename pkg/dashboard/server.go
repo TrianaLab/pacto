@@ -111,6 +111,9 @@ type Options struct {
 	// BlockWrites registers POST /api/block/plan and /api/block/publish
 	// beside the reads; nil registers neither.
 	BlockWrites BlockWriter
+	// Drafts, with Blocks, registers the pending agent drafts routes
+	// (/api/block/drafts): list and withdraw, and publish with BlockWrites.
+	Drafts BlockDrafts
 	// CreateService plans and carries out creating a service from a declared
 	// golden path for the person behind a request. Nil registers neither
 	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that
@@ -222,7 +225,8 @@ func APIConfig() huma.Config {
 			// the same name in the shared OpenAPI component registry. Non-fleet
 			// types keep their default names, so existing schemas are unchanged.
 			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				Schemas:         huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				SecuritySchemes: securitySchemes(),
 			},
 		},
 		OpenAPIPath:   "/openapi",
@@ -428,6 +432,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)
+	declareSecurity(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live

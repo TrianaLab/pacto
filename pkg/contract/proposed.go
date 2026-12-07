@@ -3,7 +3,7 @@ package contract
 import (
 	"fmt"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // ProposedRange is ^MAJOR.MINOR.0 of the lowest strict-semver version, ""
@@ -12,7 +12,7 @@ import (
 func ProposedRange(versions []string) string {
 	var low *semver.Version
 	for _, s := range versions {
-		if v, err := semver.StrictNewVersion(s); err == nil && (low == nil || v.LessThan(low)) {
+		if v, err := semver.Parse(s, semver.Strict); err == nil && (low == nil || v.LessThan(low)) {
 			low = v
 		}
 	}

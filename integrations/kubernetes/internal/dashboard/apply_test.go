@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -72,77 +74,100 @@ func TestDeploymentAC_WithOwnerRef(t *testing.T) {
 	}
 }
 
-func TestDeploymentAC_Auth(t *testing.T) {
-	cfg := Config{Enabled: true, Image: "img:v1", Namespace: "ns", MiraURL: "http://mira:8080",
+func authTestConfig() Config {
+	return Config{Enabled: true, Image: "img:v1", Namespace: "ns", MiraURL: "http://mira:8080",
 		Auth: AuthConfig{IssuerURL: "https://idp", ClientID: "pacto-dashboard", RedirectURL: "https://dash/auth/callback",
 			ExtraScopes: []string{"a", "b"}, ClientSecretName: "oidc", UsernameClaim: "email", UsernamePrefix: "-",
-			GroupsClaim: "roles", GroupsPrefix: "oidc:", SessionIdleTimeout: 30 * time.Minute, SessionMaxAge: 8 * time.Hour, TokenLogin: true},
+			GroupsClaim: "roles", GroupsPrefix: "oidc:", SessionIdleTimeout: 30 * time.Minute, SessionMaxAge: 8 * time.Hour,
+			TokenLogin: true},
 		DeliveryNamespace: "delivery"}
-	deploy := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
+}
+
+func TestDeploymentAC_Auth(t *testing.T) {
+	deploy := deploymentAC(authTestConfig()).(*appsv1ac.DeploymentApplyConfiguration)
 	// Sessions live in one process's memory, so a signed-in dashboard must stay
 	// one replica: a second replica would sign people out at random.
 	if *deploy.Spec.Replicas != 1 {
 		t.Fatalf("sign-in sessions need one replica, got %d", *deploy.Spec.Replicas)
 	}
-	env := map[string]corev1ac.EnvVarApplyConfiguration{}
-	for _, e := range deploy.Spec.Template.Spec.Containers[0].Env {
-		env[*e.Name] = e
-	}
-	for name, want := range map[string]string{"PACTO_DASHBOARD_OIDC_ISSUER_URL": "https://idp", "PACTO_DASHBOARD_OIDC_CLIENT_ID": "pacto-dashboard",
+	env := envByName(deploy.Spec.Template.Spec)
+	for name, want := range map[string]string{"PACTO_DASHBOARD_OIDC_ISSUER_URL": "https://idp",
+		"PACTO_DASHBOARD_OIDC_CLIENT_ID":    "pacto-dashboard",
 		"PACTO_DASHBOARD_OIDC_REDIRECT_URL": "https://dash/auth/callback", "PACTO_DASHBOARD_OIDC_EXTRA_SCOPES": "a b",
 		"PACTO_DASHBOARD_MIRA_URL": "http://mira:8080", "PACTO_DASHBOARD_DELIVERY_NAMESPACE": "delivery",
-		"PACTO_DASHBOARD_OIDC_USERNAME_CLAIM": "email", "PACTO_DASHBOARD_OIDC_USERNAME_PREFIX": "-", "PACTO_DASHBOARD_OIDC_GROUPS_CLAIM": "roles",
-		"PACTO_DASHBOARD_OIDC_GROUPS_PREFIX": "oidc:", "PACTO_DASHBOARD_SESSION_IDLE_TIMEOUT": "30m0s", "PACTO_DASHBOARD_SESSION_MAX_AGE": "8h0m0s",
-		"PACTO_DASHBOARD_TOKEN_LOGIN": "true"} {
+		"PACTO_DASHBOARD_OIDC_USERNAME_CLAIM": "email", "PACTO_DASHBOARD_OIDC_USERNAME_PREFIX": "-",
+		"PACTO_DASHBOARD_OIDC_GROUPS_CLAIM":  "roles",
+		"PACTO_DASHBOARD_OIDC_GROUPS_PREFIX": "oidc:", "PACTO_DASHBOARD_SESSION_IDLE_TIMEOUT": "30m0s",
+		"PACTO_DASHBOARD_SESSION_MAX_AGE": "8h0m0s",
+		"PACTO_DASHBOARD_TOKEN_LOGIN":     "true"} {
 		if e, ok := env[name]; !ok || *e.Value != want {
 			t.Errorf("%s: want %q, got %+v", name, want, e)
 		}
 	}
 	secret := env["PACTO_DASHBOARD_OIDC_CLIENT_SECRET"]
-	if secret.Value != nil || *secret.ValueFrom.SecretKeyRef.Name != "oidc" || *secret.ValueFrom.SecretKeyRef.Key != "client-secret" {
+	if secret.Value != nil || *secret.ValueFrom.SecretKeyRef.Name != "oidc" ||
+		*secret.ValueFrom.SecretKeyRef.Key != "client-secret" {
 		t.Fatalf("the client secret goes by secretKeyRef only: %+v", secret)
 	}
+}
+
+func TestDeploymentAC_AuthCustomSecretKey(t *testing.T) {
+	cfg := authTestConfig()
 	cfg.Auth.ClientSecretKey = "secret"
-	for _, e := range deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration).Spec.Template.Spec.Containers[0].Env {
+	for _, e := range podSpec(cfg).Containers[0].Env {
 		if *e.Name == "PACTO_DASHBOARD_OIDC_CLIENT_SECRET" && *e.ValueFrom.SecretKeyRef.Key != "secret" {
 			t.Fatal("a custom key is used")
 		}
 	}
-	for _, e := range deploymentAC(Config{Image: "i", Namespace: "n"}).(*appsv1ac.DeploymentApplyConfiguration).Spec.Template.Spec.Containers[0].Env {
-		if strings.Contains(*e.Name, "OIDC") || strings.Contains(*e.Name, "MIRA") || strings.Contains(*e.Name, "SESSION") || strings.Contains(*e.Name, "TOKEN") {
+}
+
+func TestDeploymentAC_NoAuthNoSignInEnv(t *testing.T) {
+	for _, e := range podSpec(Config{Image: "i", Namespace: "n"}).Containers[0].Env {
+		if strings.Contains(*e.Name, "OIDC") || strings.Contains(*e.Name, "MIRA") || strings.Contains(*e.Name, "SESSION") ||
+			strings.Contains(*e.Name, "TOKEN") {
 			t.Errorf("no sign-in configured, no %s", *e.Name)
 		}
 	}
+}
+
+// authVolumeSpec is the dashboard's literal env and its volumes by name for
+// cfg, failing on a mount with no volume or a writable one other than cache
+// and the bounded scratch /tmp.
+func authVolumeSpec(t *testing.T, cfg Config) (map[string]string, map[string]corev1ac.VolumeApplyConfiguration) {
+	t.Helper()
+	pod := podSpec(cfg)
+	env := map[string]string{}
+	for _, e := range pod.Containers[0].Env {
+		if e.Value != nil {
+			env[*e.Name] = *e.Value
+		}
+	}
+	vols := map[string]corev1ac.VolumeApplyConfiguration{}
+	for _, v := range pod.Volumes {
+		vols[*v.Name] = v
+	}
+	for _, m := range pod.Containers[0].VolumeMounts {
+		if _, ok := vols[*m.Name]; !ok || (*m.Name != "cache" && *m.Name != "tmp" && !*m.ReadOnly) {
+			t.Errorf("mount %s: no volume or writable", *m.Name)
+		}
+	}
+	if tmp := vols["tmp"]; tmp.EmptyDir == nil || tmp.EmptyDir.SizeLimit == nil || tmp.EmptyDir.SizeLimit.Cmp(resource.MustParse("256Mi")) != 0 {
+		t.Errorf("the scratch /tmp is no bounded emptyDir: %+v", tmp)
+	}
+	return env, vols
 }
 
 // TestDeploymentAC_AuthVolumes: the issuer CA bundle and the delivery trust
 // config mount read-only, only the key the dashboard reads, and the dashboard
 // is told the file.
 func TestDeploymentAC_AuthVolumes(t *testing.T) {
-	spec := func(cfg Config) (map[string]string, map[string]corev1ac.VolumeApplyConfiguration) {
-		pod := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration).Spec.Template.Spec
-		env := map[string]string{}
-		for _, e := range pod.Containers[0].Env {
-			if e.Value != nil {
-				env[*e.Name] = *e.Value
-			}
-		}
-		vols := map[string]corev1ac.VolumeApplyConfiguration{}
-		for _, v := range pod.Volumes {
-			vols[*v.Name] = v
-		}
-		for _, m := range pod.Containers[0].VolumeMounts {
-			if _, ok := vols[*m.Name]; !ok || (*m.Name != "cache" && !*m.ReadOnly) {
-				t.Errorf("mount %s: no volume or writable", *m.Name)
-			}
-		}
-		return env, vols
-	}
-	cfg := Config{Image: "i", Namespace: "n", Auth: AuthConfig{IssuerURL: "https://idp", InternalIssuerURL: "http://idp.platform:5556",
-		DisplayName: "Keycloak", CAConfigMap: "corp-ca"}, DeliveryTrust: KeyRef{Name: "trust"}}
-	env, vols := spec(cfg)
-	for name, want := range map[string]string{"PACTO_DASHBOARD_OIDC_INTERNAL_ISSUER_URL": "http://idp.platform:5556", "PACTO_DASHBOARD_OIDC_DISPLAY_NAME": "Keycloak",
-		"PACTO_DASHBOARD_OIDC_CA_FILE": "/etc/pacto/oidc-ca/ca.crt", "PACTO_DASHBOARD_DELIVERY_TRUST": "/etc/pacto/delivery-trust/trust.yaml"} {
+	cfg := Config{Image: "i", Namespace: "n", Auth: AuthConfig{IssuerURL: "https://idp",
+		InternalIssuerURL: "http://idp.platform:5556", DisplayName: "Keycloak", CAConfigMap: "corp-ca"},
+		DeliveryTrust: KeyRef{Name: "trust"}}
+	env, vols := authVolumeSpec(t, cfg)
+	for name, want := range map[string]string{"PACTO_DASHBOARD_OIDC_INTERNAL_ISSUER_URL": "http://idp.platform:5556",
+		"PACTO_DASHBOARD_OIDC_DISPLAY_NAME": "Keycloak", "PACTO_DASHBOARD_OIDC_CA_FILE": "/etc/pacto/oidc-ca/ca.crt",
+		"PACTO_DASHBOARD_DELIVERY_TRUST": "/etc/pacto/delivery-trust/trust.yaml"} {
 		if env[name] != want {
 			t.Errorf("%s: want %q, got %q", name, want, env[name])
 		}
@@ -153,10 +178,14 @@ func TestDeploymentAC_AuthVolumes(t *testing.T) {
 	if tr := vols["delivery-trust"].ConfigMap; tr == nil || *tr.Name != "trust" || *tr.Items[0].Key != "trust.yaml" {
 		t.Errorf("the trust config comes from its ConfigMap: %+v", vols["delivery-trust"])
 	}
+}
 
-	cfg.Auth = AuthConfig{IssuerURL: "https://idp", CASecret: "corp-ca", CAKey: "bundle.pem"}
-	cfg.DeliveryTrust.Key = "recorder.pem"
-	env, vols = spec(cfg)
+// TestDeploymentAC_AuthVolumesFromSecret: a CA bundle from a Secret's key and
+// a custom trust key reach the dashboard as files.
+func TestDeploymentAC_AuthVolumesFromSecret(t *testing.T) {
+	cfg := Config{Image: "i", Namespace: "n", Auth: AuthConfig{IssuerURL: "https://idp", CASecret: "corp-ca",
+		CAKey: "bundle.pem"}, DeliveryTrust: KeyRef{Name: "trust", Key: "recorder.pem"}}
+	env, vols := authVolumeSpec(t, cfg)
 	if ca := vols["oidc-ca"].Secret; ca == nil || *ca.SecretName != "corp-ca" || *ca.Items[0].Key != "bundle.pem" ||
 		env["PACTO_DASHBOARD_OIDC_CA_FILE"] != "/etc/pacto/oidc-ca/bundle.pem" {
 		t.Errorf("the CA bundle comes from the Secret's key: %+v %v", vols["oidc-ca"], env)
@@ -164,8 +193,10 @@ func TestDeploymentAC_AuthVolumes(t *testing.T) {
 	if env["PACTO_DASHBOARD_DELIVERY_TRUST"] != "/etc/pacto/delivery-trust/recorder.pem" {
 		t.Errorf("a custom trust key: %v", env)
 	}
+}
 
-	env, vols = spec(Config{Image: "i", Namespace: "n"})
+func TestDeploymentAC_AuthVolumesNone(t *testing.T) {
+	env, vols := authVolumeSpec(t, Config{Image: "i", Namespace: "n"})
 	if _, ok := vols["oidc-ca"]; ok || env["PACTO_DASHBOARD_DELIVERY_TRUST"] != "" || vols["delivery-trust"].Name != nil {
 		t.Errorf("nothing configured, nothing mounted: %v %v", env, vols)
 	}
@@ -180,41 +211,18 @@ func TestDashboardRoleReadsDeliveryOnly(t *testing.T) {
 	role := clusterRoleAC(false).(*rbacv1ac.ClusterRoleApplyConfiguration)
 	sar, reads := false, false
 	for _, r := range role.Rules {
-		if slices.Equal(r.APIGroups, []string{"authorization.k8s.io"}) && slices.Equal(r.Resources, []string{"subjectaccessreviews"}) &&
-			slices.Equal(r.Verbs, []string{"create"}) {
+		switch {
+		case slices.Equal(r.APIGroups, []string{"authorization.k8s.io"}) &&
+			slices.Equal(r.Resources, []string{"subjectaccessreviews"}) && slices.Equal(r.Verbs, []string{"create"}):
 			sar = true
-			continue
-		}
-		if slices.Equal(r.APIGroups, []string{"delivery.pacto.trianalab.io"}) {
-			reads = slices.Equal(r.Resources, []string{"stages", "operations"}) && slices.Equal(r.Verbs, []string{"get", "list", "watch"})
+		case slices.Equal(r.APIGroups, []string{"delivery.pacto.trianalab.io"}):
+			reads = slices.Equal(r.Resources, []string{"stages", "operations"}) &&
+				slices.Equal(r.Verbs, []string{"get", "list", "watch"})
 			if !reads {
 				t.Errorf("the dashboard role reaches delivery beyond reading Stages and Operations: %v %v", r.Resources, r.Verbs)
 			}
-			continue
-		}
-		if slices.Equal(r.APIGroups, []string{""}) && slices.Equal(r.Resources, []string{"namespaces"}) && !slices.Equal(r.Verbs, []string{"list"}) &&
-			(!slices.Equal(r.Verbs, []string{"get"}) || !slices.Equal(r.ResourceNames, []string{"kube-system"})) {
-			t.Errorf("the dashboard role may %v namespaces %v", r.Verbs, r.ResourceNames)
-		}
-		for _, g := range r.APIGroups {
-			if g == "*" {
-				t.Errorf("the dashboard role reaches %q", g)
-			}
-		}
-		for _, res := range r.Resources {
-			if res == "pods" || res == "secrets" || res == "configmaps" {
-				t.Errorf("the dashboard role reads %s", res)
-			}
-		}
-		if slices.Equal(r.APIGroups, []string{"apps"}) || slices.Equal(r.APIGroups, []string{"batch"}) {
-			if !slices.Equal(r.Verbs, []string{"list"}) {
-				t.Errorf("the dashboard role may %v workloads %v; inferred services need list only", r.Verbs, r.Resources)
-			}
-		}
-		for _, v := range r.Verbs {
-			if v == "impersonate" || v == "*" || v == "create" || v == "update" || v == "patch" || v == "delete" {
-				t.Errorf("the dashboard role may %s", v)
-			}
+		default:
+			checkDashboardReadRule(t, r)
 		}
 	}
 	if !sar {
@@ -222,6 +230,40 @@ func TestDashboardRoleReadsDeliveryOnly(t *testing.T) {
 	}
 	if !reads {
 		t.Error("the dashboard role cannot fill its shared cache of Stages and Operations")
+	}
+}
+
+var (
+	dashboardUnreadResources = map[string]bool{"pods": true, "secrets": true, "configmaps": true}
+	dashboardForbiddenVerbs  = map[string]bool{"impersonate": true, "*": true, "create": true, "update": true,
+		"patch": true, "delete": true}
+)
+
+// checkDashboardReadRule fails on a dashboard rule, other than asking about
+// access and reading delivery, that reaches beyond what the dashboard reads.
+func checkDashboardReadRule(t *testing.T, r rbacv1ac.PolicyRuleApplyConfiguration) {
+	t.Helper()
+	if slices.Equal(r.APIGroups, []string{""}) && slices.Equal(r.Resources, []string{"namespaces"}) &&
+		!slices.Equal(r.Verbs, []string{"list"}) &&
+		(!slices.Equal(r.Verbs, []string{"get"}) || !slices.Equal(r.ResourceNames, []string{"kube-system"})) {
+		t.Errorf("the dashboard role may %v namespaces %v", r.Verbs, r.ResourceNames)
+	}
+	if slices.Contains(r.APIGroups, "*") {
+		t.Errorf("the dashboard role reaches %q", "*")
+	}
+	for _, res := range r.Resources {
+		if dashboardUnreadResources[res] {
+			t.Errorf("the dashboard role reads %s", res)
+		}
+	}
+	if (slices.Equal(r.APIGroups, []string{"apps"}) || slices.Equal(r.APIGroups, []string{"batch"})) &&
+		!slices.Equal(r.Verbs, []string{"list"}) {
+		t.Errorf("the dashboard role may %v workloads %v; inferred services need list only", r.Verbs, r.Resources)
+	}
+	for _, v := range r.Verbs {
+		if dashboardForbiddenVerbs[v] {
+			t.Errorf("the dashboard role may %s", v)
+		}
 	}
 }
 
@@ -472,6 +514,11 @@ func TestAllowAnonymousEnvOnlyWithoutSignIn(t *testing.T) {
 			t.Errorf("%s: PACTO_DASHBOARD_ALLOW_ANONYMOUS=%v, want %v", c.name, got, c.want)
 		}
 	}
+	// An anonymous dashboard answers only on the names it is reached on.
+	open := Config{Auth: AuthConfig{AllowAnonymous: true, AllowedHosts: "dash.example"}}
+	if got, _ := envValue(open, "PACTO_DASHBOARD_ALLOWED_HOSTS"); got != "dash.example" {
+		t.Errorf("PACTO_DASHBOARD_ALLOWED_HOSTS = %q, want dash.example", got)
+	}
 }
 
 func envValue(cfg Config, name string) (string, bool) {
@@ -514,41 +561,42 @@ func TestApplyNoStatsRegistryNoEnv(t *testing.T) {
 // its ServiceAccount gains no ConfigMap rule; an optional volume keeps the pod
 // starting before the first detection.
 func TestDeploymentAC_DetectedVolumeOptional(t *testing.T) {
-	cfg := Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", DetectedConfigMap: "pacto-operator-detected"}
-	deploy := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
-	container := deploy.Spec.Template.Spec.Containers[0]
+	pod := podSpec(Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", DetectedConfigMap: "pacto-operator-detected"})
+	container := pod.Containers[0]
 
-	var env bool
-	for _, e := range container.Env {
-		if *e.Name == detectedEnvVar {
-			env = *e.Value == "/etc/pacto/detected/detected.json"
-		}
-	}
-	if !env {
+	if e := lastNamed(container.Env, envName, detectedEnvVar); e == nil || *e.Value != "/etc/pacto/detected/detected.json" {
 		t.Errorf("expected %s=/etc/pacto/detected/detected.json", detectedEnvVar)
 	}
-	var mount bool
-	for _, vm := range container.VolumeMounts {
-		if *vm.Name == "detected" {
-			mount = *vm.MountPath == "/etc/pacto/detected" && vm.ReadOnly != nil && *vm.ReadOnly
-		}
-	}
-	if !mount {
+	if vm := lastNamed(container.VolumeMounts, mountName, "detected"); vm == nil ||
+		*vm.MountPath != "/etc/pacto/detected" || vm.ReadOnly == nil || !*vm.ReadOnly {
 		t.Error("expected a read-only detected mount at /etc/pacto/detected")
 	}
-	var vol bool
-	for _, v := range deploy.Spec.Template.Spec.Volumes {
-		if *v.Name != "detected" {
-			continue
-		}
-		cm := v.ConfigMap
-		vol = cm != nil && *cm.Name == "pacto-operator-detected" && cm.Optional != nil && *cm.Optional &&
-			len(cm.Items) == 3 && *cm.Items[0].Key == "detected.json" && *cm.Items[0].Path == "detected.json"
-	}
-	if !vol {
+	if v := lastNamed(pod.Volumes, volumeName, "detected"); v == nil || !detectedVolumeOptional(v.ConfigMap) {
 		t.Error("expected an optional ConfigMap volume detected with the detected.json item")
 	}
 }
+
+// detectedVolumeOptional reports whether cm is the optional detection
+// ConfigMap with detected.json first of its three items.
+func detectedVolumeOptional(cm *corev1ac.ConfigMapVolumeSourceApplyConfiguration) bool {
+	return cm != nil && *cm.Name == "pacto-operator-detected" && cm.Optional != nil && *cm.Optional &&
+		len(cm.Items) == 3 && *cm.Items[0].Key == "detected.json" && *cm.Items[0].Path == "detected.json"
+}
+
+// lastNamed is the last of items whose name is want, nil for none.
+func lastNamed[T any](items []T, name func(T) string, want string) *T {
+	var found *T
+	for i := range items {
+		if name(items[i]) == want {
+			found = &items[i]
+		}
+	}
+	return found
+}
+
+func envName(e corev1ac.EnvVarApplyConfiguration) string        { return *e.Name }
+func mountName(m corev1ac.VolumeMountApplyConfiguration) string { return *m.Name }
+func volumeName(v corev1ac.VolumeApplyConfiguration) string     { return *v.Name }
 
 func TestDeploymentAC_NoDetectedWithoutConfigMap(t *testing.T) {
 	deploy := deploymentAC(Config{Enabled: true, Image: "img:v1", Namespace: "test-ns"}).(*appsv1ac.DeploymentApplyConfiguration)
@@ -723,6 +771,13 @@ func TestDashboardDeclarePushSecretMounted(t *testing.T) {
 	if !mount || !vol {
 		t.Errorf("mount %v volume %v", mount, vol)
 	}
+	assertPushSecretApart(t, pod)
+}
+
+// assertPushSecretApart fails when the push Secret mounts under another name
+// or either keychain mounts where the other lives.
+func assertPushSecretApart(t *testing.T, pod *corev1ac.PodSpecApplyConfiguration) {
+	t.Helper()
 	for _, v := range pod.Volumes {
 		if v.Secret != nil && *v.Secret.SecretName == "push" && *v.Name != "declare-registry" {
 			t.Errorf("the push Secret also mounts as %s", *v.Name)
@@ -735,6 +790,19 @@ func TestDashboardDeclarePushSecretMounted(t *testing.T) {
 		if *m.Name == "oci-creds" && strings.HasPrefix(*m.MountPath, "/etc/pacto/declare-registry") {
 			t.Error("the read secret mounts where the push keychain is")
 		}
+	}
+}
+
+// TestDashboardDraftsTTLEnv: a drafts TTL reaches the dashboard as
+// PACTO_DASHBOARD_DRAFTS_TTL; zero sets nothing, so the dashboard keeps its
+// default.
+func TestDashboardDraftsTTLEnv(t *testing.T) {
+	if _, ok := envByName(podSpec(Config{Image: "i", Namespace: "n"}))["PACTO_DASHBOARD_DRAFTS_TTL"]; ok {
+		t.Error("a drafts TTL env with none set")
+	}
+	e := envByName(podSpec(Config{Image: "i", Namespace: "n", DraftsTTL: 72 * time.Hour}))["PACTO_DASHBOARD_DRAFTS_TTL"]
+	if e.Value == nil || *e.Value != "72h0m0s" {
+		t.Fatalf("PACTO_DASHBOARD_DRAFTS_TTL: %+v", e)
 	}
 }
 

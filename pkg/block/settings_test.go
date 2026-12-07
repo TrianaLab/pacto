@@ -125,7 +125,7 @@ func TestSettingsSchemaIsClosed(t *testing.T) {
 // ones the schema marks, and removing the keyword drops the key.
 func TestSettingsSensitiveKeysFromSchema(t *testing.T) {
 	keys := SensitiveKeys(settingsDocument)
-	for _, k := range []string{"profile", "delivery.identities", "delivery.publishers", "declare.defaultApprovers", "delivery.gates.providers"} {
+	for _, k := range []string{"profile", "delivery.identities", "delivery.publishers", "declare.defaultApprovers", "delivery.gates.providers", "vulnerabilities"} {
 		if !slices.Contains(keys, k) {
 			t.Errorf("%s is not sensitive: %v", k, keys)
 		}
@@ -220,6 +220,8 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "readiness", "minScore": 80}, "", ""},
 		{map[string]any{"type": "readiness", "minScore": 80, "url": "https://x"}, refusal.ParameterNotDeclared, "values.url"},
 		{map[string]any{"type": "always", "minScore": 80}, refusal.ParameterOutOfRange, "values.type"},
+		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"1", "25%"}, "wait": "30m"}, "", ""},
+		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"0"}}, refusal.ParameterOutOfRange, "values.sizes.0"},
 	} {
 		got := CheckDocument(t.Context(), policyDocument, tc.values)
 		if tc.code == "" && len(got) == 0 {

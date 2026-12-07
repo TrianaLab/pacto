@@ -22,18 +22,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // joinReadsAtOnce bounds the members whose records are read at once.
 const joinReadsAtOnce = 8
-
-// plural is "1 member" or "n members".
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
 
 // MemberPlanOptions are how a hub plans a promote over its members.
 type MemberPlanOptions struct {
@@ -457,10 +450,10 @@ func (mp *memberPlanning) readNotes(name string, r memberRead) {
 		mp.note("the request stream of "+name+" could not be read: "+r.unread, true)
 	}
 	if r.unverified > 0 {
-		mp.note(fmt.Sprintf("%s on the stream of %s did not verify under the hub's approver signers and %s not read", plural(r.unverified, "request"), name, were(r.unverified)), true)
+		mp.note(fmt.Sprintf("%s on the stream of %s did not verify under the hub's approver signers and %s not read", words.Count(r.unverified, "request", "requests"), name, were(r.unverified)), true)
 	}
 	if r.badOutcomes > 0 {
-		mp.note(fmt.Sprintf("%s from %s did not verify and %s not read", plural(r.badOutcomes, "outcome"), name, were(r.badOutcomes)), true)
+		mp.note(fmt.Sprintf("%s from %s did not verify and %s not read", words.Count(r.badOutcomes, "outcome", "outcomes"), name, were(r.badOutcomes)), true)
 	}
 	if r.requestsCut || r.outcomesCut {
 		mp.note("the stream of "+name+" holds more records than a read takes, so newer ones may be missing", true)
@@ -645,7 +638,7 @@ func (mp *memberPlanning) refusalsOf(ctx context.Context, repo *remote.Repositor
 	var rows []MemberRefusal
 	var unread []string
 	if unverified > 0 {
-		unread = append(unread, fmt.Sprintf("%s did not verify under the hub's approver signers and %s not read", plural(unverified, "request"), were(unverified)))
+		unread = append(unread, fmt.Sprintf("%s did not verify under the hub's approver signers and %s not read", words.Count(unverified, "request", "requests"), were(unverified)))
 	}
 	for _, r := range reqs {
 		o, bad, ocut, err := mp.outcomeOf(ctx, repo, c.UID, r.Manifest)
@@ -654,7 +647,7 @@ func (mp *memberPlanning) refusalsOf(ctx context.Context, repo *remote.Repositor
 			unread = append(unread, "the outcomes of a request could not be read: "+err.Error())
 			continue
 		case bad > 0:
-			unread = append(unread, fmt.Sprintf("%s did not verify and %s not read", plural(bad, "outcome"), were(bad)))
+			unread = append(unread, fmt.Sprintf("%s did not verify and %s not read", words.Count(bad, "outcome", "outcomes"), were(bad)))
 		}
 		cut = cut || ocut
 		if refused(o) {

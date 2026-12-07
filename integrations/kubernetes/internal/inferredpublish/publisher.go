@@ -13,7 +13,7 @@ package inferredpublish
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -36,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // InferredInterval is how often the operator publishes inferred contracts.
@@ -53,7 +54,7 @@ type Config struct {
 	// nothing.
 	Registry string
 	// Key is the installation key (installkey.Ensure).
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes (credentials.OperatorKeychain
 	// with allowHostOnly).
 	Keychain authn.Keychain
@@ -76,10 +77,10 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 	if cfg.Registry == "" {
 		return nil, nil
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the inferred contracts need the installation key")
 	}
-	kp, _ := signing.FromPrivateKey(cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(cfg.Key) // an Ed25519 or ML-DSA key always loads
 	reg := publish.NewScopedClient(cfg.Keychain, oci.NewPushScope(cfg.Registry), remote.DefaultTransport, cfg.Insecure...)
 	return &InferredPublisher{Reader: cfg.Reader, Root: oci.InstallationRepository(cfg.Registry, oci.InferredRepository),
 		Namespaces: cfg.Watched, Interval: InferredInterval, Log: ctrl.Log.WithName("inferred"), Detected: cfg.Detected,
@@ -97,7 +98,7 @@ type InferredPublisher struct {
 	Namespaces []string
 	Interval   time.Duration
 	// Tick, when set, replaces the ticker (tests).
-	Tick func(time.Duration) <-chan time.Time
+	Tick tick.Ticker
 	Log  logr.Logger
 	// Detected, when set, is the detector's last Result: its managed
 	// resources and Secret refs join the snapshot.
@@ -108,21 +109,9 @@ type InferredPublisher struct {
 // a plain Runnable only on the elected leader, so one operator per cluster
 // writes the inferred contracts.
 func (p *InferredPublisher) Start(ctx context.Context) error {
-	tick := p.Tick
-	if tick == nil {
-		t := time.NewTicker(p.Interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(p.Interval)
-	for {
-		p.run(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.run(ctx)
+	tick.Every(ctx, p.Interval, p.Tick, nil, p.run)
+	return nil
 }
 
 // run lists the Pactos, builds their snapshot and publishes what changed. A

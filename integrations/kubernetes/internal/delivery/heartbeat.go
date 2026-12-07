@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // Heartbeat renews the Lease delivery.HeartbeatLease in Namespace every
@@ -34,18 +35,14 @@ type Heartbeat struct {
 // Start renews the heartbeat until ctx ends. A failed write is logged and
 // retried on the next tick: it never stops the promoter.
 func (h *Heartbeat) Start(ctx context.Context) error {
-	t := time.NewTicker(h.Every)
-	defer t.Stop()
-	for {
+	beat := func(ctx context.Context) {
 		if err := h.beat(ctx); err != nil {
 			log.FromContext(ctx).Error(err, "renewing the delivery heartbeat failed; retrying", "lease", h.Namespace+"/"+delivery.HeartbeatLease)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	beat(ctx)
+	tick.Every(ctx, h.Every, nil, nil, beat)
+	return nil
 }
 
 // beat creates the Lease when it is missing and renews it otherwise.

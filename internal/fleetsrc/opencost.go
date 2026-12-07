@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -42,9 +42,9 @@ type OpenCostSource struct {
 	now    func() time.Time
 }
 
-// NewOpenCostSource reads spec with client (http.DefaultClient when nil).
+// NewOpenCostSource reads spec with client (sourceClient when nil).
 func NewOpenCostSource(spec OpenCostSpec, client *http.Client, now func() time.Time) *OpenCostSource {
-	return &OpenCostSource{spec: spec, client: cmp.Or(client, http.DefaultClient), now: now}
+	return &OpenCostSource{spec: spec, client: cmp.Or(client, sourceClient()), now: now}
 }
 
 // ID implements [fleet.Source].
@@ -115,10 +115,10 @@ func label(part string) string {
 
 // get decodes the JSON at path under the source URL into v.
 func (s *OpenCostSource) get(ctx context.Context, path string, v any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+path, nil)
-	if err != nil {
+	if err := CheckTokenURL("opencost", s.spec.URL, s.spec.Token); err != nil {
 		return fmt.Errorf("cost source %s: %w", s.spec.Name, err)
 	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+path, nil) // CheckTokenURL parsed it
 	if s.spec.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+s.spec.Token)
 	}
@@ -130,7 +130,11 @@ func (s *OpenCostSource) get(ctx context.Context, path string, v any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("cost source %s answered %d", s.spec.Name, resp.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOpenCostBytes)).Decode(v); err != nil {
+	body, err := boundio.ReadAll(resp.Body, maxOpenCostBytes)
+	if err != nil {
+		return fmt.Errorf("cost source %s: reading the answer: %w", s.spec.Name, err)
+	}
+	if err := json.Unmarshal(body, v); err != nil {
 		return fmt.Errorf("cost source %s sent no allocation JSON", s.spec.Name)
 	}
 	return nil

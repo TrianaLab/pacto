@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -164,5 +165,32 @@ func TestUncataloguedRecordCodeIsKept(t *testing.T) {
 	pub := Refusal{Statement: delivery.RefusalStatement{Predicate: delivery.PublishRefusal{Baseline: "1.0.0", RequiredBump: "minor"}}}
 	if r := pub.Refusal(); r.Code != refusal.VersionBumpRequired || r.Closest != "1.1.0" {
 		t.Fatalf("publish: %+v", r)
+	}
+}
+
+// TestListRefusalsIgnoresAFutureOrUnreadableAt: copies of an old refusal
+// under an AnnAt in the reader's future, or one that is no RFC 3339 time,
+// never push the newest refusal past MaxRefusals.
+func TestListRefusalsIgnoresAFutureOrUnreadableAt(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	verify := func(b []byte) error { _, err := signing.Policy{Key: pub}.Verify(b, nil); return err }
+	for _, forged := range []string{"9999-12-31T00:00:00Z", "zzz"} {
+		_, path := setup(t, testutil.ReferrersOptions{})
+		repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
+		anchor := RefusalAnchor("payments")
+		if err := ocireferrer.Push(t.Context(), repo, anchor); err != nil {
+			t.Fatal(err)
+		}
+		for i := range MaxRefusals {
+			attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, key, "payments", fmt.Sprintf("1.0.%d", i), "2026-10-01T00:00:00Z"),
+				map[string]string{AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: forged})
+		}
+		if err := PushRefusal(t.Context(), repo, refusalOf(t, key, "payments", "2.0.0", "2026-11-02T00:00:00Z")); err != nil {
+			t.Fatal(err)
+		}
+		l, err := ListRefusals(t.Context(), repo, "payments", verify)
+		if err != nil || len(l.Refusals) == 0 || l.Refusals[0].Statement.Predicate.Version != "2.0.0" {
+			t.Fatalf("AnnAt %q: the newest refusal was evicted (%d listed): %v", forged, len(l.Refusals), err)
+		}
 	}
 }

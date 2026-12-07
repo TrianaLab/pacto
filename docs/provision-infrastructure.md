@@ -244,7 +244,7 @@ appears once a provider reports on it. Each row carries:
 
 | Field | Shows | Provenance |
 |---|---|---|
-| `provider`, `offering` | The provider, linked, and its offering or none | declared |
+| `provider`, `offering` | The linked provider and its offering or none | declared |
 | `providerOwner`, `providerAvailability` | Who owns the provider and whether it answers where it runs, apart from this resource's phase | declared, observed |
 | `requested` | The configuration entry, provider revision and values the service asks for, on the configuration-reference row only | declared |
 | `provisioning` | The phase per environment, with the adapter, signed or unsigned and the report time | observed |
@@ -289,8 +289,9 @@ spec:
         name: orders-database
 ```
 
-The operator then checks that the object exists. It never reads Secret values.
-See [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
+The operator checks that the object exists, never its values. An offering that
+gives no keys needs no binding: its report decides. See
+[Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
 
 ## Update or retire
 

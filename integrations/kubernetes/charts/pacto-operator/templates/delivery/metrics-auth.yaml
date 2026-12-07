@@ -1,0 +1,42 @@
+{{- if and (include "pacto-operator.deliveryEnabled" .) .Values.delivery.metrics.secure }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $name := printf "%s-%s-metrics-auth" $fullname .Release.Namespace }}
+# Secure delivery metrics (delivery.metrics.secure): the promoter and the
+# recorder authenticate a scrape with a TokenReview and authorize it with a
+# SubjectAccessReview. Neither persists anything or reveals more than whose
+# token a scraper sent and whether it may read /metrics. Both have no
+# namespaced form, so this ClusterRole renders with watchNamespaces too.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]
+{{- $dns := include "pacto-operator.delivery.namespace" . }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-promoter" $name) "roleName" $name "labels" $labels "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" .) "serviceAccountNamespace" $dns) }}
+{{- if include "pacto-operator.recorderEnabled" . }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-recorder" $name) "roleName" $name "labels" $labels "serviceAccount" (include "pacto-operator.delivery.recorderServiceAccountName" .) "serviceAccountNamespace" $dns) }}
+{{- end }}
+---
+# What a scraper's ServiceAccount needs to read secure metrics: bind it to
+# your Prometheus. The chart binds it to nobody.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s-metrics-reader" $fullname .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
+{{- end }}

@@ -35,7 +35,7 @@ tests:
             - --environments=true
             - --environment-ladder=staging,production
             - --environment-retire-after=168h
-            - --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status
+            - --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-operation-annotations,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status
 
   - it: names its pod to the heartbeat it renews
     template: templates/delivery/deployment.yaml
@@ -65,7 +65,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --admission-policies=RELEASE-NAME-pacto-operator-delivery-operation,RELEASE-NAME-pacto-operator-delivery-cancel,RELEASE-NAME-pacto-operator-delivery-approval,RELEASE-NAME-pacto-operator-delivery-pointer,RELEASE-NAME-pacto-operator-delivery-applier,RELEASE-NAME-pacto-operator-delivery-promoter-writes,RELEASE-NAME-pacto-operator-delivery-status,RELEASE-NAME-pacto-operator-delivery-pointer-argocd,RELEASE-NAME-pacto-operator-delivery-promoter-writes-argocd,RELEASE-NAME-pacto-operator-delivery-records
+          content: --admission-policies=RELEASE-NAME-pacto-operator-delivery-operation,RELEASE-NAME-pacto-operator-delivery-operation-annotations,RELEASE-NAME-pacto-operator-delivery-cancel,RELEASE-NAME-pacto-operator-delivery-approval,RELEASE-NAME-pacto-operator-delivery-pointer,RELEASE-NAME-pacto-operator-delivery-applier,RELEASE-NAME-pacto-operator-delivery-promoter-writes,RELEASE-NAME-pacto-operator-delivery-status,RELEASE-NAME-pacto-operator-delivery-pointer-argocd,RELEASE-NAME-pacto-operator-delivery-promoter-writes-argocd,RELEASE-NAME-pacto-operator-delivery-records
 
   - it: watches Argo CD Applications only when Stages may apply through them
     template: templates/delivery/deployment.yaml
@@ -83,7 +83,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --admission-policies=RELEASE-NAME-pacto-operator-delivery-operation,RELEASE-NAME-pacto-operator-delivery-cancel,RELEASE-NAME-pacto-operator-delivery-approval,RELEASE-NAME-pacto-operator-delivery-pointer,RELEASE-NAME-pacto-operator-delivery-applier,RELEASE-NAME-pacto-operator-delivery-promoter-writes,RELEASE-NAME-pacto-operator-delivery-status
+          content: --admission-policies=RELEASE-NAME-pacto-operator-delivery-operation,RELEASE-NAME-pacto-operator-delivery-operation-annotations,RELEASE-NAME-pacto-operator-delivery-cancel,RELEASE-NAME-pacto-operator-delivery-approval,RELEASE-NAME-pacto-operator-delivery-pointer,RELEASE-NAME-pacto-operator-delivery-applier,RELEASE-NAME-pacto-operator-delivery-promoter-writes,RELEASE-NAME-pacto-operator-delivery-status
 
   - it: grants the promoter read access to its admission policies
     template: templates/delivery/rbac.yaml
@@ -128,7 +128,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
+          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
         documentIndex: 0
       - equal:
           path: metadata.name
@@ -232,6 +232,24 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: '--gate-providers=[{"allowPlainHTTP":true,"name":"mira","type":"mira","url":"http://mira.observability:4318"},{"name":"evals","signers":[{"name":"evals-ci","publicKey":"-----BEGIN PUBLIC KEY-----"}],"type":"eval","url":"http://localhost:8080"}]'
+
+  - it: passes allowPrivate through for a provider inside the cluster
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--gate-providers=[{"allowPrivate":true,"name":"mira","type":"mira","url":"https://mira.observability:4318"}]'
+
+  - it: refuses an allowPrivate that is not a boolean
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: "yes"}
+    asserts:
+      - failedTemplate: {}
 
   - it: refuses an eval provider that trusts no runner signer
     template: templates/delivery/deployment.yaml
@@ -615,7 +633,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status,d-pacto-operator-delivery-applier-helmrelease
+          content: --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-operation-annotations,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status,d-pacto-operator-delivery-applier-helmrelease
 
   - it: grants the source switch verbs on Flux objects only with Flux delivery on
     template: templates/delivery/rbac.yaml

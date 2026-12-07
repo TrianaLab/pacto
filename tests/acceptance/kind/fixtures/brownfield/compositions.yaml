@@ -1,0 +1,82 @@
+# The two Compositions of XPostgres, the classes the inferred offering offers.
+# Class pg-small of XPostgres: the connection Secret <name>-conn in the XR's
+# namespace, keyed username for user, so no cloud is needed; it reports
+# status.secretName and status.restored, and function-auto-ready marks the
+# XR Ready once the Secret exists.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: pg-small
+spec:
+  compositeTypeRef: {apiVersion: platform.acme.io/v1alpha1, kind: XPostgres}
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: connection
+        base:
+          apiVersion: v1
+          kind: Secret
+          stringData: {host: localhost, port: "5432", dbname: app, username: app, password: brownfield, uri: "postgresql://app@localhost:5432/app"}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: metadata.name
+          transforms: [{type: string, string: {type: Format, fmt: "%s-conn"}}]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.restore.snapshot
+          toFieldPath: metadata.annotations[platform.acme.io/restored]
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: status.secretName
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.annotations[platform.acme.io/restored]
+          toFieldPath: status.restored
+        readinessChecks: [{type: None}]
+  - step: ready
+    functionRef: {name: function-auto-ready}
+---
+# Class pg-large of XPostgres: the connection Secret <name>-conn in the XR's
+# namespace, keyed username for user, so no cloud is needed; it reports
+# status.secretName and status.restored, and function-auto-ready marks the
+# XR Ready once the Secret exists.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: pg-large
+spec:
+  compositeTypeRef: {apiVersion: platform.acme.io/v1alpha1, kind: XPostgres}
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: connection
+        base:
+          apiVersion: v1
+          kind: Secret
+          stringData: {host: localhost, port: "5432", dbname: app, username: app, password: brownfield, uri: "postgresql://app@localhost:5432/app"}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: metadata.name
+          transforms: [{type: string, string: {type: Format, fmt: "%s-conn"}}]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.restore.snapshot
+          toFieldPath: metadata.annotations[platform.acme.io/restored]
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: status.secretName
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.annotations[platform.acme.io/restored]
+          toFieldPath: status.restored
+        readinessChecks: [{type: None}]
+  - step: ready
+    functionRef: {name: function-auto-ready}

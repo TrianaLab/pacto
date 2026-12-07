@@ -151,3 +151,61 @@ func TestEntityReachedNoDeliveryHost(t *testing.T) {
 	h := entityChanges(t, base, "&reached=true")
 	expect(t, h.Times == fleet.TimesNotRead && strings.Contains(h.TimesReason, "no cluster"), "changes %+v", h)
 }
+
+// serviceBudgets is the payments service's error budgets as base answers
+// them with errorBudget=true.
+func serviceBudgets(t *testing.T, base string) fleet.ServiceErrorBudgets {
+	t.Helper()
+	resp, err := http.Get(base + "/api/fleet/service?key=payments&errorBudget=true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	var out struct {
+		ErrorBudgets *fleet.ServiceErrorBudgets `json:"errorBudgets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode != http.StatusOK || out.ErrorBudgets == nil {
+		t.Fatalf("%d %v %+v", resp.StatusCode, err, out)
+	}
+	return *out.ErrorBudgets
+}
+
+// TestServiceErrorBudgetsReadAsCaller: the service detail reads, as the
+// caller, each Stage's budget when asked; what the caller may not list is
+// hidden or partial, and a host or list that cannot be read is not read.
+func TestServiceErrorBudgetsReadAsCaller(t *testing.T) {
+	b := serviceBudgets(t, startReached(t, reachedFake()))
+	expect(t, b.Read == fleet.BudgetsRead && len(b.Items) == 1, "read %+v", b)
+	f := reachedFake()
+	f.forbidAll, f.stageNS, f.forbid = true, []string{"prod", "books"}, map[string]bool{"books": true}
+	b = serviceBudgets(t, startReached(t, f))
+	expect(t, b.Read == fleet.BudgetsPartial && len(b.Unreadable) == 1, "partial %+v", b)
+	f = reachedFake()
+	f.forbidAll, f.nsErr = true, Refuse(http.StatusForbidden, refusal.ClusterRefused, "namespaces is forbidden")
+	b = serviceBudgets(t, startReached(t, f))
+	expect(t, b.Read == fleet.BudgetsHidden && strings.Contains(b.Reason, "forbidden"), "forbidden %+v", b)
+	f = reachedFake()
+	f.forbidAll, f.stageNS = true, []string{}
+	b = serviceBudgets(t, startReached(t, f))
+	expect(t, b.Read == fleet.BudgetsHidden && strings.Contains(b.Reason, "any namespace"), "none allowed %+v", b)
+	f = reachedFake()
+	f.listErr = errors.New("apiserver down")
+	b = serviceBudgets(t, startReached(t, f))
+	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "apiserver down"), "list error %+v", b)
+	base := startServer(t, NewServer(Options{UI: testUI(), Fleet: revisionFleet(t, contractRev("payments", dContract)),
+		DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New("connection refused") },
+		Delivery:          func(*http.Request) (DeliveryAPI, error) { return reachedFake(), nil }}))
+	b = serviceBudgets(t, base)
+	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "connection refused"), "deliveryFor %+v", b)
+	base = startServer(t, NewServer(Options{UI: testUI(), Fleet: revisionFleet(t, contractRev("payments", dContract))}))
+	b = serviceBudgets(t, base)
+	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "no cluster"), "no host %+v", b)
+	// An unknown service is the lookup's error, and an unreadable fleet its own.
+	resp, err := http.Get(base + "/api/fleet/service?key=nope")
+	expect(t, err == nil && resp.StatusCode == http.StatusNotFound, "unknown: %v %v", err, resp)
+	resp.Body.Close() //nolint:errcheck,gosec
+	base = startServer(t, NewServer(Options{UI: testUI(), Fleet: func(context.Context) (*fleet.Query, error) { return nil, errors.New("fleet down") }}))
+	resp, err = http.Get(base + "/api/fleet/service?key=payments")
+	expect(t, err == nil && resp.StatusCode >= 400, "fleet down: %v %v", err, resp)
+	resp.Body.Close() //nolint:errcheck,gosec
+}

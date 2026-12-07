@@ -32,6 +32,7 @@ import (
 // between the failure and the rollback.
 func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, c conclusion) (reconcile.Result, error) {
 	code, msg, _ := strings.Cut(c.reason, ": ")
+	at := r.now()
 	// A stale cached read can show an operation that already concluded as
 	// still running: concluding it again would take a second seq. Decide on
 	// the stored operation only.
@@ -48,7 +49,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 			return reconcile.Result{}, err
 		}
 		if err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
-			c = concludeOn(s, op, c, squat)
+			c = concludeOn(s, op, c, squat, at)
 			return nil
 		}); err != nil {
 			return reconcile.Result{}, err
@@ -63,7 +64,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 	}
 	op.Status.Phase, op.Status.Outcome, op.Status.Verification = delivery.PhaseConcluded, c.outcome, c.verification
 	op.Status.Reason, op.Status.Message, op.Status.Question = code, msg, ""
-	op.Status.Times.Finished = ts(r.now())
+	op.Status.Times.Finished = ts(at)
 	if err := r.writeConcluded(ctx, op); err != nil {
 		return reconcile.Result{}, err
 	}
@@ -81,7 +82,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 // freeze, auto-hold and digest memories. An operation that took its seq
 // already keeps the conclusion it had; one a rollback or override took over
 // concludes Preempted; a level change the Stage no longer allows is refused.
-func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string) conclusion {
+func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string, at time.Time) conclusion {
 	// Decided on the fresh Stage: a verdict reached on a cached one
 	// never concludes an operation whose lock was taken meanwhile.
 	taken := op.Status.Applied && preempted(op, s)
@@ -118,7 +119,7 @@ func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string) con
 	s.Status.Stream.Concluded = append(s.Status.Stream.Concluded, done)
 	s.Status.Stream.Concluded = s.Status.Stream.Concluded[max(0, len(s.Status.Stream.Concluded)-delivery.MaxConcluded):]
 	delivery.ApplyEffects(&s.Status, op.Name, string(op.UID), op.Spec, op.Status,
-		delivery.Conclusion{Outcome: c.outcome, Verification: c.verification, Reason: c.reason, Freeze: c.freeze})
+		delivery.Conclusion{Outcome: c.outcome, Verification: c.verification, Reason: c.reason, Freeze: c.freeze, At: at})
 	if op.Spec.Type == delivery.TypeAutonomy {
 		// Leaving observe adopts the pointer; the record shows it.
 		op.Status.Pointer = delivery.PointerChange{}
@@ -213,20 +214,11 @@ func (r *OperationReconciler) writeConcluded(ctx context.Context, op *dv1.Operat
 // one automatic rollback per cause. A non-empty squat says someone else took
 // that name, and the caller freezes the Stage.
 func raiseRollback(ctx context.Context, c client.Client, policy delivery.ClassPolicy, failed *dv1.Operation, stage *dv1.Stage, why string, cause *delivery.Verdict) (squat string, _ error) {
-	rb := &dv1.Operation{}
-	rb.Namespace, rb.Name = failed.Namespace, failed.Name+"-rollback"
-	rb.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(rb, dv1.RecordFinalizer)
-	rb.Spec = delivery.OperationSpec{
-		Type: delivery.TypeRollback, Stage: stage.Name, Facet: delivery.FacetPointer,
-		Params:        delivery.Params{From: failed.Spec.Params.To, To: failed.Status.Pointer.Before, Undoes: string(failed.UID)},
-		Reason:        "automatic rollback: " + failed.Name + " failed (" + why + ")",
-		Actor:         delivery.Actor{User: policy.ControllerUser},
-		Cause:         &delivery.Cause{Operation: string(failed.UID), Verdict: cause},
-		CorrelationID: failed.Spec.CorrelationID,
-	}
-	rb.Spec.IntentDigest = delivery.IntentDigest(rb.Spec, stage.Spec)
-	return createRaised(ctx, c, rb)
+	return raiseCaused(ctx, c, policy, failed, stage, causeRollback, cause, delivery.OperationSpec{
+		Type: delivery.TypeRollback, Facet: delivery.FacetPointer,
+		Params: delivery.Params{From: failed.Spec.Params.To, To: failed.Status.Pointer.Before, Undoes: string(failed.UID)},
+		Reason: "automatic rollback: " + failed.Name + " failed (" + why + ")",
+	})
 }
 
 // raiseFreeze creates the freeze a failed re-check raises when it cannot roll
@@ -236,20 +228,32 @@ func raiseRollback(ctx context.Context, c client.Client, policy delivery.ClassPo
 // Its name is derived from the operation that shipped the version, so raising
 // it twice is a no-op. A non-empty squat says someone else took that name.
 func raiseFreeze(ctx context.Context, c client.Client, policy delivery.ClassPolicy, shipped *dv1.Operation, stage *dv1.Stage, why string, cause *delivery.Verdict) (squat string, _ error) {
-	fz := &dv1.Operation{}
-	fz.Namespace, fz.Name = shipped.Namespace, shipped.Name+"-freeze"
-	fz.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(fz, dv1.RecordFinalizer)
-	fz.Spec = delivery.OperationSpec{
-		Type: delivery.TypeFreeze, Stage: stage.Name, Facet: delivery.FacetFreeze,
-		Params:        delivery.Params{From: shipped.Spec.Params.To},
-		Reason:        shipped.Name + " failed after release (" + why + ")",
-		Actor:         delivery.Actor{User: policy.ControllerUser},
-		Cause:         &delivery.Cause{Operation: string(shipped.UID), Verdict: cause},
-		CorrelationID: shipped.Spec.CorrelationID,
-	}
-	fz.Spec.IntentDigest = delivery.IntentDigest(fz.Spec, stage.Spec)
-	return createRaised(ctx, c, fz)
+	return raiseCaused(ctx, c, policy, shipped, stage, causeFreeze, cause, delivery.OperationSpec{
+		Type: delivery.TypeFreeze, Facet: delivery.FacetFreeze,
+		Params: delivery.Params{From: shipped.Spec.Params.To},
+		Reason: shipped.Name + " failed after release (" + why + ")",
+	})
+}
+
+// The suffixes of the operations raised for a cause.
+const (
+	causeRollback = "rollback"
+	causeFreeze   = "freeze"
+	causeStepDown = "stepdown"
+)
+
+// causedName is the name of the operation of kind (a cause suffix) raised
+// for the operation cause, so raising it twice is a no-op.
+func causedName(cause *dv1.Operation, kind string) string { return cause.Name + "-" + kind }
+
+// raiseCaused raises spec on stage as the controller, for the operation
+// cause (and the gate verdict, when one failed it), named causedName(cause,
+// kind) and carrying cause's correlation id.
+func raiseCaused(ctx context.Context, c client.Client, policy delivery.ClassPolicy, cause *dv1.Operation, stage *dv1.Stage,
+	kind string, verdict *delivery.Verdict, spec delivery.OperationSpec) (squat string, _ error) {
+	spec.Stage, spec.Actor, spec.CorrelationID = stage.Name, delivery.Actor{User: policy.ControllerUser}, cause.Spec.CorrelationID
+	spec.Cause = &delivery.Cause{Operation: string(cause.UID), Verdict: verdict}
+	return raiseOperation(ctx, c, stage, causedName(cause, kind), spec)
 }
 
 // createRaised creates an operation the promoter raises under a name derived

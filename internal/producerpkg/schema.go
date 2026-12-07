@@ -8,7 +8,6 @@ package producerpkg
 import (
 	"context"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -18,11 +17,12 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/xpkg"
 )
 
 // MaxEntry is the most bytes one schema source (a package stream, a values
 // schema, a cache entry) is read up to.
-const MaxEntry = 16 << 20
+const MaxEntry = xpkg.MaxEntry
 
 // Reader reads producer schemas. Config is the config of a kubeconfig
 // context; Keychain and Insecure (registry hosts spoken to over plain
@@ -98,15 +98,7 @@ func (r *Reader) packaged(ctx context.Context, d producer.Doc, digest string) (p
 
 // reference is the digest reference of pkg (oci:// allowed), spoken to
 // over plain HTTP when its host is in Insecure.
-func (r *Reader) reference(pkg string) (name.Digest, error) {
-	pkg = strings.TrimPrefix(pkg, "oci://")
-	host, _, _ := strings.Cut(pkg, "/")
-	var opts []name.Option
-	if slices.Contains(r.Insecure, host) {
-		opts = append(opts, name.Insecure)
-	}
-	return name.NewDigest(pkg, opts...)
-}
+func (r *Reader) reference(pkg string) (name.Digest, error) { return xpkg.Reference(pkg, r.Insecure) }
 
 // remote is the pull options of ctx.
 func (r *Reader) remote(ctx context.Context) []remote.Option {

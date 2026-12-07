@@ -1,7 +1,9 @@
-# The Configuration package behind the pacto offering: the XRD and its
-# Composition, which installs the Pacto operator chart through Flux into
-# the cluster a kubeconfig Secret names. Functions are pinned by digest; the
-# comment names the release the digest was read from.
+# The Configuration package of the pacto interface: its XRD, which every
+# pacto adapter package depends on, and the Compositions starter 1.0.0
+# composites name, frozen for this release: no new provision picks one, and
+# each composite moves to its adapter's Composition on its next provision.
+# Functions are pinned by digest; the comment names the release the digest
+# was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

@@ -348,9 +348,8 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 	if err != nil || !strings.Contains(string(chart), `$name := "`+installer+`"`) {
 		t.Fatalf("the chart renders no %s: %v", installer, err)
 	}
-	files, _ := filepath.Glob(filepath.Join(tree, "crossplane", "*", "composition-*.yaml"))
 	releases := 0
-	for _, f := range files {
+	for _, f := range compositionFiles(t) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

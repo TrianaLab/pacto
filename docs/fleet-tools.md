@@ -11,15 +11,15 @@ engineers](platform-engineers.md).
 ## Dashboard
 
 `pacto dashboard` opens a web dashboard over the contracts the CLI manages
-and the operator checks. Its four views are the Overview, which leads with the
+and the operator checks. Its four views are the Overview, led by the
 [fleet map](fleet-map.md) and what needs attention, the service list, the
-Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
-the Kubernetes operator it needs no OCI arguments: it reads registry
-addresses from the `resolvedRef` field of each Pacto resource's status and
-shows version history, interfaces, configuration schemas and diffs. The [`pacto dashboard`
+Operational graph and change analysis. Beside the Kubernetes operator it needs
+no OCI arguments: it reads registry addresses from each Pacto resource's
+`resolvedRef` status field and shows version history, interfaces,
+configuration schemas and diffs. The [`pacto dashboard`
 reference](cli-reference.md#pacto-dashboard) lists its flags and environment
-variables, and [the service page](dashboard-service-page.md) describes what a
-service's page shows and how it marks what Pacto does not know.
+variables; [the service page](dashboard-service-page.md) describes a service's
+page and how it marks what Pacto does not know.
 The Overview counts inferred services apart and the Services list filters them.
 
 ![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-light.png#only-light)
@@ -167,14 +167,13 @@ delivery records read with your credentials; see
 
 `pacto fleet overview` prints the answer the dashboard overview draws: the
 first risks (undeclared calls, dependencies outside their range and services
-with no owner, each a count with up to three items, a `kind`, `key` and
-`code` each, or `unknown` with the reason), target compliance with its stale
-Compliant subset, operational health, knowledge gaps, ownership, evaluation
-coverage, the business domains and where to look next.
-`pacto_fleet_overview` returns the same answer. With
-no contract written the workloads are the fleet: an inferred service with no
-`team` label and no catalog owner counts as a service with no owner, listed
-after the declared ones. On the demo fixture, abridged:
+with no owner, each a count with up to three items or `unknown` with the
+reason; each item names its `kind`, `key` and attention `code`), target compliance with its stale Compliant subset, operational
+health, knowledge gaps, ownership, evaluation coverage, the business domains
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same.
+With no contract written the workloads are the fleet: an inferred service with
+no `team` label or catalog owner counts as unowned, listed after the declared
+ones with the code `UNOWNED_INFERRED`. On the demo fixture, abridged:
 
 ```console
 $ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
@@ -189,15 +188,15 @@ Owners: 38 declared · 1 disputed · 1 none declared · 0 unknown
 Next: pacto fleet attention --category health  (Operational targets failing their health check: 1)
 ```
 
-Failing means a target's own health check reports it is not healthy, and
-unknown means Pacto cannot tell. [Organizational health and
+Failing means a target's own health check reports it unhealthy; unknown
+means Pacto cannot tell. [Organizational health and
 knowledge](operational-graph.md#organizational-health-and-knowledge) explains
 each count, and the [tallies reference](operational-graph-tallies.md) lists
 every field. The CLI names each incomplete source, and the dashboard's
 Incomplete sources entry point opens them.
 
 `pacto fleet` and `pacto mcp --fleet` mark target evidence older
-than 24 hours as stale by default, the window the dashboard uses.
+than 24 hours as stale by default, as the dashboard does.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
 
@@ -207,10 +206,12 @@ than 24 hours as stale by default, the window the dashboard uses.
 OpenCost API you name with `--opencost name=<name>,url=<url>`. OpenCost
 groups the spend by the `pacto.trianalab.io/service`, `/environment` and
 `/block` labels, which attribute it to services, owners, offerings
-and environments (`--by`). Each amount keeps the currency its source
-declares with `currency=<ISO 4217 code>`, or the one OpenCost reports, and
-Pacto never adds or converts across currencies. The reader token comes from
-`PACTO_OPENCOST_TOKEN`.
+and environments (`--by`). Each amount keeps its source's currency
+(`currency=<ISO 4217 code>` or OpenCost's own); Pacto never adds or converts
+across currencies. The reader token comes from
+`PACTO_OPENCOST_TOKEN`. A token goes over plain `http://` only to a loopback
+host or, from inside the cluster, to an in-cluster Service name; any other
+`http://` URL with a token reads as unavailable and is not called.
 
 Spend whose label names no service reads `unattributed`, idle capacity reads
 `idle`, and cloud-managed cost reads `unknown` until OpenCost reads a cloud
@@ -223,22 +224,22 @@ makes the answer `partial`, so a missing figure means unknown.
 dashboard with `--registry` also read the cost data sources published under
 that registry with `pacto block publish source/<name>`, each listed as one row
 of `pacto fleet status`.
-Two delivery appliers that claim the same cluster and namespace show
-`ApplierOverlap` on both rows.
+Two delivery appliers claiming one cluster and namespace both show
+`ApplierOverlap`.
 
 ## Child installations
 
 A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
-`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child. List
-the catalogs this installation reads from the child under the source's
+`PACTO_FEDERATION_TOKEN_<NAME>`, sent over plain `http://` only as the
+OpenCost token is. List the catalogs this installation reads from the child under the source's
 `catalogs`: deleting the source names them to remove from `blocks.catalogs`.
 
-The token is a `pacto-viewer` token for the dashboard audience only, so it
-reads the fleet and writes nothing. Set the child's chart value
+The token is a `pacto-viewer` token for the dashboard audience only, so the
+read writes nothing to the child. Set the child's chart value
 `dashboard.auth.tokenSignIn.fleetReadSecret` and its operator mints one into
-that Secret, valid 24 hours and renewed at half its life; sync the Secret to
-the parent with the tool that syncs your other Secrets. Without the value,
+that Secret, valid 24 hours and renewed at half its life; sync it to the
+parent as you sync other Secrets. Without the value,
 mint one by hand:
 
 ```bash
@@ -260,11 +261,10 @@ installations answers `FederationDepthExceeded`.
 
 ## One question, three surfaces
 
-A person and an agent ask the same question in the same words. Each row names
-the command, the [MCP tool](mcp-reference.md) and the dashboard API route
-that answer it; a flag, a tool argument and a route parameter with one meaning
-carry one name. A dash marks a surface without the answer, and the note says
-where it lives.
+A person and an agent ask a question in the same words. Each row names the
+command, [MCP tool](mcp-reference.md) and dashboard API route that answer it;
+a flag, tool argument and route parameter with one meaning carry one name. A
+dash marks a surface without the answer; the note says where it lives.
 
 | Question | CLI | MCP tool | Dashboard route | Note |
 |---|---|---|---|---|
@@ -303,6 +303,9 @@ where it lives.
 | Which applications declare an adoption step, and where does each stand? | `pacto block plan adoption/<name>` (one object) | `pacto_block_plan` `{kind: adoption}` (one object) | `GET /api/delivery/adoptions` | Only the kinds and namespaces you may list; the others are named and the answer is partial |
 | Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | A local dashboard and MCP over stdio write a draft a person accepts; a shared dashboard signs with your fresh login |
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
+| Which agent drafts wait for a person? | `pacto block drafts` | `pacto_block_drafts` | `GET /api/block/drafts` | Drafts an agent planned over HTTP, unsigned and never applied; MCP and the dashboard list those in your view |
+| Withdraw a pending draft | `pacto block drafts --withdraw` | `pacto_block_withdraw` | `POST /api/block/drafts/withdraw` | Over MCP only the draft's author withdraws it |
+| Publish a pending draft | `pacto block publish --pending` | - | `POST /api/block/drafts/plan`, then `POST /api/block/drafts/publish` | A person publishes a draft of any kind with their own signature; nothing over MCP publishes |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |
@@ -327,7 +330,8 @@ where it lives.
 | Why is this operation where it is? | `pacto delivery explain` | `pacto_delivery_explain` | - | The dashboard explains on its operation page |
 | How would I undo this operation? | `pacto delivery undo` | `pacto_delivery_undo_plan` | `GET /api/delivery/undo` | |
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
-| Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| Which operation types exist? | `pacto delivery types` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| What does this operation type check? | `pacto delivery describe <type>` | `pacto_delivery_operation_types` with `type` | - | |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
 | Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |

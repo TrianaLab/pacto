@@ -224,3 +224,74 @@ func TestRenderApplierViolationsCatches(t *testing.T) {
 		}
 	}
 }
+
+// TestFluxImagesRenderPinned: platform.flux.install renders each Flux controller as the tag@digest
+// files/flux/VERSION pins for the image its vendored Deployment runs, and a chart whose VERSION lacks a
+// controller's digest refuses to render, never falling back to the tag.
+func TestFluxImagesRenderPinned(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm not on PATH")
+	}
+	chart := filepath.Join("..", "..", "charts", "pacto-operator")
+	render := func(dir string) ([]byte, error) {
+		return exec.Command(helm, "template", "t", dir, "-n", "pacto", "--set", "profile=platform", //nolint:gosec // fixed arguments
+			"--set", "platform.flux.install=true", "--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy").CombinedOutput()
+	}
+	out, err := render(chart)
+	if err != nil {
+		t.Fatalf("helm template: %v\n%s", err, out)
+	}
+	version, err := os.ReadFile(filepath.Join(chart, "files", "flux", "VERSION"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := renderedFluxImages(t, out)
+	if len(images) != 3 {
+		t.Fatalf("rendered Flux images %v, want three", images)
+	}
+	for _, i := range images {
+		if !strings.Contains(i, "@sha256:") || !strings.Contains(string(version), "\nimage: "+i+"\n") {
+			t.Errorf("rendered %s, which VERSION does not pin", i)
+		}
+	}
+
+	out, err = render(chartWithoutHelmControllerDigest(t, chart, version))
+	if err == nil || !strings.Contains(string(out), "files/flux/VERSION pins ghcr.io/fluxcd/helm-controller:") ||
+		!strings.Contains(string(out), "by no digest") {
+		t.Fatalf("a VERSION without a digest must refuse to render: %v\n%s", err, out)
+	}
+}
+
+// renderedFluxImages returns the image of the first container of each Flux Deployment in a render.
+func renderedFluxImages(t *testing.T, out []byte) []string {
+	t.Helper()
+	var images []string
+	for _, d := range parseRender(t, out) {
+		if d.source == fluxTemplate && str(d.obj, "kind") == "Deployment" {
+			c := list(d.obj["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any), "containers")[0]
+			images = append(images, c.(map[string]any)["image"].(string))
+		}
+	}
+	return images
+}
+
+// chartWithoutHelmControllerDigest copies the chart to a temp dir whose VERSION pins
+// helm-controller by no digest, and returns the copy's path.
+func chartWithoutHelmControllerDigest(t *testing.T, chart string, version []byte) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "pacto-operator")
+	if err := os.CopyFS(dir, os.DirFS(chart)); err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for line := range strings.SplitSeq(string(version), "\n") {
+		if !strings.HasPrefix(line, "image: ghcr.io/fluxcd/helm-controller:") {
+			kept = append(kept, line)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "files", "flux", "VERSION"), []byte(strings.Join(kept, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}

@@ -40,7 +40,7 @@ func TestRunSignsWhatTheDerivedRuleAccepts(t *testing.T) {
 	const repo = "https://github.com/acme/payments"
 	rootFile := filepath.Join(t.TempDir(), "trusted_root.json")
 	if err := run(t.Context(), testutil.New(t), rootFile, host, repo+"/.github/workflows/release.yml@refs/heads/main",
-		"https://token.actions.githubusercontent.com", repo, "refs/heads/main", []string{"apps/payments@" + d}); err != nil {
+		"https://token.actions.githubusercontent.com", repo, "refs/heads/main", false, "", []string{"apps/payments@" + d}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(rootFile)
@@ -54,10 +54,10 @@ func TestRunSignsWhatTheDerivedRuleAccepts(t *testing.T) {
 	if v.Verdict != delivery.VerdictAccepted || v.Source != delivery.PublisherSourceRule {
 		t.Fatalf("verdict %+v", v)
 	}
-	if err := run(t.Context(), testutil.New(t), rootFile, host, "s", "i", repo, "r", []string{"no-digest"}); err == nil {
+	if err := run(t.Context(), testutil.New(t), rootFile, host, "s", "i", repo, "r", false, "", []string{"no-digest"}); err == nil {
 		t.Error("a ref with no digest signed")
 	}
-	if err := run(t.Context(), testutil.New(t), "", host, "s", "i", repo, "r", nil); err == nil {
+	if err := run(t.Context(), testutil.New(t), "", host, "s", "i", repo, "r", false, "", nil); err == nil {
 		t.Error("no root file and no refs ran")
 	}
 }

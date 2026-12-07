@@ -565,13 +565,13 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	fail[delivery.PlacementsConfigMap] = true
 	// No question is raised without its placement sentence: the promote
 	// waits (requeues) instead.
-	if _, err := pe.r.question(t.Context(), s); pe.r.confirmPlacement(t.Context(), ok, s) == nil || err == nil || !strings.Contains(err.Error(), "boom") {
+	if _, err := pe.r.question(t.Context(), s); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
 		t.Fatalf("unreadable state: %v", err)
 	}
 	fail[delivery.PlacementsConfigMap] = false
 	// The pointer cannot be read, or is not the one Pacto created.
 	fail["payments-staging"] = true
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "reading OCIRepository payments-staging") {
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "reading OCIRepository payments-staging") {
 		t.Fatalf("err %v", err)
 	}
 	fail["payments-staging"] = false
@@ -584,15 +584,22 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	if err := pe.c.Create(t.Context(), ptr); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not the one Pacto created") {
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "is not the one Pacto created") {
 		t.Fatalf("err %v", err)
 	}
 	// The deployer cannot be created.
 	fail["payments-deployer"] = true
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "could not be read") {
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "could not be read") {
 		t.Fatalf("err %v", err)
 	}
 	fail["payments-deployer"] = false
+	confirmPlacementRowRefusals(t, pe, ok, s)
+}
+
+// confirmPlacementRowRefusals: with no row naming the Stage, or rows that do
+// not parse, neither a question nor a confirmation goes through.
+func confirmPlacementRowRefusals(t *testing.T, pe *placeEnv, ok *dv1.Operation, s *dv1.Stage) {
+	t.Helper()
 	// No row names the Stage yet.
 	cm := &corev1.ConfigMap{}
 	if err := pe.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm); err != nil {
@@ -603,17 +610,17 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nor is a question raised without the sentence a later row may ask.
-	if _, qerr := pe.r.question(t.Context(), s); qerr == nil || !strings.Contains(qerr.Error(), "is not known yet") {
+	if _, qerr := pe.r.question(t.Context(), s); !errContains(qerr, "is not known yet") {
 		t.Fatalf("question with no row: %v", qerr)
 	}
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not known") {
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "is not known") {
 		t.Fatalf("err %v", err)
 	}
 	cm.Data["rows.json"] = "{"
 	if err := pe.c.Update(t.Context(), cm); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "rows.json") {
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "rows.json") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -663,7 +670,7 @@ func TestConfirmPlacementDeclaredAndWriteFailures(t *testing.T) {
 	if err := pe.c.Delete(t.Context(), cm); err != nil {
 		t.Fatal(err)
 	}
-	if pe.r.writeState(t.Context(), managedState{}) == nil {
+	if pe.r.store().writeState(t.Context(), managedState{}) == nil {
 		t.Fatal("no ConfigMap")
 	}
 }

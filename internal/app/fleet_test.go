@@ -522,6 +522,20 @@ func TestFleetRejectsBadMiraURL(t *testing.T) {
 	}
 }
 
+// TestEvidenceURLWithCredentialsRefused: an Evidence Server URL carrying a
+// user, a password or a query is refused like a Mira or Backstage URL, and
+// the refusal never repeats the credential (sec-c SEC-C-063).
+func TestEvidenceURLWithCredentialsRefused(t *testing.T) {
+	t.Parallel()
+	const canary = "pacto-canary-ev"
+	for _, u := range []string{"https://bot:" + canary + "@evidence.example", "https://evidence.example/?token=" + canary} {
+		snap, err := NewService(nil, nil).Fleet(context.Background(), FleetOptions{EvidenceURLs: []string{u}})
+		if err == nil || snap != nil || strings.Contains(err.Error(), canary) {
+			t.Errorf("%s: snap=%v err=%v, want no snapshot and an error without the credential", u, snap, err)
+		}
+	}
+}
+
 func TestLiveK8sRegistersWorkloadSource(t *testing.T) {
 	t.Parallel()
 	svc := k8sService("eu-prod-ctx")

@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/x509"
+	"encoding/base64"
 	"flag"
 	"io"
 	"os"
@@ -19,9 +23,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
@@ -62,14 +66,37 @@ func isOfferings(r manager.Runnable) bool { _, ok := r.(*offeringpublish.Publish
 
 var testIdent = kubecluster.Identity{ID: "uid-1", Name: "eu-prod"}
 
+// TestAddTargetSnapshotMLDSAKey: --installation-key-algorithm mlDsa65
+// makes the installation key post-quantum, and the snapshot key the
+// installation advertises is that key (sec-c SEC-C-095).
+func TestAddTargetSnapshotMLDSAKey(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
+	inst := &detect.Installation{}
+	o := &options{registry: "registry.example/acme", installKeyAlgorithm: "mlDsa65"}
+	key, _, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil)
+	ml, ok := key.(*mldsa.PrivateKey)
+	if err != nil || !ok || ml.PublicKey().Parameters() != mldsa.MLDSA65() {
+		t.Fatalf("addTargetSnapshot = %T, %v; want an ML-DSA-65 installation key", key, err)
+	}
+	der, _ := base64.StdEncoding.DecodeString(inst.SnapshotKey)
+	if pub, err := x509.ParsePKIXPublicKey(der); err != nil || !ml.PublicKey().Equal(pub) {
+		t.Fatalf("advertised snapshot key = %v, %v", pub, err)
+	}
+	o.installKeyAlgorithm = "rsa"
+	_, _, err = addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil)
+	if err == nil {
+		t.Fatal("an unknown installation key algorithm started the target snapshot")
+	}
+}
+
 func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	m := newFakeManager()
 	inst := &detect.Installation{}
 	o := &options{registry: "registry.example/acme"}
 	key, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, inst, nil, nil)
-	if err != nil || len(key) != ed25519.PrivateKeySize {
-		t.Fatalf("addTargetSnapshot = %d-byte key, %v; want the installation key", len(key), err)
+	if _, ok := key.(ed25519.PrivateKey); err != nil || !ok {
+		t.Fatalf("addTargetSnapshot = %T, %v; want the Ed25519 installation key", key, err)
 	}
 	if !m.has(isInferred) || inst.SnapshotKeyID == "" {
 		t.Fatal("a registry install publishes inferred contracts and advertises the snapshot key")
@@ -133,7 +160,7 @@ func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
 }
 
 func TestIdpPiecesListsProvisioner(t *testing.T) {
-	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &adapterworkload.Adapter{},
 		namespaceGuard{})(context.Background())
 	if len(got) != 3 || got[2].Kind != fleet.ProviderProvisioner || got[2].Completeness != detect.Unknown {
 		t.Fatalf("pieces %+v", got)
@@ -143,7 +170,7 @@ func TestIdpPiecesListsProvisioner(t *testing.T) {
 // The namespace guard row follows the provisioner when the chart passed its
 // state; a chart state other than on reads nothing.
 func TestIdpPiecesListsNamespaceGuard(t *testing.T) {
-	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &adapterworkload.Adapter{},
 		namespaceGuard{state: "adapter-disabled"})(context.Background())
 	if len(got) != 4 || got[3].Kind != "namespace-guard" || got[3].Value != "off" || got[3].Source != "chart values" {
 		t.Fatalf("pieces %+v", got)
@@ -295,7 +322,7 @@ func TestAddIntakeRefusals(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(nil)
 	cases := map[string]struct {
 		o    options
-		key  ed25519.PrivateKey
+		key  crypto.Signer
 		want string
 	}{
 		"no registry key": {options{memberRequests: true}, nil, "needs --registry"},
@@ -336,7 +363,8 @@ func TestMemberBaselineFromFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := memberBaseline(o)
-	want := evidence.MemberBaseline{HubURL: "https://pacto.acme.example", Registry: "ghcr.io/acme", CAConfigMap: "hub-ca",
+	want := adapterworkload.MemberBaseline{HubURL: "https://pacto.acme.example", Registry: "ghcr.io/acme",
+		CAConfigMap:  "hub-ca",
 		ChartVersion: "7.0.0", RegistryPullSecret: "regcreds", PublishersRegistry: "ghcr.io/acme",
 		PublishersDefaultBranch: "main", PublishersPolicy: "ghcr.io/acme/policy:current",
 		PublishersPolicySigners: "keys: []\n", TrustedRoot: true}

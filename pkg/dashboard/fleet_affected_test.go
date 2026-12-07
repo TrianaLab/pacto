@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ func TestAffectedRoute(t *testing.T) {
 	}
 	expectStatus(t, path+"&maxScanAge=soon", http.StatusUnprocessableEntity)
 	expectStatus(t, path+"&cursor=garbage", http.StatusUnprocessableEntity)
+	expectStatus(t, path+"&pageSize="+strconv.Itoa(fleet.Budgets().Defaults.MaxPageSize+1), http.StatusUnprocessableEntity)
 	expectStatus(t, path+"&pageSize=1&running=true&cursor="+first.NextCursor, http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/fleet/affected?query="+url.QueryEscape("openssl@not a range"), http.StatusBadRequest)
 	expectStatus(t, path+"&maxScanAge=-1h", http.StatusBadRequest)
@@ -60,5 +62,22 @@ func TestAffectedRouteFilter(t *testing.T) {
 	}
 	if all.NextCursor != "" || all.Total != wantAll.Total || all.Total != 1 || all.Items[0].Status != vuln.StatusNotFound || all.Summary.Unknown == 0 {
 		t.Errorf("filtered = %+v", all)
+	}
+}
+
+// TestAffectedRouteInstallationScanAge: a query that names no scan age gets
+// the installation's vulnerabilities.scanMaxAge, and one that names it wins.
+func TestAffectedRouteInstallationScanAge(t *testing.T) {
+	q := genQuery(t, 50)
+	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{ScanMaxAge: 72 * time.Hour}, fleet.SourceState{}
+	}
+	path := mapServer(t, Options{Fleet: fleetOf(q), InstallationConfig: cfg}) + "/api/fleet/affected?query=" + url.QueryEscape("openssl@*")
+	var got ProductAffected
+	if getJSON(t, path, http.StatusOK, &got); got.MaxScanAge != "72h" {
+		t.Errorf("no scan age named: %q, want the installation's 72h", got.MaxScanAge)
+	}
+	if getJSON(t, path+"&maxScanAge=24h", http.StatusOK, &got); got.MaxScanAge != "24h" {
+		t.Errorf("a named scan age: %q, want 24h", got.MaxScanAge)
 	}
 }

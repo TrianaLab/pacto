@@ -3,7 +3,7 @@ package diff
 import (
 	"fmt"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // Bump is the smallest version change a classification needs.
@@ -23,7 +23,7 @@ const (
 func RequiredBump(c Classification, base string) Bump {
 	switch c {
 	case Breaking:
-		if v, err := semver.NewVersion(base); err == nil && v.Major() == 0 {
+		if v, err := semver.Parse(base, semver.Lenient); err == nil && v.Major() == 0 {
 			return BumpMinor
 		}
 		return BumpMajor
@@ -37,11 +37,11 @@ func RequiredBump(c Classification, base string) Bump {
 // error that names the smallest acceptable version otherwise. Both must be
 // semver; next must be higher than base.
 func CheckBump(base, next string, need Bump) error {
-	b, err := semver.NewVersion(base)
+	b, err := semver.Parse(base, semver.Lenient)
 	if err != nil {
 		return fmt.Errorf("the published version %q is not semver", base)
 	}
-	n, err := semver.NewVersion(next)
+	n, err := semver.Parse(next, semver.Lenient)
 	if err != nil {
 		return fmt.Errorf("version %q is not semver", next)
 	}
@@ -64,7 +64,7 @@ func CheckBump(base, next string, need Bump) error {
 // Floor is the smallest version need allows above the published version
 // base: the version the version rule derives for an undeclared one.
 func Floor(base string, need Bump) (string, error) {
-	b, err := semver.NewVersion(base)
+	b, err := semver.Parse(base, semver.Lenient)
 	if err != nil {
 		return "", fmt.Errorf("the published version %q is not semver", base)
 	}

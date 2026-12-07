@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -128,6 +129,18 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 	}
 	if _, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: ActionEdit}); err != nil || len(off.changes) != 1 {
 		t.Fatal(err)
+	}
+}
+
+// A pending kind is refused before any planner runs, even one registered
+// for it: no planner plans a row a later story fills.
+func TestKernelPlanRefusesPendingKind(t *testing.T) {
+	cat := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindCatalog: cat}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindCatalog, Name: "backstage", Action: ActionEdit})
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "515-S14") || len(cat.changes) != 0 {
+		t.Fatalf("pending kind planned: %v (%d planner calls)", err, len(cat.changes))
 	}
 }
 
@@ -361,6 +374,32 @@ func TestKernelCheckValues(t *testing.T) {
 	}
 	if got, notes := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil || notes != nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestKernelListKeepsAViewedCallerInItsView: a caller with a view lists
+// only a registry that holds a block of its view, so it never makes the
+// host read an index elsewhere, and a page's blocks outside the view are
+// counted hidden, never returned (sec-c SEC-C-071).
+func TestKernelListKeepsAViewedCallerInItsView(t *testing.T) {
+	reg := &listQueries{}
+	reg.add(Block{Ref: pinned("reg.io/acme/seen")})
+	reg.add(Block{Ref: pinned("reg.io/acme/hidden")})
+	k := NewKernel(Options{Registry: reg})
+	view := map[string]bool{"reg.io/acme/seen": true}
+	for _, outside := range []string{"169.254.169.254/x", "reg.io/acmeX", "reg.io/acme/seen/deeper", "reg.io/other"} {
+		if _, err := k.List(t.Context(), ListQuery{Registry: outside, Visible: view}); codeOf(err) != refusal.NotFound || len(reg.got) != 0 {
+			t.Fatalf("%s: %v, registry read %d times", outside, err, len(reg.got))
+		}
+	}
+	for _, inside := range []string{"", "reg.io", "reg.io/acme", "reg.io/acme/seen", "oci://reg.io/acme/"} {
+		page, err := k.List(t.Context(), ListQuery{Registry: inside, Visible: view})
+		if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Ref.Repo != "reg.io/acme/seen" || page.Hidden != 1 {
+			t.Fatalf("%q: %+v %v", inside, page, err)
+		}
+	}
+	if page, err := k.List(t.Context(), ListQuery{Registry: "elsewhere.io/x"}); err != nil || len(page.Blocks) != 2 || page.Hidden != 0 {
+		t.Fatalf("a caller with no view lists any registry: %+v %v", page, err)
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 )
 
 // The starter catalog pack carries no provenance annotations, so its expected
@@ -41,5 +43,40 @@ func TestStarterCatalogSignsExpectedDigest(t *testing.T) {
 	}
 	if strings.Contains(block, "$(crane digest") {
 		t.Error("the starter-catalog job reads the digest to sign from the tag; sign @${EXPECTED} only")
+	}
+}
+
+// TestEveryAdapterCarriesAConformanceReferrer: the release attests the
+// conformance proof of every adapter entry of the pack keyless, with the
+// kit's predicate, and the dry run signs them with a throwaway key and
+// fails unless check reads one back for every adapter of catalog.yaml.
+func TestEveryAdapterCarriesAConformanceReferrer(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := jobsOf(t, string(b))["starter-catalog"]
+	for _, want := range []string{
+		`select(.kind == "adapter")`,
+		"cosign attest --yes --type " + adapterkit.PredicateConformance + ` --predicate "$RUNNER_TEMP/pack/proofs/$name.json" "$entry"`,
+		`go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack"`,
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the starter-catalog job does not contain %q", want)
+		}
+	}
+	dry, err := os.ReadFile(filepath.Join(repoRoot(t), "release", "orchestrator", "dry-run.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`go run ./cmd/gencatalogpack push --base "$SCBASE" --version "$DV" --sign-key "$SCKEY"`,
+		`out="$(scpack check --sign-key "$SCKEY")"`,
+		`grep -c '^proof '`,
+		`select(.kind == "adapter")`,
+	} {
+		if !strings.Contains(string(dry), want) {
+			t.Errorf("the dry run does not contain %q", want)
+		}
 	}
 }

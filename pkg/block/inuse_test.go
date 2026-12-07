@@ -56,6 +56,8 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 	for want, uses := range map[string]func(context.Context, Kind, Ref) ([]Use, error){
 		"fleet down":                     (&usesPort{err: errors.New("fleet down")}).read,
 		"no reader of what uses a block": nil,
+		"in use by orders":               (&usesPort{err: &PartialUses{Uses: []Use{{Service: "orders"}}, Reason: "reports disagree"}}).read,
+		"reports disagree":               (&usesPort{err: &PartialUses{Reason: "reports disagree"}}).read,
 	} {
 		pl := &fakePlanner{}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: uses})
@@ -71,7 +73,7 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 func TestInUseNilKeepsRefusal(t *testing.T) {
 	k := NewKernel(Options{Uses: (&usesPort{}).read})
 	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
-	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check what uses a ladder block yet") {
+	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check yet what uses a block of kind ladder") {
 		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.

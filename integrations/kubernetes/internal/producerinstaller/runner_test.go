@@ -8,6 +8,9 @@ See LICENSE file in the project root for full license text.
 package producerinstaller
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +23,10 @@ import (
 
 	"github.com/go-logr/logr/funcr"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	ggcrmutate "github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	ggcrtypes "github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -125,7 +132,7 @@ func newEnv(t *testing.T, decl string, objs ...runtime.Object) *env {
 // create and server-side applies as far as the installer needs.
 func fakeCluster(t *testing.T, objs ...runtime.Object) *dynfake.FakeDynamicClient {
 	t.Helper()
-	kinds := map[schema.GroupVersionResource]string{}
+	kinds := map[schema.GroupVersionResource]string{pgComposites: "PostgreSQLList"}
 	for k, gvr := range resources {
 		kinds[gvr] = k + "List"
 	}
@@ -223,6 +230,97 @@ func TestInstallerInstallsDependenciesAsPinnedObjects(t *testing.T) {
 	u := e.get("Provider", "provider-aws")
 	if u.GetLabels()[block.LabelBlockVersion] != "1.14.0" || u.GetAnnotations()[AnnotationSource] != repoAWS+"@"+dgst {
 		t.Fatalf("labels %v annotations %v", u.GetLabels(), u.GetAnnotations())
+	}
+}
+
+// adapterYAML is an interface adapter's package: a configuration that
+// depends on its interface's package, the provider it composes with and a
+// function.
+const adapterYAML = `kind: Producer
+name: postgresql-aws-rds
+version: 1.0.0
+spec:
+  type: configuration
+  package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds@sha256:aa00000000000000000000000000000000000000000000000000000000000000
+  dependencies:
+    - type: configuration
+      package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql@sha256:bb00000000000000000000000000000000000000000000000000000000000000
+    - type: provider
+      package: xpkg.upbound.io/upbound/provider-aws-rds@sha256:cc00000000000000000000000000000000000000000000000000000000000000
+    - type: function
+      package: ` + pkgFn + `
+  install:
+    - member: hub
+      identity: ` + ourID + `
+`
+
+// pgComposites is the interface postgresql's composite resource.
+var pgComposites = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "postgresqls"}
+
+// TestInstallerHoldsAConfigurationThatDropsACompositionInUse: an update of
+// the postgresql Configuration whose package no longer ships a Composition
+// an XR still names is held with BlockInUse (D21) while the rest installs;
+// a package that keeps it is applied; a package not read is an error, so
+// the update waits.
+func TestInstallerHoldsAConfigurationThatDropsACompositionInUse(t *testing.T) {
+	comp := object("Composition", "postgresql-large", map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL"}})
+	comp.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "pkg.crossplane.io/v1", Kind: "ConfigurationRevision", Name: "postgresql-0123456789ab", UID: "u"}})
+	xrd := object("CompositeResourceDefinition", "postgresqls.catalog.pacto.trianalab.io",
+		map[string]any{"group": "catalog.pacto.trianalab.io", "names": map[string]any{"kind": "PostgreSQL", "plural": "postgresqls"}})
+	xr := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL",
+		"metadata": map[string]any{"name": "orders-db", "namespace": "team-a"}, "spec": map[string]any{"compositionRef": map[string]any{"name": "postgresql-large"}}}}
+	installed := func(kept func(context.Context, string) ([]string, error)) (*env, error) {
+		e := newEnv(t, adapterYAML, ours("Configuration", "postgresql", "postgresql-aws-rds", repoAWS+"@sha256:old"), comp.DeepCopy(), xrd.DeepCopy(), xr.DeepCopy())
+		e.r.Kept = kept
+		return e, e.r.Tick(t.Context())
+	}
+	pkgOf := func(e *env) string {
+		p, _, _ := unstructured.NestedString(e.get("Configuration", "postgresql").Object, "spec", "package")
+		return p
+	}
+	e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-small"}, nil })
+	if err != nil || pkgOf(e) != "old" || !e.logged(string(refusal.BlockInUse)) || !e.logged("PostgreSQL team-a/orders-db uses Composition postgresql-large") ||
+		e.get("Configuration", "postgresql-aws-rds") == nil {
+		t.Fatalf("a dropped Composition in use: tick %v, package %q, logs %v", err, pkgOf(e), e.logs)
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-large"}, nil }); err != nil || pkgOf(e) == "old" {
+		t.Fatalf("a package that keeps it: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return nil, errors.New("pull down") }); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("a package not read: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(nil); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("no registry: tick %v, package %q", err, pkgOf(e))
+	}
+}
+
+// TestInstallerInstallsAdapterDependenciesFirst: an adapter's declared
+// interface package, provider and function install, under producer-kind
+// trust, before the adapter's own package, so nothing waits on dependency
+// resolution, which stays off; an untrusted declaration installs none.
+func TestInstallerInstallsAdapterDependenciesFirst(t *testing.T) {
+	e := newEnv(t, adapterYAML)
+	if err := e.r.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	for _, a := range e.dyn.Actions() {
+		if c, ok := a.(k8stesting.CreateAction); ok {
+			created = append(created, c.GetObject().(*unstructured.Unstructured).GetKind()+"/"+c.GetObject().(*unstructured.Unstructured).GetName())
+		}
+	}
+	want := []string{"Configuration/postgresql", "DeploymentRuntimeConfig/" + producer.RuntimeConfigPrefix + "provider-aws-rds",
+		"Provider/provider-aws-rds", "Function/function-patch-and-transform", "Configuration/postgresql-aws-rds"}
+	if strings.Join(created, " ") != strings.Join(want, " ") {
+		t.Fatalf("created %v", created)
+	}
+	if skip, _, _ := unstructured.NestedBool(e.get("Provider", "provider-aws-rds").Object, "spec", "skipDependencyResolution"); !skip {
+		t.Fatal("the declared provider resolves its dependencies")
+	}
+	e = newEnv(t, adapterYAML)
+	e.r.Publishers = nil
+	if err := e.r.Tick(t.Context()); err != nil || e.writes() != 0 {
+		t.Fatalf("an untrusted adapter declaration: tick %v wrote %d", err, e.writes())
 	}
 }
 
@@ -552,9 +650,38 @@ func TestUseRegistryReadsPublishedProducers(t *testing.T) {
 	if err != nil || held == nil || held.Code != refusal.BlockSignatureUnverified || d.Repo != "" {
 		t.Fatalf("an unsigned published producer read %+v held %+v, %v", d, held, err)
 	}
+	pkg := host + "/acme/configuration@" + pushPackage(t, reg, host+"/acme/configuration",
+		"kind: Composition\nmetadata: {name: xpostgres-dev}\n---\nkind: XRD\nmetadata: {name: xpostgres}\n")
+	if kept, err := r.Kept(t.Context(), pkg); err != nil || len(kept) != 1 || kept[0] != "xpostgres-dev" {
+		t.Fatalf("the package's Compositions read %v, %v", kept, err)
+	}
 	if err := r.UseRegistry("bad registry/acme", nil, nil, root.TrustedMaterialCollection{}); err == nil {
 		t.Fatal("a malformed registry was accepted")
 	}
+}
+
+// pushPackage writes a one-layer Crossplane package whose package.yaml is
+// stream to repo and returns its digest.
+func pushPackage(t *testing.T, reg *publish.Client, repo, stream string) string {
+	t.Helper()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	must(tw.WriteHeader(&tar.Header{Name: "package.yaml", Mode: 0o644, Size: int64(len(stream)), Typeflag: tar.TypeReg}))
+	_, err := tw.Write([]byte(stream))
+	must(err)
+	must(tw.Close())
+	must(gz.Close())
+	img, err := ggcrmutate.AppendLayers(empty.Image, static.NewLayer(buf.Bytes(), ggcrtypes.DockerLayer))
+	must(err)
+	digest, err := reg.Write(t.Context(), repo, img)
+	must(err)
+	return digest
 }
 
 func TestParsePublishers(t *testing.T) {

@@ -20,6 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/ucond"
 )
 
 // pathInvalid is every character a mismatch path may not hold.
@@ -30,21 +32,22 @@ const maxPath = 253
 
 // Mismatches are the dot paths, sorted and at most
 // evidence.MaxProvisionMismatches, where the observed object's spec differs
-// from the declared values: a value missing or unequal (numbers compare by
+// from the declared values as specOf lands them for the adapter ad (nil for a
+// standalone offering: a renamed field is compared where it lands, a
+// formatted one formatted): a value missing or unequal (numbers compare by
 // value). Only paths, never values. A path sensitive marks (writeOnly or
-// format password in the offering schema), and everything under it, is
-// skipped, and so is the class, which selects the Composition and is no spec
-// value.
-func Mismatches(declared map[string]any, observed *unstructured.Unstructured, sensitive map[string]bool) []string {
+// format password in the offering or adapter schema, by its source path),
+// and everything under it, is skipped wherever it lands, and so is the
+// class, which selects the Composition and is no spec value.
+func Mismatches(declared map[string]any, ad *producer.Binding, observed *unstructured.Unstructured, sensitive map[string]bool) []string {
 	spec, _, _ := unstructured.NestedMap(observed.Object, "spec")
-	values := map[string]any{}
-	for k, v := range declared {
-		if k != classKey {
-			values[k] = v
-		}
+	values, _ := specOf(declared, ad) // a field mapped under a non-object compares as what it could place
+	landed := make(map[string]bool, len(sensitive))
+	for p := range sensitive {
+		landed[landing(p, ad)] = true
 	}
 	var out []string
-	diff("", values, spec, sensitive, &out)
+	diff("", values, spec, landed, &out)
 	slices.Sort(out)
 	return out[:min(len(out), evidence.MaxProvisionMismatches)]
 }
@@ -140,13 +143,13 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	if observed.GetDeletionTimestamp() != nil {
 		return evidence.PhaseDeleting
 	}
-	conds := conditions(observed)
+	conds := ucond.ByType(observed.Object)
 	ready, hasReady := conds["Ready"]
 	synced, hasSynced := conds["Synced"]
 	switch {
-	case synced.status == conditionFalse && synced.current:
+	case synced.Status == conditionFalse && synced.Current:
 		return evidence.PhaseFailed
-	case ready.status == "True" && ready.current && (!hasSynced || synced.current):
+	case ready.Status == "True" && ready.Current && (!hasSynced || synced.Current):
 		return evidence.PhaseReady
 	case !hasReady && !hasSynced:
 		return evidence.PhaseRequested
@@ -187,48 +190,24 @@ func reportReason(observed *unstructured.Unstructured, unreadExpiry string) stri
 // that is merely being created carries no reason the fleet would raise as
 // PROVISIONING_NOT_READY.
 func readyReason(observed *unstructured.Unstructured) string {
-	conds := conditions(observed)
+	conds := ucond.ByType(observed.Object)
 	ready := conds["Ready"]
-	if ready.status != conditionFalse {
+	if ready.Status != conditionFalse {
 		return ""
 	}
 	for _, t := range slices.Sorted(maps.Keys(conds)) {
-		if c := conds[t]; t != "Ready" && t != "Synced" && c.status == conditionFalse && c.message != "" {
-			if c.reason != "" {
-				return evidence.BoundProvisionReason(c.reason + ": " + c.message)
+		if c := conds[t]; t != "Ready" && t != "Synced" && c.Status == conditionFalse && c.Message != "" {
+			if c.Reason != "" {
+				return evidence.BoundProvisionReason(c.Reason + ": " + c.Message)
 			}
-			return evidence.BoundProvisionReason(c.message)
+			return evidence.BoundProvisionReason(c.Message)
 		}
 	}
-	if conds["Synced"].status != conditionFalse {
+	if conds["Synced"].Status != conditionFalse {
 		return ""
 	}
-	return evidence.BoundProvisionReason(ready.message)
+	return evidence.BoundProvisionReason(ready.Message)
 }
 
 // conditionFalse is the status of a condition that does not hold.
 const conditionFalse = "False"
-
-// condition is one status condition: its status and message, and whether it
-// speaks of the object's current generation (it names none, or one not
-// behind).
-type condition struct {
-	status, reason, message string
-	current                 bool
-}
-
-// conditions are observed's status conditions by type.
-func conditions(observed *unstructured.Unstructured) map[string]condition {
-	list, _, _ := unstructured.NestedSlice(observed.Object, "status", "conditions")
-	out := map[string]condition{}
-	for _, c := range list {
-		m, _ := c.(map[string]any)
-		t, _ := m["type"].(string)
-		s, _ := m["status"].(string)
-		msg, _ := m["message"].(string)
-		why, _ := m["reason"].(string)
-		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
-		out[t] = condition{status: s, reason: why, message: msg, current: !has || gen >= observed.GetGeneration()}
-	}
-	return out
-}

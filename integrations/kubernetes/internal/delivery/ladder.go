@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -60,11 +59,7 @@ func (r *StageReconciler) shadow(ctx context.Context, stage *dv1.Stage) error {
 		return r.shadowVerify(ctx, stage, now)
 	}
 	set := func(s *dv1.Stage) { keepShadow(s, add, d, reconciled, now) }
-	if err := r.updateStatus(ctx, stage, set); err != nil {
-		return err
-	}
-	set(stage)
-	return nil
+	return r.updateStatus(ctx, stage, set)
 }
 
 // shadowPlans plans the Stage's candidate and what GitOps applied (d), each
@@ -223,7 +218,8 @@ func (r *StageReconciler) wouldHave(ctx context.Context, stage *dv1.Stage, spec 
 		return delivery.Shadow{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
-	in.ProductionEnvironments = r.Policy.ProductionEnvironments
+	in.VulnerabilityDefaults = r.Policy.Vulnerabilities
+	in.ProductionEnvironments = r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments
 	in.Managed = managedStage(ctx, r.Environments, stage)
 	p := delivery.PlanFor(ctx, in)
 	e := delivery.Shadow{Candidate: to, From: from, Predicted: p.Predicted, IntentDigest: p.IntentDigest,
@@ -264,7 +260,7 @@ func (r *StageReconciler) shadowVerify(ctx context.Context, stage *dv1.Stage, no
 	}
 	r.shadowTried[key] = now
 	r.mu.Unlock()
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(subjectInput("", delivery.FacetPointer, d, stage, since, now), stage, r.Policy))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(subjectInput("", delivery.FacetPointer, d, stage, since, now), stage, r.Environments.withProduction(ctx, r.Policy)))
 	countVerdicts(vs)
 	worst := delivery.Worst(vs)
 	if worst == delivery.Unknown {
@@ -288,11 +284,7 @@ func (r *StageReconciler) shadowVerify(ctx context.Context, stage *dv1.Stage, no
 			}
 		}
 	}
-	if err := r.updateStatus(ctx, stage, set); err != nil {
-		return err
-	}
-	set(stage)
-	return nil
+	return r.updateStatus(ctx, stage, set)
 }
 
 // propose writes the level Pacto proposes next, or why not, when it changed.
@@ -345,18 +337,9 @@ func raiseStepDown(ctx context.Context, c client.Client, policy delivery.ClassPo
 	if !from.Automatic() {
 		return "", nil // a person already lowered it: the step-down happened
 	}
-	op := &dv1.Operation{}
-	op.Namespace, op.Name = failed.Namespace, failed.Name+"-stepdown"
-	op.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(op, dv1.RecordFinalizer)
-	op.Spec = delivery.OperationSpec{
-		Type: delivery.TypeAutonomy, Stage: stage.Name, Facet: delivery.FacetLevel,
-		Params:        delivery.Params{From: string(from), To: string(to)},
-		Reason:        "automatic step-down: " + failed.Name + ", which shipped with no person on " + string(from) + ", failed (" + why + ")",
-		Actor:         delivery.Actor{User: policy.ControllerUser},
-		Cause:         &delivery.Cause{Operation: string(failed.UID), Verdict: cause},
-		CorrelationID: failed.Spec.CorrelationID,
-	}
-	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, stage.Spec)
-	return createRaised(ctx, c, op)
+	return raiseCaused(ctx, c, policy, failed, stage, causeStepDown, cause, delivery.OperationSpec{
+		Type: delivery.TypeAutonomy, Facet: delivery.FacetLevel,
+		Params: delivery.Params{From: string(from), To: string(to)},
+		Reason: "automatic step-down: " + failed.Name + ", which shipped with no person on " + string(from) + ", failed (" + why + ")",
+	})
 }

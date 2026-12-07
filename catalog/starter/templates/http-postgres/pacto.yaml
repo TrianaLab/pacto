@@ -1,16 +1,17 @@
-# The http-postgres golden path: an HTTP API with a PostgreSQL
-# database whose write-ahead log and daily backups go to a bucket, in Go,
-# Python, Java, Node or .NET (pacto init --from --language picks the
-# skeleton). Its new services follow the ladder named default: rename it
-# to your platform map's ladder in your copy. pacto block plan golden-path
-# copies it into a new service. The configuration
-# references name the offerings of the same catalog; the catalog builder
-# pins each to the digest it packs, and a catalog start repoints them to
-# the organization's copies.
+# The http-postgres golden path: an HTTP API with a PostgreSQL database
+# whose write-ahead log and daily backups go to a bucket, in Go, Python,
+# Java, Node or .NET (pacto init --from --language picks the skeleton).
+# Its new services follow the ladder named default: rename it to your
+# platform map's ladder in your copy. pacto block plan golden-path copies
+# it into a new service. The configuration references name the canonical
+# interfaces of the same catalog, and each environment provisions through
+# the offering its platform map names for one; the catalog builder pins
+# each to the digest it packs, and a catalog start repoints them to the
+# organization's copies.
 pactoVersion: "2.6"
 service:
   name: http-postgres
-  version: 1.0.0
+  version: 1.1.0
   summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
   owner:
     team: platform
@@ -33,7 +34,7 @@ dependencies:
     compatibility: ^1.0.0
 configurations:
   - name: database
-    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
     configuration: provisioning
     required: true
     values:
@@ -41,11 +42,11 @@ configurations:
       version: "17"
       backupBucket: backups
   - name: backups
-    ref: oci://ghcr.io/trianalab/pacto/catalog/bucket:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
     configuration: provisioning
     required: true
     values:
-      class: seaweedfs
+      quotaGi: 10
 environments:
   - name: staging
     file: environments/staging.yaml

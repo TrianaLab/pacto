@@ -81,5 +81,11 @@ runs:
         install-only: true
 
     - name: Run make ${{ inputs.target }}
-      run: make ${{ inputs.target }}
+      env:
+        TARGET: ${{ inputs.target }}
+      # A target may carry variables ("ci-engine ENGINE_SHARD=app"): read
+      # splits it into words as data, never as shell code or a glob.
+      run: |
+        read -ra words <<<"$TARGET"
+        make "${words[@]}"
       shell: bash

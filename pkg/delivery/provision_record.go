@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -17,7 +18,7 @@ import (
 // PredicateProvisionIntent is a signed provision intent: the resource changes
 // a provision operation was approved for, handed to the provider's adapter.
 // It is the only thing an adapter acts on.
-const PredicateProvisionIntent = "delivery.pacto.trianalab.io/provision-intent/v1"
+const PredicateProvisionIntent = predicate.ProvisionIntent
 
 // ProvisionIntentChange is one planned change with the values the consumer
 // renders for it: contract values, never Secret data. It is never part of a
@@ -159,8 +160,8 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // ProvisionIntentOf is the intent op, a provision of svc that concluded
 // Succeeded, owes in cluster: the changes of its approved plan, which must
 // hash to Params.PlanDigest, each with the values to, the revision it
-// renders, asks for. A change to renders otherwise (another offering digest
-// or class) is an error: no intent carries values its approval did not
+// renders, asks for. A change to renders otherwise (another offering digest,
+// class or adapter: a rebinding never moves a resource silently) is an error: no intent carries values its approval did not
 // cover; so is a change whose render cluster Pacto could not tell, and a
 // workload change that names a cluster other than this one. A control-plane
 // change may name the hub: the recorder hands the intent to it too
@@ -190,8 +191,8 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		}
 		if c.Action != ProvisionDelete {
 			r := reqs[c.Configuration]
-			if r == nil || r.digest != c.OfferingDigest || r.class != c.Class {
-				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(p.Revision), c.Configuration, strings.Join(unknown, "; "))
+			if err := rendersAsPlanned(r, c); err != nil {
+				return ProvisionIntent{}, fmt.Errorf("%s %w: %s", short(p.Revision), err, strings.Join(unknown, "; "))
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
@@ -202,6 +203,23 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		p.Changes = append(p.Changes, ic)
 	}
 	return p, nil
+}
+
+// rendersAsPlanned is why r, what the revision asks for now, is not what
+// the approved change c renders: no request, another offering digest,
+// another adapter (a rebinding never moves a resource silently) or another
+// class; nil when it is.
+func rendersAsPlanned(r *request, c ProvisionChange) error {
+	switch {
+	case r == nil || r.digest != c.OfferingDigest:
+		return fmt.Errorf("no longer renders configuration %s as planned", c.Configuration)
+	case r.adapter != c.Adapter || r.adapterDigest != c.AdapterDigest:
+		return fmt.Errorf("renders configuration %s through adapter %s@%s, and the approval covered %s@%s: a resource moves to another adapter only through a provision a person approves",
+			c.Configuration, r.adapter, short(r.adapterDigest), c.Adapter, short(c.AdapterDigest))
+	case r.renderClass() != c.Class:
+		return fmt.Errorf("no longer renders configuration %s as planned", c.Configuration)
+	}
+	return nil
 }
 
 // intentOutputs is the allowlist, as group/kind, of an offering with the
@@ -222,12 +240,7 @@ func intentOutputs(b *producer.Binding, serviceAccount string) (creates []string
 
 // ProvisionIntentStatement is an in-toto Statement v1 carrying a provision
 // intent. Its subject is the consumer contract the changes render.
-type ProvisionIntentStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     ProvisionIntent `json:"predicate"`
-}
+type ProvisionIntentStatement = PredicateStatement[ProvisionIntent]
 
 // contractSubject is the subject of a provision record about the contract
 // reference ref.
@@ -252,18 +265,16 @@ func SignProvisionIntent(ctx context.Context, s Signer, st ProvisionIntentStatem
 // changes hash to its plan digest, and returns its statement and id. A
 // bundle that is not one signed provision-intent/v1 statement is an error.
 func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStatement, string, error) {
-	var st ProvisionIntentStatement
-	payload, err := openStatement(bundle, PredicateProvisionIntent, &st)
+	st, id, err := openVerified(bundle, PredicateProvisionIntent, func(st ProvisionIntentStatement) error {
+		return verify(st.Predicate.Stream(), st.Predicate.Seq, bundle)
+	})
 	if err != nil {
 		return ProvisionIntentStatement{}, "", err
-	}
-	if err := verify(st.Predicate.Stream(), st.Predicate.Seq, bundle); err != nil {
-		return ProvisionIntentStatement{}, "", fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Verify(); err != nil {
 		return ProvisionIntentStatement{}, "", err
 	}
-	return st, sha256Hex(payload), nil
+	return st, id, nil
 }
 
 // ProvisionTrust is the trust config an adapter verifies a cluster's
@@ -286,6 +297,7 @@ func ProvisionTrust(signer, recordTrust []byte, clusterUID string) (TrustConfig,
 			return TrustConfig{}, err
 		}
 		if i == 1 {
+			out.RequirePostQuantum = t.RequirePostQuantum
 			out.Keys = append(out.Keys, t.HandoffKeys(clusterUID).Keys...)
 			t = t.ProvisionKeys(clusterUID)
 		}
@@ -335,12 +347,7 @@ type ProvisionRefusal struct {
 
 // ProvisionRefusalStatement is an in-toto Statement v1 carrying a provision
 // refusal. Its subject is the consumer contract the refused changes render.
-type ProvisionRefusalStatement struct {
-	Type          string           `json:"_type"`
-	Subject       []Subject        `json:"subject"`
-	PredicateType string           `json:"predicateType"`
-	Predicate     ProvisionRefusal `json:"predicate"`
-}
+type ProvisionRefusalStatement = PredicateStatement[ProvisionRefusal]
 
 // ProvisionRefusalStream is the stream a service's provision refusals are
 // attached to: provision-refusals/<domain or ->/<name>.
@@ -411,13 +418,5 @@ func SignProvisionRefusal(ctx context.Context, s Signer, st ProvisionRefusalStat
 // returns its statement and id. A bundle that is not one signed
 // provision-refusal/v1 statement is an error.
 func OpenProvisionRefusal(bundle []byte, verify func(bundle []byte) error) (ProvisionRefusalStatement, string, error) {
-	var st ProvisionRefusalStatement
-	payload, err := openStatement(bundle, PredicateProvisionRefusal, &st)
-	if err != nil {
-		return ProvisionRefusalStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return ProvisionRefusalStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicateProvisionRefusal, bundleVerifier[ProvisionRefusal](bundle, verify))
 }

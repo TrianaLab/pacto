@@ -15,7 +15,9 @@
 # and large composing a ConfigMap (function-patch-and-transform and
 # function-auto-ready pinned by digest, so no cloud is needed) and the
 # stateful xpostgresql offering whose class enum names them, accepted because
-# the CI identity the publisher rule covers signed it.
+# the CI identity the publisher rule covers signed it. fixtures/provisioning
+# also holds the postgres interface, its adapter e2e and postgres-adapted,
+# the offering that binds the adapter (STEP 10).
 # invoices ships through Flux on the Stage invoices-staging (auto-nonbreaking):
 # 0.1.0 consumes xpostgresql small with staging values, 0.2.0 shrinks
 # storageGi and 0.3.0 drops the dependency. ledger runs through an Argo CD
@@ -39,6 +41,13 @@
 #   5. argo_tracked: once ledger's XR carries an Argo CD tracking id, an
 #      approved update is left alone ("managed by Argo CD") and the XR spec
 #      stays;
+#  10. adapter_provision: orders consumes postgres-adapted, an offering that
+#      implements the postgres interface (core storageGi, its XRD the fixture
+#      XRD) through the adapter e2e (target XPostgreSQL, classes small and
+#      large); its provision Operation proceeds with no person (the adapter's
+#      conformance proof is attested by an identity blocks.publishers lists
+#      with attests: [adapter]), records the adapter's digest and the XR is
+#      created Ready with compositionRef small;
 #   7. privileges: the adapter's ServiceAccount may create xpostgresqls in
 #      team-billing and nothing of the denied list;
 #   8. forged_intent: an intent on provisions/<uid> signed by a key outside
@@ -69,6 +78,9 @@ PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed
 FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 SOURCE=https://github.com/acme/billing
 CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
+# The CI workflow that tests the adapter e2e and attests its conformance
+# proof: an identity other than the one that publishes it (MQ6).
+ATTESTER_SUBJECT="$SOURCE/.github/workflows/conformance.yml@refs/heads/main"
 CONTROLLERS=(source-controller kustomize-controller helm-controller)
 XR=xpostgresqls.e2e.pacto.run
 ADAPTER=pacto-operator-crossplane-adapter
@@ -157,6 +169,11 @@ apiVersion: v1
 kind: Secret
 metadata: {name: apps-ledger, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
 stringData: {name: ledger, type: oci, url: "oci://${REG_HOST}/acme/apps/ledger", insecureOCIForceHttp: "true"}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: apps-orders, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
+stringData: {name: orders, type: oci, url: "oci://${REG_HOST}/acme/apps/orders", insecureOCIForceHttp: "true"}
 YAML
 infra "roll out Argo CD's repo server" kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s
 infra "roll out Argo CD's controller" kubectl -n "$ARGO_NS" rollout status statefulset/argocd-application-controller --timeout=300s
@@ -180,22 +197,40 @@ bundle() {
 cp -R "$FIX/offering" "$WORK/offering"
 OFFERING_DIGEST="$(bundle "$WORK/offering" xpostgresql:1.0.0)"
 OFFERING_REF="oci://$REG_HOST/acme/xpostgresql@$OFFERING_DIGEST"
+# The postgres interface embeds the XRD; its adapter e2e and the offering
+# postgres-adapted that binds it pin it by digest, and the offering's schema
+# is the interface's core, byte for byte.
+cp -R "$FIX/interface" "$WORK/interface"
+cp "$FIX/xrd.yaml" "$WORK/interface/xrd.yaml"
+INTERFACE_DIGEST="$(bundle "$WORK/interface" interfaces/postgres:1.0.0)"
+INTERFACE_REF="oci://$REG_HOST/acme/interfaces/postgres@$INTERFACE_DIGEST"
+cp -R "$FIX/adapter" "$WORK/adapter"
+sed "s|INTERFACE_REF|$INTERFACE_REF|" "$FIX/adapter/pacto.yaml" > "$WORK/adapter/pacto.yaml"
+ADAPTER_REPO="$REG_HOST/acme/adapters/postgres/e2e"
+ADAPTER_DIGEST="$(bundle "$WORK/adapter" adapters/postgres/e2e:1.0.0)"
+cp -R "$FIX/implementing" "$WORK/implementing"
+sed "s|INTERFACE_REF|$INTERFACE_REF|" "$FIX/implementing/pacto.yaml" > "$WORK/implementing/pacto.yaml"
+sed "s|ADAPTER_REF|oci://$ADAPTER_REPO@$ADAPTER_DIGEST|" "$FIX/implementing/producers.yaml" > "$WORK/implementing/producers.yaml"
+cp -R "$WORK/interface/configuration" "$WORK/implementing/configuration"
+ADAPTED_DIGEST="$(bundle "$WORK/implementing" postgres-adapted:1.0.0)"
+ADAPTED_REF="oci://$REG_HOST/acme/postgres-adapted@$ADAPTED_DIGEST"
 # consumer NAME VERSION [STORAGE_GI [STAGING_GI]] — the contract of NAME in
-# $WORK/NAME-VERSION: with STORAGE_GI it consumes xpostgresql small, pinned by
-# digest, and with STAGING_GI its staging values set storageGi; with neither
-# it uses no offering.
+# $WORK/NAME-VERSION: with STORAGE_GI it consumes the offering USE (default
+# xpostgresql) small, pinned by digest (USE_REF, default $OFFERING_REF), and
+# with STAGING_GI its staging values set storageGi; with neither it uses no
+# offering.
 consumer() {
-  local d="$WORK/$1-$2" uses="" env="environments: [{name: staging}]"
+  local d="$WORK/$1-$2" uses="" env="environments: [{name: staging}]" use="${USE:-xpostgresql}"
   mkdir -p "$d/environments"
   if [ -n "${3:-}" ]; then
     uses="dependencies:
-  - name: xpostgresql
-    ref: oci://$REG_HOST/acme/xpostgresql
+  - name: $use
+    ref: oci://$REG_HOST/acme/$use
     required: true
     compatibility: ^1.0.0
 configurations:
   - name: database
-    ref: $OFFERING_REF
+    ref: ${USE_REF:-$OFFERING_REF}
     configuration: provisioning
     required: true
     values: {class: small, storageGi: $3}"
@@ -275,15 +310,19 @@ for v in 1.0.0:20 1.1.0:30; do
   printf -v "C_ledger_${ver//./_}" '%s' "oci://$REG_HOST/acme/ledger@$(bundle "$(consumer ledger "$ver" "${v#*:}")" "ledger:$ver")"
   printf -v "D_ledger_${ver//./_}" '%s' "$(artifact ledger "$ver" "$ver" "$ARGO_LAYER_TYPE" "$(c ledger "$ver")")"
 done
+# orders consumes postgres-adapted, which provisions through the adapter.
+C_orders_1_0_0="oci://$REG_HOST/acme/orders@$(bundle "$(USE=postgres-adapted USE_REF="$ADAPTED_REF" consumer orders 1.0.0 20)" orders:1.0.0)"
+artifact orders 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_orders_1_0_0" >/dev/null
 KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
-"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" -attester "$ATTESTER_SUBJECT" \
   "acme/apps/invoices@$(d invoices 0.1.0)" "acme/apps/invoices@$(d invoices 0.2.0)" "acme/apps/invoices@$(d invoices 0.3.0)" \
-  "acme/xpostgresql@$OFFERING_DIGEST" \
-  || fail "signing the deploy artifacts of invoices and the xpostgresql offering failed"
+  "acme/xpostgresql@$OFFERING_DIGEST" "acme/postgres-adapted@$ADAPTED_DIGEST" \
+  "acme/interfaces/postgres@$INTERFACE_DIGEST" "acme/adapters/postgres/e2e@$ADAPTER_DIGEST" "proof:acme/adapters/postgres/e2e@$ADAPTER_DIGEST" \
+  || fail "signing the deploy artifacts of invoices, the two offerings, the interface and the adapter, and attesting the adapter's proof, failed"
 # release VERSION — tag the deploy artifact of invoices VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
-pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST) and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, and ledger 1.0.0 and 1.1.0"
+pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0 and orders 1.0.0"
 
 section "helm install pacto: profile platform, its Flux and Crossplane, the Evidence Server and the recorder"
 RECORDER_KEY="$KEYDIR/recorder.pem"
@@ -300,6 +339,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+  --set-json "blocks.publishers=[{\"identity\":\"$ATTESTER_SUBJECT\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"attests\":[\"adapter\"]}]" \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 kubectl apply -f "$FIX/crossplane-rbac.yaml" -f "$FIX/functions.yaml" >/dev/null
@@ -571,6 +611,42 @@ eventually 60 left_alone || fail "the adapter did not report ledger-database-sta
 always 10 storage_is ledger-database-staging 20 || fail "the adapter changed the Argo CD-tracked XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
 pass "the approved update $L2 left the Argo CD-tracked XR at 20Gi: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'managed by Argo CD' | tail -1)"
 
+section "STEP 10 (adapter_provision): orders consumes postgres-adapted, which provisions through the adapter e2e"
+kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: orders, labels: {delivery.pacto.trianalab.io/apply-ref: orders-staging}}
+spec:
+  project: default
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/orders", targetRevision: "1.0.0", path: .}
+  destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
+  syncPolicy: {automated: {}}
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: orders-staging}
+spec:
+  service: {name: orders}
+  environment: staging
+  applyRef: {kind: Application, name: orders}
+  workload: {kind: Deployment, name: orders}
+  startLevel: auto-nonbreaking
+YAML
+orders_evaluated() { [ "$(kubectl -n "$APP_NS" get pacto orders -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "$(digest_of "$C_orders_1_0_0")" ]; }
+eventually 120 orders_evaluated || fail "the orders Pacto Argo CD applied never evaluated orders 1.0.0: $(kubectl -n "$APP_NS" get pacto orders -o jsonpath='{.status}' 2>&1)"
+A1="$(wait_prov orders-staging "$C_orders_1_0_0")"
+# The promoter reads the adapter's proof under the attester the detection
+# advertises (blocks.publishers), so the gate holds it with no person.
+conclude_auto "$A1"
+kubectl -n "$APP_NS" get operation "$A1" -o json | jq -e --arg repo "$ADAPTER_REPO" --arg digest "$ADAPTER_DIGEST" '.status.plan.provision.changes | length == 1
+  and (.[0] | .action == "create" and .name == "orders-database-staging" and .class == "small" and .adapter == $repo and .adapterDigest == $digest)' >/dev/null \
+  || fail "$A1 does not plan one create of orders-database-staging, class small, through the adapter $ADAPTER_REPO@$ADAPTER_DIGEST: $(plan_of "$A1")"
+eventually 120 xr_ready orders-database-staging || fail "the XR $APP_NS/orders-database-staging never read Ready: $(xr orders-database-staging | jq -c .status)"
+xr orders-database-staging | jq -e '.apiVersion == "e2e.pacto.run/v1" and .spec.crossplane.compositionRef.name == "small" and .spec.storageGi == 20
+  and any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
+  || fail "the XR the adapter rendered does not carry the target version, Composition small, 20Gi and the adapter's field manager: $(xr orders-database-staging | jq -c '{apiVersion, spec}')"
+pass "$A1 recorded the adapter $ADAPTER_REPO@$ADAPTER_DIGEST; the XR orders-database-staging is Ready with compositionRef small"
+
 section "STEP 7 (privileges): the adapter may write XRs of accepted offerings only"
 SA="system:serviceaccount:$NS:$ADAPTER"
 echo "  the per-XRD aggregate-to-edit ClusterRoles Crossplane wrote:"
@@ -589,8 +665,13 @@ pass "the adapter may create $XR in $APP_NS and may not create Secrets or Config
 
 section "STEP 8 (forged_intent): an intent signed outside the provision-scoped trust writes nothing"
 last_seq() { kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data.lastSeq}'; }
+# The adapter records an intent's seq once it ran the whole intent, after
+# the XR it wrote reads Ready: wait for the seq orders' XR was written at.
+ORDERS_SEQ="$(xr orders-database-staging | jq -r '.metadata.annotations["pacto.trianalab.io/intent-seq"] // empty')"
+[ -n "$ORDERS_SEQ" ] || fail "the XR orders-database-staging names no intent seq: $(xr orders-database-staging | jq -c .metadata.annotations)"
+orders_recorded() { [ "$(last_seq)" = "$ORDERS_SEQ" ]; }
+eventually 60 orders_recorded || fail "the adapter's state never recorded seq $ORDERS_SEQ, the intent orders-database-staging was written at: lastSeq $(last_seq)"
 SEQ="$(last_seq)"
-[ -n "$SEQ" ] || fail "the adapter's state holds no lastSeq after applying intents"
 FORGED="$(reg "$FORGE_BIN" -repository "$REG_HOST/pacto-delivery-streams" -cluster "$CLUSTER_UID" -namespace "$APP_NS" \
   -name forged-database-staging -revision "$(c ledger 1.1.0)" -offering "$OFFERING_REF")" || fail "provisionforge could not push the forged intent"
 nothing_written() { ! kubectl -n "$APP_NS" get "$XR" forged-database-staging >/dev/null 2>&1 && [ "$(last_seq)" = "$SEQ" ]; }
@@ -622,7 +703,7 @@ guard_checked() {
 # kubernetes-admin (no break-glass group); prints kubectl's output.
 hand_xr() {
   kubectl -n "$1" apply -f - 2>&1 <<YAML
-apiVersion: e2e.pacto.run/v1alpha1
+apiVersion: e2e.pacto.run/v1
 kind: XPostgreSQL
 metadata: {name: hand-database}
 spec: {storageGi: 20}

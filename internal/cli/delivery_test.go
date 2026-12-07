@@ -41,6 +41,10 @@ func (cliRegistry) Annotations(context.Context, string) (map[string]string, erro
 	return map[string]string{delivery.ContractAnnotation: "oci://reg/pactos/payments@" + cliC}, nil
 }
 
+func (cliRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (cliRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	return "", nil, errors.New("no layer")
 }
@@ -167,7 +171,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", "", nil, nil, d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -184,7 +188,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", "", nil, nil, retry)(nil)
+	again := deliveryClientsFor(nil, "", "", nil, nil, nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -211,7 +215,7 @@ func TestDeliveryClientReadsTheClusterIDAsTheServer(t *testing.T) {
 	d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) {
 		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns), nil
 	}
-	c := deliveryClientsFor(nil, "", "", nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	c := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
 	id, ok := c.ClusterID(t.Context())
 	expect(t, ok && id == "uid-server", "cluster id %q %v", id, ok)
 }
@@ -991,7 +995,7 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		Unknown: []string{"ProvisionTooLarge: 22 changes"},
 	}}})
 	for _, want := range []string{
-		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive\n",
 		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
 		"provision: unknown: ProvisionTooLarge: 22 changes\n",
 	} {

@@ -1,0 +1,352 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const root = "../.."
+
+var (
+	idxOnce sync.Once
+	idxVal  *index
+	idxErr  error
+)
+
+func realIndex(t *testing.T) *index {
+	t.Helper()
+	idxOnce.Do(func() { idxVal, idxErr = loadIndex(root) })
+	if idxErr != nil {
+		t.Fatal(idxErr)
+	}
+	return idxVal
+}
+
+func realMap(t *testing.T) *selectionMap {
+	t.Helper()
+	m, err := readMap(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// TestMapIsCurrent: the committed map is what the generator makes of ci.mk,
+// the scenario scripts and ci.yml today, so a new scenario, a new input or a
+// new group member cannot be missing from it.
+func TestMapIsCurrent(t *testing.T) {
+	m, err := generate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := marshalMap(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range want {
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, b) {
+			t.Errorf("%s is stale: run `go run ./tests/ciselect -gen` and commit it", name)
+		}
+	}
+}
+
+// TestEveryKindScenarioIsGrouped: generate refuses a scenario in no group, a
+// group naming no scenario and a group larger than the job's steps.
+func TestEveryKindScenarioIsGrouped(t *testing.T) {
+	k := realMap(t).Kind
+	k.Scenarios["brand-new"] = inputs{}
+	if err := checkGroups(k); err == nil || !strings.Contains(err.Error(), "brand-new") {
+		t.Errorf("a scenario in no group passed: %v", err)
+	}
+	delete(k.Scenarios, "brand-new")
+	k.Groups = append(slices.Clone(k.Groups), group{Name: "ghost", Scenarios: []string{"ghost"}})
+	if err := checkGroups(k); err == nil {
+		t.Error("a group naming no scenario passed")
+	}
+	k.Groups = []group{{Name: "big", Scenarios: make([]string, maxGroup+1)}}
+	if err := checkGroups(k); err == nil {
+		t.Error("a group larger than the job's scenario steps passed")
+	}
+}
+
+type want struct {
+	all      bool
+	engine   []string
+	kind     map[string][]string // group -> scenarios
+	delivery bool
+	vitest   []string
+	e2e      int // dashboard-e2e shards
+	goHas    []string
+	goLacks  []string
+	k8s      bool // any kubernetes package
+}
+
+// TestSampleChangesSelectExactlyTheExpectedJobs is the selection's
+// specification: each sample change and the jobs it must start.
+func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
+	m := realMap(t)
+	idx := realIndex(t)
+	allKind := map[string][]string{}
+	for _, g := range m.Kind.Groups {
+		allKind[g.Name] = g.Scenarios
+	}
+	pr := event{Name: "pull_request", HeadRef: "feat/x"}
+	cases := []struct {
+		name    string
+		changed []string
+		ev      event
+		want    want
+	}{
+		{"the workflow runs everything", []string{".github/workflows/ci.yml"}, pr,
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"go.work runs everything", []string{"go.work"}, pr,
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"a shared kind helper runs everything", []string{"tests/acceptance/kind/lib.sh"}, pr,
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"the schedule runs everything", []string{"docs/index.md"}, event{Name: "schedule"},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", HeadRef: "changeset-release/main"},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/gitops-kargo.sh"}, pr,
+			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
+		{"a fixture runs the scenarios that read it", []string{"tests/acceptance/kind/fixtures/environments/crossplane-compose-vcluster.yaml"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-lifecycle": allKind["environment-offerings-lifecycle"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}}, vitest: []string{"none"}}},
+		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/App.svelte"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/App.svelte"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a view runs the layout matrix and the specs of its routes in one rest shard", []string{frontend + "src/views/DeliveryPublishView.svelte"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/views/DeliveryPublishView.svelte"}, e2e: 7, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the router is shared UI code: every browser shard", []string{frontend + "src/lib/router.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.ts"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the design system is shared UI code: every browser shard", []string{frontend + "src/styles/tokens.css"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/styles/tokens.css"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a unit test runs no browser shard", []string{frontend + "src/lib/router.test.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.test.ts"}, e2e: 0, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a browser spec runs only itself", []string{frontend + "e2e/settings.spec.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"none"}, e2e: 1, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the dashboard route map runs every browser shard, not everything", []string{dashFile}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, e2e: 9, goLacks: []string{appPkg}}},
+		{"a doc generator runs its package and no cluster", []string{"cmd/gendocs/main.go"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{rootModule + "/cmd/gendocs"}, goLacks: []string{appPkg}}},
+		{"the domain model runs every unit and every cluster", []string{"pkg/contract/contract.go"}, pr,
+			want{engine: []string{"app", "rest"}, kind: allKind, delivery: true, vitest: []string{"none"}, goHas: []string{rootModule + "/pkg/contract", appPkg}, k8s: true}},
+		{"an operator test runs only its package", []string{"integrations/kubernetes/internal/loader/loader_test.go"}, pr,
+			want{engine: []string{}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{k8sModule + "/internal/loader"}, k8s: true}},
+		{"a doc runs the packages that read docs and no cluster", []string{"docs/agents/index.md"}, pr,
+			want{engine: []string{"app", "rest"}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{rootModule + "/internal/cli"}, goLacks: []string{rootModule + "/pkg/contract"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := selectJobs(c.changed, c.ev, idx, m)
+			check(t, r, c.want)
+		})
+	}
+}
+
+func check(t *testing.T, r result, w want) {
+	t.Helper()
+	if r.All != w.all {
+		t.Errorf("all = %v (%s), want %v", r.All, r.Reason, w.all)
+	}
+	if !slices.Equal(r.EngineShards, w.engine) {
+		t.Errorf("engine shards %v, want %v (core packages: %v)", r.EngineShards, w.engine, r.GoRoot)
+	}
+	got := map[string][]string{}
+	for _, g := range r.KindGroups {
+		got[g.Name] = g.Scenarios
+	}
+	if len(got) != len(w.kind) {
+		t.Errorf("kind groups %v, want %v", got, w.kind)
+	}
+	for name, s := range w.kind {
+		if !slices.Equal(got[name], s) {
+			t.Errorf("kind group %s runs %v, want %v", name, got[name], s)
+		}
+	}
+	if d := slices.Contains(r.KindOwn, "delivery"); d != w.delivery {
+		t.Errorf("kind delivery = %v, want %v", d, w.delivery)
+	}
+	if !w.all && !slices.Equal(r.VitestRelated, w.vitest) {
+		t.Errorf("vitest related %v, want %v", r.VitestRelated, w.vitest)
+	}
+	if len(r.DashboardE2E) != w.e2e {
+		t.Errorf("%d dashboard-e2e shards, want %d", len(r.DashboardE2E), w.e2e)
+	}
+	for _, p := range w.goHas {
+		if !slices.Contains(slices.Concat(r.GoRoot, r.GoK8s), p) {
+			t.Errorf("affected packages lack %s", p)
+		}
+	}
+	for _, p := range w.goLacks {
+		if slices.Contains(r.GoRoot, p) {
+			t.Errorf("affected packages hold %s", p)
+		}
+	}
+	if !w.all && (len(r.GoK8s) > 0) != w.k8s {
+		t.Errorf("kubernetes packages %v, want any = %v", r.GoK8s, w.k8s)
+	}
+}
+
+// TestDashboardInputsAreTheFilter: the browser suite narrows by the same
+// paths ci.yml's dashboard filter starts it for.
+func TestDashboardInputsAreTheFilter(t *testing.T) {
+	f, err := ciFilter(root, "dashboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := realMap(t).Dashboard.Inputs; !slices.Equal(got, f) {
+		t.Errorf("map dashboard inputs %v, ci.yml dashboard filter %v", got, f)
+	}
+}
+
+func TestMatch(t *testing.T) {
+	for _, c := range []struct {
+		glob, file string
+		want       bool
+	}{
+		{"pkg/a/**", "pkg/a/b/c.go", true},
+		{"pkg/a/**", "pkg/ab/c.go", false},
+		{"**/*_test.go", "pkg/a/x_test.go", true},
+		{"**/*_test.go", "x_test.go", true},
+		{"**/testdata/**", "pkg/a/testdata/x.json", true},
+		{"**/testdata/**", "pkg/testdatax/x.json", false},
+		{"pkg/dashboard/frontend/*.config.*", "pkg/dashboard/frontend/vite.config.js", true},
+		{"pkg/dashboard/frontend/*.config.*", "pkg/dashboard/frontend/src/vite.config.js", false},
+		{"go.mod", "integrations/kubernetes/go.mod", false},
+	} {
+		if got := match(c.glob, c.file); got != c.want {
+			t.Errorf("match(%q, %q) = %v, want %v", c.glob, c.file, got, c.want)
+		}
+	}
+}
+
+func TestNames(t *testing.T) {
+	for _, c := range []struct {
+		lit, file string
+		want      bool
+	}{
+		{"pkg/dashboard/frontend", "pkg/dashboard/frontend/src/App.svelte", true},
+		{"frontend/src", "pkg/dashboard/frontend/src/App.svelte", true},
+		{"/catalog", "catalog/starter/x.yaml", true},
+		{"/testdata", "pkg/a/testdata/x.json", false},
+		{"App.svelte", "pkg/dashboard/frontend/src/App.svelte", false},
+		{"src", "pkg/dashboard/frontend/src/App.svelte", false},
+		{"application/json", "pkg/a/b.json", false},
+	} {
+		if got := names(c.lit, c.file); got != c.want {
+			t.Errorf("names(%q, %q) = %v, want %v", c.lit, c.file, got, c.want)
+		}
+	}
+}
+
+// TestNoAffectedPackageRunsNone: an empty GO_AFFECTED runs every package, so a
+// change that affects none must say so.
+func TestNoAffectedPackageRunsNone(t *testing.T) {
+	out := map[string]string{}
+	for _, kv := range outputs(result{EngineShards: []string{"rest"}, GoRoot: []string{"a", "b"}}) {
+		out[kv[0]] = kv[1]
+	}
+	if out["go_k8s"] != "none" || out["go_root"] != "a b" {
+		t.Errorf("go_root %q go_k8s %q, want \"a b\" and none", out["go_root"], out["go_k8s"])
+	}
+	for _, kv := range outputs(result{All: true}) {
+		if kv[0] == "go_root" && kv[1] != "" {
+			t.Errorf("a full run narrows go_root to %q", kv[1])
+		}
+	}
+}
+
+// TestCIWiresTheSelection: ci.yml runs what the selector picks. The kind job
+// has one step per group slot, each run even after an earlier one failed;
+// the narrowed jobs read their outputs; and `required` still waits for every
+// one of them, so a selected job that fails fails the gate.
+func TestCIWiresTheSelection(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(b)
+	for i := range maxGroup {
+		step := fmt.Sprintf("if: ${{ !cancelled() && matrix.scenarios[%d] }}", i)
+		if !strings.Contains(wf, step) {
+			t.Errorf("ci-e2e-kind has no step %q: a group of %d scenarios would drop one", step, maxGroup)
+		}
+	}
+	// Every scenario step names its group, so the group's scenarios share
+	// one cluster (scripts/ci/kind-scenario.sh).
+	if n := strings.Count(wf, "KIND_GROUP: ${{ matrix.name }}"); n != maxGroup {
+		t.Errorf("%d ci-e2e-kind steps set KIND_GROUP, want all %d", n, maxGroup)
+	}
+	for _, want := range []string{
+		"git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect",
+		"include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}",
+		"include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}",
+		"shard: ${{ fromJSON(needs.changes.outputs.engine_shards) }}",
+		"GO_AFFECTED: ${{ needs.changes.outputs.go_root }}",
+		"GO_AFFECTED: ${{ needs.changes.outputs.go_k8s }}",
+		"VITEST_RELATED: ${{ needs.changes.outputs.vitest_related }}",
+		"PW_SPECS: ${{ matrix.specs }}",
+		"if: needs.changes.outputs.kind_delivery == 'true'",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("ci.yml lost %q", want)
+		}
+	}
+	for _, k := range outputs(result{}) {
+		if !strings.Contains(wf, k[0]+": ${{ steps.select.outputs."+k[0]+" }}") {
+			t.Errorf("the changes job does not expose the selector output %s", k[0])
+		}
+	}
+	_, req, _ := strings.Cut(wf, "\n  required:\n")
+	for _, job := range []string{"ci-engine", "ci-dashboard", "dashboard-e2e", "ci-integration-kubernetes", "ci-e2e-envtest", "ci-e2e-kind", "ci-e2e-kind-delivery"} {
+		if !strings.Contains(req, "      - "+job+"\n") {
+			t.Errorf("required does not need %s", job)
+		}
+	}
+}
+
+// TestAViewRunsTheSpecsOfItsRoutes: a change to one view runs the specs that
+// open its routes and the ones that name no route, and leaves the others.
+func TestAViewRunsTheSpecsOfItsRoutes(t *testing.T) {
+	r := selectJobs([]string{frontend + "src/views/DeliveryPublishView.svelte"}, event{Name: "pull_request"}, realIndex(t), realMap(t))
+	var specs []string
+	for _, s := range r.DashboardE2E {
+		if s.Leg == "rest" {
+			specs = strings.Fields(s.Specs)
+		}
+	}
+	for _, want := range []string{"e2e/delivery.spec.ts", "e2e/settings.spec.ts"} {
+		if !slices.Contains(specs, want) {
+			t.Errorf("a DeliveryPublishView change does not run %s: %v", want, specs)
+		}
+	}
+	if slices.Contains(specs, "e2e/fleet-map.spec.ts") {
+		t.Errorf("a DeliveryPublishView change runs the fleet map spec: %v", specs)
+	}
+}
+
+// TestEveryViewIsOnARoute: generate refuses a view no route names and a route
+// naming a view that does not exist, so a new page cannot leave its specs
+// unselected.
+func TestEveryViewIsOnARoute(t *testing.T) {
+	saved := routeViews["delivery/publish"]
+	t.Cleanup(func() { routeViews["delivery/publish"] = saved; delete(routeViews, "ghost") })
+	routeViews["delivery/publish"] = nil
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "DeliveryPublishView") {
+		t.Errorf("a view on no route passed: %v", err)
+	}
+	routeViews["delivery/publish"] = saved
+	routeViews["ghost"] = []string{"GhostView"}
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "GhostView") {
+		t.Errorf("a route naming a missing view passed: %v", err)
+	}
+}

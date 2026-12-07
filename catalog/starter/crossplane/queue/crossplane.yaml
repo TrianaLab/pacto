@@ -1,8 +1,9 @@
-# The Configuration package behind the queue offering: the XRD and its
-# Composition, which runs a NATS JetStream server and one stream in the XR's
-# namespace from plain Kubernetes objects. No Crossplane provider and no
-# cloud credential is needed. Functions are pinned by digest; the comment
-# names the release the digest was read from.
+# The Configuration package of the queue interface: its XRD, which every
+# queue adapter package depends on, and the Compositions starter 1.0.0
+# composites name, frozen for this release: no new provision picks one, and
+# each composite moves to its adapter's Composition on its next provision.
+# Functions are pinned by digest; the comment names the release the digest
+# was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

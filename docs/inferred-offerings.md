@@ -44,6 +44,22 @@ other value falls back to the kind and the record gets a
 `SLUG_ANNOTATION_INVALID` finding. The Crossplane adapter resolves an offering
 to its XRD with the same rule.
 
+## Candidate interfaces
+
+The operator also ranks the [canonical interfaces](interfaces-and-adapters.md)
+each XRD may implement and records them in the inferred record as the field
+`service.implements`, best first. The annotation
+`pacto.trianalab.io/implements: <interface>` on the XRD puts that interface
+first. After it come the interface XRDs installed in the cluster whose
+required fields the XRD declares by name, at the top of its spec or under
+`spec.parameters`, ranked by how many fields they share. The inferred row
+lists them as `candidates`; start an adapter from the first with
+`--implements`.
+
+The mapper leaves `spec.extensions` and `spec.restore` out of the parameters:
+each adapter reads its own extensions there, and the provider adapter writes
+a governed restore there.
+
 ## The format
 
 Any tool may push an inferred offering: the operator is one producer. The
@@ -106,6 +122,12 @@ the same rows. On the dashboard, the **Inferred offerings** checkbox of the
 Offerings list switches it to them, muted. A viewer without cluster-scope read
 on the cluster an inferred offering came from does not see it.
 
+Each row also lists, under `resources`, the XRs and claims of its XRD that run
+in the cluster, observed: their Ready condition and the services whose pod spec
+reads their connection Secret (with `--k8s`, which reads the workloads). Once a
+person accepts the offering, its page shows them in the collapsed **Resources**
+block.
+
 Readers pull records only under a registry they already read, such as one
 `--discover` or `--oci` names. They pull the operator's records only from the
 repository its detection advertises, verified with the installation key the
@@ -145,6 +167,22 @@ An agent's `pacto_block_plan` with kind `offering`, `name`, start `inferred`
 with `pacto block publish service --start workload:<name>` and `--from-draft`. On the dashboard, the page of an inferred offering offers
 **Accept this offering**, which plans and publishes the same way; on a shared
 dashboard it needs `update` on the source object in its cluster.
+
+## Accept an inferred offering as an adapter
+
+Accept an XRD as an adapter of a [canonical interface](interfaces-and-adapters.md):
+
+```sh
+pacto block plan adapter/acme-xpostgres \
+  --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xpostgres_0.0.0-inferred.2.0 \
+  --implements ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0@sha256:... \
+  --detected k8s:pacto-system/pacto-operator-detected \
+  --registry ghcr.io/acme/adapters --version 0.1.0 --owner team-platform
+```
+
+[Map your XRD to an interface](any-platform.md#map-your-xrd-to-an-interface)
+describes the draft. The inferred row then reads `acceptedAsAdapter`. The adapter retires an offering accepted earlier from the
+XRD; the plan's impact lists each consumer that moves to the canonical offering.
 
 ## Close an open schema
 

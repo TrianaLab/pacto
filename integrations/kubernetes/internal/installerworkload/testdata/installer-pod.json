@@ -1,0 +1,100 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "producer-installer",
+      "app.kubernetes.io/managed-by": "pacto",
+      "app.kubernetes.io/name": "pacto-producer-installer"
+    }
+  },
+  "spec": {
+    "volumes": [
+      {
+        "name": "producer-publishers",
+        "configMap": {
+          "name": "pacto-producer-installer-publishers"
+        }
+      },
+      {
+        "name": "registry-credentials",
+        "secret": {
+          "secretName": "creds",
+          "items": [
+            {
+              "key": ".dockerconfigjson",
+              "path": "config.json"
+            }
+          ]
+        }
+      }
+    ],
+    "containers": [
+      {
+        "name": "producer-installer",
+        "image": "img:v1",
+        "command": [
+          "/producer-installer"
+        ],
+        "args": [
+          "--registry=r.io/producers",
+          "--publishers=/etc/pacto/producer-publishers/publishers.yaml",
+          "--trusted-root=/etc/pacto/producer-publishers/trusted_root.json",
+          "--accepted-configmap=pacto-producer-installer-accepted",
+          "--namespace=ns"
+        ],
+        "env": [
+          {
+            "name": "PACTO_INSECURE_REGISTRIES",
+            "value": "registry.local:5000"
+          },
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/etc/pacto/registry"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "memory": "256Mi"
+          },
+          "requests": {
+            "cpu": "10m",
+            "memory": "64Mi"
+          }
+        },
+        "volumeMounts": [
+          {
+            "name": "producer-publishers",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/producer-publishers"
+          },
+          {
+            "name": "registry-credentials",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/registry"
+          }
+        ],
+        "securityContext": {
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "readOnlyRootFilesystem": true,
+          "allowPrivilegeEscalation": false
+        }
+      }
+    ],
+    "serviceAccountName": "pacto-producer-installer",
+    "securityContext": {
+      "runAsUser": 65532,
+      "runAsNonRoot": true,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "imagePullSecrets": [
+      {
+        "name": "regcred"
+      }
+    ]
+  }
+}

@@ -134,7 +134,7 @@ func (s *indexFleetSource) keepNamed(coll *fleet.Collection, byRef map[string][]
 func (s *indexFleetSource) readState(rd *indexRead, repo string, coll *fleet.Collection) *fleet.SourceState {
 	lims := withSource(s.ID(), rd.lims)
 	if rd.status == impact.IndexNotFound {
-		if s.longRunning && !s.svc.indexSeen(repo) {
+		if s.longRunning && !s.svc.indexListings.listed(repo) {
 			lims = nil
 			coll.Notes = append(coll.Notes, fleet.Limitation{Code: fleet.LimitationIndexNotFoundReadEmpty, Source: s.ID(),
 				Message: rd.note + ": read as empty, since this reader never listed entries there; services published there are missing until it does"})

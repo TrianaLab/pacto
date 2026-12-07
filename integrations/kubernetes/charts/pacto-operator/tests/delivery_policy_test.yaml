@@ -1,6 +1,7 @@
-# The published policy names the environments the installation calls
-# production: canonical production and the last rung of the installation
-# ladder. The readiness gate and the provisioning floor read it.
+# The published policy names canonical production. The ladder value is a seed
+# of the platform map, never a second store: the promoter adds the rungs that
+# end the declared ladder from its environments view, so the policy never
+# reads delivery.environments.ladder.
 suite: delivery policy
 templates:
   - templates/delivery/identities.yaml
@@ -22,14 +23,14 @@ tests:
           pattern: '"productionEnvironments":\["production"\]'
         documentIndex: 0
 
-  - it: a live last rung is production too
+  - it: a seed ladder's live last rung stays out of the policy
     set:
       delivery.enabled: true
       delivery.environments.ladder: [dev, staging, live]
     asserts:
       - matchRegex:
           path: data["policy.json"]
-          pattern: '"productionEnvironments":\["production","live"\]'
+          pattern: '"productionEnvironments":\["production"\]'
         documentIndex: 0
 
   - it: the environment floor publishes the unattended targets and the owner cap

@@ -92,6 +92,9 @@ type deps struct {
 	producerInstall func(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error)
 	// attachBlockTest signs a test report and attaches it to the block's digest: `pacto block test --attach`.
 	attachBlockTest func(svc *app.Service, ctx context.Context, rep block.Report) (string, error)
+	// attachConformance signs an adapter's conformance proof after its live
+	// leg passed and attaches it: `pacto block test --live --attach`.
+	attachConformance func(svc *app.Service, ctx context.Context, rep block.Report) error
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -136,6 +139,7 @@ func defaultDeps() deps {
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
 		attachBlockTest:     (*app.Service).AttachBlockTest,
+		attachConformance:   (*app.Service).AttachConformance,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,
@@ -301,6 +305,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDocCommand(svc, v, d))
 	root.AddCommand(newGenerateCommand(svc, v))
 	root.AddCommand(newLockCommand(svc, v))
+	root.AddCommand(newKeyCommand())
 	root.AddCommand(newMigrateCommand(svc, v))
 	root.AddCommand(newLoginCommand(d))
 	root.AddCommand(newLogoutCommand())

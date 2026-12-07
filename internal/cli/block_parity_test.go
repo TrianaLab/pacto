@@ -15,12 +15,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	ggcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -30,13 +35,17 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -97,6 +106,10 @@ type blockSurfaces struct {
 	d       deps
 	session *mcpsdk.ClientSession
 	http    http.Handler
+	// remote is pacto_block_plan as an HTTP server answers it (the
+	// dashboard's /mcp and pacto mcp --transport http), over a view that
+	// holds a revision of every block the rows name.
+	remote *mcpsdk.ClientSession
 }
 
 func newBlockSurfaces(t *testing.T) *blockSurfaces {
@@ -145,9 +158,11 @@ func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registr
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
+	remote := remoteBlockSession(t, svc, k, registry, flagString(cmd)("detected"))
 
 	v := viper.New()
 	v.Set("dashboard.registry", registry)
+	v.Set("dashboard.detected", flagString(cmd)("detected"))
 	id := identityFor(t, v, "127.0.0.1", nil)
 	id.state = func(context.Context) authn.State { return authn.State{Person: authn.Person{User: "ana"}} }
 	declarer, err := newDashboardDeclarer(v, svc, id, nil)
@@ -157,7 +172,81 @@ func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registr
 	var do dashboard.Options
 	id.options(&do)
 	do.Blocks, do.BlockWrites = k, newDashboardBlocks(declarer, k)
-	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler()}
+	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler(), remote: remote}
+}
+
+// remoteBlockSession is a client of an HTTP server's block tools over
+// kernel k, whose caller's view holds a revision of the repositories under
+// registry and reg.io the parity rows name.
+func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registry, detected string) *mcpsdk.ClientSession {
+	t.Helper()
+	revs := map[fleet.RevisionKey]*fleet.ContractRevision{}
+	for _, repo := range []string{registry + "/orders", registry + "/release", registry + "/acme", "reg.io/acme/orders", "reg.io/acme/offerings/pg",
+		"reg.io/acme/paths/http", "reg.io/acme/catalog/pg", "reg.io/other/pg", "reg.io/acme/pacto-inferred/orders"} {
+		revs[fleet.RevisionKey(repo)] = &fleet.ContractRevision{ResolvedRef: "oci://" + repo + ":1.0.0@sha256:x"}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: revs})
+	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+// draftAnswer is a plan as an HTTP server answers it: the plan, the
+// change it drafts and who it waits for.
+type draftAnswer struct {
+	planAnswer
+	// Refusal is the refusal that stopped the plan before it ran.
+	Refusal *refusal.Refusal `json:"refusal"`
+	Change  *block.Change    `json:"change"`
+	Draft   *struct {
+		Author     string `json:"author"`
+		ActorClass string `json:"actorClass"`
+		WaitsFor   string `json:"waitsFor"`
+		Accept     string `json:"accept"`
+	} `json:"draft"`
+}
+
+// http is pacto_block_plan over the HTTP server: the plan, or its refusal.
+func (s *blockSurfaces) httpMCP(t *testing.T, args map[string]any) draftAnswer {
+	t.Helper()
+	res, err := s.remote.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte(res.Content[0].(*mcpsdk.TextContent).Text)
+	if res.IsError {
+		data, _ = json.Marshal(res.StructuredContent)
+	}
+	var a draftAnswer
+	if err := json.Unmarshal(data, &a); err != nil {
+		t.Fatalf("pacto_block_plan over HTTP %v: %v\n%s", args, err, data)
+	}
+	return a
+}
+
+// sameOverHTTP fails unless the HTTP server answered the CLI's service plan, as a
+// draft that waits for a person when it planned one.
+func sameOverHTTP(t *testing.T, what string, cli planAnswer, got draftAnswer) {
+	t.Helper()
+	if !reflect.DeepEqual(cli, got.planAnswer) {
+		t.Errorf("%s:\n cli  %+v\n http %+v", what, cli, got.planAnswer)
+	}
+	if planned := cli.IntentDigest != "" && len(cli.Refusals) == 0; planned && !waitsForPerson(got, block.KindService) {
+		t.Errorf("%s: no draft that waits for a person: %+v", what, got)
+	}
 }
 
 func (s *blockSurfaces) cli(t *testing.T, args ...string) planAnswer {
@@ -255,6 +344,15 @@ func TestBlockStartParity(t *testing.T) {
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)
 		}
+		// A folder on this server, or another registry read with its
+		// credentials, is never read over HTTP.
+		if path, stdioOnly := map[string]string{"Scratch": "start.scratch.dir", "Import": "start", "Catalog": "start"}[name]; stdioOnly {
+			if r := s.httpMCP(t, args).Refusal; r == nil || r.Code != refusal.ExecuteNeedsStdio || r.Path != path || r.CLI == "" {
+				t.Errorf("%s over HTTP: %+v", name, r)
+			}
+			continue
+		}
+		sameOverHTTP(t, name, cli, s.httpMCP(t, args))
 	}
 }
 
@@ -321,6 +419,7 @@ func TestBlockPlanParity(t *testing.T) {
 			args[k] = v
 		}
 		same(t, tc.name, cli, s.mcp(t, args), s.route(t, args))
+		sameOverHTTP(t, tc.name, cli, s.httpMCP(t, args))
 		if refused := len(cli.Refusals) > 0; refused == tc.ok || (tc.ok && cli.IntentDigest == "") {
 			t.Errorf("%s: %+v", tc.name, cli)
 		}
@@ -400,13 +499,14 @@ func conformanceKinds(t *testing.T) []string {
 // pacto_block_plan and POST /api/block/plan.
 func TestExceptionParity(t *testing.T) {
 	s := newBlockSurfaces(t)
-	v := map[string]any{"id": "CVE-2026-0001", "until": "2026-12-31", "reason": "not reachable"}
-	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", "2026-12-31", "--reason", "not reachable")
+	until := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly) // within delivery.MaxExceptionDays
+	v := map[string]any{"id": "CVE-2026-0001", "until": until, "reason": "not reachable"}
+	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", until, "--reason", "not reachable")
 	args := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme"}
 	route := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme", "acceptVulnerability": v}
 	args["accept_vulnerability"] = v
 	same(t, "exception", cli, s.mcp(t, args), s.route(t, route))
-	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"2026-12-31"`) {
+	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"`+until+`"`) {
 		t.Fatalf("%+v", cli)
 	}
 	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
@@ -637,7 +737,8 @@ type bindingPlanner struct{ keys string }
 func (b bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	p, err := parityPlanner{}.Plan(ctx, c)
 	p.Files = map[string][]byte{block.ProducersFile: []byte("producers: {staging: oci://" + secretProducerRef.Repo + ":1.0.0@" + secretProducerRef.Digest + "}\n" +
-		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + b.keys + "]}\n")}
+		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\n" +
+		"outputs: {keys: [" + b.keys + "], secret: \"{name}\"}\n")}
 	return p, err
 }
 
@@ -692,10 +793,8 @@ func TestLadderRefusalParity(t *testing.T) {
 		_ = json.Unmarshal([]byte(m), &values)
 		args := map[string]any{"kind": "ladder", "name": "acme", "registry": reg, "values": values}
 		cli := s.cli(t, "ladder/acme", "--registry", reg, "--values-json", m)
-		// A refused plan over HTTP answers its refusals alone (422).
-		if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
-			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", name, cli, mcp, route)
-		}
+		// A refused plan over HTTP (422) answers its draft and intent digest beside its refusals.
+		same(t, name, cli, s.mcp(t, args), s.route(t, args))
 		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
 			t.Errorf("%s: %+v", name, cli.Refusals)
 		}
@@ -765,5 +864,321 @@ func TestGateInUseParity(t *testing.T) {
 	other := host + "/other"
 	if a := s.cli(t, "policy/release", "--registry", other, "--action", "delete"); slices.ContainsFunc(a.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.BlockInUse }) {
 		t.Fatalf("no map published: %+v", a.Refusals)
+	}
+}
+
+// TestBlockKindParityOverHTTP: every registered kind plans on pacto block
+// plan, a stdio pacto_block_plan, POST /api/block/plan and an HTTP
+// pacto_block_plan with one plan, which the HTTP server answers as the
+// caller's draft that waits for a person; it serves no publish.
+func TestBlockKindParityOverHTTP(t *testing.T) {
+	s := newBlockSurfaces(t)
+	for _, spec := range block.Kinds() {
+		if spec.Pending == "" { // a pending row is planned by the story it names
+			kindParityOverHTTP(t, s, spec.Kind)
+		}
+	}
+	tools, err := s.remote.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "pacto_block_publish" || strings.Contains(tool.Name, "approve") {
+			t.Errorf("the HTTP server serves %s", tool.Name)
+		}
+		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") {
+			t.Errorf("pacto_block_plan does not say a plan waits for a person: %s", tool.Description)
+		}
+	}
+}
+
+// kindParityOverHTTP plans a change of kind on every surface. An
+// installation's own platform documents are planned with no registry here:
+// under one they read the published platform map (TestLadderRefusalParity),
+// and the dashboard always plans under its own.
+func kindParityOverHTTP(t *testing.T, s *blockSurfaces, kind block.Kind) {
+	t.Helper()
+	cliArgs, args := []string{string(kind) + "/orders"}, map[string]any{"kind": string(kind), "name": "orders"}
+	installed := slices.Contains([]block.Kind{block.KindLadder, block.KindPolicy, block.KindPlacement}, kind)
+	if !installed {
+		cliArgs, args["registry"] = append(cliArgs, "--registry", "reg.io/acme"), "reg.io/acme"
+	}
+	var stdio planAnswer
+	if kind == block.KindAdoption { // pacto block plan and stdio read a cluster for an adoption, which this test has none of
+		stdio = s.route(t, args)
+	} else {
+		stdio = s.mcp(t, args)
+		sameRefusals(t, string(kind)+" cli", stdio, s.cli(t, cliArgs...))
+	}
+	got := s.httpMCP(t, args)
+	sameRefusals(t, string(kind)+" http", stdio, got.planAnswer)
+	if len(stdio.Refusals) == 0 && !waitsForPerson(got, kind) {
+		t.Errorf("%s: no draft of the change that waits for a person: %+v", kind, got)
+	}
+	if !installed {
+		sameRefusals(t, string(kind)+" route", stdio, s.route(t, args))
+	}
+}
+
+// waitsForPerson is whether a is a draft of a kind change, by an author,
+// that waits for a person and names how they accept it.
+func waitsForPerson(a draftAnswer, kind block.Kind) bool {
+	d := a.Draft
+	return d != nil && d.ActorClass == "agent" && d.WaitsFor == "person" && d.Author != "" && strings.Contains(d.Accept, "pacto block publish --plan") &&
+		a.Change != nil && a.Change.Kind == kind
+}
+
+// sameRefusals fails unless got is want's plan: the same intent digest
+// when it planned, else the same codes at the same paths (a schema's
+// message lists its fields in no fixed order).
+func sameRefusals(t *testing.T, what string, want, got planAnswer) {
+	t.Helper()
+	keys := func(a planAnswer) []string {
+		out := []string{a.IntentDigest}
+		if len(a.Refusals) > 0 {
+			out = nil
+		}
+		for _, r := range a.Refusals {
+			out = append(out, string(r.Code)+"@"+r.Path)
+		}
+		return out
+	}
+	if !slices.Equal(keys(want), keys(got)) {
+		t.Errorf("%s:\n want %+v\n got  %+v", what, want, got)
+	}
+}
+
+// TestBlockPlanOutsideViewOverHTTP: over HTTP a change that pins a block,
+// or changes a published block, outside the caller's view is refused as a
+// missing one, and nothing is planned.
+func TestBlockPlanOutsideViewOverHTTP(t *testing.T) {
+	s := newBlockSurfaces(t)
+	for name, args := range map[string]map[string]any{
+		"block":   {"kind": "service", "name": "orders", "registry": "reg.io/acme", "block": "oci://reg.io/hidden/pg:1.0.0@sha256:h"},
+		"subject": {"kind": "offering", "name": "hidden", "registry": "reg.io/acme", "action": "delete"},
+		"start":   {"kind": "service", "name": "x", "registry": "reg.io/acme", "start": map[string]any{"golden_path": "reg.io/hidden/p:1.0.0@sha256:p"}},
+	} {
+		if got := s.httpMCP(t, args); got.Refusal == nil || got.Refusal.Code != refusal.NotFound || got.IntentDigest != "" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	args := map[string]any{"kind": "ladder", "name": "acme"} // an installation's own document is no one's block
+	if got := s.httpMCP(t, args); got.Refusal != nil || got.Draft == nil {
+		t.Errorf("ladder: %+v", got)
+	}
+}
+
+// TestEnvironmentNeedsPlatformParity: an environment offering planned
+// against an installation at scope namespace is EnvironmentNeedsPlatform,
+// with one path, message and next step, on pacto block plan, a stdio
+// pacto_block_plan, an HTTP pacto_block_plan and POST /api/block/plan.
+func TestEnvironmentNeedsPlatformParity(t *testing.T) {
+	noKube(t)
+	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1",
+		Installation: &detect.Installation{Profile: []string{"platform", "namespace"}, Registry: "reg.example/acme"}})
+	file := writeFile(t, "detected.json", string(b))
+	svc := app.NewService(nil, nil)
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), "reg.example/acme", "--detected", file)
+	var cli struct {
+		Refusal refusal.Refusal `json:"refusal"`
+	}
+	out, _, _ := runRoot(t, s.d, nil, "block", "plan", "environment-offering/pr-482", "--registry", "reg.example/acme", "--detected", file, "-o", "json")
+	if err := json.Unmarshal([]byte(out), &cli); err != nil {
+		t.Fatal(err, out)
+	}
+	args := map[string]any{"kind": "environment-offering", "name": "pr-482", "registry": "reg.example/acme"}
+	var mcp struct {
+		Refusal refusal.Refusal `json:"refusal"`
+	}
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+	if err != nil || !res.IsError {
+		t.Fatal(err, res)
+	}
+	data, _ := json.Marshal(res.StructuredContent)
+	_ = json.Unmarshal(data, &mcp)
+	body, _ := json.Marshal(args)
+	r := httptest.NewRequest(http.MethodPost, "/api/block/plan", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.http.ServeHTTP(w, r)
+	var route refusal.Refusal
+	_ = json.Unmarshal(w.Body.Bytes(), &route)
+	remote := s.httpMCP(t, args).Refusal
+	if remote == nil {
+		t.Fatal("the HTTP server planned an environment at scope namespace")
+	}
+	want := cli.Refusal
+	if want.Code != refusal.EnvironmentNeedsPlatform || want.Path != "environments[pr-482]" || !strings.Contains(want.CLI, "need profile platform") {
+		t.Fatalf("cli: %+v\n%s", want, out)
+	}
+	for what, got := range map[string]refusal.Refusal{"stdio": mcp.Refusal, "http": *remote, "route": route} {
+		if got.Code != want.Code || got.Path != want.Path || got.Message != want.Message || got.CLI != want.CLI {
+			t.Errorf("%s: %+v, want %+v", what, got, want)
+		}
+	}
+}
+
+// TestClusterMemberDraftWaitsForPerson (E74): an agent's cluster-member
+// change is a draft that waits for a person on every MCP surface: over
+// HTTP the plan is the draft, and over stdio a publish writes nothing and
+// hands the decision to a person.
+func TestClusterMemberDraftWaitsForPerson(t *testing.T) {
+	noUses := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Uses: noUses})
+	args := map[string]any{"kind": "cluster-member", "name": "eu-1", "registry": "reg.io/acme", "action": "delete"}
+	got := s.httpMCP(t, args)
+	if got.Draft == nil || got.Draft.WaitsFor != "person" || got.Draft.ActorClass != "agent" || got.Change == nil || got.Change.Action != block.ActionDelete {
+		t.Fatalf("http: %+v", got)
+	}
+	plan := s.mcp(t, args)
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_publish", Arguments: map[string]any{"intent_digest": plan.IntentDigest, "on_behalf_of": "ana"}})
+	if err != nil || res.IsError {
+		t.Fatal(err, res)
+	}
+	var pub struct {
+		Written         bool           `json:"written"`
+		NeedsPerson     []refusal.Code `json:"needsPerson"`
+		PrepareDecision string         `json:"prepareDecision"`
+	}
+	_ = json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &pub)
+	if pub.Written || !slices.Contains(pub.NeedsPerson, refusal.DestructiveNeedsPerson) || !strings.Contains(pub.PrepareDecision, "do not perform it") {
+		t.Errorf("stdio publish: %+v", pub)
+	}
+}
+
+// kindRegistry lists one published block of each registered kind, filtered
+// by the listing's kind.
+type kindRegistry struct{ parityRegistry }
+
+func (kindRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+	var page block.ListPage
+	for _, s := range block.Kinds() {
+		if q.Kind == "" || q.Kind == s.Kind {
+			name := "a-" + string(s.Kind)
+			page.Blocks = append(page.Blocks, block.Block{Kind: s.Kind, Name: name, Ref: block.Ref{Repo: "reg.io/acme/" + name, Version: "1.0.0", Digest: "sha256:" + name}})
+		}
+	}
+	return page, nil
+}
+
+// TestBlockListParityEveryKind: pacto block list --kind, pacto_block_list
+// {kind} and GET /api/block/list?kind= list the same blocks for each of the
+// sixteen kinds, canonical interfaces and adapters included.
+func TestBlockListParityEveryKind(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: kindRegistry{}})
+	kinds := block.Kinds()
+	if len(kinds) != 16 || !slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindInterface }) ||
+		!slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindAdapter }) {
+		t.Fatalf("%d kinds", len(kinds))
+	}
+	for _, spec := range kinds {
+		k := string(spec.Kind)
+		var cli, mcp, route listAnswer
+		out, stderr, _ := runRoot(t, s.d, nil, "block", "list", "--kind", k, "-o", "json")
+		if err := json.Unmarshal([]byte(out), &cli); err != nil {
+			t.Fatalf("%s: %v\n%s%s", k, err, out, stderr)
+		}
+		res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: map[string]any{"kind": k}})
+		if err != nil || json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcp) != nil {
+			t.Fatal(k, err, res)
+		}
+		w := httptest.NewRecorder()
+		s.http.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/block/list?kind="+k, nil))
+		if err := json.Unmarshal(w.Body.Bytes(), &route); err != nil {
+			t.Fatal(k, err, w.Body)
+		}
+		if len(cli.Blocks) != 1 || cli.Blocks[0].Kind != k || !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli, route) {
+			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", k, cli, mcp, route)
+		}
+	}
+}
+
+// TestOfferingBindingParity: an offering binding plan (--implements and the
+// binding paths of --set) reaches the kernel as the same change, so the
+// same plan and intent digest, from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestOfferingBindingParity(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Planners: map[block.Kind]block.Planner{block.KindOffering: observedPlanner{}}})
+	iface := "oci://reg.io/acme/interfaces/postgresql:1.0.0@sha256:" + strings.Repeat("a", 64)
+	rds := "oci://reg.io/acme/adapters/postgresql/aws-rds:1.0.0@sha256:" + strings.Repeat("b", 64)
+	cli := s.cli(t, "offering/postgresql", "--registry", "reg.io/acme", "--implements", iface, "--set", "adapters.production.ref="+rds,
+		"--set", `adapters.production.values.securityGroups=["sg-1"]`)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": "reg.io/acme",
+		"edit": map[string]any{"implements": iface, "adapters.production.ref": rds, "adapters.production.values.securityGroups": []any{"sg-1"}}}
+	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
+	if !strings.Contains(cli.Declarations, `"adapters.production.ref":"`+rds+`"`) || !strings.Contains(cli.Declarations, `"implements":"`+iface+`"`) {
+		t.Errorf("the plan carries no binding: %s", cli.Declarations)
+	}
+}
+
+// observedPlanner is parityPlanner with a producers file naming what a
+// detection observed, so the kernel's producer rules pass the plan through.
+type observedPlanner struct{ parityPlanner }
+
+func (pl observedPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := pl.parityPlanner.Plan(ctx, c)
+	p.Files = map[string][]byte{block.ProducersFile: []byte("observed:\n  name: pg\n  detection: d\n")}
+	return p, err
+}
+
+// TestAdapterDraftParity: a brownfield adapter draft (--start inferred:
+// with --implements) reaches the kernel as the same change, so the same
+// plan and intent digest, from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestAdapterDraftParity(t *testing.T) {
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Planners: map[block.Kind]block.Planner{block.KindAdapter: parityPlanner{}}})
+	iface := "oci://reg.io/acme/interfaces/postgresql:1.0.0@sha256:" + strings.Repeat("a", 64)
+	from := "reg.io/acme/pacto-inferred/idp-x/contributions:g1"
+	cli := s.cli(t, "adapter/acme-xpostgres", "--registry", "reg.io/acme", "--start", "inferred:"+from, "--implements", iface)
+	args := map[string]any{"kind": "adapter", "name": "acme-xpostgres", "registry": "reg.io/acme",
+		"start": map[string]any{"inferred": from}, "edit": map[string]any{"implements": iface}}
+	same(t, "adapter draft", cli, s.mcp(t, args), s.route(t, args))
+	if !strings.Contains(cli.Declarations, `"implements":"`+iface+`"`) {
+		t.Errorf("the plan carries no implements: %s", cli.Declarations)
+	}
+}
+
+// TestOfferingBindingParityThroughThePlanner: an offering binding planned
+// by the real binding planner (the interface's core copied from the
+// registry, the binding written to producers.yaml and judged by the
+// kernel) gives the same answer from the CLI, pacto_block_plan and POST
+// /api/block/plan.
+func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	dir := filepath.Join("..", "..", "catalog", "starter", "interfaces", "postgresql")
+	raw, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, RawYAML: raw, FS: os.DirFS(dir)}
+	digest, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(digest)
+	reg := publish.NewClient(ggcrauthn.NewMultiKeychain(), host)
+	if _, err := reg.Write(t.Context(), host+"/acme/interfaces/postgresql", digestImage{img, h}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Tag(t.Context(), host+"/acme/interfaces/postgresql", digest, "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	svc := app.NewService(oci.NewClient(ggcrauthn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), host+"/acme")
+	iface := "oci://" + host + "/acme/interfaces/postgresql:1.0.0@" + digest
+	// An adapter named by tag only: the kernel judges the drafted binding
+	// and refuses it, OfferingRefNotPinned, with nothing read off the network.
+	rds := "oci://" + host + "/acme/adapters/postgresql/aws-rds:1.0.0"
+	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--implements", iface, "--set", "adapter="+rds)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "edit": map[string]any{"implements": iface, "adapter": rds}}
+	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
+	if !strings.Contains(cli.Declarations, "implements:") || !strings.Contains(cli.Declarations, iface) ||
+		len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.OfferingRefNotPinned || cli.Refusals[0].Path != "adapter" {
+		t.Errorf("the binding planner did not draft the implementing offering the kernel then judges: %+v", cli)
 	}
 }

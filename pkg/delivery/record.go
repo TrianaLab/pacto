@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/secretshape"
 )
 
 // Record format: an in-toto Statement v1 whose predicate is one concluded
@@ -25,13 +27,18 @@ const (
 	RecordGap = "gap"
 )
 
-// Statement is an in-toto Statement v1 carrying a record.
-type Statement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     RecordPredicate `json:"predicate"`
+// PredicateStatement is an in-toto Statement v1 carrying a predicate of type
+// P. Every delivery record is one; the named statement types are its
+// instances, so they share one wire shape.
+type PredicateStatement[P any] struct {
+	Type          string    `json:"_type"`
+	Subject       []Subject `json:"subject"`
+	PredicateType string    `json:"predicateType"`
+	Predicate     P         `json:"predicate"`
 }
+
+// Statement is an in-toto Statement v1 carrying a record.
+type Statement = PredicateStatement[RecordPredicate]
 
 // Subject is one artifact a record is about, by digest.
 type Subject struct {
@@ -321,17 +328,7 @@ func CheckRecord(in RecordInput, st Statement) (check, message string) {
 	return "", ""
 }
 
-// secretPattern matches values that look like credentials: a private key
-// block, a bearer token, a JWT, common cloud and forge token shapes and
-// password-style pairs. Records hold references, never secrets.
-// ponytail: a fixed pattern list; it misses secrets with no telltale shape.
-var secretPattern = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----` +
-	`|(?i:bearer)\s+[A-Za-z0-9._~+/-]{20,}` +
-	`|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}` +
-	`|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20}|xox[abprs]-[A-Za-z0-9-]{10,}` +
-	`|(?i:password|passwd|secret|token|api[_-]?key)"?\s*[:=]\s*"?[^\s",}]{4,}`)
-
-// referencePair is a password-style pair secretPattern matched that is a
+// referencePair is a password-style pair secretshape matched that is a
 // reference to a repository whose name ends in a keyword, such as
 // producers/kube-secret:1.0.0@sha256:...: the keyword ends a path segment and
 // a version tag, a digest or both follow the colon.
@@ -340,7 +337,7 @@ var referencePair = regexp.MustCompile(`(?i:secret|token|key|password|passwd)[:=
 // looksSecret is the location of the first value in b that looks like a
 // credential, nil when there is none.
 func looksSecret(b []byte) []int {
-	for _, loc := range secretPattern.FindAllIndex(b, -1) {
+	for _, loc := range secretshape.Find(b) {
 		inName := loc[0] > 0 && (b[loc[0]-1] == '/' || b[loc[0]-1] == '-')
 		if !inName || !referencePair.Match(b[loc[0]:loc[1]]) {
 			return loc

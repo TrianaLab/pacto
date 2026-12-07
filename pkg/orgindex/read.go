@@ -83,7 +83,7 @@ func (e Entry) Names(p Provider) bool {
 	pDomain, pName := fleet.ParseServiceKey(p.Key)
 	eDomain, _ := fleet.ParseServiceKey(fleet.ServiceKey(e.Service))
 	for _, d := range e.Dependencies {
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(d.Ref))
+		repo := contract.OCIRepository(d.Ref)
 		if strings.HasPrefix(d.Ref, contract.OCIScheme) && repo == p.Repo || d.Name == pName && eDomain == pDomain {
 			return true
 		}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -124,28 +122,9 @@ func structuredOf(text string) any {
 	return map[string]any{"result": data}
 }
 
-// asRefusal is the refusal err is, wraps or, for a fleet query error, means:
-// a value the query refused is ArgumentInvalid at its argument and a name
-// the snapshot does not hold is NotFound.
-func asRefusal(err error) (*refusal.Refusal, bool) {
-	var (
-		invalid   *fleet.InvalidQueryError
-		missing   *fleet.NotFoundError
-		ambiguous *fleet.AmbiguousError
-		target    *fleet.TargetKeyAmbiguousError
-	)
-	switch {
-	case errors.As(err, &invalid):
-		return refusal.New(refusal.ArgumentInvalid, invalid.Field, err.Error()), true
-	case errors.As(err, &missing):
-		return refusal.New(refusal.NotFound, missing.Kind, err.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search"), true
-	case errors.As(err, &ambiguous):
-		return refusal.New(refusal.ArgumentInvalid, ambiguous.Kind, err.Error()), true
-	case errors.As(err, &target):
-		return refusal.New(refusal.ArgumentInvalid, "target", err.Error()), true
-	}
-	return refusal.As(err)
-}
+// asRefusal is the refusal err is or wraps; a fleet query error unwraps to
+// the refusal every surface answers for it (pkg/fleet).
+func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.As(err) }
 
 // forTool is r with its MCP next step naming tool where the catalog says
 // "the same tool" (an argument or cursor refusal), so the agent reads the

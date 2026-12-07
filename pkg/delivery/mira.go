@@ -19,9 +19,12 @@ import (
 // the gate pages to the end, a ceiling of 200000 spans per query. Past it the
 // gate judges only the newest soak; switch to a count query once Mira offers
 // one.
+// A page of miraPageSize spans is far larger than a verdict answer, so a page
+// is bounded by miraMaxPageBytes; its rows are counted, never kept.
 const (
-	miraPageSize = 10000
-	miraMaxPages = 20
+	miraPageSize     = 10000
+	miraMaxPages     = 20
+	miraMaxPageBytes = 64 << 20
 )
 
 // errMiraCap is a count that reached the paging ceiling.
@@ -244,7 +247,7 @@ func (m Mira) count(ctx context.Context, q miraQuery) (int, error) {
 			Rows *[]struct{} `json:"rows"` // counted, never kept
 			Next string      `json:"next"`
 		}
-		if err := postJSON(ctx, m.Client, u, q, &page); err != nil {
+		if err := postJSON(ctx, m.Client, u, miraMaxPageBytes, q, &page); err != nil {
 			return 0, err
 		}
 		if page.Rows == nil {

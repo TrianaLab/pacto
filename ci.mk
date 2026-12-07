@@ -7,14 +7,14 @@ BUNDLE_DIR := pactos/pacto-dashboard
 # Pinned Repowise CLI version for the advisory ci-arch architecture-health leg.
 REPOWISE_VERSION ?= 0.36.0
 
-.PHONY: ci ci-static ci-static-engine ci-engine ci-dashboard ci-integration-kubernetes \
+.PHONY: ci ci-static ci-static-engine ci-engine ci-dashboard ci-integration-kubernetes flow-parity \
        ci-e2e-envtest ci-perf-envtest ci-e2e-compose ci-release-version kind-install docs-serve docs-deploy \
        test-acceptance-local-runtime-docker test-acceptance-local-runtime-run test-acceptance-declare-pr \
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -34,7 +34,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
 # gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -58,6 +58,15 @@ ci-engine: ci-test
 else
 ci-engine: ci-test test-integration test-acceptance-local test-fleet-budgets
 endif
+
+# Coherence C4: the seven journeys of internal/cli/testdata/flow_parity.yaml,
+# each on the CLI, over MCP and through the dashboard API, with the same
+# answers and refusal codes, and (C5) as an agent over MCP alone.
+# TestFlowParityLedger fails when a test the ledger names is not matched
+# here.
+FLOW_PARITY_TESTS := ^(TestFlowParity.*|TestBlockStartParity|TestBlockPlanParity|TestGateCodesParity|TestRefusalParityAcrossSurfaces|TestAgentJourneysOver.*)$$
+flow-parity:
+	CGO_ENABLED=0 go test ./internal/cli -count=1 -run '$(FLOW_PARITY_TESTS)'
 
 # The distributed Compose demo, end to end from a registry: push the artifact,
 # pull it BY DIGEST into an empty directory outside the checkout, start it there
@@ -128,8 +137,10 @@ ci-perf-envtest:
 # published v4 chart + its v4 CRDs, server-side apply the new CRDs, helm upgrade to
 # the v5 chart, prove existing resources survive). dashboard-modes + upgrade run
 # first (fast guards); reconcile.sh then covers the full enabled reconcile cycle.
-# CI shards these self-provisioning scenarios across a matrix (each spins up its
-# own kind cluster, so they run independently in parallel); `make
+# CI runs these self-provisioning scenarios in groups (.github/ci-selection.json),
+# one job per group: each spins up its own kind cluster locally, and in a CI
+# group one cluster serves the group, reset to fresh after each scenario
+# (scripts/ci/kind-scenario.sh, lib.sh shared_reset); `make
 # test-acceptance-kind` still runs them all locally. The evidence scenario proves
 # the operator-managed Evidence Server component (Deployment/Service/retained PVC,
 # readiness, dashboard auto-wiring) in the existing operator chart.
@@ -139,11 +150,13 @@ ci-perf-envtest:
 test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
 	test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
 	test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
+	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks \
 	test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
 	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
 	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
+	test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost \
+	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
 	test-acceptance-kind-environment-offerings \
 	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux
@@ -157,6 +170,13 @@ test-acceptance-kind-dashboard:
 # only its namespaces and reports a partial fleet that names them.
 test-acceptance-kind-least-privilege:
 	bash tests/acceptance/kind/least-privilege.sh
+
+# The release-C security attacks on a real API server: the operator writes only
+# its own dashboard RBAC by name, no Pacto identity writes a workload, the
+# dashboard refuses anonymous and cross-origin writes, a GitOps editor cannot
+# change a pointer's spec.verify and a seeded canary reaches no log or status.
+test-acceptance-kind-security-attacks:
+	bash tests/acceptance/kind/security-attacks.sh
 
 # Installation profiles on a real API server: profile hardened renders no
 # cluster-scoped privilege, refuses a missing namespace list and delivery, and
@@ -249,6 +269,14 @@ test-acceptance-kind-idp-starter:
 test-acceptance-kind-idp-starter-extend:
 	bash tests/acceptance/kind/idp-starter-extend.sh
 
+# Pacto on a platform that already runs its own Crossplane, XRD, Compositions
+# and XRs in use: profile observe infers the platform's XRD as an offering and
+# touches no Crossplane object, a person accepts it, profile platform with
+# platform.crossplane.install false provisions through the existing
+# Composition, and helm uninstall leaves Crossplane and every XR Ready.
+test-acceptance-kind-brownfield-crossplane:
+	bash tests/acceptance/kind/brownfield-crossplane.sh
+
 # Environments as offerings on a real API server, one phase per CI leg
 # (ENV_OFFERINGS_PHASES): create, where a preview environment payments
 # declares on the starter vcluster offering is provisioned with no person,
@@ -267,16 +295,16 @@ test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-off
 	test-acceptance-kind-environment-offerings-ci
 
 test-acceptance-kind-environment-offerings-create:
-	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=pacto-env-offerings-create bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-retire:
-	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=pacto-env-offerings-retire bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-retire} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-refusals:
-	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=pacto-env-offerings-refusals bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-refusals} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-ci:
-	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=pacto-env-offerings-ci bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
@@ -286,6 +314,22 @@ test-acceptance-kind-environment-offerings-ci:
 # ran and grades A's breaking upgrade the way A does.
 test-acceptance-kind-idp-share-blocks:
 	bash tests/acceptance/kind/idp-share-blocks.sh
+
+# Federation with a second installation (E68): the parent provisions a child
+# installation on a second kind cluster through its pacto offering, the child
+# lists the parent's catalog trusted, the parent reads the child's fleet with
+# the fleet-read token the child's operator mints, an unreachable child reads
+# partial and named, and the token writes nothing. Named after the share-blocks
+# scenario it extends, so its CI leg installs the same ORAS and crossplane CLI.
+test-acceptance-kind-idp-share-blocks-federation:
+	bash tests/acceptance/kind/idp-share-blocks-federation.sh
+
+# OpenCost as a cost source (E100): OpenCost reads Prometheus in kind, a
+# labelled workload's cost is attributed to its service with its source and
+# asOf, an unlabelled one is unattributed (Unknown, never 0), and an unread
+# OpenCost leaves the contract answers as complete as before.
+test-acceptance-kind-opencost:
+	bash tests/acceptance/kind/opencost.sh
 
 # An agent builds a service with infrastructure through offerings alone: on
 # the dashboard's /mcp with its own ServiceAccount token, it reads the
@@ -490,7 +534,7 @@ test-acceptance-kind-day-one:
 # a person types over the dashboard's /mcp, and the apiserver's audit log shows
 # it wrote no cluster object.
 test-acceptance-kind-day-one-agent:
-	DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent bash tests/acceptance/kind/day-one.sh
+	DAY_ONE_MODE=agent KIND_CLUSTER=$${KIND_CLUSTER:-pacto-day-one-agent} bash tests/acceptance/kind/day-one.sh
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
@@ -702,18 +746,26 @@ ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
 $(error ENGINE_SHARD=$(ENGINE_SHARD): want app, rest or unset)
 endif
-ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/internal/app$$')$(if $(filter rest,$(ENGINE_SHARD)), | grep -v '/internal/app$$'))
+ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/internal/app$$')$(if $(filter rest,$(ENGINE_SHARD)), | grep -v '/internal/app$$')$(AFFECTED_FILTER))
+
+# GO_AFFECTED narrows the unit, race and coverage run to the packages a pull
+# request affects (tests/ciselect, ci.yml's changes job: the reverse closure of
+# the change over `go list -deps`). Unset or empty runs every package, as on a
+# laptop, on main and on the schedule. The 100% gate holds on what runs.
+AFFECTED_FILTER = $(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p)))
 
 ci-test:
 	@echo "==> Running unit tests with race detector and coverage..."
-	@go test -race -timeout 20m $(ENGINE_PKGS) -coverprofile=coverage.out
-	@total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
+	@pkgs="$(ENGINE_PKGS)"; \
+	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
+	go test -race -timeout 20m $$pkgs -coverprofile=coverage.out || exit 1; \
+	total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
 	if [ "$$total" != "100.0%" ]; then \
 		echo "FAIL: total coverage is $$total, expected 100.0%"; \
 		go tool cover -func=coverage.out | grep -v '100.0%'; \
 		exit 1; \
-	fi
-	@echo "    total coverage: 100.0%"
+	fi; \
+	echo "    total coverage: 100.0%"
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
 	@go test -race ./examples/...
@@ -725,9 +777,14 @@ endif
 # (the npm side of what release/scripts/retry.sh does for Go).
 NPM_CI = npm ci --ignore-scripts --prefer-offline --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
+# VITEST_RELATED (ci.yml's changes job) runs only the unit tests related to the
+# changed frontend sources (`vitest related`); "none" runs none, unset or empty
+# runs them all.
+VITEST_RUN = $(if $(VITEST_RELATED),$(if $(filter none,$(VITEST_RELATED)),echo "no frontend source changed: unit tests skipped",npx vitest related --run --passWithNoTests $(VITEST_RELATED)),npm test)
+
 ci-ui:
 	@echo "==> Running frontend lint & tests..."
-	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && npm test
+	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN)
 
 ci-fmt:
 	@echo "==> Checking formatting..."

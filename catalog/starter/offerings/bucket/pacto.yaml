@@ -1,15 +1,18 @@
-# The bucket offering: an S3-compatible bucket per service, provisioned from
-# the Composition its class names (the bucket package in the same catalog).
-# Its interface is the subset of the S3 API it serves; each call is
-# idempotent and answers within 30 seconds.
+# The bucket offering: the organization's bucket, one per service. It
+# implements the bucket interface: its parameter schema is a byte-identical
+# copy of the interface's core, and producers.yaml binds the adapter each
+# environment provisions through (seaweedfs by default). A consumer names it
+# in configurations[].ref with the values the core accepts.
 pactoVersion: "2.6"
 service:
   name: bucket
-  version: 1.0.0
+  version: 2.0.0
   offering: bucket
   summary: S3-compatible buckets served from the service's namespace
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
 interfaces:
   - name: s3
     type: openapi
@@ -29,14 +32,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 100
-      description: What a consumer gets and the Secret it reads the endpoint and credentials from

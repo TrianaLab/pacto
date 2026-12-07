@@ -911,6 +911,17 @@
               }
             ],
             "properties": {
+              "attests": {
+                "description": "The kinds whose conformance proofs this publisher may sign: adapter. Trust to publish an adapter never lets its publisher attest it.",
+                "items": {
+                  "enum": [
+                    "adapter"
+                  ]
+                },
+                "maxItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
               "identity": {
                 "maxLength": 512,
                 "minLength": 1,
@@ -929,7 +940,7 @@
                 "type": "string"
               },
               "kinds": {
-                "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, which it must list.",
+                "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, interfaces and adapters, which it must list.",
                 "items": {
                   "enum": [
                     "service",
@@ -945,10 +956,12 @@
                     "producer",
                     "cluster-member",
                     "catalog",
-                    "placement"
+                    "placement",
+                    "interface",
+                    "adapter"
                   ]
                 },
-                "maxItems": 14,
+                "maxItems": 16,
                 "type": "array",
                 "uniqueItems": true
               }
@@ -957,6 +970,10 @@
           },
           "maxItems": 32,
           "type": "array"
+        },
+        "requirePostQuantum": {
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -1417,8 +1434,16 @@
         },
         "declare": {
           "additionalProperties": false,
-          "description": "Declare in the dashboard: the push Secret its writer alone uses.",
+          "description": "Declare in the dashboard: the push Secret its writer alone uses, and how long an agent's draft stays pending.",
           "properties": {
+            "draftsTTL": {
+              "description": "A Go duration such as 72h; empty keeps the dashboard's 168h.",
+              "pattern": "^(|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "registryCredentials": {
               "additionalProperties": false,
               "properties": {
@@ -2928,6 +2953,9 @@
                   "allowPlainHTTP": {
                     "type": "boolean"
                   },
+                  "allowPrivate": {
+                    "type": "boolean"
+                  },
                   "credential": {
                     "additionalProperties": false,
                     "description": "The provider's credential, a key of a Secret in `delivery.namespace` sent as a bearer token. Never a literal.",
@@ -2960,11 +2988,29 @@
                     "type": "object",
                     "writeOnly": true
                   },
+                  "datasource": {
+                    "description": "grafana: the uid of the Prometheus data source the query runs on through Grafana's data source proxy.",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "name": {
                     "not": {
                       "pattern": "^pacto[.]"
                     },
                     "pattern": "^[a-z0-9][a-z0-9.-]*$",
+                    "type": "string"
+                  },
+                  "objective": {
+                    "description": "mira: the share of server spans that must succeed, such as 0.999. With it Mira also answers the error budget, the fallback when no SLO source is configured.",
+                    "exclusiveMaximum": 1,
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "query": {
+                    "description": "prometheus or grafana: the PromQL instant query that answers the share of the error budget left (1 untouched, 0 spent), with {{service}} and {{environment}} filled in.",
+                    "maxLength": 4096,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "signers": {
@@ -3037,16 +3083,30 @@
                     },
                     "type": "array"
                   },
+                  "slos": {
+                    "description": "openslo: the OpenSLO YAML whose SLOs define the error budgets; their Prometheus queries run on url.",
+                    "maxLength": 262144,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "type": {
                     "enum": [
                       "mira",
                       "http",
-                      "eval"
+                      "eval",
+                      "prometheus",
+                      "grafana",
+                      "openslo"
                     ],
                     "type": "string"
                   },
                   "url": {
                     "pattern": "^https?://[^/]+",
+                    "type": "string"
+                  },
+                  "window": {
+                    "description": "mira: the window the error budget is read over, as a Go duration (default 1h).",
+                    "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
                     "type": "string"
                   }
                 },
@@ -3205,6 +3265,9 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
+              "type": "boolean"
+            },
+            "secure": {
               "type": "boolean"
             },
             "serviceMonitor": {
@@ -4917,6 +4980,16 @@
       "type": "array",
       "x-pacto-restart": true
     },
+    "installationKeyAlgorithm": {
+      "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
+      "enum": [
+        "ed25519",
+        "mlDsa44",
+        "mlDsa65",
+        "mlDsa87"
+      ],
+      "type": "string"
+    },
     "leaderElection": {
       "additionalProperties": false,
       "properties": {
@@ -5907,6 +5980,31 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "vulnerabilities": {
+      "additionalProperties": false,
+      "description": "The limits of the pacto.vulnerabilities gate on every Stage that opts in; a Stage's gates.vulnerabilities may only tighten them.",
+      "properties": {
+        "scanMaxAge": {
+          "default": "168h",
+          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h.",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "severityThreshold": {
+          "default": "critical",
+          "description": "The lowest severity that refuses a promote.",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "x-pacto-tier": "sensitive-person"
     },
     "zot": {
       "additionalProperties": false,

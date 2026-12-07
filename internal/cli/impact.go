@@ -429,6 +429,9 @@ func printImpactResult(cmd *cobra.Command, result *impact.Result, format string)
 		if result.Event != nil && result.Event.Kind == impact.EventRegressed {
 			printRegression(w, result)
 		}
+		for _, line := range result.Portability.Text() {
+			_, _ = fmt.Fprintln(w, line)
+		}
 		_, _ = fmt.Fprintf(w, "Release gate: %s\n", result.Gate)
 		for _, a := range result.Advisories {
 			_, _ = fmt.Fprintln(w, a.Line(result.Service))

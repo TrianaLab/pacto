@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,8 +23,8 @@ import (
 // (27f, KB-S7-2): a parameter that binds to none is ParameterNotDeclared,
 // one wider than its bound field ParameterOutOfRange, and one that exposes
 // a privileged field other than as a contract const or a tunable enum
-// TierNotTunable. Exposing a privileged field at all needs a person
-// (ParameterPrivileged). A schema that cannot be read leaves every
+// TierNotTunable, a canonical core aside (canonicalCore). Exposing a
+// privileged field at all needs a person (ParameterPrivileged). A schema that cannot be read leaves every
 // parameter unknown, which refuses the block.
 func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refusals []refusal.Refusal, person []refusal.Code) {
 	params := leafParams(b.Params)
@@ -57,19 +58,85 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		if why, closest := wider(p.node, nodeAt(doc, bound)); why != "" {
 			refusals = append(refusals, *refusal.New(refusal.ParameterOutOfRange, at, "parameter "+p.path+" is wider than the field "+bound+" it sets: "+why).WithClosest(closest))
 		}
-		if !schemax.Privileged(bound, producer.Privileged()) {
+		if extra := producer.Privileged(); !schemax.Privileged(bound, extra) && !grantsBelow(p.node, nodeAt(doc, bound), bound, extra) {
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}
-		tier, _ := p.node[schemax.TierKeyword].(string)
-		_, isConst := p.node["const"]
-		_, isEnum := p.node["enum"]
-		if fixedTier := tier == schemax.TierTunable && isEnum || tier != schemax.TierTunable && isConst; !fixedTier {
-			refusals = append(refusals, *refusal.New(refusal.TierNotTunable, at, "parameter "+p.path+" sets "+bound+", a field that grants access: expose it as "+
-				schemax.TierContract+" with a const, or as "+schemax.TierTunable+" with an enum a person approves"))
+		if canonicalCore(spec, b) {
+			continue // what the composite's field grants is each adapter's Composition's: a person decides
+		}
+		if r := untunedPrivileged(p, at, bound); r != nil {
+			refusals = append(refusals, *r)
 		}
 	}
 	return refusals, person
+}
+
+// untunedPrivileged is the TierNotTunable refusal of parameter p, at at,
+// which sets bound, a field that grants access: nil when p fixes its values
+// (a contract const or a tunable enum).
+func untunedPrivileged(p param, at, bound string) *refusal.Refusal {
+	tier, _ := p.node[schemax.TierKeyword].(string)
+	_, isConst := p.node["const"]
+	_, isEnum := p.node["enum"]
+	if tier == schemax.TierTunable && isEnum || tier != schemax.TierTunable && isConst {
+		return nil
+	}
+	return refusal.New(refusal.TierNotTunable, at, "parameter "+p.path+" sets "+bound+", a field that grants access: expose it as "+
+		schemax.TierContract+" with a const, or as "+schemax.TierTunable+" with an enum a person approves")
+}
+
+// grantsBelow is whether a parameter p that sets a whole object or list at
+// bound can set a privileged field under it (sec-c S-02): its field f
+// declares one at any depth, or f is unknown, so what p reaches is too. A
+// parameter that fixes its values, or holds a scalar or a list of scalars,
+// reaches nothing below.
+func grantsBelow(p, f map[string]any, bound string, extra []string) bool {
+	if fixed(p) != nil || scalarNode(p) {
+		return false
+	}
+	if items, _ := p["items"].(map[string]any); p["type"] == "array" && scalarNode(items) {
+		return false
+	}
+	return f == nil || privilegedUnder(f, bound, extra)
+}
+
+// scalarNode is whether the schema node n holds a scalar: a type other than
+// object and array.
+func scalarNode(n map[string]any) bool {
+	t, _ := n["type"].(string)
+	return t != "" && t != "object" && t != "array"
+}
+
+// privilegedUnder is whether the schema node f at path declares a privileged
+// field below it: a property, the items of a list or the values of a map
+// (whose key is free, so its map's own path judges it).
+func privilegedUnder(f map[string]any, path string, extra []string) bool {
+	props, _ := f["properties"].(map[string]any)
+	for name, child := range props {
+		c, _ := child.(map[string]any)
+		if schemax.Privileged(path+"["+name+"]", extra) || c != nil && privilegedUnder(c, path+"["+name+"]", extra) {
+			return true
+		}
+	}
+	for _, key := range []string{"items", "additionalProperties"} {
+		if c, ok := f[key].(map[string]any); ok && privilegedUnder(c, path+"[*]", extra) {
+			return true
+		}
+	}
+	return false
+}
+
+// canonicalCore is whether b's parameters are a canonical interface core:
+// the interface's own, or an offering's that implements one. They land on
+// the interface's composite, and only an adapter's Composition turns a
+// field of it into access.
+func canonicalCore(spec KindSpec, b Block) bool {
+	if spec.Kind == KindInterface {
+		return true
+	}
+	c, re := ContractOf(b)
+	return spec.Kind == KindOffering && re == nil && c.Service.Implements != nil && c.Service.Implements.Adapter == ""
 }
 
 // unreadableSchema is the refusal of a kind's schema that cannot be read: a
@@ -105,7 +172,7 @@ func leafParams(params schemax.Doc) []param {
 			out = append(out, param{strings.TrimPrefix(prefix, "."), node, writeOnly})
 			return
 		}
-		for _, name := range sortedKeys(props) {
+		for _, name := range slices.Sorted(maps.Keys(props)) {
 			if child, ok := props[name].(map[string]any); ok {
 				walk(prefix+"."+name, child, writeOnly)
 			}
@@ -248,7 +315,7 @@ func patchesOf(files map[string][]byte) []patch {
 				to, _ := x["toFieldPath"].(string)
 				out = append(out, patch{from, cmp.Or(to, from)})
 			}
-			for _, k := range sortedKeys(x) {
+			for _, k := range slices.Sorted(maps.Keys(x)) {
 				walk(x[k])
 			}
 		case []any:
@@ -257,7 +324,7 @@ func patchesOf(files map[string][]byte) []patch {
 			}
 		}
 	}
-	for _, name := range sortedFiles(files) {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".json") {
 			continue
 		}

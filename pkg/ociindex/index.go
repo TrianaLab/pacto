@@ -85,8 +85,14 @@ const (
 	DefaultPerRegistry = 4
 )
 
-// The annotations the default classifier reads: one schema every Pacto record
-// family writes, so a reader filters records of any family the same way.
+// The annotations the default classifier reads: one schema, whose one home is
+// here, so a reader filters records of any family the same way. Evidence
+// referrers (pkg/publish), the helm export's record, block sources,
+// accepted evidence records (internal/evidenceoci) and delivery operation
+// records (deliveryrecord.IndexAnnotations) write all of it; every other
+// delivery record and a publish refusal name their
+// kind as the action and, where it has one, its time (deliveryrecord.Push),
+// its actor staying inside the signed statement.
 const (
 	AnnAction = "io.pacto.action"
 	AnnActor  = "io.pacto.actor"
@@ -403,7 +409,7 @@ func (r *repo) derive() {
 	for _, e := range r.items {
 		e.Tags = nil
 	}
-	for _, t := range sortedKeys(r.tags) {
+	for _, t := range slices.Sorted(maps.Keys(r.tags)) {
 		if e := r.items[r.tags[t]]; e != nil {
 			e.Tags = append(e.Tags, t)
 		}

@@ -45,6 +45,19 @@ with an empty `environment` keeps the reason, and the CLI and the dashboard
 call it nowhere observed, or no target you may see when `targetsHidden` says
 every target is hidden from the viewer.
 
+### Interfaces and adapters
+
+A configuration that references a canonical interface resolves, in each
+environment, to the offering the platform map names under
+`environments[].interfaces`, then to the adapter that offering binds for the
+configuration's class. An interface the map serves with no offering there is
+`InterfaceNotServed`. A configuration that references an implementing
+offering directly works only where that offering is available, so it
+carries the warning `OFFERING_NOT_PORTABLE`. Extension values for an adapter
+the offering binds only in other environments are dropped with the note
+`EXTENSION_NOT_APPLIED`, and a class the bound adapter does not serve is
+`ClassNotOffered`.
+
 ### How states roll up
 
 A provider's `state` is `available` when every environment is available and

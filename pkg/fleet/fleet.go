@@ -37,6 +37,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
@@ -1011,6 +1012,10 @@ type ServiceRecord struct {
 	// A golden path consumes nothing, provides no offering and stays out of the
 	// population summaries.
 	Template bool `json:"template,omitempty"`
+	// Canonical is the kind a declared service publishes as when its newest
+	// readable revision is a canonical interface or an adapter: it is then
+	// that entity kind alone, never a service row, tally or count.
+	Canonical EntityKind `json:"canonical,omitempty" enum:"interface,adapter" doc:"interface or adapter when the service's newest readable revision is a canonical interface or an adapter: listed as that kind, never as a service"`
 	// Origin is the golden path the newest readable revision says the service
 	// was created from (service.origin), as DECLARED provenance, with the golden
 	// path revision it resolves to or the reason it resolves to none.
@@ -1868,7 +1873,14 @@ type FleetSnapshot struct {
 	Replacements []Replacement `json:"replacements,omitempty"`
 	Sources      []SourceState `json:"sources"`
 	Completeness Completeness  `json:"completeness"`
-	Limitations  []Limitation  `json:"limitations,omitempty"`
+	// PlatformMap is the platform map a source read (the first one), nil
+	// when none was: every interface reference resolves through it, per
+	// environment, by the one resolver (block.ResolveInterface).
+	PlatformMap *block.PlatformMap `json:"platformMap,omitempty"`
+	// Brownfield are the composite kinds the sources read on their clusters,
+	// with the XRD and Composition hashes (see [Collection.Brownfield]).
+	Brownfield  []BrownfieldTarget `json:"brownfield,omitempty"`
+	Limitations []Limitation       `json:"limitations,omitempty"`
 	// Clusters are the clusters any source reported, sorted by id. Target keys
 	// carry a cluster component only when there are two or more.
 	Clusters []ClusterRecord `json:"clusters,omitempty"`
@@ -1896,6 +1908,14 @@ type FleetSnapshot struct {
 	// that the view dropped one of a cluster it may not read.
 	providerConfigs       []ProviderConfigObservation
 	providerConfigsHidden bool
+	// offeringResources are the platform API instances the sources read,
+	// sorted, each with the services its connection Secrets join;
+	// offeringResourcesCapped says a reader kept only some;
+	// hiddenOfferingResources counts, in a restricted snapshot, those of
+	// each offering the view hides.
+	offeringResources       []offeringResource
+	offeringResourcesCapped bool
+	hiddenOfferingResources map[string]int
 	// stageTies are the Stages the sources read, each with its source.
 	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.

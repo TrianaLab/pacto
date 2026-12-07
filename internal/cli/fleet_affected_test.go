@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -92,6 +93,24 @@ func TestAffectedTextNeverSaysSafeWithUnknown(t *testing.T) {
 	out, err = runFleet(t, affectedFleet(t), "affected", "CVE-2099-9999", "--status", "affected")
 	if err != nil || !strings.HasPrefix(out, "2 unknown") || strings.Contains(out, "SERVICE") {
 		t.Errorf("an empty page prints the summary alone: %v\n%s", err, out)
+	}
+}
+
+// TestFleetAffectedReadsInstallationScanMaxAge: with no --max-scan-age,
+// fleet affected applies the vulnerabilities.scanMaxAge the --detected
+// installation advertises, so pay 1.0.0's hour-old scan reads scanTooOld
+// under a 30m limit; a --max-scan-age the query names wins.
+func TestFleetAffectedReadsInstallationScanMaxAge(t *testing.T) {
+	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: affectedNow, Cluster: "c1",
+		Installation: &detect.Installation{Registry: "ghcr.io/acme", ScanMaxAge: "30m"}})
+	file := writeFile(t, "detected.json", string(b))
+	out, err := runFleet(t, affectedFleet(t), "affected", "CVE-2026-0001", "--detected", file)
+	if err != nil || !strings.Contains(out, "unknown (scanTooOld)") || strings.Contains(out, "1 affected") {
+		t.Fatalf("the installation's 30m limit applies: %v\n%s", err, out)
+	}
+	out, err = runFleet(t, affectedFleet(t), "affected", "CVE-2026-0001", "--detected", file, "--max-scan-age", "72h")
+	if err != nil || !strings.Contains(out, "1 affected") || strings.Contains(out, "scanTooOld") {
+		t.Fatalf("the query's limit wins: %v\n%s", err, out)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -30,6 +31,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/tick"
+	"github.com/trianalab/pacto/v4/pkg/xpkg"
 )
 
 // DefaultInterval is how often the installer reads the producers.
@@ -64,25 +67,25 @@ type Runner struct {
 	Client              client.Reader
 	Namespace, Accepted string
 	Dynamic             dynamic.Interface
-	Interval            time.Duration
-	Log                 logr.Logger
+	// Kept is the Compositions the pinned Crossplane package pkg ships
+	// (xpkg.Compositions): a Configuration update that drops one a
+	// composite resource still names is held (D21).
+	Kept     func(ctx context.Context, pkg string) ([]string, error)
+	Interval time.Duration
+	Log      logr.Logger
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one.
 func (r *Runner) Start(ctx context.Context) error {
-	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
-	defer t.Stop()
-	for {
+	once := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "producers not installed; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	once(ctx)
+	tick.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, once)
+	return nil
 }
 
 // Tick installs, or removes on a published delete or retire, each verified
@@ -236,8 +239,37 @@ func (r *Runner) write(ctx context.Context, u *unstructured.Unstructured) error 
 	case existing.GetAnnotations()[AnnotationSource] == u.GetAnnotations()[AnnotationSource]:
 		return nil
 	}
+	if held, err := r.dropsInUse(ctx, u); err != nil || held {
+		return err
+	}
 	_, err = ri.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager})
 	return err
+}
+
+// dropsInUse holds the update u of a Configuration whose package drops a
+// Composition a composite resource still names (BlockInUse, D21): each
+// moves on its next provision Operation first. A composite list or a
+// package not read is an error, so the update waits for the next tick.
+func (r *Runner) dropsInUse(ctx context.Context, u *unstructured.Unstructured) (bool, error) {
+	if u.GetKind() != "Configuration" {
+		return false, nil
+	}
+	pkg, _, _ := unstructured.NestedString(u.Object, "spec", "package")
+	xrs, err := xpkg.DroppedInUse(ctx, r.Dynamic, u.GetName(), func(ctx context.Context) ([]string, error) {
+		if r.Kept == nil {
+			return nil, errors.New("no registry reads the package " + pkg)
+		}
+		return r.Kept(ctx, pkg)
+	})
+	if err != nil {
+		return true, fmt.Errorf("the composite resources that may name the Compositions of Configuration %s were not read: %w", u.GetName(), err)
+	}
+	if len(xrs) > 0 {
+		r.Log.Info("producer held", "code", refusal.BlockInUse, "configuration", u.GetName(), "package", pkg,
+			"why", "the update drops Compositions still in use: "+strings.Join(xrs, "; ")+"; move each with its next provision Operation")
+		return true, nil
+	}
+	return false, nil
 }
 
 // Ours reports whether the installer wrote u for the producer name: it

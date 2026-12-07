@@ -3,6 +3,7 @@ package block
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strconv"
@@ -30,7 +31,8 @@ type Consumer struct {
 // --detail consumers, pacto_block_get {detail: consumers} and GET
 // /api/block/get?detail=consumers answer it. A use the caller may not see
 // is counted in Hidden, never named; uses that could not be read make it
-// partial with no consumer listed, never "nothing uses it".
+// partial with no consumer listed, never "nothing uses it", and uses read
+// in part list those read, partial with the reason.
 type ConsumersDetail struct {
 	Consumers    []Consumer `json:"consumers"`
 	Hidden       int        `json:"hidden,omitempty" doc:"The uses you may not see, counted and never named"`
@@ -50,14 +52,11 @@ func (k *Kernel) Consumers(ctx context.Context, r Ref, page Page, visible func(U
 		return ConsumersDetail{}, rerr
 	}
 	out := ConsumersDetail{Consumers: []Consumer{}, AsOf: now.UTC().Format(time.RFC3339), Completeness: completenessComplete}
-	spec := specOf(b.Kind)
-	if spec.InUse == nil {
-		out.Completeness, out.Partial = completenessPartial, "Pacto cannot read what uses a "+string(b.Kind)+" block yet"
-		return out, nil
+	uses, partial, read := k.consumerUses(ctx, b.Kind, r.Repo)
+	if partial != "" {
+		out.Completeness, out.Partial = completenessPartial, partial
 	}
-	uses, err := spec.InUse(ctx, k, Ref{Repo: r.Repo}) // no version: who uses any revision, not who would break on a retire
-	if err != nil {
-		out.Completeness, out.Partial = completenessPartial, "what uses "+r.Repo+" could not be read: "+err.Error()
+	if !read {
 		return out, nil
 	}
 	var all []Consumer
@@ -82,6 +81,25 @@ func (k *Kernel) Consumers(ctx context.Context, r Ref, page Page, visible func(U
 		out.Next = strconv.Itoa(end)
 	}
 	return out, nil
+}
+
+// consumerUses is what uses any revision of repo (no version: who uses any
+// revision, not who would break on a retire) by kind's in-use rule, what
+// was not read ("" when whole), and whether any use was read.
+func (k *Kernel) consumerUses(ctx context.Context, kind Kind, repo string) ([]Use, string, bool) {
+	spec := specOf(kind)
+	if spec.InUse == nil {
+		return nil, "Pacto cannot read what uses a " + string(kind) + " block yet", false
+	}
+	uses, err := spec.InUse(ctx, k, Ref{Repo: repo})
+	var pu *PartialUses
+	switch {
+	case errors.As(err, &pu):
+		return pu.Uses, "what uses " + repo + " was read in part: " + pu.Reason, true
+	case err != nil:
+		return nil, "what uses " + repo + " could not be read: " + err.Error(), false
+	}
+	return uses, "", true
 }
 
 // Published is one published version of a block, pinned to its digest.

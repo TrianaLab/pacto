@@ -170,7 +170,7 @@ func claimTrusted(rev *ContractRevision) (by, why string) {
 
 // claimRef is rev as repository@digest, "" when no registry ref names it.
 func claimRef(rev *ContractRevision) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(rev.ResolvedRef))
+	repo := contract.OCIRepository(rev.ResolvedRef)
 	if repo == "" {
 		return ""
 	}

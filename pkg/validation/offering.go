@@ -196,7 +196,7 @@ func TierNotTunableField(msg string) string {
 // to path uses, where [schemax.TierAt] stops reading tiers; "" when none does.
 func junctionAt(doc any, path []string) string {
 	for i := 0; i <= len(path); i++ {
-		n := schemaNode(doc, path[:i])
+		n := schemax.NodeAt(doc, path[:i])
 		for _, k := range []string{"$ref", "oneOf", "anyOf", "allOf"} {
 			if _, ok := n[k]; ok {
 				return k
@@ -391,27 +391,16 @@ func nextStep(code string, r ResolvedConfigRef, cfgIdx int, doc any, path []stri
 	return "use a value " + cmp.Or(schemaBound(doc, path), "the schema allows") + suggest + lists
 }
 
-// schemaNode is the node of the schema doc at path, following
-// properties.<segment>; nil when the schema does not name it.
-func schemaNode(doc any, path []string) map[string]any {
-	node, _ := doc.(map[string]any)
-	for _, seg := range path {
-		props, _ := node["properties"].(map[string]any)
-		node, _ = props[seg].(map[string]any)
-	}
-	return node
-}
-
 // schemaProperties is the property names the schema doc declares at path.
 func schemaProperties(doc any, path []string) []string {
-	props, _ := schemaNode(doc, path)["properties"].(map[string]any)
+	props, _ := schemax.NodeAt(doc, path)["properties"].(map[string]any)
 	return slices.Sorted(maps.Keys(props))
 }
 
 // schemaBound describes the values the schema doc allows at path, such as
 // "of type integer, >= 1, <= 5"; empty when the node states no bound.
 func schemaBound(doc any, path []string) string {
-	n := schemaNode(doc, path)
+	n := schemax.NodeAt(doc, path)
 	var parts []string
 	for _, b := range []struct{ key, text string }{
 		{"type", "of type %v"}, {"enum", "in %v"}, {"const", "equal to %v"},
@@ -434,10 +423,11 @@ func schemaBound(doc any, path []string) string {
 }
 
 // writeOnlyAt reports whether the schema doc marks the node at path, or an
-// ancestor, writeOnly: its value is a secret no message may carry.
+// ancestor, writeOnly or of format password (see [schemax.SecretNode]): its
+// value is a secret no message may carry.
 func writeOnlyAt(doc any, path []string) bool {
 	for i := 0; i <= len(path); i++ {
-		if schemaNode(doc, path[:i])["writeOnly"] == true {
+		if schemax.SecretNode(schemax.NodeAt(doc, path[:i])) {
 			return true
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/xpkg"
 )
 
 // maxProducers bounds one listing of the producer repositories.
@@ -43,6 +44,9 @@ func (r *Runner) UseRegistry(registry string, keychain authn.Keychain, hosts []s
 			names[i] = host + "/" + names[i]
 		}
 		return names, err
+	}
+	r.Kept = func(ctx context.Context, pkg string) ([]string, error) {
+		return xpkg.Compositions(ctx, pkg, hosts, keychain)
 	}
 	r.Signers = func(ctx context.Context, repo, digest string) ([]delivery.PublisherIdentity, error) {
 		return publish.SignersOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)

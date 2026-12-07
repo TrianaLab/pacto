@@ -28,8 +28,8 @@ const (
 )
 
 // The tools the agent reaches the MCP layer with on the dashboard's /mcp,
-// which plans no change from a block (pacto_block_plan with a block answers
-// ExecuteNeedsStdio there): the values check and the offering's own suite.
+// where pacto_block_plan answers a draft that waits for a person: the
+// values check and the offering's own suite.
 const (
 	toolBlockCheck = "pacto_block_check"
 	toolBlockTest  = "pacto_block_test"
@@ -126,7 +126,7 @@ type battery struct {
 // unreachable are the layers a row's table cell names a code for that the
 // cluster cannot reach, by row name and layer, with why.
 var unreachable = map[string]map[string]string{
-	"unknown environment":  {layerMCP: "a golden path's planner answers it, and the dashboard's /mcp plans from a golden path only over stdio (ExecuteNeedsStdio)"},
+	"unknown environment":  {layerMCP: "a golden path's planner answers it, and the battery's MCP layer reads with the values check and the suite, which run no golden path's planner"},
 	"default out of range": {layerGate: "the provision gate judges a consumer's values, never an offering's own defaults; pacto_block_test answers it"},
 	"offering not accepted": {layerMCP: "the dashboard's block kernel reads no installation facts, so pacto_block_check cannot tell who accepted an offering; " +
 		"the consumable read leaves it out (checked before the battery)"},
@@ -148,6 +148,7 @@ var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
 	"restore over a non-empty namespace":     "idp-starter.sh",
 	"restore into another namespace":         "idp-starter.sh",
 	"golden path upgrade conflict":           "idp-starter.sh",
+	"adapter not conformant":                 "brownfield-crossplane.sh",
 	"provider config missing":                "environment-offerings.sh",
 	"static credentials refused":             "environment-offerings.sh",
 	"environment delete needs a person":      "environment-offerings.sh",

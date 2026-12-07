@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -77,12 +78,7 @@ type PlacementPolicy struct {
 }
 
 // PlacementStatement is an in-toto Statement v1 carrying a placement policy.
-type PlacementStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     PlacementPolicy `json:"predicate"`
-}
+type PlacementStatement = PredicateStatement[PlacementPolicy]
 
 // OpenPlacementPolicy verifies a placement policy bundle with verify and
 // returns the policy. Decoding is strict; a policy with no signed time, or a
@@ -90,19 +86,16 @@ type PlacementStatement struct {
 // {service} and {environment} are filled in or that names a cluster by
 // anything but its uid, is refused.
 func OpenPlacementPolicy(bundle []byte, verify func(bundle []byte) error) (PlacementPolicy, error) {
-	var st PlacementStatement
-	if _, err := openStatement(bundle, PredicatePlacement, &st); err != nil {
+	st, _, err := openVerified(bundle, PredicatePlacement, func(PlacementStatement) error { return verify(bundle) })
+	if err != nil {
 		return PlacementPolicy{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return PlacementPolicy{}, fmt.Errorf("signature: %w", err)
 	}
 	p := st.Predicate
 	if _, err := time.Parse(time.RFC3339, p.At); err != nil {
 		return PlacementPolicy{}, errors.New("the placement policy carries no signed time (at, RFC 3339)")
 	}
 	for i, r := range p.Rules {
-		if len(r.Environments) == 0 || !dnsLabel(expandNamespace(r.Namespace, "a", "a")) {
+		if len(r.Environments) == 0 || !k8sname.Label(expandNamespace(r.Namespace, "a", "a")) {
 			return PlacementPolicy{}, fmt.Errorf("placement rule %d (%s) needs environments and a namespace that is a DNS label, with only {service} and {environment} filled in", i, r.Name)
 		}
 		for _, c := range r.ClusterUIDs {
@@ -373,7 +366,7 @@ func placeByPacto(in PlacementInput) (Placement, bool, string) {
 		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || c.Owner.Team != in.Owner {
 			continue
 		}
-		if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.ResolvedRef)); repo != in.BundleRepository {
+		if repo := contract.OCIRepository(c.ResolvedRef); repo != in.BundleRepository {
 			continue
 		}
 		switch {

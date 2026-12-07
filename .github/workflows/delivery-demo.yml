@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      issues: write
+      issues: write # opens or updates the nightly failure issue
     steps:
       - name: Open or update the nightly failure issue
         timeout-minutes: 3

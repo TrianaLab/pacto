@@ -1100,6 +1100,24 @@ func TestAdapterRefusesUnscopedMemberKey(t *testing.T) {
 	}
 }
 
+// TestAdapterKeepsHandoffPostQuantumRule: the hand-off entry carries the
+// hub's record trust rule, so a classical member key verifies nothing even
+// when the adapter's own trust files name no rule.
+func TestAdapterKeepsHandoffPostQuantumRule(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, member, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(member.Public())
+	b, _ := json.Marshal(delivery.TrustConfig{RequirePostQuantum: []string{delivery.KindRecord}, Keys: []delivery.TrustedKey{{
+		PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), Streams: []string{delivery.ProvisionHandoffStream(cid, "m1")}}}})
+	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), b, 0o600))
+	e.runner = e.newRunner()
+	e.push(member, handoffIntent(1))
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("a classical member key applied a hand-off under requirePostQuantum")
+	}
+}
+
 func TestLoadVerifierRefusesUnparsableHandoffFile(t *testing.T) {
 	e := newAdapterEnv(t)
 	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), []byte("keys: [{bogus: 1}]"), 0o600))

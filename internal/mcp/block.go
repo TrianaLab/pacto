@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -10,7 +11,10 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -30,6 +34,23 @@ type BlockMode struct {
 	// sandbox instance lands on, asking for class; nil starts no sandbox
 	// on a Stage (over HTTP a caller would borrow the server's cluster).
 	Sandbox func(ctx context.Context, namespace, name, class string) (context.Context, error)
+	// Drafts answers every plan as a draft signed with the caller's
+	// identity, actor class agent, that waits for a person: the server
+	// applies and publishes nothing (pacto_block_plan over HTTP). The plan
+	// reads the caller's view of the fleet (ViewSnapshot) and refuses a
+	// block or a subject outside it.
+	Drafts bool
+	// Pending, on a draft server, stores every draft plan as a pending
+	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
+	// pacto_block_withdraw; nil stores nothing.
+	Pending *draftstore.Store
+	// view, when set, is the caller's view of the fleet.
+	view func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error)
+	// Live, when set, is ctx carrying the cluster a live test provisions
+	// on with the server's own kube credentials, which over stdio are the
+	// caller's; nil refuses a live test (LiveTestNeedsLocalCredentials):
+	// over HTTP a caller would borrow the server's cluster.
+	Live func(ctx context.Context) (context.Context, error)
 	// scope, when set, is the bundle repositories the caller's view of the
 	// fleet holds a revision of: a block from any other is hidden.
 	scope func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error)
@@ -40,13 +61,25 @@ type BlockMode struct {
 // (listed only as a count) and read as a missing one. It plans and
 // publishes nothing.
 func ViewedBlocks(k *block.Kernel, f *FleetMode) *BlockMode {
-	return &BlockMode{Kernel: k, scope: func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error) {
-		q, err := viewQuery(ctx, req, f.Src, f.Opts.View)
+	view := func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error) {
+		return viewQuery(ctx, req, f.Src, f.Opts.View)
+	}
+	return &BlockMode{Kernel: k, view: view, scope: func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error) {
+		q, err := view(ctx, req)
 		if err != nil {
 			return nil, err
 		}
 		return q.BundleRepos(), nil
 	}}
+}
+
+type viewSnapshotKey struct{}
+
+// ViewSnapshot is the caller's view of the fleet a draft plan reads
+// (BlockMode.Drafts), nil outside one.
+func ViewSnapshot(ctx context.Context) *fleet.FleetSnapshot {
+	s, _ := ctx.Value(viewSnapshotKey{}).(*fleet.FleetSnapshot)
+	return s
 }
 
 // visible refuses the block ref pins when the caller's view hides it, as a
@@ -74,6 +107,9 @@ func blockToolNames(b *BlockMode) []string {
 	}
 	if b.Writes {
 		names = append(names, "pacto_block_publish")
+	}
+	if b.Pending != nil {
+		names = append(names, "pacto_block_drafts", "pacto_block_withdraw")
 	}
 	return names
 }
@@ -122,10 +158,7 @@ type blockListArgs struct {
 // query is the kernel listing a names at page p.
 func (a blockListArgs) query(p block.Page, scope map[string]bool) block.ListQuery {
 	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Source: block.ListSource(a.Source), Touched: a.Touched, Relation: block.Relation(a.Relation), Q: a.Q,
-		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit}
-	if scope != nil {
-		q.Visible = func(repo string) bool { return scope[repo] }
-	}
+		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit, Visible: scope}
 	return q
 }
 
@@ -145,11 +178,15 @@ type blockCheckArgs struct {
 }
 
 type blockTestArgs struct {
-	Ref          string `json:"ref"`
-	IntentDigest string `json:"intent_digest"`
-	Sandbox      bool   `json:"sandbox"`
-	Stage        string `json:"stage"`
-	Class        string `json:"class"`
+	Ref          string         `json:"ref"`
+	IntentDigest string         `json:"intent_digest"`
+	Sandbox      bool           `json:"sandbox"`
+	Stage        string         `json:"stage"`
+	Class        string         `json:"class"`
+	Live         bool           `json:"live"`
+	Binding      string         `json:"binding"`
+	Values       map[string]any `json:"values"`
+	Namespace    string         `json:"namespace"`
 }
 
 type blockPublishArgs struct {
@@ -157,34 +194,42 @@ type blockPublishArgs struct {
 	OnBehalfOf   string `json:"on_behalf_of"`
 }
 
-// blockPlanView is a plan as pacto_block_plan answers it, the shape pacto
-// block plan prints with -o json.
+// blockPlanView is a plan as pacto_block_plan answers it: the view pacto
+// block plan prints with -o json (app.BlockPlanDoc) and, on a draft server
+// (BlockMode.Drafts), who wrote it and who accepts it.
 type blockPlanView struct {
-	Kind         block.Kind        `json:"kind"`
-	Name         string            `json:"name,omitempty"`
-	Declarations string            `json:"declarations,omitempty"`
-	Files        map[string]string `json:"files,omitempty"`
-	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
-	IntentDigest string            `json:"intentDigest,omitempty"`
-	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed: the test render a person reviews before publishing.
-	Render   []block.Object    `json:"render,omitempty"`
-	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	Grade    string            `json:"grade,omitempty"`
-	// Detail is the planner's own plan, such as an adoption's.
-	Detail any `json:"detail,omitempty"`
+	app.BlockPlanDoc
+	Draft *blockDraft `json:"draft,omitempty"`
+	// FolderOnly says why a draft server stored no draft: only the plan's
+	// folder publishes it (a new contract from scratch), and a person
+	// publishes that folder with pacto publish.
+	FolderOnly *refusal.Refusal `json:"folderOnly,omitempty"`
 }
 
-func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
-		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
-	for name, data := range p.Files {
-		if v.Files == nil {
-			v.Files = map[string]string{}
-		}
-		v.Files[name] = string(data)
-	}
-	return v
+// blockDraft is a plan as a draft server answers it: written by the caller
+// as an agent, never applied by itself, waiting for a person.
+type blockDraft struct {
+	// Author is the caller, as the server knows them (AuthorSource:
+	// reviewed by the apiserver, a verified token subject or local).
+	Author       string `json:"author"`
+	AuthorSource string `json:"authorSource"`
+	ActorClass   string `json:"actorClass"`
+	WaitsFor     string `json:"waitsFor"`
+	// Accept is what the person runs to accept it.
+	Accept string `json:"accept"`
+	// ID and ExpiresAt name the pending draft a server stored
+	// (BlockMode.Pending), absent on one that stores none.
+	ID        string     `json:"id,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// draftOf is plan p, planned by the caller of req, as a draft that waits
+// for a person.
+func draftOf(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) *blockDraft {
+	author, source := callerOf(ctx, req)
+	return &blockDraft{Author: author, AuthorSource: source, ActorClass: ActorAgent, WaitsFor: "person",
+		Accept: "a person saves this answer as plan.json and runs pacto block publish --plan plan.json, or publishes the same change " +
+			"with intentDigest " + p.IntentDigest + " in the dashboard (POST /api/block/publish); the engine plans it again and refuses a plan that moved"}
 }
 
 // blockPlans are the plans pacto_block_plan answered, by caller and intent
@@ -195,22 +240,47 @@ type blockPlans struct {
 	mu    sync.Mutex
 	keys  []string
 	plans map[string]block.Plan
+	// views are the answers pacto_block_plan cut to its cap, whole, so
+	// pacto_block_plan with intent_digest answers them again.
+	views map[string]map[string]any
 }
 
 const maxBlockPlans = 64
 
 func (s *blockPlans) put(caller string, p block.Plan) {
+	s.keep(caller+"\x00"+p.IntentDigest, func(k string) { s.plans[k] = p })
+}
+
+func (s *blockPlans) putView(caller, digest string, view map[string]any) {
+	s.keep(caller+"\x00"+digest, func(k string) {
+		if s.views == nil {
+			s.views = map[string]map[string]any{}
+		}
+		s.views[k] = view
+	})
+}
+
+// keep sets key k with set, dropping the oldest key past maxBlockPlans.
+func (s *blockPlans) keep(k string, set func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := caller + "\x00" + p.IntentDigest
-	if _, ok := s.plans[k]; !ok {
+	_, plan := s.plans[k]
+	if _, view := s.views[k]; !plan && !view {
 		s.keys = append(s.keys, k)
 	}
-	s.plans[k] = p
+	set(k)
 	if len(s.keys) > maxBlockPlans {
 		delete(s.plans, s.keys[0])
+		delete(s.views, s.keys[0])
 		s.keys = s.keys[1:]
 	}
+}
+
+func (s *blockPlans) view(caller, digest string) (map[string]any, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.views[caller+"\x00"+digest]
+	return v, ok
 }
 
 func (s *blockPlans) get(caller, digest string) (block.Plan, bool) {
@@ -306,6 +376,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"sandbox":       {Type: "boolean", Description: "Also start a test instance of the offering on stage, which expires on its own"},
 			"stage":         {Type: "string", Description: "With sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one"},
 			"class":         {Type: "string", Description: "With sandbox, the class the test instance asks for; needed when the offering declares no default class"},
+			"live":          {Type: "boolean", Description: "Run a published adapter's live leg with this server's kube credentials (stdio only; HTTP answers LiveTestNeedsLocalCredentials)"},
+			"binding":       {Type: "string", Description: "With live, the binding <offering>@<environment> whose platform values it provisions with"},
+			"values":        {Type: "object", Description: "With live, the platform values to provision with instead of a binding"},
+			"namespace":     {Type: "string", Description: "With live, the namespace a namespaced composite lands in"},
 		}, nil),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockTestArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockTest(ctx, req, b, plans, a)
@@ -316,18 +390,21 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	if b.Writes {
 		registerBlockPublish(server, b, plans)
 	}
+	if b.Pending != nil {
+		registerBlockDrafts(server, b)
+	}
 }
 
 // registerBlockPlan adds pacto_block_plan.
 func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_plan",
-		Annotations: readOnly(true),
+		Annotations: planAnnotations(b),
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
 			"path, such as a ladder's environments.<env>.offerings. action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
-			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed.",
+			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
 			"name":         {Type: "string", Description: "The block's name"},
@@ -344,14 +421,47 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + ". Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
+				" (implements names the interface a new offering copies its core from; null drops a key). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
+			"detail":       detailProp(),
+			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
+				"answers it again, planning nothing; with detail full, what the cut left out"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
-				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 90 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
+				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
+}
+
+// planAnnotations are pacto_block_plan's hints: a write on a server that
+// stores its drafts (BlockMode.Pending), read-only elsewhere.
+func planAnnotations(b *BlockMode) *mcpsdk.ToolAnnotations {
+	if b.Pending != nil {
+		return writes(false, false, true)
+	}
+	return readOnly(true)
+}
+
+// draftsNote is what pacto_block_plan says of its answer on a server that
+// answers drafts (BlockMode.Drafts), "" elsewhere.
+func draftsNote(b *BlockMode) string {
+	if !b.Drafts {
+		return ""
+	}
+	return " On this server every kind plans against what the registry publishes, read in your view of the fleet, and every plan is a " +
+		"draft: draft names you as its author, actor class agent, and the plan waits for a person. Nothing here applies or publishes it, " +
+		"and nothing here approves: a person accepts it in the dashboard or runs draft.accept. A start that reads a folder is planned over stdio." + pendingNote(b)
+}
+
+// pendingNote is what pacto_block_plan says of the drafts a server stores.
+func pendingNote(b *BlockMode) string {
+	if b.Pending == nil {
+		return ""
+	}
+	return " This server stores each draft as pending in the registry, unsigned, until a person publishes it with their own signature, " +
+		"it is withdrawn or it expires (draft.expiresAt): draft.id names it; pacto_block_drafts lists the pending drafts and pacto_block_withdraw withdraws yours."
 }
 
 // registerBlockPublish adds pacto_block_publish.
@@ -412,13 +522,8 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		// A catalog listing is restricted by catalog, in the kernel.
-		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {
@@ -613,6 +718,9 @@ func blockTest(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if ctx, err = b.sandboxOn(ctx, a); err != nil {
 		return nil, nil, err
 	}
+	if ctx, opts.Live, err = b.liveOn(ctx, a); err != nil {
+		return nil, nil, err
+	}
 	var rep block.Report
 	if a.IntentDigest != "" {
 		rep = b.Kernel.TestPlan(ctx, p, opts)
@@ -625,6 +733,24 @@ func blockTest(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	r, err := jsonResult(rep)
 	return r, nil, err
+}
+
+// liveOn is ctx with the cluster a's live test provisions on, and the live
+// test it asks: binding, values and namespace go only with live, and a
+// server with no cluster of the caller's own refuses one.
+func (b *BlockMode) liveOn(ctx context.Context, a blockTestArgs) (context.Context, *block.LiveTest, error) {
+	switch {
+	case !a.Live && (a.Binding != "" || a.Values != nil || a.Namespace != ""):
+		return ctx, nil, refusal.New(refusal.ArgumentInvalid, "live", "binding, values and namespace say how a live test provisions: add live")
+	case !a.Live:
+		return ctx, nil, nil
+	case b.Live == nil:
+		return ctx, nil, block.LiveNeedsLocalCredentials()
+	case a.Binding != "" && a.Values != nil:
+		return ctx, nil, refusal.New(refusal.ArgumentInvalid, "binding", "a live test takes its platform values from binding or values, not both")
+	}
+	ctx, err := b.Live(ctx)
+	return ctx, &block.LiveTest{Binding: a.Binding, Values: a.Values, Namespace: a.Namespace}, err
 }
 
 // sandboxOn is ctx with the Stage a's sandbox lands on; stage and class
@@ -663,31 +789,141 @@ func blockCheck(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode,
 // blockPlan plans a's change through the kernel and keeps the plan for
 // pacto_block_publish.
 func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
+	user, _ := callerOf(ctx, req)
+	if digest, _ := callArgs(req)["intent_digest"].(string); digest != "" {
+		return planAgain(req, plans, user, digest)
+	}
 	c, err := a.Change()
 	if err != nil {
 		return nil, nil, err
+	}
+	if b.Drafts {
+		if ctx, err = b.inView(ctx, req, c); err != nil {
+			return nil, nil, err
+		}
 	}
 	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
 		return nil, nil, err
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
-	view := viewOfPlan(p)
-	if err != nil {
-		r, ok := refusal.As(err)
-		if !ok {
+	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
+	if b.Drafts && err == nil && p.IntentDigest != "" {
+		if err := b.asDraft(ctx, req, c, p, &view); err != nil {
 			return nil, nil, err
 		}
-		data, _ := json.Marshal(view) // a plan view always marshals
-		var extra map[string]any
-		_ = json.Unmarshal(data, &extra)
-		return refusalResult(r, extra), nil, nil
 	}
-	if p.IntentDigest != "" {
-		user, _ := callerOf(ctx, req)
+	data, _ := json.Marshal(view) //nolint:errchkjson // a plan view always marshals
+	m, _ := decodeAnswer(textResult(string(data)))
+	answer := func(m map[string]any) *mcpsdk.CallToolResult {
+		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		return r
+	}
+	var refused *refusal.Refusal
+	if err != nil {
+		var ok bool
+		if refused, ok = refusal.As(err); !ok {
+			return nil, nil, err
+		}
+		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(refused, m) }
+	} else if p.IntentDigest != "" {
 		plans.put(user, p)
 	}
-	res, err := jsonResult(view)
-	return res, nil, err
+	keep := func(whole map[string]any) *restCall {
+		if p.IntentDigest == "" {
+			return nil
+		}
+		if refused != nil {
+			whole["refusal"] = refused
+		}
+		plans.putView(user, p.IntentDigest, whole)
+		return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
+	}
+	return planWithin(req, m, answer, keep), nil, nil
+}
+
+// asDraft makes view the draft of plan p of change c a draft server
+// answers: stored when b stores drafts, none when only its folder publishes.
+func (b *BlockMode) asDraft(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change, p block.Plan, view *blockPlanView) error {
+	view.FolderOnly, view.Draft = folderOnly(c), draftOf(ctx, req, p)
+	if view.FolderOnly != nil {
+		view.Draft = nil
+		return nil
+	}
+	if b.Pending != nil {
+		return b.storeDraft(ctx, p, view)
+	}
+	return nil
+}
+
+// planAgain answers again, planning nothing, the plan of the caller's that
+// pacto_block_plan answered cut to its cap under intent digest digest.
+func planAgain(req *mcpsdk.CallToolRequest, plans *blockPlans, user, digest string) (*mcpsdk.CallToolResult, any, error) {
+	whole, ok := plans.view(user, digest)
+	if !ok {
+		return nil, nil, refusal.New(refusal.IntentRequired, "intent_digest", "no plan of yours that pacto_block_plan cut to its cap has this intent digest here: plan the change again")
+	}
+	m := maps.Clone(whole)
+	answer := func(m map[string]any) *mcpsdk.CallToolResult {
+		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		return r
+	}
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		delete(m, "refusal")
+		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(r, m) }
+	}
+	return planWithin(req, m, answer, func(map[string]any) *restCall {
+		return &restCall{Tool: "pacto_block_plan", Arguments: rest(callArgs(req), map[string]any{"detail": detailFull}).Arguments}
+	}), nil, nil
+}
+
+// planWithin is plan answer m as answer builds it, within pacto_block_plan's
+// cap from the budget table (detail full raises it). Over the cap the
+// draft's files go first, the bulk of a wrapped draft, while its
+// declarations, render, change, refusals and intent digest still say what a
+// person approves; then whatever fitAnswer must leave out. capped says how
+// large the answer was, what it left out and, below detail full, the call
+// keep answers with the answer kept whole.
+func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[string]any) *mcpsdk.CallToolResult, keep func(map[string]any) *restCall) *mcpsdk.CallToolResult {
+	full := callArgs(req)["detail"] == detailFull
+	limit := fleet.Budgets().Defaults.AnswerBytes
+	if full {
+		limit = fleet.Budgets().Defaults.FullAnswerBytes
+	}
+	res := answer(m)
+	if answerBytes(res) <= limit {
+		return res
+	}
+	whole := maps.Clone(m)
+	c := capped{Bytes: answerBytes(res), Cap: limit, Omitted: map[string]int{}}
+	if files, ok := m["files"].(map[string]any); ok {
+		delete(m, "files")
+		c.Omitted["files"] = len(files)
+		res = answer(m)
+	}
+	if answerBytes(res) > limit-cappedReserve(c.Omitted) {
+		// ponytail: measured as a JSON answer (text and structure), which
+		// over-counts a refusal's short text: it only leaves out more.
+		probe, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		fitted, more := fitAnswer(probe, limit, "")
+		maps.Copy(c.Omitted, more)
+		m, _ = decodeAnswer(fitted)
+	}
+	if !full {
+		c.Rest = keep(whole)
+	}
+	m["capped"] = c
+	return answer(m)
+}
+
+// folderOnly is the publish refusal of a service plan only its folder
+// publishes, which a draft server answers in place of a draft no person
+// could publish.
+func folderOnly(c block.Change) *refusal.Refusal {
+	if c.Kind != block.KindService {
+		return nil
+	}
+	r, _ := refusal.As(app.FolderOnly(c.Start))
+	return r
 }
 
 // blockPublish writes, as a draft for a.on_behalf_of, the plan the caller
@@ -729,6 +965,28 @@ func prepareDecision(p block.Plan) string {
 	return "Prepare this decision for a person; do not perform it. The " + string(p.Kind) + " change " + p.Name + " (intent " + p.IntentDigest +
 		") needs a person for: " + strings.Join(codes, ", ") + ". Show them the plan's declarations and ask them to run " +
 		"pacto block publish " + string(p.Kind) + "/" + p.Name + " with the plan's arguments and --intent " + p.IntentDigest + "."
+}
+
+// inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
+// refusing change c, as a missing block, when a block it pins or the
+// published block it changes with no start lies outside that view. An
+// installation's own documents (a ladder, a gate, settings) are no one's
+// block, so every caller plans them.
+func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
+	if b.view == nil {
+		return ctx, nil
+	}
+	q, err := b.view(ctx, req)
+	if err != nil {
+		return ctx, err
+	}
+	switch blockdraft.Outside(c, q.BundleRepos()) {
+	case "block":
+		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+	case "name":
+		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
+	}
+	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
 }
 
 // withCaller is ctx with what the planners read of the caller for c.

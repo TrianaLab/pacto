@@ -47,7 +47,7 @@ func TestFleetGetExternalText(t *testing.T) {
 		"  owner    unclaimed, routed to the default approvers (routing only)\n" +
 		"  sources  checkout pacto.yaml dependencies[0] (name: Stripe)\n" +
 		"           pay-agent pacto.yaml dependencies[1] (name: stripe-api)\n" +
-		"  catalog  default " + d[:19] + "... entry stripe\n"
+		"  catalog  default " + d[:19] + "… entry stripe\n"
 	if out != want {
 		t.Errorf("get external text:\n%s\nwant:\n%s", out, want)
 	}

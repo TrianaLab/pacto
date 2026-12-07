@@ -95,6 +95,37 @@ ServiceAccount. Once a claim is Ready the adapter compares the kinds it
 composed with `creates` and reports each extra kind as
 `ProducerResourceNotAllowed`.
 
+### An offering that implements an interface
+
+An offering that implements a canonical interface binds adapters instead of
+producers. Its `producers.yaml` names no producers, `creates`, `outputs.keys`
+or `rendersOn`, since each adapter carries its own:
+
+```yaml
+adapter: oci://ghcr.io/acme/catalog/adapters/postgresql/cloudnativepg@sha256:1f0c...
+adapters:
+  production:
+    ref: oci://ghcr.io/acme/catalog/adapters/postgresql/aws-rds@sha256:9b2e...
+    values: {region: eu-west-1, subnetGroup: db, securityGroups: [sg-1]}
+```
+
+- An environment picks, in order, its class override
+  (`adapters.<env>.classes.<class>`), its own `ref`, the class default
+  (`adapterByClass.<class>`) and then `adapter`. An interface with no class
+  binds the class `default`.
+- `adapterValues` and `adapters.<env>.values` set the adapter's
+  platform-owned extension fields. A field with no default left out is
+  `ParameterRequired`, and a consumer-owned field set here is
+  `ExtensionOwnerMismatch`.
+- Every ref is pinned (`OfferingRefNotPinned`), and one adapter key names
+  one adapter repository in every environment (`AdapterKeyConflict`).
+
+The adapter's own `producers.yaml` names its Crossplane package
+(`producer`), the composite kind it writes (`target`), the Composition each
+class picks (`classes`), where each field lands (`fields`) and its outputs.
+[Interfaces and adapters](interfaces-and-adapters.md) says how a provision
+picks the adapter.
+
 ## Plan and publish a producer
 
 ```bash
@@ -120,10 +151,11 @@ For a producer that does not exist yet, plan a `hosted` producer:
 chart, and a starter drafts them from a provider package. Pacto checks every
 file line by line and publishes them in the same signed artifact. A hosted
 producer composes no Secret except its offering's connection Secret: pass the
-offering's outputs in the values (`offeringOutputs: {keys: [endpoint]}`), and
-the Secret must be named from the composite's `metadata.name` and hold exactly
-those keys. Planning and publishing the offering checks it again against
-its signed outputs: a producer composing any other Secret is
+offering's outputs in the values
+(`offeringOutputs: {keys: [endpoint], secret: "{name}"}`), and the Secret must
+be named from the composite's `metadata.name` and hold exactly those keys.
+Planning and publishing the offering checks it again against its signed
+outputs: a producer composing any other Secret is
 `ProducerResourceNotAllowed` on the CLI, over MCP and in the dashboard.
 
 A chart from a Helm https repository is an import:

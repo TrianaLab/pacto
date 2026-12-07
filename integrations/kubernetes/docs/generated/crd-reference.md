@@ -188,6 +188,15 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.phase` | `string` | no |  |  | Phase is where an operation is in its lifecycle. |
 | `status.plan` | `object` | no |  |  | Plan is plan()'s answer. It binds to the intent digest. |
 | `status.plan.conflicts` | `[]string` | no |  |  |  |
+| `status.plan.errorBudget` | `object` | no |  |  | ErrorBudget is the error budget pacto.errorbudget or a progressive gate block judged. |
+| `status.plan.errorBudget.asOf` | `string` | yes |  |  | AsOf is when the budget was read (RFC 3339). |
+| `status.plan.errorBudget.completeness` | `string` | yes |  | `complete`, `unknown` | Completeness is complete when a source answered, unknown when none did. |
+| `status.plan.errorBudget.provenance` | `string` | yes |  |  | Provenance is observed: the value is what a source measured. |
+| `status.plan.errorBudget.query` | `string` | no |  |  | Query is what the source was asked, so the value can be read again. |
+| `status.plan.errorBudget.remaining` | `integer` | no |  |  | Remaining is the percent of the error budget left, rounded down so it never reads higher than the source said: 100 untouched, 0 spent, below 0 overspent. Absent when it is unknown. |
+| `status.plan.errorBudget.source` | `string` | no |  |  | Source and SourceType name the provider of delivery.gates.providers that answered. |
+| `status.plan.errorBudget.sourceType` | `string` | no |  |  |  |
+| `status.plan.errorBudget.why` | `string` | no |  |  | Why says why the budget is unknown, naming each source tried. |
 | `status.plan.floor` | `object` | no |  |  | Floor is the approval floor plan() computed: whether a human must decide, which decision is asked for and whose. |
 | `status.plan.floor.consumers` | `[]string` | no |  |  | Consumers are the services that made the floor. |
 | `status.plan.floor.decision` | `string` | no |  |  | Decision is what a human approval says. |
@@ -253,7 +262,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
 | `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
-| `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].adapter` | `string` | no |  |  | Adapter is the repository of the adapter the offering binds for this change's environment and class, and AdapterDigest its digest; both empty for an offering that implements no interface, so the plan digests of those are unchanged. |
+| `status.plan.provision.changes[].adapterDigest` | `string` | no |  |  | AdapterDigest is the digest of that adapter: an existing resource keeps it until a person approves a move to another adapter. |
+| `status.plan.provision.changes[].class` | `string` | no |  |  | Class is the class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it (its classes entry, the default one for an absent class). |
 | `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection` | `object` | no |  |  | Connection is what the change gives the consumer's workload: the Secret its offering's outputs declare and the keys read from it; nil when they declare none, for a delete and for a restore. |
@@ -263,6 +274,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].connection.secret` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` | DeletionPolicy is Orphan for a stateful offering, whose data outlives a delete, and for an offering that adopts a workload that already runs (a wrapped workload or an observed producer), whatever its state type: a removal never deletes what Pacto adopted. Delete otherwise. |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
+| `status.plan.provision.changes[].droppedExtensions` | `[]string` | no |  |  | DroppedExtensions are the extension keys the consumer sets for adapters not bound in this environment, sorted: the change renders without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the environment does not get. |
 | `status.plan.provision.changes[].expires` | `string` | no |  |  | Expires is when a sandbox instance's resource is deleted (RFC 3339); empty for every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
 | `status.plan.provision.changes[].kind` | `string` | no |  |  | Kind is the resource kind the provider's adapter last reported for this offering; empty before its first report. |
@@ -313,6 +325,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.verdicts[].message` | `string` | no |  |  |  |
 | `status.plan.verdicts[].phase` | `string` | yes |  | `pre`, `verify` |  |
 | `status.plan.verdicts[].result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
+| `status.plan.waves` | `object` | no |  |  | Waves are the waves pacto.waves moves the version through and the one this Stage is in. |
+| `status.plan.waves.current` | `integer` | yes |  |  |  |
+| `status.plan.waves.waves` | `[]object` | yes |  |  |  |
+| `status.plan.waves.waves[].number` | `integer` | yes |  |  |  |
+| `status.plan.waves.waves[].stages` | `[]object` | yes |  |  |  |
+| `status.plan.waves.waves[].stages[].stage` | `string` | yes |  |  |  |
+| `status.plan.waves.waves[].stages[].state` | `string` | yes |  | `verified`, `failed`, `pending` |  |
+| `status.plan.waves.waves[].state` | `string` | yes |  | `verified`, `failed`, `pending` | State is verified when every Stage of the wave verified the version, failed when it failed on one of them, else pending. |
 | `status.pointer` | `object` | no |  |  | PointerChange is the pointer before and after an operation. |
 | `status.pointer.after` | `string` | no |  |  |  |
 | `status.pointer.before` | `string` | no |  |  |  |
@@ -340,6 +360,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.policy.deadlines.execution` | `string` | no |  |  |  |
 | `status.policy.environment` | `string` | yes |  |  | Environment is the environment the Stage delivers to, such as prod. A promote matches it against the environments the version's contract declares (environments[].name): a contract that declares environments must declare this one, with values that satisfy its configuration schemas, or the promote waits for a person (pacto.environment). It also places the Pactos and Stages a change's consumers run on, and selects the values the applier may apply: values-&lt;environment&gt;.yaml or overlays/&lt;environment&gt;. It is fixed at creation. |
 | `status.policy.gates` | `object` | no |  |  | Gates configures the Stage's gates. The pre-gates are fixed by the operation type; the Pacto contract check always verifies, beside the Stage's checks. |
+| `status.policy.gates.errorBudget` | `object` | no |  |  | ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate is off. |
+| `status.policy.gates.errorBudget.min` | `integer` | yes |  |  | Min is the percent of the error budget that must remain. |
+| `status.policy.gates.errorBudget.source` | `string` | no |  |  | Source names the provider of delivery.gates.providers to read. Empty reads the configured SLO source (prometheus, grafana or openslo), else a mira provider that sets an objective. |
 | `status.policy.gates.impact` | `object` | no |  |  | ImpactGate tunes pacto.impact. |
 | `status.policy.gates.impact.declaredConsumersOnly` | `boolean` | no |  |  | DeclaredConsumersOnly says every consumer of the service has a contract Pacto can see, so a breaking change no Pacto depends on ships without a person. Off by default: a service with no contract can still call it, so a breaking change with no consumer in sight waits for a person to accept the unknown. |
 | `status.policy.gates.verify` | `object` | no |  |  | VerifyGates configures what runs after a version is applied. |
@@ -353,8 +376,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.policy.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `status.policy.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
 | `status.policy.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
-| `status.policy.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
-| `status.policy.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
+| `status.policy.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge). |
+| `status.policy.gates.vulnerabilities.minSeverity` | `string` | no |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote (default the installation's vulnerabilities.severityThreshold). A finding of unknown severity meets every threshold. |
+| `status.policy.gates.waves` | `object` | no |  |  | Waves opts the Stage into pacto.waves. Absent, the gate is off. |
+| `status.policy.gates.waves.sizes` | `[]string` | no |  |  | Sizes are how many targets the waves up to each one cover, for every wave but the last, which covers them all: a count such as "1" or a percentage such as "25%". Empty splits the targets evenly. |
+| `status.policy.gates.waves.wait` | `string` | no |  |  | Wait is how long a wave waits after the waves before it verified, as a Go duration (default none). |
+| `status.policy.gates.waves.waves` | `integer` | yes |  |  | Waves is how many waves the targets split into. |
 | `status.policy.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `status.policy.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `status.policy.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -441,6 +468,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.deadlines.execution` | `string` | no |  |  |  |
 | `spec.environment` | `string` | yes |  |  | Environment is the environment the Stage delivers to, such as prod. A promote matches it against the environments the version's contract declares (environments[].name): a contract that declares environments must declare this one, with values that satisfy its configuration schemas, or the promote waits for a person (pacto.environment). It also places the Pactos and Stages a change's consumers run on, and selects the values the applier may apply: values-&lt;environment&gt;.yaml or overlays/&lt;environment&gt;. It is fixed at creation. |
 | `spec.gates` | `object` | no |  |  | Gates configures the Stage's gates. The pre-gates are fixed by the operation type; the Pacto contract check always verifies, beside the Stage's checks. |
+| `spec.gates.errorBudget` | `object` | no |  |  | ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate is off. |
+| `spec.gates.errorBudget.min` | `integer` | yes |  |  | Min is the percent of the error budget that must remain. |
+| `spec.gates.errorBudget.source` | `string` | no |  |  | Source names the provider of delivery.gates.providers to read. Empty reads the configured SLO source (prometheus, grafana or openslo), else a mira provider that sets an objective. |
 | `spec.gates.impact` | `object` | no |  |  | ImpactGate tunes pacto.impact. |
 | `spec.gates.impact.declaredConsumersOnly` | `boolean` | no |  |  | DeclaredConsumersOnly says every consumer of the service has a contract Pacto can see, so a breaking change no Pacto depends on ships without a person. Off by default: a service with no contract can still call it, so a breaking change with no consumer in sight waits for a person to accept the unknown. |
 | `spec.gates.verify` | `object` | no |  |  | VerifyGates configures what runs after a version is applied. |
@@ -454,8 +484,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `spec.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
 | `spec.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
-| `spec.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
-| `spec.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
+| `spec.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge). |
+| `spec.gates.vulnerabilities.minSeverity` | `string` | no |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote (default the installation's vulnerabilities.severityThreshold). A finding of unknown severity meets every threshold. |
+| `spec.gates.waves` | `object` | no |  |  | Waves opts the Stage into pacto.waves. Absent, the gate is off. |
+| `spec.gates.waves.sizes` | `[]string` | no |  |  | Sizes are how many targets the waves up to each one cover, for every wave but the last, which covers them all: a count such as "1" or a percentage such as "25%". Empty splits the targets evenly. |
+| `spec.gates.waves.wait` | `string` | no |  |  | Wait is how long a wave waits after the waves before it verified, as a Go duration (default none). |
+| `spec.gates.waves.waves` | `integer` | yes |  |  | Waves is how many waves the targets split into. |
 | `spec.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `spec.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `spec.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -482,6 +516,8 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.authFreshness` | `string` | no |  |  | AuthFreshness is how old a login the promoter accepts on an approval (a Go duration). Clients ask for a fresh login with a margin under it (DecisionFreshnessFor). Empty: no login is too old, and a person decides with the session they have. |
 | `status.autoHold` | `boolean` | no |  |  | AutoHold stops auto-promotion after a person or agent rolled back or promoted back to a version the Stage already verified. |
 | `status.candidate` | `string` | no |  |  | Candidate is the newest eligible candidate the stage reconciler saw. |
+| `status.cluster` | `object` | no |  |  | Cluster is the cluster the promoter runs in, as it names it in every change it plans. A caller bound in one namespace may not read kube-system, so a client plans on this id to match the promoter's plan digest. Written by the promoter only. |
+| `status.cluster.id` | `string` | no |  |  | ID is the kube-system namespace uid. |
 | `status.conditions` | `[]object` | no |  |  | Conditions holds Ready. It is False, naming what is missing, when the Stage cannot promote: its applier cannot be read, lacks the apply-ref label or (on Argo CD) has no single OCI source or no automated sync; its candidate OCIRepository does not exist or sets no spec.verify naming the publisher; its watched registry cannot be listed or the promoter has no publisher check; the records of its upstream in another cluster are not trusted or cannot be read; or it names no candidate source at all. The recorder adds RecordStoreReady: False when the registry cannot be reached or holds a stream it refuses to fork; a registry without the Referrers API never sets it, its records are written as write-once tags. |
 | `status.conditions[].lastTransitionTime` | `string` | no |  |  | LastTransitionTime is when Status last changed (RFC 3339). |
 | `status.conditions[].message` | `string` | no |  |  |  |
@@ -489,6 +525,15 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.conditions[].reason` | `string` | no |  |  |  |
 | `status.conditions[].status` | `string` | yes |  | `True`, `False`, `Unknown` |  |
 | `status.conditions[].type` | `string` | yes |  |  |  |
+| `status.errorBudget` | `object` | no |  |  | ErrorBudget is the service's error budget in the Stage's environment as the promoter last read it, every recheck interval. |
+| `status.errorBudget.asOf` | `string` | yes |  |  | AsOf is when the budget was read (RFC 3339). |
+| `status.errorBudget.completeness` | `string` | yes |  | `complete`, `unknown` | Completeness is complete when a source answered, unknown when none did. |
+| `status.errorBudget.provenance` | `string` | yes |  |  | Provenance is observed: the value is what a source measured. |
+| `status.errorBudget.query` | `string` | no |  |  | Query is what the source was asked, so the value can be read again. |
+| `status.errorBudget.remaining` | `integer` | no |  |  | Remaining is the percent of the error budget left, rounded down so it never reads higher than the source said: 100 untouched, 0 spent, below 0 overspent. Absent when it is unknown. |
+| `status.errorBudget.source` | `string` | no |  |  | Source and SourceType name the provider of delivery.gates.providers that answered. |
+| `status.errorBudget.sourceType` | `string` | no |  |  |  |
+| `status.errorBudget.why` | `string` | no |  |  | Why says why the budget is unknown, naming each source tried. |
 | `status.failedDigests` | `[]string` | no |  |  | FailedDigests are the last 50 versions that failed here; none of them is promoted again. An older failure drops out. |
 | `status.frozen` | `boolean` | no |  |  |  |
 | `status.frozenReason` | `string` | no |  |  |  |
@@ -600,6 +645,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.upstreamSeen.seq` | `integer` | yes |  |  |  |
 | `status.upstreamSeen.stream` | `string` | yes |  |  | Stream is the stream id. |
 | `status.verified` | `[]string` | no |  |  | Verified holds the newest verified digests, oldest first (cap 10). |
+| `status.verifiedAt` | `string` | no |  |  | VerifiedAt is when the newest digest of Verified verified here (RFC 3339): pacto.waves waits by it. |
 
 
 ## NodeRuntimeObservation
@@ -749,7 +795,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.target.interfaceBindings[].interface` | `string` | yes |  |  | Interface is the contract interfaces[].name this binding resolves. |
 | `spec.target.interfaceBindings[].servicePort` | `object` | yes |  |  | ServicePort is the Service port name or number that serves the interface. |
 | `spec.target.serviceName` | `string` | no |  |  | ServiceName is the name of the Kubernetes Service to observe. |
-| `spec.target.workloadRef` | `object` | no |  |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
+| `spec.target.workloadRef` | `object` | no |  |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
 | `spec.target.workloadRef.kind` | `string` | no |  | `Deployment`, `StatefulSet`, `ReplicaSet`, `Job`, `CronJob` | Kind of the workload resource. Left unspecified (empty) unless the author sets it explicitly; WORKLOAD_MISMATCH only fires when BOTH name AND kind were explicit (AR7). No default is applied here so the collector can distinguish "author asserted kind X" from "kind was defaulted for the GET". |
 | `spec.target.workloadRef.name` | `string` | yes |  |  | Name of the workload resource. |
 | `status` | `object` | no |  |  | status defines the observed state of Pacto. |
@@ -777,14 +823,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.contract` | `object` | no |  |  | Contract exposes parsed contract metadata. |
 | `status.contract.domain` | `string` | no |  |  | Domain is the business domain the contract declares (service.domain, pactoVersion 2.4). The operational graph groups services by it. Omitted when the contract declares none; readers trust that absence only from statusFormat 2 on. |
 | `status.contract.offering` | `string` | no |  |  | Offering is the platform offering the contract declares (service.offering, pactoVersion 2.4). Omitted when it declares none. |
-| `status.contract.owner` | `object` | no |  |  | Owner contains the structured ownership metadata from the contract (team, DRI, and contacts). |
+| `status.contract.owner` | `object` | no |  |  | Owner contains the structured ownership metadata from the contract (team, DRI and contacts). |
 | `status.contract.owner.contacts` | `[]object` | no |  |  | Contacts lists provider-neutral contact points. |
 | `status.contract.owner.contacts[].purpose` | `string` | no |  |  | Purpose describes what this contact is used for (e.g. escalation, support, oncall). |
 | `status.contract.owner.contacts[].type` | `string` | yes |  |  | Type is the contact channel type (e.g. email, chat, oncall). |
 | `status.contract.owner.contacts[].value` | `string` | yes |  |  | Value is the contact address or identifier. |
 | `status.contract.owner.dri` | `string` | no |  |  | DRI is the directly responsible individual. |
 | `status.contract.owner.team` | `string` | no |  |  | Team is the owning team name. |
-| `status.contract.ownerDisplay` | `string` | no |  |  | OwnerDisplay is the canonical display string derived from owner metadata. Precedence: team > DRI. Useful for printer columns, dashboards, and backward-compatible consumers. |
+| `status.contract.ownerDisplay` | `string` | no |  |  | OwnerDisplay is the canonical display string derived from owner metadata. Precedence: team > DRI. Useful for printer columns, dashboards and backward-compatible consumers. |
 | `status.contract.resolvedRef` | `string` | no |  |  | ResolvedRef is the fully-resolved OCI reference (with tag/digest). Empty for inline contracts. |
 | `status.contract.serviceName` | `string` | yes |  |  | ServiceName is the service name declared in the contract. |
 | `status.contract.summary` | `string` | no |  |  | Summary is the one-line purpose the contract declares (service.summary, pactoVersion 2.4). Omitted when it declares none. |
@@ -843,7 +889,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.findings[].evidenceRefs[].observedAt` | `string` | yes |  |  | ObservedAt is the ISO8601 timestamp when the evidence was collected. |
 | `status.findings[].evidenceRefs[].source` | `string` | yes |  |  | Source is the evidence source (e.g. "k8s"). |
 | `status.findings[].message` | `string` | yes |  |  | Message is a human-readable description. |
-| `status.findings[].severity` | `string` | yes |  | `error`, `warning`, `info`, `unknown` | Severity is error, warning, info, or unknown. |
+| `status.findings[].severity` | `string` | yes |  | `error`, `warning`, `info`, `unknown` | Severity is error, warning, info or unknown. |
 | `status.findings[].subject` | `string` | no |  |  | Subject identifies what the finding is about. |
 | `status.interfaces` | `[]object` | no |  |  | Interfaces lists the parsed interfaces from the contract. |
 | `status.interfaces[].compatibilityEpoch` | `integer` | no |  |  | CompatibilityEpoch is raised when the interface's behavior changes incompatibly while its specification stays the same. Absent is 0. |

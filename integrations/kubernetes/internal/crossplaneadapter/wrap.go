@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -159,7 +160,7 @@ func (r *Runner) observeWrap(ctx context.Context, xr *unstructured.Unstructured,
 func wrapContext(xr *unstructured.Unstructured) (delivery.ProvisionIntent, delivery.ProvisionIntentChange) {
 	labels, ann := xr.GetLabels(), xr.GetAnnotations()
 	seq, _ := strconv.ParseInt(ann[AnnotationIntentSeq], 10, 64)
-	repo, digest, _ := strings.Cut(ann[AnnotationOfferingRef], "@")
+	repo, digest := contract.SplitOCIDigest(ann[AnnotationOfferingRef])
 	return delivery.ProvisionIntent{Seq: seq, Revision: ann[AnnotationRevision], Environment: labels[LabelEnvironment]},
 		delivery.ProvisionIntentChange{ProvisionChange: delivery.ProvisionChange{Configuration: labels[LabelConfiguration],
 			Offering: labels[LabelOffering], OfferingRepository: repo, OfferingDigest: digest, Namespace: xr.GetNamespace(), Name: xr.GetName()}}

@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,6 +23,8 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
+
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // sigstoreAudience is the audience Fulcio requires of a login's ID token: the
@@ -99,7 +100,7 @@ func (p *identityProvider) keys(w http.ResponseWriter, _ *http.Request) {
 func (p *identityProvider) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	redirect, err := url.Parse(q.Get("redirect_uri"))
-	if err != nil || redirect.Scheme != "http" || !loopback(redirect.Hostname()) || q.Get("response_type") != "code" ||
+	if err != nil || redirect.Scheme != "http" || !netguard.IsLoopback(redirect.Hostname()) || q.Get("response_type") != "code" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
 		http.Error(w, "a code flow with PKCE to a loopback redirect is required", http.StatusBadRequest)
 		return
@@ -168,11 +169,6 @@ func (p *identityProvider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	idToken, _ := jws.CompactSerialize()
 	writeJSON(w, map[string]any{"access_token": nonce(), "token_type": "Bearer", "expires_in": 600, "id_token": idToken})
-}
-
-func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 func nonce() string {

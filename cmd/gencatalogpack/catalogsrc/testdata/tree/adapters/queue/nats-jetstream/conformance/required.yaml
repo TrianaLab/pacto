@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: nats-account, namespace: nats-system}
+data: {account: fixture}

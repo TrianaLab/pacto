@@ -7,28 +7,32 @@ package contract
 
 import (
 	"net/url"
+	"path"
 	"strings"
 	"time"
 )
 
 // Contract is the root aggregate — the parsed in-memory representation of a pacto.yaml.
 type Contract struct {
-	PactoVersion   string          `yaml:"pactoVersion" json:"pactoVersion"`
-	Service        Service         `yaml:"service" json:"service"`
-	Interfaces     []Interface     `yaml:"interfaces,omitempty" json:"interfaces,omitempty"`
-	Configurations []Configuration `yaml:"configurations,omitempty" json:"configurations,omitempty"`
-	Environments   []Environment   `yaml:"environments,omitempty" json:"environments,omitempty"`
-	Dependencies   []Dependency    `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
-	Breaks         []Break         `yaml:"breaks,omitempty" json:"breaks,omitempty"`
-	State          *State          `yaml:"state,omitempty" json:"state,omitempty"`
-	Workload       string          `yaml:"workload,omitempty" json:"workload,omitempty"`
-	Capabilities   []Capability    `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
-	Policies       []Policy        `yaml:"policies,omitempty" json:"policies,omitempty"`
-	Readiness      *Readiness      `yaml:"readiness,omitempty" json:"readiness,omitempty"`
-	Publish        *Publish        `yaml:"publish,omitempty" json:"publish,omitempty"`
-	Checks         []Check         `yaml:"checks,omitempty" json:"checks,omitempty"`
-	Metadata       map[string]any  `yaml:"metadata,omitempty" json:"metadata,omitempty"`
-	Extensions     map[string]any  `yaml:"extensions,omitempty" json:"extensions,omitempty"`
+	PactoVersion string  `yaml:"pactoVersion" json:"pactoVersion"`
+	Service      Service `yaml:"service" json:"service"`
+	// Interface marks the contract as a canonical interface (pactoVersion
+	// 2.6). Nil for every other contract.
+	Interface      *CanonicalInterface `yaml:"interface,omitempty" json:"interface,omitempty"`
+	Interfaces     []Interface         `yaml:"interfaces,omitempty" json:"interfaces,omitempty"`
+	Configurations []Configuration     `yaml:"configurations,omitempty" json:"configurations,omitempty"`
+	Environments   []Environment       `yaml:"environments,omitempty" json:"environments,omitempty"`
+	Dependencies   []Dependency        `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
+	Breaks         []Break             `yaml:"breaks,omitempty" json:"breaks,omitempty"`
+	State          *State              `yaml:"state,omitempty" json:"state,omitempty"`
+	Workload       string              `yaml:"workload,omitempty" json:"workload,omitempty"`
+	Capabilities   []Capability        `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
+	Policies       []Policy            `yaml:"policies,omitempty" json:"policies,omitempty"`
+	Readiness      *Readiness          `yaml:"readiness,omitempty" json:"readiness,omitempty"`
+	Publish        *Publish            `yaml:"publish,omitempty" json:"publish,omitempty"`
+	Checks         []Check             `yaml:"checks,omitempty" json:"checks,omitempty"`
+	Metadata       map[string]any      `yaml:"metadata,omitempty" json:"metadata,omitempty"`
+	Extensions     map[string]any      `yaml:"extensions,omitempty" json:"extensions,omitempty"`
 }
 
 // Break announces a deliberate breaking change to named consumers
@@ -243,6 +247,77 @@ type Service struct {
 	// Pacto's operator publishes under pacto-inferred carry it, and so does a
 	// contract a person declares for an external system.
 	External string `yaml:"external,omitempty" json:"external,omitempty"`
+	// Implements is the canonical interface the contract implements
+	// (pactoVersion 2.6): an adapter names its adapter key, an offering
+	// that implements the interface names none.
+	Implements *Implements `yaml:"implements,omitempty" json:"implements,omitempty"`
+}
+
+// Implements names the canonical interface a contract implements: its
+// oci:// reference and, on an adapter, the adapter key (lowerCamelCase).
+type Implements struct {
+	Ref     string `yaml:"ref" json:"ref"`
+	Adapter string `yaml:"adapter,omitempty" json:"adapter,omitempty"`
+}
+
+// CanonicalInterface is the interface block of a canonical interface
+// (pactoVersion 2.6): the group and version and the kind of its embedded
+// XRD, the XRD's path in the bundle, its category and family (a
+// classification from the closed table of the schema; portability comes
+// from the interface), the outputs every adapter writes, the conditions it reports
+// and the ceiling of kinds any adapter may compose. Its core is the
+// configuration named CoreConfiguration.
+type CanonicalInterface struct {
+	APIVersion string              `yaml:"apiVersion" json:"apiVersion"`
+	Kind       string              `yaml:"kind" json:"kind"`
+	XRD        string              `yaml:"xrd" json:"xrd"`
+	Category   string              `yaml:"category" json:"category"`
+	Family     string              `yaml:"family" json:"family"`
+	Outputs    InterfaceOutputs    `yaml:"outputs" json:"outputs"`
+	Conditions []string            `yaml:"conditions" json:"conditions"`
+	Creates    []InterfaceResource `yaml:"creates" json:"creates"`
+}
+
+// CoreConfiguration is the configuration of a canonical interface that
+// holds its core, and ExtensionsConfiguration the one of an adapter that
+// holds its extensions.
+const (
+	CoreConfiguration       = "provisioning"
+	ExtensionsConfiguration = "extensions"
+)
+
+// SchemaOf is the clean bundle path of the schema of c's configuration
+// named name, "" when it has none: the one lookup of an interface's core
+// and an adapter's extensions.
+func (c *Contract) SchemaOf(name string) string {
+	for _, cfg := range c.Configurations {
+		if cfg.Name == name && cfg.Schema != "" {
+			return path.Clean(cfg.Schema)
+		}
+	}
+	return ""
+}
+
+// InterfaceOutputs is what a consumer reads from every adapter: the keys
+// of the connection Secret and the status paths.
+type InterfaceOutputs struct {
+	Keys   []string          `yaml:"keys,omitempty" json:"keys,omitempty"`
+	Status []InterfaceStatus `yaml:"status,omitempty" json:"status,omitempty"`
+}
+
+// InterfaceStatus is one status path every adapter reports, or may report
+// when not Required; Echoes names the core input the path echoes.
+type InterfaceStatus struct {
+	Path     string `yaml:"path" json:"path"`
+	Required bool   `yaml:"required" json:"required"`
+	Echoes   string `yaml:"echoes,omitempty" json:"echoes,omitempty"`
+}
+
+// InterfaceResource is one group, and optionally one kind, an adapter may
+// compose; an empty Kind allows every kind of the group.
+type InterfaceResource struct {
+	Group string `yaml:"group" json:"group"`
+	Kind  string `yaml:"kind,omitempty" json:"kind,omitempty"`
 }
 
 // Template marks a contract as a golden path: an organization's starting point
@@ -431,6 +506,9 @@ const (
 	// ReferenceKindEnvironmentOffering is the offering an environment is
 	// built from, named by the environment (pactoVersion 2.6).
 	ReferenceKindEnvironmentOffering = "environment-offering"
+	// ReferenceKindImplements is the canonical interface the contract
+	// implements (pactoVersion 2.6), named "implements".
+	ReferenceKindImplements = "implements"
 )
 
 // ReferenceRef is one declared config, policy or environment-offering
@@ -442,7 +520,8 @@ type ReferenceRef struct {
 }
 
 // ReferenceRefs returns the contract's declared references in a stable order
-// (policies, configurations, then environment offerings), skipping entries that
+// (policies, configurations, environment offerings, then the implemented
+// interface), skipping entries that
 // declare an inline schema rather than a ref (empty Ref). Both the lockfile
 // builder and the demo lock generator resolve exactly this set.
 func (c *Contract) ReferenceRefs() []ReferenceRef {
@@ -462,12 +541,37 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 			out = append(out, ReferenceRef{Kind: ReferenceKindEnvironmentOffering, Name: env.Name, Ref: env.Offering.Ref})
 		}
 	}
+	if c.Service.Implements != nil && c.Service.Implements.Ref != "" {
+		out = append(out, ReferenceRef{Kind: ReferenceKindImplements, Name: ReferenceKindImplements, Ref: c.Service.Implements.Ref})
+	}
 	return out
 }
 
-// Duplicate is one configuration or policy name a contract declares more than
-// once: the kind it was declared under, the name, the index of the repeat and
-// the index of the declaration it repeats.
+// OCIRefs are the OCI references c names: its [Contract.ReferenceRefs],
+// then its dependencies' refs.
+func (c *Contract) OCIRefs() []string {
+	var out []string
+	for _, r := range c.ReferenceRefs() {
+		out = append(out, r.Ref)
+	}
+	for _, d := range c.Dependencies {
+		if d.Ref != "" {
+			out = append(out, d.Ref)
+		}
+	}
+	return out
+}
+
+// Declaration kinds [Contract.DuplicateDeclarations] reports besides the
+// reference kinds (ReferenceKindPolicy and ReferenceKindConfig).
+const (
+	DeclarationKindInterface  = "interface"
+	DeclarationKindDependency = "dependency"
+)
+
+// Duplicate is one name a contract declares more than once under one kind:
+// the kind it was declared under, the name, the index of the repeat and the
+// index of the declaration it repeats.
 type Duplicate struct {
 	Kind  string
 	Name  string
@@ -475,10 +579,10 @@ type Duplicate struct {
 	First int
 }
 
-// DuplicateDeclarations returns every configuration or policy name this contract
-// declares more than once, policies first and then configurations, in
-// declaration order. Uniqueness is per kind: a configuration and a policy may
-// share a name, because they are looked up under different kinds.
+// DuplicateDeclarations returns every policy, configuration, interface or
+// dependency name this contract declares more than once, in that kind order
+// and then in declaration order. Uniqueness is per kind: a configuration and a
+// policy may share a name, because they are looked up under different kinds.
 //
 // This is the single statement of the rule, and it is stated over the DECLARED
 // entries rather than over ReferenceRefs: a name declared once with an inline
@@ -486,25 +590,37 @@ type Duplicate struct {
 // pair is the only half a reference walk can see.
 //
 // Two callers read it. Canonical validation reports the duplicates as
-// DUPLICATE_POLICY_NAME / DUPLICATE_CONFIGURATION_NAME; `pacto lock` refuses to
-// build a closure over such a contract, because a lock entry is identified by
-// (declaring contract, kind, name) and two declarations of one name are
-// indistinguishable in it.
+// DUPLICATE_POLICY_NAME, DUPLICATE_CONFIGURATION_NAME, DUPLICATE_INTERFACE_NAME
+// and DUPLICATE_DEPENDENCY_NAME; `pacto lock` refuses to build a closure over a
+// contract that repeats a policy or configuration name, because a lock entry is
+// identified by (declaring contract, kind, name) and two declarations of one
+// name are indistinguishable in it.
 func (c *Contract) DuplicateDeclarations() []Duplicate {
 	var out []Duplicate
-	seen := make(map[string]int, len(c.Policies))
-	for i := range c.Policies {
-		if prev, dup := seen[c.Policies[i].Name]; dup {
-			out = append(out, Duplicate{Kind: ReferenceKindPolicy, Name: c.Policies[i].Name, Index: i, First: prev})
+	for _, k := range []struct {
+		kind  string
+		names []string
+	}{
+		{ReferenceKindPolicy, namesOf(c.Policies, func(p Policy) string { return p.Name })},
+		{ReferenceKindConfig, namesOf(c.Configurations, func(x Configuration) string { return x.Name })},
+		{DeclarationKindInterface, namesOf(c.Interfaces, func(i Interface) string { return i.Name })},
+		{DeclarationKindDependency, namesOf(c.Dependencies, func(d Dependency) string { return d.Name })},
+	} {
+		seen := make(map[string]int, len(k.names))
+		for i, name := range k.names {
+			if prev, dup := seen[name]; dup {
+				out = append(out, Duplicate{Kind: k.kind, Name: name, Index: i, First: prev})
+			}
+			seen[name] = i
 		}
-		seen[c.Policies[i].Name] = i
 	}
-	clear(seen)
-	for i := range c.Configurations {
-		if prev, dup := seen[c.Configurations[i].Name]; dup {
-			out = append(out, Duplicate{Kind: ReferenceKindConfig, Name: c.Configurations[i].Name, Index: i, First: prev})
-		}
-		seen[c.Configurations[i].Name] = i
+	return out
+}
+
+func namesOf[T any](items []T, name func(T) string) []string {
+	out := make([]string, len(items))
+	for i, x := range items {
+		out[i] = name(x)
 	}
 	return out
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/sbom"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // ContractStatus represents the contract compliance status of a service.
@@ -552,19 +553,12 @@ func validationInsights(v *ValidationInfo) []Insight {
 	}
 	var ins []Insight
 	if n := len(v.Errors); n > 0 {
-		ins = append(ins, Insight{Severity: "critical", Title: strconv.Itoa(n) + " validation error" + plural(n), Description: v.Errors[0].Message})
+		ins = append(ins, Insight{Severity: "critical", Title: strconv.Itoa(n) + " validation error" + words.Plural(n, "", "s"), Description: v.Errors[0].Message})
 	}
 	if n := len(v.Warnings); n > 0 {
-		ins = append(ins, Insight{Severity: "warning", Title: strconv.Itoa(n) + " validation warning" + plural(n), Description: v.Warnings[0].Message})
+		ins = append(ins, Insight{Severity: "warning", Title: strconv.Itoa(n) + " validation warning" + words.Plural(n, "", "s"), Description: v.Warnings[0].Message})
 	}
 	return ins
-}
-
-func plural(n int) string {
-	if n != 1 {
-		return "s"
-	}
-	return ""
 }
 
 // ServiceListEntry is an enriched Service for the list view, including

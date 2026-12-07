@@ -55,13 +55,15 @@ func declarationStage(result *ValidationResult, c *contract.Contract, rec *contr
 
 // subjectStage adds an error when inferredFrom claims an external system
 // pacto.yaml's service.external does not name, or accepts an inferred
-// offering its service.offering does not name.
+// offering its service.offering does not name; an adapter accepted from an
+// inferred offering names none (D17: accepted as an adapter).
 func subjectStage(result *ValidationResult, c *contract.Contract, inferredFrom string) {
 	if id, ok := contract.InferredFromExternal(inferredFrom); ok && c.Service.External != id {
 		result.AddError(contract.InferredRecordFile, string(finding.CodeDeclarationExternalMismatch),
 			"the declaration claims external "+id+", but pacto.yaml declares service.external "+cmp.Or(c.Service.External, "none"))
 	}
-	if _, name, _, ok := contract.InferredFromOffering(inferredFrom); ok && c.Service.Offering != name {
+	adapter := c.Service.Implements != nil && c.Service.Implements.Adapter != ""
+	if _, name, _, ok := contract.InferredFromOffering(inferredFrom); ok && c.Service.Offering != name && !adapter {
 		result.AddError(contract.InferredRecordFile, string(finding.CodeDeclarationOfferingMismatch),
 			"the declaration accepts the inferred offering "+name+", but pacto.yaml declares service.offering "+cmp.Or(c.Service.Offering, "none"))
 	}

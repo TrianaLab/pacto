@@ -16,17 +16,26 @@
 #
 # The people: PERSON_A, named by the agent in on_behalf_of; PERSON_B, who
 # creates the reviewed draft and approves. A step that needs a person is asked
-# of this script through files in $HS (DRAFT, OP, PROVISION) and answered
-# there (ACCEPTED, APPROVED, PROVISIONED).
+# of this script through files in $HS (DRAFT, PENDING, OP, PROVISION) and
+# answered there (ACCEPTED, PUBLISHED, APPROVED, PROVISIONED).
 #
 # AGENT_INFRA_PHASES (comma separated, no default here: the ci.mk targets set
 # it) picks the phases out of PHASES:
 #   happy: the agent reads pacto_create_infrastructure and calls its tools in
 #     order; reads the consumable postgresql row (asOf, completeness, snippet);
 #     asks pacto_block_plan for invoices from the golden path, which the
-#     dashboard's /mcp refuses with its next step (ExecuteNeedsStdio), so
+#     dashboard's /mcp answers as the agent's draft that waits for a person, so
 #     PERSON_B creates invoices 0.1.0 from the golden path with the agent's
 #     values and the Stage invoices-staging starts at advise; the agent plans
+#     two external claims over /mcp, which the dashboard stores as pending
+#     drafts in <registry>/pacto-drafts (a new contract from scratch, which
+#     only its folder publishes, answers its plan with the publish refusal as
+#     folderOnly and stores none),
+#     lists them with pacto_block_drafts
+#     and withdraws one with pacto_block_withdraw; PERSON_B lists the other
+#     with pacto block drafts and publishes it with their own signature with
+#     pacto block publish --pending, after which it is no longer pending
+#     (PENDING, PUBLISHED); the agent plans
 #     the promote of 0.2.0, reads the refusals and the impact and proposes it
 #     on behalf of PERSON_A; PERSON_B approves; the promote reads
 #     status.actorClass agent; the agent plans the provision the promoter
@@ -86,8 +95,8 @@
 #     CI publishes storefront 0.1.0, which consumes web, shop and web again
 #     with replicaCount 3, and signs the drafts in the one sign_as_ci call. No
 #     pushed draft holds the password (oras pull). The agent asks
-#     pacto_block_plan for each wrap, which the dashboard's /mcp refuses with
-#     its next step (ExecuteNeedsStdio), reads each draft's input schema and
+#     pacto_block_plan for each wrap, which the dashboard's /mcp answers as a
+#     draft that waits for a person (or refuses with its next step), reads each draft's input schema and
 #     declarations, plans and proposes the promote of storefront on behalf of
 #     PERSON_A (OP-wrap), reads the provision the promoter raised (a create per
 #     configuration, Orphan) for PERSON_B (PROVISION-wrap), waits for every
@@ -125,6 +134,8 @@ phase_wanted() { [[ ",$AGENT_INFRA_PHASES," == *",$1,"* ]]; }
 # The battery's hand-written XR is refused by the namespace guard, which
 # covers a namespace Pacto manages (idp_starter_install labels it).
 ! phase_wanted refusals || IDP_GUARD_APP_NS=1
+# The happy path's pending-draft row needs the dashboard to store drafts.
+! phase_wanted happy || IDP_DASHBOARD_PUSH=1
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 AGENT_NS=agents
 AGENT_SA=pacto-e2e-agent
@@ -276,7 +287,9 @@ TIMING_PHASE=ci
 (cd "$_PACTO_ROOT" && go build -o "$WORK/agentinfra" ./tests/acceptance/kind/agentinfra) || fail "building the grader failed"
 # The postgresql offering is signed in every run: the happy path consumes it,
 # and the namespace guard covers an accepted offering's kind.
-SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)")
+SIGN=("acme/postgresql@$(digest_at acme/postgresql "$(entry_version offering postgresql)")")
+# The postgresql interface and its adapters, accepted the same way.
+mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs postgresql)
 if phase_wanted happy; then
   PATH_REF="$(ref http-postgres)"
   golden_path_trust
@@ -284,8 +297,9 @@ if phase_wanted happy; then
   # configuration too, and values replace the configurations list whole, so
   # every values file keeps backups (on the bucket offering, signed like
   # postgresql).
-  BACKUPS="$(jq -nc --arg r "$(ref bucket)" '{name: "backups", ref: $r, configuration: "provisioning", required: true, values: {class: "seaweedfs"}}')"
-  SIGN+=("acme/bucket@$(digest_at acme/bucket 1.0.0)")
+  BACKUPS="$(jq -nc --arg r "$(ref bucket)" '{name: "backups", ref: $r, configuration: "provisioning", required: true, values: {quotaGi: 10}}')"
+  SIGN+=("acme/bucket@$(digest_at acme/bucket "$(entry_version offering bucket)")")
+  mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs bucket)
   cat > "$WORK/ci-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17"}}
@@ -353,6 +367,8 @@ kubectl -n "$NS" set env deploy/pacto-dashboard PACTO_VERBOSE=true >/dev/null
 kubectl -n "$NS" rollout status deploy/pacto-dashboard --timeout=180s >/dev/null || fail "the dashboard did not roll out with INFO logging"
 mcp_forward "$LOCAL_MCP_PORT"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
+# The grader's call metrics. In CI, scripts/ci/kind-scenario.sh keeps them as
+# metrics/<scenario>.json for the kind-<group>-metrics artifact.
 METRICS="${RUNNER_TEMP:-$WORK}/agent-infra-metrics.json"
 pass "$AGENT_NS/$AGENT_SA holds a token for pacto-dashboard and the cluster; /mcp is $MCP_URL"
 
@@ -416,6 +432,34 @@ approved() {
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
 }
 
+# person_publishes_pending ID — PERSON_B finds the agent's pending draft ID
+# with pacto block drafts and publishes it with their own signature, through
+# a private Sigstore whose Fulcio issues for the token's subject; answers
+# PUBLISHED with what was written.
+person_publishes_pending() {
+  local out ref
+  out="$(reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>&1)" || fail "pacto block drafts failed: $out"
+  jq -e --arg id "$1" 'any(.drafts[]; .id == $id and .actorClass == "agent" and (.author // "") != "" and (.intentDigest | startswith("sha256:")))' <<<"$out" >/dev/null \
+    || fail "pacto block drafts does not list the agent's pending draft $1: $out"
+  "$SIGN_BIN" -root "$WORK/person-root.json" -serve "$WORK/person-sigstore.env" >"$WORK/person-sigstore.log" 2>&1 &
+  # shellcheck disable=SC2329  # eventually runs it
+  person_sigstore_up() { [ -s "$WORK/person-sigstore.env" ]; }
+  eventually 30 person_sigstore_up || fail "the person's private Sigstore never served: $(cat "$WORK/person-sigstore.log")"
+  # shellcheck disable=SC1091  # written by keylesssign -serve above
+  . "$WORK/person-sigstore.env"
+  local token
+  token="e30.$(printf '{"sub":"%s","email":"%s","email_verified":"true","iss":"https://idp-person.acme.test"}' "$PERSON_B" "$PERSON_B" | base64 | tr -d '=\n' | tr '/+' '_-').sig"
+  out="$(cd "$WORK" && reg env SIGSTORE_ID_TOKEN="$token" "$PACTO" block publish --pending "$1" --registry "$REG_HOST/acme" \
+    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/person-root.json" -o json 2>&1)" \
+    || fail "$PERSON_B could not publish the agent's pending draft $1: $out"
+  ref="$(jq -r '.ref // empty' <<<"$out")"
+  [ -n "$ref" ] || fail "publishing the pending draft $1 wrote nothing: $out"
+  ! reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>/dev/null | jq -e --arg id "$1" 'any(.drafts[]; .id == $id)' >/dev/null \
+    || fail "the published draft $1 is still pending"
+  echo "$ref" > "$HS/PUBLISHED"
+  pass "$PERSON_B published the agent's pending draft $1 with their own signature: $ref; it is no longer pending"
+}
+
 phase_happy() {
   section "PHASE happy: the agent creates invoices with postgresql small and provisions it through MCP alone"
   TIMING_PHASE=happy
@@ -444,6 +488,7 @@ phase_happy() {
   eventually 60 dashboard_sees || fail "the agent's fleet view holds no revision of invoices, so its impact of $(c invoices 0.1.0) would be refused; the agent's view answered: $(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | head -c 4000)"
   c invoices 0.1.0 > "$HS/ACCEPTED"
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
+  person_publishes_pending "$(request PENDING)"
   op="$(request OP)"
   approved "${op#*/}" 'Succeeded/*'
   runs "$APP_NS" "$STAGE" "$(d invoices 0.2.0)" || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE"), want $(d invoices 0.2.0)"
@@ -469,8 +514,8 @@ phase_happy() {
   eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
   # A person deleting the offering invoices runs on is refused while it is in use
-  # (A9 P6d). The agent cannot ask: over HTTP pacto_block_plan drafts only a
-  # new contract (ExecuteNeedsStdio). The refusal must name invoices, since an
+  # (A9 P6d). The person runs it: over HTTP an agent's pacto_block_plan is a
+  # draft that waits for a person. The refusal must name invoices, since an
   # unreadable fleet refuses with the same code and no use (unknown is never
   # "not in use", nor a proof of one).
   local del

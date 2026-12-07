@@ -1,9 +1,7 @@
 package delivery
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -13,7 +11,9 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The provenance of an installation ladder rung.
@@ -105,7 +105,7 @@ func ProposeLadder(known []string, in LadderInput) LadderProposal {
 	found := map[string]string{}
 	add := func(name, source string) {
 		name = canonicalEnvironment(name)
-		if dnsLabel(name) && !taken[name] && found[name] == "" {
+		if k8sname.Label(name) && !taken[name] && found[name] == "" {
 			found[name] = source
 		}
 	}
@@ -158,8 +158,7 @@ func ProposalDigest(p LadderProposal) string {
 	}
 	sorted := slices.SortedFunc(slices.Values(p), func(a, b LadderRung) int { return strings.Compare(a.Name, b.Name) })
 	b, _ := json.Marshal(sorted) // ponytail: strings only, Marshal cannot fail
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // EnvironmentsView is the installation-level view the promoter publishes in
@@ -167,7 +166,15 @@ func ProposalDigest(p LadderProposal) string {
 // open proposal and its digest, where ladder records live, and how complete
 // the answer is. It names no service and no namespace.
 type EnvironmentsView struct {
-	Declared       []LadderRung   `json:"declared"`
+	// Declared is the declared ladder: the platform map's steps once a
+	// person published one, else the chart value delivery.environments.ladder,
+	// a seed until then; none while a published map cannot be read.
+	Declared []LadderRung `json:"declared"`
+	// Seed is, while no platform map is published, the platform map the chart
+	// ladder seeds (one ladder default): the first declaration a person
+	// signs and publishes with pacto block plan ladder --values. Absent once
+	// a map is published.
+	Seed           map[string]any `json:"seed,omitempty"`
 	Confirmed      []LadderRung   `json:"confirmed,omitempty"`
 	Proposal       LadderProposal `json:"proposal"`
 	ProposalDigest string         `json:"proposalDigest,omitempty"`
@@ -204,24 +211,24 @@ type EnvironmentsView struct {
 	CompletenessReason string             `json:"completenessReason,omitempty"`
 }
 
-// Production are the rungs that end the installation ladder v publishes,
-// declared or confirmed by a person: those no other rung takes its versions
-// from. A confirmed rung is a leaf and ends a chain too, so it counts as
-// production, which asks a person more often, never less. nil when there is
-// no ladder or its records were read in part, so a partial ladder is never
-// taken for the whole one.
+// Production are the rungs that end the declared ladder v publishes (the
+// platform map, or the chart seed until a person publishes one): those no
+// other declared rung takes its versions from. A confirmed rung is a leaf
+// beside that ladder, fed straight from the registry like a preview, so it
+// ends no ladder and is production only when the policy or its name says so
+// (ProductionEnvironment). nil when there is no ladder or its records were
+// read in part, so a partial ladder is never taken for the whole one.
 func (v *EnvironmentsView) Production() []string {
 	if v == nil || v.LadderUnread != "" {
 		return nil
 	}
-	ladder := slices.Concat(v.Declared, v.Confirmed)
 	fed := map[string]bool{}
-	for _, r := range ladder {
+	for _, r := range v.Declared {
 		fed[r.Upstream] = true
 	}
 	var out []string
-	for _, r := range ladder {
-		if !fed[r.Name] {
+	for _, r := range v.Declared {
+		if !fed[r.Name] && !slices.Contains(out, r.Name) {
 			out = append(out, r.Name)
 		}
 	}
@@ -236,7 +243,9 @@ func (v *EnvironmentsView) Rungs() []string {
 	}
 	var out []string
 	for _, r := range slices.Concat(v.Declared, v.Confirmed) {
-		out = append(out, r.Name)
+		if !slices.Contains(out, r.Name) { // a platform map step with two upstreams is two rungs
+			out = append(out, r.Name)
+		}
 	}
 	return out
 }
@@ -452,8 +461,7 @@ func NamespacesDigest(namespaces []string) string {
 		return ""
 	}
 	b, _ := json.Marshal(slices.Sorted(slices.Values(namespaces))) // ponytail: strings only, Marshal cannot fail
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // PlacementQuestion is the sentence a held first promote, or the trust
@@ -546,10 +554,19 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 	} else {
 		applier["sourceRef"], applier["path"], applier["prune"], applier["deletionPolicy"] = source, "./", true, "Orphan"
 	}
+	applier["commonMetadata"] = EnvironmentMetadata(in.Environment)
 	return []map[string]any{
 		{"apiVersion": fluxSourceAPI, "kind": "OCIRepository", "metadata": meta(), "spec": pointer},
 		{"apiVersion": api, "kind": kind, "metadata": meta(), "spec": applier},
 	}
+}
+
+// EnvironmentMetadata is the commonMetadata of the Kustomization or
+// HelmRelease Pacto applies a Stage's versions through: every object it applies, the workload's Pacto
+// included, carries EnvironmentLabel naming the Stage's environment, so the
+// operator matches its provisioning reports to that environment alone.
+func EnvironmentMetadata(environment string) map[string]any {
+	return map[string]any{"labels": map[string]any{EnvironmentLabel: environment}}
 }
 
 // DeployerObjects are the account the Flux objects of service apply each

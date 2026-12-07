@@ -128,6 +128,34 @@ writing values your schema checks. Your adapter reads the published consumer
 contract, provisions the resource and reports its state as signed evidence.
 See [Provision infrastructure through contracts](provision-infrastructure.md).
 
+### Bind an adapter per environment
+
+An offering that implements a canonical interface binds adapters in its
+`producers.yaml`: `adapter` for every environment and `adapters.<env>` where
+an environment differs. Plan the change with the binding paths:
+
+```bash
+pacto block plan offering/postgresql --registry registry.acme.io/catalog \
+  --set adapters.production.ref=oci://registry.acme.io/catalog/adapters/postgresql/aws-rds:1.0.0@sha256:... \
+  --set adapters.production.values.region=eu-west-1
+```
+
+The plan refuses an adapter with no current conformance proof and a
+platform value the adapter requires and the binding omits. It lists the
+consumers in that environment, whose resources keep their adapter until
+their next provision. A person publishes a binding that changes an
+environment hosting production, binds a new composite kind or moves the live
+resources of a stateful offering (`BindingNeedsPerson`); an agent's plan
+stays a draft. Add `--implements <interface ref>` to plan a second offering
+of the same interface. See
+[Interfaces and adapters](interfaces-and-adapters.md).
+
+A catalog plan refuses with `BlockInUse` to replace a Crossplane package
+whose new version drops a Composition a resource still names, and the
+operator holds that update too. Move each resource with its next provision,
+then plan again. With no cluster to read, the plan notes
+`COMPOSITES_UNCHECKED`: whether a resource still names it is unknown.
+
 ---
 
 ## Add your own capability

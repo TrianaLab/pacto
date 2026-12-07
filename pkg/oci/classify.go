@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	msemver "github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // The bounds a registry listing reads a candidate bundle's manifest and config
@@ -22,7 +23,7 @@ var ErrNotBundle = errors.New("not a Pacto bundle")
 
 // kindFieldsVersion is the first pactoVersion with service.template and
 // service.offering, so an older bundle is always a service.
-var kindFieldsVersion = msemver.MustParse("2.4")
+var kindFieldsVersion, _ = semver.Parse("2.4", semver.Lenient)
 
 // ClassifyManifest reads a bundle's kind from its raw manifest. A typed bundle
 // decides from io.pacto.kind (missing or unknown reads KindService); any other
@@ -40,7 +41,7 @@ func ClassifyManifest(raw []byte) (kind string, decided bool, err error) {
 	switch m.ArtifactType {
 	case BundleArtifactType:
 		switch k := m.Annotations[AnnotationKind]; k {
-		case KindTemplate, KindOffering:
+		case KindTemplate, KindOffering, KindInterface, KindAdapter:
 			return k, true, nil
 		default:
 			return KindService, true, nil
@@ -70,7 +71,7 @@ func KindFromConfig(raw []byte) (kind string, decided bool, err error) {
 	if labels["io.pacto.name"] == "" {
 		return "", false, ErrNotBundle
 	}
-	v, err := msemver.NewVersion(labels["io.pacto.pactoVersion"])
+	v, err := semver.Parse(labels["io.pacto.pactoVersion"], semver.Lenient)
 	if err != nil {
 		return "", false, fmt.Errorf("bundle pactoVersion: %w", err)
 	}

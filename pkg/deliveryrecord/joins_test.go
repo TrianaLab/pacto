@@ -222,12 +222,6 @@ func says(l delivery.ClusterJoinList, text string) bool {
 	return strings.Contains(fmt.Sprint(l.Limitations), text)
 }
 
-func TestPluralCountsClusters(t *testing.T) {
-	if plural(1, "cluster") != "1 cluster" || plural(2, "cluster") != "2 clusters" {
-		t.Fatal(plural(2, "cluster"))
-	}
-}
-
 // TestReadJoinsPendingWithoutRecord: a member that signed its own snapshot
 // and has no record is pending, fresh and self-signed, and the list says
 // where it read.

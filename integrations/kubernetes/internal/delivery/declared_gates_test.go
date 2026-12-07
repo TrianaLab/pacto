@@ -75,6 +75,17 @@ func TestDeclaredGateHoldsAPromote(t *testing.T) {
 // not published or published by an agent is Unknown, never missing; a
 // step listing none, a service on another ladder and no map plan none,
 // and an unread map is one Unknown gate.
+// wantProductionGates: the approval block reads from its signed
+// declaration and cites repo@digest; the missing and agent-published blocks
+// are Unknown.
+func wantProductionGates(t *testing.T, gs []delivery.DeclaredGate) {
+	t.Helper()
+	if len(gs) != 3 || gs[0].Unread != "" || gs[0].Ref != "reg/pacto-gates@sha256:a" || gs[0].Values["type"] != "approval" ||
+		!strings.Contains(gs[1].Unread, "none is published") || !strings.Contains(gs[2].Unread, "published by an agent") {
+		t.Fatalf("%+v", gs)
+	}
+}
+
 func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 	ss := sigtest.New(t)
 	m := twoLadders
@@ -98,11 +109,7 @@ func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 	prod := &dv1.Stage{}
 	prod.Spec.Environment = "production"
 	shop := &contract.Contract{Service: contract.Service{Name: "cart", Domain: "shop"}}
-	gs := r.declaredGates(t.Context(), prod, shop)
-	if len(gs) != 3 || gs[0].Unread != "" || gs[0].Ref != "reg/pacto-gates@sha256:a" || gs[0].Values["type"] != "approval" ||
-		!strings.Contains(gs[1].Unread, "none is published") || !strings.Contains(gs[2].Unread, "published by an agent") {
-		t.Fatalf("%+v", gs)
-	}
+	wantProductionGates(t, r.declaredGates(t.Context(), prod, shop))
 	dev := &dv1.Stage{}
 	dev.Spec.Environment = "dev"
 	data := &contract.Contract{Service: contract.Service{Name: "etl", Domain: "data"}}
@@ -164,5 +171,25 @@ func TestDeclaredRuntimeGateReadsTheUpstreamStage(t *testing.T) {
 	s.Spec.Candidates.UpstreamStage = &delivery.StageRef{Name: "up"}
 	if v := e.op.upstreamRuntime(t.Context(), s, dA); v != nil {
 		t.Fatalf("an upstream Stage whose check cannot run: %+v", v)
+	}
+}
+
+// TestInterfacesReadTheVerifiedMap: the promoter resolves interface
+// references through the platform map it verifies, and an unverified map
+// reads none and says why.
+func TestInterfacesReadTheVerifiedMap(t *testing.T) {
+	ss := sigtest.New(t)
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging", Interfaces: map[string]string{"postgresql": "postgresql-shared"}}}}
+	r := &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss), Registry: "reg.example",
+		Platform: func(context.Context) ([]byte, string, error) {
+			return signedMap(t, ss, m, string(block.KindLadder), false), "sha256:m", nil
+		}}
+	if got := r.Interfaces(t.Context(), nil); got.Map == nil || got.Map.Environments[0].Interfaces["postgresql"] != "postgresql-shared" || got.Newest == nil || got.Resolve == nil {
+		t.Fatalf("%+v", got)
+	}
+	r = &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss),
+		Platform: func(context.Context) ([]byte, string, error) { return []byte("x"), "sha256:x", nil }}
+	if got := r.Interfaces(t.Context(), nil); got.Map != nil || !strings.Contains(got.Why, "does not verify") {
+		t.Fatalf("%+v", got)
 	}
 }

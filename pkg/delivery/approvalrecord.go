@@ -3,7 +3,6 @@ package delivery
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 )
 
@@ -43,12 +42,7 @@ type ApprovalBehalf struct {
 }
 
 // ApprovalStatement is an in-toto Statement v1 carrying an approval record.
-type ApprovalStatement struct {
-	Type          string            `json:"_type"`
-	Subject       []Subject         `json:"subject"`
-	PredicateType string            `json:"predicateType"`
-	Predicate     ApprovalPredicate `json:"predicate"`
-}
+type ApprovalStatement = PredicateStatement[ApprovalPredicate]
 
 // ApprovalPredicate is delivery.pacto.trianalab.io/approval/v1.
 type ApprovalPredicate struct {
@@ -69,12 +63,7 @@ type ApprovedOperation struct {
 }
 
 // IntentStatement is an in-toto Statement v1 carrying an intent record.
-type IntentStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     IntentPredicate `json:"predicate"`
-}
+type IntentStatement = PredicateStatement[IntentPredicate]
 
 // IntentPredicate is delivery.pacto.trianalab.io/operation-intent/v1.
 type IntentPredicate struct {
@@ -158,30 +147,16 @@ func SignIntent(ctx context.Context, s Signer, st IntentStatement) (bundle []byt
 // check its signature, and returns the statement and its id. Every approval
 // record a person signed becomes a decision only through it.
 func OpenApproval(bundle []byte, verify func([]byte) error) (ApprovalStatement, string, error) {
-	var st ApprovalStatement
-	payload, err := openStatement(bundle, PredicateApproval, &st)
-	if err != nil {
-		return ApprovalStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return ApprovalStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicateApproval, bundleVerifier[ApprovalPredicate](bundle, verify))
 }
 
 // OpenIntent checks bundle carries one signed intent record, has verify
 // check its signature as a record of the intent's Stage stream (seq 0: an
 // intent holds no seq), and returns the statement and its id.
 func OpenIntent(bundle []byte, verify Verifier) (IntentStatement, string, error) {
-	var st IntentStatement
-	payload, err := openStatement(bundle, PredicateIntent, &st)
-	if err != nil {
-		return IntentStatement{}, "", err
-	}
-	if err := verify(st.Predicate.Intent.Stage.Stream(), 0, bundle); err != nil {
-		return IntentStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicateIntent, func(st IntentStatement) error {
+		return verify(st.Predicate.Intent.Stage.Stream(), 0, bundle)
+	})
 }
 
 // Stream is the id of the record stream of Stage s: cluster/namespace/name.

@@ -101,6 +101,15 @@ func TestAllowAnonymousServesOpen(t *testing.T) {
 	v.Set("dashboard.allow-anonymous", true)
 	open := identityFor(t, v, "0.0.0.0", nil)
 	expect(t, !open.auth.Local() && !open.auth.SignsIn(), "the flag serves open mode: %+v", open.auth)
+	// It answers on the names it was told it serves on (the env form is one
+	// comma-separated string), never on a name a rebinding page owns.
+	v.Set("dashboard.allowed-hosts", "dash.example, pacto.corp.example")
+	h := identityFor(t, v, "0.0.0.0", nil).auth.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for host, want := range map[string]int{"dash.example": http.StatusTeapot, "pacto.corp.example:443": http.StatusTeapot, "evil.example": http.StatusForbidden} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://"+host+"/api/fleet/snapshot", nil))
+		expect(t, rec.Code == want, "open dashboard on %s: %d, want %d", host, rec.Code, want)
+	}
 }
 
 func TestLoopbackNeedsNoFlag(t *testing.T) {

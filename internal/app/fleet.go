@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -243,6 +245,7 @@ func (o FleetOptions) ConsumerSources() []string {
 // The snapshot is a pure read model; query it with [fleet.NewQuery]. Source
 // failures are surfaced as explicit limitations unless DisallowPartial is set.
 func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSnapshot, error) {
+	ctx = withReferrerCache(ctx) // one listing of each subject's referrers per read
 	discover, err := checkDiscovers(opts.Discover)
 	if err != nil {
 		return nil, err
@@ -337,13 +340,30 @@ func (s *Service) fileSources(opts FleetOptions, cat *externalcatalog.Catalog) [
 func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fleetsrc.OCISource {
 	src := fleetsrc.NewOCISource(id, s.BundleStore, refs)
 	if opts.Provenance != nil {
-		src.Provenance = opts.Provenance.Check
+		src.Provenance = opts.Provenance.withConformance(s.fleetAdapterProofs(opts.Detected, opts.Provenance.TrustedRoot))
 		policy := s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile)
 		src.OwnerRights, src.Evidence = opts.Provenance.ownerRights(policy), opts.Provenance.evidenceOf(policy)
 		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
 	return src
+}
+
+// fleetAdapterProofs is adapterProofs for a fleet read: under the trust the
+// caller read, else under the trust the installation the detection at
+// detected advertises, a keyless proof verified under trustedRoot (the
+// --trusted-root the provenance check reads). Without either, who may attest
+// adapters is unknown and adapterProofs says so.
+func (s *Service) fleetAdapterProofs(detected, trustedRoot string) func(context.Context, string) adapterkit.Proofs {
+	installation := s.InstallationConfig(detected)
+	return func(ctx context.Context, ref string) adapterkit.Proofs {
+		caller := BlockCallerOf(ctx)
+		if installation != nil && !caller.Facts.Read {
+			caller.Facts = InstallationFacts(installation(ctx))
+			caller.Declare.Signing.TrustedRoot = cmp.Or(caller.Declare.Signing.TrustedRoot, trustedRoot)
+		}
+		return s.adapterProofs(WithBlockCaller(ctx, caller), ref)
+	}
 }
 
 // declarationSigners is the installation signer policy a declared
@@ -701,9 +721,9 @@ func TraceFileSources(paths []string) []ObservationSourceSpec {
 }
 
 // httpSources returns the Evidence Server sources, then the Mira sources, then
-// the Backstage catalog source. Every Mira and Backstage URL is checked first:
-// a bad one fails the whole build, like a duplicate source id. With a
-// bundle store, each Evidence Server source reads the records its producers
+// the Backstage catalog source. Every Evidence Server, Mira and Backstage URL
+// is checked first: a bad one fails the whole build, like a duplicate source
+// id. With a bundle store, each Evidence Server source reads the records its producers
 // contribute under the registry roots opts reads, remembering verified
 // digests across builds.
 func (s *Service) httpSources(opts FleetOptions) ([]fleet.Source, error) {
@@ -717,6 +737,9 @@ func (s *Service) httpSources(opts FleetOptions) ([]fleet.Source, error) {
 	reader := s.contributionReader(opts, now)
 	var sources []fleet.Source
 	for i, url := range opts.EvidenceURLs {
+		if err := fleetsrc.CheckSourceURL("evidence", url); err != nil {
+			return nil, err
+		}
 		src := fleetsrc.NewEvidenceHTTPSource(sourceID("evidence-http", i, len(opts.EvidenceURLs)), url)
 		src.Contributions, src.Freshness, src.Now = reader, window, now
 		sources = append(sources, src)

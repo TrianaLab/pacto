@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Virtual cluster",
-  "description": "The parameters of a virtual Kubernetes cluster for one environment.",
+  "description": "The common core of a virtual Kubernetes cluster for one environment: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
   "required": ["class", "kubernetesVersion"],
@@ -21,10 +21,14 @@
     },
     "ttlHours": {
       "type": "integer",
-      "description": "How many hours after its creation the virtual cluster expires. Without it the virtual cluster never expires.",
-      "minimum": 1,
+      "description": "How many hours after its creation the virtual cluster expires. 0, the default, never expires.",
+      "minimum": 0,
       "maximum": 720,
+      "default": 0,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

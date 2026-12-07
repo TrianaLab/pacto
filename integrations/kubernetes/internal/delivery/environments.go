@@ -37,11 +37,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
-	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -144,20 +142,17 @@ type EnvironmentReconciler struct {
 	// running pass. Split the state per service if passes get long.
 	mu sync.Mutex
 
-	// records remembers what each ladder record manifest names, and the
-	// records that never count; last is the ladder the last full read gave.
-	records deliveryrecord.Reader
-	last    ladderRead
+	// ladderReads is what the ladder reads keep across passes.
+	ladderReads ladderReads
 	// maxServices lowers orgindex.MaxServices in tests.
 	maxServices int
 	// declMu guards declared, what the last pass read the environment
 	// declarations from, which the operation reconciler reads.
 	declMu   sync.Mutex
 	declared declared
-	// adoptObjects is, by managed Stage, the objects diff the last adoption
-	// pass read, which the adopt's plan shows (AdoptionObjects).
-	adoptMu      sync.Mutex
-	adoptObjects map[types.NamespacedName]adoptRead
+	// adopted is what the last adoption pass read, by managed Stage, which
+	// the adopt's plan shows (AdoptionObjects) and a Flux switch creates from.
+	adopted adoptReads
 	// kept is the newest platform map and gate blocks that verified, which
 	// stay when a newer one cannot be read or does not verify.
 	kept keptDeclarations
@@ -220,12 +215,12 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	}
 	in.Services = slices.Sorted(maps.Keys(services))
 	in.Advertised = delivery.AdvertisedEnvironments(pactos, r.ClusterName, r.NameSource)
-	lr := r.readLadder(ctx)
+	lr := r.ladderReader().readLadder(ctx)
 	if lr.unread != "" {
 		unread = append(unread, lr.unread)
 	}
 	view.Confirmed, view.Notes = lr.rungs, lr.notes
-	known := slices.Clone(r.Ladder)
+	var known []string
 	for _, c := range lr.rungs {
 		known = append(known, c.Name)
 	}
@@ -238,15 +233,16 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	if r.LadderRepository != "" {
 		view.Repository, view.Stream = r.LadderRepository, delivery.LadderStream(r.ClusterID)
 	}
-	view.Declared = r.declaredRungs()
-	view.Proposal = delivery.ProposeLadder(known, in)
-	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
+	seeded := r.declaredRungs()
 	st := placementState{namespaces: map[string]bool{}, pactos: pactos, occupants: map[string][]delivery.NamespaceOccupant{},
-		ladder: slices.Concat(view.Declared, view.Confirmed), candidates: map[string]bool{},
+		ladder: slices.Concat(seeded, view.Confirmed), candidates: map[string]bool{},
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
-	unread = r.usePlatform(ctx, &st, unread)
+	unread = r.platformReader().usePlatform(ctx, &st, unread)
+	view.Declared, view.Seed = st.declaredLadder(seeded, r.Ladder)
+	view.Proposal = delivery.ProposeLadder(append(known, rungNames(view.Declared)...), in)
+	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -318,141 +314,6 @@ func (r *EnvironmentReconciler) writeConfigMap(ctx context.Context, name string,
 	patch := client.MergeFrom(cm.DeepCopy())
 	cm.Data = data
 	return r.Client.Patch(ctx, cm, patch)
-}
-
-// ladderRead is the confirmed installation ladder one read of the ladder
-// records gave: the confirmed rungs and the record they come from, notes on
-// the records that did not count, and why the read is partial ("" when not).
-type ladderRead struct {
-	rungs  []delivery.LadderRung
-	from   *delivery.VerifiedLadder
-	notes  []string
-	unread string
-}
-
-// readLadder reads the ladder records of this cluster from LadderRepository,
-// verifies each under an approver signer, maps its certificate to a person and
-// asks the apiserver whether that person may approve environmentladders. The
-// newest counted record by verified signing time confirms the ladder. A
-// listing or review that fails keeps the last ladder, partial, since an
-// unread newer record may have dropped a rung. A record that can never count
-// (it does not verify, is signed by an agent or another identity than it
-// names, names another cluster or is older than the one that counts) is
-// rejected, so it never takes the record bound again.
-func (r *EnvironmentReconciler) readLadder(ctx context.Context) ladderRead {
-	switch {
-	case r.LadderRepository == "":
-		return ladderRead{}
-	case len(r.Policy.Signers) == 0:
-		return ladderRead{notes: []string{"no approver signer is configured (delivery.identities.signers), so no ladder record counts"}}
-	}
-	stream := delivery.LadderStream(r.ClusterID)
-	repo, err := ocireferrer.Open(r.LadderRepository, r.RecordOptions)
-	var recs []deliveryrecord.Fetched
-	var cut bool
-	var forks []string
-	if err == nil {
-		rctx, cancel := delivery.WithRegistryTimeout(ctx)
-		defer cancel()
-		recs, cut, forks, err = r.records.ListLadder(rctx, repo, r.ClusterID)
-	}
-	if err != nil {
-		return r.keepLast("the ladder records: " + err.Error())
-	}
-	var counted []delivery.VerifiedLadder
-	notes := slices.Clone(forks)
-	for _, f := range recs {
-		v, why := r.openLadder(f)
-		if why != "" {
-			r.records.Reject(stream, delivery.PredicateEnvironmentLadder, f.Manifest)
-			notes = append(notes, why)
-			continue
-		}
-		allowed, err := r.environmentLadderReview(ctx, v.User)
-		if err != nil {
-			return r.keepLast("whether " + v.User + " may approve environmentladders: " + err.Error())
-		}
-		if !allowed {
-			notes = append(notes, "a ladder record by "+v.User+" was not counted: "+v.User+" may not approve environmentladders")
-			continue
-		}
-		counted = append(counted, v)
-	}
-	lr := ladderRead{}
-	var note string
-	lr.rungs, lr.from, note = delivery.ConfirmedLadder(counted, r.ClusterID, r.Ladder)
-	for _, v := range counted {
-		if v.SignedAt.Before(lr.from.SignedAt) {
-			r.records.Reject(stream, delivery.PredicateEnvironmentLadder, v.Ref)
-		}
-	}
-	lr.notes = slices.DeleteFunc(append(notes, note), func(s string) bool { return s == "" })
-	r.last = lr
-	if cut {
-		lr.unread = fmt.Sprintf("more than %d ladder records; the newest may not have been read", delivery.MaxLadderRecords)
-	}
-	return lr
-}
-
-// keepLast is the last ladder read in full, partial because of why.
-func (r *EnvironmentReconciler) keepLast(why string) ladderRead {
-	lr := r.last
-	lr.unread = why
-	return lr
-}
-
-// openLadder opens f, a ladder record, under the approver signer whose issuer
-// its certificate names, and maps the certificate to the user it speaks for.
-// why says why the record can never count: it does not verify, names another
-// cluster, is signed by an agent or by another identity than the one it
-// names; "" when it may.
-func (r *EnvironmentReconciler) openLadder(f deliveryrecord.Fetched) (delivery.VerifiedLadder, string) {
-	var signer delivery.PublisherIdentity
-	st, at, err := delivery.OpenLadderRecord(f.Bundle, func(b []byte) (time.Time, error) {
-		var errs []error
-		for _, s := range r.Policy.Signers {
-			id, t, err := signing.VerifyPerson(b, s.Issuer, s.TrustedRoot)
-			if err == nil {
-				signer = id
-				return t, nil
-			}
-			errs = append(errs, err)
-		}
-		return time.Time{}, errors.Join(errs...)
-	})
-	if err != nil {
-		return delivery.VerifiedLadder{}, "a ladder record was not counted: " + err.Error()
-	}
-	id, source, err := delivery.ApproverIdentity(signer.Issuer, signer.Subject, r.Policy)
-	if code, why := delivery.KeylessRefusal(id, source); err == nil && code != "" {
-		err = errors.New(why)
-	}
-	switch {
-	case err != nil:
-	case st.Predicate.ClusterID != r.ClusterID:
-		err = fmt.Errorf("it confirms the installation ladder of cluster %s", st.Predicate.ClusterID)
-	case st.Predicate.Signer.Issuer != signer.Issuer || st.Predicate.Signer.Subject != signer.Subject:
-		err = fmt.Errorf("it names the signer %s but is signed by %s", st.Predicate.Signer.Subject, signer.Subject)
-	}
-	if err != nil {
-		return delivery.VerifiedLadder{}, "a ladder record signed by " + signer.Subject + " was not counted: " + err.Error()
-	}
-	return delivery.VerifiedLadder{Record: st.Predicate, User: id.User, Ref: f.Manifest, SignedAt: at}, ""
-}
-
-// environmentLadderResource is the virtual resource a person needs approve on
-// to confirm the installation ladder: no CRD serves it.
-var environmentLadderResource = authorizationv1.ResourceAttributes{
-	Group: "delivery.pacto.trianalab.io", Resource: "environmentladders", Verb: "approve"}
-
-// environmentLadderReview asks the apiserver whether user, with no groups (a
-// certificate names none, and a record's claims are never asked), may approve
-// environmentladders. A review the authorizers could not evaluate is an
-// error, never a refusal or a grant. No answer is cached.
-// ponytail: one review per counted record per pass, at most
-// MaxLadderRecords; cache by user for a minute if reviews load the apiserver.
-func (r *EnvironmentReconciler) environmentLadderReview(ctx context.Context, user string) (bool, error) {
-	return reviewUser(ctx, r.Client, user, environmentLadderResource)
 }
 
 // reviewUser asks the apiserver c reaches whether user, with no groups, may
@@ -560,7 +421,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	}
 	st.advertised = delivery.AdvertisedEnvironments(nil, r.ClusterName, r.NameSource)
 	st.hosted = delivery.HostedRungs(st.ladder, st.advertised)
-	if st.state, err = r.readState(ctx); err != nil {
+	if st.state, err = r.store().readState(ctx); err != nil {
 		view.Idle = "the private state in " + delivery.PlacementsConfigMap + " could not be read (" + err.Error() + "), so Pacto places no service"
 		return append(unread, "the private state: "+err.Error()), nil
 	}
@@ -574,19 +435,8 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	st.unread = unread
 	r.readDeclared(ctx, &st)
 	st.gitops = r.gitOps(ctx, &st)
-	if r.Placement != nil {
-		pol, why := r.Placement(ctx)
-		if pol != nil {
-			st.policy = pol.Rules
-		}
-		if why != "" {
-			st.unread = append(st.unread, why)
-			if pol == nil {
-				st.unreadSteps[delivery.PlacementFromPolicy] = "the placement policy could not be read"
-			}
-		}
-	}
-	r.usePlacements(ctx, &st)
+	r.readPlacementPolicy(ctx, &st)
+	r.platformReader().usePlacements(ctx, &st)
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -595,11 +445,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		st.unread = append(st.unread, fmt.Sprintf("%d placement rows; only the first %d are kept", len(rows), maxPlacementRows))
 		rows = rows[:maxPlacementRows]
 	}
-	for _, row := range rows {
-		if row.Stage == "" {
-			view.UnplacedCount++
-		}
-	}
+	view.UnplacedCount += countUnplaced(rows)
 	view.NamespaceCandidates = len(st.candidates)
 	r.adoptPass(ctx, &st, view.Production())
 	err = r.finishPass(ctx, rows, &st)
@@ -607,6 +453,36 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		st.unread = append(st.unread, fmt.Sprintf("%d objects of delivered services (%s lists them under %s)", n, delivery.PlacementsConfigMap, unreadKey))
 	}
 	return st.unread, err
+}
+
+// readPlacementPolicy keeps the rules of the placement policy, if one is
+// configured, and records why it could not be read in full.
+func (r *EnvironmentReconciler) readPlacementPolicy(ctx context.Context, st *placementState) {
+	if r.Placement == nil {
+		return
+	}
+	pol, why := r.Placement(ctx)
+	if pol != nil {
+		st.policy = pol.Rules
+	}
+	if why == "" {
+		return
+	}
+	st.unread = append(st.unread, why)
+	if pol == nil {
+		st.unreadSteps[delivery.PlacementFromPolicy] = "the placement policy could not be read"
+	}
+}
+
+// countUnplaced is how many rows place no stage.
+func countUnplaced(rows []delivery.PlacementRow) int {
+	n := 0
+	for _, row := range rows {
+		if row.Stage == "" {
+			n++
+		}
+	}
+	return n
 }
 
 // finishPass raises the provision operations of declared environments,
@@ -617,13 +493,13 @@ func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.
 	r.raiseEnvironments(ctx, st)
 	r.syncTrustedRoot(ctx, st)
 	if len(st.gateOnly) == 0 {
-		r.retireManaged(ctx, st)
+		r.retirer().retireManaged(ctx, st)
 	}
 	st.bound()
 	if err := r.writePlacements(ctx, rows, st); err != nil {
 		return err
 	}
-	r.emitFromState(ctx, st.events)
+	r.retirer().emitFromState(ctx, st.events)
 	return nil
 }
 
@@ -705,16 +581,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	if !ok {
 		return nil // Pacto delivers only what publishes a deploy artifact
 	}
-	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID, Policy: st.policy,
-		Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops, Namespaces: st.namespaces,
-		SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{}, CreateNamespaces: r.CreateNamespaces,
-		Unread: st.unreadSteps}
-	if rec != nil && rec.Declaration != nil {
-		in.InferredFrom = rec.Declaration.InferredFrom
-	}
-	if v.Identity != nil {
-		in.Repository = v.Identity.Repository
-	}
+	in := r.placementInput(st, svc, c, bundleRepo, rec, v)
 	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
 	rungs, why := st.rungsFor(c.Service)
@@ -739,6 +606,23 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		rows = append(rows, *e.row)
 	}
 	return rows
+}
+
+// placementInput is what placing svc, whose accepted version v of
+// bundleRepo carries contract c and inferred record rec, decides from.
+func (r *EnvironmentReconciler) placementInput(st *placementState, svc delivery.ServiceRef, c *contract.Contract,
+	bundleRepo string, rec *contract.InferredRecord, v *delivery.PublisherVerdict) delivery.PlacementInput {
+	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID,
+		Policy: st.policy, Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops,
+		Namespaces: st.namespaces, SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{},
+		CreateNamespaces: r.CreateNamespaces, Unread: st.unreadSteps}
+	if rec != nil && rec.Declaration != nil {
+		in.InferredFrom = rec.Declaration.InferredFrom
+	}
+	if v.Identity != nil {
+		in.Repository = v.Identity.Repository
+	}
+	return in
 }
 
 // placeEnvironment is the row of d, one of the service's desired

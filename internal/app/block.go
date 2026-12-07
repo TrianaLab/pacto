@@ -14,11 +14,13 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/producerpkg"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -33,11 +35,25 @@ import (
 // offering that hosts its producer, the objects Pacto wrote and the sandbox
 // instances a test starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
-		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
+}
+
+// producerReader reads producer packages and schemas with the CLI's
+// registry credentials and the caller's kubeconfig contexts.
+func (s *Service) producerReader() *producerpkg.Reader {
+	return &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+}
+
+// droppedInUse is sys.droppedInUse, the producer package reader's when unset.
+func (s *Service) droppedInUse(ctx context.Context, dyn dynamic.Interface, configuration, pkg string) ([]string, error) {
+	if s.sys.droppedInUse != nil {
+		return s.sys.droppedInUse(ctx, dyn, configuration, pkg)
+	}
+	return s.producerReader().DroppedInUse(ctx, dyn, configuration, pkg)
 }
 
 // blockFacts are the installation facts of the caller: what its surface
@@ -49,20 +65,34 @@ func blockFacts(ctx context.Context) block.Facts {
 	return f
 }
 
-// errNoPlatformMap is why availability is unknown: the platform map, which
-// says what each environment of a ladder offers, is not a document this
-// Pacto reads yet.
-var errNoPlatformMap = errors.New("this Pacto reads no platform map of the offerings each environment of a ladder offers")
+// errNoPlatformMap is why availability is unknown when the caller names no
+// registry: the platform map, which says what each environment of a ladder
+// offers, is published under one.
+var errNoPlatformMap = errors.New("no registry was named, so no platform map of the offerings each environment of a ladder offers was read")
 
 // availability is the platform map's offerings per environment of each
-// ladder, unknown when the service reads none. ponytail: no host sets
-// Availability yet; the platform map's ladder documents fill it once they
-// are published.
+// ladder: the one the caller read, else the one published under the
+// caller's registry; unknown when none is.
 func (s *Service) availability(ctx context.Context) (block.Availability, error) {
-	if s.Availability == nil {
-		return nil, errNoPlatformMap
+	if s.Availability != nil {
+		return s.Availability(ctx)
 	}
-	return s.Availability(ctx)
+	bc := BlockCallerOf(ctx)
+	m := bc.Map
+	if m == nil {
+		reg := bc.Declare.Registry
+		if reg == "" {
+			return nil, errNoPlatformMap
+		}
+		var err error
+		if m, _, err = s.InstalledMap(ctx, reg); err != nil {
+			return nil, err
+		}
+		if m == nil {
+			return nil, errors.New("no platform map is published under " + reg)
+		}
+	}
+	return m.Availability(), nil
 }
 
 // InstallationFacts are the block facts an installation's advertisement
@@ -87,7 +117,8 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
-		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{}}
+		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
+		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -153,6 +184,10 @@ type BlockCaller struct {
 	Joins *JoinOptions
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
+	// LiveCluster is the cluster an adapter's live leg provisions on, reached
+	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
+	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
+	LiveCluster adapterkit.LiveCluster
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as
@@ -302,7 +337,7 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tag := newestTag(tags)
+	tag := semver.Newest(tags)
 	if tag == "" {
 		return "", nil
 	}
@@ -378,13 +413,24 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
 			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
 	}
-	for i := start; i < len(rd.entries); i++ {
+	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	return page, nil
+}
+
+// listFrom reads into page at most q.Limit of entries from start, setting
+// page.Next where it stopped.
+func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
+	for i := start; i < len(entries); i++ {
 		if i-start == q.Limit {
 			page.Next = strconv.Itoa(i)
-			break
+			return
 		}
-		r := block.ParseRef(rd.entries[i].Bundle)
-		r.Version = rd.entries[i].Version
+		r := block.ParseRef(entries[i].Bundle)
+		r.Version = entries[i].Version
+		if !q.Sees(r.Repo) {
+			page.Hidden++ // never pulled: an index entry may name any host
+			continue
+		}
 		b, err := g.Resolve(ctx, r)
 		if err != nil {
 			page.Partial = "reading " + r.String() + ": " + err.Error()
@@ -394,7 +440,6 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			page.Blocks = append(page.Blocks, b)
 		}
 	}
-	return page, nil
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among

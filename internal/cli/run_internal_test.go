@@ -499,7 +499,7 @@ func TestRunSignalHelper(t *testing.T) {
 }
 func TestRunCommand_Evidence(t *testing.T) {
 	d := stubRun(t, &runStubs{})
-	kp, err := (&app.Service{}).GenerateKey(t.TempDir(), "", "", false)
+	kp, err := (&app.Service{}).GenerateKey(t.TempDir(), "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,3 +622,41 @@ func TestRunOutputCarriesHost(t *testing.T) {
 type sinkFunc func(runtimefacts.Snapshot)
 
 func (f sinkFunc) Publish(_ context.Context, s runtimefacts.Snapshot) error { f(s); return nil }
+
+// TestRunCommand_WaitFails: a wait that fails other than by the command's
+// exit (here its output could not be copied) is said on stderr.
+func TestRunCommand_WaitFails(t *testing.T) {
+	d := stubRun(t, &runStubs{})
+	v := viper.New()
+	v.Set(outputFormatKey, "json")
+	cmd := newRunCommand(&app.Service{}, v, "v9", d)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetArgs([]string{"--interval=1s", "--contract=c", "--proc-root=" + fakeProc(t), "--", "echo", "hello"})
+	// The rounds and the run's notices share stderr from two goroutines, as
+	// they share the terminal.
+	errOut := &lockedBuilder{}
+	cmd.SetOut(failingWriter{})
+	cmd.SetErr(errOut)
+	_ = cmd.Execute()
+	if !strings.Contains(errOut.String(), "pacto run: wait for echo: closed") {
+		t.Fatalf("stderr %s", errOut.String())
+	}
+}
+
+// lockedBuilder is a strings.Builder safe for concurrent writes.
+type lockedBuilder struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuilder) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuilder) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}

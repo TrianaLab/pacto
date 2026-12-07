@@ -30,11 +30,11 @@ func TestApprovalDecisionsGoThroughOpenApproval(t *testing.T) {
 		// (deliveryrecord.PinApproval, shared by the promoter and the
 		// client's trust view) does the same with the pin keys for the
 		// approval a pin cites.
-		"delivery.OpenApproval(":                  {client, "pkg/deliveryrecord/pin.go", person},
-		"openStatement(bundle, PredicateApproval": {"pkg/delivery/approvalrecord.go"},
-		"signing.OpenPersonApproval(":             {operator + "signedapproval.go", client, trust},
-		"openSigned(":                             {operator + "approvalrecorder.go", operator + "publishers.go", operator + "signedapproval.go"},
-		"r.verifySigned(":                         {operator + "approval.go"},
+		"delivery.OpenApproval(":                 {client, "pkg/deliveryrecord/pin.go", person},
+		"openVerified(bundle, PredicateApproval": {"pkg/delivery/approvalrecord.go"},
+		"signing.OpenPersonApproval(":            {operator + "signedapproval.go", client, trust},
+		"openSigned(":                            {operator + "approvalrecorder.go", operator + "publishers.go", operator + "signedapproval.go"},
+		"r.verifySigned(":                        {operator + "approval.go"},
 		// A verified record decides only when a person signed it: the
 		// client (its record reads and the person approvals its trust view's
 		// pins cite) asks delivery.ReadsAsDecision itself, and every operator

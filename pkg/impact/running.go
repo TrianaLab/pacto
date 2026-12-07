@@ -83,7 +83,7 @@ func (r *Result) runningGate() (string, string) {
 // notInFleet reports whether a --running answer's service is in no fleet
 // domain (Options.NotInFleet).
 func (r *Result) notInFleet() bool {
-	return (r.running || r.firstVersion) && hasCode(r.Limitations, "SERVICE_NOT_IN_FLEET")
+	return (r.running || r.firstVersion) && hasCode(r.Limitations, LimitationServiceNotInFleet)
 }
 
 // firstVersionGate is the gate of a first version no consumer is shown to

@@ -90,6 +90,7 @@ func newEnvFixtureStatus(t *testing.T, status []client.Object, funcs interceptor
 		f.writes = append(f.writes, "patch/"+o.GetName())
 		return c.Patch(ctx, o, p, opts...)
 	}
+	logEnvWrites(t, &funcs)
 	cl := interceptor.NewClient(base, funcs)
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	f.r = &EnvironmentReconciler{Client: cl, APIReader: cl, Namespace: deliveryNS, ClusterID: "cid",

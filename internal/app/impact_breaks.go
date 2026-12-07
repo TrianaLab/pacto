@@ -212,10 +212,10 @@ func (r *acceptanceReader) subjects(ctx context.Context, consumer fleet.ServiceK
 func revisionRepos(rev *fleet.ContractRevision) []string {
 	var out []string
 	if p := rev.Contract.Publish; p != nil && p.Bundle != "" {
-		out = append(out, repoOf(p.Bundle))
+		out = append(out, contract.OCIRepository(p.Bundle))
 	}
 	if ref := cmp.Or(rev.ResolvedRef, rev.RequestedRef); strings.HasPrefix(ref, contract.OCIScheme) {
-		out = append(out, repoOf(ref))
+		out = append(out, contract.OCIRepository(ref))
 	}
 	return out
 }

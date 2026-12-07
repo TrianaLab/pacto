@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/workloadshape"
 )
 
 func managedResult() detect.Result {
@@ -61,24 +63,29 @@ func TestDetectionSourceCarriesManagedResources(t *testing.T) {
 	}
 }
 
-// TestDetectionSourceStampsResourceCluster: every resource and ref carries
+// TestDetectionSourceStampsResourceCluster: every resource, offering resource and ref carries
 // the cluster the Result was read in, whatever cluster the ConfigMap names,
 // and the Result itself is left unchanged.
 func TestDetectionSourceStampsResourceCluster(t *testing.T) {
 	res := managedResult()
+	res.Brownfield = []fleet.BrownfieldTarget{{Target: "platform.acme.io/XPostgres", Brownfield: adapterkit.Brownfield{XRD: "sha256:x", Cluster: "forged"}}}
+	res.OfferingResources = []fleet.RawOfferingResource{{Offering: "xpostgres", Type: "platform.acme.io/XPostgres", Cluster: "forged", Namespace: "shop", Name: "orders-db"}}
 	col := collectDetection(t, NewDetectionResultSource("detection", res, clockAt(detectionNow)))
-	m, r := col.ManagedResources[0], col.SecretRefs[0]
-	if m.Cluster != "uid-prod" || m.ClusterName != "prod" || r.Cluster != "uid-prod" || r.ClusterName != "prod" {
-		t.Fatalf("resource %+v, ref %+v: want cluster uid-prod/prod", m, r)
+	if len(col.Brownfield) != 1 || col.Brownfield[0].Cluster != "uid-prod" || res.Brownfield[0].Cluster != "forged" {
+		t.Errorf("brownfield %+v, the Result's %+v", col.Brownfield, res.Brownfield)
 	}
-	if res.ManagedResources[0].Cluster != "forged" || res.SecretRefs[0].Cluster != "forged" {
+	m, r, o := col.ManagedResources[0], col.SecretRefs[0], col.OfferingResources[0]
+	if m.Cluster != "uid-prod" || m.ClusterName != "prod" || r.Cluster != "uid-prod" || r.ClusterName != "prod" || o.Cluster != "uid-prod" || o.ClusterName != "prod" {
+		t.Fatalf("resource %+v, ref %+v, offering resource %+v: want cluster uid-prod/prod", m, r, o)
+	}
+	if res.ManagedResources[0].Cluster != "forged" || res.SecretRefs[0].Cluster != "forged" || res.OfferingResources[0].Cluster != "forged" {
 		t.Error("stamping changed the Result")
 	}
 }
 
 func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 	deploy := `{"metadata":{"name":"orders","namespace":"shop"},"spec":{"template":{"spec":{
-		"containers":[{"name":"orders","image":"orders:1","env":[{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"password"}}},{"name":"PLAIN","value":"hunter2"}]}],
+		"containers":[{"name":"orders","image":"orders:1","env":[{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"password"}}},{"name":"PLAIN","value":"hunter2"},{"name":"READER","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"awsRds.readerHost"}}}]}],
 		"volumes":[{"name":"tls","secret":{"secretName":"orders-tls"}}]}}}}`
 	cronjob := `{"metadata":{"name":"nightly","namespace":"shop"},"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"nightly","image":"batch:1","envFrom":[{"secretRef":{"name":"orders-db-conn"}}]}]}}}}}}`
 	f := &workloadFake{pages: map[string][2]string{"deployments||": {deploy}, "cronjobs||": {cronjob}}}
@@ -88,8 +95,11 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 	}
 	want := []fleet.RawSecretRef{
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn", Key: "awsRds.readerHost"},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-tls"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-tls", Key: workloadshape.WholeSecret},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "CronJob", Name: "nightly", Secret: "orders-db-conn"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "CronJob", Name: "nightly", Secret: "orders-db-conn", Key: workloadshape.WholeSecret},
 	}
 	if !slices.Equal(col.SecretRefs, want) {
 		t.Fatalf("refs = %+v\nwant %+v", col.SecretRefs, want)
@@ -106,7 +116,7 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 		}
 	}
 	noCluster, err := NewWorkloadSource("w", nil, &workloadFake{pages: map[string][2]string{"deployments||": {deploy}}}, nil).Collect(context.Background())
-	if err != nil || len(noCluster.SecretRefs) != 2 || noCluster.SecretRefs[0].Cluster != "" {
+	if err != nil || len(noCluster.SecretRefs) != 4 || noCluster.SecretRefs[0].Cluster != "" {
 		t.Errorf("refs with no cluster = %+v, %v", noCluster.SecretRefs, err)
 	}
 }

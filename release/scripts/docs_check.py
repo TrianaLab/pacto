@@ -153,6 +153,36 @@ MCP_STUB = '{"tools": [{"name": "stub"}]}\n'
 OFFERING_SCHEMA_STUB = '{"type": "object", "additionalProperties": false}\n'
 
 
+def interface_stubs(iface: dict) -> tuple[str, str]:
+    """A canonical interface's core and embedded XRD, stubbed the way an
+    offering's schema is: a closed core holding the reserved extensions and
+    each core input a status path echoes, and an XRD of the interface's
+    group, version and kind declaring the same inputs and every status path.
+    """
+    echoes = sorted({s["echoes"] for s in (iface.get("outputs") or {}).get("status") or [] if s.get("echoes")})
+    closed = {"type": "object", "additionalProperties": False, "x-pacto-tier": "contract", "default": {}}
+    core = {"type": "object", "additionalProperties": False,
+            "properties": {"extensions": {"type": "object"}, **{e: closed for e in echoes}}}
+    status: dict = {}
+    for st in (iface.get("outputs") or {}).get("status") or []:
+        node = status
+        *parents, leaf = st["path"].split(".")
+        for seg in parents:
+            node = node.setdefault(seg, {"type": "object", "properties": {}})["properties"]
+        node[leaf] = {"type": "string"}
+    group, _, version = (iface.get("apiVersion") or "").partition("/")
+    kind = iface.get("kind") or ""
+    spec = {"extensions": {"type": "object", "x-kubernetes-preserve-unknown-fields": True}, **{e: {"type": "object"} for e in echoes}}
+    xrd = {"apiVersion": "apiextensions.crossplane.io/v2", "kind": "CompositeResourceDefinition",
+           "metadata": {"name": f"{kind.lower()}s.{group}"},
+           "spec": {"group": group, "names": {"kind": kind, "plural": f"{kind.lower()}s"},
+                    "versions": [{"name": version, "served": True, "referenceable": True,
+                                  "schema": {"openAPIV3Schema": {"type": "object", "properties": {
+                                      "spec": {"type": "object", "properties": spec},
+                                      "status": {"type": "object", "properties": status}}}}}]}}
+    return json.dumps(core) + "\n", yaml.safe_dump(xrd, sort_keys=False)
+
+
 def is_local_ref(val) -> bool:
     return (
         isinstance(val, str)
@@ -210,6 +240,16 @@ def check_contracts(pacto_bin: str, md_files: list[str]) -> None:
                             if cfg.get("schema") in refs:
                                 with open(os.path.join(tmp, cfg["schema"]), "w", encoding="utf-8") as fh:
                                     fh.write(OFFERING_SCHEMA_STUB)
+                    if isinstance(doc.get("interface"), dict):
+                        core, xrd = interface_stubs(doc["interface"])
+                        stubs = {cfg.get("schema"): core for cfg in doc.get("configurations") or [] if cfg.get("name") == "provisioning"}
+                        stubs[doc["interface"].get("xrd")] = xrd
+                        for ref, body in stubs.items():
+                            if is_local_ref(ref):
+                                dest = os.path.join(tmp, ref)
+                                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                                with open(dest, "w", encoding="utf-8") as fh:
+                                    fh.write(body)
                     for iface in doc.get("interfaces") or []:
                         if iface.get("type") == "mcp" and iface.get("ref") in refs:
                             with open(os.path.join(tmp, iface["ref"]), "w", encoding="utf-8") as fh:

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -1120,5 +1121,14 @@ func TestServiceDetailsNameInferredFrom(t *testing.T) {
 		Inferred: []contract.Inferred{{Field: "service.name", Value: "payments", Source: "chart/Chart.yaml:2"}}}
 	if d := ServiceDetailsFromBundle(b, "local"); d.NameInferredFrom != "chart/Chart.yaml:2" {
 		t.Fatalf("NameInferredFrom = %q", d.NameInferredFrom)
+	}
+}
+
+// TestTruncateContentKeepsUTF8 pins go-pkg-20: a multi-byte character at the
+// cut stays whole, so the shown content is valid UTF-8.
+func TestTruncateContentKeepsUTF8(t *testing.T) {
+	got := truncateContent(strings.Repeat("a", 10239) + "é" + strings.Repeat("b", 100))
+	if !utf8.ValidString(got) || !strings.HasSuffix(got, "é\n... (truncated)") {
+		t.Fatalf("truncated content ends %q, valid=%v", got[len(got)-20:], utf8.ValidString(got))
 	}
 }

@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,18 @@ func TestUseInNamesOnlyServicesInView(t *testing.T) {
 	in := UseIn(map[string]bool{"reg.io/acme/payments": true})
 	if !in(Use{Service: "payments"}) || in(Use{Service: "orders"}) || in(Use{}) {
 		t.Fatal("UseIn")
+	}
+}
+
+// TestConsumersReadInPartListsWhatWasRead: uses read in part list the uses
+// read, partial with the reason.
+func TestConsumersReadInPartListsWhatWasRead(t *testing.T) {
+	k := NewKernel(Options{Registry: pathVersions(), Uses: func(context.Context, Kind, Ref) ([]Use, error) {
+		return nil, &PartialUses{Uses: []Use{{Service: "a"}}, Reason: "reports disagree"}
+	}})
+	got, err := k.Consumers(t.Context(), Ref{Repo: "reg.io/acme/paths/web", Version: "2.0.0", Digest: "sha256:2.0.0"}, Page{}, nil, time.Now())
+	if err != nil || got.Completeness != completenessPartial || !strings.Contains(got.Partial, "read in part: reports disagree") ||
+		len(got.Consumers) != 1 || got.Consumers[0].Service != "a" {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

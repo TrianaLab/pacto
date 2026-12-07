@@ -11,7 +11,7 @@ import (
 // contract package's TestPatternsStayShallow sets the same 300 bound.
 func TestPatternsStayShallow(t *testing.T) {
 	for _, re := range []*regexp.Regexp{hostPatternRE, keyPatternRE, sdkModuleRE, goMajorRE, terraformRE, crossplaneRE, inventoryRE, openAPIRE,
-		labelRE, pypiRunRE, hostKeyRE} {
+		pypiRunRE, hostKeyRE} {
 		parsed, err := syntax.Parse(re.String(), syntax.Perl)
 		if err != nil {
 			t.Fatal(err)

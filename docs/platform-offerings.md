@@ -3,7 +3,7 @@
 This page covers how [the operational graph](operational-graph.md) groups
 services by offering.
 [Offering availability and lifecycle](offering-availability.md) covers
-availability, deprecated providers, observed callers and impact; the
+availability, deprecated providers and impact; the
 [operational graph reference](operational-graph-reference.md)
 covers sources and queries;
 [Share building blocks between installations](share-building-blocks.md)
@@ -17,9 +17,8 @@ A service's platform offering and summary are the
 revision, by the rule business domains use. With no such revision the service
 takes the offering the operator read from each target's contract
 (`status.contract.offering` and `status.contract.summary`). When
-they report different offerings, the service has none and the graph
-raises an `OFFERING_CONFLICT` limitation. Different summaries leave the summary
-empty with no limitation.
+their offerings differ, the service has none and the graph raises
+`OFFERING_CONFLICT`. Different summaries leave it empty, with no limitation.
 
 Each distinct offering is an `offering` entity, returned only by an
 `offering` kind query. The `offering` filter keeps the services that provide it.
@@ -39,7 +38,7 @@ Each provider says where its membership comes from in `offeringProvenance`:
 - `declared`: a contract revision declares the offering;
 - `observed`: only the operators observing its targets report it.
 
-The dashboard marks a provider owner that no revision Pacto read declares.
+The dashboard marks a provider owner no revision Pacto read declares.
 
 A provider that runs nowhere is found in its registry, like
 [golden paths](golden-paths-reference.md#discovery).
@@ -66,7 +65,7 @@ Each offering row of `pacto fleet entities --kind offering`,
 - `failedRequests`: distinct consumers with a `Failed` provisioning status;
 - `targets`: the providers' observed targets, or `targetsUnknown: true` with
   no count when a provider's targets are hidden or a target source is
-  incomplete. Pacto prints "observed targets unknown", never 0.
+  incomplete. Pacto prints "observed targets unknown".
 
 The `lifecycle` filter (`deprecated` or `sunset`) and the `failed` filter
 narrow the list; `--sort failed` (the most consumers with a failed request
@@ -84,8 +83,8 @@ The dashboard's **Inferred offerings** checkbox switches the list to the
 ## Consumers
 
 The `consumes` filter keeps the
-services with a resolved dependency or configuration reference on a provider
-of an offering; the dashboard's View all consumers link,
+services with a resolved dependency or configuration reference on an
+offering's provider; the dashboard's View all consumers link,
 `pacto fleet entities --consumes` and the `consumes` argument of
 `pacto_fleet_entities` use it. With `--phase`, it keeps the consumers with a
 provisioning status of that offering in that phase, and `--environment` narrows
@@ -98,7 +97,7 @@ status there.
 A service's detail lists the offerings it consumes (`consumedOfferings`) and,
 separately, inferred suggestions (`inferredOfferings`). A suggestion is an
 external or unresolved dependency whose name exactly matches an offering or a
-provider's name, ignoring case. Suggestions are never counted as consumption.
+provider's name, ignoring case, and never counts as consumption.
 A use of a provider that declares no offering joins `consumedOfferings`, with
 `offering` empty, once a provider reports on it. The service's
 `hiddenProviders` is a lower bound on the resources from providers you may not
@@ -107,8 +106,8 @@ see. See [Resources a service consumes](provision-infrastructure.md#resources-a-
 A [golden path](golden-paths.md) never consumes: the offerings its contract
 reaches are the requirements of the services created from it. Its detail lists
 them as requirements with the same entries a consumer's `consumedOfferings`
-carries, and the `consumes` filter and the offering's consumer list leave the
-path out. See the [golden paths reference](golden-paths-reference.md).
+carries, and the `consumes` filter and the offering's consumer list leave it
+out. See the [golden paths reference](golden-paths-reference.md).
 
 ### Unresolved uses
 
@@ -120,23 +119,23 @@ carries `OFFERING_USES_UNRESOLVED` and is `partial`.
 
 ## Consume snippet
 
-Each provider carries a consume snippet to add to a contract, built from its
+Each provider carries a consume snippet for a contract, built from its
 newest readable revision:
 
-- a `dependencies` entry when the provider declares a workload or an interface,
+- a `dependencies` entry when it declares a workload or an interface,
   with `compatibility` set to the widest caret range that admits the newest
   version: `^<major>.0.0`, `^0.<minor>.0` for a 0.x version or the version
   itself for a prerelease. A version that is not semver gets an empty
   `compatibility` to fill in;
 - a `configurations` entry per required configuration, with `ref` pinned to
-  the current version, a `configuration` selector when the provider declares
+  the current version, a `configuration` selector when it declares
   more than one and a `values` skeleton of the schema's required properties.
   Each property gets the first candidate the schema accepts: its default, its
   first enum value, the minimum of a number or the empty value of its type. A
   property no candidate satisfies is left out of `values`, written as a
   comment line such as `# storageGi: required integer, set a value` and named
   in `missingValues`;
-- a `policies` entry named after the provider when the provider declares a
+- a `policies` entry named after the provider when it declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
 The snippet carries its entries as YAML in `yaml` and, on the offering page
@@ -160,10 +159,11 @@ providers in your view whose newest revision is accepted:
   installation publisher rule, pin, policy or the release signer covers;
 - `version`, `digest` and `lifecycle`;
 - `parameters`: each field of the required configurations' closed schemas
-  with its type, bounds, enum and `tier`: `contract` is set once, the same in
-  every environment, and `tunable` may change per environment within its
-  bounds. A field with no `x-pacto-tier` reads `contract`;
-- `classes`: the enum of the `class` property;
+  with its type, bounds, enum and `tier`: `contract` is the same in every
+  environment and `tunable` may change per environment within its bounds. A
+  field with no `x-pacto-tier` reads `contract`;
+- `classes`: the enum of the `class` property, empty when the interface has
+  none and each environment's adapter decides;
 - `guarantees`: the interfaces that declare guarantees;
 - `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
   `pacto validate` accepts once its commented fields have values.
@@ -180,7 +180,9 @@ An invalid newest revision reads `acceptance-unknown`. Inferred and contributed 
 `OfferingNotAccepted` counts the known exclusions per reason.
 `OFFERING_ACCEPTANCE_UNKNOWN` counts the providers Pacto could not check and
 makes the answer `partial`, so a missing offering means unknown. Discovered,
-user-authored and starter offerings follow the same rule. A person
+user-authored and starter offerings follow the same rule. An offering only
+invalid revisions declare reads `OFFERING_INVALID` and makes the list
+`partial`. A person
 turns an inferred offering into one you may consume with
 [Accept an inferred offering](inferred-offerings.md#accept-an-inferred-offering).
 

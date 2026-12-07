@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -23,6 +22,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -224,8 +224,17 @@ func sha256Hex(b []byte) string {
 // signed chart is held for a person; read the entries that list producer then.
 func producerPublisherKeys(context.Context) (openpgp.EntityList, bool) { return nil, false }
 
-// helmClient fetches charts from Helm https repositories.
-var helmClient = &http.Client{Timeout: time.Minute}
+// helmClient fetches charts from Helm https repositories: a redirect is
+// followed only to another https address, at most 10 hops.
+var helmClient = &http.Client{Timeout: time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return fmt.Errorf("refusing the redirect to %s: a chart is imported over https only", req.URL.Redacted())
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
+}}
 
 // helmFetch is the body at u, at most limit bytes; errHelmNotFound when
 // the server answers 404.
@@ -245,8 +254,8 @@ func helmFetch(ctx context.Context, u string, limit int64) ([]byte, error) {
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%s answered %s", u, resp.Status)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err == nil && int64(len(b)) > limit {
+	b, err := boundio.ReadAll(resp.Body, limit)
+	if errors.Is(err, boundio.ErrTooLarge) {
 		err = fmt.Errorf("%s is over the %d bytes Pacto reads", u, limit)
 	}
 	return b, err

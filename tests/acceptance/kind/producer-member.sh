@@ -88,6 +88,12 @@ dump_member() {
   kubectl --context "kind-$MEMBER" -n "$APP_NS" get stages,operations,kustomizations -o yaml || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs "deploy/$INSTALLER" --tail=200 || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/pacto-operator-crossplane-adapter --tail=200 || true
+  # A Provider with no status means the member's Crossplane never reconciled
+  # it: its revisions, events and logs say why.
+  echo "--- member: Crossplane provider revisions, events and logs ---"
+  kubectl --context "kind-$MEMBER" get providerrevisions.pkg.crossplane.io -o yaml || true
+  kubectl --context "kind-$MEMBER" -n "$NS" get events --sort-by=.lastTimestamp || true
+  kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/crossplane --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_member; }; [ -z "$SIGSTORE_PID" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
@@ -194,7 +200,9 @@ KS_REPO="$PREG/platform/producers/kube-secret"
 # The producer is pinned by digest once published; until then the offering
 # names the digest the publish will write, so the plan is read before the
 # publish and the publish must write exactly it.
-KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"]}}')"
+# The plan's outputs name the Secret the Composition composes, named like the
+# resource: a composed Secret is allowed only as the declared connection Secret.
+KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"], secret: "{name}"}}')"
 kubectl config use-context "$CTX_H" >/dev/null
 mkdir -p "$WORK/kube-secret"
 cp "$FIX/member/xrd.yaml" "$FIX/member/composition.yaml" "$WORK/kube-secret/"

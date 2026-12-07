@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -51,6 +52,25 @@ func nameInferredMark(inf *contract.Inferred) string {
 	return " (name inferred from " + inf.Source + ")"
 }
 
+// printServiceBudgets says each Stage's error budget, or why they were not
+// read; nothing when they were not asked for.
+func printServiceBudgets(w io.Writer, b *fleet.ServiceErrorBudgets) {
+	if b == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Error budget (%s):\n", b.Read)
+	if b.Reason != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", b.Reason)
+	}
+	for _, r := range b.Items {
+		text := "unknown as of " + orDash(r.AsOf) + ": " + r.Why
+		if r.Remaining != nil {
+			text = fmt.Sprintf("%d%% left, from %s (%s) as of %s", *r.Remaining, r.Source, r.SourceType, r.AsOf)
+		}
+		_, _ = fmt.Fprintf(w, "  %s %s: %s\n", orDash(r.Environment), r.Stage, text)
+	}
+}
+
 func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string) error {
 	return formatResult(cmd, format, sv, func() error {
 		w := cmd.OutOrStdout()
@@ -78,6 +98,7 @@ func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string)
 		printServiceTargets(w, sv.Targets, sv.Meta.AsOf)
 		printExtensionChecks(w, sv.Revisions)
 		printServiceEdges(w, sv)
+		printServiceBudgets(w, sv.ErrorBudgets)
 		warnPartial(cmd, sv.Meta)
 		return nil
 	}, nil)
@@ -319,7 +340,7 @@ func printExternal(w io.Writer, rec fleet.ExternalRecord, into fleet.ExternalKey
 		_, _ = fmt.Fprintf(w, "           %d sources in all, across every consumer revision\n", rec.SourcesTotal)
 	}
 	if c := rec.Catalog; c != nil {
-		_, _ = fmt.Fprintf(w, "  catalog  %s %s entry %s\n", c.Origin, shortDigest(c.Digest), c.Entry)
+		_, _ = fmt.Fprintf(w, "  catalog  %s %s entry %s\n", c.Origin, digest.Short(c.Digest), c.Entry)
 	} else if rec.Folded == 0 {
 		_, _ = fmt.Fprintf(w, "  catalog  none (%s)\n", rec.JoinWords())
 	}
@@ -421,14 +442,6 @@ func printExternalProvider(w io.Writer, p *fleet.ExternalProvider) {
 	for _, l := range p.Lines() {
 		_, _ = fmt.Fprintln(w, "    "+l)
 	}
-}
-
-// shortDigest is a digest cut to its algorithm and first 12 hex characters.
-func shortDigest(d string) string {
-	if algo, hex, ok := strings.Cut(d, ":"); ok && len(hex) > 12 {
-		return algo + ":" + hex[:12] + "..."
-	}
-	return d
 }
 
 func printFleetExternal(cmd *cobra.Command, ev *fleet.ExternalView, format string) error {

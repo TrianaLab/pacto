@@ -113,20 +113,6 @@ func (s managedState) confirmed(ns, name string) bool {
 	return i >= 0 && slices.ContainsFunc(s.Confirmations, func(c placementConfirmation) bool { return c.Stage == s.Objects[i].UID })
 }
 
-// readState reads the private state from PlacementsConfigMap; none yet is
-// empty. A state that cannot be read or decoded is an error: Pacto then
-// cannot tell its Stages from hand-written ones and acts on none.
-func (r *EnvironmentReconciler) readState(ctx context.Context) (managedState, error) {
-	s, _, err := r.readPrivate(ctx)
-	return s, err
-}
-
-// readPrivate reads PlacementsConfigMap: the private state, with the
-// namespace candidates the last pass listed, and the rows.
-func (r *EnvironmentReconciler) readPrivate(ctx context.Context) (managedState, []delivery.PlacementRow, error) {
-	return readPlacements(ctx, r.APIReader, r.Namespace)
-}
-
 // readPlacements reads PlacementsConfigMap in namespace through reader: the
 // reconciler's and the uninstall hook's one decoding of the private state.
 func readPlacements(ctx context.Context, reader client.Reader, namespace string) (managedState, []delivery.PlacementRow, error) {
@@ -251,19 +237,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		row.Reason = why
 		return nil
 	}
-	applier, why := r.applierOf(ctx, st, ns, svc.Name, e.manager)
-	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
-		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
-	}
-	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
-		applier, why = pointer, ""
-	}
-	var upstream *delivery.StageRef
-	if why == "" && e.upstream != "" && e.remote == nil {
-		if upstream = refs[e.upstream]; upstream == nil {
-			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
-		}
-	}
+	applier, upstream, why := r.stageInputs(ctx, st, svc, e, name, refs)
 	if why != "" {
 		row.Reason = why
 		return nil
@@ -294,6 +268,26 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	}
 	row.Stage = ns + "/" + name
 	return ref
+}
+
+// stageInputs are the applier the managed Stage name of e applies through
+// and the in-cluster Stage of its upstream rung, or why it cannot have them.
+func (r *EnvironmentReconciler) stageInputs(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv,
+	name string, refs map[string]*delivery.StageRef) (delivery.ApplyRef, *delivery.StageRef, string) {
+	applier, why := r.applierOf(ctx, st, e.row.Placement.Namespace, svc.Name, e.manager)
+	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
+		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
+	}
+	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
+		applier, why = pointer, ""
+	}
+	var upstream *delivery.StageRef
+	if why == "" && e.upstream != "" && e.remote == nil {
+		if upstream = refs[e.upstream]; upstream == nil {
+			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
+		}
+	}
+	return applier, upstream, why
 }
 
 // createManaged creates want and records its UID in the private state.

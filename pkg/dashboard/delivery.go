@@ -96,9 +96,13 @@ type DeliveryError struct {
 	Plan *delivery.PlanAnswer `json:"plan,omitempty"`
 	// Differs is, on PlanStale, the bound field that alone explains the
 	// difference; empty when something else moved.
-	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both, or cause); empty when something else moved"`
+	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both or cause); empty when something else moved"`
 	// Refusals is, on a refused block plan, every refusal the plan holds.
 	Refusals []refusal.Refusal `json:"refusals,omitempty" doc:"On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them"`
+	// BlockPlan is, on a refused block plan, the plan beside its refusals
+	// (the draft's declarations and files, the intent digest, the grade),
+	// as pacto block plan and pacto_block_plan answer it.
+	*BlockPlan
 }
 
 func (e *DeliveryError) Error() string { return string(e.Code) + ": " + e.Detail }

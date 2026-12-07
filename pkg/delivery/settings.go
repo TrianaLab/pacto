@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 )
 
 // The signed settings declaration: the installation's whole values
@@ -14,7 +16,7 @@ import (
 // settings-<n> tag of <registry>/pacto-settings. The operator reconciles the
 // newest one it verifies.
 const (
-	PredicateSettings    = "delivery.pacto.trianalab.io/settings/v1"
+	PredicateSettings    = predicate.Settings
 	SettingsArtifactType = "application/vnd.pacto.settings.v1+yaml"
 	SettingsTagPrefix    = "settings-"
 	// LadderTagPrefix tags each platform map declaration, ladder-<n> of
@@ -44,12 +46,7 @@ type SettingsDeclaration struct {
 
 // SettingsStatement is a signed settings declaration; its one subject is
 // settings.yaml with the sha256 of the values.
-type SettingsStatement struct {
-	Type          string              `json:"_type"`
-	Subject       []Subject           `json:"subject"`
-	PredicateType string              `json:"predicateType"`
-	Predicate     SettingsDeclaration `json:"predicate"`
-}
+type SettingsStatement = PredicateStatement[SettingsDeclaration]
 
 // settingsSubject is the subject a declaration of values names.
 func settingsSubject(values string) []Subject {

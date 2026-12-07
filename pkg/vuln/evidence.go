@@ -72,6 +72,19 @@ type Options struct {
 	MaxScanAge time.Duration
 }
 
+// DurationText is d as a Go duration without its zero tail, as a person
+// writes it: 168h, 90m, 1h30m.
+func DurationText(d time.Duration) string {
+	t := d.String()
+	if strings.HasSuffix(t, "m0s") {
+		t = strings.TrimSuffix(t, "0s")
+	}
+	if strings.HasSuffix(t, "h0m") {
+		t = strings.TrimSuffix(t, "0m")
+	}
+	return t
+}
+
 func (o Options) maxAge() time.Duration {
 	if o.MaxScanAge <= 0 {
 		return DefaultMaxScanAge

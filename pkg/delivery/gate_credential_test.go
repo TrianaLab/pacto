@@ -20,8 +20,8 @@ func TestProviderCredentialIsABearerFromItsSecret(t *testing.T) {
 		_, _ = w.Write([]byte(`{"subject":"` + dA + `","result":"Fail","message":"no"}`))
 	}))
 	defer srv.Close()
-	ps, err := ParseProviders(`[{"name":"plain","type":"http","url":"` + srv.URL + `"},` +
-		`{"name":"checks","type":"http","url":"` + srv.URL + `","token":"literal","credential":{"secretKeyRef":{"name":"checks","key":"token"}}}]`)
+	ps, err := ParseProviders(`[{"name":"plain","type":"http","url":"` + srv.URL + `","allowPrivate":true},` +
+		`{"name":"checks","type":"http","url":"` + srv.URL + `","allowPrivate":true,"token":"literal","credential":{"secretKeyRef":{"name":"checks","key":"token"}}}]`)
 	if err != nil || ps[1].Token != "" || ps[1].Credential.SecretKeyRef.Name != "checks" {
 		t.Fatalf("parsed %+v %v: no JSON sets the token", ps, err)
 	}
@@ -56,7 +56,7 @@ func TestUnsignedVerdictHoldsProduction(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"subject": dA, "result": "Pass", "citation": map[string]string{"q": "1"}})
 	}))
 	defer srv.Close()
-	gates, err := NewGates([]ProviderConfig{{Name: "hook", Type: ProviderHTTP, URL: srv.URL}}, nil, openAny)
+	gates, err := NewGates([]ProviderConfig{{Name: "hook", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true}}, nil, openAny)
 	if err != nil {
 		t.Fatal(err)
 	}

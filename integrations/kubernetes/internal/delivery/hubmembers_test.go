@@ -514,8 +514,9 @@ func TestMemberHandoffPublishesApprovedMembers(t *testing.T) {
 
 // TestOperatorCountsAutomaticJoinUnderItsRecorderKey: a join this hub's
 // recorder signed for a produced cluster makes it a member under the hub's
-// own pin signer, with no approver signer; without the pin signer, or once
-// the member's key changes, it stays pending.
+// own pin signer, with no approver signer; without the pin signer, under a
+// record trust whose requirePostQuantum lists record (the recorder key is
+// classical), or once the member's key changes, it stays pending.
 func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
 	e := newPeerEnv(t)
 	_, rec, _ := ed25519.GenerateKey(rand.Reader)
@@ -536,9 +537,10 @@ func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
 	if _, _, err := deliveryrecord.PushClusterJoin(t.Context(), repo, b); err != nil {
 		t.Fatal(err)
 	}
+	var rule []string
 	state := func(pin []byte) delivery.ClusterJoinState {
 		o := e.options(false)
-		o.Policy, o.PinSigner = delivery.ClassPolicy{}, pin
+		o.Policy, o.PinSigner, o.RequirePostQuantum = delivery.ClassPolicy{}, pin, rule
 		list, _ := (&peerReader{o: o}).joinsLocked(t.Context())
 		for _, c := range list.Clusters {
 			if c.UID == eu.uid {
@@ -554,6 +556,11 @@ func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
 	if st := state(nil); st.State != delivery.JoinPending {
 		t.Fatalf("counted with no pin signer: %+v", st)
 	}
+	rule = []string{delivery.KindRecord}
+	if st := state(pinSigner); st.State != delivery.JoinPending {
+		t.Fatalf("counted a classical recorder's join under requirePostQuantum: %+v", st)
+	}
+	rule = nil
 	e.publish(t, newPeer(peerEU, "vcluster"), e.now)
 	if st := state(pinSigner); st.State != delivery.JoinPending || st.ApprovedKeyID == st.KeyID {
 		t.Fatalf("counted under another key: %+v", st)

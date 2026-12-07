@@ -1,7 +1,9 @@
-# The Configuration package behind the agent-sandbox offering: the XRD and
-# one Composition per RuntimeClass. Each composes kubernetes-sigs/
-# agent-sandbox objects, so its controller must run. Functions are pinned
-# by digest; the comment names the release the digest was read from.
+# The Configuration package of the agent-sandbox interface: its XRD, which
+# every agent-sandbox adapter package depends on, and the Compositions
+# starter 1.0.0 composites name, frozen for this release: no new provision
+# picks one, and each composite moves to its adapter's Composition on its
+# next provision. Functions are pinned by digest; the comment names the
+# release the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

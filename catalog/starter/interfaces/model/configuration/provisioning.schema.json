@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model",
+  "description": "The common core of an OpenAI-compatible model endpoint for one service, with a quota per calling workload: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "class"
+  ],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The model: each adapter serves its own models (the classes it maps), and an environment allows only the models its installation lists in platform.allowed.models. The starter adapters serve granite-3-1-8b and gpt-oss-20b in the cluster (kserve) and claude-sonnet-4-5 from Anthropic (envoyAiGateway).",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-allowed": "models",
+      "x-pacto-tier": "contract"
+    },
+    "requestsPerMinute": {
+      "type": "integer",
+      "description": "The requests per minute each calling workload may send.",
+      "minimum": 1,
+      "maximum": 600,
+      "default": 60,
+      "x-pacto-tier": "tunable"
+    },
+    "maxContextTokens": {
+      "type": "integer",
+      "description": "The longest context a request may use, in tokens; a self-hosted model is served with it.",
+      "minimum": 1024,
+      "maximum": 131072,
+      "default": 8192,
+      "x-pacto-tier": "contract"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

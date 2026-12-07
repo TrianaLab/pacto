@@ -208,7 +208,7 @@ func TestShortRef(t *testing.T) {
 		want  string
 	}{
 		{"ghcr.io/org/svc:1.0.0", "svc:1.0.0"},
-		{"ghcr.io/org/svc@sha256:abc123def456789", "svc@sha256:abc123d"},
+		{"ghcr.io/org/svc@sha256:abc123def456789", "svc@sha256:abc123def456…"},
 		{"ghcr.io/org/svc@sha256:short", "svc@sha256:short"},
 		{"simple-ref", "simple-ref"},
 		{"registry.io/a/b/deep:2.0.0", "deep:2.0.0"},

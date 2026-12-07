@@ -34,6 +34,8 @@ func TestClassifyManifest(t *testing.T) {
 		{"typed service", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: KindService}, LayerMediaType), KindService, true, false},
 		{"typed template", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: KindTemplate}, LayerMediaType), KindTemplate, true, false},
 		{"typed offering", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: KindOffering}, LayerMediaType), KindOffering, true, false},
+		{"typed interface", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: KindInterface}, LayerMediaType), KindInterface, true, false},
+		{"typed adapter", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: KindAdapter}, LayerMediaType), KindAdapter, true, false},
 		{"typed with no kind", manifestJSON(t, BundleArtifactType, nil, LayerMediaType), KindService, true, false},
 		{"typed with an unknown kind", manifestJSON(t, BundleArtifactType, map[string]string{AnnotationKind: "robot"}, LayerMediaType), KindService, true, false},
 		{"index entry", manifestJSON(t, "application/vnd.pacto.index.entry.v1+json", nil, LayerMediaType), "", false, true},

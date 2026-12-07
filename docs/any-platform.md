@@ -92,6 +92,36 @@ and a platform that mirrors the route would drop the rest
 - Pacto stores no platform credential and writes nothing to the platform. The platform holds
   only a reader token and its own signing key.
 
+## Map your XRD to an interface
+
+A platform that already runs its own Crossplane API keeps it. Pacto drafts an
+adapter that maps the XRD to a canonical interface, and the services that use
+it read the interface's core:
+
+1. `pacto fleet offerings --inferred` names the interfaces each XRD may
+   implement and prints the `--implements` command.
+2. This command drafts it:
+   `pacto block plan adapter/<name> --start inferred:<ref> --implements <interface>@sha256:<digest>`.
+   A core field lands on the XRD field of its name, a camelCase suffix of it (`pgVersion`) or, for a size
+   such as `storageGi`, the string field of its stem with the format `{}Gi`.
+   A connection key the platform names differently goes in `outputs.keyMap`.
+   Each other XRD field becomes a platform-owned extension, set in the
+   offering's binding. Each Composition that names a class serves it; a class
+   none serves reads `ADAPTER_PARTIAL_COVERAGE`.
+3. `pacto block publish` signs it as a person.
+4. `pacto block test <adapter ref> --live --binding <offering>@<environment>
+   --attach` provisions each served class with your kube credentials, checks
+   the connection Secret's key names, the status and the composed kinds,
+   records the hashes of the XRD and of each class Composition, and attaches
+   the signed conformance proof. The dashboard and the shared HTTP `/mcp`
+   answer `LiveTestNeedsLocalCredentials`.
+5. Bind the adapter in your offering with
+   `pacto block plan offering/<name> --set adapters.<env>.ref=<adapter ref>`.
+
+A later change to the XRD or a class Composition makes the provision gate
+refuse the binding with `AdapterNotConformant`, naming what drifted, until a
+new live test attaches a fresh proof.
+
 ## Further worked examples
 
 - [Port Ocean](https://github.com/TrianaLab/pacto-plugins/tree/main/examples/port-ocean)

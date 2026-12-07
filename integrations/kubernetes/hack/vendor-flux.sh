@@ -9,7 +9,8 @@
 # scenario upgrades from (the latest patch of the previous minor). The script
 # edits no document: the chart's templates/idp/flux.yaml adds labels, keep and
 # the lockdown arguments at render time. VERSION, written last, lists the
-# sha256 of every file so make flux-vendor-check refuses a hand edit.
+# digest ghcr.io serves for each controller image and the sha256 of every file,
+# so make flux-vendor-check refuses a hand edit.
 set -euo pipefail
 
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
@@ -71,11 +72,28 @@ function flush() {
 END { flush() }
 ' "$work/install.yaml"
 
+# digest_of IMAGE — the manifest digest ghcr.io serves for IMAGE (repo:tag),
+# read anonymously over the OCI distribution API: the kind scenarios pull each
+# controller by it (lib.sh vendored_flux_image).
+digest_of() {
+	local repo=${1#ghcr.io/} tag token
+	tag=${repo##*:} repo=${repo%:*}
+	token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | sed -E 's/.*"token":"([^"]+)".*/\1/')
+	curl -fsSI -H "Authorization: Bearer $token" \
+		-H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+		"https://ghcr.io/v2/$repo/manifests/$tag" | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}' | tr -d '\r'
+}
+
 {
 	echo "version: $version"
 	echo "source: $base/install.yaml"
 	echo "sha256: $sum"
 	echo "upgradeFrom: $upgrade_from"
+	for image in $(cd "$out" && awk '$1 == "image:" {print $2}' deployment-*.yaml); do
+		digest=$(digest_of "$image")
+		[ -n "$digest" ] || { echo "ghcr.io gave no digest for $image" >&2; exit 1; }
+		echo "image: $image@$digest"
+	done
 	(cd "$out" && sha256 -- *.yaml)
 } >"$work/VERSION"
 mv "$work/VERSION" "$out/VERSION"

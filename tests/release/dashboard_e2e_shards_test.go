@@ -1,6 +1,7 @@
 package release
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -11,9 +12,9 @@ import (
 
 // legShard is one dashboard-e2e matrix entry.
 type legShard struct {
-	Leg   string `yaml:"leg"`
-	Shard int    `yaml:"shard"`
-	Of    int    `yaml:"of"`
+	Leg   string `yaml:"leg" json:"leg"`
+	Shard int    `yaml:"shard" json:"shard"`
+	Of    int    `yaml:"of" json:"of"`
 }
 
 // TestDashboardE2EShardsEveryLegOnce: dashboard-e2e shards the browser suite by
@@ -24,11 +25,6 @@ func TestDashboardE2EShardsEveryLegOnce(t *testing.T) {
 	root := repoRoot(t)
 	var wf struct {
 		Jobs map[string]struct {
-			Strategy struct {
-				Matrix struct {
-					Include []legShard `yaml:"include"`
-				} `yaml:"matrix"`
-			} `yaml:"strategy"`
 			Steps []wfStep `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
@@ -40,7 +36,18 @@ func TestDashboardE2EShardsEveryLegOnce(t *testing.T) {
 		t.Fatal("ci.yml has no dashboard-e2e job")
 	}
 
-	checkLegShards(t, job.Strategy.Matrix.Include)
+	// The matrix is the changes job's selection: every shard of the map, or
+	// the changed specs alone.
+	if !strings.Contains(readFile(t, root, ".github", "workflows", "ci.yml"), "include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}") {
+		t.Error("dashboard-e2e no longer takes its matrix from the changes job (dashboard_e2e)")
+	}
+	var sel struct {
+		E2E []legShard `json:"e2e"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, root, ".github", "ci-selection-dashboard.json")), &sel); err != nil {
+		t.Fatal(err)
+	}
+	checkLegShards(t, sel.E2E)
 
 	run := ""
 	for _, s := range job.Steps {

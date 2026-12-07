@@ -23,10 +23,12 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -122,11 +124,17 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root"),
-		Provisioned: provisionedReader(cmd)}).CheckOfferings()
+		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
+	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
+		svc := app.NewService(nil, nil)
+		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)
+	}
 	if d.revisionEvidence != nil {
 		c.Vulnerabilities = d.revisionEvidence
 	}
+	detected, _ := cmd.Flags().GetString("detected")
+	c.Interfaces = app.DetectedInterfaces(dyn, detected, d.newDeliveryRegistry(), time.Now)
+	c.AdapterProofs = app.NewService(nil, nil).DetectedAdapterProofs(detected)
 	return c, ns, nil
 }
 
@@ -151,17 +159,18 @@ func provisionedFrom(urls ...string) func(context.Context) ([]fleet.RawProvision
 	return evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, urls...)
 }
 
-// promoteMembers reads, for each promote, the approved members of the hub dyn
-// reaches, from the registry what its operator detected (--detected)
-// advertises; nil without --detected.
-func promoteMembers(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) func(context.Context, string, map[string]bool) delivery.Members {
+// promoteJoins resolves, for each promote, the hub dyn reaches from the
+// registry what its operator detected (--detected) advertises: its approved
+// members and the Stages they record are read from it; nil without
+// --detected.
+func promoteJoins(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) *app.JoinOptions {
 	detected, _ := cmd.Flags().GetString("detected")
 	if detected == "" {
 		return nil
 	}
-	return app.NewService(nil, nil).PlanMembers(&app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
 		return joinsOn(ctx, dyn, "", detected, policyNS)
-	}})
+	}}
 }
 
 func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
@@ -202,7 +211,7 @@ func newDeliveryDescribeCommand(v *viper.Viper) *cobra.Command {
 				t, ok = delivery.TypeByID("delivery.pacto.trianalab.io/" + args[0])
 			}
 			if !ok {
-				return fmt.Errorf("unknown operation type %q; see `pacto delivery types`", args[0])
+				return refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", args[0]))
 			}
 			return formatResult(cmd, v.GetString(outputFormatKey), t, func() error {
 				w := cmd.OutOrStdout()
@@ -407,6 +416,10 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	for _, v := range p.Verdicts {
 		printVerdict(w, "  ", v)
 	}
+	printPlanWaves(w, p.Waves)
+	if p.ErrorBudget != nil {
+		_, _ = fmt.Fprintln(w, "budget:    "+budgetText(*p.ErrorBudget))
+	}
 	printPlanManifests(w, p)
 	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
@@ -420,6 +433,25 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	printPrecedent(w, p.Precedent)
 	for _, n := range p.Next {
 		_, _ = fmt.Fprintf(w, "next:      %s\n", n)
+	}
+}
+
+// printPlanWaves prints the waves pacto.waves moves the version through,
+// one line each with at most five of its Stages, marking the Stage's own.
+func printPlanWaves(w io.Writer, p *delivery.WavePlan) {
+	if p == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "waves:     this Stage is in wave %d of %d\n", p.Current, len(p.Waves))
+	for _, wave := range p.Waves {
+		names := make([]string, 0, 5)
+		for _, t := range wave.Stages[:min(len(wave.Stages), 5)] {
+			names = append(names, t.Stage+" "+t.State)
+		}
+		if more := len(wave.Stages) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("+%d more", more))
+		}
+		_, _ = fmt.Fprintf(w, "  wave %d %s: %s\n", wave.Number, wave.State, strings.Join(names, ", "))
 	}
 }
 
@@ -464,7 +496,7 @@ func printPlanValues(w io.Writer, p delivery.PlanAnswer) {
 	if m["valuesFile"] == "" {
 		return
 	}
-	line := strings.TrimSpace(m["valuesFile"]+" "+shortDigest(m["valuesDigest"])) + " in " + shortDigest(p.To)
+	line := strings.TrimSpace(m["valuesFile"]+" "+digest.Short(m["valuesDigest"])) + " in " + digest.Short(p.To)
 	if i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GatePublished }); i >= 0 &&
 		p.Verdicts[i].Result == delivery.Pass && p.Verdicts[i].Citation["upstream"] != "" {
 		line += " (the digest " + p.Verdicts[i].Citation["upstream"] + " verified)"
@@ -528,7 +560,7 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	}
 	for _, c := range p.Changes {
 		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
-			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+			"offering " + strings.TrimSuffix(c.Offering+"@"+digest.Short(c.OfferingDigest), "@")}
 		if c.Class != "" {
 			parts = append(parts, "class "+c.Class)
 		}
@@ -1063,7 +1095,9 @@ func historyFilters(cmd *cobra.Command, all bool, now time.Time) (since, until t
 	}
 	if since, err = whenFlag(cmd, "since", now); err == nil {
 		if until, err = whenFlag(cmd, "until", now); err == nil {
-			err = delivery.CheckWindow(since, until)
+			if err = delivery.CheckWindow(since, until); err != nil {
+				err = refusal.New(refusal.ArgumentInvalid, "--until", err.Error())
+			}
 		}
 	}
 	return since, until, of, err
@@ -1075,7 +1109,7 @@ func whenFlag(cmd *cobra.Command, name string, now time.Time) (time.Time, error)
 	v, _ := cmd.Flags().GetString(name)
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, fmt.Errorf("--%s %w", name, err)
+		return t, refusal.New(refusal.ArgumentInvalid, "--"+name, "--"+name+" "+err.Error())
 	}
 	return t, nil
 }

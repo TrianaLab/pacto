@@ -84,6 +84,23 @@ type InstallationDeclared struct {
 	// snapshot key), the identity a federated read checks cycles by; empty
 	// when it advertises none.
 	Identity string
+	// ScanMaxAge is the installation's vulnerabilities.scanMaxAge, the scan
+	// age fleet affected applies when a query names none; zero when the
+	// operator does not advertise it.
+	ScanMaxAge time.Duration
+}
+
+// InstallationScanMaxAge is the scan age the installation cfg reads
+// declares: zero with no reader, an unread detection or none advertised,
+// and then vuln.DefaultMaxScanAge applies.
+func InstallationScanMaxAge(ctx context.Context, cfg func(context.Context) (*InstallationDeclared, SourceState)) time.Duration {
+	if cfg == nil {
+		return 0
+	}
+	if d, _ := cfg(ctx); d != nil {
+		return d.ScanMaxAge
+	}
+	return 0
 }
 
 // InstallationInput is what a host knows when it answers: the declared block

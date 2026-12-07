@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -104,7 +105,18 @@ const readinessNote = " A promote into a production Stage plans pacto.readiness 
 const vulnerabilityNote = " A Stage with gates.vulnerabilities plans pacto.vulnerabilities over the signed evidence attached to the version's images; " +
 	"its citation code says why: VulnerabilityBlocksPromotion (a Fail naming the ids) rejects it until a fixed version, a VEX statement or an owner's exception covers them, " +
 	"and VulnerabilityUnknown, ScanTooOld or EvidenceUnsigned (no readable, fresh or trusted evidence) " +
-	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence."
+	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence. " +
+	"Its citation names the minSeverity and maxScanAge it applied: the installation's vulnerabilities settings, or a Stage value only where stricter." +
+	wavesNote
+
+// wavesNote says how an agent reads the waves gate of a Stage that opts
+// into it.
+const wavesNote = " A Stage with gates.waves plans pacto.waves, and plan.waves lists every wave of the service's Stages in the environment and the current one: " +
+	"WavePending waits until the earlier waves verified the version and their wait passed, WaveFailed (the version failed on an earlier Stage) asks a person to approve the next wave, " +
+	"and WavesUnknown asks a person to accept the unknown; a verdict noted WAVES_MISMATCH names the Stages that declare other waves." + budgetNote
+
+// budgetNote says how an agent reads the error budget gate.
+const budgetNote = " gates.errorBudget plans pacto.errorbudget (plan.errorBudget): ErrorBudgetLow asks a person to approve, ErrorBudgetUnknown to accept the unknown."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human
@@ -128,7 +140,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		}
 		t, ok := delivery.TypeByID(a.Type)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "type", fmt.Sprintf("unknown operation type %q", a.Type))
+			return nil, nil, refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", a.Type))
 		}
 		r, err := jsonResult(struct {
 			delivery.OperationType
@@ -266,6 +278,11 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	}
 }
 
+// deliveryWritesInstructions name the write tools where the caller's identity
+// registers them, so an agent finds the propose step without a catalog.
+const deliveryWritesInstructions = "For your identity this server serves pacto_delivery_operation_propose, which proposes a plan by its intent digest, " +
+	"and pacto_delivery_cancel, which withdraws a proposal that has not run. Neither approves: a plan whose floor needs a person is Held until one decides."
+
 // noProposeNote ends a status answer on a server that registered no write
 // tools, so its offers are not read as something this server can do.
 const noProposeNote = "; this MCP server registers no propose tool for your identity; a person proposes from the CLI or the dashboard"
@@ -291,7 +308,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_status",
 		Annotations: readOnly(true),
-		Description: "Where each Stage of one service stands, as you can see it: the version and contract each runs, whether it is " +
+		Description: "Where each Stage of one service you may read stands: the version and contract each runs, whether it is " +
 			"verified and still watched after release (the newest re-check with its verdicts and citations), its Ready condition with " +
 			"what fixes it, the manager that applies each Stage's workloads (applier, observed, with evidence and asOf), " +
 			"which must read Adopted or Unmanaged for a promote, its candidate, frozen or auto-hold, changes waiting for a person, its level, and offers: each action " +
@@ -501,11 +518,15 @@ func requestSchema(extra ...string) map[string]any {
 		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
 		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
 			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
-		"replicas":        {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
-		"expires_at":      {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
-		"claim":           {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
-		"key":             {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
-		"role":            {Type: "string", Enum: delivery.BreakGlassRoles, Description: "break-glass: the fixed role to elevate to in the Stage's namespace"},
+		"replicas":   {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
+		"expires_at": {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
+		"claim":      {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
+		"key":        {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
+		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
+		// as the CLI and the dashboard answer it; a schema enum would refuse it
+		// first with ArgumentInvalid, a second code for one mistake.
+		"role": {Type: "string", Description: "break-glass: the fixed role to elevate to in the Stage's namespace, " +
+			strings.Join(delivery.BreakGlassRoles, " or ")},
 		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, at most the installation's window"},
 		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}

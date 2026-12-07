@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -34,7 +35,7 @@ func TestMergeRevision_FillsEmptyAndUnionsSources(t *testing.T) {
 		len(existing.Skills) == 0 || len(existing.Docs) == 0 || existing.ResolvedRef == "" {
 		t.Errorf("empty projections should be filled from the second source: %+v", existing)
 	}
-	if !containsStr(existing.Sources, "oci") || !containsStr(existing.Sources, "local") {
+	if !slices.Contains(existing.Sources, "oci") || !slices.Contains(existing.Sources, "local") {
 		t.Errorf("sources should union: %v", existing.Sources)
 	}
 }
@@ -265,7 +266,7 @@ func TestMergeTarget_FreshnessLabelsAndConflicts(t *testing.T) {
 	if existing.Stale {
 		t.Error("merged stale should be false when one source is fresh")
 	}
-	if !containsStr(existing.Sources, "inventory") || !containsStr(existing.Sources, "k8s") {
+	if !slices.Contains(existing.Sources, "inventory") || !slices.Contains(existing.Sources, "k8s") {
 		t.Errorf("sources should union: %v", existing.Sources)
 	}
 }
@@ -338,7 +339,7 @@ func TestBuild_ComplementaryMerge(t *testing.T) {
 		if r.Lock == nil {
 			t.Error("merge should fill the lock from the second source")
 		}
-		if !containsStr(r.Sources, "oci") || !containsStr(r.Sources, "locks") {
+		if !slices.Contains(r.Sources, "oci") || !slices.Contains(r.Sources, "locks") {
 			t.Errorf("revision should retain both contributing sources: %v", r.Sources)
 		}
 	}

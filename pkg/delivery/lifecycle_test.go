@@ -495,3 +495,43 @@ func TestAdmitPrincipalCodesUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovalGateRefusesAuthorAndAuthorAliases: the person who asked for a
+// change never decides it, whoever they sign in as: their own name in
+// another case or padding, the name an agent asserted it acts for, and the
+// same person through another authenticator, whose username prefix differs
+// (sec-c A2).
+func TestApprovalGateRefusesAuthorAndAuthorAliases(t *testing.T) {
+	at := time.Unix(1_000_000, 0)
+	for _, c := range []struct {
+		name, actor, onBehalfOf, by string
+		class                       ActorClass
+	}{
+		{"author", "oidc:dana@example.com", "", "oidc:dana@example.com", ClassHuman},
+		{"author in another case", "oidc:dana@example.com", "", "OIDC:Dana@Example.com ", ClassHuman},
+		{"author through another client prefix", "oidc:dana@example.com", "", "corp:dana@example.com", ClassHuman},
+		{"author through an unprefixed authenticator", "oidc:dana@example.com", "", "dana@example.com", ClassHuman},
+		{"the person an agent acts for", "system:serviceaccount:agents:bot", "dana@example.com", "dana@example.com", ClassAgent},
+		{"that person under their prefixed username", "system:serviceaccount:agents:bot", "dana@example.com", "oidc:dana@example.com", ClassAgent},
+		{"that person named with a prefix, signed in without", "system:serviceaccount:agents:bot", "oidc:dana@example.com", "dana@example.com", ClassAgent},
+	} {
+		spec := OperationSpec{IntentDigest: "sha256:i", Actor: Actor{User: c.actor}}
+		if c.onBehalfOf != "" {
+			spec.OnBehalfOf = &Principal{User: c.onBehalfOf}
+		}
+		st := OperationStatus{Phase: PhaseHeld, ActorClass: c.class}
+		a := ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: Approve, By: c.by}
+		if code, why := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed); code != refusal.OwnChange {
+			t.Errorf("%s: got %q %q, want OwnChange", c.name, code, why)
+		}
+	}
+	// Another person still decides, and a prefix alone names nobody.
+	spec := OperationSpec{IntentDigest: "sha256:i", Actor: Actor{User: "oidc:dana@example.com"}}
+	a := ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: Approve, By: "oidc:erin@example.com"}
+	if code, why := ApprovalRefusal(spec, OperationStatus{Phase: PhaseHeld, ActorClass: ClassHuman}, "u1", a, at, ClassPolicy{}, 0, allowed); code != "" {
+		t.Errorf("another person: %q %q", code, why)
+	}
+	if samePerson("oidc:", "corp:") {
+		t.Error("two bare prefixes name nobody")
+	}
+}

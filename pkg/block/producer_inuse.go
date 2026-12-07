@@ -46,17 +46,23 @@ func producerInUse(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
 // producer is published under, and why the listing was not read whole.
 func offeringsNaming(ctx context.Context, k *Kernel, repo string) ([]Block, error) {
 	registry := strings.TrimSuffix(path.Dir(repo), "/platform/producers")
+	return listedWhere(ctx, k, KindOffering, registry, func(b Block) bool { return namesRepo(b, repo) })
+}
+
+// listedWhere is every block of kind the listing of registry holds that
+// match keeps (a listing that also answers other kinds is filtered here), read page by page, and why the listing was not read whole.
+func listedWhere(ctx context.Context, k *Kernel, kind Kind, registry string, match func(Block) bool) ([]Block, error) {
 	var out []Block
 	for cursor := ""; ; {
-		page, err := k.List(ctx, ListQuery{Kind: KindOffering, Registry: registry, Cursor: cursor})
+		page, err := k.List(ctx, ListQuery{Kind: kind, Registry: registry, Cursor: cursor})
 		if err != nil {
 			return out, err
 		}
 		if page.Partial != "" {
-			return out, errors.New("the offerings were read partially: " + page.Partial)
+			return out, errors.New("the " + string(kind) + " blocks were read partially: " + page.Partial)
 		}
 		for _, b := range page.Blocks {
-			if namesRepo(b, repo) {
+			if b.Kind == kind && match(b) {
 				out = append(out, b)
 			}
 		}
@@ -64,7 +70,7 @@ func offeringsNaming(ctx context.Context, k *Kernel, repo string) ([]Block, erro
 		case "":
 			return out, nil
 		case cursor:
-			return out, errors.New("the offering listing did not advance past " + cursor)
+			return out, errors.New("the " + string(kind) + " listing did not advance past " + cursor)
 		}
 		cursor = page.Next
 	}

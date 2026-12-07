@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 	orasremote "oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -352,7 +352,11 @@ func (c *Client) ReferrerDescriptors(ctx context.Context, repo, digest string) (
 		return out, err
 	}
 	var idx v1.ImageIndex
-	rec := &nextPageRecorder{base: remote.DefaultTransport}
+	base := c.oci.Transport(ctx) // the client's own: its scope guard and the run's ping cache
+	if base == nil {
+		base = remote.DefaultTransport
+	}
+	rec := &nextPageRecorder{base: base}
 	err = c.oci.Do(ctx, repo+"@"+digest, func(r name.Reference, opts []remote.Option) (err error) {
 		idx, err = remote.Referrers(r.(name.Digest), append(opts, remote.WithTransport(rec), noTagIndex)...)
 		return err
@@ -431,7 +435,7 @@ func (c *Client) Layer(ctx context.Context, repo, digest string) ([]byte, map[st
 		return nil, nil, err
 	}
 	defer func() { _ = rc.Close() }()
-	b, err := io.ReadAll(io.LimitReader(rc, maxLayer))
+	b, err := boundio.ReadAll(rc, maxLayer)
 	return b, m.Annotations, err
 }
 

@@ -40,17 +40,17 @@ const (
 	// TrustMountPath is where the trusted-producer-keys Secret is mounted.
 	TrustMountPath = "/etc/pacto/trust"
 
-	// RegistryMountPath is where an optional Docker config Secret is mounted. It is
-	// a DOCKER_CONFIG directory, so the server reads the registry through exactly
-	// the same credential policy as `pacto pull` — no second auth model.
-	RegistryMountPath = "/etc/pacto/registry"
+	volumeTrust = "trust"
 
-	// DockerConfigEnvVar points go-containerregistry's docker keychain at the
-	// mounted Secret.
-	DockerConfigEnvVar = "DOCKER_CONFIG"
+	// ManagedTrustMountPath is where the Evidence Server reads the trust
+	// config Pacto writes for the keys it issues (--trust-managed).
+	ManagedTrustMountPath = "/etc/pacto/trust-managed"
 
-	volumeTrust    = "trust"
-	volumeRegistry = "registry-credentials"
+	volumeManagedTrust = "trust-managed"
+
+	// checksumManagedTrust rolls the Evidence Server when the managed trust
+	// changes.
+	checksumManagedTrust = "pacto.trianalab.io/checksum-trust-managed"
 )
 
 // Labels returns the standard labels applied to all evidence resources.

@@ -23,8 +23,10 @@ var idpProfile = regexp.MustCompile(`profile[=: ]+["'\[{]?idp\b|hardened,idp\b|\
 // name. The docs are held like every other file.
 var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/"}
 
-// TestPlatformNeverIDP: outside history, no tracked file says
-// "IDP" for a platform or spells the platform profile and values key idp. A
+// TestPlatformNeverIDP: outside history and the two gates' own patterns
+// (this file and the platform-not-idp rule of the vocabulary, whose catches
+// spell the word), no tracked file says "IDP" for a platform or spells the
+// platform profile and values key idp. A
 // line that names idp beside platform (the chart's refusal, the readers
 // that count an older operator's idp as platform) is the pointer to the new
 // name, so it passes.
@@ -36,7 +38,7 @@ func TestPlatformNeverIDP(t *testing.T) {
 	}
 	for _, file := range nulFields(out) {
 		if strings.HasSuffix(file, "CHANGELOG.md") || strings.HasSuffix(file, "go.sum") || ownedElsewhere(file) ||
-			file == "tests/architecture/platform_wording_test.go" {
+			file == "tests/architecture/platform_wording_test.go" || file == "tests/architecture/testdata/vocabulary.yaml" {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(root, file)) //nolint:gosec // a tracked file under the repository root

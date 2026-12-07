@@ -1,7 +1,9 @@
-# A virtual Kubernetes cluster for one environment, run by vcluster in the
-# XR's namespace, with the Pacto member baseline installed inside it. The
-# offering's class picks the Composition (the named size); the Kubernetes
-# version is set once. Status names the Secret holding its kubeconfig and,
+# The XRD of the vcluster interface: a virtual Kubernetes cluster for one
+# environment with the Pacto member baseline installed inside it. The core
+# every adapter honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that
+# adapter's schema. The adapter's class picks the Composition; the
+# Kubernetes version is set once. Status names the Secret holding its kubeconfig and,
 # with ttlHours, when it expires; status.cluster is the identity Pacto reads
 # from a cluster an offering produces (the uid and installation key of the
 # member Pacto inside it and the issuer of its service account tokens). The
@@ -40,9 +42,13 @@ spec:
                     - {rule: self == oldSelf, message: kubernetesVersion is set once}
                 ttlHours:
                   type: integer
-                  description: How many hours after its creation the virtual cluster expires. Without it the virtual cluster never expires.
-                  minimum: 1
+                  description: How many hours after its creation the virtual cluster expires. Unset or 0 never expires.
+                  minimum: 0
                   maximum: 720
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

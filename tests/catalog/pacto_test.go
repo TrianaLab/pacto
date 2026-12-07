@@ -106,11 +106,11 @@ func TestPactoOfferingParameters(t *testing.T) {
 			t.Errorf("%s is %v, want a list of distinct names", f, p)
 		}
 	}
-	dup := map[string]any{"class": "pacto-installation", "registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"}, "memberClusters": []any{"eu-1", "eu-1"}}
+	dup := map[string]any{"registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"}, "memberClusters": []any{"eu-1", "eu-1"}}
 	if len(validation.BlockFindings(doc, dup, nil, nil, nil)) == 0 {
 		t.Error("a member cluster named twice is accepted")
 	}
-	values := map[string]any{"class": "pacto-installation", "registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"},
+	values := map[string]any{"registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"},
 		"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}
 	var codes []string
 	for _, f := range validation.BlockFindings(doc, values, nil, nil, nil) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -304,23 +305,27 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s is refused: no template key in the trust config may sign golden paths in %s", repo, repo))
 	}
 	var signer string
-	if err := publish.VerifyDigest(ctx, s.env().publishRegistry(), keysVerifier(keys, &signer), repo, digest); err != nil {
+	if err := verifyDigest(ctx, s.env().publishRegistry(), keysVerifier(*trust, "", keys, &signer), repo, digest); err != nil {
+		if r, ok := refusal.As(err); ok {
+			return step, r
+		}
 		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %v", repo, digest, err))
 	}
 	step.Status, step.Detail = fleet.StepStatusDone, "signed by "+signer+", a template key of the trust config"
 	return step, nil
 }
 
-// keysVerifier verifies a signature with the first of keys that verifies
-// it and names that key in *signer.
-func keysVerifier(keys []delivery.TrustedKey, signer *string) publish.BundleVerifier {
+// keysVerifier verifies a signature with the first of keys, of trust config
+// t, that verifies it under t's requirePostQuantum rule for kind (each
+// key's own kind when empty) and names that key in *signer.
+func keysVerifier(t delivery.TrustConfig, kind string, keys []delivery.TrustedKey, signer *string) publish.BundleVerifier {
 	return func(b, d []byte) (string, error) {
 		var errs []error
 		for _, k := range keys {
 			p, err := signing.PolicyOf(k)
 			if err == nil {
 				var pt string
-				if pt, err = publish.PolicyVerifier(p)(b, d); err == nil {
+				if pt, err = pqVerifier(t, cmp.Or(kind, k.Role, delivery.KindRecord), k, publish.PolicyVerifier(p))(b, d); err == nil {
 					*signer = keyName(k)
 					return pt, nil
 				}
@@ -329,6 +334,35 @@ func keysVerifier(keys []delivery.TrustedKey, signer *string) publish.BundleVeri
 		}
 		return "", errors.Join(errs...)
 	}
+}
+
+// pqVerifier is v, the check of a signature by k, under rule's
+// requirePostQuantum for kind (delivery.TrustConfig.PostQuantumAs): the
+// one rule every key-based signature Pacto reads goes through.
+func pqVerifier(rule delivery.TrustConfig, kind string, k delivery.TrustedKey, v publish.BundleVerifier) publish.BundleVerifier {
+	return func(b, d []byte) (string, error) {
+		var pt string
+		err := rule.PostQuantumAs(kind, k, func(b []byte) (err error) { pt, err = v(b, d); return err })(b)
+		return pt, err
+	}
+}
+
+// verifyDigest is publish.VerifyDigest answering the
+// PostQuantumSignatureRequired refusal a signature got, which VerifyDigest
+// answers in words, in place of its error.
+func verifyDigest(ctx context.Context, reg publish.Registry, verify publish.BundleVerifier, repo, digest string) error {
+	var pq *refusal.Refusal
+	err := publish.VerifyDigest(ctx, reg, func(b, d []byte) (string, error) {
+		pt, err := verify(b, d)
+		if r, ok := refusal.As(err); ok && r.Code == refusal.PostQuantumSignatureRequired {
+			pq = r
+		}
+		return pt, err
+	}, repo, digest)
+	if err != nil && pq != nil {
+		return pq
+	}
+	return err
 }
 
 // keyName names a trusted key for a person.
@@ -386,11 +420,7 @@ func renderVariables(t *pactify.Template, values map[string]any) ([]string, erro
 	if refused = append(refused, bad...); len(refused) > 0 {
 		return nil, &refused[0]
 	}
-	out := fstest.MapFS{}
-	for name, data := range rendered {
-		out[name] = &fstest.MapFile{Data: data}
-	}
-	t.FS = out
+	t.FS = mapFS(rendered)
 	lines := make([]string, len(notes))
 	for i, n := range notes {
 		lines[i] = n.Path + ": " + n.Message

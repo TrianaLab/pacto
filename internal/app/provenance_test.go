@@ -273,8 +273,8 @@ func TestProvenanceNamesAnUntrustedKey(t *testing.T) {
 	ref := pushSigned(t, reg, signing.Keyed(kp, ""))
 	p := checkerFor(reg).Check(t.Context(), "oci", ref, nil)
 	hint := signing.Hint(pub)
-	wantStatus(t, p, fleet.SignatureUnknown, "Signed with the public key "+hint[:12])
-	if p.Signature.Signer != hint || fleet.PublisherLabel(p.Signature) != "key:"+hint[:12] {
+	wantStatus(t, p, fleet.SignatureUnknown, "Claims a signature by the public key "+hint[:12])
+	if p.Signature.Signer != hint || fleet.PublisherLabel(p.Signature) != "claims key:"+hint[:12]+", not verified" {
 		t.Fatalf("signature %+v, label %q", p.Signature, fleet.PublisherLabel(p.Signature))
 	}
 }

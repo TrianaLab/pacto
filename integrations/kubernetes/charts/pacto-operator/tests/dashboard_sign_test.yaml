@@ -105,6 +105,33 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --dashboard-oci-secrets=read-creds
 
+  - it: TestDashboardDraftsTTLFlag
+    template: templates/deployment.yaml
+    set:
+      registry: ghcr.io/acme
+      dashboard.declare.registryCredentials.secretName: declare-push
+      dashboard.declare.draftsTTL: 72h
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --dashboard-drafts-ttl=72h
+
+  - it: renders no drafts TTL by default
+    template: templates/deployment.yaml
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--dashboard-drafts-ttl
+
+  - it: refuses a drafts TTL that is no duration
+    template: templates/deployment.yaml
+    set:
+      dashboard.declare.draftsTTL: a week
+    asserts:
+      - failedTemplate: {}
+
   - it: refuses a push Secret without a registry
     template: templates/deployment.yaml
     set:

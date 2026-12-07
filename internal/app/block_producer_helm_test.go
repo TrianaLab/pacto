@@ -370,3 +370,16 @@ func TestSignerNameFallsBackToKeyID(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestHelmClientRedirectPolicy: a chart import that starts on https follows
+// a redirect only to another https address.
+func TestHelmClientRedirectPolicy(t *testing.T) {
+	t.Parallel()
+	to := func(u string) *http.Request { r, _ := http.NewRequest(http.MethodGet, u, nil); return r }
+	if err := helmClient.CheckRedirect(to("http://example.invalid/c.tgz"), nil); err == nil || !strings.Contains(err.Error(), "https only") {
+		t.Fatalf("plain http redirect: err = %v, want the https-only refusal", err)
+	}
+	if err := helmClient.CheckRedirect(to("https://example.invalid/c.tgz"), nil); err != nil {
+		t.Fatalf("https redirect refused: %v", err)
+	}
+}

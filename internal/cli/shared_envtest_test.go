@@ -64,7 +64,7 @@ func TestSharedReadsRBACIsolation(t *testing.T) {
 			tok, _ := ctx.Value(tokenKey{}).(string)
 			return authn.State{SignedIn: true, Token: tok, Person: authn.Claims{}.Person(tok)}
 		},
-		revisions: map[string]delivery.Revision{}, reads: newReadCache()}
+		reads: newReadCache()}
 	as := func(p perfPerson) dashboard.DeliveryAPI {
 		api, err := id.delivery(httptest.NewRequestWithContext(context.WithValue(ctx, tokenKey{}, p.token), http.MethodGet, "/", nil))
 		must(t, err)

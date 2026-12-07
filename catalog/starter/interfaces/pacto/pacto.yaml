@@ -1,0 +1,49 @@
+# The pacto interface: the common core every pacto adapter honours. A
+# consumer sets the core (configuration/provisioning.schema.json) and reads
+# the outputs below on every adapter; the adapters (helm) live under
+# adapters/pacto. crossplane/xrd.yaml is the XRD the pacto package installs.
+pactoVersion: "2.6"
+service:
+  name: pacto
+  version: 1.0.0
+  summary: A child Pacto installation that inherits its parent's publishers and then governs itself, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PactoInstallation
+  xrd: crossplane/xrd.yaml
+  category: platform
+  family: controlPlane
+  outputs:
+    status:
+      - {path: endpoint, required: true}
+      - {path: targetsRef, required: true}
+      - {path: bootstrapConfigMap, required: true}
+      - {path: credentialSecretName, required: false}
+  conditions: [Ready]
+  creates:
+    - {group: "", kind: ConfigMap}
+    - {group: source.toolkit.fluxcd.io}
+    - {group: helm.toolkit.fluxcd.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What the parent and the child each get, what the child inherits and when the parent stops reconciling it

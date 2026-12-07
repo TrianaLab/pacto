@@ -121,6 +121,10 @@ const (
 	// acceptance Pacto could not check; the answer is partial, so a missing
 	// offering means unknown.
 	LimitationOfferingAcceptanceUnknown = "OFFERING_ACCEPTANCE_UNKNOWN"
+	// LimitationOfferingInvalid names each service that declares an offering
+	// only in revisions that do not validate: no offering row reads from it,
+	// so the offering list is partial instead of silently shorter.
+	LimitationOfferingInvalid = "OFFERING_INVALID"
 )
 
 // Limitation codes of a registry discovery source: why the golden paths and

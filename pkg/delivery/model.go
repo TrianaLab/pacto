@@ -279,18 +279,71 @@ type Gates struct {
 	// gate is off.
 	// +optional
 	Vulnerabilities *VulnerabilityGate `json:"vulnerabilities,omitempty"`
+	// Waves opts the Stage into pacto.waves. Absent, the gate is off.
+	// +optional
+	Waves *WavesGate `json:"waves,omitempty"`
+	// ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+	// is off.
+	// +optional
+	ErrorBudget *ErrorBudgetGate `json:"errorBudget,omitempty"`
+}
+
+// ErrorBudgetGate tunes pacto.errorbudget: a promote holds for a person
+// while less than Min percent of the service's error budget remains in the
+// Stage's environment, and while the budget is unknown.
+type ErrorBudgetGate struct {
+	// Min is the percent of the error budget that must remain.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	Min int `json:"min"`
+	// Source names the provider of delivery.gates.providers to read. Empty
+	// reads the configured SLO source (prometheus, grafana or openslo),
+	// else a mira provider that sets an objective.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	Source string `json:"source,omitempty"`
+}
+
+// WavesGate tunes pacto.waves. The targets are the Stages that deliver the
+// service to the Stage's environment that the planner lists (the promoter:
+// its cluster, every namespace), ordered by cluster, namespace and name;
+// they split into waves. A Stage of a later wave waits until every Stage of the waves before
+// it verified the version and Wait passed; a version that failed on one of
+// them holds the promote for a person.
+type WavesGate struct {
+	// Waves is how many waves the targets split into.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=20
+	Waves int `json:"waves"`
+	// Sizes are how many targets the waves up to each one cover, for every
+	// wave but the last, which covers them all: a count such as "1" or a
+	// percentage such as "25%". Empty splits the targets evenly.
+	// +optional
+	// +kubebuilder:validation:MaxItems=19
+	// +kubebuilder:validation:items:Pattern=`^([1-9][0-9]{0,3}|[1-9][0-9]?%)$`
+	Sizes []string `json:"sizes,omitempty"`
+	// Wait is how long a wave waits after the waves before it verified, as
+	// a Go duration (default none).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
+	Wait string `json:"wait,omitempty"`
 }
 
 // VulnerabilityGate tunes pacto.vulnerabilities: a promote carrying a
-// vulnerability at or above MinSeverity in the signed scans of its images is
-// refused unless a VEX statement or a person's exception covers it, and a
+// vulnerability at or above the threshold in the signed scans of its images
+// is refused unless a VEX statement or a person's exception covers it, and a
 // revision whose images have no signed SBOM or fresh scan waits for a person.
+// Both fields override the installation's settings (VulnerabilityDefaults)
+// and may only tighten them: a looser value is ignored.
 type VulnerabilityGate struct {
-	// MinSeverity is the lowest severity that refuses a promote. A finding
-	// of unknown severity meets every threshold.
+	// MinSeverity is the lowest severity that refuses a promote (default
+	// the installation's vulnerabilities.severityThreshold). A finding of
+	// unknown severity meets every threshold.
+	// +optional
 	// +kubebuilder:validation:Enum=critical;high;medium;low
-	MinSeverity string `json:"minSeverity"`
-	// MaxScanAge is how old a scan may be, as a Go duration (default 168h).
+	MinSeverity string `json:"minSeverity,omitempty"`
+	// MaxScanAge is how old a scan may be, as a Go duration such as 72h
+	// (default the installation's vulnerabilities.scanMaxAge).
 	// +optional
 	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
 	MaxScanAge string `json:"maxScanAge,omitempty"`
@@ -409,6 +462,13 @@ type AutonomyPolicy struct {
 	// +kubebuilder:validation:Maximum=20
 	// +kubebuilder:default=10
 	ProposeAfter int `json:"proposeAfter,omitempty"`
+}
+
+// StageCluster names the cluster a Stage's promoter runs in.
+type StageCluster struct {
+	// ID is the kube-system namespace uid.
+	// +optional
+	ID string `json:"id,omitempty"`
 }
 
 // Stream numbers a Stage's concluded operations.
@@ -571,6 +631,14 @@ type StageStatus struct {
 	// Verified holds the newest verified digests, oldest first (cap 10).
 	// +optional
 	Verified []string `json:"verified,omitempty"`
+	// VerifiedAt is when the newest digest of Verified verified here (RFC
+	// 3339): pacto.waves waits by it.
+	// +optional
+	VerifiedAt string `json:"verifiedAt,omitempty"`
+	// ErrorBudget is the service's error budget in the Stage's environment
+	// as the promoter last read it, every recheck interval.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
 	// FailedDigests are the last 50 versions that failed here; none of them is
 	// promoted again. An older failure drops out.
 	// +optional
@@ -604,6 +672,12 @@ type StageStatus struct {
 	RolledBack []string `json:"rolledBack,omitempty"`
 	// +optional
 	Stream Stream `json:"stream,omitzero"`
+	// Cluster is the cluster the promoter runs in, as it names it in every
+	// change it plans. A caller bound in one namespace may not read
+	// kube-system, so a client plans on this id to match the promoter's plan
+	// digest. Written by the promoter only.
+	// +optional
+	Cluster StageCluster `json:"cluster,omitzero"`
 	// Published holds the candidate digests whose signature was verified,
 	// oldest first (cap 50): by Flux on the candidate OCIRepository
 	// (spec.verify naming the publisher's identity), or by the promoter's
@@ -999,6 +1073,39 @@ type Plan struct {
 	// spec binds it.
 	// +optional
 	Source *SourceSwitch `json:"source,omitempty"`
+	// Waves are the waves pacto.waves moves the version through and the
+	// one this Stage is in.
+	// +optional
+	Waves *WavePlan `json:"waves,omitempty"`
+	// ErrorBudget is the error budget pacto.errorbudget or a progressive
+	// gate block judged.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
+}
+
+// WavePlan is the waves of a promote: every wave with its Stages and the
+// one the Stage planned is in (Current, from 1).
+type WavePlan struct {
+	Current int    `json:"current"`
+	Waves   []Wave `json:"waves"`
+}
+
+// Wave is one wave: its number (from 1), state and Stages.
+type Wave struct {
+	Number int `json:"number"`
+	// State is verified when every Stage of the wave verified the version,
+	// failed when it failed on one of them, else pending.
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State  string       `json:"state" enum:"verified,failed,pending"`
+	Stages []WaveTarget `json:"stages"`
+}
+
+// WaveTarget is one Stage of a wave: its key (StageKey) and what it did
+// with the version.
+type WaveTarget struct {
+	Stage string `json:"stage"`
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State string `json:"state" enum:"verified,failed,pending"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

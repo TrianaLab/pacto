@@ -18,6 +18,7 @@ type fakeSources struct {
 	why       string
 	upErr     error
 	stages    []StageObject
+	peers     []StageObject // what PeerStages answers
 	described []string
 	// inspection is what Manifests answers; inspected counts its calls.
 	inspection ManifestInspection
@@ -30,11 +31,17 @@ type fakeSources struct {
 	// Pactos lists; offerings what Offerings answers and offeringRefs the
 	// references it was asked; provisioned and provisionedWhy what
 	// Provisioned answers.
-	contracts      map[string]Revision
-	pactos         []PactoView
-	pactosErr      error
-	offerings      []OfferingRevision
-	offeringRefs   []string
+	contracts    map[string]Revision
+	pactos       []PactoView
+	pactosErr    error
+	offerings    []OfferingRevision
+	offeringRefs []string
+	// adapterProofs is what AdapterProofs answers and adapterRefs the
+	// adapter refs it was asked.
+	adapterProofs []AdapterProofs
+	// interfaces is what Interfaces answers.
+	interfaces     InterfaceReader
+	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
 	// lastProvisioned and lastErr are what LastProvisioned answers; read
@@ -57,6 +64,10 @@ func (f *fakeSources) Vulnerabilities(_ context.Context, _ StageObject, to Revis
 	return f.evidence, nil
 }
 
+func (f *fakeSources) ErrorBudget(context.Context, StageObject, string) ErrorBudget {
+	return ErrorBudget{Completeness: BudgetUnknown, Why: "the fake reads none"}
+}
+
 func (f *fakeSources) Place(context.Context) RenderPlace { return f.place }
 
 func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {
@@ -76,6 +87,13 @@ func (f *fakeSources) Offerings(_ context.Context, _ StageObject, refs []string)
 	return f.offerings
 }
 
+func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []string) []AdapterProofs {
+	f.adapterRefs = refs
+	return f.adapterProofs
+}
+
+func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
+
 func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
 	return f.provisioned, f.provisionedWhy
 }
@@ -85,6 +103,9 @@ func (f *fakeSources) Members(_ context.Context, env string, known map[string]bo
 	return f.members
 }
 
+func (f *fakeSources) PeerStages(context.Context, StageObject) ([]StageObject, error) {
+	return f.peers, nil
+}
 func (f *fakeSources) Namespace(context.Context, string) NamespaceView {
 	return f.namespace
 }
@@ -116,9 +137,9 @@ func (f *fakeSources) Describe(_ context.Context, _ StageObject, d string) Revis
 func TestAssemblePlanInput(t *testing.T) {
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod", Name: "payments"}, Spec: stageSpec(), Status: StageStatus{Pointer: dA}}
 	src := &fakeSources{from: rev(dA, c1, bundle("payments", "1.0.0")), to: rev(dB, c2, bundle("payments", "1.1.0")),
-		upstream: &StageStatus{Offered: []string{dB}}, why: "", stages: []StageObject{stage}}
+		upstream: &StageStatus{Offered: []string{dB}}, why: "", stages: []StageObject{stage}, peers: []StageObject{{Metadata: ObjectMeta{Cluster: "c2"}}}}
 	in, err := AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false)
-	if err != nil || in.To.Bundle == nil || in.Upstream == nil || len(in.Stages) != 1 || in.Snapshot == nil || in.Class != ClassAgent || in.Status.Pointer != dA {
+	if err != nil || in.To.Bundle == nil || in.Upstream == nil || len(in.Stages) != 1 || len(in.PeerStages) != 1 || in.Snapshot == nil || in.Class != ClassAgent || in.Status.Pointer != dA {
 		t.Fatalf("promote input: %v %+v", err, in)
 	}
 	if src.membersEnv != stage.Spec.Environment || !src.membersKnown[stage.Spec.Environment] || len(src.membersKnown) != 1 {
@@ -302,6 +323,9 @@ func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
 	if e, _ := in.Vulnerabilities(context.Background()); !e.NoImage || len(src.vulnTo) != 1 || src.vulnTo[0].Digest != dB {
 		t.Fatalf("%+v %v", e, src.vulnTo)
 	}
+	if b := in.ErrorBudget(context.Background(), ""); b.Why != "the fake reads none" {
+		t.Fatalf("the budget is not read through the sources: %+v", b)
+	}
 	if in, _ = AssemblePlanInput(context.Background(), src, OperationSpec{Type: TypeRollback, Facet: FacetPointer, Params: Params{From: dB, To: dA}}, stage, ClassAgent, now, false); in.Vulnerabilities != nil {
 		t.Fatal("a rollback reads vulnerabilities")
 	}
@@ -319,5 +343,24 @@ func TestOfferingSides(t *testing.T) {
 	got := offeringSides(rev, rev)
 	if len(got) != 1 || got[0].ContractRef != "oci://reg.example/offerings/postgresql@"+c3 || got[0].Digest != c3 || got[0].Bundle.Contract != r.Provider {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestAssemblePlanInputProvisionResolvesInterfaces: a provision resolves a
+// configuration that references a canonical interface through the
+// source's reader before it checks offering signatures and adapter proofs,
+// so both read the offering and adapters that serve it.
+func TestAssemblePlanInputProvisionResolvesInterfaces(t *testing.T) {
+	var asked []string
+	to := ifaceConsumer(t)
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{to.ContractRef: to},
+		pactos:     []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		interfaces: interfaceReader(cnpgByDefault(t, c3, cnpgFixture(t)), &asked)}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{To: to.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.To.ConfigRefs["database"].Offering == nil || len(src.offeringRefs) != 1 || len(src.adapterRefs) != 2 {
+		t.Fatalf("got %+v, offerings %v, adapters %v, %v", in.To.ConfigRefs["database"], src.offeringRefs, src.adapterRefs, err)
 	}
 }

@@ -157,6 +157,20 @@ func TestPersonCodesFlagged(t *testing.T) {
 	}
 }
 
+// TestForeignWriterNamesTheHandover: the freeze a promote raises over a
+// version field it did not write says how a person hands the field to Pacto.
+func TestForeignWriterNamesTheHandover(t *testing.T) {
+	e := entry(t, ForeignWriter)
+	if e.Family != FamilyDelivery || !e.Person {
+		t.Fatalf("ForeignWriter = %+v", e)
+	}
+	for _, want := range []string{"observe", "apply-ref", "--to advise", "--type unfreeze"} {
+		if !strings.Contains(e.Next, want) {
+			t.Errorf("next %q does not name %q", e.Next, want)
+		}
+	}
+}
+
 func TestRefusedJSONKeepsKeys(t *testing.T) {
 	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto block plan service --start workload:x"})
 	if err != nil {
@@ -232,8 +246,8 @@ func TestCodesOf(t *testing.T) {
 	if !slices.Contains(params, PublicRouteWithoutTLS) || slices.Contains(params, AllowedListUnchecked) || params[0] != ParameterNotDeclared {
 		t.Fatalf("parameters %v", params)
 	}
-	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked,
-		ConnectionOutputsUndeclared}) {
+	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
+		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked}) {
 		t.Fatalf("info %v", got)
 	}
 }

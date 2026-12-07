@@ -10,6 +10,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -91,7 +92,8 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
-	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
+	in.VulnerabilityDefaults = r.Policy.Vulnerabilities
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments, r.Policy.BreakGlassMinutes
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)
 		if err != nil {
@@ -190,6 +192,24 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 // noProvisioningReports is why the promoter reads no provisioning reports.
 const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
 
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.c.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "the promoter reads no conformance proofs")
+	}
+	return p.c.AdapterProofs(ctx, refs)
+}
+
+// Interfaces reads with Cluster.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.c.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "the promoter reads no platform map"}
+	}
+	return p.c.Interfaces(ctx)
+}
+
 // Offerings checks the offerings' signatures with Cluster.Offerings; with
 // none configured it checks nothing, which reads acceptance unknown.
 func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
@@ -209,6 +229,20 @@ func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageOb
 		return vuln.Evidence{Err: noEvidenceReader}, nil
 	}
 	return p.c.Vulnerabilities(ctx, stage, to)
+}
+
+// ErrorBudget reads the Stage's error budget live from Cluster.Budgets.
+func (p planSources) ErrorBudget(ctx context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	return p.c.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, time.Now())
+}
+
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Cluster.PeerStages; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.c.PeerStages == nil {
+		return nil, nil
+	}
+	return p.c.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 // Provisioned reads the provisioning reports with Cluster.Provisioned;

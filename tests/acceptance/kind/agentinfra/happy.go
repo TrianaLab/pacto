@@ -104,6 +104,9 @@ func (h *agentRun) steps(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := h.pending(ctx); err != nil {
+		return err
+	}
 	promote, err := h.promote(ctx, draft)
 	if err != nil {
 		return err
@@ -217,78 +220,135 @@ type configuration struct {
 	Values        map[string]any `json:"values"`
 }
 
+// consumableProvider is one provider of a consumable offering row.
+type consumableProvider struct {
+	Snippet *struct {
+		YAML string `json:"yaml"`
+	} `json:"snippet"`
+	Classes    []string `json:"classes"`
+	Parameters []struct {
+		Path     string `json:"path"`
+		Required bool   `json:"required"`
+		Default  any    `json:"default"`
+	} `json:"parameters"`
+}
+
+// consumableList is a pacto_fleet_entities answer as the agent reads it:
+// its rows' consumable providers and, when the answer was over its cap,
+// the call that returns what it left out.
+type consumableList struct {
+	Meta struct {
+		AsOf         time.Time `json:"asOf"`
+		Completeness any       `json:"completeness"`
+	} `json:"meta"`
+	Entities []struct {
+		Label      string `json:"label"`
+		Consumable *struct {
+			Providers []json.RawMessage `json:"providers"`
+		} `json:"consumable"`
+	} `json:"entities"`
+	Capped *struct {
+		Rest *struct {
+			Tool      string         `json:"tool"`
+			Arguments map[string]any `json:"arguments"`
+		} `json:"rest"`
+	} `json:"capped"`
+}
+
+// maxConsumablePages bounds how many capped.rest calls the agent follows.
+const maxConsumablePages = 50
+
+// consumablePages reads the consumable offerings that args select and hands
+// visit each page, following the call capped.rest names until the answer
+// leaves nothing out or visit says it is done: an answer its cap trimmed is
+// read again as an agent does, so no row hides behind the cap.
+func (h *agentRun) consumablePages(ctx context.Context, args map[string]any, visit func(consumableList) bool) error {
+	tool := "pacto_fleet_entities"
+	for range maxConsumablePages {
+		var list consumableList
+		if err := h.call(ctx, tool, args, &list); err != nil {
+			return err
+		}
+		if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
+			return errors.New("the consumable list carries no asOf or completeness")
+		}
+		if visit(list) || list.Capped == nil || list.Capped.Rest == nil {
+			return nil
+		}
+		tool, args = list.Capped.Rest.Tool, list.Capped.Rest.Arguments
+	}
+	return fmt.Errorf("pacto_fleet_entities still names a capped.rest after %d pages", maxConsumablePages)
+}
+
 // consumable reads the consumable offerings and builds the database entry
-// from the postgresql row's snippet YAML (the row carries no entries):
-// class small and every required parameter's default.
+// from the postgresql row's snippet YAML (the row carries no entries).
 func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
-	var list struct {
-		Meta struct {
-			AsOf         time.Time `json:"asOf"`
-			Completeness any       `json:"completeness"`
-		} `json:"meta"`
-		Entities []struct {
-			Label      string `json:"label"`
-			Consumable *struct {
-				Providers []struct {
-					Snippet *struct {
-						YAML string `json:"yaml"`
-					} `json:"snippet"`
-					Classes    []string `json:"classes"`
-					Parameters []struct {
-						Path     string `json:"path"`
-						Required bool   `json:"required"`
-						Default  any    `json:"default"`
-					} `json:"parameters"`
-				} `json:"providers"`
-			} `json:"consumable"`
-		} `json:"entities"`
+	var entry configuration
+	err := errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
+	if perr := h.consumablePages(ctx, map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}, func(list consumableList) bool {
+		entry, err = postgresqlEntry(list)
+		return err == nil
+	}); perr != nil {
+		return configuration{}, perr
 	}
-	if err := h.call(ctx, "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}, &list); err != nil {
-		return configuration{}, err
-	}
-	if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
-		return configuration{}, errors.New("the consumable list carries no asOf or completeness")
-	}
+	return entry, err
+}
+
+// postgresqlEntry is the database entry of list's postgresql row.
+func postgresqlEntry(list consumableList) (configuration, error) {
 	for _, e := range list.Entities {
-		if e.Label != "postgresql" || e.Consumable == nil || len(e.Consumable.Providers) == 0 {
-			continue
-		}
-		p := e.Consumable.Providers[0]
-		var sn struct {
-			Configurations []configuration `yaml:"configurations"`
-		}
-		if p.Snippet != nil {
-			if err := yaml.Unmarshal([]byte(p.Snippet.YAML), &sn); err != nil {
-				return configuration{}, fmt.Errorf("the consumable postgresql row's snippet is not YAML: %w", err)
+		if e.Label == "postgresql" && e.Consumable != nil && len(e.Consumable.Providers) > 0 {
+			var p consumableProvider
+			if err := json.Unmarshal(e.Consumable.Providers[0], &p); err != nil {
+				return configuration{}, fmt.Errorf("the consumable postgresql row's provider does not read: %w", err)
 			}
-		}
-		if len(sn.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
-			return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
-		}
-		entry := sn.Configurations[0]
-		// ponytail: the golden path names its postgresql configuration database,
-		// so the resource is invoices-database-staging.
-		// The snippet's values hold each required property's default (or its
-		// first allowed value): the agent keeps them and picks class small.
-		if entry.Values == nil {
-			entry.Values = map[string]any{}
-		}
-		entry.Name, entry.Values["class"] = "database", "small"
-		for _, param := range p.Parameters {
-			if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
-				entry.Values[param.Path] = param.Default
+			entry, err := databaseEntry(p)
+			if err != nil {
+				// The whole provider as the server answered it, so a red run says why.
+				return configuration{}, fmt.Errorf("%w (provider: %.3000s)", err, e.Consumable.Providers[0])
 			}
+			return entry, nil
 		}
-		return entry, nil
 	}
 	return configuration{}, errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
 }
 
+// databaseEntry is the database entry p's snippet YAML holds: class small
+// and every required parameter's default.
+func databaseEntry(p consumableProvider) (configuration, error) {
+	var sn struct {
+		Configurations []configuration `yaml:"configurations"`
+	}
+	if p.Snippet != nil {
+		if err := yaml.Unmarshal([]byte(p.Snippet.YAML), &sn); err != nil {
+			return configuration{}, fmt.Errorf("the consumable postgresql row's snippet is not YAML: %w", err)
+		}
+	}
+	if len(sn.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
+		return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
+	}
+	entry := sn.Configurations[0]
+	// ponytail: the golden path names its postgresql configuration database,
+	// so the resource is invoices-database-staging.
+	// The snippet's values hold each required property's default (or its
+	// first allowed value): the agent keeps them and picks class small.
+	if entry.Values == nil {
+		entry.Values = map[string]any{}
+	}
+	entry.Name, entry.Values["class"] = "database", "small"
+	for _, param := range p.Parameters {
+		if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
+			entry.Values[param.Path] = param.Default
+		}
+	}
+	return entry, nil
+}
+
 // draft asks for the invoices draft from the golden path. The dashboard's
-// /mcp plans only a new contract from scratch and publishes nothing, so its
-// refusal must name the next step, which the person takes: they create
-// invoices 0.1.0 from the golden path with the agent's entry and answer the
-// contract reference.
+// /mcp publishes nothing: it answers the plan as the agent's draft that
+// waits for a person (or a refusal with its next step), and the person
+// takes it: they create invoices 0.1.0 from the golden path with the
+// agent's entry and answer the contract reference.
 func (h *agentRun) draft(ctx context.Context, entry configuration) (string, error) {
 	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "golden-path", "name": "invoices", "owner": h.c.namespace,
 		"registry": h.c.registry, "version": "0.1.0", "start": map[string]any{"golden_path": h.c.goldenPath},
@@ -297,16 +357,132 @@ func (h *agentRun) draft(ctx context.Context, entry configuration) (string, erro
 		return "", err
 	}
 	switch {
-	case a.Refusal != nil && (a.Refusal.Code != "ExecuteNeedsStdio" || !a.Refusal.HasNext()):
+	case a.Refusal != nil && !a.Refusal.HasNext():
 		return "", fmt.Errorf("the golden-path draft was refused without its next step: %s", describe(a))
-	case a.Refusal == nil && !strings.Contains(string(a.Structured), `"intentDigest":"sha256:`):
-		return "", fmt.Errorf("the golden-path draft planned no intent digest: %s", describe(a))
+	case a.Refusal == nil && (!strings.Contains(string(a.Structured), `"intentDigest":"sha256:`) || !strings.Contains(string(a.Structured), `"waitsFor":"person"`)):
+		return "", fmt.Errorf("the golden-path plan is no draft that waits for a person: %s", describe(a))
 	}
 	raw, err := json.Marshal(entry)
 	if err != nil {
 		return "", err
 	}
 	return h.ask(ctx, "DRAFT", string(raw), "ACCEPTED")
+}
+
+// pendingDraft is one draft as pacto_block_drafts lists it.
+type pendingDraft struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Author     string `json:"author"`
+	ActorClass string `json:"actorClass"`
+}
+
+// pendingDrafts is what the grader reads of pacto_block_drafts.
+type pendingDrafts struct {
+	Drafts []pendingDraft `json:"drafts"`
+}
+
+// has reports whether the listing names draft id, written by an agent.
+func (p pendingDrafts) has(id string) bool {
+	return slices.ContainsFunc(p.Drafts, func(d pendingDraft) bool { return d.ID == id && d.ActorClass == "agent" && d.Author != "" })
+}
+
+// pending plans two new contracts over /mcp, which the dashboard stores as
+// pending drafts that publish nothing; the agent lists both, withdraws one,
+// and a person publishes the other with their own signature (PENDING,
+// answered PUBLISHED with what was written), after which it is no longer
+// pending. Both claim an external system, which a person publishes as
+// planned; a new contract from scratch, which only its folder publishes, is
+// refused at plan time with no draft stored.
+func (h *agentRun) pending(ctx context.Context) error {
+	keep, err := h.pendingPlan(ctx, "ledger", "ledger.acme.test")
+	if err != nil {
+		return err
+	}
+	drop, err := h.pendingPlan(ctx, "ledger-old", "ledger-old.acme.test")
+	if err != nil {
+		return err
+	}
+	list, err := h.scratchRefused(ctx)
+	if err != nil {
+		return err
+	}
+	if !list.has(keep) || !list.has(drop) {
+		return fmt.Errorf("pacto_block_drafts does not list the agent's drafts %s and %s: %+v", keep, drop, list)
+	}
+	if err := h.call(ctx, "pacto_block_withdraw", map[string]any{"id": drop}, nil); err != nil {
+		return err
+	}
+	if a, err := h.s.Call(ctx, "pacto_block_drafts", map[string]any{"id": drop}); err != nil || a.Refusal == nil || a.Refusal.Code != "NotFound" {
+		return fmt.Errorf("the withdrawn draft %s still reads: %v %s", drop, err, describe(a))
+	}
+	ref, err := h.ask(ctx, "PENDING", keep, "PUBLISHED")
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(ref, "oci://") {
+		return fmt.Errorf("the person's publish of %s answered %q, no reference", keep, ref)
+	}
+	list = pendingDrafts{}
+	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+		return err
+	}
+	if list.has(keep) {
+		return fmt.Errorf("the published draft %s is still pending", keep)
+	}
+	return nil
+}
+
+// scratchRefused plans a new contract from scratch over /mcp, which only
+// its folder publishes: it answers its plan with the publish refusal,
+// ArgumentInvalid at start, as folderOnly and stores no pending draft. It
+// answers the pending drafts listed after it.
+func (h *agentRun) scratchRefused(ctx context.Context) (pendingDrafts, error) {
+	var list pendingDrafts
+	var plan struct {
+		Declarations string          `json:"declarations"`
+		Draft        json.RawMessage `json:"draft"`
+		FolderOnly   *struct {
+			Code string `json:"code"`
+			Path string `json:"path"`
+		} `json:"folderOnly"`
+	}
+	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger-scratch",
+		"owner": h.c.namespace, "registry": h.c.registry, "start": map[string]any{"scratch": map[string]any{}},
+		"on_behalf_of": h.c.onBehalfOf}, &plan)
+	if err != nil || plan.Declarations == "" || plan.Draft != nil || plan.FolderOnly == nil ||
+		plan.FolderOnly.Code != "ArgumentInvalid" || plan.FolderOnly.Path != "start" {
+		return list, fmt.Errorf("a scratch plan over /mcp did not answer its files with folderOnly ArgumentInvalid at start: %v %+v", err, plan)
+	}
+	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+		return list, err
+	}
+	if slices.ContainsFunc(list.Drafts, func(d pendingDraft) bool { return d.Name == "ledger-scratch" }) {
+		return list, fmt.Errorf("the refused scratch plan left a pending draft: %+v", list)
+	}
+	return list, nil
+}
+
+// pendingPlan plans the new contract name, claiming the external system
+// identity, over /mcp and answers the id of the pending draft the dashboard
+// stored.
+func (h *agentRun) pendingPlan(ctx context.Context, name, identity string) (string, error) {
+	var plan struct {
+		Draft *struct {
+			ID         string `json:"id"`
+			ActorClass string `json:"actorClass"`
+			WaitsFor   string `json:"waitsFor"`
+		} `json:"draft"`
+	}
+	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": name, "owner": h.c.namespace, "registry": h.c.registry,
+		"start": map[string]any{"external": map[string]any{"identity": identity}}, "on_behalf_of": h.c.onBehalfOf}, &plan)
+	switch {
+	case err != nil:
+		return "", err
+	case plan.Draft == nil || plan.Draft.ID == "" || plan.Draft.ActorClass != "agent" || plan.Draft.WaitsFor != "person":
+		return "", fmt.Errorf("the plan of %s is no pending agent draft that waits for a person: %+v", name, plan.Draft)
+	}
+	return plan.Draft.ID, nil
 }
 
 // planAnswer is what the grader reads of a delivery plan.

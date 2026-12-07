@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // The kinds of query.
@@ -72,7 +72,7 @@ func (q Query) matchesVersion(version string) (bool, error) {
 	if q.Exact != "" && version == q.Exact {
 		return true, nil
 	}
-	v, err := semver.NewVersion(version)
+	v, err := semver.Parse(version, semver.Lenient)
 	if err != nil {
 		if q.Exact != "" {
 			return false, nil

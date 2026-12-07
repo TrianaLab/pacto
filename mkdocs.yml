@@ -231,6 +231,7 @@ nav:
       - Building blocks: building-blocks.md
       - Producers: producers.md
       - Connection Secrets: connection-secrets.md
+      - Interfaces and adapters: interfaces-and-adapters.md
       - Export services to Backstage: backstage.md
       - Sit on top of any platform: any-platform.md
       - Export from the registry offline: backstage-registry.md
@@ -294,6 +295,8 @@ nav:
           - Record keys: integrations/kubernetes/delivery-record-keys.md
           - Run records: integrations/kubernetes/delivery-run-records.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
+          - Waves: integrations/kubernetes/delivery-waves.md
+          - Error budget: integrations/kubernetes/delivery-error-budget.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
           - Platform mode: integrations/kubernetes/delivery-idp.md
           - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
@@ -313,12 +316,14 @@ nav:
           - Publish: contract-reference/publish.md
           - Checks: contract-reference/checks.md
           - Environments: contract-reference/environments.md
+          - Interface: contract-reference/interface.md
           - Validation layers: contract-reference/validation.md
           - Overrides: contract-reference/overrides.md
           - Change classification: contract-reference/diff.md
           - Inferred record: contract-reference/inferred-record.md
       - CLI reference: cli-reference.md
       - Support policy: support-policy.md
+      - Post-quantum readiness: post-quantum.md
       - Lockfile: lockfile.md
       - Packaging ignore: pactoignore.md
       - Evidence: evidence.md
@@ -360,5 +365,6 @@ nav:
   - Changelog:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
+      - Catalog pack layout: maintainers/catalog-pack-layout.md
       - MCP tool review: maintainers/mcp-tool-review.md
       - Registry index: maintainers/registry-index.md

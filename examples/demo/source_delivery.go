@@ -62,6 +62,9 @@ type demoDelivery struct {
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
 	at    time.Time    // the clock while the story is replayed at load
+	// shift moves the tab's clock onto the story's (story.Now at load), the
+	// clock every demo plan judges by, for what a live change verifies.
+	shift time.Duration
 
 	persona string
 	authAt  map[string]time.Time
@@ -118,6 +121,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 	d := &demoDelivery{now: now, later: later, persona: story.PayAgent.Name, approvals: map[string]delivery.ApprovalSpec{},
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
+	d.shift = story.Now.Sub(t)
 	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
 	return d, d.replay(t.Add(-6 * time.Hour))
 }
@@ -224,6 +228,27 @@ func (d *demoDelivery) clock() time.Time {
 	return d.now()
 }
 
+// storyAt is when a demo operation that concluded at at verified, on the
+// story's clock (story.Now), the clock every demo plan judges by, so a waves
+// wait reads against the same clock it is planned on. The replay stamps its
+// own clock and onStoryClock moves it once the replay ends.
+func (d *demoDelivery) storyAt(at time.Time) time.Time {
+	if !d.at.IsZero() {
+		return at
+	}
+	return at.Add(d.shift)
+}
+
+// onStoryClock moves the verifiedAt the replay stamped by delta, so the
+// replay ends at story.Now and what it verified lies before it.
+func (d *demoDelivery) onStoryClock(delta time.Duration) {
+	for _, s := range d.stages {
+		if at, err := time.Parse(time.RFC3339, s.Status.VerifiedAt); err == nil {
+			s.Status.VerifiedAt = stamp(at.Add(delta))
+		}
+	}
+}
+
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // ── replay at load ──────────────────────────────────────────────────────
@@ -318,7 +343,7 @@ var pausedWatch = delivery.Condition{Type: delivery.ConditionDeliveryPaused, Sta
 // gap and a record signed by a key nobody trusts.
 func (d *demoDelivery) replay(start time.Time) error {
 	d.at = start
-	defer func() { d.at = time.Time{} }()
+	defer func() { d.onStoryClock(story.Now.Sub(d.at)); d.at = time.Time{} }()
 	for _, svc := range []string{"checkout", "fraud", "orders", "pay-agent", "payments"} {
 		for _, env := range []string{story.Test, story.Prod} {
 			s := newStage(svc, env)
@@ -1058,7 +1083,8 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	st.Status.Stream.Seq++
 	seq := st.Status.Stream.Seq
 	o.Status.Phase, o.Status.Outcome, o.Status.Verification = delivery.PhaseConcluded, outcome, verification
-	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(d.clock()), &st.Spec
+	at := d.clock()
+	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(at), &st.Spec
 	done := delivery.Concluded{UID: o.Metadata.UID, Seq: seq, Outcome: outcome, Verification: verification, Reason: o.Status.Reason,
 		Type: o.Spec.Type, Person: len(o.Status.Approvals) > 0 || o.Status.ActorClass == delivery.ClassHuman,
 		ClearedBreaking: delivery.ClearedBreaking(o.Status.Plan)}
@@ -1070,7 +1096,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	before := st.Status.Pointer
 	// The promoter's own rules for what the Stage remembers.
 	delivery.ApplyEffects(&st.Status, o.Metadata.Name, o.Metadata.UID, o.Spec, o.Status,
-		delivery.Conclusion{Outcome: outcome, Verification: verification, Reason: o.Status.Reason})
+		delivery.Conclusion{Outcome: outcome, Verification: verification, Reason: o.Status.Reason, At: d.storyAt(at)})
 	to, from := o.Spec.Params.To, o.Spec.Params.From
 	if o.Spec.Facet == delivery.FacetLevel { // leaving observe adopts the pointer; the record shows it
 		o.Status.Pointer = delivery.PointerChange{}

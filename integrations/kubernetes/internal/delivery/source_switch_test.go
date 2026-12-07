@@ -124,7 +124,7 @@ func (w *switchWorld) live() *unstructured.Unstructured {
 // sources is what the private state records now.
 func (w *switchWorld) sources() []recordedSource {
 	w.t.Helper()
-	s, err := w.envs.readState(context.Background())
+	s, err := w.envs.store().readState(context.Background())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -143,6 +143,30 @@ func (w *switchWorld) heldThenApproved(name string) *dv1.Operation {
 	return w.drive(name)
 }
 
+// wantArgoSwitched: the Application applies the bundle, carries the Stage's
+// apply-ref label and is asked to refresh.
+func wantArgoSwitched(t *testing.T, app *unstructured.Unstructured) {
+	t.Helper()
+	src, _, _ := unstructured.NestedStringMap(app.Object, "spec", "source")
+	if !reflect.DeepEqual(src, map[string]string{"repoURL": switchOCI, "targetRevision": dB, "path": "."}) ||
+		app.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" || app.GetAnnotations()["argocd.argoproj.io/refresh"] != "normal" {
+		t.Fatalf("application %v", app.Object)
+	}
+}
+
+// wantSwitchPointer: the OCIRepository Pacto created points at the bundle
+// digest, unsuspended, labelled for the Stage and managed by Pacto.
+func wantSwitchPointer(t *testing.T, ptr *unstructured.Unstructured) {
+	t.Helper()
+	url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url")
+	digest, _, _ := unstructured.NestedString(ptr.Object, "spec", "ref", "digest")
+	_, suspended, _ := unstructured.NestedBool(ptr.Object, "spec", "suspend")
+	if url != switchOCI || digest != dB || suspended || ptr.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" ||
+		ptr.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
+		t.Fatalf("pointer %v", ptr.Object)
+	}
+}
+
 func TestApprovedAdoptSwitchesArgoSourceAndLabels(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindApplication, false, nil)
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
@@ -151,11 +175,7 @@ func TestApprovedAdoptSwitchesArgoSourceAndLabels(t *testing.T) {
 		t.Fatalf("want running and switched, got %s applied=%v %s", o.Status.Phase, o.Status.Applied, o.Status.Message)
 	}
 	app := w.live()
-	src, _, _ := unstructured.NestedStringMap(app.Object, "spec", "source")
-	if !reflect.DeepEqual(src, map[string]string{"repoURL": switchOCI, "targetRevision": dB, "path": "."}) ||
-		app.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" || app.GetAnnotations()["argocd.argoproj.io/refresh"] != "normal" {
-		t.Fatalf("application %v", app.Object)
-	}
+	wantArgoSwitched(t, app)
 	if s := w.getStage(); s.Status.Pointer != dB || s.Status.LastOp != "uid-s1" || s.Status.Locks[delivery.FacetSource] != "uid-s1" {
 		t.Fatalf("stage %+v", s.Status)
 	}
@@ -206,7 +226,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	// The pass keeps the service's deploy input, which names no environment
 	// or namespace: the pointer takes the Stage's.
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments",
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments",
 		URL: "oci://stale/repo", Publisher: delivery.PublisherIdentity{Issuer: "https://issuer", Subject: "ci@acme"}})
 	to := delivery.SourceRef{Kind: "oci", URL: switchOCI, Revision: dB, Path: "./"}
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: to})
@@ -219,13 +239,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 	if err := w.c.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: "payments-prod"}, ptr); err != nil {
 		t.Fatal(err)
 	}
-	url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url")
-	digest, _, _ := unstructured.NestedString(ptr.Object, "spec", "ref", "digest")
-	_, suspended, _ := unstructured.NestedBool(ptr.Object, "spec", "suspend")
-	if url != switchOCI || digest != dB || suspended || ptr.GetLabels()[delivery.ApplyRefLabel] != "payments-prod" ||
-		ptr.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
-		t.Fatalf("pointer %v", ptr.Object)
-	}
+	wantSwitchPointer(t, ptr)
 	ks := w.live()
 	ref, _, _ := unstructured.NestedStringMap(ks.Object, "spec", "sourceRef")
 	path, _, _ := unstructured.NestedString(ks.Object, "spec", "path")
@@ -252,7 +266,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 func TestApprovedAdoptPointerCarriesTrustedRoot(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindHelmRelease, false, nil)
 	w.envs.TrustedRoot = []byte(`{"root":true}`)
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns, Chart: true,
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns, Chart: true,
 		Publisher: delivery.PublisherIdentity{Issuer: "https://issuer", Subject: "ci@acme"}})
 	op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if why, err := w.envs.switchSource(context.Background(), op, w.stage); why != "" || err != nil {
@@ -282,14 +296,14 @@ func TestApprovedAdoptPointerCarriesTrustedRoot(t *testing.T) {
 	if why, err := w.envs.switchSource(context.Background(), op, w.stage); why != "" || err != nil {
 		t.Fatalf("again %q %v", why, err)
 	}
-	s, _ := w.envs.readState(context.Background())
+	s, _ := w.envs.store().readState(context.Background())
 	if n := len(s.Objects); n != 1 || s.Objects[0].Kind != kindSecret {
 		t.Fatalf("objects %+v", s.Objects)
 	}
 	// A root Pacto may not read stops the switch with the reason.
 	w2 := newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	w2.envs.TrustedRoot = []byte("r")
-	w2.envs.keepAdoptRead(w2.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
+	w2.envs.adopted.keep(w2.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
 	w2.fails["get/*v1.Secret"] = true
 	op2 := w2.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if _, err := w2.envs.switchSource(context.Background(), op2, w2.stage); err == nil || !strings.Contains(err.Error(), "could not be read") {
@@ -405,6 +419,17 @@ func switchedAdoptEnv(t *testing.T, edit func(op *dv1.Operation)) *adoptEnv {
 	return ae
 }
 
+// wantRelease: release returns stage's source to want, keeps the digest it
+// runs, and is named by its intent.
+func wantRelease(t *testing.T, release *dv1.Operation, stage *dv1.Stage, want delivery.SourceSwitch) {
+	t.Helper()
+	if !strings.HasPrefix(release.Name, "payments-staging-release-") || release.Spec.Facet != delivery.FacetSource || release.Spec.Source == nil ||
+		*release.Spec.Source != want || release.Spec.Params.From != dB || release.Spec.Params.To != dB ||
+		release.Spec.IntentDigest != delivery.IntentDigest(release.Spec, stage.Spec) {
+		t.Fatalf("release %s %+v", release.Name, release.Spec)
+	}
+}
+
 func TestRemovedDeclarationRaisesRelease(t *testing.T) {
 	ae := switchedAdoptEnv(t, nil)
 	ae.pass(t)
@@ -420,11 +445,7 @@ func TestRemovedDeclarationRaisesRelease(t *testing.T) {
 	stage := ae.stage(t, "payments-staging", "payments-staging")
 	want := delivery.SourceSwitch{From: delivery.SourceRef{Kind: "oci", URL: "oci://" + ae.root + "/payments-deploy", Revision: dB, Path: "."},
 		To: delivery.SourceRef{Kind: "git", URL: adoptGit, Revision: "main", Path: "deploy"}}
-	if !strings.HasPrefix(release.Name, "payments-staging-release-") || release.Spec.Facet != delivery.FacetSource || release.Spec.Source == nil ||
-		*release.Spec.Source != want || release.Spec.Params.From != dB || release.Spec.Params.To != dB ||
-		release.Spec.IntentDigest != delivery.IntentDigest(release.Spec, stage.Spec) {
-		t.Fatalf("release %s %+v", release.Name, release.Spec)
-	}
+	wantRelease(t, release, stage, want)
 	a := ae.adoptions(t)
 	if len(a) != 1 || a[0].Operation != release.Name || a[0].Step != delivery.AdoptionObserve || a[0].DeclaredBy != "" {
 		t.Fatalf("adoptions %+v", a)
@@ -630,7 +651,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	in := &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns}
 	// A pointer of that name Pacto did not create stops the Flux switch.
 	w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
-	w.envs.keepAdoptRead(w.stage, nil, in)
+	w.envs.adopted.keep(w.stage, nil, in)
 	w.create(ociRepo("payments-prod", dA, "", false))
 	op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil || !strings.Contains(err.Error(), "not created by Pacto") {
@@ -638,7 +659,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	}
 	for _, f := range []string{"get/OCIRepository", "create/OCIRepository", "patch/*v1.ConfigMap"} {
 		w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
-		w.envs.keepAdoptRead(w.stage, nil, in)
+		w.envs.adopted.keep(w.stage, nil, in)
 		op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 		w.fails[f] = true
 		if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil {
@@ -647,7 +668,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	}
 	w = newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	w.envs.TrustedRoot = []byte("r")
-	w.envs.keepAdoptRead(w.stage, nil, in)
+	w.envs.adopted.keep(w.stage, nil, in)
 	op = w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	w.fails["patch/*v1.ConfigMap"] = true
 	if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil {
@@ -776,7 +797,7 @@ func TestSourceSwitchRunEnds(t *testing.T) {
 	// A Flux applier whose Kustomizations cannot be listed is an error to
 	// retry.
 	w = newSwitchWorld(t, delivery.KindKustomization, false, nil)
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	w.heldThenApproved("s1")
 	ptr := &unstructured.Unstructured{}

@@ -1,0 +1,15 @@
+# How the kserve adapter implements the model interface: the package that
+# installs its Compositions, the interface's composite kind it writes, the
+# Composition each model it serves picks and what it composes. Core fields
+# land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/model-kserve:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Model}
+classes:
+  gpt-oss-20b: model-kserve-gpt-oss-20b
+  granite-3-1-8b: model-kserve-granite-3-1-8b
+creates:
+  - {group: serving.kserve.io, kind: InferenceService}
+  - {group: aigateway.envoyproxy.io, kind: AIServiceBackend}
+  - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
+  - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
+  - {group: gateway.envoyproxy.io, kind: BackendTrafficPolicy}

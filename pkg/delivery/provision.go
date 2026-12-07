@@ -68,14 +68,34 @@ type ProvisionChange struct {
 	OfferingRepository string `json:"offeringRepository,omitempty" doc:"The repository of the offering contract"`
 	// +optional
 	OfferingDigest string `json:"offeringDigest,omitempty" doc:"The offering contract digest the change renders; empty when the reference pins none"`
+	// Class is the class the consumer requests; for an offering that
+	// implements an interface, the Composition the bound adapter picks for
+	// it (its classes entry, the default one for an absent class).
 	// +optional
-	Class string `json:"class,omitempty" doc:"The class the consumer requests"`
+	Class string `json:"class,omitempty" doc:"The class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it"`
+	// Adapter is the repository of the adapter the offering binds for this
+	// change's environment and class, and AdapterDigest its digest; both
+	// empty for an offering that implements no interface, so the plan
+	// digests of those are unchanged.
+	// +optional
+	Adapter string `json:"adapter,omitempty" doc:"The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface"`
+	// AdapterDigest is the digest of that adapter: an existing resource
+	// keeps it until a person approves a move to another adapter.
+	// +optional
+	AdapterDigest string `json:"adapterDigest,omitempty" doc:"The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move"`
+	// DroppedExtensions are the extension keys the consumer sets for
+	// adapters not bound in this environment, sorted: the change renders
+	// without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+	// environment does not get.
+	// +optional
+	// +kubebuilder:validation:MaxItems=16
+	DroppedExtensions []string `json:"droppedExtensions,omitempty" maxItems:"16" doc:"The extension keys the consumer sets for adapters not bound in this environment, which the change renders without"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
 	Stateful bool `json:"stateful,omitempty" doc:"True when the offering declares stateful state"`
 	// +optional
-	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
+	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering, or a move to another adapter: a person decides"`
 	// +kubebuilder:validation:Enum=Orphan;Delete
 	// DeletionPolicy is Orphan for a stateful offering, whose data outlives
 	// a delete, and for an offering that adopts a workload that already
@@ -267,7 +287,7 @@ func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
 		// pointer path names oci://repo@digest refs, and one revision must read
 		// the same either way or each spelling raises, and supersedes, its own
 		// provision.
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(p.Status.Contract.ResolvedRef))
+		repo := contract.OCIRepository(p.Status.Contract.ResolvedRef)
 		refs["oci://"+repo+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
 	}
 	switch len(refs) {
@@ -288,7 +308,38 @@ type request struct {
 	values                     map[string]any
 	doc                        any // the offering's configuration schema, nil when unreadable
 	stateful                   bool
-	binding                    *producer.Binding // the offering's producers file, nil when it ships none
+	binding                    *producer.Binding // the offering's producers file (its bound adapter's for an implementing offering), nil when it ships none
+	// adapter and adapterDigest name the adapter an implementing offering
+	// binds for the request, and composition the Composition it picks.
+	adapter, adapterDigest, composition string
+	ext                                 map[string]any // the bound adapter's extensions schema
+	dropped                             []string       // the consumer's extension keys of adapters not bound here
+}
+
+// tierAt is the tier of the value at path in r's values: a field under
+// extensions.<key> takes the tier the bound adapter's extensions schema
+// gives it, any other the offering schema's.
+func (r *request) tierAt(path []string) string {
+	if len(path) > 2 && path[0] == schemax.ExtensionsProperty && r.ext != nil {
+		tier, _ := schemax.TierAt(r.ext, path[2:])
+		return tier
+	}
+	tier, _ := schemax.TierAt(r.doc, path)
+	return tier
+}
+
+// renderClass is the class a change of r carries: the Composition the
+// bound adapter picks, else the class the consumer requests.
+func (r *request) renderClass() string {
+	if r.adapter != "" {
+		return r.composition
+	}
+	return r.class
+}
+
+// moved reports whether cur renders through another adapter than old.
+func moved(old, cur *request) bool {
+	return old.adapter != cur.adapter || old.adapterDigest != cur.adapterDigest
 }
 
 // PlanProvision lists the resource changes the running revision To asks for
@@ -399,15 +450,18 @@ func environment(rev Revision, env string) contract.Environment {
 func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env string) (*request, string) {
 	switch {
 	case r.Err != nil:
+		if re, ok := refusal.As(r.Err); ok && slices.Contains(interfaceRefusals, re.Code) {
+			return nil, string(re.Code) + ": " + re.Error()
+		}
 		return nil, r.Err.Error()
+	case referencesInterface(r):
+		// Unresolved: the caller read no platform map (ResolveInterfaces).
+		return nil, "configuration " + claim.Configuration + " references the interface " + r.Ref + ": the offering that serves it in " + env +
+			" resolves through the platform map, which this plan did not read"
 	case r.Offering == nil:
 		return nil, ""
 	}
-	var given any
-	if v, ok := claim.Environments[env]; ok {
-		given = v
-	}
-	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	values := claimValues(claim, env)
 	repo, _, digest := contract.SplitOCIRef(r.Ref)
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
@@ -415,6 +469,11 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	var why string
 	if req.binding, why = offeringBinding(r.OfferingFS); why != "" {
 		return req, "offering " + req.provider + ": " + why
+	}
+	if r.Adapters != nil {
+		if why := bindAdapter(req, r, env); why != "" {
+			return nil, why
+		}
 	}
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
 	if err == nil {
@@ -426,6 +485,16 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
 	}
 	return req, ""
+}
+
+// claimValues is what claim sets in env: its values with env's over them.
+func claimValues(claim contract.Claim, env string) map[string]any {
+	var given any
+	if v, ok := claim.Environments[env]; ok {
+		given = v
+	}
+	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	return values
 }
 
 // offeringBinding is the producers file an offering bundle ships, nil when
@@ -455,7 +524,11 @@ func deletionPolicy(r *request) string {
 func classifyChange(old, cur *request) (ProvisionChange, bool) {
 	side := cmp.Or(cur, old)
 	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
-		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
+		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
+		Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
+	if cur != nil {
+		c.DroppedExtensions = cur.dropped
+	}
 	switch {
 	case old == nil:
 		c.Action = ProvisionCreate
@@ -463,6 +536,9 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		c.Action, c.Destructive = ProvisionDelete, c.Stateful
 	default:
 		c.Fields = changedPaths(old.values, cur.values, "")
+		if moved(old, cur) {
+			c.Fields = append([]string{"adapter"}, c.Fields...)
+		}
 		if old.digest != cur.digest {
 			c.Fields = append([]string{"offering"}, c.Fields...)
 		}
@@ -470,10 +546,12 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 			return c, false
 		}
 		c.Action = ProvisionUpdate
-		if replaces(old, cur, c.Fields) {
+		if replaces(old, cur, c.Fields) || moved(old, cur) {
 			c.Action = ProvisionReplace
 		}
-		c.Destructive = c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
+		// A rebinding moves an existing resource only through a provision a
+		// person approves (D18): the move is destructive whatever the state.
+		c.Destructive = moved(old, cur) || c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
 		c.Fields = c.Fields[:min(len(c.Fields), MaxListedObjects)]
 	}
 	return c, true
@@ -488,7 +566,7 @@ func replaces(old, cur *request, fields []string) bool {
 		return true
 	}
 	for _, f := range fields {
-		if tier, _ := schemax.TierAt(cur.doc, strings.Split(f, ".")); f != "offering" && tier == schemax.TierContract {
+		if f != "offering" && f != "adapter" && cur.tierAt(strings.Split(f, ".")) == schemax.TierContract {
 			return true
 		}
 	}

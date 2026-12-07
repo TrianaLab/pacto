@@ -9,7 +9,7 @@ through one kernel, so every kind gets the same checks. `pacto block list`,
 
 ## What every kind declares
 
-Each block kind is one row of data in the kernel. A row names:
+Each block kind is one data row in the kernel, naming:
 
 - where the kind's schema of truth lives, read at the exact version a block
   names
@@ -20,28 +20,35 @@ Each block kind is one row of data in the kernel. A row names:
 - the changes that always need a person, such as a delete or a retire
 - the record its publish writes
 
-A field that does not apply records why. A test fails the build when a kind
-lacks one. The kernel knows fourteen kinds: `service`, `offering`,
+A field that does not apply records why; a test fails the build when a kind
+lacks one. The kernel knows sixteen kinds: `service`, `offering`,
 `golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
-`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog` and
-`placement`. A kind whose row is still being filled has no planner, so
-`pacto block plan` refuses it with `ArgumentInvalid`.
+`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog`,
+`placement`, `interface` and `adapter`. A kind whose row is still being filled
+has no planner: `pacto block plan` refuses it with `ArgumentInvalid`.
 
-A gate (`policy`) that names a provider or a `team:<name>` approver Settings
-does not list is refused with `NotFound`, and its plan says how many changes
-it would hold now and over the last 30 days. An `agent-access` grant names
-only tools `tools/list` holds at the running version, renders a read-only
-Role for each namespace, and needs a person for any change that widens it.
-An agent may publish a change that narrows it.
+### Gates and access grants
+
+A gate's `type` is `policy`, `impact`, `readiness`, `approval`, `runtime`,
+`window`, `progressive` or `external`. An `impact` gate's `unknown` is `hold`
+or `holdAndNotify`; both hold. The
+[vulnerability gate](vulnerabilities.md#the-stage-gate) is set on a Stage. A
+`policy` gate naming a provider or `team:<name>` approver absent from Settings
+is refused with `NotFound`; its plan counts the changes it would hold now and
+over the last 30 days. A `progressive` gate judges
+[waves](integrations/kubernetes/delivery-waves.md) and the
+[error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's
+gates do. An `agent-access` grant names only tools `tools/list` holds at the
+running version, renders a read-only Role per namespace and needs a person for
+a widening change; an agent may publish a narrowing one.
 
 `pacto block get <ref> --detail schema --path <field>` explains a field from
-the kind's schema: its type, enum, bounds, default, description, deprecation,
-the field a parameter binds to and the reference page its schema source
-declares. `pacto block plan --explain <field>` answers the same for the block
-a start pins, and plans nothing. `--detail consumers` pages who uses any
-revision of a block, each with the revision it was made from, and
-`--detail history` pages its published versions with their digests.
-Agents read both with `pacto_block_get`.
+the kind's schema: type, enum, bounds, default, description, deprecation, the
+field a parameter binds to and the reference page its schema source declares.
+`pacto block plan --explain <field>` answers the same for the block a start
+pins, without planning. `--detail consumers` pages who uses any revision of a
+block, each with its source revision, and `--detail history` pages published
+versions with digests. Agents read both with `pacto_block_get`.
 
 ## Data sources are source blocks
 
@@ -57,21 +64,39 @@ pacto block plan source/argo-prod --registry ghcr.io/acme \
 ```
 
 A source URL must name a host the chart value `sources.allowedHosts` lists;
-when the installation's settings were not read, the plan refuses it with
+with the installation's settings unread, the plan refuses it with
 `HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
 and namespace (`*` claims them all): the second is refused with
 `ApplierOverlap`, which names both. A published source is signed and pinned by
 digest under `<registry>/pacto-sources`. Deleting the registry the
 installation publishes to, the only CI identity a Stage trusts, a source a
 progressive gate reads or the applier Pacto delivers through is refused with
-`BlockInUse`, and so is a delete Pacto cannot yet judge. Deleting a
-`pacto-installation` source, or the last Flux or Argo CD source, needs a
+`BlockInUse`, as is a delete Pacto cannot yet judge. Deleting a
+`pacto-installation` source or the last Flux or Argo CD source needs a
 person; deleting any other source does not.
 
 `pacto block list --kind source --registry ghcr.io/acme` lists the instances,
 each at its newest version with its document, a page at a time: two Argo CD
 sources are two rows. A cost source's spend is read with
 [`pacto fleet cost`](fleet-tools.md#actual-spend).
+
+## Canonical interfaces and adapters
+
+An `interface` block is a canonical interface, such as `postgresql`: a
+closed core of inputs, outputs, conditions and guarantees every
+implementation honours. An `adapter` block implements one interface. Its
+`service.implements` names the interface by digest and an adapter key, such
+as `awsRds`, and its `producers.yaml` names the composite kind it writes and
+where each core field lands. Consumers keep referencing an offering.
+
+`pacto block test` runs the conformance kit on an adapter against its
+interface. The kit refuses an unmapped core input (`AdapterCoreUnmapped`), a
+target that is no typed spec field of the target XRD
+(`AdapterFieldTargetInvalid`), a missing output (`AdapterOutputMissing`), an
+unprefixed extra key (`AdapterOutputUndeclared`) and a weaker guarantee
+(`ProviderCannotSatisfy`). It notes the classes an adapter leaves out
+(`ADAPTER_PARTIAL_COVERAGE`). An interface of the same slug from a signer the
+trust policy rejects is another interface (`AdapterInterfaceMismatch`).
 
 ## Parameters bind to real fields
 
@@ -106,7 +131,7 @@ Pacto checks each parameter against its bound field:
 | The parameter sets no field | `ParameterNotDeclared` |
 | Its type, enum or bounds are wider than the field's | `ParameterOutOfRange` |
 | A default lies outside its own parameter's schema | `DefaultOutOfRange` |
-| It exposes a field that grants access, such as a service account, a role, a security context or a load balancer, other than as a fixed value or a tunable enum | `TierNotTunable` |
+| It exposes a field that grants access, such as a service account, a role, a security context, a load balancer, labels or annotations, or a free object that holds one, other than as a fixed value or a tunable enum | `TierNotTunable` |
 | It exposes such a field at all | `ParameterPrivileged`: a person publishes |
 
 When the schema a parameter binds to cannot be read, every parameter is
@@ -120,19 +145,21 @@ A change that deletes or retires a block always needs a person
 (`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
 refuses the change with the kind's in-use code, such as `VersionInUse` for a
 service version or `OfferingInUse` for an offering. The refusal names up to
-ten places and counts the places you may not see, without naming them. When
+ten places and only counts those you may not see. When
 the uses cannot be read, or a kind cannot tell yet, the change is refused
 too: an unknown answer never counts as "not in use".
 
 `pacto block publish` checks the uses again, so a consumer that appears after
-the plan still blocks the delete. Publish also compares the block's head in
-the registry with the head the plan read. When another publish moved it in
-between, the publish is refused with `PlanStale`; plan again and review the
-new plan.
+the plan still blocks the delete. Publish also compares the block's registry
+head with the head the plan read; if another publish moved it, publish
+refuses with `PlanStale`: plan again and review.
 
 `pacto block plan cluster-member/<name> --action delete` refuses with
 `EnvironmentInUse` while an environment is placed on the member, and names
-each one. A person then removes the member with `pacto cluster remove <uid>`.
+each one: the environments the member runs and each placement published
+under `--registry` whose target is the member. Without a registry to read
+the placements from, the plan refuses too. A person then removes the member
+with `pacto cluster remove <uid>`.
 
 ## What Pacto labels
 
@@ -153,8 +180,7 @@ these labels with `ObjectNotLabeled`.
 
 `pacto block test <ref> --sandbox --stage <namespace>/<name>` starts a sandbox
 instance of a published offering on that Stage. It is a provision operation
-proposed with your identity, so the provision gates and the approval rules
-apply. A sandbox never runs in production (`SandboxInProduction`). Its
+proposed with your identity, so provision gates and approval rules apply. A sandbox never runs in production (`SandboxInProduction`). Its
 resource carries `pacto.trianalab.io/expires`, and the Crossplane adapter
 deletes it once that time has passed.
 
@@ -167,10 +193,9 @@ source configured, the list is partial.
 ### The managed-by migration
 
 Releases before this one wrote `app.kubernetes.io/managed-by: pacto-operator`.
-The operator now writes `pacto`, reads both values and relabels the objects
-it owns on its next reconcile, with one `PactoRelabeled` Event and one log
-line per batch. `pacto block list --touched --relation managed` marks an object
-that still carries the old value as `legacy`. Both values are read until
-core 6. Once the operator has relabelled its objects, downgrading to an earlier
-operator is unsupported: an earlier operator does not recognize the objects
+The operator now writes `pacto`, reads both values until core 6 and relabels
+the objects it owns on its next reconcile, with one `PactoRelabeled` Event and
+one log line per batch. `pacto block list --touched --relation managed` marks
+an object still carrying the old value as `legacy`. After the relabel,
+downgrading is unsupported: earlier operators do not recognize objects
 labelled `pacto`.

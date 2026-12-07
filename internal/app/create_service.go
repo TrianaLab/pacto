@@ -458,7 +458,7 @@ func (d *createDoc) readEnvFiles(fsys fs.FS) error {
 // configRefRepo is the repository a configuration ref names, "" for none.
 func configRefRepo(cfg map[string]any) string {
 	ref, _ := cfg["ref"].(string)
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }
 
@@ -1052,11 +1052,7 @@ func sameFiles(a, b fs.FS) bool {
 // SameDraftFiles says files, what a plan would publish, and the pulled
 // draft fsys hold the same files but the inferred record.
 func SameDraftFiles(files map[string][]byte, fsys fs.FS) bool {
-	m := fstest.MapFS{}
-	for name, data := range files {
-		m[name] = &fstest.MapFile{Data: data}
-	}
-	return sameFiles(m, fsys)
+	return sameFiles(mapFS(files), fsys)
 }
 
 // treeFiles is every file of fsys but the inferred record.

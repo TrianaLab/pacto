@@ -1,0 +1,23 @@
+# The offering that implements the postgres interface through the e2e
+# adapter. Its parameter schema is the interface's core, which the scenario
+# copies in; it writes the interface's reference in place of INTERFACE_REF
+# and the adapter's in producers.yaml in place of ADAPTER_REF, both pinned by
+# digest.
+pactoVersion: "2.6"
+service:
+  name: postgres-adapted
+  version: 1.0.0
+  offering: postgres-adapted
+  summary: PostgreSQL databases for one service, through the e2e adapter
+  owner: {team: team-data, dri: d, contacts: [{type: email, value: data@e.com, purpose: escalation}]}
+  implements:
+    ref: INTERFACE_REF
+workload: service
+state:
+  type: stateful
+  persistence: {scope: shared, durability: persistent}
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

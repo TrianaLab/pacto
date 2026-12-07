@@ -114,10 +114,39 @@ func (s *Service) InstalledMap(ctx context.Context, registry string) (*block.Pla
 // InstalledGates is the type of each gate published under registry, by
 // name, from its newest declaration; RegistryUnreadable when one could not
 // be read.
-// ponytail: one fetch per gate; a gate index if gates reach the hundreds.
 func (s *Service) InstalledGates(ctx context.Context, registry string) (map[string]string, error) {
-	repo := installationRepo(registry, oci.GatesRepository)
+	decls, err := s.newestDeclarations(ctx, installationRepo(registry, oci.GatesRepository), "gate", func(name string) declStore { return gateStore(registry, name) })
 	out := map[string]string{}
+	for name, values := range decls {
+		out[name], _ = values["type"].(string)
+	}
+	return out, err
+}
+
+// InstalledPlacements is each placement published under registry, by
+// name, from its newest declaration; RegistryUnreadable when one could not
+// be read or does not parse.
+func (s *Service) InstalledPlacements(ctx context.Context, registry string) (map[string]block.Placement, error) {
+	decls, err := s.newestDeclarations(ctx, installationRepo(registry, oci.PlacementsRepository), "placement", func(name string) declStore { return placementStore(registry, name) })
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]block.Placement{}
+	for name, values := range decls {
+		if out[name], err = block.ParsePlacement(values); err != nil {
+			return nil, refusal.New(refusal.RegistryUnreadable, name, "the placement "+name+" carries no readable placement: "+err.Error())
+		}
+	}
+	return out, nil
+}
+
+// newestDeclarations is the values of the newest declaration of each name
+// in repo (one <name>-<n> tag each; none without a repo), read from the
+// store each name's store names; the empty declaration removed its name.
+// RegistryUnreadable, naming what, when one could not be read.
+// ponytail: one fetch per name; an index if they reach the hundreds.
+func (s *Service) newestDeclarations(ctx context.Context, repo, what string, store func(string) declStore) (map[string]map[string]any, error) {
+	out := map[string]map[string]any{}
 	if repo == "" {
 		return out, nil
 	}
@@ -127,22 +156,24 @@ func (s *Service) InstalledGates(ctx context.Context, registry string) (map[stri
 		tags, err = declarationTags(ctx, r, "")
 	}
 	if err != nil {
-		return nil, refusal.New(refusal.RegistryUnreadable, repo, "listing the gates in "+repo+": "+err.Error())
+		return nil, refusal.New(refusal.RegistryUnreadable, repo, "listing the "+what+"s in "+repo+": "+err.Error())
 	}
+	seen := map[string]bool{}
 	for _, t := range tags {
 		name := t[:max(strings.LastIndex(t, "-"), 0)]
-		if _, seen := out[name]; seen || name == "" {
+		if seen[name] || name == "" {
 			continue
 		}
 		if tag, _ := delivery.NewestTag([]string{t}, name+"-"); tag == "" {
-			continue // a tag no gate declaration carries
+			continue // a tag no declaration of this kind carries
 		}
-		values, _, err := s.readDeclaration(ctx, gateStore(registry, name), "")
+		seen[name] = true
+		values, _, err := s.readDeclaration(ctx, store(name), "")
 		if err != nil {
-			return nil, refusal.New(refusal.RegistryUnreadable, repo, "reading the gate "+name+" in "+repo+": "+err.Error())
+			return nil, refusal.New(refusal.RegistryUnreadable, repo, "reading the "+what+" "+name+" in "+repo+": "+err.Error())
 		}
-		if len(values) > 0 { // the empty declaration removed the gate
-			out[name], _ = values["type"].(string)
+		if len(values) > 0 {
+			out[name] = values
 		}
 	}
 	return out, nil

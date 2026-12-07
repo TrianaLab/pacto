@@ -66,13 +66,13 @@ func TestDeclaredGatesJudgeEachType(t *testing.T) {
 		c.g.Name = "g"
 		in := PlanInput{Now: sat, DeclaredGates: []DeclaredGate{c.g}, To: Revision{Bundle: &contract.Bundle{Contract: withReadiness(failingReadiness())}}}
 		var p Plan
-		declaredGates(in, &p)
+		declaredGates(t.Context(), in, &p)
 		if len(p.Verdicts) != 1 || p.Verdicts[0].Result != c.result || c.want != nil && !c.want(in, p) {
 			t.Errorf("%s: %+v %+v", c.name, p.Verdicts, p.Floor)
 		}
 	}
 	p := Plan{Verdicts: []Verdict{{Result: Fail}}}
-	declaredGates(PlanInput{DeclaredGates: []DeclaredGate{{Name: "g"}}}, &p)
+	declaredGates(t.Context(), PlanInput{DeclaredGates: []DeclaredGate{{Name: "g"}}}, &p)
 	if len(p.Verdicts) != 1 {
 		t.Fatalf("a refused promote plans no declared gate: %+v", p.Verdicts)
 	}

@@ -15,7 +15,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -84,7 +83,7 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 	}
 	accepted := acceptedRevisions(snap)
 	in := delivery.EnvironmentInput{Name: c.Name, Declarations: delivery.Declarations(accepted, nil, c.Name), Now: time.Now()}
-	if gap := readGap(snap); gap != "" {
+	if gap := environmentGap(snap); gap != "" {
 		in.CreatedWhy = "the fleet was read in part (" + gap + ")"
 	}
 	if len(in.Declarations) == 0 && in.CreatedWhy == "" && !reported(snap, c.Name) {
@@ -126,10 +125,7 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 // where no environment is provisioned. An installation it cannot read is
 // no refusal: the plan reads the rest and the promoter decides.
 func (s *Service) scopeNamespaced(ctx context.Context, detected string) bool {
-	if detected == "" {
-		return false
-	}
-	read := s.InstallationConfig(detected)
+	read := s.InstallationConfig(detected) // nil when detected is empty
 	if read == nil {
 		return false
 	}
@@ -254,7 +250,9 @@ func (s *Service) environmentPolicy(ctx context.Context, d *Delivery) (delivery.
 		return delivery.DefaultClassPolicy(), nil
 	}
 	view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // an unread ladder is no ladder
-	return caller.Policy, view.Rungs()
+	p := caller.Policy
+	p.ProductionEnvironments = slices.Concat(p.ProductionEnvironments, view.Production()) // as the promoter's environmentInput
+	return p, view.Rungs()
 }
 
 // environmentOffering reads the offering ref names: its bundle through
@@ -284,17 +282,16 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 // accepted at the zero time and the service name orders owners; read the
 // publisher record's time when two services race for one name.
 func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
-	newest := map[fleet.ServiceKey]*fleet.ContractRevision{}
-	for _, rev := range snap.Revisions {
-		if how, _, _, _, _ := fleet.OfferingAcceptance(rev); rev.Contract == nil || how == "" {
+	accepted := func(r *fleet.ContractRevision) bool {
+		how, _, _, _, _ := fleet.OfferingAcceptance(r)
+		return r.Contract != nil && how != ""
+	}
+	var out []delivery.AcceptedRevision
+	for _, svc := range snap.Services {
+		rev := fleet.NewestRevision(snap, svc, accepted)
+		if rev == nil {
 			continue
 		}
-		if cur := newest[rev.ServiceKey]; cur == nil || semver.Compare(rev.Version, cur.Version) > 0 {
-			newest[rev.ServiceKey] = rev
-		}
-	}
-	out := make([]delivery.AcceptedRevision, 0, len(newest))
-	for _, rev := range newest {
 		_, publisher, _, _, _ := fleet.OfferingAcceptance(rev)
 		out = append(out, delivery.AcceptedRevision{Service: delivery.ServiceRef{Name: rev.Service, Domain: rev.Domain}, Revision: cmp.Or(rev.ResolvedRef, rev.RequestedRef),
 			Digest: rev.Digest, Contract: rev.Contract, Publisher: publisher})
@@ -338,6 +335,8 @@ func (pl environmentPlanner) Publish(ctx context.Context, p block.Plan, _ block.
 	switch {
 	case err != nil:
 		return block.Ref{}, err
+	case len(ep.Refusals) > 0:
+		return block.Ref{}, &ep.Refusals[0] // refused now, whatever the plan said
 	case ep.Plan.IntentDigest == "":
 		return block.Ref{}, refusal.New(refusal.IntentRequired, "values", "a what-if publishes nothing: declare the values on the environment first, then plan it again")
 	case ep.Plan.IntentDigest != p.IntentDigest:

@@ -271,8 +271,8 @@ func TestPlanProvisionUnreadableSideIsUnknown(t *testing.T) {
 		from, to Revision
 		unknown  string
 	}{
-		"unread to":         {Revision{}, Revision{Digest: c2, Err: "registry down"}, "the revision sha256:222222222222 could not be read: registry down"},
-		"unread from":       {Revision{Digest: c1}, good, "the revision sha256:111111111111 could not be read"},
+		"unread to":         {Revision{}, Revision{Digest: c2, Err: "registry down"}, "the revision sha256:222222222222… could not be read: registry down"},
+		"unread from":       {Revision{Digest: c1}, good, "the revision sha256:111111111111… could not be read"},
 		"no file":           {Revision{}, badFile, "cannot read the values of environment staging"},
 		"bad values":        {Revision{}, badValues, "cannot read the values of environment staging"},
 		"scalar values":     {Revision{}, scalar, "the values of configuration database in staging are not an object"},

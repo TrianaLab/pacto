@@ -18,6 +18,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -66,7 +68,10 @@ type Reconciler struct {
 // Role there; the Evidence Server's Deployment and Service ride on the same rules.
 // +kubebuilder:rbac:groups="",resources=serviceaccounts;secrets;services,verbs=get;create;update;patch;delete,namespace=system
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;create;update;patch;delete,namespace=system
-// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// The ClusterRole and its binding are the dashboard's own, by name: the operator applies, reads
+// and deletes them by name and never lists them, and it holds no escalate or bind, so the
+// apiserver lets it grant only rights it already holds.
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles;clusterrolebindings,verbs=get;create;update;patch;delete,resourceNames=pacto-dashboard
 // The dashboard reads the delivery objects into one cache and asks which
 // namespaces a signed-in person may read, so the operator must hold the
 // rights it grants the dashboard's ClusterRole.
@@ -101,10 +106,11 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 		// Profile observe: Helm rendered the ClusterRole and binding; applying or pruning them
 		// would be a cluster-scoped write.
 	case r.Config.needsClusterRole():
-		if err := r.reconcileClusterRole(ctx); err != nil {
+		owner := r.namespaceOwner(ctx)
+		if err := r.reconcileClusterRole(ctx, owner); err != nil {
 			return fmt.Errorf("cluster role: %w", err)
 		}
-		if err := r.reconcileClusterRoleBinding(ctx); err != nil {
+		if err := r.reconcileClusterRoleBinding(ctx, owner); err != nil {
 			return fmt.Errorf("cluster role binding: %w", err)
 		}
 	default:
@@ -140,8 +146,32 @@ func (r *Reconciler) reconcileServiceAccount(ctx context.Context) error {
 	return r.Apply(ctx, serviceAccountAC(r.Config), client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
-func (r *Reconciler) reconcileClusterRole(ctx context.Context) error {
-	return r.Apply(ctx, clusterRoleAC(len(r.Config.WatchNamespaces) > 0), client.FieldOwner(FieldManager), client.ForceOwnership)
+func (r *Reconciler) reconcileClusterRole(ctx context.Context, owner *metav1ac.OwnerReferenceApplyConfiguration) error {
+	role := clusterRoleAC(len(r.Config.WatchNamespaces) > 0).(*rbacv1ac.ClusterRoleApplyConfiguration)
+	if owner != nil {
+		role.WithOwnerReferences(owner)
+	}
+	return r.Apply(ctx, role, client.FieldOwner(FieldManager), client.ForceOwnership)
+}
+
+// namespaceOwner is the operator's Namespace as the owner of the dashboard's
+// ClusterRole and binding: the API server holds no namespaced owner for a
+// cluster-scoped object, and the Namespace is the installation's lifetime.
+// Deleting it garbage-collects both, so nothing the operator applied by name
+// outlives the installation and a reinstall, such as the exported chart's,
+// finds none left behind to collide with. The operator lists namespaces
+// wherever it applies the ClusterRole (it grants that list to the dashboard).
+// nil when the Namespace cannot be read: the RBAC is then applied unowned.
+func (r *Reconciler) namespaceOwner(ctx context.Context) *metav1ac.OwnerReferenceApplyConfiguration {
+	var list corev1.NamespaceList
+	err := r.APIReader.List(ctx, &list, client.MatchingFields{"metadata.name": r.Config.Namespace})
+	if err != nil || len(list.Items) != 1 {
+		logf.FromContext(ctx).WithName("dashboard").Info("Applying the dashboard ClusterRole without an owner: its namespace could not be read",
+			"namespace", r.Config.Namespace, "error", err)
+		return nil
+	}
+	ns := list.Items[0]
+	return metav1ac.OwnerReference().WithAPIVersion("v1").WithKind("Namespace").WithName(ns.Name).WithUID(ns.UID)
 }
 
 // staleClusterRBACHint is the command that removes what a scoped dashboard could not.
@@ -182,8 +212,12 @@ func (f *forbiddenReader) Get(ctx context.Context, key client.ObjectKey, obj cli
 	return err
 }
 
-func (r *Reconciler) reconcileClusterRoleBinding(ctx context.Context) error {
-	return r.Apply(ctx, clusterRoleBindingAC(r.Config), client.FieldOwner(FieldManager), client.ForceOwnership)
+func (r *Reconciler) reconcileClusterRoleBinding(ctx context.Context, owner *metav1ac.OwnerReferenceApplyConfiguration) error {
+	binding := clusterRoleBindingAC(r.Config).(*rbacv1ac.ClusterRoleBindingApplyConfiguration)
+	if owner != nil {
+		binding.WithOwnerReferences(owner)
+	}
+	return r.Apply(ctx, binding, client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
 // reconcileOCICredentials reads the configured OCI secrets, merges their credentials,

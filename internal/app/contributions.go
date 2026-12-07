@@ -3,7 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/base64"
 	"errors"
 	"slices"
@@ -12,17 +12,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -90,15 +92,19 @@ func (m *verifiedMemo) put(k, keyID string) {
 // contributorKey is one advertised key, decoded.
 type contributorKey struct {
 	id, encoded string
-	pub         ed25519.PublicKey
+	pub         crypto.PublicKey
 }
 
-// decodeKeys are the advertised keys that hold an Ed25519 public key.
+// decodeKeys are the advertised keys that hold an Ed25519 or ML-DSA public key.
 func decodeKeys(keys []evidenceingest.ContributorKey) []contributorKey {
 	var out []contributorKey
 	for _, k := range keys {
-		if raw, err := base64.StdEncoding.DecodeString(k.PublicKey); err == nil && len(raw) == ed25519.PublicKeySize {
-			out = append(out, contributorKey{id: k.KeyID, encoded: k.PublicKey, pub: raw})
+		raw, err := base64.StdEncoding.DecodeString(k.PublicKey)
+		if err != nil {
+			continue
+		}
+		if pub, err := evidenceenvelope.ParsePublicKeyBytes(raw); err == nil {
+			out = append(out, contributorKey{id: k.KeyID, encoded: k.PublicKey, pub: pub})
 		}
 	}
 	return out
@@ -259,7 +265,7 @@ func newestTags(tags []string) ([]serviceTags, int) {
 // contributionVersion is v parsed when it is a version a contribution tag
 // can carry: strict MAJOR.MINOR.PATCH semver with no build metadata.
 func contributionVersion(v string) (*semver.Version, bool) {
-	sv, err := semver.StrictNewVersion(v)
+	sv, err := semver.Parse(v, semver.Strict)
 	return sv, err == nil && sv.Metadata() == ""
 }
 
@@ -331,7 +337,7 @@ func (r *contributionReader) readOne(ctx context.Context, c evidenceingest.Produ
 // renews is the digest a renewal's signed manifest names as the record it
 // repeats, "" when it names none or no digest.
 func renews(ann map[string]string) string {
-	if d := ann[contract.AnnotationRenews]; contract.ValidOCIDigest(d) {
+	if d := ann[contract.AnnotationRenews]; digest.Valid(d) {
 		return d
 	}
 	return ""

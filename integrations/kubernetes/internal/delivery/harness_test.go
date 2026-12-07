@@ -207,12 +207,6 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 		contracts: map[string]string{dA: contractRef(c1), dB: contractRef(c2), dC: contractRef(c3)},
 		bundles:   map[string]*contract.Bundle{contractRef(c1): bundle("1.0.0"), contractRef(c2): bundle("1.1.0"), contractRef(c3): bundle("2.0.0")},
 	}
-	fail := func(verb string, obj runtime.Object) error {
-		if e.failing(verb + "/" + kindOf(obj)) {
-			return errors.New("injected " + verb + " failure")
-		}
-		return nil
-	}
 	scheme := newScheme()
 	e.c = fake.NewClientBuilder().WithScheme(scheme).WithRESTMapper(servedMapper(scheme)).
 		WithStatusSubresource(&dv1.Stage{}, &dv1.Operation{}, &dv1.Approval{}).
@@ -220,42 +214,19 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 		// Every reconciler runs guarded, as the chart installs it.
 		WithObjects(append(objs, guardPolicy(), guardBinding())...).
 		WithInterceptorFuncs(interceptor.Funcs{
-			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-				if err := fail("get", obj); err != nil {
-					return err
-				}
-				if e.failing("get/" + kindOf(obj) + "/" + key.Name) {
-					return errors.New("injected get failure")
-				}
-				err := c.Get(ctx, key, obj, opts...)
-				if u, ok := obj.(*unstructured.Unstructured); ok && err == nil && e.managed != nil {
-					u.SetManagedFields(e.managed)
-				}
-				return err
-			},
+			Get: e.interceptGet,
 			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if err := fail("list", list); err != nil {
+				if err := e.injected("list", list); err != nil {
 					return err
 				}
 				return c.List(ctx, list, opts...)
 			},
 			Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-				if err := fail("create", obj); err != nil {
+				if err := e.injected("create", obj); err != nil {
 					return err
 				}
 				if sar, ok := obj.(*authorizationv1.SubjectAccessReview); ok {
-					if e.failing("create/SubjectAccessReview") {
-						return errors.New("injected review failure")
-					}
-					e.mu.Lock()
-					defer e.mu.Unlock()
-					e.reviews = append(e.reviews, sar.Spec)
-					allowed, ok := e.rights[sar.Spec.User]
-					sar.Status.Allowed = allowed || !ok
-					if !sar.Status.Allowed {
-						sar.Status.EvaluationError = e.evalError
-					}
-					return nil
+					return e.review(sar)
 				}
 				if obj.GetUID() == "" { // the apiserver assigns one; the fake client does not
 					obj.SetUID(types.UID("uid-" + obj.GetName()))
@@ -263,31 +234,31 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 				return c.Create(ctx, obj, opts...)
 			},
 			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
-				if err := fail("update", obj); err != nil {
+				if err := e.injected("update", obj); err != nil {
 					return err
 				}
 				return c.Update(ctx, obj, opts...)
 			},
 			Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
-				if err := fail("delete", obj); err != nil {
+				if err := e.injected("delete", obj); err != nil {
 					return err
 				}
 				return c.Delete(ctx, obj, opts...)
 			},
 			Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
-				if err := fail("patch", obj); err != nil {
+				if err := e.injected("patch", obj); err != nil {
 					return err
 				}
 				return c.Patch(ctx, obj, patch, opts...)
 			},
 			SubResourceCreate: func(ctx context.Context, c client.Client, sub string, obj, subObj client.Object, opts ...client.SubResourceCreateOption) error {
-				if err := fail(sub, obj); err != nil {
+				if err := e.injected(sub, obj); err != nil {
 					return err
 				}
 				return c.SubResource(sub).Create(ctx, obj, subObj, opts...)
 			},
 			SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
-				if err := fail("status", obj); err != nil {
+				if err := e.injected("status", obj); err != nil {
 					return err
 				}
 				return c.Status().Update(ctx, obj, opts...)
@@ -309,6 +280,53 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 	return e
 }
 
+// injected is the failure the test armed for verb on obj's kind, if any.
+func (e *env) injected(verb string, obj runtime.Object) error {
+	if e.failing(verb + "/" + kindOf(obj)) {
+		return errors.New("injected " + verb + " failure")
+	}
+	return nil
+}
+
+// interceptGet fails an armed get, by kind or by kind and name, and stamps
+// the managed fields the test set on every unstructured object it reads.
+func (e *env) interceptGet(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object,
+	opts ...client.GetOption) error {
+	if err := e.injected("get", obj); err != nil {
+		return err
+	}
+	if e.failing("get/" + kindOf(obj) + "/" + key.Name) {
+		return errors.New("injected get failure")
+	}
+	err := c.Get(ctx, key, obj, opts...)
+	if u, ok := obj.(*unstructured.Unstructured); ok && err == nil && e.managed != nil {
+		u.SetManagedFields(e.managed)
+	}
+	return err
+}
+
+// review answers a SubjectAccessReview from the rights the test granted: a
+// user with none recorded is allowed.
+func (e *env) review(sar *authorizationv1.SubjectAccessReview) error {
+	if e.failing("create/SubjectAccessReview") {
+		return errors.New("injected review failure")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.reviews = append(e.reviews, sar.Spec)
+	allowed, ok := e.rights[sar.Spec.User]
+	sar.Status.Allowed = allowed || !ok
+	if !sar.Status.Allowed {
+		sar.Status.EvaluationError = e.evalError
+	}
+	return nil
+}
+
+// errContains reports whether err is not nil and its message holds sub.
+func errContains(err error, sub string) bool {
+	return err != nil && strings.Contains(err.Error(), sub)
+}
+
 // stage returns a prod Stage running pointer, with pointer verified.
 func stageObj(pointer string) *dv1.Stage {
 	s := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "payments-prod"},
@@ -317,7 +335,8 @@ func stageObj(pointer string) *dv1.Stage {
 			Candidates: delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: "payments-candidates"}}},
 		// Every version the tests ship was published: Flux verified its signature.
 		// The Stage is autonomous: the ladder tests set their own level.
-		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: pointer, Stream: delivery.Stream{ID: "cid/prod/payments-prod"}, Published: []string{dA, dB, dC}}}
+		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: pointer, Stream: delivery.Stream{ID: "cid/prod/payments-prod"},
+			Cluster: delivery.StageCluster{ID: "cid"}, Published: []string{dA, dB, dC}}}
 	if pointer != "" {
 		s.Status.Verified = []string{pointer}
 	}

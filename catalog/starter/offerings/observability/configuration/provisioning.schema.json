@@ -1,29 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Observability",
-  "description": "An OpenTelemetry Collector for one service that exports to one backend, and the Instrumentation its workloads opt into.",
+  "description": "The common core of telemetry for one service, exported to one backend: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "class",
-    "endpoint"
-  ],
+  "required": ["endpoint"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How telemetry is collected: otel-collector runs an OpenTelemetry Collector in the service's namespace.",
-      "enum": [
-        "otel-collector"
-      ],
-      "x-pacto-tier": "contract"
-    },
     "exporter": {
       "type": "string",
       "description": "The protocol of the backend: otlp (traces, metrics and logs) or prometheusRemoteWrite (metrics only).",
-      "enum": [
-        "otlp",
-        "prometheusRemoteWrite"
-      ],
+      "enum": ["otlp", "prometheusRemoteWrite"],
       "default": "otlp",
       "x-pacto-tier": "contract"
     },
@@ -49,6 +35,9 @@
       "maximum": 1,
       "default": 0.1,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

@@ -27,7 +27,7 @@ type fleetAffectedInput struct {
 	Query      string   `query:"query" required:"true" doc:"A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or a pkg: purl"`
 	Status     []string `query:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound" doc:"Only items with these statuses"`
 	Running    bool     `query:"running" doc:"Only revisions a target runs"`
-	MaxScanAge string   `query:"maxScanAge" doc:"How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default 168h)"`
+	MaxScanAge string   `query:"maxScanAge" doc:"How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h)"`
 	Cursor     string   `query:"cursor" doc:"nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content"`
 	PageSize   int      `query:"pageSize" minimum:"0" doc:"Items per page (0 = 50, at most 500)"`
 }
@@ -54,6 +54,8 @@ func (s *Server) fleetAffected(ctx context.Context, in *fleetAffectedInput) (*fl
 		if aq.MaxScanAge, err = time.ParseDuration(in.MaxScanAge); err != nil {
 			return nil, huma.Error422UnprocessableEntity("maxScanAge is not a duration such as 72h", err)
 		}
+	} else {
+		aq.MaxScanAge = fleet.InstallationScanMaxAge(ctx, s.opts.InstallationConfig)
 	}
 	// The cursor pins the content of the whole snapshot, never the view's.
 	base, digest := whole.ContentID(), fleet.QueryDigest(aq)
@@ -65,7 +67,7 @@ func (s *Server) fleetAffected(ctx context.Context, in *fleetAffectedInput) (*fl
 	}
 	res, err := q.Affected(aq)
 	if err != nil { // only an InvalidQueryError
-		return nil, huma.Error400BadRequest(err.Error(), err)
+		return nil, fleetRefusal(err)
 	}
 	out := &ProductAffected{AffectedAnswer: res}
 	if res.NextOffset != nil {

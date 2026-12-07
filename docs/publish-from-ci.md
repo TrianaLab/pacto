@@ -66,9 +66,9 @@ describes. The plan prints one line per field after the row's notes, and the
 JSON output lists the same records under `carried`:
 
 ```text
-invoices: owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b)
-invoices: dependencies.ledger.compatibility: ^2.3.0, accepted in registry (rev sha256:7c1d2e3f4a5b)
-invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:7c1d2e3f4a5b)
+invoices: owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b…)
+invoices: dependencies.ledger.compatibility: ^2.3.0, accepted in registry (rev sha256:7c1d2e3f4a5b…)
+invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:7c1d2e3f4a5b…)
 ```
 
 | Line | Means |

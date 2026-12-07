@@ -5,6 +5,10 @@
       "description": "OCI bundle cache directory (default: ~/.cache/pacto/oci)",
       "type": "string"
     },
+    "PACTO_DASHBOARD_ALLOWED_HOSTS": {
+      "description": "With PACTO_DASHBOARD_ALLOW_ANONYMOUS, the comma-separated names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused",
+      "type": "string"
+    },
     "PACTO_DASHBOARD_ALLOW_ANONYMOUS": {
       "description": "Serve beyond loopback without sign-in; everyone who reaches the address reads the whole fleet",
       "type": "boolean"

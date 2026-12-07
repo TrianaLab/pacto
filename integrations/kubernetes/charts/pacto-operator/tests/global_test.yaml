@@ -99,7 +99,7 @@ tests:
         template: templates/deployment.yaml
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --node-agent-image-pull-secret=shared
+          content: --image-pull-secret=shared
         template: templates/deployment.yaml
       - equal:
           path: spec.template.spec.imagePullSecrets

@@ -521,51 +521,70 @@ func TestObserveDependenciesDim(t *testing.T) {
 				t.Fatalf("got %d observations, want %d", len(gotObs), len(tt.wantObservations))
 			}
 
-			for i, want := range tt.wantObservations {
-				got := gotObs[i]
-				if got.Subject.Kind != "dependency" {
-					t.Errorf("observation[%d] Subject.Kind = %q, want %q", i, got.Subject.Kind, "dependency")
-				}
-				if got.Subject.Name != want.depName {
-					t.Errorf("observation[%d] Subject.Name = %q, want %q", i, got.Subject.Name, want.depName)
-				}
-				if got.Outcome != want.outcome {
-					t.Errorf("observation[%d] Outcome = %q, want %q", i, got.Outcome, want.outcome)
-				}
-				if want.value != nil {
-					val, err := got.GetDependencyObservation()
-					if err != nil {
-						t.Errorf("observation[%d] GetDependencyObservation() error = %v", i, err)
-					} else if val.Reachable != want.value.Reachable {
-						t.Errorf("observation[%d] Reachable = %v, want %v", i, val.Reachable, want.value.Reachable)
-					} else if want.value.Version != "" && val.Version != want.value.Version {
-						t.Errorf("observation[%d] Version = %q, want %q", i, val.Version, want.value.Version)
-					}
-				} else if got.Outcome == evidence.Observed {
-					t.Errorf("observation[%d] has Outcome=Observed but want.value is nil", i)
-				}
-			}
+			assertDepObservations(t, gotObs, tt.wantObservations)
 
 			// Verify window updates
 			if len(gotUpdates) != len(tt.wantWindowUpdates) {
 				t.Fatalf("got %d window updates, want %d", len(gotUpdates), len(tt.wantWindowUpdates))
 			}
-			for i, want := range tt.wantWindowUpdates {
-				got := gotUpdates[i]
-				if got.Kind != "dependency" {
-					t.Errorf("windowUpdate[%d] Kind = %q, want %q", i, got.Kind, "dependency")
-				}
-				if got.Subject != want.depName {
-					t.Errorf("windowUpdate[%d] Subject = %q, want %q", i, got.Subject, want.depName)
-				}
-				if want.windowActive && got.FirstObservedNegativeAt == nil {
-					t.Errorf("windowUpdate[%d] window should be active but FirstObservedNegativeAt is nil", i)
-				}
-				if !want.windowActive && got.FirstObservedNegativeAt != nil {
-					t.Errorf("windowUpdate[%d] window should be cleared but FirstObservedNegativeAt = %v", i, got.FirstObservedNegativeAt)
-				}
-			}
+			assertDepWindowUpdates(t, gotUpdates, tt.wantWindowUpdates)
 		})
+	}
+}
+
+// assertDepObservations checks each dependency observation against its wanted subject, outcome and value.
+func assertDepObservations(t *testing.T, gotObs []evidence.Observation, wants []struct {
+	depName string
+	outcome evidence.Outcome
+	value   *evidence.DependencyObservation
+}) {
+	t.Helper()
+	for i, want := range wants {
+		got := gotObs[i]
+		if got.Subject.Kind != "dependency" {
+			t.Errorf("observation[%d] Subject.Kind = %q, want %q", i, got.Subject.Kind, "dependency")
+		}
+		if got.Subject.Name != want.depName {
+			t.Errorf("observation[%d] Subject.Name = %q, want %q", i, got.Subject.Name, want.depName)
+		}
+		if got.Outcome != want.outcome {
+			t.Errorf("observation[%d] Outcome = %q, want %q", i, got.Outcome, want.outcome)
+		}
+		if want.value != nil {
+			val, err := got.GetDependencyObservation()
+			if err != nil {
+				t.Errorf("observation[%d] GetDependencyObservation() error = %v", i, err)
+			} else if val.Reachable != want.value.Reachable {
+				t.Errorf("observation[%d] Reachable = %v, want %v", i, val.Reachable, want.value.Reachable)
+			} else if want.value.Version != "" && val.Version != want.value.Version {
+				t.Errorf("observation[%d] Version = %q, want %q", i, val.Version, want.value.Version)
+			}
+		} else if got.Outcome == evidence.Observed {
+			t.Errorf("observation[%d] has Outcome=Observed but want.value is nil", i)
+		}
+	}
+}
+
+// assertDepWindowUpdates checks each dependency window update against its wanted subject and window state.
+func assertDepWindowUpdates(t *testing.T, gotUpdates []ObservationWindowUpdate, wants []struct {
+	depName      string
+	windowActive bool
+}) {
+	t.Helper()
+	for i, want := range wants {
+		got := gotUpdates[i]
+		if got.Kind != "dependency" {
+			t.Errorf("windowUpdate[%d] Kind = %q, want %q", i, got.Kind, "dependency")
+		}
+		if got.Subject != want.depName {
+			t.Errorf("windowUpdate[%d] Subject = %q, want %q", i, got.Subject, want.depName)
+		}
+		if want.windowActive && got.FirstObservedNegativeAt == nil {
+			t.Errorf("windowUpdate[%d] window should be active but FirstObservedNegativeAt is nil", i)
+		}
+		if !want.windowActive && got.FirstObservedNegativeAt != nil {
+			t.Errorf("windowUpdate[%d] window should be cleared but FirstObservedNegativeAt = %v", i, got.FirstObservedNegativeAt)
+		}
 	}
 }
 
@@ -641,7 +660,7 @@ func TestObserveDependenciesDim_SubjectIdentity(t *testing.T) {
 	}
 }
 
-func TestStripRefSuffix(t *testing.T) {
+func TestMatchesRefBase(t *testing.T) {
 	tests := []struct {
 		name string
 		ref  string
@@ -659,12 +678,13 @@ func TestStripRefSuffix(t *testing.T) {
 		{name: "ported registry tagged", ref: "oci://registry:5000/payments:1.2.3", want: "registry:5000/payments"},
 		{name: "ported registry digest", ref: "oci://registry:5000/payments@sha256:abcd", want: "registry:5000/payments"},
 		{name: "ported registry no scheme", ref: "registry:5000/payments:1.2.3", want: "registry:5000/payments"},
+		// A tag beside the digest: the old last-'@' strip kept the tag.
+		{name: "tag and digest", ref: "oci://registry/service:1.0.0@sha256:abcd", want: "registry/service"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := stripRefSuffix(tt.ref)
-			if got != tt.want {
-				t.Errorf("stripRefSuffix(%q) = %q, want %q", tt.ref, got, tt.want)
+			if !matchesRef(tt.ref, tt.want) {
+				t.Errorf("matchesRef(%q, %q) = false, want the same base", tt.ref, tt.want)
 			}
 		})
 	}

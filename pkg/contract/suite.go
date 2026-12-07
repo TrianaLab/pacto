@@ -8,6 +8,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // SuiteDigest is the sha256 of the suite a check ships: every file in the
@@ -53,6 +55,5 @@ func SuiteDigest(fsys fs.FS, file string) (string, error) {
 	for _, l := range lines {
 		b.WriteString(l[1])
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
+	return digest.Of([]byte(b.String())), nil
 }

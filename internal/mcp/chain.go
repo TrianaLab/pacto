@@ -113,7 +113,7 @@ func (o fileOps) stagedImpact(ctx context.Context, opts EditOptions, dir string,
 
 func editImpact(r *impact.Result) *EditImpact {
 	if r.NewRevisionAdded {
-		r = unverified(r, "SERVICE_NOT_IN_FLEET", "no fleet source holds "+r.Service+", so the edited revision was added to find its consumers and may miss them")
+		r = unverified(r, impact.LimitationServiceNotInFleet, "no fleet source holds "+r.Service+", so the edited revision was added to find its consumers and may miss them")
 	}
 	limits := make([]string, len(r.Limitations))
 	for i, l := range r.Limitations {

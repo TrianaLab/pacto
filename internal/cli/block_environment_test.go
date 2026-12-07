@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -158,5 +159,42 @@ func TestBlockPlanEnvironmentAtScopeNamespace(t *testing.T) {
 	out, stderr, err := runRoot(t, defaultDeps(), nil, "block", "plan", "environment-offering/pr-482", "--registry", "reg.example/acme", "--detected", file, "-o", "json")
 	if err == nil || !strings.Contains(out, string(refusal.EnvironmentNeedsPlatform)) || !strings.Contains(out, "need profile platform") {
 		t.Fatalf("%v\n%s%s", err, out, stderr)
+	}
+}
+
+// TestCatalogCallerCarriesTheCluster: a catalog plan reads the cluster its
+// legacy-Composition guard (D21) checks the composites of on every surface
+// that plans it: pacto block plan and the local dashboard through
+// blockCallerFor, and pacto_block_plan over stdio through mcpBlocks.
+func TestCatalogCallerCarriesTheCluster(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: c.Registry}, c, app.RunTrust{}, io.Discard)
+	if err != nil || bc.Declare.Dynamic == nil {
+		t.Fatalf("pacto block plan and the dashboard: %+v %v", bc.Declare, err)
+	}
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
+	if err != nil || app.BlockCallerOf(ctx).Declare.Dynamic == nil {
+		t.Fatalf("pacto_block_plan over stdio: %+v %v", app.BlockCallerOf(ctx).Declare, err)
+	}
+}
+
+// TestMCPBlocksLiveLeg: pacto_block_test's live leg over stdio reads the
+// cluster the kubeconfig reaches, and a kubeconfig that reaches none is
+// ClusterUnreachable.
+func TestMCPBlocksLiveLeg(t *testing.T) {
+	svc := app.NewService(nil, nil)
+	d := defaultDeps()
+	d.newDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context())
+	if err != nil || app.BlockCallerOf(ctx).LiveCluster == nil {
+		t.Fatalf("%+v %v", app.BlockCallerOf(ctx), err)
+	}
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	if _, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context()); !isCode(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "no kubeconfig") {
+		t.Fatal(err)
 	}
 }

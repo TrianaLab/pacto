@@ -66,3 +66,44 @@ func TestCompare(t *testing.T) {
 		})
 	}
 }
+
+func TestParseModes(t *testing.T) {
+	for in, want := range map[string][2]bool{ // {lenient, strict}
+		"1.2":        {true, false},
+		"v1":         {true, false},
+		"v1.0.0":     {true, false},
+		"1.0.0-rc.1": {true, true},
+		"1.0.0":      {true, true},
+		"latest":     {false, false},
+	} {
+		_, le := Parse(in, Lenient)
+		_, se := Parse(in, Strict)
+		if (le == nil) != want[0] || (se == nil) != want[1] {
+			t.Errorf("Parse(%q): lenient ok=%v strict ok=%v, want %v", in, le == nil, se == nil, want)
+		}
+	}
+}
+
+func TestNewConstraint(t *testing.T) {
+	c, err := NewConstraint("^1.2.0")
+	in, _ := Parse("1.3.0", Strict)
+	out, _ := Parse("2.0.0", Strict)
+	if err != nil || !c.Check(in) || c.Check(out) {
+		t.Fatal(err)
+	}
+	if _, err := NewConstraint("not a range"); err == nil {
+		t.Fatal("a bad range parsed")
+	}
+}
+
+func TestNewest(t *testing.T) {
+	for want, tags := range map[string][]string{
+		"1.2.0":      {"latest", "1.0.0", "1.2.0", "2.0.0-rc.1"},
+		"2.0.0-rc.2": {"2.0.0-rc.1", "2.0.0-rc.2", "main"},
+		"":           {"latest"},
+	} {
+		if got := Newest(tags); got != want {
+			t.Errorf("%v: %q", tags, got)
+		}
+	}
+}

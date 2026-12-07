@@ -104,7 +104,7 @@
     {#if plan.order?.moveFirst?.length || plan.order?.unknown?.length}
       <div data-testid="plan-order"><p class="t-body-2"><strong>What must move first</strong></p>
         <ul class="pp-list t-body-2">
-          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi>{m.message}</bdi></li>{/each}
+          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi data-format="message">{m.message}</bdi></li>{/each}
           {#each plan.order.unknown ?? [] as u, i (i)}<li class="pp-unknown">Not known: <bdi>{u}</bdi></li>{/each}
         </ul></div>
     {/if}

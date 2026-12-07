@@ -207,7 +207,10 @@ func TestValidateDeclarationOfferingInferredFrom(t *testing.T) {
 	accept := func(offering string) []string {
 		t.Helper()
 		yaml := "pactoVersion: \"2.5\"\nservice:\n  name: xbucket\n  version: 1.0.0\n"
-		if offering != "" {
+		switch {
+		case offering == "adapter":
+			yaml = "pactoVersion: \"2.6\"\nservice:\n  name: xbucket\n  version: 1.0.0\n  implements: {ref: \"oci://r/interfaces/bucket\", adapter: acmeXbucket}\n"
+		case offering != "":
 			yaml += "  offering: " + offering + "\n"
 		}
 		data, c := parseString(t, yaml)
@@ -220,6 +223,9 @@ func TestValidateDeclarationOfferingInferredFrom(t *testing.T) {
 	}
 	if got := accept("xbucket"); len(got) != 0 {
 		t.Fatalf("same offering: %v", got)
+	}
+	if got := accept("adapter"); len(got) != 0 {
+		t.Fatalf("an adapter accepted from the inferred offering names none (D17): %v", got)
 	}
 	for _, other := range []string{"postgresql", ""} {
 		if got := accept(other); !reflect.DeepEqual(got, []string{"DECLARATION_OFFERING_MISMATCH"}) {

@@ -22,7 +22,7 @@ tests:
     template: templates/idp/producer-installer.yaml
     asserts:
       - hasDocuments:
-          count: 6
+          count: 8
       - equal:
           path: metadata.name
           value: pacto-operator-producer-installer
@@ -68,9 +68,20 @@ tests:
               resources: [compositeresourcedefinitions, compositions]
               verbs: [get, list, watch, create, update, patch, delete]
 
-  - it: the installer only reads the accepted ConfigMap
+  - it: the installer reads composite resources through Crossplane's browse roles only
     template: templates/idp/producer-installer.yaml
     documentIndex: 3
+    asserts:
+      - equal:
+          path: aggregationRule.clusterRoleSelectors
+          value:
+            - matchLabels: {rbac.crossplane.io/aggregate-to-browse: "true"}
+      - notExists:
+          path: rules
+
+  - it: the installer only reads the accepted ConfigMap
+    template: templates/idp/producer-installer.yaml
+    documentIndex: 5
     asserts:
       - equal:
           path: rules
@@ -82,7 +93,7 @@ tests:
 
   - it: the trusted publishers render for the installer to mount
     template: templates/idp/producer-installer.yaml
-    documentIndex: 5
+    documentIndex: 7
     set:
       producers.installer.publishers:
         - {issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
@@ -96,7 +107,7 @@ tests:
 
   - it: the publishers' trusted root is the chart's, for an organization's own Sigstore
     template: templates/idp/producer-installer.yaml
-    documentIndex: 5
+    documentIndex: 7
     set:
       delivery.publishers.trustedRoot: '{"mediaType": "root"}'
     asserts:

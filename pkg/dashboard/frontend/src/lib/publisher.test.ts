@@ -27,6 +27,18 @@ describe('publisher mark words', () => {
     expect(publisherTip({ status: 'unknown' })).toMatch(/^No signer read\. Signature unknown: no source checked/);
   });
 
+  it('says a key hint no signature verified is a claim, on the row and on the provider', () => {
+    const hint = 'ab12'.repeat(16);
+    const row = rowPublisherTip(['claims key:ab12ab12ab12, not verified'], 0, 'unknown');
+    expect(row).toMatch(/^Providers claims key:ab12ab12ab12, not verified\. Signature unknown: /);
+    expect(rowPublisherTip(['acme', 'claims key:ab12ab12ab12, not verified'], 0, 'unknown')).toMatch(/^Signed by acme; some providers claims key:ab12ab12ab12, not verified\. /);
+    const tip = publisherTip({ status: 'unknown', signer: hint });
+    expect(tip).toMatch(/^Claims a signature by the public key ab12ab12ab12, not verified: /);
+    for (const t of [row, tip]) expect(t).not.toContain('Signed by claims');
+    expect(publisherTip({ status: 'unknown', signer: hint })).not.toContain(`Signed by ${hint}`);
+    expect(publisherTip({ status: 'verified', signer: hint })).toMatch(/^Signed by ab12/);
+  });
+
   it('adds where an imported block came from and both verdicts, on their own lines', () => {
     const imp = { catalog: 'acme-platform', source: 'a.example/pg@sha256:1', publisherVerdict: 'passed', localVerdict: 'passed', asOf: '2026-11-25T09:00:00Z' };
     expect(importLines(imp)).toBe('Imported from acme-platform.\nTested here: passed (2026-11-25), publisher: passed.');

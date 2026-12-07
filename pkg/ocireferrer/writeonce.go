@@ -73,6 +73,26 @@ func Tags(ctx context.Context, repo *remote.Repository, prefix string) ([]string
 	return out, nil
 }
 
+// TagsAfter lists the tags of repo that start with prefix and sort after
+// held, a tag the caller knows repo holds, as [Tags] lists them: it reads
+// only from held on, so an empty answer means no such tag. A registry that
+// does not sort, or refuses the seek, is scanned from the start and the
+// tags up to held are dropped.
+func TagsAfter(ctx context.Context, repo *remote.Repository, held, prefix string) ([]string, error) {
+	if repo.TagListPageSize == 0 {
+		repo.TagListPageSize = tagPageSize
+	}
+	out, err := scanTags(ctx, repo, held, prefix, true)
+	switch why := fullScanReason(err, held); {
+	case errors.Is(err, errTagsEmptySeek):
+		return nil, nil
+	case why != "":
+		all, err := scanTags(ctx, repo, "", prefix, false)
+		return slices.DeleteFunc(all, func(t string) bool { return t <= held }), err
+	}
+	return out, err
+}
+
 // seekFrom is the tag a listing of prefix starts after. A prefix ending in
 // '-' seeks from the prefix without it: for a stream that is its anchor tag,
 // which the recorder writes before any record, so registries that answer a

@@ -1,0 +1,1395 @@
+{
+  "TestAdoptPassCandidateUnread": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassFluxKustomizationFromGit": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassGateOnlyUnderExternalPromoter": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestAdoptPassNeverRaisesTwice": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRaisesOneOperationWithThePlan": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRecordsPlanRefusalOnStage": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRecordsRefusalWithoutStage": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRecordsSourceInPrivateState": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRefusesASourceOverTheBound": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassRefusesParentOwnedApplication": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptPassSkipsASwitchedApplication": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAdoptedGuardedStartsApprovalGatedInCluster": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestAgentApprovalNeverConfirmsPlacement": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging"
+  ],
+  "TestApplierEnvFromPatchInPlatform": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging"
+  ],
+  "TestApprovalOfAnotherQuestionNeverConfirmsPlacement": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging"
+  ],
+  "TestChartLadderOnlySeedsThePlatformMap": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestConfirmPlacementDeclaredAndWriteFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer"
+  ],
+  "TestConfirmPlacementRefusals": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestConfirmedLadderReachesView": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestConnectionPatchFollowsRunningRevision": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging"
+  ],
+  "TestCreatedUIDRecordedInState": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestDeployerOnlyAfterConfirmation": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging"
+  ],
+  "TestDerivedPublishGetsFluxObjects": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging"
+  ],
+  "TestDesiredAgainClearsRetiring": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestDomainlessHandWrittenStageNeverDuplicated": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production"
+  ],
+  "TestEnsureAppliersRepairsTamperedRoot": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Secret staging/pacto-trusted-root"
+  ],
+  "TestEnsureAppliersUpdatesRotatedRoot": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Secret production/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.Secret staging/pacto-trusted-root"
+  ],
+  "TestEnsureAppliersWritesTrustedRootSecret": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root"
+  ],
+  "TestEnsureNamespaceOptIn": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestEnvironmentReconcilerKnownServicesFromPactos": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestEnvironmentReconcilerProposesFromNamespaces": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestEnvironmentReconcilerWritesDeclaredLadder": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestEventsWaitForTheStateWrite": [
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestExpiredEnvironmentsRetiredOnStart": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "delete Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestFirstApprovalConfirmsPlacementAndUnsuspends": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create HelmRelease production/payments-production",
+    "create HelmRelease staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json HelmRelease staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestFollowUpstreamApproverNotGrantedHere": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamIgnoresOtherHubApprovals": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamKeyScopedToStream": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamNeverFallsBackToRegistry": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamNoRecorderKey": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestFollowUpstreamNoStreamYet": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestFollowUpstreamOnMember": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamRecordsForAnotherHubIgnored": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestFollowUpstreamSynonymStream": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestFollowUpstreamTwoMembersHostIt": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestFollowUpstreamTwoStreamsOnOneMember": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestFollowUpstreamUsesOwnHub": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestForgedConfirmedAnnotationUnsuspendsNothing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestGateOnlyCreatesNothing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestGitOpsAndOCIOpsStagesCoexist": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestHandWrittenStageNeverTouched": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestHandWrittenStageRowIsPlaced": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestIDPNeverSelectsAnUnservedApplier/cannot_tell": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestIDPNeverSelectsAnUnservedApplier/not_served": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestIDPNeverSelectsAnUnservedApplier/version_missing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestIdpObjectsNotCreatedByPactoNeverTouched": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create RoleBinding production/payments-deployer",
+    "create ServiceAccount production/payments-deployer"
+  ],
+  "TestIdpWriteFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestIndexUnreadableIsIdleWithReason": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLabelledHandWrittenObjectNeverRetired": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestLadderNeedsRepositoryAndSigners": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordFloodBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordGroupClaimIgnored": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestLadderRecordIssuerBound": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordMachineIdentityRefused": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordNotCountedWhenItLies/another_cluster": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordNotCountedWhenItLies/another_signer": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordNotCountedWhenItLies/unmappable": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRecordUserWithoutApproveNotCounted": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestManagedHelmReleaseStampsTheEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create HelmRelease production/payments-production",
+    "create HelmRelease staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json HelmRelease staging/payments-staging"
+  ],
+  "TestManagedKustomizationStampsTheEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging"
+  ],
+  "TestManagedStageCreatedOnAdoptedApplier": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestManagedStageEventsFromState": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestManagedStageWriteFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestMaxLifetimeRetiresBeforeExpires": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestMissedDeleteWhileDownEmitted": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestNamespaceCreationNeedsConfirmedPlacement": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /production",
+    "create *v1.Namespace /staging",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create *v1.SubjectAccessReview /",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestNamespaceGetsTheEnvironmentLimits": [
+    "create *v1.Namespace /team-a",
+    "create *v1.Namespace /team-a-dev",
+    "create LimitRange team-a/pacto-staging",
+    "create NetworkPolicy team-a/pacto-staging",
+    "create ResourceQuota team-a/pacto-staging"
+  ],
+  "TestNamespaceListForbiddenIsPartial": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestNoAppliersOutsideIdp": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestNoFluxObjectsWithoutDeployArtifact": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestNoNamespaceOutsideIdp": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestNoRegistryIsIdle": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestOnlyDeliveredServicesPlaced": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestOwnWorkloadNeverRefusesItsNamespace": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPartialIndexKeepsRetiringStages": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestPartialIndexNeverRetires": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "delete Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestPartialLadderNeverRetires": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestPeersCachesBounded": [
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestPeersSnapshotFaults": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestPlaceServicePassesClusterIdentity": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementObservesAdoptedApplier": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementPolicyAndGitOpsReachTheResolver": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementReadFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementReadsInferredFromAndOccupants": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementRowsBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementRowsReasons": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementsRowsPrivate": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPlacementsWrittenWithCreateThenMergePatch": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPointerInsecureLikeThePromoter": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create OCIRepository staging/payments-staging"
+  ],
+  "TestPointerNeverAppliesBeforeFirstPromote/declared": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestPointerNeverAppliesBeforeFirstPromote/inferred": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestPointerNeverAppliesBeforeFirstPromote/observed_evidence": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization payments-staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository payments-staging/payments-staging"
+  ],
+  "TestPromoterCRDUnreadableIsGateOnly/discovery_fails": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPromoterCRDUnreadableIsGateOnly/its_group_fails": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPromoterCRDUnreadableIsGateOnly/no_discovery": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPromoterObjectsCarryTheLabellingContract": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer"
+  ],
+  "TestPublishedPlacementPlacesTheEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestPublisherCheckFailureIsUnread": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestReconcilerReadsIndexBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestReconcilerUpdatesOnlyOwnedFields": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRecordListingFailureKeepsLastLadder": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "create *v1.SubjectAccessReview /",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestRefusedIndexEntryNeverUsed": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestReleaseIgnoresEditedStageAnnotation": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Operation payments-staging/payments-staging-release-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestReleasePassForgetsWhatWasNeverSwitched": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestReleasePassWritesThatFail": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestReleaseRefusesSourceMismatch": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRemovedDeclarationRaisesRelease": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Operation payments-staging/payments-staging-adopt-\u003chex\u003e",
+    "create *v1.Operation payments-staging/payments-staging-release-\u003chex\u003e",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update status *v1.Stage payments-staging/payments-staging",
+    "update status *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireAfterGraceInCluster": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "delete Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireDeletesStageAndAppliersOnly": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "delete Kustomization payments-production/payments-production",
+    "delete OCIRepository payments-production/payments-production",
+    "delete RoleBinding payments-production/payments-deployer",
+    "delete ServiceAccount payments-production/payments-deployer",
+    "delete Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireDeletesTheRootWithTheLastPointer": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "delete Secret staging/pacto-trusted-root"
+  ],
+  "TestRetireFailuresKeepTheStage": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create Kustomization payments-staging/payments-staging",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create OCIRepository payments-staging/payments-staging",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "delete Kustomization payments-production/payments-production",
+    "delete OCIRepository payments-production/payments-production",
+    "delete OCIRepository payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireKeepsWhatIsNotPactos": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireNeverDeletesNamespaceOrWorkload": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "delete Kustomization payments-production/payments-production",
+    "delete OCIRepository payments-production/payments-production",
+    "delete RoleBinding payments-production/payments-deployer",
+    "delete ServiceAccount payments-production/payments-deployer",
+    "delete Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetireWaitsForOpenProvision": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-production",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Namespace /payments-staging",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-production/payments-production",
+    "create Kustomization payments-staging/payments-staging",
+    "create Kustomization payments-staging/payments-staging",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-production/payments-production",
+    "create OCIRepository payments-staging/payments-staging",
+    "create OCIRepository payments-staging/payments-staging",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-production/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create RoleBinding payments-staging/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-production/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "create ServiceAccount payments-staging/payments-deployer",
+    "delete Kustomization payments-production/payments-production",
+    "delete OCIRepository payments-production/payments-production",
+    "delete RoleBinding payments-production/payments-deployer",
+    "delete ServiceAccount payments-production/payments-deployer",
+    "delete Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetiringMarkFailureIsPartial": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestRetiringSinceWrittenOnRemoval": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestServiceGoneFromIndexRetires": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "delete Stage payments-production/payments-production",
+    "delete Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestServiceUnreadNeverRetires": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestStagesOnlyBesideAnAdoptedApplier": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-a/payments-a",
+    "create *v1.Stage payments-f/payments-f"
+  ],
+  "TestStaleChainNoteReachesView": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.SubjectAccessReview /"
+  ],
+  "TestStateBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestSyncRootRefSkipsGoneOrReplacedPointer": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root"
+  ],
+  "TestSyncTrustedRootBackfillsVerifyingPointer": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json OCIRepository production/payments-production",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestSyncTrustedRootLeavesDroppedVerify": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "delete Secret production/pacto-trusted-root",
+    "delete Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json OCIRepository production/payments-production",
+    "patch:application/merge-patch+json OCIRepository production/payments-production"
+  ],
+  "TestSyncTrustedRootRemovesWhenUnset": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "delete Secret production/pacto-trusted-root",
+    "delete Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json OCIRepository production/payments-production",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestSyncTrustedRootRotatesSecretForKustomizationManagedPointer": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Secret production/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestSyncTrustedRootWithoutRootOrPointersUnchanged": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestTrustedRootSecretCreateFails": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestTrustedRootSecretNotPactosRefused": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create Kustomization production/payments-production",
+    "create OCIRepository production/payments-production",
+    "create Secret production/pacto-trusted-root"
+  ],
+  "TestTrustedRootWriteFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create Secret production/pacto-trusted-root",
+    "create Secret staging/pacto-trusted-root",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnacceptedRevisionRaisesNoEnvironment": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Namespace /pacto-environments",
+    "create *v1.Operation pacto-delivery/",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnconfirmedPlacementAppliersStaySuspended": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnplacedManagedStageShowsUnknown": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-production/payments-production",
+    "create *v1.Stage payments-staging/payments-staging",
+    "create *v1.Stage payments-staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestUnreadPactosNeverFallThrough": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnreadPlatformMapWaits": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnreadableKustomizationIsPartial": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUnreadableStateActsOnNothing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestUnsupportedManagerReadsUnknown": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUntrustedBundleNeverPlaces": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestUpstreamNotHostedGetsNoStage": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestViewNamesNoNamespaceToCreate": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestWireConnectionsSurfacesFailures": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging"
+  ]
+}

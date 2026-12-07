@@ -30,15 +30,18 @@ const (
 	LevelObserve = "observe"
 )
 
-// LevelOf is the level the installation facts f describe: platform under
-// profile platform (idp until the rename lands), observe when the facts
-// were read whole under profile hardened (no delivery, no write path) and
-// govern otherwise.
+// LevelOf is the level the installation facts f describe: platform when
+// the profile names platform, observe when the facts were read whole under
+// profile observe (no delivery, no write path) and govern otherwise. The
+// profile is the chart's comma-separated list; idp and hardened, the
+// spellings before 511-S9 an older member may still report, read as
+// platform and observe.
 func LevelOf(f Facts) string {
+	p := strings.Split(f.Profile, ",")
 	switch {
-	case f.Profile == "platform" || f.Profile == "idp":
+	case slices.Contains(p, LevelPlatform) || slices.Contains(p, "idp"):
 		return LevelPlatform
-	case f.Read && f.Profile == "hardened":
+	case f.Read && (slices.Contains(p, LevelObserve) || slices.Contains(p, "hardened")):
 		return LevelObserve
 	}
 	return LevelGovern
@@ -71,7 +74,7 @@ type InstallDetail struct {
 // ClusterInstall is what installing a producer takes on one member.
 type ClusterInstall struct {
 	Member    string         `json:"member"`
-	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing, or unread when the member's inventory was not read"`
+	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing or unread when the member's inventory was not read"`
 	Code      string         `json:"code,omitempty" doc:"ProducerNotInstalled when the member's inventory was read and lacks the producer"`
 	Next      string         `json:"next" doc:"The command that reads this member's install detail"`
 	Manifests string         `json:"manifests,omitempty" doc:"At the govern level, the objects to apply on this member, as YAML"`

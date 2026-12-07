@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 )
 
 // The installation repositories: fixed names under the one registry a platform
@@ -39,6 +40,11 @@ const (
 	// PlacementsRepository holds the signed placements, one <placement>-<n>
 	// tag each, written through the block kernel; the promoter reads them.
 	PlacementsRepository = "pacto-placements"
+	// DraftsRepository holds the pending agent drafts, unsigned, one
+	// draft-<id> tag each and a draft-<id>.closed tag once a person
+	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that
+	// decides reads it.
+	DraftsRepository = "pacto-drafts"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to
@@ -173,8 +179,8 @@ func hasSubject(req *http.Request) bool {
 	}
 	defer func() { _ = body.Close() }()
 	// ponytail: 4 MiB manifest cap, the OCI distribution limit most registries enforce; raise it with the spec
-	raw, err := io.ReadAll(io.LimitReader(body, maxManifestBytes+1))
-	if err != nil || len(raw) > maxManifestBytes {
+	raw, err := boundio.ReadAll(body, maxManifestBytes)
+	if err != nil {
 		return false
 	}
 	var m struct {

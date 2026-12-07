@@ -297,15 +297,23 @@ func (s *WorkloadSource) listKind(ctx context.Context, col *fleet.Collection, ns
 }
 
 // secretRefs is one ref per Secret name the pod template of item, the
-// workload in, references, on the source's cluster: names only.
+// workload in, references, and one more per adapter-prefixed key it reads
+// from it by name or WholeSecret when it reads it whole, on the source's
+// cluster: names only (workloadshape.AdapterKeyReads).
 func (s *WorkloadSource) secretRefs(kind string, in fleet.RawInferredService, item map[string]any) []fleet.RawSecretRef {
 	var cluster, name string
 	if s.cluster != nil {
 		cluster, name = s.cluster.ID, s.cluster.Name
 	}
 	var refs []fleet.RawSecretRef
+	reads := workloadshape.AdapterKeyReads(kind, item)
 	for _, secret := range workloadshape.SecretNames(kind, item) {
-		refs = append(refs, fleet.RawSecretRef{Cluster: cluster, ClusterName: name, Namespace: in.Namespace, Kind: kind, Name: in.Name, Secret: secret})
+		ref := fleet.RawSecretRef{Cluster: cluster, ClusterName: name, Namespace: in.Namespace, Kind: kind, Name: in.Name, Secret: secret}
+		refs = append(refs, ref)
+		for _, k := range reads[secret] {
+			ref.Key = k
+			refs = append(refs, ref)
+		}
 	}
 	return refs
 }

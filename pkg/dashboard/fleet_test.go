@@ -586,7 +586,10 @@ func TestFleetFederationEndpoint(t *testing.T) {
 	if a.Installation != "key-child" || a.Version != "5.0.0" || a.Total != 0 {
 		t.Fatalf("%+v", a)
 	}
-	for path, code := range map[string]string{"key-root,key-child": "FederationCycle", "a,b,c,d": "FederationDepthExceeded"} {
+	// In this order: the third read of the configuration is unavailable,
+	// which only the depth check survives.
+	for _, c := range [][2]string{{"key-root,key-child", "FederationCycle"}, {"a,b,c,d", "FederationDepthExceeded"}} {
+		path, code := c[0], c[1]
 		req, _ := http.NewRequest(http.MethodGet, base+"/api/fleet/federation", nil)
 		req.Header.Set(fleet.FederationPathHeader, path)
 		resp, err := http.DefaultClient.Do(req)
@@ -610,7 +613,8 @@ func TestFleetFederationEndpoint(t *testing.T) {
 	if len(res.Items) != 1 || res.Items[0].Domains[0].Services[0].Name != "api" {
 		t.Fatalf("%+v", res)
 	}
-	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusNotFound)
+	// An installation this one does not read is ArgumentInvalid, as the CLI and MCP answer it.
+	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusBadRequest)
 	// E77: one child service by name or text, as fleet get and search read it.
 	res = fleet.InstallationsResult{}
 	if getJSON(t, base+"/api/fleet/installations?installation=eu&service=api", http.StatusOK, &res); res.Items[0].Domains[0].Services[0].Name != "api" {

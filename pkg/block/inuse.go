@@ -3,14 +3,13 @@ package block
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -34,7 +33,7 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
-		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
+		return refusal.New(code, r.String(), "Pacto cannot check yet what uses a block of kind "+string(spec.Kind)+", so "+r.String()+" is not deleted or retired")
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {
@@ -46,8 +45,26 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	return nil
 }
 
-// unreadUses refuses removing r when what uses it could not be read.
+// PartialUses is the error of an in-use rule that read the uses in part:
+// the uses it read and why the rest was not. Removing the block is still
+// refused (unknown is never "not in use"); a consumers read lists Uses with
+// completeness partial and Reason.
+type PartialUses struct {
+	Uses   []Use
+	Reason string
+}
+
+func (e *PartialUses) Error() string {
+	return "the uses were read in part (completeness partial: " + e.Reason + ")"
+}
+
+// unreadUses refuses removing r when what uses it could not be read, naming
+// the uses a partial read did read.
 func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
+	var pu *PartialUses
+	if errors.As(err, &pu) && len(pu.Uses) > 0 {
+		return refusal.New(code, r.String(), r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
+	}
 	return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read ("+err.Error()+"), so it is not deleted or retired")
 }
 
@@ -166,8 +183,7 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, 
 }
 
 func digestOf(data []byte) string {
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(data)
 }
 
 // seal binds p to the head and the facts its change read: BaseDigest,

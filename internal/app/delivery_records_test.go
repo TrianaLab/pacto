@@ -583,6 +583,23 @@ func TestVerifyRecords(t *testing.T) {
 	wantErrContaining(t, err, "needs a trust config")
 }
 
+// TestVerifyRecordsUnderPostQuantumRule: the same records under
+// requirePostQuantum: [record] read as unverified, since the recorder's key is
+// classical, and the CLI, MCP and dashboard, which read through VerifyRecords,
+// say why.
+func TestVerifyRecordsUnderPostQuantumRule(t *testing.T) {
+	t.Parallel()
+	e := newRecordEnv(t)
+	e.twoRecords()
+	pq := *e.d.Trust
+	pq.RequirePostQuantum = []string{delivery.KindRecord}
+	e.d.Trust = &pq
+	v, _ := e.d.VerifyRecords(context.Background(), "prod", "payments-prod")
+	if v.OK || len(v.Unreadable) != 2 || !strings.Contains(fmt.Sprint(v.Unreadable), "requires ML-DSA signatures on record") {
+		t.Fatalf("verification under requirePostQuantum = %+v", v)
+	}
+}
+
 // precedentEnv is a recordEnv whose apply repository holds one version, with
 // six records of other Stages moving to it and one moving away from it.
 func precedentEnv(t *testing.T) (*recordEnv, string) {

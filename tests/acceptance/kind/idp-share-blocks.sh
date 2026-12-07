@@ -110,13 +110,6 @@ merge_roots() {
   local out="$1"; shift
   jq -s '.[0] + {certificateAuthorities: (map(.certificateAuthorities // []) | add), timestampAuthorities: (map(.timestampAuthorities // []) | add)}' "$@" > "$out"
 }
-# pack_push REPO NAME ENTRY_NAME ENTRY_REF — push a catalog pack named NAME
-# listing one offering to REPO:1.0.0; prints its digest.
-pack_push() {
-  jq -n --arg n "$2" --arg e "$3" --arg r "$4" '{name: $n, version: "1.0.0", entries: [{name: $e, kind: "offering", ref: $r, version: "1.0.0"}]}' > "$WORK/$2-pack.json"
-  oras push --plain-http --disable-path-validation --artifact-type application/vnd.pacto.catalog.v1+json --format go-template='{{.digest}}' \
-    "$LREG/$1:1.0.0" "$WORK/$2-pack.json:application/vnd.pacto.catalog.v1+json"
-}
 # version_of DIR VERSION — a copy of team-cache at VERSION in DIR, with
 # sizeGi moved from tunable to contract.
 version_of() {
@@ -245,7 +238,7 @@ widen="$(plan_b offering/team-cache --start import:a/team-cache --registry "$REG
 [ "$(codes "$widen")" = OverlayWidens ] || fail "a widening overlay was not refused with OverlayWidens: $widen"
 pass "rogue-cache (signed by C, listed by catalog c) is held with BlockPublisherNotTrusted and its manifest is not in B; a widening overlay is refused OverlayWidens"
 
-section "STEP 5 (agent): pacto_block_plan on B's /mcp refuses the import with ExecuteNeedsStdio"
+section "STEP 5 (agent): pacto_block_plan on B's /mcp refuses the import as outside the agent's view"
 TIMING_PHASE=agent
 kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n agents create serviceaccount share-agent --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -255,11 +248,15 @@ DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
 MCP="http://127.0.0.1:${LOCAL_DASH_PORT}/mcp"
 MCP_ARGS="$(jq -nc --arg r "$REG_HOST/acme/offerings" --slurpfile o "$WORK/narrow.json" \
   '{kind: "offering", name: "team-cache", registry: $r, start: {import: "a/team-cache"}, overlay: $o[0]}')"
-# Over HTTP pacto_block_plan drafts only a new contract: an import reads the
-# registry with the dashboard's credentials, so the agent plans it over stdio.
-needs_stdio() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | grep -q 'ExecuteNeedsStdio'; }
-eventually 40 needs_stdio || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want ExecuteNeedsStdio"
-pass "the agent agents/share-agent is refused ExecuteNeedsStdio for the import on B's /mcp"
+# Over HTTP pacto_block_plan drafts every kind against what B's registry
+# publishes, in the agent's view of the fleet: A's block is in no such view,
+# so the import is refused NotFound and no draft is planned.
+outside_view() {
+  local a; a="$(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS")"
+  grep -q NotFound <<<"$a" && grep -q "in your view of the fleet" <<<"$a" && ! grep -q intentDigest <<<"$a"
+}
+eventually 40 outside_view || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want NotFound outside its view"
+pass "the agent agents/share-agent is refused NotFound for the import on B's /mcp: A's block is outside its view"
 
 section "STEP 5b (overlap): an agent's second applier over Argo CD's namespace is refused ApplierOverlap"
 TIMING_PHASE=overlap

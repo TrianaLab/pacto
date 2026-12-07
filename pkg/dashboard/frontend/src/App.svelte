@@ -382,6 +382,13 @@
   </div>
 {/if}
 
+{#if session?.mode === 'local' && !session.signedIn}
+  <!-- A local dashboard opened without its launch URL: the server refuses refresh, delivery and every action. -->
+  <p class="permissions-note" role="status" data-testid="local-launch-hint">
+    Opened without its launch link, so refresh, delivery and actions are off. Open the URL <code>pacto dashboard</code> printed when it started.
+  </p>
+{/if}
+
 {#if capabilities?.auth?.hidden && !nothingVisible && !route.view.startsWith('delivery-')}
   <p class="permissions-note" role="status" data-testid="hidden-by-permissions">
     Some services are hidden because your Kubernetes permissions do not let you read their namespace.

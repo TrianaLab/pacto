@@ -28,6 +28,9 @@ Crossplane composite and managed resource, the provision intents, the Stage
 pointer and the Flux source; a refused case passes only when the snapshot
 after it matches the one before. The job also records every MCP call with
 the size of its answer and fails when a read goes over its size budget.
+Each leg uploads those calls, one row per case, as a run artifact:
+`kind-agent-infra-metrics` holds `agent-infra.json` and
+`kind-agent-infra-refusals-metrics` holds `agent-infra-refusals.json`.
 
 The codes and their next steps are in the
 [refusal reference](refusal-reference.md). To connect your own agent, see

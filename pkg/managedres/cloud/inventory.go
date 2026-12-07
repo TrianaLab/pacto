@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/managedres"
@@ -113,12 +113,12 @@ func page(hc *http.Client, p pager, token string) ([]row, string, error) {
 		return nil, "", err
 	}
 	defer func() { _ = body.Close() }()
-	b, err := io.ReadAll(io.LimitReader(body, maxPageBytes+1))
+	b, err := boundio.ReadAll(body, maxPageBytes)
 	switch {
+	case errors.Is(err, boundio.ErrTooLarge):
+		return nil, "", errors.New("an inventory page is over 16 MiB")
 	case err != nil:
 		return nil, "", err
-	case len(b) > maxPageBytes:
-		return nil, "", errors.New("an inventory page is over 16 MiB")
 	}
 	return p.decode(b)
 }

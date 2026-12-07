@@ -516,9 +516,9 @@ func TestTargetSnapshotCacheByDigest(t *testing.T) {
 	}
 	// A full cache starts over.
 	for i := range maxTargetSnapshotCache {
-		svc.snapshots.put(digest.FromString(fmt.Sprint(i)), nil)
+		svc.snapshots.Put(digest.FromString(fmt.Sprint(i)), nil, maxTargetSnapshotCache)
 	}
-	if _, ok := svc.snapshots.get(digest.FromString("0")); ok {
+	if _, ok := svc.snapshots.Get(digest.FromString("0")); ok {
 		t.Fatal("a full cache kept its entries")
 	}
 }

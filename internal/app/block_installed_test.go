@@ -122,3 +122,34 @@ func TestWriteDeclarationReadsTheNewestFirst(t *testing.T) {
 		t.Fatalf("an unresolvable newest: %v", err)
 	}
 }
+
+// TestAvailabilityReadsThePlatformMap: availability is the platform map the
+// caller read, else the one published under the caller's registry; with no
+// registry, none published or a registry that cannot be read it is
+// unknown, never "offers none".
+func TestAvailabilityReadsThePlatformMap(t *testing.T) {
+	e := newSettingsEnv(t)
+	ctx := t.Context()
+	if _, err := e.svc.availability(ctx); !errors.Is(err, errNoPlatformMap) {
+		t.Fatalf("no registry: %v", err)
+	}
+	at := WithBlockCaller(ctx, BlockCaller{Declare: DeclareRequest{Registry: e.registry}})
+	if _, err := e.svc.availability(at); err == nil || !strings.Contains(err.Error(), "no platform map is published under") {
+		t.Fatalf("none published: %v", err)
+	}
+	m := "environments: [{name: dev, offerings: [postgresql]}]\nladders: [{name: web, path: [dev]}]\n"
+	if _, _, err := e.svc.writeDeclaration(ctx, signing.Keyed(newKeypair(t), ""), ladderStore(e.registry), "", delivery.SettingsDeclaration{Values: m}); err != nil {
+		t.Fatal(err)
+	}
+	if av, err := e.svc.availability(at); err != nil || len(av["web"]) != 1 || av["web"][0].Offerings[0] != "postgresql" {
+		t.Fatalf("published: %+v %v", av, err)
+	}
+	read := WithBlockCaller(ctx, BlockCaller{Map: &block.PlatformMap{Ladders: []block.MapLadder{{Name: "data", Path: []string{"dev"}}}}})
+	if av, err := e.svc.availability(read); err != nil || !av["data"][0].Unlisted {
+		t.Fatalf("the map the caller read: %+v %v", av, err)
+	}
+	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
+	if _, err := e.svc.availability(at); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("an unreadable registry: %v", err)
+	}
+}

@@ -3,6 +3,8 @@ package ci
 import (
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/impact"
 )
 
 // TestCommentGoldenPromotions: every rung in ladder order with its gates,
@@ -156,5 +158,28 @@ func TestGoldenPathUncheckedIsUnknown(t *testing.T) {
 	p.GoldenPaths[0].Unchecked = nil
 	if body := RenderComment(p, commentOpts).Body; !strings.Contains(body, "upgrade-no%20service%20behind-"+colourGrey) {
 		t.Errorf("none behind:\n%s", body)
+	}
+}
+
+// TestGoldenPathAndServiceInOneChange (coherence C6, Action x golden path
+// comments): a pull request that revises a golden path and breaks a
+// service keeps both in its one comment: the golden path's sections, then
+// the verdict and section of the service it breaks, never the golden path
+// alone. The golden path's own row is its section, not a second one.
+func TestGoldenPathAndServiceInOneChange(t *testing.T) {
+	p := &Plan{GoldenPaths: []GoldenPathChange{{Name: "go-http", From: "1.0.0", To: "1.1.0", Unchecked: []string{UncheckedUsage, UncheckedUpgrade}}},
+		Rows: []Row{
+			{Service: "go-http", Changed: "yes", Baseline: "1.0.0", Next: "1.1.0", Impact: Impact{Gate: impact.GateClear}},
+			{Service: "checkout", Changed: "yes", Baseline: "1.0.0", Next: "2.0.0", ConsumersTotal: 1, Impact: Impact{Gate: impact.GateBlocked},
+				Consumers: []Consumer{{Service: "web", Verdict: "breaks"}}},
+		}}
+	body := RenderComment(p, CommentOptions{Mode: CommentAuto, DashboardURL: "https://pacto.example"}).Body
+	for _, want := range []string{"## ⚠ Golden path `go-http` 1.0.0 → 1.1.0", "## ✕ Breaks", "### `checkout` 1.0.0 → 2.0.0", "[Open the golden paths]", "[Open in the dashboard]"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+	if strings.Count(body, CommentMarker) != 1 || strings.Contains(body, "### `go-http`") {
+		t.Errorf("two markers or the golden path as a service row:\n%s", body)
 	}
 }

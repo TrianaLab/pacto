@@ -36,3 +36,6 @@ coverage.html
 
 # Local-dev operator binary (host-built; not committed)
 cmd/manager-local.bin
+
+# go build ./cmd/delivery output
+/delivery

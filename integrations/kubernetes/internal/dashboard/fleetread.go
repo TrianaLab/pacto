@@ -17,6 +17,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // The fleet-read token a child installation mints for its parent (KB-S14-4):
@@ -49,20 +51,18 @@ type FleetReadMinter struct {
 // mint is logged and retried at the next check. It defines no
 // NeedLeaderElection, so the manager runs it on the elected replica only.
 func (m *FleetReadMinter) Start(ctx context.Context) error {
-	return m.run(ctx, time.NewTicker(fleetReadCheckEvery).C)
+	return m.run(ctx, nil)
 }
 
-func (m *FleetReadMinter) run(ctx context.Context, tick <-chan time.Time) error {
-	for {
+func (m *FleetReadMinter) run(ctx context.Context, ticker tick.Ticker) error {
+	mint := func(ctx context.Context) {
 		if err := m.Mint(ctx); err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to mint the fleet-read token", "secret", m.Namespace+"/"+m.Secret)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick:
-		}
 	}
+	mint(ctx)
+	tick.Every(ctx, fleetReadCheckEvery, ticker, nil, mint)
+	return nil
 }
 
 // Mint writes a fresh token into the Secret when it holds none, its expiry

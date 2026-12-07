@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -130,9 +131,8 @@ func ParseTag(tag string) (prefix, version string, ok bool) {
 // entry that fails is never used, so it can neither send credentials to
 // another host nor speak for another service.
 func (e Entry) Validate(indexRepo, tag string) error {
-	repo, digest, _ := strings.Cut(e.Bundle, "@")
-	hexd, isSHA := strings.CutPrefix(digest, "sha256:")
-	if !isSHA || len(hexd) != 64 || strings.Trim(hexd, "0123456789abcdef") != "" {
+	repo, sum, _ := strings.Cut(e.Bundle, "@")
+	if !digest.Valid(sum) {
 		return refused("the bundle is not pinned by a sha256 digest", fmt.Sprintf("the index entry's bundle %s is not pinned by a sha256 digest", e.Bundle))
 	}
 	host, _, _ := strings.Cut(repo, "/")

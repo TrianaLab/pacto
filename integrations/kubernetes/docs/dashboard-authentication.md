@@ -330,6 +330,11 @@ declare:
 - **Without a signing client** a person saves an unsigned draft that someone
   accepts later with `pacto block publish --from-draft`. A token sign-in always
   saves drafts.
+- **Agent drafts.** With the push credential, every `pacto_block_plan` an
+  agent runs over the dashboard's `/mcp` is stored as a pending draft in
+  `<registry>/pacto-drafts`, at most 50 per author and 500 in all. Each one
+  expires after `dashboard.declare.draftsTTL` (default `168h`, at most
+  `744h`), and a person publishes it with their own signature.
 
 ## Identity providers
 

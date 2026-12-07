@@ -1,0 +1,1207 @@
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# An operation states who asked, and admission holds it to that: the actor is
+# the requesting user, only the promoter may set witnessed, override, unfreeze,
+# freeze and acknowledge are limited to their raisers, and the record finalizer
+# is required. An agent names the person it acts for, and that person may not
+# approve the change.
+# The names the promoter raises its rollbacks, freezes, step-downs and
+# automatic promotes under are its own: taken first, they would keep a failure
+# out of the records a follower reads.
+# The promoter trusts the actor in a spec only because this policy checked it:
+# it admits no operation and counts no approval while this policy or the
+# approval policy is missing.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-operation
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [operations]
+  variables:
+    - name: groups
+      expression: "has(object.spec.actor.groups) ? object.spec.actor.groups : []"
+    - name: witnessed
+      expression: "has(object.spec.witnessed) && object.spec.witnessed"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+    - name: agent
+      expression: >-
+        request.userInfo.username.startsWith('system:') ||
+        'system:unauthenticated' in request.userInfo.groups ||
+        request.userInfo.groups.exists(g, g in ['pacto:agents'])
+    - name: levelFrom
+      expression: "has(object.spec.params) && has(object.spec.params.from) ? object.spec.params.from : ''"
+    - name: levelTo
+      expression: "has(object.spec.params) && has(object.spec.params.to) ? object.spec.params.to : ''"
+    - name: levels
+      expression: "{'observe': 0, 'advise': 1, 'auto-nonbreaking': 2, 'autonomous': 3}"
+    - name: stepsDown
+      expression: >-
+        variables.levelFrom in variables.levels && variables.levelTo in variables.levels &&
+        variables.levels[variables.levelFrom] >= 2 &&
+        variables.levels[variables.levelFrom] - variables.levels[variables.levelTo] == 1
+  validations:
+    - expression: "object.spec.actor.user == request.userInfo.username"
+      message: "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        (variables.groups.all(g, g in request.userInfo.groups) &&
+        request.userInfo.groups.all(g, g in variables.groups))
+      message: "ActorMismatch: spec.actor.groups must be the groups of the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
+      reason: Forbidden
+    - expression: >-
+        !has(object.spec.correlationID) ||
+        (size(object.spec.correlationID) <= 128 && object.spec.correlationID.matches('^[ -~]*$'))
+      message: "OperationInvalid: spec.correlationID is at most 128 printable ASCII characters. Next: pacto delivery propose --stage <stage> --type <type>, which sets both"
+      reason: Invalid
+    - expression: >-
+        !variables.agent || variables.breakGlass || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        (has(object.spec.onBehalfOf) && size(object.spec.onBehalfOf.user.trim()) > 0 &&
+        object.spec.onBehalfOf.user.trim().lowerAscii() != request.userInfo.username.trim().lowerAscii() &&
+        !object.spec.onBehalfOf.user.trim().startsWith('system:') &&
+        object.spec.onBehalfOf.user.trim().lowerAscii() != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'.lowerAscii())
+      message: "NoPrincipal: an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change. Next: propose again with --on-behalf-of <person>"
+      reason: Forbidden
+    - expression: >-
+        has(object.metadata.finalizers) &&
+        'delivery.pacto.trianalab.io/record' in object.metadata.finalizers
+      message: "OperationInvalid: an operation must carry the delivery.pacto.trianalab.io/record finalizer. Next: pacto delivery propose --stage <stage> --type <type>, which sets both"
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') ||
+        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision|adopt|release|unplanned)-[0-9a-f]{10}$'))
+      message: "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !has(object.metadata.annotations) ||
+        !('delivery.pacto.trianalab.io/superseded-by' in object.metadata.annotations ||
+        'delivery.pacto.trianalab.io/no-intent' in object.metadata.annotations)
+      message: "WrittenByPacto: the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: remove them. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: "!variables.witnessed || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
+      message: "WrittenByPacto: only the Pacto delivery promoter may raise a witnessed operation. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/trust' || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'
+      message: "WrittenByPacto: only the Pacto delivery promoter raises a trust operation. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || object.spec.type != 'delivery.pacto.trianalab.io/autonomy-ramp'
+      message: "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        !(object.spec.type in ['delivery.pacto.trianalab.io/adopt', 'delivery.pacto.trianalab.io/release'])
+      message: "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/override' || variables.breakGlass ||
+        (variables.witnessed && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery')
+      message: "NotPermitted: only break-glass may raise an override. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/unfreeze' || variables.breakGlass ||
+        (!variables.agent && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery')
+      message: "NotPermitted: only a person or break-glass may unfreeze a Stage; agents and the promoter may not. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/acknowledge' ||
+        ((variables.breakGlass || (!variables.agent && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery')) &&
+        has(object.spec.reason) && size(object.spec.reason) > 0)
+      message: "NotPermitted: only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/freeze' || variables.breakGlass ||
+        !variables.agent || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'
+      message: "NotPermitted: only a person, break-glass or the promoter may freeze a Stage; agents may not. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/break-glass' ||
+        (!variables.agent && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(object.spec.reason) && size(object.spec.reason) > 0)
+      message: "NotPermitted: only a person asks for break-glass, with a reason; agents and the promoter may not. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/resume' || variables.breakGlass ||
+        (!variables.agent && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery')
+      message: "NotPermitted: only a person or break-glass may resume delivery on a Stage; agents and the promoter may not. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/autonomy' || variables.breakGlass ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ? variables.stepsDown : !(variables.agent && variables.levelTo == 'observe'))
+      message: "NotPermitted: the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe. Next: ask a person to propose the change"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The promoter's superseded-by and no-intent annotations stay its own once an
+# operation exists: nobody but the promoter, and the recorder that marks a
+# provision it could not record, adds, changes or removes them on an update.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-operation-annotations
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [operations]
+  matchConditions:
+    - name: not-the-promoter
+      expression: "request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: >-
+        ['delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'].all(k,
+        (k in variables.annotations) == (k in variables.oldAnnotations) &&
+        (!(k in variables.annotations) || variables.annotations[k] == variables.oldAnnotations[k]))
+      message: "WrittenByPacto: the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: leave them as they are. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# Cancelling is deleting, and it is refused once the pointer has moved: an
+# applied operation runs to its end, which may be a rollback. Once it has
+# concluded only the promoter (its operationTTL, which keeps the operation a
+# Stage runs) and the namespace controller delete it: re-checks, rollbacks
+# and the Stage's history cite the operation that shipped what runs, so
+# nobody else, not its raiser nor break-glass, removes it. An agent cancels
+# only what it asked for itself: a rollback or freeze the promoter raised, or
+# another actor's operation, is cancelled by a person, break-glass or the
+# promoter. The namespace controller may delete one with its namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-cancel
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [DELETE]
+        resources: [operations]
+  validations:
+    - expression: >-
+        oldObject.spec.actor.user == request.userInfo.username ||
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        request.userInfo.username == 'system:serviceaccount:kube-system:namespace-controller' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass']) ||
+        !(request.userInfo.username.startsWith('system:') ||
+        'system:unauthenticated' in request.userInfo.groups ||
+        request.userInfo.groups.exists(g, g in ['pacto:agents']))
+      message: "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change"
+      reason: Forbidden
+    - expression: >-
+        !has(oldObject.status) || !has(oldObject.status.applied) || !oldObject.status.applied ||
+        (has(oldObject.status.phase) && oldObject.status.phase == 'Concluded' &&
+        request.userInfo.username in ['system:serviceaccount:pacto-delivery:d-pacto-operator-delivery', 'system:serviceaccount:kube-system:namespace-controller'])
+      message: "TooLate: the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage's history cite it. Next: pacto delivery get <operation>"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# Approvals come from people: not a service account, a system user or an agent
+# group (nor, with the deprecated humanGroups set, anyone outside them), with
+# by and groups equal to the requesting user's. An approval also needs update
+# rights on the Stage's workload, which the promoter checks with a
+# SubjectAccessReview before it counts it. An authTime is the login time the
+# apiserver reports (structured authentication maps the OIDC auth_time claim to
+# userInfo.extra["delivery.pacto.trianalab.io/auth-time"]); with
+# delivery.promoter.authFreshness set it is required, and the promoter refuses a
+# login older than that, which forces a fresh interactive login to approve. An
+# agent holding a person's credentials still cannot be told apart from that person.
+# Once given, an Approval's spec never changes (a CRD rule); the promoter only
+# adds its operation as owner. With the recorder on, it alone sets spec.record
+# and spec.signedAt: it creates an Approval as a view of an approval record a
+# person signed keyless, naming the person the certificate names, with no
+# groups and no login time (recorderView). The promoter counts such a view
+# only after it verified the record itself.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-approval
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [approvals]
+  variables:
+    - name: groups
+      expression: "has(object.spec.groups) ? object.spec.groups : []"
+    - name: recorderView
+      expression: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder' && has(object.spec.record)"
+  validations:
+    - expression: >-
+        (!has(object.spec.record) && !has(object.spec.signedAt)) ||
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'
+      message: "WrittenByPacto: spec.record and spec.signedAt are set only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: "variables.recorderView || object.spec.by == request.userInfo.username"
+      message: "ActorMismatch: spec.by must be the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
+      reason: Forbidden
+    - expression: >-
+        variables.recorderView || !(request.userInfo.username.startsWith('system:') ||
+        'system:unauthenticated' in request.userInfo.groups ||
+        request.userInfo.groups.exists(g, g in ['pacto:agents']))
+      message: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
+      reason: Forbidden
+    - expression: >-
+        variables.recorderView || !has(object.spec.authTime) || ('delivery.pacto.trianalab.io/auth-time' in request.userInfo.extra &&
+        object.spec.authTime == request.userInfo.extra['delivery.pacto.trianalab.io/auth-time'][0])
+      message: "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
+      reason: Forbidden
+    - expression: >-
+        variables.recorderView || (variables.groups.all(g, g in request.userInfo.groups) &&
+        request.userInfo.groups.all(g, g in variables.groups))
+      message: "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The pointer: on an OCIRepository a Stage applies through (label it
+# delivery.pacto.trianalab.io/apply-ref), spec.ref.digest changes only by the
+# promoter or break-glass. spec.url, spec.layerSelector and spec.ignore, which
+# also decide what runs, spec.verify, which decides whose signature it
+# accepts, and the label itself change only by break-glass, so nobody can
+# unlabel the object and then move the pointer unguarded. The one exemption:
+# on a pointer it created (managed-by=pacto) that still has spec.verify, the
+# promoter sets spec.verify.trustedRootSecretRef to the fixed Secret
+# pacto-trusted-root, or removes it when it named that Secret, so a trusted
+# root configured, rotated or removed later reaches every pointer Pacto
+# created. It never adds or drops spec.verify: a break-glass drop is final for
+# that pointer. Deleting
+# a labelled one, or creating one with the label, is an edit too: only
+# break-glass or the GitOps controller (admissionPolicies.gitopsUsers) does
+# it. Every other field, and Flux's own writes, pass.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-pointer
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [ocirepositories]
+  variables:
+    - name: digest
+      expression: "has(object.spec.ref) && has(object.spec.ref.digest) ? object.spec.ref.digest : ''"
+    - name: oldDigest
+      expression: "has(oldObject.spec.ref) && has(oldObject.spec.ref.digest) ? oldObject.spec.ref.digest : ''"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+    - name: verify
+      expression: "has(object.spec.verify) ? object.spec.verify : {}"
+    - name: oldVerify
+      expression: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
+    # spec.verify and the old one are equal but for trustedRootSecretRef.
+    - name: verifyNoRoot
+      expression: >-
+        variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) &&
+        variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)
+    - name: rootName
+      expression: "has(object.spec.verify) && has(object.spec.verify.trustedRootSecretRef) ? object.spec.verify.trustedRootSecretRef.name : ''"
+    - name: oldRootName
+      expression: "has(oldObject.spec.verify) && has(oldObject.spec.verify.trustedRootSecretRef) ? oldObject.spec.verify.trustedRootSecretRef.name : ''"
+    # The promoter's one exception on a pointer it created that keeps
+    # spec.verify: trustedRootSecretRef unchanged, set to pacto-trusted-root,
+    # or removed when it was pacto-trusted-root; every other verify field equal.
+    - name: promoterRoot
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' &&
+        has(oldObject.spec.verify) && has(object.spec.verify) && variables.verifyNoRoot &&
+        (variables.rootName == variables.oldRootName || variables.rootName == 'pacto-trusted-root' ||
+        (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters') ||
+        request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'] ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && (request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' || request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'))
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        variables.digest == variables.oldDigest ||
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        variables.breakGlass
+      message: "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass ||
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || (
+        (has(object.spec.url) ? object.spec.url : '') == (has(oldObject.spec.url) ? oldObject.spec.url : '') &&
+        (has(object.spec.layerSelector) ? object.spec.layerSelector : {}) == (has(oldObject.spec.layerSelector) ? oldObject.spec.layerSelector : {}) &&
+        (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : '') &&
+        (variables.verify == variables.oldVerify || variables.promoterRoot))
+      message: "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The Sigstore root the pointers Pacto created verify against
+# (spec.verify.trustedRootSecretRef): the promoter copies
+# delivery.publishers.trustedRoot into a Secret pacto-trusted-root in each
+# namespace it creates a pointer in, and deletes it once the root is unset,
+# so the policy renders whenever the promoter creates pointers. Namespace
+# edit and admin grant secrets: *, so without it a namespace user could put
+# their own root there and sign as any identity a pointer matches. Only the
+# promoter or break-glass writes a pacto-trusted-root Secret that carries the
+# managed label, or any of that name in a namespace Pacto manages; the
+# namespace controller and the garbage collector may delete it, so deleting
+# the namespace does not hang on it. An unlabelled one of that name in a
+# namespace Pacto did not create is left alone: the promoter refuses to use a
+# Secret it did not create, and creates no pointer beside it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-trusted-root
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
+  matchConditions:
+    - name: trustedRoot
+      expression: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass']) ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
+        (!(request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') && !(request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') &&
+        !(has(namespaceObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'))
+      message: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The pointer on Argo CD: on an Application a Stage applies through (label it
+# delivery.pacto.trianalab.io/apply-ref), spec.source.targetRevision changes
+# only by the promoter or break-glass. The rest of spec.source and
+# spec.sources, spec.destination and spec.project, which also decide what
+# runs, and the label itself change only by break-glass. Creating or deleting
+# a labelled one is for break-glass or the GitOps controller. Every other
+# field, and Argo CD's own writes, pass.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-pointer-argocd
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [applications]
+  variables:
+    - name: revision
+      expression: "has(object.spec.source) && has(object.spec.source.targetRevision) ? object.spec.source.targetRevision : ''"
+    - name: oldRevision
+      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.targetRevision) ? oldObject.spec.source.targetRevision : ''"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+    - name: source
+      expression: "has(object.spec.source) ? object.spec.source : {}"
+    - name: oldSource
+      expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    - name: switchHelm
+      expression: "has(object.spec.source) && has(object.spec.source.helm) ? object.spec.source.helm : {}"
+    - name: switchOldHelm
+      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.helm) ? oldObject.spec.source.helm : {}"
+    - name: switchFields
+      expression: >-
+        object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k == 'source' || k in object.spec) &&
+        variables.source.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || k in variables.source) &&
+        variables.switchHelm.all(k, k == 'valueFiles' || (k in variables.switchOldHelm && variables.switchHelm[k] == variables.switchOldHelm[k])) &&
+        variables.switchOldHelm.all(k, k == 'valueFiles' || k in variables.switchHelm)
+    - name: adopts
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci' && variables.switchFields &&
+        has(object.spec.source) && has(object.spec.source.repoURL) && object.spec.source.repoURL.startsWith('oci://') &&
+        has(object.spec.source.targetRevision) && object.spec.source.targetRevision.matches('^sha256:[a-f0-9]{64}$')
+    - name: releases
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') && variables.switchFields
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters') ||
+        request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        variables.revision == variables.oldRevision ||
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        variables.breakGlass
+      message: "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases || (
+        variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k == 'targetRevision' || k in variables.source) &&
+        (has(object.spec.sources) ? object.spec.sources : []) == (has(oldObject.spec.sources) ? oldObject.spec.sources : []) &&
+        (has(object.spec.destination) ? object.spec.destination : {}) == (has(oldObject.spec.destination) ? oldObject.spec.destination : {}) &&
+        (has(object.spec.project) ? object.spec.project : '') == (has(oldObject.spec.project) ? oldObject.spec.project : ''))
+      message: "PointerGuarded: spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The applier: on a Flux Kustomization labelled
+# delivery.pacto.trianalab.io/apply-ref, what decides which objects run from
+# the pointer's bytes and with what rights (sourceRef, path, images, patches,
+# components, postBuild, namePrefix, nameSuffix, targetNamespace,
+# serviceAccountName, kubeConfig, suspend, decryption) and the label itself
+# change only by break-glass. Creating or deleting a labelled one is for
+# break-glass or the GitOps controller. Every other field, and Flux's own
+# writes, pass.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-applier
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [kustomizations]
+  variables:
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+    - name: guarded
+      expression: "['sourceRef', 'path', 'images', 'patches', 'components', 'postBuild', 'namePrefix', 'nameSuffix', 'targetNamespace', 'serviceAccountName', 'kubeConfig', 'suspend', 'decryption']"
+    # The source switch moves only sourceRef and path; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['sourceRef', 'path'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci' && variables.switchFields &&
+        has(object.spec.sourceRef) && object.spec.sourceRef.kind == 'OCIRepository' && !has(object.spec.sourceRef.namespace) &&
+        object.spec.sourceRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') && variables.switchFields
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters') ||
+        request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'] ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && (request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' || request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'))
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
+        variables.guarded.all(f, (f == 'suspend' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') || (f == 'patches' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' && (!('patches' in object.spec) || size(object.spec.patches) <= 1)) || (f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
+      message: "PointerGuarded: sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The applier on a Flux HelmRelease labelled
+# delivery.pacto.trianalab.io/apply-ref: what decides which chart runs from the
+# pointer's bytes, with what values and with what rights (chartRef, chart,
+# values, valuesFrom, postRenderers, targetNamespace, storageNamespace,
+# serviceAccountName, kubeConfig, suspend) and the label itself change only by
+# break-glass. chartRef.namespace is checked on its own too: it decides which
+# OCIRepository, and so which tenant's pointer, the chart comes from. Creating
+# or deleting a labelled one is for break-glass or the GitOps controller.
+# Every other field, and Flux's own writes, pass.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-applier-helmrelease
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [helmreleases]
+  variables:
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+    - name: guarded
+      expression: "['chartRef', 'chart', 'values', 'valuesFrom', 'postRenderers', 'targetNamespace', 'storageNamespace', 'serviceAccountName', 'kubeConfig', 'suspend']"
+    # The source switch moves only chart and chartRef; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['chartRef', 'chart'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci' && variables.switchFields && !has(object.spec.chart) &&
+        has(object.spec.chartRef) && object.spec.chartRef.kind == 'OCIRepository' && !has(object.spec.chartRef.namespace) &&
+        object.spec.chartRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') && variables.switchFields
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters') ||
+        request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'] ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && (request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' || request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'))
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
+        variables.guarded.all(f, (f == 'suspend' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') || (f == 'patches' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' && (!('patches' in object.spec) || size(object.spec.patches) <= 1)) || (f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
+      message: "PointerGuarded: chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass ||
+        (has(object.spec.chartRef) && has(object.spec.chartRef.namespace) ? object.spec.chartRef.namespace : '') ==
+        (has(oldObject.spec.chartRef) && has(oldObject.spec.chartRef.namespace) ? oldObject.spec.chartRef.namespace : '')
+      message: "PointerGuarded: spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# What a Stage and an Operation say happened is the promoter's to write: the
+# level, the versions published, verified and failed, the freeze, the
+# approvals. RBAC that lets someone patch stages/status or operations/status
+# would otherwise let them raise a Stage to autonomous or publish an unsigned
+# digest. Only the promoter writes them, and the recorder its record fields
+# (the records policy holds it to those). The one exception is clearing a
+# Stage's status.upstreamSeen, which a person does once an auditor confirms a
+# cut in the upstream records; nothing else may change in that write.
+# system:masters bypasses authorization and could remove this policy, so
+# refusing it guards nothing.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-status
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [stages/status, operations/status]
+  variables:
+    - name: status
+      expression: "has(object.status) ? object.status : {}"
+    - name: oldStatus
+      expression: "has(oldObject.status) ? oldObject.status : {}"
+    - name: clearsUpstreamSeen
+      expression: >-
+        request.resource.resource == 'stages' && !('upstreamSeen' in variables.status) &&
+        variables.status.all(k, k in variables.oldStatus && variables.status[k] == variables.oldStatus[k]) &&
+        variables.oldStatus.all(k, k == 'upstreamSeen' || k in variables.status)
+  validations:
+    - expression: >-
+        request.userInfo.username in ['system:serviceaccount:pacto-delivery:d-pacto-operator-delivery', 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'] ||
+        request.userInfo.groups.exists(g, g == 'system:masters') ||
+        variables.clearsUpstreamSeen
+      message: "WrittenByPacto: the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The record fields belong to the recorder: status.record and
+# status.intentRecord on an Operation, status.record on an Approval and
+# status.stream.{recordedSeq,head,anchor,registryMode,approvals} on a Stage
+# change only when the recorder writes them. The recorder may write those and
+# its own RecordStoreReady condition, and nothing else: an allowlist, so a
+# status field added later is closed to it without editing this policy. RBAC
+# cannot scope a status write to fields; this policy does. A recorded native
+# registryMode never changes again, and neither does a Stage's approvals
+# reference once set, for anyone, the recorder included. The promoter counts
+# an Approval only once its status.record is set, and only while this policy
+# guards it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-records
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [stages/status, operations/status, approvals/status]
+  variables:
+    - name: recorder
+      expression: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
+    - name: status
+      expression: "has(object.status) ? object.status : {}"
+    - name: oldStatus
+      expression: "has(oldObject.status) ? oldObject.status : {}"
+    - name: stream
+      expression: "has(object.status) && has(object.status.stream) ? object.status.stream : {}"
+    - name: oldStream
+      expression: "has(oldObject.status) && has(oldObject.status.stream) ? oldObject.status.stream : {}"
+    - name: conditions
+      expression: "has(object.status) && has(object.status.conditions) ? object.status.conditions.filter(c, c.type != 'RecordStoreReady') : []"
+    - name: oldConditions
+      expression: "has(oldObject.status) && has(oldObject.status.conditions) ? oldObject.status.conditions.filter(c, c.type != 'RecordStoreReady') : []"
+  validations:
+    - expression: >-
+        !('registryMode' in variables.oldStream && variables.oldStream['registryMode'] == 'native') ||
+        ('registryMode' in variables.stream && variables.stream['registryMode'] == 'native')
+      message: "WrittenByPacto: status.stream.registryMode is native and may not narrow to write-once-tags. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        !('approvals' in variables.oldStream && variables.oldStream['approvals'] != '') ||
+        ('approvals' in variables.stream && variables.stream['approvals'] == variables.oldStream['approvals'])
+      message: "WrittenByPacto: status.stream.approvals never changes once set. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        variables.recorder || (
+        (has(object.status) && has(object.status.record) && has(object.status.record.digest) ? object.status.record.digest : '') == (has(oldObject.status) && has(oldObject.status.record) && has(oldObject.status.record.digest) ? oldObject.status.record.digest : '') &&
+        (has(object.status) && has(object.status.record) && has(object.status.record.refused) ? object.status.record.refused : '') == (has(oldObject.status) && has(oldObject.status.record) && has(oldObject.status.record.refused) ? oldObject.status.record.refused : '') &&
+        (has(object.status) && has(object.status.record) && has(object.status.record.ref) ? object.status.record.ref : '') == (has(oldObject.status) && has(oldObject.status.record) && has(oldObject.status.record.ref) ? oldObject.status.record.ref : '') &&
+        (has(object.status) && has(object.status.intentRecord) && has(object.status.intentRecord.digest) ? object.status.intentRecord.digest : '') == (has(oldObject.status) && has(oldObject.status.intentRecord) && has(oldObject.status.intentRecord.digest) ? oldObject.status.intentRecord.digest : '') &&
+        (has(object.status) && has(object.status.intentRecord) && has(object.status.intentRecord.ref) ? object.status.intentRecord.ref : '') == (has(oldObject.status) && has(oldObject.status.intentRecord) && has(oldObject.status.intentRecord.ref) ? oldObject.status.intentRecord.ref : '') &&
+        (has(object.status) && has(object.status.stream) && has(object.status.stream.approvals) ? object.status.stream.approvals : '') == (has(oldObject.status) && has(oldObject.status.stream) && has(oldObject.status.stream.approvals) ? oldObject.status.stream.approvals : '') &&
+        (has(object.status) && has(object.status.stream) && has(object.status.stream.head) ? object.status.stream.head : '') == (has(oldObject.status) && has(oldObject.status.stream) && has(oldObject.status.stream.head) ? oldObject.status.stream.head : '') &&
+        (has(object.status) && has(object.status.stream) && has(object.status.stream.recordedSeq) ? object.status.stream.recordedSeq : 0) == (has(oldObject.status) && has(oldObject.status.stream) && has(oldObject.status.stream.recordedSeq) ? oldObject.status.stream.recordedSeq : 0) &&
+        (has(object.status) && has(object.status.stream) && has(object.status.stream.anchor) ? object.status.stream.anchor : '') == (has(oldObject.status) && has(oldObject.status.stream) && has(oldObject.status.stream.anchor) ? oldObject.status.stream.anchor : '') &&
+        (has(object.status) && has(object.status.stream) && has(object.status.stream.registryMode) ? object.status.stream.registryMode : '') == (has(oldObject.status) && has(oldObject.status.stream) && has(oldObject.status.stream.registryMode) ? oldObject.status.stream.registryMode : ''))
+      message: "WrittenByPacto: status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      reason: Forbidden
+    - expression: >-
+        !variables.recorder || (
+        variables.status.all(k, k in ['record', 'intentRecord', 'stream', 'conditions'] || (k in variables.oldStatus && variables.status[k] == variables.oldStatus[k])) &&
+        variables.oldStatus.all(k, k in ['record', 'intentRecord', 'stream', 'conditions'] || k in variables.status) &&
+        variables.stream.all(k, k in ['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'] || (k in variables.oldStream && variables.stream[k] == variables.oldStream[k])) &&
+        variables.oldStream.all(k, k in ['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'] || k in variables.stream) &&
+        variables.conditions == variables.oldConditions)
+      message: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The promoter itself: its RBAC may patch any OCIRepository, so admission holds
+# it to the one write it needs. It may only touch an OCIRepository a Stage
+# applies through, and only spec.ref.digest in its spec.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-promoter-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [ocirepositories]
+  matchConditions:
+    - name: promoter
+      expression: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
+    # A pointer the promoter created from the installation ladder is held by
+    # promoter-managed instead, so its first promote can unsuspend it.
+    - name: managed
+      expression: "!(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto')"
+  variables:
+    - name: ref
+      expression: "has(object.spec.ref) ? object.spec.ref : {}"
+    - name: oldRef
+      expression: "has(oldObject.spec.ref) ? oldObject.spec.ref : {}"
+  validations:
+    - expression: >-
+        has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels &&
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "ControllerOutOfBounds: the promoter writes only to an OCIRepository labelled delivery.pacto.trianalab.io/apply-ref. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+    - expression: >-
+        object.spec.all(k, k == 'ref' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k in object.spec) &&
+        variables.ref.all(k, k == 'digest' || (k in variables.oldRef && variables.ref[k] == variables.oldRef[k])) &&
+        variables.oldRef.all(k, k == 'digest' || k in variables.ref)
+      message: "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The promoter creates, updates and retires only objects labelled
+# delivery.pacto.trianalab.io/managed-by=pacto: a safety net under its own
+# rule, which acts only on the objects its private state records it created.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-promoter-managed
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [stages]
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [ocirepositories]
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [kustomizations]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [helmreleases]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [serviceaccounts]
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [rolebindings]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
+  matchConditions:
+    - name: promoter
+      expression: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
+  variables:
+    - name: managed
+      expression: "request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'"
+    - name: wasManaged
+      expression: "request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'"
+    # The promoter's digest write on an OCIRepository it did not create:
+    # promoter-writes holds that one to spec.ref.digest.
+    - name: pointerWrite
+      expression: "request.operation == 'UPDATE' && request.resource.resource == 'ocirepositories' && !variables.managed && !variables.wasManaged"
+    # The source switch of a declared Kustomization or HelmRelease it did not
+    # create: the applier policies hold it to its fields.
+    - name: sourceSwitch
+      expression: >-
+        request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
+        ((request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') || (request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci')))
+  validations:
+    - expression: >-
+        request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
+      message: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
+      message: "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+    # The one Secret the promoter writes: pacto-trusted-root, of type Opaque,
+    # holding only trusted_root.json. Never a service account token, which
+    # would mint credentials, and never another key.
+    - expression: >-
+        request.resource.resource != 'secrets' ||
+        (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' :
+        object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') &&
+        has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)
+      message: "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# The promoter on Argo CD: only an Application a Stage applies through, and
+# only spec.source.targetRevision in its spec. The source switch of a declared
+# Application is the one exception: an adopt labels it and moves
+# spec.source to the signed bundle's oci:// repository at a digest, a release
+# returns it and drops the label, each changing only repoURL, path,
+# targetRevision and helm.valueFiles.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-promoter-writes-argocd
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [applications]
+  matchConditions:
+    - name: promoter
+      expression: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
+  variables:
+    - name: source
+      expression: "has(object.spec.source) ? object.spec.source : {}"
+    - name: oldSource
+      expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    - name: switchHelm
+      expression: "has(object.spec.source) && has(object.spec.source.helm) ? object.spec.source.helm : {}"
+    - name: switchOldHelm
+      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.helm) ? oldObject.spec.source.helm : {}"
+    - name: switchFields
+      expression: >-
+        object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k == 'source' || k in object.spec) &&
+        variables.source.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || k in variables.source) &&
+        variables.switchHelm.all(k, k == 'valueFiles' || (k in variables.switchOldHelm && variables.switchHelm[k] == variables.switchOldHelm[k])) &&
+        variables.switchOldHelm.all(k, k == 'valueFiles' || k in variables.switchHelm)
+    - name: adopts
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci' && variables.switchFields &&
+        has(object.spec.source) && has(object.spec.source.repoURL) && object.spec.source.repoURL.startsWith('oci://') &&
+        has(object.spec.source.targetRevision) && object.spec.source.targetRevision.matches('^sha256:[a-f0-9]{64}$')
+    - name: releases
+      expression: >-
+        request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') && variables.switchFields
+  validations:
+    - expression: >-
+        variables.adopts || variables.releases ||
+        has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels &&
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: "ControllerOutOfBounds: the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref, or switches the source of one that declares pacto.trianalab.io/delivery: oci, or no longer does. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+    - expression: >-
+        variables.adopts || variables.releases ||
+        object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k in object.spec) &&
+        variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k == 'targetRevision' || k in variables.source)
+      message: "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-operation
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-operation
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-operation-annotations
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-operation-annotations
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-cancel
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-cancel
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-approval
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-approval
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-pointer
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-pointer
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-trusted-root
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-trusted-root
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-pointer-argocd
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-pointer-argocd
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-applier
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-applier
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-applier-helmrelease
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-applier-helmrelease
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-status
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-status
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-records
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-records
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-promoter-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-promoter-writes
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-promoter-managed
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-promoter-managed
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-promoter-writes-argocd
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-promoter-writes-argocd
+  validationActions: [Deny]

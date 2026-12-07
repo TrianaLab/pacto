@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -18,6 +20,10 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -47,17 +53,43 @@ type catEnv struct {
 	pg, gp, pkg    string
 	ref            block.Ref
 	outside        string
+	hits           *hitLog
+}
+
+// hitLog counts the requests a registry served, by method and path.
+type hitLog struct {
+	mu   sync.Mutex
+	hits map[string]int
+}
+
+func (l *hitLog) wrap(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		l.mu.Lock()
+		l.hits[r.Method+" "+r.URL.Path]++
+		l.mu.Unlock()
+		h.ServeHTTP(w, r)
+	})
+}
+
+// take is the counts since the last take, which it forgets.
+func (l *hitLog) take() map[string]int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := l.hits
+	l.hits = map[string]int{}
+	return out
 }
 
 // newCatEnv builds the catalog; tagMode serves no Referrers API, so every
 // signature is named by its write-once pacto-sig tag.
 func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	t.Helper()
-	srv := probedServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(!tagMode)))
+	hits := &hitLog{hits: map[string]int{}}
+	srv := probedServer(t, hits.wrap(registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(!tagMode))))
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
-	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t),
+	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t), hits: hits,
 		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
@@ -241,9 +273,26 @@ func TestCatalogPublishCopiesReferrers(t *testing.T) {
 	}
 }
 
+// TestCatalogImportsANewerVersion: a re-import of a newer pack copies the
+// versions your registry does not hold beside the ones it does, so an
+// upgrade lands (D21 BlockInUse guards what it drops).
+func TestCatalogImportsANewerVersion(t *testing.T) {
+	e := newCatEnv(t, false)
+	old := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	for _, r := range rows(t, e.plan(t)).Entries {
+		if r.Action == catalogKeep || r.Action == catalogSkip {
+			t.Fatalf("%+v", r)
+		}
+	}
+	e.publish(t)
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != old {
+		t.Fatalf("%+v", h)
+	}
+}
+
 func TestCatalogKeepsExistingName(t *testing.T) {
 	e := newCatEnv(t, false)
-	mine := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	mine := e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	p := e.plan(t)
 	if r := rows(t, p).Entries[0]; r.Action != catalogKeep || !strings.Contains(r.Reason, "never overwritten") {
 		t.Fatalf("%+v", r)
@@ -254,7 +303,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	e.publish(t)
-	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h != nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != mine {
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != mine {
 		t.Fatalf("%+v", h)
 	}
 	if tags := e.tags(t, e.registry+"/go-http"); len(tags) != 0 {
@@ -384,6 +433,11 @@ func TestCatalogRefusesUnverifiedPack(t *testing.T) {
 		if _, err := k.PlanChange(ctx, ch); !isRefusal(err, refusal.BlockSignatureUnverified) {
 			t.Fatal(name, err)
 		}
+	}
+	// Under requirePostQuantum the classical vendor signature is refused as such.
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{RequirePostQuantum: true}})
+	if _, err := k.PlanChange(ctx, e.change()); !isRefusal(err, refusal.PostQuantumSignatureRequired) {
+		t.Fatal(err)
 	}
 }
 
@@ -528,6 +582,50 @@ func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
 	}
 }
 
+// TestCatalogPlanRefusesDroppedLegacyCompositions (D21): a package whose
+// Configuration, applied, drops a Composition an XR in the caller's
+// cluster still names is BlockInUse naming the XR; an unread cluster
+// refuses too, and no XR left plans.
+func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
+	e := newCatEnv(t, false)
+	var answer []string
+	var readErr error
+	e.svc.sys.droppedInUse = func(_ context.Context, _ dynamic.Interface, configuration, pkg string) ([]string, error) {
+		if configuration != "pkg-postgresql" || !strings.HasSuffix(pkg, "@"+e.pkg) {
+			t.Fatalf("read %s %s", configuration, pkg)
+		}
+		return answer, readErr
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust},
+		Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}, Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}})
+	answer = []string{"PostgreSQL team-a/orders-db uses Composition postgresql-large"}
+	_, err := e.svc.BlockKernel().PlanChange(ctx, e.change())
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.BlockInUse || r.Path != "crossplane/pkg-postgresql" || !strings.Contains(r.Message, "team-a/orders-db") {
+		t.Fatalf("%v", err)
+	}
+	answer, readErr = nil, errors.New("forbidden")
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read (forbidden)") {
+		t.Fatalf("%v", err)
+	}
+	readErr = nil
+	if p, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); err != nil || len(p.Notes) != 0 {
+		t.Fatal(p.Notes, err)
+	}
+}
+
+// TestCatalogPlanWithNoClusterNotesUnknownUse (D21): with no cluster to
+// read, whether a copied package drops a Composition still in use is a
+// note, unknown, never a silent pass.
+func TestCatalogPlanWithNoClusterNotesUnknownUse(t *testing.T) {
+	e := newCatEnv(t, false)
+	noCluster := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
+	p, err := e.svc.BlockKernel().PlanChange(noCluster, e.change())
+	if err != nil || len(p.Notes) != 1 || p.Notes[0].Code != refusal.CompositesUnchecked || p.Notes[0].Path != "crossplane/pkg-postgresql" ||
+		!strings.Contains(p.Notes[0].Message, "no cluster to check composites in use") {
+		t.Fatalf("%+v %v", p.Notes, err)
+	}
+}
+
 // TestSeededOfferingJudgedByPublisherRule: a copied offering is judged like
 // any third party's, through Check against the installation's publisher
 // rule; with no rule covering the vendor key it never reads verified.
@@ -588,9 +686,23 @@ func TestCatalogCopyErrors(t *testing.T) {
 	if _, err := pl.rewriteRefs(t.Context(), catalogDraft{registry: e.registry}, gp, "127.0.0.1:1/y", signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
 		t.Fatal(err)
 	}
+	// A rewrite that leaves the contract unreadable (two metadata keys made
+	// one) is refused.
+	src := e.host + "/vendor/catalog/"
+	old := "oci://" + src + "postgresql:1.0.0@" + e.pg
+	clash := e.pushBundle(t, src+"clash", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: clash\n  version: 1.0.0\n  template: {}\n"+
+		"metadata:\n  \""+old+"\": a\n  \"oci://"+e.registry+"/postgresql:1.0.0@"+e.pg+"\": b\n"+
+		"configurations:\n  - name: db\n    ref: "+old+"\n", nil)
+	d := catalogDraft{registry: e.registry, pack: catalogpack.Pack{Entries: []catalogpack.Entry{entry}}}
+	cl := catalogpack.Entry{Name: "clash", Kind: catalogpack.KindTemplate, Ref: src + "clash@" + clash, Version: "1.0.0"}
+	if _, err := pl.rewriteRefs(t.Context(), d, cl, e.registry+"/clash", signing.Signer{}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }
 
-// failingReg is a registry client whose pulls and referrer listings fail.
+// failingReg is a registry client whose pulls and referrer listings fail:
+// a listing fails outside a plan's reads (which carry their referrer
+// cache), so the copy's own listing is the one that fails.
 type failingReg struct {
 	*publish.Client
 	pull, refs error
@@ -604,7 +716,7 @@ func (f failingReg) Pull(ctx context.Context, ref string) (*contract.Bundle, err
 }
 
 func (f failingReg) ReferrerDescriptors(ctx context.Context, repo, digest string) ([]v1.Descriptor, error) {
-	if f.refs != nil {
+	if f.refs != nil && ctx.Value(referrerCacheKey{}) == nil {
 		return nil, f.refs
 	}
 	return f.Client.ReferrerDescriptors(ctx, repo, digest)
@@ -722,7 +834,7 @@ func (h catalogHeadFails) Head(ctx context.Context, ref string) (*publish.Remote
 // the pack's revision is read, never assumed: an unreadable answer refuses.
 func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 	e := newCatEnv(t, false)
-	e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n", nil)
 	e.svc.sys.publishRegistry = func() publish.Registry { return catalogHeadFails{e.reg.(*publish.Client), "/acme/postgresql@"} }
 	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change()); !isRefusal(err, refusal.RegistryUnreadable) {
 		t.Fatal(err)
@@ -732,3 +844,137 @@ func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 // packKinds are the kinds a catalog pack's entries are: a vendor trusted
 // for them all, producer packages included.
 var packKinds = []block.Kind{block.KindOffering, block.KindGoldenPath, block.KindProducer}
+
+// TestCatalogInstallDocsOrder: an ImageConfig per repository prefix the
+// pack's packages come from rewrites them to the registry, numbered after
+// the first, then a Configuration per package copied, the interface's
+// package before an adapter's, which resolves no dependency; a pack whose
+// package does not end in its path gets no rewrite.
+func TestCatalogInstallDocsOrder(t *testing.T) {
+	pkg := func(name, ref string) catalogpack.Entry {
+		return catalogpack.Entry{Name: name, Kind: catalogpack.KindPackage, Ref: ref + "@sha256:" + name, Version: "1.0.0"}
+	}
+	aws, pg := pkg("postgresql-aws-rds", "reg.io/vendor/crossplane/postgresql-aws-rds"), pkg("postgresql", "reg.io/vendor/crossplane/postgresql")
+	pack := catalogpack.Pack{Name: "starter", Entries: []catalogpack.Entry{{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: "reg.io/vendor/interfaces/postgresql@sha256:i"},
+		aws, pg, pkg("cache", "other.io/x/crossplane/cache"), pkg("odd", "elsewhere.io/odd")}}
+	docs := catalogInstallDocs(pack, "reg.io/acme", []catalogpack.Entry{aws, pg})
+	var got []string
+	for _, d := range docs {
+		got = append(got, d.Kind+" "+d.Metadata["name"])
+	}
+	want := []string{"ImageConfig pacto-catalog-starter", "ImageConfig pacto-catalog-starter-2", "Configuration postgresql", "Configuration postgresql-aws-rds"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+	if prefix := docs[1].Spec["matchImages"].([]map[string]string)[0]["prefix"]; prefix != "other.io/x/" {
+		t.Errorf("the second prefix: %q", prefix)
+	}
+	if p := docs[2].Spec["package"]; p != "reg.io/acme/crossplane/postgresql@sha256:postgresql" || docs[2].Spec["skipDependencyResolution"] != nil {
+		t.Errorf("the interface's package: %v", docs[2].Spec)
+	}
+	if docs[3].Spec["skipDependencyResolution"] != true {
+		t.Errorf("the adapter's package resolves its dependencies: %v", docs[3].Spec)
+	}
+}
+
+// TestCatalogPublishersUnreadTrust: a catalog signed by a key whose trust
+// file cannot be read trusts nobody for interfaces.
+func TestCatalogPublishersUnreadTrust(t *testing.T) {
+	if got := catalogPublishers(RunTrust{Key: filepath.Join(t.TempDir(), "none.pub")}); got != nil {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestDroppedInUseReadsTheCluster: with no reader set the producer
+// package reader reads the cluster; one that holds no Composition of the
+// Configuration drops none.
+func TestDroppedInUseReadsTheCluster(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrCompositions: "CompositionList"})
+	if xrs, err := NewService(nil, nil).droppedInUse(t.Context(), dyn, "postgresql", "reg.io/vendor/crossplane/postgresql@sha256:a"); err != nil || xrs != nil {
+		t.Fatalf("%v %v", xrs, err)
+	}
+}
+
+// TestCatalogRewritesAdapters: an adapter that references the pack's
+// interface is rewritten to implement the interface's copy, signed by the
+// organization and tagged at its version.
+func TestCatalogRewritesAdapters(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	iface := e.pushFiles(t, src+"interfaces/postgresql", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	files := dirFiles(t, filepath.Join(kitDir, "aws-rds"))
+	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), kitFixtureRef, "oci://"+src+"interfaces/postgresql:1.0.0@"+iface, 1))
+	adapter := e.pushFiles(t, src+"adapters/postgresql/aws-rds", "1.0.0", files, e.vendor)
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "2.0.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: src + "interfaces/postgresql@" + iface, Version: "1.0.0"},
+		{Name: "postgresql-aws-rds", Kind: catalogpack.KindAdapter, Ref: src + "adapters/postgresql/aws-rds@" + adapter, Version: "1.0.0",
+			Interface: "postgresql", Adapter: "awsRds", References: []string{"interfaces/postgresql"}},
+	}}, e.vendor)
+	e.publish(t)
+	c := e.pulled(t, e.registry+"/adapters/postgresql/aws-rds:1.0.0")
+	if c.Service.Implements == nil || c.Service.Implements.Ref != "oci://"+e.registry+"/interfaces/postgresql:1.0.0@"+iface {
+		t.Fatalf("%+v", c.Service.Implements)
+	}
+	h := e.head(t, e.registry+"/adapters/postgresql/aws-rds:1.0.0")
+	if err := publish.VerifyDigest(t.Context(), e.reg, publish.PolicyVerifier(signing.Policy{Key: e.orgPub}), e.registry+"/adapters/postgresql/aws-rds", h.Digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCanonicalPlannerCopiesACatalog: an interface's catalog start plans
+// and publishes the catalog copy the offering kind does.
+func TestCanonicalPlannerCopiesACatalog(t *testing.T) {
+	e := newCatEnv(t, false)
+	c := e.change()
+	c.Kind = block.KindInterface
+	pl := canonicalPlanner{importPlanner{e.svc, block.KindInterface}}
+	p, err := pl.Plan(e.ctx(t), c)
+	if err != nil || p.IntentDigest != e.plan(t).IntentDigest {
+		t.Fatalf("%v: %s, want %s", err, p.IntentDigest, e.plan(t).IntentDigest)
+	}
+	p.Change = c
+	if _, err := pl.Publish(e.ctx(t), p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != e.pg {
+		t.Fatalf("the offering was not copied by digest: %+v", h)
+	}
+}
+
+// TestCatalogPlanReadsEachSubjectOnce: a catalog plan lists each block's
+// referrers once, however many of its entries compose it: the interface
+// both its adapters implement is resolved by every one of them. A package
+// nobody accepted reads no Sigstore root.
+func TestCatalogPlanReadsEachSubjectOnce(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	iface := e.pushFiles(t, src+"interfaces/postgresql", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	entries := []catalogpack.Entry{{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: src + "interfaces/postgresql@" + iface, Version: "1.0.0"},
+		{Name: "pkg-postgresql", Kind: catalogpack.KindPackage, Ref: src + "pkg-postgresql@" + e.pkg, Version: "1.0.0"}}
+	for dir, key := range map[string]string{"aws-rds": "awsRds", "acme-xpostgres": "acmeXpostgres"} {
+		files := dirFiles(t, filepath.Join(kitDir, dir))
+		files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), kitFixtureRef, "oci://"+src+"interfaces/postgresql:1.0.0@"+iface, 1))
+		d := e.pushFiles(t, src+"adapters/postgresql/"+dir, "1.0.0", files, e.vendor)
+		entries = append(entries, catalogpack.Entry{Name: "postgresql-" + dir, Kind: catalogpack.KindAdapter, Ref: src + "adapters/postgresql/" + dir + "@" + d,
+			Version: "1.0.0", Interface: "postgresql", Adapter: key, References: []string{"interfaces/postgresql"}})
+	}
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "2.0.0", Entries: entries}, e.vendor)
+	old := publicGoodRoot
+	t.Cleanup(func() { publicGoodRoot = old })
+	roots := 0
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { roots++; return nil, errors.New("unread") }
+	e.hits.take()
+	e.plan(t)
+	listed := 0
+	for path, n := range e.hits.take() {
+		if _, subject, ok := strings.Cut(path, "/referrers/"); ok {
+			listed++
+			if n > 1 {
+				t.Errorf("%s listed %d times in one plan", subject, n)
+			}
+		}
+	}
+	if listed < len(entries) || roots != 0 {
+		t.Fatalf("%d subjects listed for %d entries; public-good Sigstore's root read %d times", listed, len(entries), roots)
+	}
+}

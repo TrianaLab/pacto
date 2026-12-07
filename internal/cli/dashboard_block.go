@@ -3,18 +3,27 @@ package cli
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"time"
+
+	"github.com/spf13/viper"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -94,6 +103,103 @@ func (b dashboardBlocks) Test(r *http.Request, w *dashboard.DeclareWorkload, p b
 	return b.k.TestPlan(ctx, p, block.TestOptions{}), nil
 }
 
+// PlanPending implements dashboard.BlockWriter: on a local dashboard as
+// Plan plans a change, on a shared one for the person as pacto block plan
+// plans it for them (pendingCaller), whatever its kind, with the ticket of
+// their signing login.
+func (b dashboardBlocks) PlanPending(r *http.Request, c block.Change) (block.Plan, string, error) {
+	if b.d.id.auth.Local() {
+		return b.Plan(r, nil, c)
+	}
+	ctx, bc, err := b.pendingCaller(r, &c)
+	if err != nil {
+		return block.Plan{}, "", err
+	}
+	p, err := b.k.PlanChange(app.WithBlockCaller(ctx, bc), c)
+	if err != nil {
+		return p, "", err
+	}
+	return p, b.d.ticket(r, p.IntentDigest, nil), nil
+}
+
+// PublishPending implements dashboard.BlockWriter: on a local dashboard
+// as Publish publishes a change (a draft on the person's behalf), on a
+// shared one as pacto block publish --pending publishes it, whatever its
+// kind: planned again for the person and refused when it moved, an
+// installation document only by a person who may change the installation,
+// then signed by their fresh login, taken once, and written through the
+// push credential scoped to the one repository the plan writes, inside the
+// dashboard's registry. An environment or an adoption proposes its
+// operation with the person's own token.
+func (b dashboardBlocks) PublishPending(r *http.Request, reviewed block.Plan) (block.Ref, bool, error) {
+	if b.d.id.auth.Local() {
+		return b.Publish(r, nil, reviewed)
+	}
+	d, c := b.d, reviewed.Change
+	ctx, bc, err := b.pendingCaller(r, &c)
+	if err == nil && app.IsDocument(c.Kind) {
+		err = d.mayChangeInstallation(ctx, "publishing a "+string(c.Kind), "pacto block publish --pending <id> --registry "+d.registry)
+	}
+	if err != nil {
+		return block.Ref{}, false, err
+	}
+	p, err := b.k.PlanChange(app.WithBlockCaller(ctx, bc), c)
+	switch {
+	case err != nil:
+		return block.Ref{}, false, err
+	case p.IntentDigest != reviewed.IntentDigest:
+		return block.Ref{}, false, refusal.StalePlan("intentDigest", reviewed.IntentDigest, p.IntentDigest)
+	}
+	repo := app.WriteRepo(p, bc.Seen)
+	if repo != "" {
+		if err := d.inRegistry(repo); err != nil {
+			return block.Ref{}, false, err
+		}
+	}
+	bc.Declare.Store, bc.Declare.Open, bc.Accept.Write = pushWriter(d.push, repo), pushRepo(d.push, repo), pushRepo(d.push, repo)
+	bc.Declare.IntentDigest, bc.Seen = p.IntentDigest, &app.BlockSeen{}
+	if rf := d.login(r, &bc.Declare); rf != nil {
+		return block.Ref{}, false, &rf.Refusal
+	}
+	// Every signer the kinds pick reads the one login: the declare engine,
+	// a producer and a document read Declare's, an acceptance Accept's.
+	bc.Declare.Signing.Login, bc.Accept.Signing.Login = bc.Declare.Login, bc.Declare.Login
+	ctx = app.WithBlockCaller(ctx, bc)
+	ref, err := b.k.Publish(ctx, p, block.Approval{})
+	if err == nil {
+		auditBlock(ctx, d.id.state(ctx).Person.User, c, ref)
+	}
+	return ref, false, err
+}
+
+// pendingCaller is what a pending draft's change c reads when a person
+// plans it on a shared dashboard: the person signs with a fresh login
+// here, c lies in the dashboard's registry, and the cluster is read with
+// the person's own token, as pacto block plan reads it with theirs.
+func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (context.Context, app.BlockCaller, error) {
+	d, ctx := b.d, dashboardActor(r)
+	if m := d.mode(r); m.Mode != signModeFreshLogin {
+		return ctx, app.BlockCaller{}, refusal.New(refusal.NotAllowed, "id", "a shared dashboard publishes a draft signed by your fresh login, and you cannot sign here: "+m.Reason).
+			WithCLI("pacto block publish --pending <id> --registry " + d.registry)
+	}
+	c.Registry = cmp.Or(c.Registry, d.registry)
+	if err := d.inRegistry(c.Registry); err != nil {
+		return ctx, app.BlockCaller{}, err
+	}
+	req := d.base
+	req.Registry, req.Version, req.Owner, req.Detected = c.Registry, c.Version, c.Owner, d.detected
+	var dyn dynamic.Interface // a cluster that cannot be read is read as none: what needs it refuses
+	if cfg := d.clusterConfig(ctx, ""); cfg != nil {
+		dyn, _ = d.client(r, cfg)
+	}
+	bc, err := blockCallerOn(ctx, d.svc, req, *c, app.RunTrust{}, io.Discard, dyn)
+	if c.Kind == block.KindAdoption && dyn != nil {
+		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: d.installNamespace(), Policy: delivery.DefaultClassPolicy(), Now: time.Now}
+	}
+	bc.Accept = app.AcceptOptions{Trust: d.trust, Signing: d.base.Signing, Getenv: os.Getenv}
+	return ctx, bc, err
+}
+
 // auditBlock logs one block publish: who, the kind and what was written.
 func auditBlock(ctx context.Context, who string, c block.Change, ref block.Ref) {
 	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
@@ -119,6 +225,7 @@ func (b dashboardBlocks) caller(r *http.Request, c block.Change, a block.Approva
 	}
 	req := d.base
 	req.Registry, req.Version, req.Owner, req.Draft, req.OnBehalfOf = c.Registry, c.Version, c.Owner, a.Agent, a.OnBehalfOf
+	req.Detected = d.detected // the installation the dashboard reads, as pacto block plan --detected names it
 	ctx := dashboardActor(r)
 	bc, err := blockCallerFor(ctx, d.svc, req, c, app.RunTrust{}, os.Stderr)
 	bc.Accept = app.AcceptOptions{Trust: d.trust, Signing: d.base.Signing, Getenv: os.Getenv, Agent: a.Agent}
@@ -287,4 +394,35 @@ var subjectStarts = map[string]func(w dashboard.DeclareWorkload, c *block.Change
 		c.Name = cmp.Or(c.Name, w.Template.Name)
 		return w.Key == fleet.TemplateSubjectPrefix+c.Start.Inferred.Repo && c.Name == w.Template.Name
 	},
+}
+
+// dashboardDrafts is the store of the drafts agents plan over /mcp: the
+// dashboard's registry, written with its push credential alone, nil for a
+// dashboard that writes nothing. A registry the store refuses stores none:
+// the dashboard checked --registry at start (dashboardRegistry). A drafts
+// TTL out of bounds fails the start.
+func dashboardDrafts(v *viper.Viper, d dashboard.Declarer) (*draftstore.Store, error) {
+	dd, ok := d.(*dashboardDeclarer)
+	if !ok || !dd.CanWrite() {
+		return nil, nil
+	}
+	ttl := v.GetDuration("dashboard.drafts-ttl")
+	if err := draftstore.CheckTTL(ttl); err != nil {
+		return nil, fmt.Errorf("--drafts-ttl: %w", err)
+	}
+	s, err := draftstore.Open(dd.registry, dd.push, oci.EnvInsecureRegistries())
+	if err != nil {
+		return nil, nil
+	}
+	s.TTL = ttl
+	return s, nil
+}
+
+// storeDrafts serves the drafts store of d, when it has one, on o.
+func (id *dashboardIdentity) storeDrafts(v *viper.Viper, d dashboard.Declarer, o *dashboard.Options) error {
+	s, err := dashboardDrafts(v, d)
+	if s != nil {
+		id.drafts, o.Drafts = s, s
+	}
+	return err
 }

@@ -96,6 +96,10 @@ type OfferingInput struct {
 	Version  string `json:"version,omitempty" maxLength:"64" doc:"The release version (MAJOR.MINOR.PATCH) the declared offering is published at"`
 	Owner    string `json:"owner,omitempty" maxLength:"253" pattern:"^[a-zA-Z0-9._/-]+$" doc:"The team that owns the offering; needed on its first acceptance"`
 	Registry string `json:"registry,omitempty" maxLength:"512" doc:"The registry path the offering is published under: the dashboard's registry (the default) or a path below it"`
+	// AcceptedAs adapter accepts the source as an adapter of the canonical
+	// interface Implements pins (D17).
+	AcceptedAs string `json:"acceptedAs,omitempty" enum:"offering,adapter" doc:"offering (the default) declares the offering; adapter drafts the source as an adapter of the canonical interface implements pins, which creates no declared offering"`
+	Implements string `json:"implements,omitempty" maxLength:"1024" doc:"With acceptedAs adapter, the canonical interface the adapter implements, pinned by digest (<repository>@sha256:<hex>)"`
 }
 
 // ClaimInput names the owner and service name of a claim: set only when

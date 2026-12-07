@@ -47,7 +47,24 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if got[3].Signature != nil || !strings.Contains(got[3].Err, "pins no digest") {
 		t.Errorf("no digest: %+v", got[3])
 	}
+}
 
+// TestPublishersOfferingsListSigners: who signed an offering is listed
+// with the verdict, classified, so the provision gate reads a binding a
+// person signed (bindingByPerson) as the client does.
+func TestPublishersOfferingsListSigners(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	ci := w.push("1.0.0", "", w.ci(acmeSubject, acmeRepo))
+	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
+	ref := func(d string) string { return "oci://" + w.host + "/payments@" + d }
+	got := w.p.Offerings(t.Context(), []string{ref(ci), ref(person)})
+	dana := fleet.VerifiedSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: "human"}
+	if s := got[1].Signature.Signers; len(s) != 1 || s[0] != dana {
+		t.Errorf("person signers: %+v", s)
+	}
+	if s := got[0].Signature.Signers; len(s) != 1 || s[0].Subject != acmeSubject || s[0].Class != "ci" {
+		t.Errorf("rule signers: %+v", s)
+	}
 }
 
 // TestPublishersOfferingsUnknownWhenUnread: a signature or a trusted root

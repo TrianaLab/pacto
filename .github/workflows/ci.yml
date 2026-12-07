@@ -29,8 +29,19 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
+      # tests/ciselect: what this change affects. `all` is true on push, the
+      # schedule, dispatch, the Version PR and a change to this workflow, the
+      # module files, the selection map or the shared helpers.
+      all: ${{ steps.select.outputs.all }}
+      go_root: ${{ steps.select.outputs.go_root }}
+      go_k8s: ${{ steps.select.outputs.go_k8s }}
+      engine_shards: ${{ steps.select.outputs.engine_shards }}
+      kind_groups: ${{ steps.select.outputs.kind_groups }}
+      kind_delivery: ${{ steps.select.outputs.kind_delivery }}
+      vitest_related: ${{ steps.select.outputs.vitest_related }}
+      dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
       engine: ${{ steps.filter.outputs.engine }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
@@ -41,6 +52,16 @@ jobs:
       perf: ${{ steps.filter.outputs.perf }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and its base: HEAD^1..HEAD is the change
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Select the affected packages, kind scenarios and dashboard shards
+        id: select
+        timeout-minutes: 10
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -52,6 +73,9 @@ jobs:
               - 'go.work'
             dashboard:
               - 'pkg/dashboard/**'
+              # The frontend's uiCallsOnlyMappedOperations reads the agent-path
+              # map; a pull request that only edits it must run that check.
+              - 'internal/cli/testdata/agent-paths.yaml'
               # dashboard-e2e builds the WASM demo and now smokes its engine, so
               # the fixtures and the host that serve it are inputs to this leg. A
               # demo-only PR used to skip it entirely and land untested.
@@ -63,6 +87,8 @@ jobs:
               # only host. So the exporter and its CLI wiring are inputs too.
               - 'pkg/doc/**'
               - 'internal/cli/doc.go'
+              # The route→spec map dashboard-e2e narrows by (tests/ciselect).
+              - '.github/ci-selection-dashboard.json'
             kubernetes:
               - 'integrations/kubernetes/**'
               - 'go.work'
@@ -82,6 +108,7 @@ jobs:
               - 'pkg/capability/**'
               - 'pkg/block/**'
               - 'pkg/producer/**'
+              - 'pkg/xpkg/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -90,6 +117,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/adapterkit/**'
               - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
@@ -105,6 +133,7 @@ jobs:
               - 'pkg/lock/**'
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
+              - 'pkg/netguard/**'
               - 'pkg/oci/**'
               - 'pkg/ociindex/**'
               - 'pkg/ociindex/registry/**'
@@ -123,6 +152,18 @@ jobs:
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
+              - 'pkg/anypath/**'
+              - 'pkg/boundio/**'
+              - 'pkg/digest/**'
+              - 'pkg/k8sname/**'
+              - 'pkg/predicate/**'
+              - 'pkg/secretshape/**'
+              - 'pkg/textcap/**'
+              - 'pkg/words/**'
+              - 'pkg/wrapgen/**'
+              - 'pkg/flagx/**'
+              - 'pkg/tick/**'
+              - 'pkg/ucond/**'
             release:
               - 'release/**'
               - '.github/workflows/**'
@@ -238,6 +279,7 @@ jobs:
               - 'pkg/capability/**'
               - 'pkg/block/**'
               - 'pkg/producer/**'
+              - 'pkg/xpkg/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -247,6 +289,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/adapterkit/**'
               - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
@@ -262,6 +305,7 @@ jobs:
               - 'pkg/lock/**'
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
+              - 'pkg/netguard/**'
               - 'pkg/oci/**'
               - 'pkg/ociindex/**'
               - 'pkg/ociindex/registry/**'
@@ -280,6 +324,18 @@ jobs:
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
+              - 'pkg/anypath/**'
+              - 'pkg/boundio/**'
+              - 'pkg/digest/**'
+              - 'pkg/k8sname/**'
+              - 'pkg/predicate/**'
+              - 'pkg/secretshape/**'
+              - 'pkg/textcap/**'
+              - 'pkg/words/**'
+              - 'pkg/wrapgen/**'
+              - 'pkg/flagx/**'
+              - 'pkg/tick/**'
+              - 'pkg/ucond/**'
             # The delivery demo (delivery-demo below) proves what only a live run
             # can: Argo CD applying a digest, a second cluster following the first
             # through its signed records, and the dashboard's delivery journeys
@@ -365,15 +421,19 @@ jobs:
   # 15 minutes under -race while they ran serially; most now run in parallel)
   # and everything else. Run as one job they were a serial 24-minute leg. Each shard gates its own coverage profile at 100% and,
   # on push, uploads it; Codecov merges the two.
+  # Only the shards and packages the change affects (GO_AFFECTED, empty on a
+  # full run); every package on push, the schedule and the Version PR.
   ci-engine:
     needs: changes
-    if: needs.changes.outputs.engine == 'true'
+    if: needs.changes.outputs.engine_shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      GO_AFFECTED: ${{ needs.changes.outputs.go_root }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [app, rest]
+        shard: ${{ fromJSON(needs.changes.outputs.engine_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/ci
@@ -387,11 +447,29 @@ jobs:
           files: coverage.out
           fail_ci_if_error: true
 
-  ci-dashboard:
+  # Coherence C4 flow parity: each journey (create offering, golden path,
+  # promote, day-2, break-glass, federation, audit) runs on the CLI, over MCP
+  # and through the dashboard API with the same results and refusal codes
+  # (internal/cli/testdata/flow_parity.yaml). It runs inside ci-engine too;
+  # its own job names the check a reviewer reads.
+  flow-parity:
     needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ci
+        with:
+          target: flow-parity
+
+  ci-dashboard:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITEST_RELATED: ${{ needs.changes.outputs.vitest_related }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -413,24 +491,18 @@ jobs:
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
   # test-browser in the Makefile). The `required` aggregate sees one
   # dashboard-e2e result that is failure if any shard fails.
+  # The shards come from .github/ci-selection-dashboard.json: all nine, or the layout
+  # matrix and the specs of the routes the change touches (matrix.specs,
+  # PW_SPECS); shared UI code runs all nine.
   dashboard-e2e:
     needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
+    if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: layout, shard: 1, of: 6 }
-          - { leg: layout, shard: 2, of: 6 }
-          - { leg: layout, shard: 3, of: 6 }
-          - { leg: layout, shard: 4, of: 6 }
-          - { leg: layout, shard: 5, of: 6 }
-          - { leg: layout, shard: 6, of: 6 }
-          - { leg: rest, shard: 1, of: 3 }
-          - { leg: rest, shard: 2, of: 3 }
-          - { leg: rest, shard: 3, of: 3 }
+        include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -445,6 +517,8 @@ jobs:
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 35
+        env:
+          PW_SPECS: ${{ matrix.specs }}
         run: make test-browser PW_LEG=${{ matrix.leg }} PW_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload browser traces
         if: failure()
@@ -469,9 +543,11 @@ jobs:
 
   ci-integration-kubernetes:
     needs: changes
-    if: needs.changes.outputs.kubernetes == 'true'
+    if: needs.changes.outputs.kubernetes == 'true' || needs.changes.outputs.all == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      GO_AFFECTED: ${{ needs.changes.outputs.go_k8s }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -488,7 +564,7 @@ jobs:
 
   ci-e2e-envtest:
     needs: changes
-    if: needs.changes.outputs.kubernetes == 'true'
+    if: needs.changes.outputs.kubernetes == 'true' || needs.changes.outputs.all == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -568,72 +644,45 @@ jobs:
           push: false
           build-args: VERSION=ci-context-test
 
-  # Pacto's formal verification. These are the real heavy legs — REQUIRED, and run
-  # on any change that can affect release execution or the operator (the `e2e` path
-  # filter), plus the nightly schedule + manual dispatch. Skipped only for truly
-  # unrelated (docs-only) PRs.
-  # The operator and dashboard images come from delivery-images' archive (the same
-  # build, tags and runner platform) instead of each shard building them. A shard
-  # still runs when that job failed: the download is allowed to fail, and lib.sh
-  # build_operator_images builds the images itself when the archive is missing.
+  # Pacto's formal verification on real clusters. The changes job picks the
+  # scenarios whose inputs changed (.github/ci-selection.json, generated from
+  # the scenario scripts) and every one on push, the schedule, dispatch and the
+  # Version PR. Scenarios that install the same profile share one runner as a
+  # group: each is its own step with its own log and diagnostics, a failed one
+  # does not skip the next (!cancelled()), and the job fails at the end.
+  # One cluster serves the group (KIND_GROUP): scripts/ci/kind-scenario.sh
+  # resets it after each scenario that passed (to fresh, or to the install
+  # the next scenario keys the same, lib.sh shared_install) and deletes it after
+  # one that failed, and lib.sh creates it again for a scenario that needs
+  # another kind config or its own audit log.
+  # The operator and dashboard images come from delivery-images' archive. A
+  # group still runs when that job failed: the download is allowed to fail,
+  # and lib.sh build_operator_images builds the images when the archive is
+  # missing.
   ci-e2e-kind:
+    name: ci-e2e-kind (${{ matrix.name }})
     needs: [changes, delivery-images]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.kind_groups != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 100
-    # Shard the self-provisioning kind scenarios across parallel runners (each
-    # spins up its own cluster) instead of running them serially in one job. The
-    # `required` aggregate waits for all matrix legs, so coverage is unchanged.
-    # A leg naming several scenarios runs them one after another on the same
-    # runner, each on its own cluster with its own log: the short ones would
-    # otherwise each pay a runner, the setup and the image download for two or
-    # three minutes of test, and wait for a free runner under the org's
-    # concurrent-job cap. The legs are listed longest first, the order the runner
-    # queue starts them in, so the long poles never start last.
+    timeout-minutes: 270
     strategy:
       fail-fast: false
       matrix:
-        # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync, evidence export-helm]
+        include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      # The operational-graph scenario drives the LIVE dashboard in Chromium via
-      # Playwright, so it needs Node (the other scenarios do not).
-      - if: contains(matrix.scenario, 'operational-graph')
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # Installed for every group, seconds each: operational-graph drives the
+      # live dashboard in Chromium (Node); most scenarios publish or read OCI
+      # artifacts with an independent client (ORAS); the catalog scenarios build
+      # the starter packages with the crossplane CLI.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      # The evidence scenario's store is the OCI registry itself, so it needs an
-      # INDEPENDENT OCI client: ORAS is the observer that proves a third party
-      # discovers what Pacto published, and publishes evidence Pacto reads back.
-      # The gitops scenarios need the same client for a different reason: they
-      # publish the manifest artifact the delivery tool pulls the promotion from —
-      # Flux's OCIRepository in one, Argo's OCI application source in the other.
-      # delivery-argocd publishes the versions its registry watch judges.
-      # delivery-idp-flux publishes the manifests, Kustomize and Helm versions Flux applies.
-      # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle;
-      # delivery-ladders resolves what it pushed.
-      # linked-workloads publishes the Argo CD source and reads the target snapshot.
-      # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
-      # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
-      # publishes the deploy artifacts it ships; the producer scenarios push an
-      # unsigned declaration and the deploy artifacts a member ships;
-      # environment-offerings copies the pack too and tags what it publishes;
-      # idp-share-blocks pushes two catalog packs; both agent-infra legs
-      # (agent-infra and agent-infra-refusals) tag the catalog pack and push
-      # the revisions CI publishes.
-      # observe publishes the manifests its Argo CD Applications pull.
-      # adoption-* resolve what pacto ci --publish pushed and read the signed
-      # adoptions statement.
-      - if: startsWith(matrix.scenario, 'adoption-') || contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
-        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
-      # The idp-starter, idp-share-blocks, agent-infra and environment-offerings scenarios build the starter
-      # catalog's packages with the crossplane CLI (gencatalogpack push).
-      - if: contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
-        name: Install the crossplane CLI
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
@@ -647,39 +696,49 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      # 60, not 35: idp waits on the operator's five-minute evidence gate and
-      # detection rounds several times over, and environment-offerings-retire
-      # waits out a 35-minute expiry after a five-minute verify window.
-      # A scenario that fails stops its leg: the harness keeps a failed cluster in
-      # CI for the diagnostics below, and the next scenario must not run beside it.
-      # One that passes leaves its cluster behind (a scenario tears down its
-      # releases, never the CRDs or the cluster), so it is deleted before the
-      # next scenario creates its own.
-      - name: Run the scenario
+      # One step per scenario slot (tests/ciselect maxGroup). 60 minutes each:
+      # idp waits on the operator's five-minute evidence gate and detection
+      # rounds several times over, and environment-offerings-retire waits out
+      # a 35-minute expiry after a five-minute verify window.
+      - name: ${{ matrix.scenarios[0] }}
+        if: ${{ !cancelled() && matrix.scenarios[0] }}
         timeout-minutes: 60
         env:
-          SCENARIOS: ${{ matrix.scenario }}
-        run: |
-          export PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar"
-          for s in $SCENARIOS; do
-            echo "::group::$s"
-            bash scripts/ci/kind-run.sh "$RUNNER_TEMP/diagnostics/$s.log" make "test-acceptance-kind-$s" || exit
-            kind delete clusters --all
-            echo "::endgroup::"
-          done
-      - name: Collect cluster diagnostics
-        if: failure()
-        timeout-minutes: 10
-        run: bash scripts/ci/kind-diagnostics.sh "$RUNNER_TEMP/diagnostics"
+          SCENARIO: ${{ matrix.scenarios[0] }}
+          KIND_GROUP: ${{ matrix.name }}
+        run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
+      - name: ${{ matrix.scenarios[1] }}
+        if: ${{ !cancelled() && matrix.scenarios[1] }}
+        timeout-minutes: 60
+        env:
+          SCENARIO: ${{ matrix.scenarios[1] }}
+          KIND_GROUP: ${{ matrix.name }}
+        run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
+      - name: ${{ matrix.scenarios[2] }}
+        if: ${{ !cancelled() && matrix.scenarios[2] }}
+        timeout-minutes: 60
+        env:
+          SCENARIO: ${{ matrix.scenarios[2] }}
+          KIND_GROUP: ${{ matrix.name }}
+        run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
+      - name: ${{ matrix.scenarios[3] }}
+        if: ${{ !cancelled() && matrix.scenarios[3] }}
+        timeout-minutes: 60
+        env:
+          SCENARIO: ${{ matrix.scenarios[3] }}
+          KIND_GROUP: ${{ matrix.name }}
+        run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       # Every MCP call of the agent and the size of its answer against its
-      # budget, the file the agent evaluation (#625) reads.
+      # budget, one file per agent-infra scenario: kind-agent-infra-metrics
+      # holds agent-infra.json and kind-agent-infra-refusals-metrics
+      # agent-infra-refusals.json, the files the agent evaluation (#625) reads.
       - name: Upload the agent's call metrics
-        if: always() && startsWith(matrix.scenario, 'agent-infra')
+        if: always() && contains(join(matrix.scenarios, ' '), 'agent-infra')
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: kind-${{ matrix.scenario }}-metrics
-          path: ${{ runner.temp }}/agent-infra-metrics.json
+          name: kind-${{ matrix.name }}-metrics
+          path: ${{ runner.temp }}/metrics
           if-no-files-found: error
           retention-days: 7
       - name: Upload logs, diagnostics and browser traces
@@ -687,7 +746,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: kind-${{ strategy.job-index }}-diagnostics
+          name: kind-${{ matrix.name }}-diagnostics
           path: |
             ${{ runner.temp }}/diagnostics
             pkg/dashboard/frontend/test-results
@@ -701,7 +760,7 @@ jobs:
   # The delivery-demo shards load the same archive.
   delivery-images:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.kind_groups != '[]' || needs.changes.outputs.kind_delivery == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -748,9 +807,11 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # Runs when the delivery scenario's inputs changed (tests/ciselect), and on
+  # every full run.
   ci-e2e-kind-delivery:
     needs: [changes, delivery-images]
-    if: needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.kind_delivery == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 80
     strategy:
@@ -758,7 +819,7 @@ jobs:
       matrix:
         # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
         # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities]
+        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities waves]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -814,7 +875,7 @@ jobs:
     if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
-      issues: write
+      issues: write # the called workflow opens the nightly failure issue
     uses: ./.github/workflows/delivery-demo.yml
     with:
       images-artifact: delivery-images
@@ -978,6 +1039,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the security ledger checks each fix commit is on this branch
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -990,7 +1053,7 @@ jobs:
       # deadline; dozens of parallel renders racing for the first pull time
       # out, so it is pulled once before them.
       - name: Pull the image crossplane render runs
-        run: for i in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
+        run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
 
   artifact-drift:
@@ -1000,6 +1063,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the security ledger checks each fix commit is on this branch
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -1046,6 +1111,8 @@ jobs:
       - ci-gates
       - ci-engine
       - ci-dashboard
+      # The seven journeys of coherence C4 on the CLI, MCP and the dashboard API.
+      - flow-parity
       - ci-integration-kubernetes
       - ci-e2e-envtest
       - ci-perf-envtest

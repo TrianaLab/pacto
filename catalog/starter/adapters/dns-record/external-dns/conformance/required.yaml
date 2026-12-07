@@ -1,0 +1,20 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the allowed lists, which allow the conformance domain, issuer
+# and identity provider; the CustomResourceDefinition
+# dnsendpoints.externaldns.k8s.io it checks is served.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  domains: |
+    - conformance.test
+  issuers: |
+    - conformance-ca
+  identityProviders: |
+    []
+  models: |
+    []
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: dnsendpoints.externaldns.k8s.io}

@@ -93,8 +93,14 @@ FLUX_FROM="$(awk '$1 == "upgradeFrom:" { print $2 }' "$FLUX_DIR/VERSION")"
 # it as a no-op, so the run refuses it before anything starts.
 [ -n "$FLUX_FROM" ] && [ "$FLUX_FROM" != "$FLUX_VERSION" ] \
   || fail "files/flux/VERSION upgradeFrom ($FLUX_FROM) must name an earlier release than version ($FLUX_VERSION)"
-# image_of DIR CONTROLLER — the image the vendored Deployment runs.
-image_of() { awk '$1 == "image:" { print $2 }' "$1/deployment-$2.yaml"; }
+# image_of DIR CONTROLLER — the image the vendored Deployment of DIR runs,
+# as repo:tag@digest: the chart installs each controller by the digest
+# DIR/VERSION pins (lib.sh vendored_flux_image, for any vendored copy).
+image_of() {
+  local image
+  image="$(awk '$1 == "image:" { print $2 }' "$1/deployment-$2.yaml")"
+  awk -v i="$image@" '$1 == "image:" && index($2, i) == 1 { print $2 }' "$1/VERSION"
+}
 # flux_objects DIR — kind/name of every vendored object, from its file name.
 flux_objects() { local f b; for f in "$1"/*.yaml; do b="$(basename "$f" .yaml)"; echo "${b%%-*}/${b#*-}"; done; }
 
@@ -110,14 +116,15 @@ OLD_DIR="$OLD_CHART/files/flux"
 infra "vendor Flux $FLUX_FROM" "$_PACTO_ROOT/integrations/kubernetes/hack/vendor-flux.sh" "$FLUX_FROM" "$FLUX_FROM" "$OLD_DIR" >/dev/null
 FLUX_IMAGES=()
 for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$OLD_DIR" "$c")" "$(image_of "$FLUX_DIR" "$c")"); done
-for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
+# Pulled by digest and tagged, so kind loads them by the tag the node lists.
+for img in "${FLUX_IMAGES[@]}"; do pull_pinned "$img"; done
 PACTO="$(build_pacto)"
 SIGN_BIN="$(mktemp -d)/keylesssign"
 (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
 HINT="$(cd "$_PACTO_ROOT" && go run ./tests/acceptance/kind/hintcheck)" || fail "go run ./tests/acceptance/kind/hintcheck failed"
 case "$HINT" in *"--set platform.flux.install=true"*) ;; *) fail "detect.FluxInstallHint does not name --set platform.flux.install=true: $HINT" ;; esac
 ensure_cluster
-infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]}"
+infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]%@*}"
 for n in "$NS" "$DNS" orders checkout payments; do
   kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done

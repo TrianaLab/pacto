@@ -106,6 +106,24 @@ func Classified(id PublisherIdentity, rules []SignerClassRule) PublisherIdentity
 	return id
 }
 
+// VerifiedSigners is ids as the fleet lists them: classified by rules (the
+// verified installation policy's signer class rules, else the default rule),
+// sorted by issuer, subject and class, without duplicates. The client and
+// the promoter both list a revision's signers with it, so a gate that asks
+// whether a person signed reads the same answer on either side.
+func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.VerifiedSigner {
+	var out []fleet.VerifiedSigner
+	for _, id := range ids {
+		id = Classified(id, rules)
+		out = append(out, fleet.VerifiedSigner{Subject: id.Subject, Issuer: id.Issuer, Class: string(id.Class)})
+	}
+	slices.SortFunc(out, func(a, b fleet.VerifiedSigner) int {
+		return cmp.Or(strings.Compare(a.Issuer, b.Issuer), strings.Compare(a.Subject, b.Subject),
+			strings.Compare(a.Class, b.Class))
+	})
+	return slices.Compact(out)
+}
+
 // ReadsAsDecision reports whether a record signed by class decides: only a
 // person's does. An agent's or a CI workload's acceptance, approval, claim or
 // owner setting is a proposal.
@@ -151,7 +169,7 @@ type PublisherVerdict struct {
 	// +kubebuilder:validation:Enum=accepted;new-signer;refused;unsigned;unknown
 	Verdict string `json:"verdict" enum:"accepted,new-signer,refused,unsigned,unknown" doc:"What the check concluded; only accepted lets the digest through"`
 	// +kubebuilder:validation:Enum=rule;pin;policy;inferred;none
-	Source string `json:"source" enum:"rule,pin,policy,inferred,none,operator" doc:"What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing, or operator when only this installation's operator signed, which never makes a publisher"`
+	Source string `json:"source" enum:"rule,pin,policy,inferred,none,operator" doc:"What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing or operator when only this installation's operator signed, which never makes a publisher"`
 	// +optional
 	Identity *PublisherIdentity `json:"identity,omitempty" doc:"Who signed it, when a signature verified"`
 	Reason   string             `json:"reason" doc:"Why, in words"`
@@ -410,12 +428,7 @@ const (
 
 // PinStatement is an in-toto Statement v1 carrying an identity pin. Its
 // subject is the sha256 of the service's pin stream id.
-type PinStatement struct {
-	Type          string      `json:"_type"`
-	Subject       []Subject   `json:"subject"`
-	PredicateType string      `json:"predicateType"`
-	Predicate     IdentityPin `json:"predicate"`
-}
+type PinStatement = PredicateStatement[IdentityPin]
 
 // PinStream is the stream a service's pins are attached to:
 // pins/<domain or ->/<name>, the domain path-escaped so every pin stream has
@@ -439,15 +452,7 @@ func SignPin(ctx context.Context, s Signer, st PinStatement) (bundle []byte, id 
 // OpenPin verifies a pin bundle with verify and returns its statement and
 // id. A bundle that is not one signed identity-pin/v1 statement is an error.
 func OpenPin(bundle []byte, verify func(bundle []byte) error) (PinStatement, string, error) {
-	var st PinStatement
-	payload, err := openStatement(bundle, PredicateIdentityPin, &st)
-	if err != nil {
-		return PinStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return PinStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicateIdentityPin, bundleVerifier[IdentityPin](bundle, verify))
 }
 
 // TrustOperationName is the name of the one trust operation a Stage raises
@@ -470,24 +475,16 @@ type PublisherPolicy struct {
 }
 
 // PolicyStatement is an in-toto Statement v1 carrying a delivery policy.
-type PolicyStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     PublisherPolicy `json:"predicate"`
-}
+type PolicyStatement = PredicateStatement[PublisherPolicy]
 
 // OpenPolicy verifies a delivery policy bundle with verify and returns the
 // policy. Decoding is strict, so a key an older promoter does not know is a
 // failed read; a rule with no issuer or an open subject or repository
 // pattern, or a policy with no signed time, is refused.
 func OpenPolicy(bundle []byte, verify func(bundle []byte) error) (PublisherPolicy, error) {
-	var st PolicyStatement
-	if _, err := openStatement(bundle, PredicatePublisherPolicy, &st); err != nil {
+	st, _, err := openVerified(bundle, PredicatePublisherPolicy, func(PolicyStatement) error { return verify(bundle) })
+	if err != nil {
 		return PublisherPolicy{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return PublisherPolicy{}, fmt.Errorf("signature: %w", err)
 	}
 	p := st.Predicate
 	if _, err := time.Parse(time.RFC3339, p.At); err != nil {
