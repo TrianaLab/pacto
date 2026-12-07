@@ -20,13 +20,14 @@ browser keeps a copy afterwards.
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
-The sidebar groups the pages: **Overview**, with what needs attention, first,
-then the **Organization**, **Change and delivery** and **System** groups. Its top button, or the `[` key,
-folds it to a rail of icons, and on a wide screen the dashboard remembers the choice. On a
-phone, **Menu** in the top bar opens the same list.
+The sidebar lists **Home**, with what needs attention, then **Build**,
+**Offerings**, **Delivery** and **Metrics**, and at its foot **Data sources**,
+**Audit log** and **Settings**. Its top button, or the `[` key, folds it to
+icons, and a wide screen remembers the choice. On a phone, the menu button
+opens the same list.
 
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-light.png#only-light)
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-dark.png#only-dark)
+![The dashboard sidebar: Home with its attention count, then Build, Offerings, Delivery and Metrics, and at its foot Data sources with how many answered, Audit log and Settings](../assets/screenshots/dashboard-sidebar-light.png#only-light)
+![The dashboard sidebar: Home with its attention count, then Build, Offerings, Delivery and Metrics, and at its foot Data sources with how many answered, Audit log and Settings](../assets/screenshots/dashboard-sidebar-dark.png#only-dark)
 
 ## What to look at
 
@@ -66,7 +67,7 @@ can see how Pacto reports them.
 
 ## Metrics
 
-**Metrics**, under Change and delivery, draws the [run records](../run-record-reference.md)
+**Metrics**, in the sidebar, draws the [run records](../run-record-reference.md)
 in a stats repository as charts: headline tiles for breaking changes caught,
 release gates and lead time to production, then charts of what Pacto stopped,
 gate outcomes, delivery health by environment, lead time by environment and

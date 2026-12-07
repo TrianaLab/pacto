@@ -54,16 +54,15 @@ the map you left.
 
 ## The attention list and links
 
-The list beside the map is what needs attention, grouped by severity. An item
-about a service focuses it on the map; any other item opens its page.
-`#/fleet/attention` links, with or without filters, open the Overview with
-the list filtered and a **Filtered** line that clears the filter. The
-sidebar's attention count sits on **Overview**.
+Home lists what needs attention, worst first. An item about a service opens
+its drill with the cause; any other item opens its page. The sidebar's
+attention count sits on **Home**.
 
-The map keeps its state in the address (grouping, lens, mode, environment,
-focus and hops), so a link opens the same view and the browser's back button
-restores the last one. `#/fleet/graph/service/<key>` opens the full map in
-focus on that service.
+The map keeps its state in the address (grouping, lens and the problems
+shown), so a link opens the same view and the browser's back button restores
+the last one. `#/graph` opens the map full screen, and `#/services/<name>`
+opens a service with its callers and what it calls. Links from earlier
+versions of the dashboard (`#/fleet/...`) still open the matching page.
 
 ## Keyboard
 

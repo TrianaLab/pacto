@@ -74,9 +74,8 @@ The dashboard plans a change from the page where you found the problem:
 
 Each **Plan…** button shows only an action you may take now. It plans and
 proposes nothing: the panel shows the plan, and **Propose** sends it with your
-identity. A `?correlationID=CHG-2041` in the page's URL fills the panel's
-"Ticket or incident id" field, for example
-`#/fleet/targets/<target>?correlationID=CHG-2041`.
+identity. Name the ticket or incident in the plan's reason, so the signed
+record carries it.
 
 ![The delivery section of the payments target page in prod: the Plan promote of 3.0.0 button and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
 ![The delivery section of the payments target page in prod: the Plan promote of 3.0.0 button and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
