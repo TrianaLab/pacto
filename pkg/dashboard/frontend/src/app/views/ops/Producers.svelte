@@ -107,7 +107,7 @@
   // one producer on one member: its state, the manifests at the govern level and what an agent does there
   let member = $state<{ name: string; c: NonNullable<Detail['clusters']>[number] } | null>(null);
   const openMember = (name: string, c: NonNullable<Detail['clusters']>[number]) => { cur = null; member = { name, c }; openDialog({ kind: 'custom', label: `${name} on ${c.member}`, body: dlg }); };
-  const edSpec = $derived(promptOf({ kind: 'producer', name: cur?.name ?? 'a producer', goal: cur?.mode === 'upgrade' ? `Prepare this deletion: upgrade ${cur.name} from v${verOf(cur.name)}` : `Change the producer ${cur?.name ?? ''}`, cmd: edCli, mcp: 'pacto_block_plan, then pacto_block_publish', person: true, personAct: cur?.mode === 'upgrade' ? 'publish the upgrade' : 'publish the producer',
+  const edSpec = $derived(promptOf({ kind: 'producer', name: cur?.name ?? 'a producer', goal: cur?.mode === 'upgrade' ? `Prepare this upgrade: upgrade ${cur.name} from v${verOf(cur.name)}` : `Change the producer ${cur?.name ?? ''}`, cmd: edCli, mcp: 'pacto_block_plan, then pacto_block_publish', person: true, personAct: cur?.mode === 'upgrade' ? 'publish the upgrade' : 'publish the producer',
     steps: [cur?.mode === 'upgrade' ? 'Plan the upgrade with pacto_block_plan; the kernel refuses a version that drops a field an offering binds or strands a stored version.' : 'Plan the producer with pacto_block_plan (kind producer, the values you set).', 'Show the plan and its refusals to a person.', 'A person publishes the plan you reviewed by its intent digest.'] }));
 
   // Cloud identity: each provider's ServiceAccount binds to a workload identity per member through its ProviderConfig

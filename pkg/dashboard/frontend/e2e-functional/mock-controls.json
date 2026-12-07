@@ -57150,7 +57150,7 @@
    "opens": {
     "title": "Upgrade * from v# *",
     "buttons": [
-     "Agent prompt: Prepare this deletion: upgrade * f",
+     "Agent prompt: Prepare this upgrade: upgrade * fr",
      "Close",
      "Upgrade * from v#"
     ],
@@ -57160,7 +57160,7 @@
     ]
    }
   },
-  "button:Upgrade > button:Agent prompt: Prepare this deletion: upgrade * f": {
+  "button:Upgrade > button:Agent prompt: Prepare this upgrade: upgrade * fr": {
    "kind": "button",
    "eff": "error"
   },
@@ -57566,7 +57566,7 @@
    "opens": {
     "title": "Upgrade * from v# *",
     "buttons": [
-     "Agent prompt: Prepare this deletion: upgrade * f",
+     "Agent prompt: Prepare this upgrade: upgrade * fr",
      "Close",
      "Upgrade * from v#"
     ],
@@ -57576,7 +57576,7 @@
     ]
    }
   },
-  "button:Upgrade > button:Agent prompt: Prepare this deletion: upgrade * f": {
+  "button:Upgrade > button:Agent prompt: Prepare this upgrade: upgrade * fr": {
    "kind": "button",
    "eff": "error"
   },
