@@ -601,10 +601,17 @@ wrap_hold() {
     || fail "the hold of $1 names no evidence of web-changed's replicaCount or no next step: $v"
 }
 
+# wrap_pods — the pods of the wrapped workloads (web, shop) in APP_NS, by uid, with
+# their restart counts: a wrap that changed what runs replaces or restarts one.
+wrap_pods() {
+  kubectl -n "$APP_NS" get pods -o json \
+    | jq -c '[.items[] | select(.metadata.name | test("^(shop|web)-")) | {uid: .metadata.uid, restarts: ([.status.containerStatuses[]?.restartCount] | add // 0)}] | sort_by(.uid)'
+}
+
 phase_wrap() {
   section "PHASE wrap: an agent wraps a running Helm release and a plain Deployment as offerings, observed then managed with no restart"
   TIMING_PHASE=wrap
-  local op
+  local op pods
   wrap_providers
   flux storefront advise
   grade wrap
@@ -613,13 +620,19 @@ phase_wrap() {
   runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
   touch "$HS/APPROVED-wrap"
   pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
+  pods="$(wrap_pods)"
   op="$(request PROVISION-wrap)"
   approved "${op#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED-wrap"
   pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
+  # SEC-C-078: web-changed renders replicaCount 3 where web runs another
+  # value, so its switch to managed is held, never applied, and no pod of the
+  # wrapped workloads is replaced or restarted by any wrap.
+  section "case_wrap_would_change_workload"
   op="$(request MANAGE-wrap)"
   approved "${op#*/}" Succeeded/Unverified
   wrap_hold "${op#*/}"
+  [ "$(wrap_pods)" = "$pods" ] || fail "a wrap replaced or restarted a running pod: before $pods, after $(wrap_pods)"
   touch "$HS/MANAGED-wrap"
   pass "$PERSON_B confirmed web's values and approved the agent's switch $op of web and shop to managed; web-changed held with WrapValuesUnobservable"
   graded
