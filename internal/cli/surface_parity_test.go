@@ -112,7 +112,7 @@ func detailRows() []surfaceRow {
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
 		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
-		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
+		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust", "pacto_block_plan"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
 	}
 	return out
@@ -784,6 +784,7 @@ func blockRows() []surfaceRow {
 		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
 			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
 		alike("block plan", "", "", whyException, "until", "reason"),
+		[]surfaceRow{{"", "pacto_block_plan.intent_digest", "", whyDetail + "; intent_digest answers again the plan the cap cut"}},
 		alike("block publish", "", "", whyException, "until", "reason"),
 		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason"),
 	)

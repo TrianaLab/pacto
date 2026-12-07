@@ -370,7 +370,10 @@ path or any other kind the installation registers.
   `external` (a claim of an external system), `inferred` (an inferred
   offering or golden path) or `golden_path` (a service created from a golden
   path, with its offering values under `values` and `environments`).
-  `accept` takes the ranges a service accepts.
+  `accept` takes the ranges a service accepts. An answer over its cap
+  leaves the `files` out first and says so in `capped`: `omitted` counts
+  them, and `rest` is the same tool with `intent_digest` and `detail: full`,
+  which answers that plan again whole and plans nothing.
 - `pacto_block_publish` writes the plan the agent reviewed, by its
   `intent_digest`. Every MCP caller is an agent, so it writes a write-once
   draft that names the person in `on_behalf_of` (asserted, never verified);

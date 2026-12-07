@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -239,22 +240,47 @@ type blockPlans struct {
 	mu    sync.Mutex
 	keys  []string
 	plans map[string]block.Plan
+	// views are the answers pacto_block_plan cut to its cap, whole, so
+	// pacto_block_plan with intent_digest answers them again.
+	views map[string]map[string]any
 }
 
 const maxBlockPlans = 64
 
 func (s *blockPlans) put(caller string, p block.Plan) {
+	s.keep(caller+"\x00"+p.IntentDigest, func(k string) { s.plans[k] = p })
+}
+
+func (s *blockPlans) putView(caller, digest string, view map[string]any) {
+	s.keep(caller+"\x00"+digest, func(k string) {
+		if s.views == nil {
+			s.views = map[string]map[string]any{}
+		}
+		s.views[k] = view
+	})
+}
+
+// keep sets key k with set, dropping the oldest key past maxBlockPlans.
+func (s *blockPlans) keep(k string, set func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := caller + "\x00" + p.IntentDigest
-	if _, ok := s.plans[k]; !ok {
+	_, plan := s.plans[k]
+	if _, view := s.views[k]; !plan && !view {
 		s.keys = append(s.keys, k)
 	}
-	s.plans[k] = p
+	set(k)
 	if len(s.keys) > maxBlockPlans {
 		delete(s.plans, s.keys[0])
+		delete(s.views, s.keys[0])
 		s.keys = s.keys[1:]
 	}
+}
+
+func (s *blockPlans) view(caller, digest string) (map[string]any, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.views[caller+"\x00"+digest]
+	return v, ok
 }
 
 func (s *blockPlans) get(caller, digest string) (block.Plan, bool) {
@@ -398,6 +424,9 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from; null drops a key). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
+			"detail":       detailProp(),
+			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
+				"answers it again, planning nothing; with detail full, what the cut left out"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
 				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
 		}, []string{"kind"}),
@@ -760,6 +789,10 @@ func blockCheck(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode,
 // blockPlan plans a's change through the kernel and keeps the plan for
 // pacto_block_publish.
 func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
+	user, _ := callerOf(ctx, req)
+	if digest, _ := callArgs(req)["intent_digest"].(string); digest != "" {
+		return planAgain(req, plans, user, digest)
+	}
 	c, err := a.Change()
 	if err != nil {
 		return nil, nil, err
@@ -775,31 +808,111 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
-		view.FolderOnly, view.Draft = folderOnly(c), draftOf(ctx, req, p)
-		if view.FolderOnly != nil {
-			view.Draft = nil
-		} else if b.Pending != nil {
-			if err := b.storeDraft(ctx, p, &view); err != nil {
-				return nil, nil, err
-			}
-		}
-	}
-	if err != nil {
-		r, ok := refusal.As(err)
-		if !ok {
+		if err := b.asDraft(ctx, req, c, p, &view); err != nil {
 			return nil, nil, err
 		}
-		data, _ := json.Marshal(view) // a plan view always marshals
-		var extra map[string]any
-		_ = json.Unmarshal(data, &extra)
-		return refusalResult(r, extra), nil, nil
 	}
-	if p.IntentDigest != "" {
-		user, _ := callerOf(ctx, req)
+	data, _ := json.Marshal(view) //nolint:errchkjson // a plan view always marshals
+	m, _ := decodeAnswer(textResult(string(data)))
+	answer := func(m map[string]any) *mcpsdk.CallToolResult {
+		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		return r
+	}
+	var refused *refusal.Refusal
+	if err != nil {
+		var ok bool
+		if refused, ok = refusal.As(err); !ok {
+			return nil, nil, err
+		}
+		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(refused, m) }
+	} else if p.IntentDigest != "" {
 		plans.put(user, p)
 	}
-	res, err := jsonResult(view)
-	return res, nil, err
+	keep := func(whole map[string]any) *restCall {
+		if p.IntentDigest == "" {
+			return nil
+		}
+		if refused != nil {
+			whole["refusal"] = refused
+		}
+		plans.putView(user, p.IntentDigest, whole)
+		return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
+	}
+	return planWithin(req, m, answer, keep), nil, nil
+}
+
+// asDraft makes view the draft of plan p of change c a draft server
+// answers: stored when b stores drafts, none when only its folder publishes.
+func (b *BlockMode) asDraft(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change, p block.Plan, view *blockPlanView) error {
+	view.FolderOnly, view.Draft = folderOnly(c), draftOf(ctx, req, p)
+	if view.FolderOnly != nil {
+		view.Draft = nil
+		return nil
+	}
+	if b.Pending != nil {
+		return b.storeDraft(ctx, p, view)
+	}
+	return nil
+}
+
+// planAgain answers again, planning nothing, the plan of the caller's that
+// pacto_block_plan answered cut to its cap under intent digest digest.
+func planAgain(req *mcpsdk.CallToolRequest, plans *blockPlans, user, digest string) (*mcpsdk.CallToolResult, any, error) {
+	whole, ok := plans.view(user, digest)
+	if !ok {
+		return nil, nil, refusal.New(refusal.IntentRequired, "intent_digest", "no plan of yours that pacto_block_plan cut to its cap has this intent digest here: plan the change again")
+	}
+	m := maps.Clone(whole)
+	answer := func(m map[string]any) *mcpsdk.CallToolResult {
+		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		return r
+	}
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		delete(m, "refusal")
+		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(r, m) }
+	}
+	return planWithin(req, m, answer, func(map[string]any) *restCall {
+		return &restCall{Tool: "pacto_block_plan", Arguments: rest(callArgs(req), map[string]any{"detail": detailFull}).Arguments}
+	}), nil, nil
+}
+
+// planWithin is plan answer m as answer builds it, within pacto_block_plan's
+// cap from the budget table (detail full raises it). Over the cap the
+// draft's files go first, the bulk of a wrapped draft, while its
+// declarations, render, change, refusals and intent digest still say what a
+// person approves; then whatever fitAnswer must leave out. capped says how
+// large the answer was, what it left out and, below detail full, the call
+// keep answers with the answer kept whole.
+func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[string]any) *mcpsdk.CallToolResult, keep func(map[string]any) *restCall) *mcpsdk.CallToolResult {
+	full := callArgs(req)["detail"] == detailFull
+	limit := fleet.Budgets().Defaults.AnswerBytes
+	if full {
+		limit = fleet.Budgets().Defaults.FullAnswerBytes
+	}
+	res := answer(m)
+	if answerBytes(res) <= limit {
+		return res
+	}
+	whole := maps.Clone(m)
+	c := capped{Bytes: answerBytes(res), Cap: limit, Omitted: map[string]int{}}
+	if files, ok := m["files"].(map[string]any); ok {
+		delete(m, "files")
+		c.Omitted["files"] = len(files)
+		res = answer(m)
+	}
+	if answerBytes(res) > limit-cappedReserve(c.Omitted) {
+		// ponytail: measured as a JSON answer (text and structure), which
+		// over-counts a refusal's short text: it only leaves out more.
+		probe, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		fitted, more := fitAnswer(probe, limit, "")
+		maps.Copy(c.Omitted, more)
+		m, _ = decodeAnswer(fitted)
+	}
+	if !full {
+		c.Rest = keep(whole)
+	}
+	m["capped"] = c
+	return answer(m)
 }
 
 // folderOnly is the publish refusal of a service plan only its folder
