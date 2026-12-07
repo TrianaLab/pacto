@@ -120,6 +120,30 @@ test.describe('CRUD: interfaces and adapters', () => {
   }
 });
 
+// An agent's draft (#600 M15b): an agent connected to the shared /mcp with the authoring scope plans drafts (create); they
+// wait in Needs you (read), Review and publish plans each again for the person (update) and Withdraw closes it (delete).
+test.describe('CRUD: agent drafts', () => {
+  test('[UC-AGENT-DRAFTS] edge: Connect an agent with the authoring scope says its plans wait as drafts for a person', async ({ page }) => {
+    await open(page, '#/delivery');
+    await page.locator('#connect-btn').click();
+    await dlg(page).locator('[data-connect]').click();
+    const d = dlg(page);
+    await d.locator('[data-cnscope="authoring"]').click();
+    await expect(d, 'an authoring agent drafts; a person signs').toContainText('Narrows to drafts and contract edits; signing and approvals stay with a person.');
+    await closes(page);
+  });
+  test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const w = view(page).locator('[data-act^="draft-withdraw:"]').first();
+    const id = (await w.getAttribute('data-act'))!.slice('draft-withdraw:'.length);
+    await w.click();
+    const d = dlg(page);
+    await expect(d, 'withdrawing shows what will happen first').toContainText('The draft closes; nobody publishes it');
+    await d.locator('[data-confirm]').click();
+    await expect.poll(async () => ((await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? []).some((x: { id: string }) => x.id === id), { message: 'the draft left the pending list', timeout: 15_000 }).toBe(false);
+  });
+});
+
 test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);

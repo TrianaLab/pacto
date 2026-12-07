@@ -863,10 +863,33 @@ crud:
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
-    create: {pending: "600-M15b: the agent draft cell after the merge of the HTTP MCP drafts"}
-    read: {pending: "600-M15b: the agent draft cell after the merge of the HTTP MCP drafts"}
-    update: {pending: "600-M15b: the agent draft cell after the merge of the HTTP MCP drafts"}
-    delete: {pending: "600-M15b: the agent draft cell after the merge of the HTTP MCP drafts"}
+    create:
+      api: "n/a: an agent plans a draft over the shared /mcp the dashboard serves beside its API, never through the API"
+      mcp: pacto_block_plan
+      cli: "n/a: a person plans and publishes with pacto block plan; only an agent over HTTP MCP leaves a draft"
+      # Connect an agent: an agent with the authoring scope plans drafts a person signs
+      dashboard: {route: "#/delivery", file: AgentsDialog.svelte, marker: "data-connect=\"1\""}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT-DRAFTS] edge: Connect an agent with the authoring scope says its plans wait as drafts for a person"
+    read:
+      api: block-drafts
+      mcp: pacto_block_drafts
+      cli: block drafts
+      dashboard: {route: "#/delivery", file: data/api/drafts.ts, marker: "an agent's draft to review"}
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in Needs you and Review and publish plans it for the person"
+    update:
+      api: block-draft-plan
+      mcp: pacto_block_plan
+      cli: block publish --pending
+      # a draft is immutable: Review and publish plans it again for the person against what is published now and
+      # publishes that plan signed by their fresh login; a different change is a new draft the agent plans
+      dashboard: {route: "#/delivery", file: data/api/drafts.ts, marker: "'Review and publish'"}
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in Needs you and Review and publish plans it for the person"
+    delete:
+      api: block-draft-withdraw
+      mcp: pacto_block_withdraw
+      cli: block drafts --withdraw
+      dashboard: {route: "#/delivery", file: data/api/drafts.ts, marker: "api.blockDraftWithdraw"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it"
 
   wave:
     block: "n/a: a Stage's waves and error budget are delivery reads of the promoter"
