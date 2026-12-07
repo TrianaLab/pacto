@@ -904,10 +904,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Pacto = pactoSelf(ctx, f, s.opts.SelfNamespace, s.hubName, self, held, paused, caller)
 	byEnv := countByEnvironment(stages, held, paused)
 	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
-	if m, gates, ok := s.mapGates(ctx); ok {
-		withMapGates(out.Body.Ladders, m, gates)
-		out.Body.GateBlocksRead = true
-	}
+	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)

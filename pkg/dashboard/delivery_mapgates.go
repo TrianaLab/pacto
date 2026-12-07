@@ -66,6 +66,17 @@ func (s *Server) mapGates(ctx context.Context) (m *block.PlatformMap, gates map[
 	return nil, gates, true // no platform map is published: no step names a gate block
 }
 
+// namedGates names on ladders the gate blocks the published platform map
+// lists (withMapGates) and reports whether the map and its gate blocks were
+// read.
+func (s *Server) namedGates(ctx context.Context, ladders []DeliveryLadder) bool {
+	m, gates, ok := s.mapGates(ctx)
+	if ok {
+		withMapGates(ladders, m, gates)
+	}
+	return ok
+}
+
 // withMapGates names, on each step of ladders, the gate blocks the platform
 // map m lists for the ladder of the same path: a gate the Stages already run
 // takes the block's name, and a block no Stage runs is added, said so. A

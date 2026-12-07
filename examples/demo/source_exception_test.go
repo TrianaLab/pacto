@@ -9,15 +9,21 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// TestDemoException: the advisory names payments-batch's exception; the tab
-// plans a new until (an update) and a withdrawal of it, refuses one with no
-// exception in force or an until past the cap, and publishes a draft.
-func TestDemoException(t *testing.T) {
+// exceptionDemo is the demo's fleet query and the tab's block writer.
+func exceptionDemo(t *testing.T) (*fleet.Query, demoBlockWriter) {
+	t.Helper()
 	snap, byRef, err := buildDemoFleet(bundlesFS(t), mustPartners(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
+	return q, demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+}
+
+// TestDemoExceptionRead: the advisory names payments-batch's exception,
+// with its last day, signer and reason.
+func TestDemoExceptionRead(t *testing.T) {
+	q, _ := exceptionDemo(t)
 	a, err := q.Affected(fleet.AffectedQuery{Query: "CVE-2026-39120"})
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +40,13 @@ func TestDemoException(t *testing.T) {
 	if covered == 0 {
 		t.Fatal("no item names payments-batch's exception")
 	}
-	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+}
+
+// TestDemoException: the tab plans a new until (an update) and a
+// withdrawal of payments-batch's exception, refuses one with no exception
+// in force or an until past the cap, and publishes a draft.
+func TestDemoException(t *testing.T) {
+	_, w := exceptionDemo(t)
 	plan := func(v block.AcceptVulnerability) (block.Plan, error) {
 		p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-batch", Edit: &block.Edit{Vulnerability: &v}})
 		return p, err
