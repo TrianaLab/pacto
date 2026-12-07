@@ -254,8 +254,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // brownfield live leg (CI9) raised it by 3 KB: LiveTestNeedsLocalCredentials
 // in the code enum every tool repeats and the live, binding, values and
 // namespace arguments of pacto_block_test. Merging them with the wave-8
-// follow-ups' codes added 2 KB.
-const toolsListCeiling = 485_000
+// follow-ups' codes added 2 KB. The release-C security round merged
+// DeclarationReplayed and the other refusals both its branches added, 1.5 KB.
+const toolsListCeiling = 486_500
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
