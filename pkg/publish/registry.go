@@ -352,7 +352,11 @@ func (c *Client) ReferrerDescriptors(ctx context.Context, repo, digest string) (
 		return out, err
 	}
 	var idx v1.ImageIndex
-	rec := &nextPageRecorder{base: remote.DefaultTransport}
+	base := c.oci.Transport(ctx) // the client's own: its scope guard and the run's ping cache
+	if base == nil {
+		base = remote.DefaultTransport
+	}
+	rec := &nextPageRecorder{base: base}
 	err = c.oci.Do(ctx, repo+"@"+digest, func(r name.Reference, opts []remote.Option) (err error) {
 		idx, err = remote.Referrers(r.(name.Digest), append(opts, remote.WithTransport(rec), noTagIndex)...)
 		return err
