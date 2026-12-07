@@ -24029,6 +24029,43 @@
    "editable": true,
    "suggest": false
   },
+  "button:Change adapter": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change the adapter * · every environment",
+    "buttons": [
+     "Agent prompt: Change the adapter * binds in ever",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the adapter * · every environment"
+    ]
+   }
+  },
+  "button:Change adapter > button:Agent prompt: Change the adapter * binds in ever": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change adapter > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Change adapter > button:Plan the change": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change adapter > text:Adapter reference": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Implements postgresql# bindings · # portable, # ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:More actions": {
    "kind": "button",
    "eff": "none"
@@ -24275,6 +24312,39 @@
    "editable": true,
    "suggest": false
   },
+  "button:Change adapter": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Change the adapter * · every environment",
+    "buttons": [
+     "Agent prompt: Change the adapter * binds in ever",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the adapter * · every environment"
+    ]
+   }
+  },
+  "button:Change adapter > button:Agent prompt: Change the adapter * binds in ever": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change adapter > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Change adapter > button:Plan the change": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change adapter > text:Adapter reference": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
   "button:Copy reference": {
    "kind": "button",
    "eff": "text+ctl+toast"
@@ -24305,6 +24375,10 @@
   "button:Delete offering > button:Code": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Implements postgresql# bindings · # portable, # ": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
   },
   "button:More actions": {
    "kind": "button",
@@ -24543,6 +24617,10 @@
    "editable": true,
    "suggest": false
   },
+  "button:Interfaces# * services ask for, each implemented": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:Why?": {
    "kind": "button",
    "eff": "text"
@@ -24645,6 +24723,10 @@
    "eff": "value",
    "editable": true,
    "suggest": false
+  },
+  "button:Interfaces# * services ask for, each implemented": {
+   "kind": "button",
+   "eff": "text+ctl"
   },
   "button:Why?": {
    "kind": "button",
@@ -35030,6 +35112,34 @@
    "eff": "nav"
   },
   "link:Where your platform lives": {
+   "kind": "link",
+   "eff": "nav"
+  }
+ },
+ "x-adapter@1440": {
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Home": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings": {
+   "kind": "link",
+   "eff": "nav"
+  }
+ },
+ "x-adapter@390": {
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Home": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings": {
    "kind": "link",
    "eff": "nav"
   }
@@ -50871,6 +50981,34 @@
    "suggest": false
   }
  },
+ "x-interface@1440": {
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Home": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings": {
+   "kind": "link",
+   "eff": "nav"
+  }
+ },
+ "x-interface@390": {
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Home": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings": {
+   "kind": "link",
+   "eff": "nav"
+  }
+ },
  "x-metrics-cost@1440": {
   "button:Agent prompt: Read the * of the fleet by * from ": {
    "kind": "button",
@@ -51929,6 +52067,138 @@
   "text:Search": {
    "kind": "text",
    "eff": "error"
+  }
+ },
+ "x-offerings-cat@1440": {
+  "button:*#a#d#b#ce#e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#imported · #-#-# #agent:claudef#c": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Interfaces# * services ask for, each implemented": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Why?": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:evidence *#b#fca": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:heldagent:claude#f#c#f#a#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:⌕Search / table view # rows": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*@#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:+ New offering": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Details of *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Golden paths#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings#": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Request (preview)": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Your platform": {
+   "kind": "link",
+   "eff": "nav"
+  }
+ },
+ "x-offerings-cat@390": {
+  "button:*#a#d#b#ce#e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#imported · #-#-# #agent:claudef#c": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Interfaces# * services ask for, each implemented": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Why?": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:evidence *#b#fca": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:heldagent:claude#f#c#f#a#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:⌕Search / table view # rows": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*@#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:+ New offering": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Details of *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Golden paths#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Offerings#": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Request (preview)": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Your platform": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-request-step0@1440": {

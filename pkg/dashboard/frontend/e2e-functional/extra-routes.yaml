@@ -62,3 +62,7 @@ routes:
   # its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref
   # and the tier metadata)
   - { id: x-contract-2, uc: UC-CONTRACT, mock: '#/services/shipping-quote-3/contract', dashboard: '#/services/sms-gateway/contract' }
+  # Interfaces and adapters (#600 M15a): the catalog filtered by category, an interface and an adapter page
+  - { id: x-offerings-cat, uc: UC-INTERFACES, mock: '#/offerings?cat=database', dashboard: '#/offerings?cat=database' }
+  - { id: x-interface, uc: UC-INTERFACES, mock: '#/interfaces/postgresql', dashboard: '#/interfaces/postgresql' }
+  - { id: x-adapter, uc: UC-INTERFACES, mock: '#/adapters/cloudnativepg', dashboard: '#/adapters/cloudnativepg' }

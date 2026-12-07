@@ -303,10 +303,21 @@ usecases:
     kind: parity
     routes: [delivery-published]
     ops: [delivery-published]
-    cli: [pacto delivery published, pacto publish, pacto pack, pacto lock, pacto migrate, pacto update]
+    cli: [pacto delivery published, pacto publish, pacto pack, pacto lock, pacto migrate, pacto update, pacto key, pacto key generate]
     mcp: [pacto_delivery_published, pacto_publish, pacto_publish_plan]
     stories: [508-S6, 509-S5, 509-S6, 512-S1, 512-S2, 512-S3, 508-S7]
     docs: [Check a change in CI]
+  - id: UC-INTERFACES
+    title: Browse the catalog by interface, read an interface or an adapter with the conformance of each binding, see which consumers are portable and change the adapter an environment binds
+    kind: write
+    ops: [fleet-entities, fleet-entity-detail, block-plan]
+    stories: [461]
+  - id: UC-AGENT-DRAFTS
+    title: Review an agent's pending draft in Needs you, publish it signed as the person or withdraw it
+    kind: write
+    ops: [block-drafts, block-draft-plan, block-draft-publish, block-draft-withdraw]
+    cli: [pacto block drafts]
+    mcp: [pacto_block_drafts, pacto_block_withdraw]
   - id: UC-AUTHOR
     title: Write, validate and document a contract with the CLI or an agent
     kind: parity
@@ -398,7 +409,7 @@ usecases:
     routes: [service, target]
     actions: [Copy billing]
     sections: ['Services:', 'Service page', 'Detail pages']
-    ops: [fleet-entity-detail, get-service, list-services, get-service-dependents, get-service-refs]
+    ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs]
     cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
     mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain]
     stories: [458, 514-S7]

@@ -23,6 +23,9 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'Edit offering', match: '^offering extra button:Edit( > .+)?$' }
   - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
+  # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^delivery extra button:Review and publish( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^delivery extra button:Withdraw( > .+)?$' }
   - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
