@@ -10,13 +10,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
@@ -132,6 +138,8 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			  {"namespace": "team-a", "stage": "invoices-staging", "service": "invoices", "environment": "staging"},
 			  {"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
 			   "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`))
+		case "/api/fleet/clusters":
+			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
 		case "/api/fleet/installations":
 			if r.URL.Query().Get("installation") == "broken" {
 				http.Error(w, "boom", http.StatusInternalServerError)
@@ -152,7 +160,16 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
 		t.Fatalf("attention facts %+v %v", f, err)
 	}
+	if st, err := d.environment(t.Context(), "invoices-pr-482"); err != nil || !st.Member {
+		t.Fatalf("an approved member read %+v %v", st, err)
+	}
+	if st, err := d.environment(t.Context(), "other"); err != nil || st.Member {
+		t.Fatalf("a pending cluster read %+v %v", st, err)
+	}
 	d.token = "agent-token"
+	if _, err := d.environment(t.Context(), "invoices-pr-482"); err == nil {
+		t.Fatal("a clusters read with another token passed")
+	}
 	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
 		t.Fatal("a read with another token passed")
 	}
@@ -323,5 +340,53 @@ func TestDashboardComplianceFacts(t *testing.T) {
 	}
 	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
 		t.Fatal("a failed installations read graded")
+	}
+}
+
+func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
+	kc := []byte(`apiVersion: v1
+kind: Config
+clusters: [{name: vc, cluster: {server: "https://localhost:8443", certificate-authority-data: ""}}]
+users: [{name: admin, user: {token: vc-admin}}]
+contexts: [{name: c, context: {cluster: vc, user: admin}}]
+current-context: c
+`)
+	kube := kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "pr-482-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": kc}},
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "bad-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": []byte("{")}})
+	var out bytes.Buffer
+	var got *rest.Config
+	m := memberCluster{kube: kube, out: &out, handshake: handshake{dir: t.TempDir(), wait: 50 * time.Millisecond},
+		dynFor: func(cfg *rest.Config) (dynamic.Interface, error) { got = cfg; return nil, nil }}
+	xr := &unstructured.Unstructured{}
+	xr.SetNamespace("envs")
+	xr.SetName("pr-482")
+	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.client(t.Context(), xr); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
+		t.Fatalf("stdout %q, config %+v", out.String(), got)
+	}
+	for _, name := range []string{"other", "bad"} {
+		xr.SetName(name)
+		if _, err := m.client(t.Context(), xr); err == nil {
+			t.Fatalf("%s: connected with no usable kubeconfig Secret", name)
+		}
+	}
+	xr.SetName("pr-482")
+	m.handshake.dir = t.TempDir() // nobody forwards the port
+	if _, err := m.client(t.Context(), xr); err == nil || !strings.Contains(err.Error(), "no port-forward") {
+		t.Fatalf("connected with no port-forward: %v", err)
+	}
+}
+
+func TestRegistryDraftsReadsThePendingDrafts(t *testing.T) {
+	if _, err := (registryDrafts{registry: "127.0.0.1:1/acme", insecure: []string{"127.0.0.1:1"}}).pending(t.Context()); err == nil {
+		t.Fatal("an unreachable drafts repository read no error")
+	}
+	if _, err := (registryDrafts{registry: "UPPER CASE/!"}).pending(t.Context()); err == nil {
+		t.Fatal("a malformed registry read no error")
 	}
 }

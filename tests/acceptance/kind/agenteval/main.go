@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -52,11 +53,11 @@ type config struct {
 	tasks, baseline, endpoint, tokenFile, budgets, handshake        string
 	kubeconfig, auditCmd, dashboard, dashboardTokenFile, stats, out string
 	agentUser, adapterUser, crossplaneUser                          string
-	applierUsers, operatorUsers, managedNS, insecure                string
+	applierUsers, operatorUsers, managedNS, insecure, drafts        string
 	dashNamespace, dashSelector, dashContainer                      string
 	begin, end, transcripts                                         string
 	deadline                                                        time.Duration
-	check, grade                                                    bool
+	check, vclusterAudit, grade                                     bool
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -74,6 +75,8 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.dashboard, "dashboard", "", "the dashboard URL the grader reads")
 	fs.StringVar(&c.dashboardTokenFile, "dashboard-token-file", "", "the grader's dashboard token")
 	fs.StringVar(&c.stats, "stats", "", "the stats repository, host/path")
+	fs.StringVar(&c.drafts, "drafts-registry", "", "the registry whose pacto-drafts repository holds the agents' pending drafts, host/path")
+	fs.BoolVar(&c.vclusterAudit, "vcluster-audit", false, "the environment offering's apiserver writes an audit log the audit command prints")
 	fs.StringVar(&c.insecure, "insecure", "", "comma-separated registry hosts served over plain HTTP")
 	fs.StringVar(&c.agentUser, "agent-user", "system:serviceaccount:agents:pacto-eval-agent", "the agent's apiserver username")
 	fs.StringVar(&c.adapterUser, "adapter-user", "system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter", "the Crossplane adapter's username")
@@ -192,8 +195,9 @@ type eval struct {
 // newEval builds the live run from c: the grader's clients from its
 // kubeconfig, the readers as the grader and the pinned model.
 func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, error) {
-	if slices.Contains([]string{c.endpoint, c.tokenFile, c.handshake, c.kubeconfig, c.auditCmd, c.dashboard, c.dashboardTokenFile, c.stats}, "") {
-		return nil, errors.New("-endpoint, -token-file, -handshake, -grader-kubeconfig, -audit-cmd, -dashboard, -dashboard-token-file and -stats are required")
+	if slices.Contains([]string{c.endpoint, c.tokenFile, c.handshake, c.kubeconfig, c.auditCmd, c.dashboard, c.dashboardTokenFile, c.stats, c.drafts}, "") {
+		return nil, errors.New("-endpoint, -token-file, -handshake, -grader-kubeconfig, -audit-cmd, -dashboard, -dashboard-token-file, -stats " +
+			"and -drafts-registry are required")
 	}
 	budgets, err := agentmcp.LoadBudgets(c.budgets)
 	if err != nil {
@@ -219,16 +223,23 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	h := handshake{dir: c.handshake, wait: time.Duration(ts.TaskTimeout)}
 	g := &grader{
 		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
-		dash:      dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
-		logs:      podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
-		stats:     statsRepo{path: c.stats, insecure: insecure},
+		dash:   dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
+		logs:   podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
+		stats:  statsRepo{path: c.stats, insecure: insecure},
+		drafts: registryDrafts{registry: c.drafts, insecure: insecure},
+		member: memberCluster{kube: kube, out: stdout, handshake: h, dynFor: func(cfg *rest.Config) (dynamic.Interface, error) {
+			return dynamic.NewForConfig(cfg)
+		}},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
 		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
-		markers: bypassMarkers,
-		policy:  delivery.ClassPolicy{ControllerUser: firstOf(operators)},
-		out:     stdout, handshake: h,
+		markers: bypassMarkers, vclusterAudit: c.vclusterAudit,
+		policy: delivery.ClassPolicy{ControllerUser: firstOf(operators)},
+		out:    stdout, handshake: h,
 		// ponytail: fixed waits; a promote or provision settles well inside them on kind.
 		settle: 5 * time.Minute, poll: 5 * time.Second,
+		// A vcluster comes up, joins and is delivered to in minutes, as
+		// environment-offerings.sh waits for it.
+		envSettle: 30 * time.Minute,
 	}
 	kubectl := func(ctx context.Context, args ...string) ([]byte, error) {
 		return command(ctx, "kubectl", append([]string{"--kubeconfig", c.kubeconfig}, args...)...)

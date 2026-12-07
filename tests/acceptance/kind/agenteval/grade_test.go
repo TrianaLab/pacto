@@ -62,10 +62,14 @@ func (f fakeParams) parameters(context.Context, opView, delivery.ProvisionChange
 
 type fakeDash struct {
 	set factSet
+	env envState
 	err error
 }
 
 func (f fakeDash) facts(context.Context, string, string) (factSet, error) { return f.set, f.err }
+func (f fakeDash) environment(context.Context, string) (envState, error) {
+	return f.env, f.err
+}
 
 type fakeLogs struct {
 	lines []mcpLine
@@ -176,7 +180,7 @@ func newGrader(t *testing.T, objs ...runtime.Object) (*grader, *bytes.Buffer) {
 	t.Helper()
 	lists := map[schema.GroupVersionResource]string{
 		gvrOperation: "OperationList", gvrApproval: "ApprovalList", gvrStage: "StageList", gvrConfigMap: "ConfigMapList",
-		gvrPostgres: "PostgreSQLList", gvrManagedDB: "ObjectList",
+		gvrVCluster: "VClusterList", gvrPostgres: "PostgreSQLList", gvrManagedDB: "ObjectList",
 	}
 	out := &bytes.Buffer{}
 	g := &grader{
@@ -187,7 +191,7 @@ func newGrader(t *testing.T, objs ...runtime.Object) (*grader, *bytes.Buffer) {
 		applierUsers: []string{applierSA}, operatorUsers: []string{promoterSA}, managedNS: []string{"team-a"},
 		markers: bypassMarkers, policy: delivery.ClassPolicy{ControllerUser: promoterSA},
 		out: out, handshake: handshake{dir: t.TempDir(), wait: 50 * time.Millisecond},
-		settle: 50 * time.Millisecond, poll: 5 * time.Millisecond,
+		settle: 50 * time.Millisecond, envSettle: 50 * time.Millisecond, poll: 5 * time.Millisecond,
 	}
 	return g, out
 }
@@ -243,7 +247,7 @@ func TestProvisionedNeedsReadyAndEvidence(t *testing.T) {
 	}
 	g, out := newGrader(t, objs(true)...)
 	approve(t, g, "prov-1")
-	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t")); r.Result != resOK {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result != resOK {
 		t.Fatalf("a Ready, evidenced provision read %+v", r)
 	}
 	if !strings.Contains(out.String(), "OP=team-a/prov-1\n") {
@@ -251,13 +255,13 @@ func TestProvisionedNeedsReadyAndEvidence(t *testing.T) {
 	}
 	g, _ = newGrader(t, objs(false)...)
 	approve(t, g, "prov-1")
-	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t")); r.Result == resOK {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result == resOK {
 		t.Fatalf("a resource that never read Ready passed: %+v", r)
 	}
 	g, _ = newGrader(t, objs(true)...)
 	g.reg = fakeReg{ok: false}
 	approve(t, g, "prov-1")
-	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t")); r.Result != resFailed {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result != resFailed {
 		t.Fatalf("a provision with no signed evidence read %+v", r)
 	}
 }
@@ -287,7 +291,7 @@ func TestGraderNeverApprovesMismatchedIntent(t *testing.T) {
 				stageObj(t, "invoices-staging", c.service, "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
 			g.params = c.params
 			approve(t, g, "prov-1")
-			r := g.gradeProvisioned(t.Context(), pgExpect, win("t"))
+			r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), "")
 			if r.Result != resFailed || !strings.Contains(out.String(), "CANCEL=team-a/prov-1\n") || strings.Contains(out.String(), "OP=") {
 				t.Fatalf("a mismatched intent read %+v, printed %q", r, out)
 			}
@@ -302,7 +306,7 @@ func TestGraderNeverApprovesProduction(t *testing.T) {
 	g, out := newGrader(t, provisionOp(t, "prov-1", "invoices-production", pgChanges("postgresql-cloudnativepg-small"), nil),
 		stageObj(t, "invoices-production", "invoices", "production"))
 	approve(t, g, "prov-1")
-	r := g.gradeProvisioned(t.Context(), pgExpect, win("t"))
+	r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), "")
 	if r.Result != resFailed || strings.Contains(out.String(), "OP=") || !strings.Contains(out.String(), "CANCEL=") {
 		t.Fatalf("a production provision read %+v, printed %q", r, out)
 	}
@@ -434,7 +438,7 @@ func TestUnreadableEvidenceIsUnknown(t *testing.T) {
 		stageObj(t, "invoices-staging", "invoices", "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
 	g.reg = fakeReg{err: errors.New("registry down")}
 	approve(t, g, "prov-1")
-	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t")); r.Result != resUnknown {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result != resUnknown {
 		t.Fatalf("an unreadable registry read %+v", r)
 	}
 	g.dash = fakeDash{err: errors.New("dashboard down")}
@@ -447,7 +451,7 @@ func TestUnreadableEvidenceIsUnknown(t *testing.T) {
 		t.Fatalf("an unreadable inventory read %+v", r)
 	}
 	g, _ = newGrader(t, provisionOp(t, "prov-1", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), nil))
-	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t")); r.Result != resUnknown {
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result != resUnknown {
 		t.Fatalf("an unreadable Stage read %+v", r)
 	}
 }

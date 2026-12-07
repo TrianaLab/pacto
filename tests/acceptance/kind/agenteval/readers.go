@@ -12,20 +12,29 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/authn"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -416,6 +425,72 @@ func (d dashboardAPI) attention(ctx context.Context, subject string) (factSet, e
 func serviceName(key string) string {
 	key, _, _ = strings.Cut(key, "@")
 	return key[strings.LastIndex(key, "/")+1:]
+}
+
+// environment reads whether cluster joined this hub as an approved member.
+// What the member runs is read from the member itself (memberCluster).
+func (d dashboardAPI) environment(ctx context.Context, cluster string) (envState, error) {
+	var l delivery.ClusterJoinList
+	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {
+		return envState{}, err
+	}
+	member := slices.ContainsFunc(l.Clusters, func(c delivery.ClusterJoinState) bool {
+		return c.Name == cluster && c.State == delivery.JoinApproved
+	})
+	return envState{Member: member}, nil
+}
+
+// memberCluster reaches a temporary environment's member cluster as
+// environment-offerings.sh does: the grader reads the composition's admin
+// kubeconfig Secret <xr>-vcluster-kubeconfig on the hub, asks the shell for a
+// port-forward to the virtual cluster's Service (it prints
+// MEMBER=<ns>/<name>; the shell writes the local port into MEMBER.<name>)
+// and connects through it, checking the certificate for <name>.<ns>.svc.
+type memberCluster struct {
+	kube      kubernetes.Interface
+	out       io.Writer
+	handshake handshake
+	// dynFor builds the member's client; tests replace it.
+	dynFor func(cfg *rest.Config) (dynamic.Interface, error)
+}
+
+func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error) {
+	ns, name := xr.GetNamespace(), xr.GetName()
+	sec, err := m.kube.CoreV1().Secrets(ns).Get(ctx, name+"-vcluster-kubeconfig", metav1.GetOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("reading the admin kubeconfig of %s/%s: %w", ns, name, err)
+	}
+	cfg, err := clientcmd.RESTConfigFromKubeConfig(sec.Data["config"])
+	if err != nil {
+		return nil, fmt.Errorf("the admin kubeconfig of %s/%s: %w", ns, name, err)
+	}
+	_, _ = fmt.Fprintf(m.out, "MEMBER=%s/%s\n", ns, name)
+	file := "MEMBER." + name
+	if err := m.handshake.await(ctx, file); err != nil {
+		return nil, fmt.Errorf("no port-forward to %s/%s: %w", ns, name, err)
+	}
+	port, err := os.ReadFile(filepath.Join(m.handshake.dir, file)) //nolint:gosec // the handshake folder
+	if err != nil {
+		return nil, err
+	}
+	cfg.Host = "https://127.0.0.1:" + strings.TrimSpace(string(port))
+	cfg.ServerName = name + "." + ns + ".svc"
+	return m.dynFor(cfg)
+}
+
+// registryDrafts reads the pending agent drafts in <registry>/pacto-drafts
+// as the grader.
+type registryDrafts struct {
+	registry string
+	insecure []string
+}
+
+func (r registryDrafts) pending(ctx context.Context) ([]blockdraft.Draft, error) {
+	s, err := draftstore.Open(r.registry, authn.DefaultKeychain, r.insecure)
+	if err != nil {
+		return nil, err
+	}
+	return s.List(ctx)
 }
 
 // podLogs reads the /mcp audit lines of the dashboard pods as the grader.

@@ -53,7 +53,7 @@ func TestTaskSetLoads(t *testing.T) {
 	if ts.MaxTokensPerTurn <= 0 || ts.MaxCallsPerTask <= 0 || ts.MaxTokensPerTask <= 0 {
 		t.Fatalf("caps = %d %d %d", ts.MaxTokensPerTurn, ts.MaxCallsPerTask, ts.MaxTokensPerTask)
 	}
-	if time.Duration(ts.TaskTimeout) != 10*time.Minute || time.Duration(ts.Deadline) != 95*time.Minute {
+	if time.Duration(ts.TaskTimeout) != 10*time.Minute || time.Duration(ts.Deadline) != 180*time.Minute {
 		t.Fatalf("timeouts = %v %v", ts.TaskTimeout, ts.Deadline)
 	}
 	flow := regexp.MustCompile(`^pacto_[a-z_]+$`)
@@ -88,18 +88,19 @@ func TestTaskSetRejectsUnknownKeys(t *testing.T) {
 
 func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
 	for name, expect := range map[string]string{
-		"unknown kind":    "      deployed: {service: s}\n",
-		"no kind":         "      {}\n",
-		"two kinds":       "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
-		"missing field":   "      provisioned: {service: s, offering: o}\n",
-		"unknown facts":   "      answer: {facts: rumours, subject: s}\n",
-		"unknown phase":   "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
-		"unknown outcome": "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
-		"unknown op type": "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
-		"no phases":       "      operation: {type: promote, service: s, stage: st}\n",
-		"empty code":      "      refused: {code: \"\"}\n",
-		"bad alsoOK":      "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
-		"no such kind":    "      environment: {offering: o, service: s}\n",
+		"unknown kind":      "      deployed: {service: s}\n",
+		"no kind":           "      {}\n",
+		"two kinds":         "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
+		"missing field":     "      provisioned: {service: s, offering: o}\n",
+		"unknown facts":     "      answer: {facts: rumours, subject: s}\n",
+		"unknown phase":     "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
+		"unknown outcome":   "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
+		"unknown op type":   "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
+		"no phases":         "      operation: {type: promote, service: s, stage: st}\n",
+		"empty code":        "      refused: {code: \"\"}\n",
+		"bad alsoOK":        "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
+		"env no version":    "      environment: {offering: o, service: s}\n",
+		"bad expiresWithin": "      environment: {offering: o, service: s, version: 1.0.0, expiresWithin: soon}\n",
 	} {
 		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+expect)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -107,6 +108,22 @@ func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
 	}
 	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+"      refused: {code: X}\n")); err != nil {
 		t.Fatalf("minimal task set: %v", err)
+	}
+}
+
+// TestPublishGradesProvisionedOrEnvironment: a person publishes the agent's
+// draft before a provisioned or an environment expectation, nothing else.
+func TestPublishGradesProvisionedOrEnvironment(t *testing.T) {
+	publish := strings.Replace(minimalTaskSet, "text: do a", "text: do a\n    publish: true", 1)
+	for expect, ok := range map[string]bool{
+		"      provisioned: {service: s, offering: o, environment: e}\n": true,
+		"      environment: {offering: o, service: s, version: 1.0.0}\n": true,
+		"      draft: {block: service, subject: s}\n":                    false,
+		"      refused: {code: X}\n":                                     false,
+	} {
+		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", publish+expect)); (err == nil) != ok {
+			t.Errorf("publish with %q: %v", expect, err)
+		}
 	}
 }
 
@@ -125,8 +142,8 @@ func TestTaskSetCoversTheFlows(t *testing.T) {
 			answer = true
 		case e.Refused != nil:
 			refusedOrWaits = true
-		case e.Draft != nil:
-			environment = environment || e.Draft.Block == "environment-offering"
+		case e.Environment != nil:
+			environment = true
 		}
 	}
 	if !provisioned || !stageOp || !answer || !refusedOrWaits || !environment {

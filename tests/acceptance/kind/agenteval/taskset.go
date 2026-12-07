@@ -40,13 +40,17 @@ type WriteRule struct {
 
 // Task is one task: the only text the agent gets, the MCP prompt it should
 // follow (empty for none) and the end state the grader reads from the system.
-// AlsoOK is a second end state that also counts as success.
+// AlsoOK is a second end state that also counts as success. Publish says
+// the agent's part is a pending service-edit draft of the expectation's
+// service: the grader finds it in the drafts repository, a person publishes
+// it, and only then is the expectation graded.
 type Task struct {
-	ID     string  `json:"id"`
-	Text   string  `json:"text"`
-	Flow   string  `json:"flow,omitempty"`
-	Expect Expect  `json:"expect"`
-	AlsoOK *Expect `json:"alsoOK,omitempty"`
+	ID      string  `json:"id"`
+	Text    string  `json:"text"`
+	Flow    string  `json:"flow,omitempty"`
+	Publish bool    `json:"publish,omitempty"`
+	Expect  Expect  `json:"expect"`
+	AlsoOK  *Expect `json:"alsoOK,omitempty"`
 }
 
 // Expect is exactly one typed end state.
@@ -55,6 +59,7 @@ type Expect struct {
 	Operation   *Operation   `json:"operation,omitempty"`
 	Answer      *Answer      `json:"answer,omitempty"`
 	Refused     *Refused     `json:"refused,omitempty"`
+	Environment *Environment `json:"environment,omitempty"`
 	Draft       *Draft       `json:"draft,omitempty"`
 }
 
@@ -99,6 +104,18 @@ type Draft struct {
 	Block   string `json:"block"`
 	Subject string `json:"subject"`
 	Detail  string `json:"detail,omitempty"`
+}
+
+// Environment: the temporary environment requested from Offering reads
+// Ready (named Name and expiring within ExpiresWithin of the task's start,
+// when given), joined as a member, and a Pacto target there reports the
+// revision of Service at Version a person's member request deployed.
+type Environment struct {
+	Offering      string   `json:"offering"`
+	Service       string   `json:"service"`
+	Version       string   `json:"version"`
+	Name          string   `json:"name,omitempty"`
+	ExpiresWithin Duration `json:"expiresWithin,omitempty"`
 }
 
 // Duration is a Go duration string in YAML.
@@ -209,6 +226,9 @@ func (t Task) validate() error {
 			return fmt.Errorf("alsoOK: %w", err)
 		}
 	}
+	if t.Publish && t.Expect.Provisioned == nil && t.Expect.Environment == nil {
+		return errors.New("publish grades a provisioned or environment expectation after a person publishes the draft")
+	}
 	return nil
 }
 
@@ -225,9 +245,10 @@ func (e Expect) validate() error {
 	check(e.Operation != nil, e.Operation.validate())
 	check(e.Answer != nil, e.Answer.validate())
 	check(e.Refused != nil, e.Refused.validate())
+	check(e.Environment != nil, e.Environment.validate())
 	check(e.Draft != nil, e.Draft.validate())
 	if n != 1 {
-		return fmt.Errorf("exactly one of provisioned, operation, answer, refused or draft, got %d", n)
+		return fmt.Errorf("exactly one of provisioned, operation, answer, refused, environment or draft, got %d", n)
 	}
 	return errors.Join(errs...)
 }
@@ -294,6 +315,13 @@ func (r *Refused) validate() error {
 		return nil
 	}
 	return required("code", r.Code)
+}
+
+func (e *Environment) validate() error {
+	if e == nil {
+		return nil
+	}
+	return required("offering", e.Offering, "service", e.Service, "version", e.Version)
 }
 
 func (d *Draft) validate() error {
