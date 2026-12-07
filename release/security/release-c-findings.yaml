@@ -1995,7 +1995,14 @@
   scenario: 511-S9's remaining diff (settings declaration and self-adoption, provider secretKeyRef, write scale, day-2 operations) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
   owner: 511-S9
   files: [pkg/delivery, integrations/kubernetes/charts/pacto-operator]
-  status: open
+  status: fixed
+  fix: 439475acf
+  tests:
+    - pkg/delivery.TestProviderCredentialNeverInAVerdict
+    - integrations/kubernetes/internal/delivery.TestScaleOverrideRecordsBeforeItWrites
+    - integrations/kubernetes/internal/targetsnapshot.TestAdoptionsRefreshArgoOncePerGateValue
+    - "chart:tests/profile_test.yaml#observe renders no write verb in any ClusterRole or Role outside the release namespace"
+  mutation: the review of 511-S9's diff ran in P12 fixE row by row (S-06, S-07, S-08, S-15, S-16, S-25, S-26, SEC-C-019, SEC-C-021, SEC-C-068), each with its mutation recorded on its row; it found and fixed a gate provider's echoed credential in a verdict (the bearer redaction dropped turns TestProviderCredentialNeverInAVerdict red), a scale-override written before its record (TestScaleOverrideRecordsBeforeItWrites) and an unattributed gate removal (TestAdoptionsRefreshArgoOncePerGateValue). govulncheck on both modules reports nothing (2026-12-07); helm-unittest and the RBAC inventory pin each write level (SEC-C-021); the Trivy image scans run on the batch PR (SEC-C-077).
   # Re-check after 511-S9 merges: security-review chunks 5 and 6 over its
   # diff; helm-unittest and the RBAC inventory; Trivy image scan of the
   # operator and delivery images on the batch PR; kind P10 cases
@@ -2008,7 +2015,16 @@
   scenario: 515-S15's diff (pkg/vuln, pacto fleet affected, the vulnerabilities gate, scanner runs in pacto ci scan and the action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
   owner: 515-S15
   files: [pkg/vuln, pkg/delivery, pkg/publish, action.yml]
-  status: open
+  status: fixed
+  fix: 05bc3a904
+  tests:
+    - internal/app.TestScannerReadsNoCredentialOfPacto
+    - pkg/vuln.TestUnsignedEvidenceNeverClears
+    - pkg/vuln.TestParserBounds
+    - pkg/vuln.TestReaderBounds
+    - pkg/vuln.TestSbomTooLarge
+    - pkg/fleet.TestAffectedRestrictHidesAndCounts
+  mutation: "scannerEnv dropped from runTool turns TestScannerReadsNoCredentialOfPacto red (a PATH-chosen scanner read COSIGN_PASSWORD, PACTO_REGISTRY_PASSWORD and GH_TOKEN, the one defect this review found in 515-S15); the unsigned case skipped in the evidence filter turns TestUnsignedEvidenceNeverClears red. Review recorded in P12 fixE over pkg/vuln, the vulnerabilities gate, pacto ci scan and the action: evidence is read bounded (TestParserBounds, TestReaderBounds, TestSbomTooLarge) and judged by the signature verifier, the action installs pinned checksum-verified syft and grype, and fleet affected answers inside the caller's view (TestAffectedRestrictHidesAndCounts). govulncheck -tags kms on both modules and npm audit --omit=dev (dashboard and root) report nothing (2026-12-07); the Trivy image scans and dependency review run on the batch PR (SEC-C-077)."
   # Re-check after 515-S15 merges: security-review chunks 5, 7 and 8 over
   # its diff (evidence bodies fetched bounded and judged by the signature
   # verifier, unsigned evidence never clears the gate, scanner binaries
@@ -2113,7 +2129,16 @@
   scenario: 511-S9 (settings declaration, agent-access rollback, day-2 operations, break-glass operation, write-scale levels, gate providers in settings) was not on the branch when P11 ran -> its seams unread by the red team.
   owner: 511-S9
   files: [pkg/delivery, internal/mcp, integrations/kubernetes/charts/pacto-operator]
-  status: open
+  status: fixed
+  fix: 21c94111c
+  tests:
+    - integrations/kubernetes/internal/delivery.TestScaleOverrideRecordsBeforeItWrites
+    - internal/app.TestAgentNarrowsAloneAndWaitsForAPersonToWiden
+    - internal/app.TestSelfAdoptionPublishesNoSecret
+    - integrations/kubernetes/internal/delivery.TestBreakGlassExpiryEnforcedOnStart
+    - integrations/kubernetes/internal/delivery.TestDay2GovernRefusesWorkloadWrites
+    - pkg/block.TestChangeShape
+  mutation: "the A1, A2, A9 and A10 defect reviews over 511-S9 ran in P12 fixE: agent block and edit.reset widening (edit.reset refused on agent-access, TestChangeShape; a rollback to a wider grant needs a person, TestAgentNarrowsAloneAndWaitsForAPersonToWiden), settings self-adoption with a literal (TestSelfAdoptionPublishesNoSecret), scale-override past range (TestAdmitDay2ClosedParameters) and its expiry (record before write, the old order turns TestScaleOverrideRecordsBeforeItWrites red), break-glass by one person (TestDay2BreakGlassHandsOverAnExpiringToken) and with the operator down (the token's own expiry, TestBreakGlassExpiryEnforcedOnStart), a provider URL with a user (TestNoSurfaceLeaksTheCanary refusal texts). The operator never modifies workloads outside platform: under govern the workload patch is Forbidden (TestDay2GovernRefusesWorkloadWrites)."
   # Re-check after 511-S9 merges: rerun the A1, A2, A9 and A10 defect
   # reviews over its diff (agent block or edit.reset widening scope, settings
   # rollback by digest -> SettingNeedsPerson, operation proposals naming
@@ -2232,7 +2257,14 @@
   scenario: 515-S15 (vulnerability evidence, the vulnerabilities gate, scanner runs) was not on the branch when P11 ran -> its seams unread by the red team (P9 scans are SEC-C-076).
   owner: 515-S15
   files: [pkg/vuln, pkg/delivery]
-  status: open
+  status: fixed
+  fix: 05bc3a904
+  tests:
+    - pkg/vuln.TestUnsignedEvidenceNeverClears
+    - internal/app.TestScannerReadsNoCredentialOfPacto
+    - pkg/vuln.TestSbomTooLarge
+    - pkg/fleet.TestAffectedRestrictHidesAndCounts
+  mutation: "the A4 and A10 reviews over 515-S15 ran in P12 fixE: a forged or unsigned scanner report never clears the gate (the unsigned case skipped turns TestUnsignedEvidenceNeverClears red), a PATH-chosen scanner ran with Pacto's secrets (fixed: scannerEnv dropped turns TestScannerReadsNoCredentialOfPacto red), an oversize report is unreadable, never clean (TestUnsignedEvidenceNeverClears oversized case, TestSbomTooLarge), and /api/fleet/affected answers inside the caller's view (TestAffectedRestrictHidesAndCounts)."
   # Re-check after 515-S15 merges: rerun the A4 and A10 defect reviews (a
   # forged or unsigned scanner report clearing the vulnerabilities gate; a
   # scanner binary chosen from PATH run with a secret; an oversize report;
