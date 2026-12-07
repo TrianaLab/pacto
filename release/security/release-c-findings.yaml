@@ -2338,3 +2338,198 @@
     - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
     - chart:tests/metrics_auth_test.yaml#serves the promoter's metrics securely under delivery.metrics.secure
   mutation: managerx.Options made to leave HTTP/2 on by default; TestMetricsFlagsDefaultToHTTP2Off went red (no TLS option), restored green.
+- id: SEC-C-201
+  source: p12-independent
+  severity: low
+  actor: A7
+  scenario: 'An exchanged member token carrying the member audience and another (for example one an identity provider adds by default) was accepted -> a member could replay a person''s token where that other audience is accepted (p12 F15).'
+  owner: 514-S4
+  files: [internal/authn/member.go]
+  status: fixed
+  fix: 299432e5a
+  tests:
+    - 'internal/authn.TestExchangedTokenMustBeForMemberAlone'
+  mutation: 'memberTokenFor back to slices.Contains(aud, audience); TestExchangedTokenMustBeForMemberAlone went red (member and extra accepted), restored green.'
+- id: SEC-C-202
+  source: p12-independent
+  severity: low
+  actor: A7
+  scenario: 'The member hub took one of 64 global handshake slots per anonymous connection for 10 s -> 64 idle sockets from one client hid every member (p12 F16).'
+  owner: 514-S4
+  files: [pkg/memberlink/hub.go]
+  status: fixed
+  fix: 9d7668000
+  tests:
+    - 'pkg/memberlink.TestPendingHandshakesCappedPerSource'
+    - 'pkg/memberlink.TestPendingHandshakesCapped'
+  mutation: 'the per-source bound removed from Hub.take; TestPendingHandshakesCappedPerSource went red (a ninth handshake from one source accepted), restored green.'
+- id: SEC-C-203
+  source: p12-independent
+  severity: medium
+  actor: A4
+  scenario: 'A Helm https producer import fetched the repository, index-listed and redirect URLs on a plain http.Client at plan time -> an internal https service (kubernetes.default.svc among them) could be probed through a producer plan (p12 F19).'
+  owner: 515-S5
+  files: [internal/app/block_producer_helm.go, tests/architecture/outbound_guard_test.go]
+  status: fixed
+  fix: 83276bb27
+  tests:
+    - 'internal/app.TestHelmFetchRefusesInternalAddresses'
+  mutation: 'helmClient given http.DefaultTransport instead of netguard.Transport; TestHelmFetchRefusesInternalAddresses went red (loopback repository read), restored green.'
+- id: SEC-C-204
+  source: p12-independent
+  severity: low
+  actor: A4
+  scenario: 'The composed-access guard exempted every ServiceAccount whose name started with the release fullname -> a producer or dependency named after the release ran unguarded (p12 F20).'
+  owner: 515-S5
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml]
+  status: fixed
+  fix: 32b861e13
+  tests:
+    - 'chart:tests/producer_installer_test.yaml#composed objects and guarded providers never write access kinds, the release''s own ServiceAccounts may'
+  mutation: 'the matchCondition back to the startsWith fullname prefix; the notMatchRegex assert of the composed-access case went red, restored green.'
+- id: SEC-C-205
+  source: p12-independent
+  severity: medium
+  actor: A10
+  scenario: 'Each Mira page was buffered whole up to 64 MiB after transparent gzip inflation -> a hostile Mira provider could OOM-kill the shared promoter with ~100 KiB gzip bodies (p12 F24).'
+  owner: 511-S9
+  files: [pkg/delivery/mira.go, pkg/delivery/gate.go]
+  status: fixed
+  fix: 6a779277d
+  tests:
+    - 'pkg/delivery.TestMiraPagesAreBoundedOnTheWire'
+  mutation: 'Mira.count back to postJSON of the whole page; TestMiraPagesAreBoundedOnTheWire went red (gzip page inflated past the cap), restored green.'
+- id: SEC-C-206
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'Unauthenticated Evidence Server reads ran a full uncached registry scan per request and a POST probed the store before verifying the body -> anyone reaching the server could exhaust the registry''s rate limit (p12 F26).'
+  owner: 452-R1
+  files: [internal/evidenceoci/store.go, pkg/evidenceingest/ingest.go, docs/evidence.md]
+  status: fixed
+  fix: 573a293d5
+  tests:
+    - 'internal/evidenceoci.TestStoreReadsAreSharedUntilACommit'
+    - 'pkg/evidenceingest.TestHandler_Ready'
+    - 'internal/app.TestServeEvidence_ReadinessIsBounded'
+  mutation: 'List made to drop its cache before each read: TestStoreReadsAreSharedUntilACommit went red; the verified-first case removed from handleEnvelope: TestHandler_Ready went red (an unsigned POST probed the store); restored green.'
+- id: SEC-C-207
+  source: p12-independent
+  severity: medium
+  actor: A4
+  scenario: 'importOverlay took the newest acceptance referrer without judging its signature and read a missing acceptance as no import -> a planted unsigned acceptance with no overlay, a deleted acceptance or a truncated list removed the importer''s narrowing overlay (p12 F18).'
+  owner: 515-S14
+  files: [internal/app/block_import.go]
+  status: fixed
+  fix: 8adee9d38
+  tests:
+    - 'internal/app.TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances'
+    - 'internal/app.TestImportOverlayMissingIsNotAccepted'
+    - 'internal/app.TestImportUnreadRecordsAreUnknown'
+  mutation: 'block_import.go at its pre-fix version; TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances went red (a forged acceptance lifted the overlay), restored green.'
+- id: SEC-C-208
+  source: p12-independent
+  severity: medium
+  actor: A6
+  scenario: 'A child installation''s federation answer was capped only on its top-level service count -> nested children, descendants and string lengths were unbounded and bloated the parent''s fleet status and its answer to its own parent (p12 F3).'
+  owner: 515-S14
+  files: [pkg/fleet/federation.go]
+  status: fixed
+  fix: 86bfbe7c3
+  tests:
+    - 'pkg/fleet.TestFederationAnswerBoundedAtIngest'
+    - 'pkg/fleet.TestFederationReservedChildrenShareOneBudget'
+  mutation: 'ingestInstallation given an unbounded budget; TestFederationAnswerBoundedAtIngest went red, restored green.'
+- id: SEC-C-209
+  source: p12-independent
+  severity: medium
+  actor: A11
+  scenario: 'Signed settings, ladder, gate and placement declarations carried no sequence or tag in the signed predicate and readers kept no applied sequence -> anyone able to write tags could re-tag an older approver-signed declaration as the newest, or delete the newer tags, and roll it back (p12 F1).'
+  owner: 511-S9
+  files: [pkg/delivery/settings.go, internal/app/block_write.go, internal/app/block_settings.go, integrations/kubernetes/internal/settings/reconciler.go, integrations/kubernetes/internal/delivery/environments_platform.go, integrations/kubernetes/internal/delivery/declared_gates.go, integrations/kubernetes/cmd/delivery/main.go, tests/acceptance/kind/laddersign/main.go]
+  status: fixed
+  fix: 0f3763f1e
+  tests:
+    - 'pkg/delivery.TestDeclarationTagIsSigned'
+    - 'integrations/kubernetes/internal/settings.TestNewestRefusesARetaggedDeclaration'
+    - 'integrations/kubernetes/internal/settings.TestSettingsReconcilerRollsOnRestartKey'
+    - 'integrations/kubernetes/internal/delivery.TestOlderDeclarationsAreNeverRead'
+    - 'internal/app.TestSettingsHistoryOfNothing'
+  mutation: 'CheckDeclarationTag made to accept any tag: TestNewestRefusesARetaggedDeclaration went red; the settings older() check made to pass: TestSettingsReconcilerRollsOnRestartKey went red (envtest); keptDeclarations.older made to pass: TestOlderDeclarationsAreNeverRead went red; restored green.'
+- id: SEC-C-210
+  source: p12-independent
+  severity: high
+  actor: A11
+  scenario: 'A gate block, platform map, placement or settings declaration was not bound to its name -> a registry writer could copy another approver-signed policy declaration (a readiness gate) under an approval gate''s tag and skip a person-approval gate (p12 F5).'
+  owner: 511-S9
+  files: [pkg/delivery/settings.go, integrations/kubernetes/internal/settings/reconciler.go, integrations/kubernetes/internal/delivery/declared_gates.go]
+  status: fixed
+  fix: 0f3763f1e
+  tests:
+    - 'pkg/delivery.TestDeclarationTagIsSigned'
+    - 'integrations/kubernetes/internal/delivery.TestOlderDeclarationsAreNeverRead'
+  mutation: 'CheckDeclarationTag made to accept any tag; TestDeclarationTagIsSigned went red (staging-approval-2 read prod-approval-2''s declaration), restored green.'
+- id: SEC-C-211
+  source: p12-independent
+  severity: medium
+  actor: A11
+  scenario: 'The producer installer applied whichever signed producer had the highest semver tag and kept no installed version -> a registry writer could downgrade a provider or replay a removal (p12 F6).'
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/producerinstaller/runner.go]
+  status: fixed
+  fix: 0f3763f1e
+  tests:
+    - 'integrations/kubernetes/internal/producerinstaller.TestInstallerRefusesReplayedDeclarations'
+    - 'integrations/kubernetes/internal/producerinstaller.TestInstallerRefusesDowngradesAndStaleRemovals'
+  mutation: 'runner.go at its pre-fix version; TestInstallerRefusesReplayedDeclarations went red (a re-tagged declaration read), restored green.'
+- id: SEC-C-212
+  source: p12-independent
+  severity: high
+  actor: A4
+  scenario: 'The producer installer followed mutable tags and bound signatures to the digest only, never comparing the declared name and version with the repository and tag -> an older signed declaration re-tagged higher, or copied from another producer''s repository, was installed or removed (p12 F17).'
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/producerinstaller/runner.go]
+  status: fixed
+  fix: 0f3763f1e
+  tests:
+    - 'integrations/kubernetes/internal/producerinstaller.TestInstallerRefusesReplayedDeclarations'
+    - 'integrations/kubernetes/internal/producerinstaller.TestInstallerRefusesDowngradesAndStaleRemovals'
+  mutation: 'runner.go at its pre-fix version; TestInstallerRefusesReplayedDeclarations went red, restored green.'
+- id: SEC-C-213
+  source: p12-independent
+  severity: medium
+  actor: A9
+  scenario: 'The chart bound each break-glass ServiceAccount to its role standing and only the TokenRequest expiry ended the window -> a holder could mint a non-expiring token Secret or run a Pod as the ServiceAccount and keep the access (p12 F23).'
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/break-glass-admission.yaml, integrations/kubernetes/charts/pacto-operator/templates/delivery/break-glass.yaml, cmd/gendocs/refusal_cel.go, pkg/refusal/catalog.go]
+  status: fixed
+  fix: 33fd2513d
+  tests:
+    - 'integrations/kubernetes/internal/admission/offeringonly.TestBreakGlassCredentialsOnlyThroughThePromoter'
+    - 'chart:tests/delivery_break_glass_test.yaml#refuses every break-glass credential but the promoter''s token in the break-glass namespaces'
+  mutation: 'the promoter-only token validation made always true; TestBreakGlassCredentialsOnlyThroughThePromoter went red on a real apiserver (envtest), restored green.'
+- id: SEC-C-214
+  source: p12-independent
+  severity: medium
+  actor: A8
+  scenario: 'Evidence records read back were used without judging the producer''s trust scope and a target was keyed without its contract repository -> a writer to one repository under a subject prefix could forge another repository''s target, poison a producer''s sequence fleet-wide, or halt every commit with one malformed referrer (p12 F25).'
+  owner: 452-R1
+  files: [pkg/evidenceingest/ingest.go, internal/evidenceoci/store.go, internal/evidenceoci/artifact.go, internal/app/evidence.go, docs/evidence.md]
+  status: fixed
+  fix: 7b2df7d4e
+  tests:
+    - 'internal/evidenceoci.TestStoreReadsOnlyAdmittedHistory'
+    - 'pkg/evidenceingest.TestAdmittedRecordsOnRead'
+  mutation: 'the read filter in Store.admitted disabled; TestStoreReadsOnlyAdmittedHistory went red (a planted record''s sequence blocked the producer), restored green.'
+- id: SEC-C-215
+  source: p12-independent
+  severity: high
+  actor: A7
+  scenario: 'A member recorder key could make the hub''s adapter update or delete any adapter-managed claim, compared seq across streams and applied past a gap -> a compromised member changed the hub''s own or another member''s claims and locked out later legitimate updates (p12 F14).'
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/render.go, pkg/refusal/catalog.go, docs/producers.md]
+  status: fixed
+  fix: ba8673e51
+  tests:
+    - 'integrations/kubernetes/internal/crossplaneadapter.TestHandoffStreamChangesOnlyWhatItWrote'
+  mutation: 'Runner.otherStream made to pass every stream; TestHandoffStreamChangesOnlyWhatItWrote went red (a member changed the hub''s object), restored green.'

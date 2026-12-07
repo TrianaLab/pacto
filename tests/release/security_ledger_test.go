@@ -54,7 +54,7 @@ type ledgerRepo struct {
 var (
 	ledgerSeverities = []string{"critical", "high", "medium", "low"}
 	ledgerStatuses   = []string{"open", "fixed", "refuted"}
-	ledgerSources    = regexp.MustCompile(`^(kind-baseline|threat-model:A(1[0-3]|[1-9])|security-review|codeql|govulncheck|npm-audit|trivy|dependency-review|red-team)$`)
+	ledgerSources    = regexp.MustCompile(`^(kind-baseline|threat-model:A(1[0-3]|[1-9])|security-review|codeql|govulncheck|npm-audit|trivy|dependency-review|red-team|p12-independent)$`)
 	ledgerID         = regexp.MustCompile(`^(S-(0[1-9]|1[0-9]|2[0-8])|SEC-C-[0-9]{3})$`)
 )
 
