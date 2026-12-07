@@ -272,6 +272,14 @@ func TestAuditRemoteDeliveryCallerIsReviewedUser(t *testing.T) {
 	}
 	expect(t, strings.Contains(line, `"caller":"dave"`) && strings.Contains(line, `"callerSource":"reviewed"`) &&
 		!strings.Contains(line, "platform#agent"), "audit line: %q\n%s\n%s", line, logs, rec.Body)
+	// Stateless HTTP keeps no clientInfo, so the actor kind is the class the
+	// review gave the caller: a person, and a service account an agent.
+	expect(t, strings.Contains(line, `"actorKind":"human"`) && strings.Contains(line, `"actorClassifiedBy":"user"`), "person: %q", line)
+	w.user = "system:serviceaccount:agents:bot"
+	logs.Reset()
+	postLogged(t, w.h, "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"service":"payments"}}}`, logs)
+	expect(t, strings.Contains(logs.String(), `"actorKind":"agent"`) && strings.Contains(logs.String(), `"actorClassifiedBy":"service-account"`),
+		"service account: %s", logs)
 }
 
 // remoteFleet is a remote fleet server over a fake cluster: the apiserver

@@ -255,6 +255,7 @@ func (rc remoteCaller) middleware(next http.Handler) http.Handler {
 		logging.LoggerFromContext(r.Context()).Info("remote MCP request", attrs...)
 		// The audit line names the reviewed user, the name admission records.
 		ctx := pactomcp.WithCaller(context.WithValue(r.Context(), reviewedKey{}, who), who.person.User)
+		ctx = pactomcp.WithCallerClass(ctx, string(who.caller.Class), string(who.caller.ClassSource))
 		ctx = context.WithValue(ctx, mcpServerKey{}, rc.build(ctx))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

@@ -249,14 +249,14 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		start := time.Now()
 		note := &callNote{}
-		kind, client, clientVersion := actorKindOf(req)
+		kind, client, clientVersion, classifiedBy := actorKindOf(ctx, req)
 		res, out, err := h(WithActorKind(context.WithValue(ctx, callNoteKey{}, note), kind), req, a)
 		outcome, code := outcomeOf(res, err)
 		caller, source := callerOf(ctx, req)
 		attrs := []any{"tool", t.Name, "caller", logging.Identity(caller), "callerSource", source,
 			"session", sessionOf(req), "readOnly", t.Annotations.ReadOnlyHint, "outcome", outcome,
 			"durationMs", time.Since(start).Milliseconds(), "argsDigest", argsDigest(req),
-			"actorKind", kind, "client", client, "clientVersion", clientVersion}
+			"actorKind", kind, "actorClassifiedBy", classifiedBy, "client", client, "clientVersion", clientVersion}
 		if code != "" {
 			attrs = append(attrs, "code", code)
 		}
