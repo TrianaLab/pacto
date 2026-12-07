@@ -40,9 +40,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 )
 
 // evidenceRecord is an accepted evidence record about subj holding obs.
