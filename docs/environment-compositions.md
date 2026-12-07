@@ -105,7 +105,10 @@ Secret; the composition composes no RBAC. Its HelmReleases run as
 `pacto-composition-installer`, which the promoter binds there to the chart's
 `<release>-composition-installer` ClusterRole by a RoleBinding. That account
 and the vcluster reach their own environment alone, never another
-environment's admin kubeconfig. For the Cache and PactoInstallation
+environment's admin kubeconfig, and an admission policy lets only Crossplane
+core and Pacto make the account act (`InstallerAccountRefused`). People and a
+PactoInstallation (`cluster.kubeconfigRef`, which Flux reads) reach the
+cluster through the copy. For the Cache and PactoInstallation
 compositions, list the namespaces their composites are written in under
 `platform.compositionInstaller.namespaces`.
 

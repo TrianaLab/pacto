@@ -85,8 +85,11 @@ that Secret cannot be read the Composition composes nothing
 (`TrustedRootUnread`).
 
 The admin kubeconfig and its copy `<environment>-kubeconfig` stay in the
-resource's namespace. The only RoleBinding the Composition composes there
-binds its installer ServiceAccount, and Pacto reads no Secret there.
+resource's namespace. The Composition composes no RBAC there, and Pacto
+reads no Secret there. The installer ServiceAccount the HelmReleases run as
+owns the cluster it installs; only Crossplane and Pacto make it act. People
+and a PactoInstallation (`cluster.kubeconfigRef`, read by Flux) reach the
+cluster through the copy.
 
 ## Expiry and deletion
 
