@@ -96,6 +96,17 @@ func TestProvisionProducerNotInstalledFails(t *testing.T) {
 	}
 }
 
+// TestProvisionProducerIsThePackage: a producer ref that is itself the
+// package (an adapter's producer names the Crossplane package) is
+// installed when the cluster lists that very digest, with nothing read.
+func TestProvisionProducerIsThePackage(t *testing.T) {
+	in := producersRef("producers: {staging: " + pgProducer + "}\n")
+	in.Place = RenderPlace{Cluster: "c1", Producers: map[string][]block.InstalledProducer{"c1": {{Name: "provider-sql", Digest: c1}}}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("the package itself installed: got %+v", v)
+	}
+}
+
 // TestProvisionProducerInventoryUnreadIsUnknown: an unread inventory, or a
 // control-plane offering whose hub Pacto cannot tell, is Unknown, never a
 // pass.

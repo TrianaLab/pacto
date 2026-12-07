@@ -60,7 +60,8 @@ func producerNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigR
 // block.HostedInstalled's and the CLI's install view's, never by name: a
 // hosted producer counts only with ref's artifact as its Source, the one
 // whose content the cluster's objects match; a package producer only when
-// the cluster lists the package digest ref's artifact declares.
+// the cluster lists ref's own digest or the package digest its artifact
+// declares.
 func installedNote(place RenderPlace, cluster, ref, subject string) note {
 	r := block.ParseRef(ref)
 	name, source := path.Base(r.Repo), r.Repo+"@"+r.Digest
@@ -69,7 +70,9 @@ func installedNote(place RenderPlace, cluster, ref, subject string) note {
 	if !read {
 		return note{result: Unknown, next: next, msg: subject + " needs producer " + name + " on cluster " + cluster + ", whose producer inventory was not read"}
 	}
-	if slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Source == source }) {
+	// A ref that is itself the package (an adapter's producer names the
+	// Crossplane package) is installed when the cluster lists its digest.
+	if slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Source == source || p.Digest == r.Digest }) {
 		return note{}
 	}
 	pkg, err := "", errors.New("no reader of producer artifacts is configured")
