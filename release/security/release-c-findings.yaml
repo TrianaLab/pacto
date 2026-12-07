@@ -3019,4 +3019,62 @@
   # artifact-layer errors in manifests.go now wrap with %w instead of
   # concatenating. Verdict and note messages are served through the p12
   # fixF redaction, not this fallback. An error that joins several causes
-  # (errors.Join) stays whole: ownWords splits only a single wrap.
+  # (errors.Join, several %w) is walked since SEC-C-255, which also moved
+  # the verdict and note messages that embedded a call's error onto
+  # refusal.Cause.
+- id: SEC-C-254
+  source: p12-independent
+  severity: medium
+  actor: A12
+  scenario: 'The composition installer policy guarded the HelmRelease, Kustomization, Pods and tokens that make pacto-composition-installer act, but left out what its releases install from: in a namespace the installer is bound in, anyone who could edit Flux kinds or ConfigMaps could repoint the OCIRepository or change the values object Crossplane composed, or create one ahead of the composition under the name a composed release references for Crossplane core to adopt -> the owner of every cluster the installer installs runs a chart or values that person chose.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, pkg/refusal/catalog.go]
+  status: fixed
+  fix: d08391523
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerSourcesChangeOnlyThroughCrossplane
+    - "chart:tests/idp_composition_installer_admission_test.yaml#only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound"
+    - kind:security-attacks#installer_sources_only_through_crossplane
+  mutation: 'Rendering the admission template without the -sources policy (the HEAD~ template) turned TestCompositionInstallerSourcesChangeOnlyThroughCrossplane red (a composed-looking OCIRepository from alice was admitted) and the helm-unittest case red (document 3 out of range). Restored green.'
+  # The second policy covers Flux OCIRepository, HelmRepository and
+  # GitRepository, ConfigMaps and Secrets that carry crossplane.io/composite
+  # (on the new or the old object) in pacto-env-* and
+  # platform.compositionInstaller.namespaces. A metadata-only update passes
+  # (source-controller's finalizer). An object another writer created is
+  # never turned into a composed one, by Crossplane core either, so a
+  # pre-created source leaves the composition unready instead of adopted.
+  # The kubeconfig Secret a member HelmRelease names in kubeConfig.secretRef
+  # is written by the vcluster chart, not composed, so this policy does not
+  # cover it; it lives in the environment's own namespace (S-18).
+- id: SEC-C-255
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'The dashboard delivery adapter''s Refused fallback split only a single %w, and the verdicts and notes pkg/delivery builds from a registry, cluster or provider call embedded err.Error() (member snapshot limitations, Stage and Pacto listing notes, the artifact and registry reads, undo and create-operation offers, the error budget, Mira, webhook and suite runner gates) -> a remote caller read what answered at an address when an error joined several causes or reached them through a plan note or offer.'
+  owner: '#600'
+  files: [internal/cli/dashboard_delivery.go, pkg/refusal/refusal.go, pkg/delivery/members.go, pkg/delivery/planinput.go, pkg/delivery/registry.go, pkg/delivery/manifests.go, pkg/delivery/status.go, pkg/delivery/budget.go, pkg/delivery/mira.go, pkg/delivery/gate.go, pkg/delivery/eval.go, pkg/delivery/order.go, pkg/delivery/restore.go, internal/app/delivery_status.go, pkg/dashboard/delivery_reads.go]
+  status: fixed
+  fix: 88b1a56a9
+  tests:
+    - internal/cli.TestDashDeliveryAdapterActions
+    - pkg/refusal.TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto
+    - pkg/delivery.TestMembersOfReadErrorUnavailable
+    - pkg/delivery.TestAssemblePlanInputProvisionReadsBothSides
+    - pkg/delivery.TestInspectRevision
+    - pkg/delivery.TestResolveRevisionGivesUpOnARegistryThatNeverAnswers
+    - pkg/delivery.TestUndoOfferForBlame
+    - pkg/delivery.TestNarrowOffersFailsClosed
+    - pkg/delivery.TestMiraFailedReadsAreUnknown
+    - pkg/delivery.TestWebhook
+    - pkg/delivery.TestBudgetPrometheusUnknownAnswers
+    - pkg/dashboard.TestEnvironmentsUndoOnlyWithService
+  mutation: 'Before the fix each remote assertion was red (the raw dial text served: TestDashDeliveryAdapterActions on an errors.Join, TestInspectRevision, TestMiraFailedReadsAreUnknown, TestAssemblePlanInputProvisionReadsBothSides, TestUndoOfferForBlame, TestNarrowOffersFailsClosed); MembersOf passing the read error unredacted turned TestMembersOfReadErrorUnavailable red, and registryErr reading a background context turned TestResolveRevisionGivesUpOnARegistryThatNeverAnswers red. Restored green.'
+  # Audited and left as they are, each naming no address the server dialed:
+  # parse or decode errors of bytes already in hand (windowVerdict's time
+  # zone, AutomaticJoinTrust's pinned key, ReadOwnerPolicy's mounted file,
+  # provision.go's offering schema and binding, readSuite, InspectArtifact,
+  # parseLink, gate.go's cited input), the caller's own validation
+  # (CheckCorrelationID, mira params, wave targets and cuts, binding
+  # findings) and installedNote, whose package reader exists only in the
+  # promoter (integrations/kubernetes/internal/delivery/planning.go), never
+  # in a remote caller's request.
