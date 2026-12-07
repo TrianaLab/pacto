@@ -30,6 +30,9 @@ type demoServicePlanner struct {
 }
 
 func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && c.Edit != nil && c.Edit.Vulnerability != nil {
+		return p.planException(c)
+	}
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service; declare an inferred service from its page")
 	}
@@ -123,7 +126,10 @@ func filesDigest(files map[string][]byte) string {
 	return digestOf(all.String())
 }
 
-func (demoServicePlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+func (demoServicePlanner) Publish(ctx context.Context, p block.Plan, _ block.Approval) (block.Ref, error) {
+	if e := p.Change.Edit; p.Change.Start == nil && e != nil && e.Vulnerability != nil {
+		return publishException(ctx, p)
+	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 }
 

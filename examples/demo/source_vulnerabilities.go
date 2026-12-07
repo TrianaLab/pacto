@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -82,6 +84,21 @@ func orgEvidence(s orgfleet.Service, version string, m int) *vuln.Evidence {
 		return &vuln.Evidence{Images: []vuln.Image{{Repository: "ghcr.io/acme/" + s.Name, Digest: orgDigest("image", s.Name, version)}}}
 	}
 	return nil
+}
+
+// orgExceptions are the vulnerability exceptions a person who owns service
+// s signed on its revision m minors past production (bundle b): its owner
+// accepts CVE-2026-39120 in payments-batch's production revision and the
+// newer one for two weeks, so the advisory lists the items an exception
+// covers, with its last day, signer and reason, and the newest published
+// version holds one to update or withdraw.
+func orgExceptions(s orgfleet.Service, b *contract.Bundle, m int) []vuln.Exception {
+	if s.Name != "payments-batch" || m < 0 {
+		return nil
+	}
+	o := b.Contract.Service.Owner
+	return []vuln.Exception{{ID: vulnCVE39120.ID, Until: demoNow().UTC().Truncate(24*time.Hour).AddDate(0, 0, 15), Signer: cmp.Or(o.DRI, o.Team+"@acme.example"),
+		Reason: "httpkit's vulnerable client path is unused: the batch only serves"}}
 }
 
 // demoImageEvidence is one image of service name at version: a verified SBOM

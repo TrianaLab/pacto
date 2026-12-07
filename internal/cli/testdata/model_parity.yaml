@@ -847,12 +847,33 @@ crud:
   vulnerability-exception:
     block: "n/a: an exception is a service edit (block plan service/<ref> --accept-vulnerability)"
     create:
-      dashboard: {route: "#/vulnerabilities/<id>", file: views/arrives/ViewVuln.svelte, marker: "kind: 'vulnerability-exception'"}
-      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception"
-      pending: "600-M15b: a control over the merged exception backend (30-day cap, installation limits); the control is an Agent prompt only"
-    read: {pending: "600-M15b: the cell over the merged vulnerability reads"}
-    update: {pending: "600-M15b: the cell over the merged vulnerability exception backend"}
-    delete: {pending: "600-M15b: the cell over the merged vulnerability exception backend"}
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Add an exception plans the acceptance record (acceptVulnerability {id, until, reason}) and publishes it by its
+      # intent digest: signed by a person who owns the service, else a draft that person accepts
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest"
+    read:
+      api: fleet-affected
+      mcp: pacto_fleet_affected
+      cli: fleet affected
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: "Exceptions in force"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: the exceptions in force name their last day, signer and reason"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # a record is immutable: the newest record per service, version and id wins, so Change until plans a newer one
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: data-excedit}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Change until plans a newer record that supersedes the exception"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --withdraw-vulnerability
+      as: "withdraw: a withdrawal record (withdraw: true) is the newest record, so the exception ends"
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: data-excwd}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Withdraw plans the record that ends the exception"
 
   vex-statement:
     block: "n/a: a VEX statement is an evidence referrer pacto publish attaches from the contract's vex/ folder"

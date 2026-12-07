@@ -659,3 +659,50 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await expect(page).toHaveURL(/view=chain/);
   });
 });
+
+// ---- vulnerability exceptions: a person who owns the service accepts one advisory until a day, at most 30 days ahead ----
+const EXC = '#/vulnerabilities/CVE-2026-39120?do=exception';
+const excDrawer = (page: Page) => page.locator('.drawer[role=dialog]');
+// excPublished: the drawer plans the record, shows it and publishes it by intent digest (a draft in the demo)
+const excPublished = async (page: Page, text: string | RegExp) => {
+  const d = excDrawer(page);
+  await d.locator('[data-excplan]').click();
+  await planShows(d, text);
+  await d.locator('[data-excpub]').click();
+  await expect(d.locator('[role=status]').filter({ hasText: /Saved .* as a draft|Published/ }), 'the record is published or saved as a draft its owner accepts').toBeVisible({ timeout: 15_000 });
+};
+test.describe('CRUD: vulnerability exceptions', () => {
+  test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {
+    await open(page, EXC);
+    const d = excDrawer(page);
+    await expect(d.locator('[data-excform="add"]')).toBeVisible();
+    await d.locator('[data-excreason]').fill('the vulnerable client path is unused');
+    await excPublished(page, /"kind":"vulnerability".*"until":"\d{4}-\d\d-\d\d"/);
+  });
+  test('[UC-SECURITY-LENS] happy: the exceptions in force name their last day, signer and reason', async ({ page }) => {
+    await open(page, EXC);
+    const row = excDrawer(page).locator('[data-excrow="payments-batch"]').first();
+    await expect(row, 'payments-batch carries an exception').toContainText(/until \d{4}-\d\d-\d\d/);
+    await expect(row).toContainText('signed by');
+    await expect(row).toContainText('unused');
+  });
+  test('[UC-SECURITY-LENS] edge: Change until plans a newer record that supersedes the exception', async ({ page }) => {
+    await open(page, EXC);
+    const d = excDrawer(page);
+    await d.locator('[data-excedit="payments-batch"]').first().click();
+    await expect(d.locator('[data-excform="update"]')).toBeVisible();
+    const until = await d.locator('[data-excuntil]').inputValue();
+    const next = new Date(Date.parse(until) - 86_400_000).toISOString().slice(0, 10);
+    await d.locator('[data-excuntil]').fill(next);
+    await excPublished(page, `"until":"${next}"`);
+  });
+  test('[UC-SECURITY-LENS] edge: Withdraw plans the record that ends the exception', async ({ page }) => {
+    await open(page, EXC);
+    const d = excDrawer(page);
+    await d.locator('[data-excwd="payments-batch"]').first().click();
+    await expect(d.locator('[data-excform="withdraw"]')).toBeVisible();
+    await expect(d.locator('[data-excuntil]'), 'a withdrawal names no until').toHaveCount(0);
+    await d.locator('[data-excreason]').fill('fixed in the next release');
+    await excPublished(page, '"withdrawn":true');
+  });
+});
