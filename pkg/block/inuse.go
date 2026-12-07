@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/digest"
@@ -165,9 +166,12 @@ func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
 
 // head is the digest of the repository of the block c names at its
 // registry ("" for a new block, or when c names no registry and name), read
-// for a plan to compare and swap at publish.
+// for a plan to compare and swap at publish. A whole-document kind lives in
+// its installation repository, never at <registry>/<name>, so its planner
+// binds the declaration it read instead (a delete of a grant names an
+// identity, no repository).
 func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) {
-	if c.Registry == "" || c.Name == "" || k.o.Registry == nil {
+	if c.Registry == "" || c.Name == "" || k.o.Registry == nil || slices.Contains(WholeDocumentKinds, c.Kind) {
 		return "", nil
 	}
 	repo := repoOf(c.Kind, c.Registry, c.Name)

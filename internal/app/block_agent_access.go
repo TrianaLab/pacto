@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -32,7 +34,11 @@ type agentAccessPlanner struct {
 // Plan is the document plan of c, judged against the installed grant.
 func (p agentAccessPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
-		return removalPlan(c), nil // revoking publishes the empty grant: it grants nothing
+		next, err := p.revoked(ctx, c)
+		if err != nil || next == nil {
+			return removalPlan(c), err // revoking the whole grant publishes the empty grant: it grants nothing
+		}
+		return p.Plan(ctx, block.Change{Kind: c.Kind, Name: c.Name, Registry: c.Registry, Edit: &block.Edit{Values: next}})
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	if err != nil || len(out.Refusals) > 0 {
@@ -73,11 +79,60 @@ func (p agentAccessPlanner) Publish(ctx context.Context, pl block.Plan, a block.
 	if err != nil {
 		return block.Ref{}, err
 	}
-	var values map[string]any // a revocation publishes the empty grant
-	if pl.Change.Edit != nil {
+	var values map[string]any // a revocation of the whole grant publishes the empty grant
+	switch {
+	case pl.Change.Edit != nil:
 		values = pl.Change.Edit.Values
+	case pl.Change.Action == block.ActionDelete || pl.Change.Action == block.ActionRetire:
+		if values, err = p.revoked(ctx, pl.Change); err != nil {
+			return block.Ref{}, err
+		}
 	}
 	return p.s.publishDeclaration(ctx, agentAccessStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
+}
+
+// grantName is the name the agent-access grant lists under: its tag
+// prefix without the dash. Revoking it revokes the whole grant.
+var grantName = strings.TrimSuffix(delivery.AgentAccessTagPrefix, "-")
+
+// revoked is the grant a delete of c leaves: the published grant without
+// the identity or the namespace c names, nil (the empty grant, which grants
+// nothing) when c names the grant itself, the grant names nothing else or
+// no registry is named. A name the grant does not hold is NotFound, so a
+// mistyped row never revokes every agent's access; a grant that cannot be
+// read is RegistryUnreadable.
+func (p agentAccessPlanner) revoked(ctx context.Context, c block.Change) (map[string]any, error) {
+	st := agentAccessStore(c.Registry)
+	if st.repo == "" || c.Name == "" || c.Name == grantName {
+		return nil, nil
+	}
+	was, _, err := p.s.readDeclaration(ctx, st, "")
+	if err != nil {
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the agent-access grant in "+st.repo+" cannot be read, so what revoking "+c.Name+" leaves is unknown: "+err.Error())
+	}
+	for _, k := range []string{"identities", "namespaces"} {
+		have := stringsOf(was[k])
+		if !slices.Contains(have, c.Name) {
+			continue
+		}
+		left := slices.DeleteFunc(have, func(v string) bool { return v == c.Name })
+		if len(left) == 0 {
+			return nil, nil
+		}
+		next := maps.Clone(was)
+		next[k] = anyOf(left)
+		return next, nil
+	}
+	return nil, refusal.New(refusal.NotFound, "name", "the agent-access grant names no identity or namespace "+c.Name+": revoke one it names, or "+grantName+" for the whole grant")
+}
+
+// anyOf is ss as a decoded list.
+func anyOf(ss []string) []any {
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
 }
 
 // AgentAccessWidening is each key of the grant next whose effective set is

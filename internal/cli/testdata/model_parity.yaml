@@ -92,7 +92,7 @@ enums:
       mcp: [pacto_block_plan.action]
       api: [BlockChangeInput.action, BlockPublishInput.action]
       chart: "n/a: no installation setting picks a change's action"
-      dashboard: "pending: #600"
+      dashboard: "n/a: no single control picks an action: each kind's edit, delete and retire is its own control, named with its file and marker per kind in the crud section below (TestCRUDMatrix)"
       docs: [docs/cli-reference.md]
   operation-type:
     model: kinds.operation.types

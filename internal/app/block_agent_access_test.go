@@ -137,3 +137,34 @@ func TestAgentAccessPublishOverAMovedGrant(t *testing.T) {
 		t.Fatal("an invalid grant was planned")
 	}
 }
+
+// TestAgentAccessRevokePerName: revoking one identity or namespace plans
+// the grant without it and publishes that narrowing; a name the grant does
+// not hold is NotFound; revoking the grant itself plans the empty grant.
+func TestAgentAccessRevokePerName(t *testing.T) {
+	e := newSettingsEnv(t)
+	two := grant([]any{"pacto_fleet_get"}, []any{"payments", "shop"}, map[string]any{"identities": []any{"agent@acme", "bot@acme"}})
+	if _, _, err := e.publishGrant(t, e.person, block.Approval{}, two); err != nil {
+		t.Fatal(err)
+	}
+	k, ctx := e.svc.BlockKernel(), WithBlockCaller(t.Context(), e.person)
+	revoke := func(name string) (block.Plan, error) {
+		return k.PlanChange(ctx, block.Change{Kind: block.KindAgentAccess, Name: name, Registry: e.registry, Action: block.ActionDelete})
+	}
+	p, err := revoke("bot@acme")
+	if err != nil || !strings.Contains(string(p.Declarations), "agent@acme") || strings.Contains(string(p.Declarations), "bot@acme") || !strings.Contains(string(p.Declarations), "shop") {
+		t.Fatalf("revoke one identity: %s %v", p.Declarations, err)
+	}
+	if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version != "agent-access-2" {
+		t.Fatalf("publish: %+v %v", r, err)
+	}
+	if p, err = revoke("shop"); err != nil || strings.Contains(string(p.Declarations), "shop") || !strings.Contains(string(p.Declarations), "payments") {
+		t.Fatalf("revoke one namespace: %s %v", p.Declarations, err)
+	}
+	if _, err := revoke("nobody@acme"); codeOf(err) != refusal.NotFound {
+		t.Fatalf("a name the grant does not hold: %v", err)
+	}
+	if p, err = revoke("agent-access"); err != nil || len(p.Declarations) != 0 {
+		t.Fatalf("revoke the whole grant: %s %v", p.Declarations, err)
+	}
+}

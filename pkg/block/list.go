@@ -139,6 +139,10 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 		return out, ""
 	}
 	page, err := k.listRegistry(ctx, ListQuery{Kind: KindCatalog, Registry: q.Registry, Visible: q.Visible, Limit: MaxCatalogs})
+	if r, ok := refusal.As(err); ok && r.Code == refusal.NoRegistry {
+		// ponytail: catalogs are imported under the installation's registry; with none named only the trust list's are read
+		return out, ""
+	}
 	if err != nil {
 		return out, "the imported catalogs could not be read, so their entries are unknown: " + err.Error()
 	}

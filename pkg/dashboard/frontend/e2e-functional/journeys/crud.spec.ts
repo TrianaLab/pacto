@@ -255,6 +255,17 @@ test.describe('CRUD: settings rows', () => {
     await expect(dlg.getByRole('button', { name: 'Request: revoke' }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
+  test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
+    await open(page, '#/settings');
+    const row = view(page).locator('li.src-i').filter({ hasText: 'Read-only scope' });
+    await row.locator('summary[aria-label="More actions"]').click();
+    await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
+    await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
+    await expect(dlg.getByRole('button', { name: 'Request: revoke' }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await dlg.getByRole('button', { name: 'Close' }).click();
+  });
   const badges = async (page: Page, v: string) => {
     await open(page, '#/settings?open=owners');
     const f = view(page).locator('#set-dashboard-badges');
