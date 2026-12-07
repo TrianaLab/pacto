@@ -116,6 +116,29 @@ func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 	expect(t, err == nil, "%v", err)
 	session := sessionOn(t, server)
 	text, isErr := callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "invoices", "edit": pr482})
+	draftID := checkAgentPlanDraft(t, text, isErr, s, w.reg)
+
+	out, err := run("block", "publish", "--pending", draftID, "--registry", w.reg, "--sign-key", w.key, "--rekor-url", "", "-o", "json")
+	var published struct {
+		Ref string `json:"ref"`
+	}
+	expect(t, err == nil && json.Unmarshal([]byte(out), &published) == nil && strings.HasPrefix(published.Ref, "oci://"+w.reg+"/invoices:0.3.1@sha256:"), "%v %s", err, out)
+	b, err := w.svc().BundleStore.Pull(t.Context(), strings.TrimPrefix(published.Ref, "oci://"))
+	expect(t, err == nil && len(b.Contract.Environments) == 1 && b.Contract.Environments[0].Name == "pr-482", "%+v %v", b, err)
+	pending, err := s.List(t.Context())
+	expect(t, err == nil && len(pending) == 0, "a published draft is still pending: %+v %v", pending, err)
+
+	text, isErr = callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "billing", "owner": "team-billing", "start": map[string]any{"scratch": map[string]any{}}})
+	expect(t, !isErr && strings.Contains(text, `"folderOnly"`) && !strings.Contains(text, `"draft"`), "%s", text)
+	pending, _ = s.List(t.Context())
+	expect(t, len(pending) == 0, "a scratch plan stored a draft: %+v", pending)
+}
+
+// checkAgentPlanDraft asserts an agent's service-edit plan bumps invoices to
+// 0.3.1 with pr-482, is stored as its only pending draft against reg and
+// publishes nothing, and returns the draft id.
+func checkAgentPlanDraft(t *testing.T, text string, isErr bool, s *draftstore.Store, reg string) string {
+	t.Helper()
 	var plan struct {
 		Declarations string `json:"declarations"`
 		IntentDigest string `json:"intentDigest"`
@@ -134,25 +157,11 @@ func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 	expect(t, strings.Contains(plan.Declarations, "pr-482") && strings.Contains(plan.Declarations, "version: 0.3.1") && len(plan.Detail.Changes) > 0, "%s", text)
 	pending, err := s.List(t.Context())
 	expect(t, err == nil && len(pending) == 1 && pending[0].Kind == block.KindService && pending[0].Name == "invoices", "%+v %v", pending, err)
-	expect(t, pending[0].Change.Registry == w.reg, "the draft plans against %q", pending[0].Change.Registry)
-	if tags := registryTags(t, w.reg+"/invoices"); !slices.Equal(tags, []string{"0.3.0"}) {
+	expect(t, pending[0].Change.Registry == reg, "the draft plans against %q", pending[0].Change.Registry)
+	if tags := registryTags(t, reg+"/invoices"); !slices.Equal(tags, []string{"0.3.0"}) {
 		t.Fatalf("an agent's plan published: %v", tags)
 	}
-
-	out, err := run("block", "publish", "--pending", plan.Draft.ID, "--registry", w.reg, "--sign-key", w.key, "--rekor-url", "", "-o", "json")
-	var published struct {
-		Ref string `json:"ref"`
-	}
-	expect(t, err == nil && json.Unmarshal([]byte(out), &published) == nil && strings.HasPrefix(published.Ref, "oci://"+w.reg+"/invoices:0.3.1@sha256:"), "%v %s", err, out)
-	b, err := w.svc().BundleStore.Pull(t.Context(), strings.TrimPrefix(published.Ref, "oci://"))
-	expect(t, err == nil && len(b.Contract.Environments) == 1 && b.Contract.Environments[0].Name == "pr-482", "%+v %v", b, err)
-	pending, err = s.List(t.Context())
-	expect(t, err == nil && len(pending) == 0, "a published draft is still pending: %+v %v", pending, err)
-
-	text, isErr = callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "billing", "owner": "team-billing", "start": map[string]any{"scratch": map[string]any{}}})
-	expect(t, !isErr && strings.Contains(text, `"folderOnly"`) && !strings.Contains(text, `"draft"`), "%s", text)
-	pending, _ = s.List(t.Context())
-	expect(t, len(pending) == 0, "a scratch plan stored a draft: %+v", pending)
+	return plan.Draft.ID
 }
 
 // TestStdioRevisionEditStoresNoDraft: over stdio pacto_edit is still served
