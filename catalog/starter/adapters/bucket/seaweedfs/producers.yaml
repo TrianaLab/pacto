@@ -7,7 +7,6 @@ target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
 classes:
   default: bucket-seaweedfs
 creates:
-  - {group: "", kind: Secret}
   - {group: "", kind: PersistentVolumeClaim}
   - {group: apps, kind: Deployment}
   - {group: "", kind: Service}

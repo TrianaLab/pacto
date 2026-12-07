@@ -495,7 +495,7 @@ func judgeRender(ci *contract.CanonicalInterface, doc producer.Binding, out []by
 	if len(docs) == 0 {
 		return []refusal.Refusal{*refusal.New(refusal.AdapterOutputMissing, "render", "the render printed no composite")}
 	}
-	refs := composedKinds(doc, docs[1:])
+	refs := composedKinds(doc, len(ci.Outputs.Keys) > 0, docs[1:])
 	refs = append(refs, connectionKeys(ci, doc, docs[1:])...)
 	status := objectAt(docs[0], "status")
 	for _, s := range ci.Outputs.Status {
@@ -518,11 +518,23 @@ func groupOf(d map[string]any) string {
 }
 
 // composedKinds refuses each composed object whose kind doc's creates does
-// not list.
-func composedKinds(doc producer.Binding, composed []map[string]any) []refusal.Refusal {
+// not list. A Secret comes only through outputs.keys, never through
+// creates: it is allowed when the interface gives connection keys (keys),
+// refused otherwise.
+// ponytail: any Secret passes beside connection keys; the after-apply
+// check holds it to the one connection Secret by name.
+func composedKinds(doc producer.Binding, keys bool, composed []map[string]any) []refusal.Refusal {
 	var refs []refusal.Refusal
 	for _, d := range composed {
 		g := producer.GVK{Group: groupOf(d), Kind: kindOf(d)}
+		if g.Group == "" && g.Kind == "Secret" {
+			if !keys {
+				refs = append(refs, *refusal.New(refusal.ProducerResourceNotAllowed, "creates",
+					"the render composes a Secret, and the interface gives no outputs.keys: "+producer.Denied(g)).
+					WithCLI("compose a Secret only as the connection Secret of an interface that declares outputs.keys"))
+			}
+			continue
+		}
 		if !slices.ContainsFunc(doc.Creates, func(c producer.GVK) bool { return c.Group == g.Group && (c.Kind == "" || c.Kind == g.Kind) }) {
 			refs = append(refs, *refusal.New(refusal.ProducerResourceNotAllowed, "creates", "the render composes "+producer.KindName(g)+", which the adapter's creates does not list"))
 		}

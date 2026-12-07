@@ -7,7 +7,6 @@ target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth}
 classes:
   default: oidc-auth-envoy-gateway
 creates:
-  - {group: "", kind: Secret}
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
 outputs:
   keys: [client-secret]

@@ -7,7 +7,6 @@ target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
 classes:
   default: cache-valkey
 creates:
-  - {group: "", kind: Secret}
   - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
   - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
 outputs:

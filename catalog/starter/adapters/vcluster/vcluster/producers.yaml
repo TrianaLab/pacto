@@ -12,6 +12,5 @@ creates:
   - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
   - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
   - {group: protection.crossplane.io, kind: Usage}
-  - {group: "", kind: Secret}
 outputs:
   keys: [kubeconfig]

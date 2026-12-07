@@ -16,6 +16,5 @@ interface:
   conditions: [Ready]
   creates:
     - {group: postgresql.cnpg.io}
-    - {group: "", kind: Secret}
 configurations:
   - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}

@@ -88,8 +88,9 @@ func TestRenderLeg(t *testing.T) {
 		run     RenderRunner
 		want    refusal.Code
 	}{
-		"missing key":       {rds, fakeRender(keys[:3]), refusal.AdapterOutputMissing},
-		"kind outside":      {with(rds, AdapterFile, "{group: rds.aws.upbound.io, kind: Instance}, ", ""), fakeRender(keys), refusal.ProducerResourceNotAllowed},
+		"missing key": {rds, fakeRender(keys[:3]), refusal.AdapterOutputMissing},
+		"kind outside": {with(rds, AdapterFile, "kind: Instance", "kind: DBCluster"), fakeRender(keys),
+			refusal.ProducerResourceNotAllowed},
 		"consumer platform": {withFile(rds, PlatformFile, "instanceClass: db.t3\n"), fakeRender(keys), refusal.ExtensionOwnerMismatch},
 	} {
 		if r, _ := Render(t.Context(), iface, c.adapter, 7, c.run); r.Result != ResultFailed || !slices.Contains(renderCodes(r), c.want) {

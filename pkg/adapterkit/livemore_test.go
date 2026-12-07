@@ -73,11 +73,17 @@ func TestLiveVerifiesTheRestoreEcho(t *testing.T) {
 			}
 		}
 	})
-	secret := []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "x"}}
-	f := &fakeLive{xrd: xrd, ready: true, refs: secret, status: map[string]any{"restored": liveEcho}}
+	f := &fakeLive{xrd: xrd, ready: true, status: map[string]any{"restored": liveEcho}}
 	rep := run(t.Context(), f, iface, ad, map[string]any{"team": "shop"})
 	if rep.Result != ResultPassed || !slices.Equal(rep.Verified, []string{"restore"}) || f.secretReq != "" {
 		t.Fatalf("%+v secret read %q", rep, f.secretReq)
+	}
+	// A Secret comes only through outputs.keys: with none, a composed one fails.
+	secret := []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "x"}}
+	f = &fakeLive{xrd: xrd, ready: true, refs: secret, status: map[string]any{"restored": liveEcho}}
+	if rep := run(t.Context(), f, iface, ad, map[string]any{"team": "shop"}); rep.Result != ResultFailed ||
+		len(rep.Refusals) == 0 || rep.Refusals[0].Code != refusal.ProducerResourceNotAllowed {
+		t.Errorf("a Secret beside no outputs.keys: %+v", rep)
 	}
 	if valueAt(f.created[0], []string{"spec", "restore", "snapshot"}) != liveEcho {
 		t.Errorf("the composite asks no restore: %v", f.created[0]["spec"])

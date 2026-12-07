@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	producerpkg "github.com/trianalab/pacto/v4/pkg/producer"
 )
+
+// composedSecret matches a Composition document that composes a Secret.
+var composedSecret = regexp.MustCompile(`(?m)^\s*kind: Secret$`)
 
 // TestStarterOutputsNameTheSecretsTheyWrite: the adapters of the starters
 // that give the workload keys (postgresql, oidc-auth and cache) declare, in
@@ -53,8 +57,8 @@ func TestStarterOutputsNameTheSecretsTheyWrite(t *testing.T) {
 		}
 		// A Composition that composes the Secret writes it with its keys; one
 		// whose controller writes it (CloudNativePG's <name>-app) reports
-		// that Secret, by name, on the composite's status.
-		composes := slices.Contains(bind.Creates, producerpkg.GVK{Kind: "Secret"})
+		// that Secret, by name, on the composite's status. creates never
+		// lists the Secret (outputs.keys gives it), so the Composition says.
 		files, _ := filepath.Glob(filepath.Join(tree, e.Path, "crossplane", "composition-*.yaml"))
 		for _, f := range files {
 			data, err := os.ReadFile(f)
@@ -62,6 +66,7 @@ func TestStarterOutputsNameTheSecretsTheyWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := string(data)
+			composes := composedSecret.MatchString(text)
 			suffix := strings.TrimPrefix(want[e.Interface], "{name}")
 			switch {
 			case composes && (!strings.Contains(text, suffix) || slices.ContainsFunc(bind.Outputs.Keys, func(k string) bool { return !strings.Contains(text, k) })):

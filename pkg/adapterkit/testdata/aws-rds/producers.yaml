@@ -1,5 +1,5 @@
 producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds@sha256:5e1c000000000000000000000000000000000000000000000000000000000001
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
 classes: {small: postgresql-aws-rds-small, medium: postgresql-aws-rds-medium, large: postgresql-aws-rds-large}
-creates: [{group: rds.aws.upbound.io, kind: Instance}, {group: "", kind: Secret}]
+creates: [{group: rds.aws.upbound.io, kind: Instance}]
 outputs: {keys: [host, port, user, password, awsRds.arn]}

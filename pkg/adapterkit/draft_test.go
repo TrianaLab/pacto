@@ -191,3 +191,20 @@ func TestDraftAdapterOverFixtures(t *testing.T) {
 		t.Errorf("brownfield draft %s", d.Files[AdapterFile])
 	}
 }
+
+// TestDraftAdapterCreatesNoSecret: a ceiling that names a Secret drafts
+// creates without it, since a Secret comes only through outputs.keys.
+func TestDraftAdapterCreatesNoSecret(t *testing.T) {
+	in := draftIn(t)
+	in.Interface = withInterface(in.Interface, func(ci *contract.CanonicalInterface) {
+		ci.Creates = append(ci.Creates, contract.InterfaceResource{Kind: "Secret"},
+			contract.InterfaceResource{Group: "rds.aws.upbound.io", Kind: "Instance"})
+	})
+	doc, err := producer.ParseBinding(DraftAdapter(in).Files[AdapterFile])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []producer.GVK{{Group: "rds.aws.upbound.io", Kind: "Instance"}}; !slices.Equal(doc.Creates, want) {
+		t.Errorf("creates %+v, want %+v", doc.Creates, want)
+	}
+}

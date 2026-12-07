@@ -347,9 +347,14 @@ func (k *kit) outputs() {
 }
 
 // creates refuses each kind the adapter composes outside the interface's
-// ceiling.
+// ceiling, and one no adapter may create: a kind that grants access, or a
+// Secret, which only outputs.keys gives.
 func (k *kit) creates() {
 	for i, c := range k.doc.Creates {
+		if why := producer.Denied(c); why != "" {
+			k.refuse(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why)
+			continue
+		}
 		if !slices.ContainsFunc(k.ci.Creates, func(r contract.InterfaceResource) bool {
 			return r.Group == c.Group && (r.Kind == "" || r.Kind == c.Kind)
 		}) {

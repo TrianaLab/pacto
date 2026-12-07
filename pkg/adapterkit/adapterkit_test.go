@@ -127,6 +127,8 @@ func TestStatic(t *testing.T) {
 		{"required status not reported", iface, with(bf, prod, "connection.secretName", "connection.nope"), refusal.AdapterOutputMissing},
 		{"unprefixed extra key", iface, with(rds, prod, "awsRds.arn", "arn"), refusal.AdapterOutputUndeclared},
 		{"keyMap of no core key", iface, with(bf, prod, "keyMap: {user: username}", "keyMap: {login: username}"), refusal.AdapterOutputUndeclared},
+		{"a Secret in creates", iface, with(rds, prod, "kind: Instance}", `kind: Instance}, {kind: Secret}`),
+			refusal.ProducerResourceNotAllowed},
 		{"creates outside the ceiling", iface, with(rds, prod, "rds.aws.upbound.io", "iam.aws.upbound.io"), refusal.ProducerResourceNotAllowed},
 		{"class the interface lacks", iface, with(rds, prod, "large: postgresql-aws-rds-large", "xl: postgresql-aws-rds-large"), refusal.ClassNotOffered},
 		{"class picks no Composition", iface, with(rds, prod, "large: postgresql-aws-rds-large", "large: nope"), refusal.ClassNotOffered},

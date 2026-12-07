@@ -27,7 +27,7 @@ interface:
       - {path: secretName, required: true}
       - {path: restored, required: true, echoes: restore}
   conditions: [Ready]
-  creates: [{group: postgresql.cnpg.io}, {group: "", kind: Secret}]
+  creates: [{group: postgresql.cnpg.io}]
 configurations:
   - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
 ```

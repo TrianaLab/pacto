@@ -378,11 +378,11 @@ func (d *drafting) classes() {
 	}
 }
 
-// creates is every kind the interface's ceiling names by kind: what the
-// live leg holds the composed resources to.
+// creates is every kind the interface's ceiling names by kind, but one no
+// adapter may create: what the live leg holds the composed resources to.
 func (d *drafting) creates() {
 	for _, r := range d.ci.Creates {
-		if r.Kind != "" {
+		if r.Kind != "" && producer.Denied(producer.GVK{Group: r.Group, Kind: r.Kind}) == "" {
 			d.doc.Creates = append(d.doc.Creates, producer.GVK{Group: r.Group, Kind: r.Kind})
 		}
 	}

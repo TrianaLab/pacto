@@ -26,7 +26,6 @@ interface:
   creates:
     - {group: postgresql.cnpg.io}
     - {group: rds.aws.m.upbound.io}
-    - {group: "", kind: Secret}
 state:
   type: stateful
   persistence:

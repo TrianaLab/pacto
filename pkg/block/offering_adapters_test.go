@@ -159,7 +159,7 @@ func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
 	rds.Files = maps.Clone(rds.Files)
 	rds.Files[ProducersFile] = []byte("producer: oci://reg.io/x/crossplane/postgresql-aws-rds@" + rdsDigest + "\n" +
 		"target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}\nclasses: {small: postgresql-aws-rds-small, large: postgresql-aws-rds-large}\n" +
-		"creates: [{group: rds.aws.upbound.io, kind: Instance}, {group: \"\", kind: Secret}]\noutputs: {keys: [host, port, user]}\n")
+		"creates: [{group: rds.aws.upbound.io, kind: Instance}]\noutputs: {keys: [host, port, user]}\n")
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(rds).add(ifaceBlock(t, ""))})
 	producers := "adapter: " + rdsRepo + "@" + rdsDigest + "\nadapterValues: {region: eu-west-1}\n"
 	b, err := producer.ParseBinding([]byte(producers))

@@ -22,7 +22,6 @@ interface:
       - {path: secretName, required: true}
   conditions: [Ready]
   creates:
-    - {group: "", kind: Secret}
     - {group: "", kind: PersistentVolumeClaim}
     - {group: apps}
     - {group: "", kind: Service}

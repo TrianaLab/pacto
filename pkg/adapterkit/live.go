@@ -297,7 +297,7 @@ func (l *live) judge(ctx context.Context, at, ns string, got map[string]any) {
 			refs = append(refs, m)
 		}
 	}
-	for _, r := range composedKinds(l.doc, refs) {
+	for _, r := range composedKinds(l.doc, len(l.ci.Outputs.Keys) > 0, refs) {
 		r.Path = at
 		l.rep.Refusals = append(l.rep.Refusals, r)
 	}
