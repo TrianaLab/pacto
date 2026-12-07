@@ -11,7 +11,7 @@ export type Related = Record<string, Set<string>>;
 // The data layer sets this (fleet-neighborhood, /api/fleet/related once it lands); until then nothing relates.
 export const relations: { of: (sel: Sel) => Related | null } = { of: () => null };
 
-const ENT: Record<string, string | null> = { services: 'svc', owners: 'team', domains: 'dom', offerings: 'off', externals: 'ext', clusters: 'cl', sources: 'src', 'golden-paths': null };
+const ENT: Record<string, string | null> = { services: 'svc', owners: 'team', domains: 'dom', offerings: 'off', externals: 'ext', clusters: 'cl', sources: 'src', 'golden-paths': null, interfaces: null, adapters: null };
 export const svcLink = (v: { name: string; external?: boolean }) => (v.external ? `#/externals/${encodeURIComponent(v.name)}` : `#/services/${encodeURIComponent(v.name)}`);
 // The entity the route is about, if it is a detail page.
 export function routeEntity(): Sel | null {

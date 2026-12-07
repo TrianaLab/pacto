@@ -1,0 +1,91 @@
+// Canonical interfaces and their adapters (#600 M15a, CI11): the interfaces the catalog groups by category and family, an
+// interface's or an adapter's page and the conformance of every binding. An interface or an adapter is fleet-entities
+// kinds=interface|adapter (its canonical facts); the bindings and their conformance are on the offerings that implement
+// it (fleet-entity-detail offering, implementation.adapters), read once each. Nothing is seeded: an offering whose detail
+// does not answer leaves its bindings unknown, never none.
+import { api, type ProductEntityRef } from '../../../lib/api.ts';
+import type { components } from '../../../lib/generated/schema';
+import { cached } from '../core.ts';
+import { LIMIT } from './offerings.ts';
+
+export type Binding = components['schemas']['Fleet.AdapterBinding'];
+export type Implementation = components['schemas']['Fleet.OfferingImplementation'];
+export type Iface = { n: string; key: string; v: string; cat: string; fam: string; adapters: string[]; offerings: string[] };
+export type CanonicalPage = {
+  kind: 'interface' | 'adapter'; n: string; key: string; v: string; cat: string; fam: string; summary: string;
+  facts: components['schemas']['Fleet.CanonicalFacts'];
+  // every binding of the interface's implementing offerings, or of this adapter, with the offering that binds it
+  bindings: { offering: string; b: Binding }[];
+  // the offerings whose detail did not answer: their bindings are unknown
+  unread: string[];
+  asOf: string; partial: boolean;
+};
+
+export const ifaceOf = (r: ProductEntityRef): Iface => ({
+  n: r.label, key: r.key, v: r.canonical?.version ?? r.version ?? '', cat: r.category ?? '', fam: r.family ?? '',
+  adapters: r.canonical?.adapters ?? [], offerings: r.canonical?.offerings ?? [],
+});
+
+// The interfaces the catalog lists, or null when Pacto could not read them (unknown, never none).
+export const readInterfaces = (): Promise<Iface[] | null> =>
+  cached('canonical:interfaces', () => api.fleetEntities({ kinds: ['interface'], limit: LIMIT }).then((l) => (l.entities ?? []).map(ifaceOf), () => null));
+
+// The conformance state as the page draws it: only conformant is fine, notConformant is a contradiction and anything else
+// is unknown, never fine.
+export const CONF: Record<string, [string, string, string]> = {
+  conformant: ['ok', '✓', 'conformant'], notConformant: ['err', '✗', 'not conformant'], unknown: ['unknown', '?', 'conformance unknown'],
+};
+export const confOf = (s?: string) => CONF[s ?? ''] ?? CONF.unknown;
+// where a binding serves, in words
+export const servesOf = (b: Pick<Binding, 'environment' | 'class'>) => `${b.environment || 'every environment'}${b.class ? `, class ${b.class}` : ''}`;
+
+// The bindings of the offerings named, keep()-filtered, and the offerings whose detail did not answer.
+export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<{ bindings: CanonicalPage['bindings']; unread: string[] }> {
+  const out: CanonicalPage['bindings'] = []; const unread: string[] = [];
+  await Promise.all(offerings.map(async (o) => {
+    const d = await cached(`canonical:off:${o}`, () => Promise.resolve().then(() => api.fleetEntityDetail('offering', o)).catch(() => null));
+    const impl = d?.entity.implementation;
+    if (!impl || impl.unread) { unread.push(o); return; }
+    for (const b of impl.adapters) if (keep(b)) out.push({ offering: o, b });
+  }));
+  out.sort((x, y) => x.offering.localeCompare(y.offering) || (x.b.environment ?? '').localeCompare(y.b.environment ?? '') || (x.b.class ?? '').localeCompare(y.b.class ?? ''));
+  return { bindings: out, unread: unread.sort() };
+}
+
+// An interface's or an adapter's page by its name (or key), or null when none has it.
+export function readCanonical(kind: 'interface' | 'adapter', name: string): Promise<CanonicalPage | null> {
+  return cached(`canonical:${kind}:${name}`, async () => {
+    const l = await api.fleetEntities({ kinds: [kind], text: name, limit: 20 });
+    const r = (l.entities ?? []).find((x) => x.label === name) ?? (l.entities ?? []).find((x) => x.key === name);
+    if (!r) return null;
+    const d = await api.fleetEntityDetail(kind, r.key).catch(() => null);
+    const e = d?.entity ?? r;
+    const facts = e.canonical ?? {};
+    const key = facts.adapter ?? '';
+    const { bindings, unread } = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
+    return {
+      kind, n: e.label, key: e.key, v: facts.version ?? e.version ?? '', cat: e.category ?? '', fam: e.family ?? '', summary: e.summary ?? '', facts,
+      bindings, unread, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '', partial: !d || unread.length > 0 || d.meta.completeness === 'partial',
+    };
+  });
+}
+
+// The categories and families the filters offer, from the interfaces read, sorted.
+export function facetsOf(ifaces: readonly Iface[] | null): { cats: string[]; fams: string[] } {
+  const s = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
+  return { cats: s((ifaces ?? []).map((i) => i.cat)), fams: s((ifaces ?? []).map((i) => i.fam)) };
+}
+
+// The offerings grouped by their interface's category and family, in that order; the ones that implement no interface
+// last, under ''. One group when none implements an interface.
+export function groupsOf<T extends { cat?: string; fam?: string }>(os: readonly T[]): { label: string; items: T[] }[] {
+  const by = new Map<string, T[]>();
+  for (const o of os) { const k = o.cat ? `${o.cat}${o.fam ? ` · ${o.fam}` : ''}` : ''; by.set(k, [...(by.get(k) ?? []), o]); }
+  return [...by].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b))).map(([label, items]) => ({ label, items }));
+}
+
+// The binding edit per environment (OfferingEditPaths through block-plan): the adapter reference an environment binds, or
+// the default one with no environment. An empty ref drops the environment's override.
+export function bindingEdit(env: string, ref: string): Record<string, unknown> {
+  return env ? { [`adapters.${env}.ref`]: ref.trim() || null } : { adapter: ref.trim() };
+}

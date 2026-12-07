@@ -143,7 +143,7 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const ctxT = (host?.textContent || '').replace(/\s+/g, ' ').replace(label, '').trim().slice(0, 240);
   // on a list page a card's button names the card's item, never the page (catalog-38)
   const card = host?.matches('.dcard') ? (host.querySelector('h3')?.textContent || '').trim().split(/\s+/)[0] : '';
-  const name = r ? r.n : seg[1] || card || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
+  const name = r ? r.n : seg[1] || card || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'interfaces' ? 'interface' : seg[0] === 'adapters' ? 'adapter' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
   const person = /^(Approve|Confirm|Sign as|Accept and sign|Accept as golden path|Break glass|Delete)/i.test(label);
   const readOnly = /^(Open|View|See|Show|Details|Compare|Why|Code|Find|List)\b/i.test(label); const bk = ({ service: 'service', offering: 'offering', 'golden path': 'golden-path' } as Record<string, string>)[kind] || kind;
   // a person's action is always a decision to prepare (prepare_decision); a write never maps to a read tool
@@ -225,4 +225,4 @@ export const agentTools: Record<string, AgentTool[]> = {
   audit: [['pacto_fleet_audit', 'artifacts and referrers across every connected registry, filtered and paged', 'read-only']],
   settings: [['pacto_block_get', 'every installation setting, its value, provenance and drift (detail live)', 'read-only'], ['pacto_block_plan', 'a settings change as a diff with its impact (kind settings)', 'authoring'], ['pacto_block_publish', 'publish the signed settings declaration; sensitive settings wait for a person', 'authoring']],
 };
-export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', graph: 'overview', 'golden-paths': 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', people: 'owners', feed: 'me', glossary: 'overview' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
+export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', graph: 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', people: 'owners', feed: 'me', glossary: 'overview' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];

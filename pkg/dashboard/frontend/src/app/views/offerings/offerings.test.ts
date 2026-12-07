@@ -54,6 +54,22 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph + .builtby')).not.toBeNull();
   });
 
+  it('groups the offerings by interface category and family, filters by them and lists the interfaces (CI11)', () => {
+    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }];
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql' }), off({ n: 'redis', key: 'redis' })], ifaces } });
+    expect([...document.querySelectorAll('.off-grp')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational', 'other']);
+    expect(document.querySelector('.off-impl a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
+    expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
+    expect(document.querySelector('#off-ifaces a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [], ifaces } });
+    expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements cache');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings', { catalog: { ...cat, ifaces: null } });
+    expect(document.querySelector('.off-grp')).toBeNull();
+    expect(document.body.textContent).toContain('Pacto could not read the interfaces');
+  });
+
   it('lists the golden paths with Create service for a declared one', () => {
     show('#/offerings?tab=golden-paths', { catalog: cat });
     expect(document.querySelector('h2.fq')?.textContent).toBe('Which golden paths created the services in the fleet?');

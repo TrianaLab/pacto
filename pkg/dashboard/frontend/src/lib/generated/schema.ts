@@ -12064,6 +12064,8 @@ export interface components {
             owners: components["schemas"]["ProductRefPreview"];
             /** @description YAML that pins a range on the external system's inferred contract for a consumer that pins none, or declares the external system when no inferred contract exists */
             pin?: string;
+            /** @description What the change does to consumer portability: the adapters an implementing offering rebinds with the live resources they hold, the consumers it leaves non-portable or reaches, or the canonical offering a retired offering's consumers move to */
+            portability?: components["schemas"]["Impact.PortabilityImpact"];
             /** @description The services that provide the offering of an offering event, each with its owner */
             providers?: components["schemas"]["ProductRef"][] | null;
             /** @description How many direct consumers declare a compatibility range or accepted one, and which ranges stay unknown; absent on an event answer */

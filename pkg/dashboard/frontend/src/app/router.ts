@@ -19,7 +19,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   feed: () => import('./views/home/feed.ts'),
   changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
   ...Object.fromEntries(['build', 'welcome', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
-  offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'),
+  offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'owners', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
   delivery: () => import('./views/delivery/ViewDelivery.svelte'),

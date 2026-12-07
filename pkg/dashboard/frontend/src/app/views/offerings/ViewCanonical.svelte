@@ -1,0 +1,35 @@
+<script lang="ts">
+  // #/interfaces/<name> and #/adapters/<name> (#600 M15a, CI11): a canonical interface with its adapters and the offerings
+  // that implement it, or an adapter with the interface it implements, what it writes and where it is bound. Each binding
+  // carries its conformance as the offering gate judges it: conformant, not conformant or unknown, never assumed.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import { plural, asOfText } from '../../kit/kit.ts';
+  import { confOf, servesOf, type CanonicalPage } from '../../data/api/canonical.ts';
+
+  let { canon, name, kind }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter' } = $props();
+  const f = $derived(canon?.facts ?? {});
+  const tally = $derived(canon ? (['conformant', 'notConformant', 'unknown'] as const).map((s) => [s, canon.bindings.filter((x) => (x.b.conformance.state || 'unknown') === s).length] as const).filter(([, n]) => n) : []);
+</script>
+
+{#if !canon}
+  <div class="empty"><b>No {kind} named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Offerings</a></div>
+{:else}
+  <Crumb parts={[['Offerings', '#/offerings'], [canon.n]]} />
+  <div class="ph"><h1>{canon.n}</h1><span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}<span class="asof">{canon.asOf ? `as of ${asOfText(canon.asOf)}` : ''}</span></div>
+  <p class="purpose">{#if kind === 'interface'}What services ask for, the same on every platform: each adapter implements it on one.{:else}How the platform implements {f.interface || 'its interface'}: what it writes, where it is bound and whether it conforms.{/if}</p>
+  {#if canon.partial}<p class="more" data-partial="1">Pacto could not read every offering{canon.unread.length ? ` (${canon.unread.join(', ')})` : ''}, so a binding missing here is unknown.</p>{/if}
+  <section class="sec" aria-labelledby="cn-facts"><h2 class="h4" id="cn-facts">{kind === 'interface' ? 'The interface' : 'The adapter'}</h2>
+    <ul class="rows">
+      {#if canon.cat}<li><span class="t1">Category</span><span class="r">{canon.cat}{canon.fam ? ` · ${canon.fam}` : ''}</span></li>{/if}
+      {#if kind === 'adapter'}<li><span class="t1">Implements</span><span class="r">{#if f.interface}<a href="#/interfaces/{encodeURIComponent(f.interface)}">{f.interface}</a>{:else}<span class="more">unknown</span>{/if}</span>{#if f.implements}<span class="s mono">{f.implements}</span>{/if}</li>
+        <li><span class="t1">Writes</span><span class="r mono">{f.target || 'unknown'}</span>{#if f.adapter}<span class="s">adapter key {f.adapter}</span>{/if}</li>{/if}
+      {#if kind === 'interface'}<li><span class="t1">Adapters</span><span class="r">{#each f.adapters ?? [] as a, i (a)}{i ? ', ' : ''}<a href="#/adapters/{encodeURIComponent(a)}">{a}</a>{:else}<span class="more">none you can see</span>{/each}</span></li>{/if}
+      <li><span class="t1">Offerings</span><span class="r">{#each f.offerings ?? [] as o, i (o)}{i ? ', ' : ''}<a href="#/offerings/{encodeURIComponent(o)}">{o}</a>{:else}<span class="more">none yet</span>{/each}</span></li>
+    </ul></section>
+  <section class="sec" aria-labelledby="cn-b"><h2 class="h4" id="cn-b">Where it is bound <span class="more">{plural(canon.bindings.length, 'binding')}{#each tally as [s, n] (s)} · {n} {confOf(s)[2]}{/each}</span></h2>
+    {#if canon.bindings.length}<ul class="rows" data-bindings="1">{#each canon.bindings as x (x.offering + x.b.at + (x.b.class ?? ''))}{@const c = confOf(x.b.conformance.state)}
+      <li><a class="t1" href="#/offerings/{encodeURIComponent(x.offering)}">{x.offering}</a><span class="r"><span class="stw" title={x.b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{c[2]}</span></span><span class="s">{servesOf(x.b)}{kind === 'interface' && x.b.adapter ? ` · ${x.b.adapter}` : ''}{x.b.conformance.selfAttested ? ' · attested by its own publisher' : ''}{x.b.conformance.guarantees?.length ? ` · ${x.b.conformance.guarantees.map((g) => `${g.name} ${g.status}`).join(', ')}` : ''}</span></li>{/each}</ul>
+    {:else}<p class="more">{canon.unread.length ? 'Unknown: Pacto could not read the offerings that bind it.' : 'No offering binds it yet.'}</p>{/if}</section>
+  <Cli s="pacto fleet entities --kind {kind} --text {canon.n}" mcp="pacto_fleet_get" />
+{/if}

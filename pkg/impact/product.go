@@ -252,6 +252,8 @@ type Product struct {
 	// Advisories are the answer's possible breaks on inferred interfaces, as
 	// [Result.Advisories].
 	Advisories []InferredAdvisory `json:"advisories,omitempty" doc:"Possible breaks on interfaces only pacto.inferred.yaml names: advisory, never part of the classification. A non-BREAKING answer with one reads unverified; it never blocks or clears"`
+	// Portability is the answer's portability section, as [Result.Portability].
+	Portability *PortabilityImpact `json:"portability,omitempty" doc:"What the change does to consumer portability: the adapters an implementing offering rebinds with the live resources they hold, the consumers it leaves non-portable or reaches, or the canonical offering a retired offering's consumers move to"`
 }
 
 // ProductRevisions looks up both revisions, requires them to exist and to belong
@@ -374,6 +376,7 @@ func BuildProductOutcome(meta fleet.ProductMeta, snap *fleet.FleetSnapshot, svcK
 		Advisories:     slices.Clone(res.Advisories),
 		External:       res.External,
 		Pin:            res.Pin,
+		Portability:    res.Portability,
 	}
 	p.setSubject(snap, svcKey, res)
 	return p

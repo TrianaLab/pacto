@@ -121,3 +121,20 @@ func TestBuildProduct_UnseenLeavesEffects(t *testing.T) {
 		t.Errorf("event page = %+v", c)
 	}
 }
+
+// The product answer carries the change's portability section as the raw
+// answer holds it: the rebinds and the consumer lines.
+func TestBuildProduct_CarriesPortability(t *testing.T) {
+	snap, meta := clusterSnapshot()
+	from, to := snap.Revisions["api@1"], snap.Revisions["api@2"]
+	res := clusterResult()
+	if BuildProduct(meta, snap, from.ServiceKey, from, to, res, 0, 0).Portability != nil {
+		t.Fatal("no portability section without one")
+	}
+	res.Portability = &PortabilityImpact{Offering: "postgresql", Rebinds: []Rebind{{At: "adapters.prod.ref", From: "a", To: "b"}},
+		Lines: []PortabilityLine{{Code: "OFFERING_NOT_PORTABLE", Consumer: "web", Configuration: "db", Message: "m"}}}
+	p := BuildProduct(meta, snap, from.ServiceKey, from, to, res, 0, 0).Portability
+	if p == nil || p.Offering != "postgresql" || len(p.Rebinds) != 1 || len(p.Lines) != 1 {
+		t.Errorf("portability = %+v", p)
+	}
+}

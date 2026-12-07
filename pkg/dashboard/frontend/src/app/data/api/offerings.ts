@@ -11,6 +11,7 @@ import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind } from '../../kit/kit.ts';
 import { stateOf } from './entity.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
+import type { Iface } from './canonical.ts';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
 // p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
@@ -33,12 +34,16 @@ export type Off = {
   // the environment labels where it is available, from its detail; undefined when Pacto did not read it. envsPartial:
   // some environment's state is unknown, so a label missing from envs is unknown, never unavailable
   envs?: string[]; envsPartial?: boolean;
+  // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
+  iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;
+  // the canonical interfaces, null when Pacto could not read them (unknown, never none)
+  ifaces?: Iface[] | null;
   asOf: string; partial: boolean; limits: string[];
 };
 
@@ -187,6 +192,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: r.owner || undefined,
+    iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
   };
 }
 
@@ -273,6 +279,16 @@ export function catalog(): Promise<Catalog> {
       partial: !cons || !inf || answers.some((a) => a.meta?.completeness === 'partial' || a.truncated) || gps.inferredTemplates?.completeness === 'partial',
       limits: [...new Set(limits.filter(Boolean))],
     };
+  });
+}
+
+// The catalog's offerings of one interface category and family (fleet-entities category, family): the server keeps them
+// over every page, so a filter never narrows one page only.
+export function filteredOfferings(cat: string, fam: string): Promise<{ offerings: Off[]; total: number }> {
+  return cached(`offerings:filter:${cat}:${fam}`, async () => {
+    const [all, cons] = await Promise.all([api.fleetEntities({ kinds: ['offering'], category: cat || undefined, family: fam || undefined, limit: LIMIT }), consumableList().catch(() => null)]);
+    const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
+    return { offerings: (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))), total: all.total };
   });
 }
 

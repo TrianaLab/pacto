@@ -1,0 +1,75 @@
+// Interfaces and adapters (#600 M15a, CI11): an offering's bindings per environment with their conformance and each
+// consumer's portability, the binding edit planned and published through the offering edit paths, an adapter's page
+// and the impact panel's rebinds and portability lines.
+import { it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import Frame from '../../Frame.svelte';
+import Impl from './Impl.svelte';
+import ViewCanonical from './ViewCanonical.svelte';
+import PortLines from '../changes/PortLines.svelte';
+import { ui } from '../../ui.svelte.ts';
+import { api } from '../../../lib/api.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const at = (C: never, props: Record<string, unknown>) => { const t = document.createElement('div'); document.body.append(t); apps.push(mount(C, { target: t, props })); flushSync(); return t; };
+const bnd = (adapter: string, environment: string, state: string, reason = '') => ({ adapter, environment, at: `adapters.${environment}.ref`, ref: `oci://r/${adapter}@sha256:a`, conformance: { state, reason } });
+const impl = {
+  interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true, version: '1.0.0' },
+  adapters: [{ adapter: 'cloudnativepg', at: 'adapter', ref: 'oci://r/cnpg@sha256:a', conformance: { state: 'conformant' } }, bnd('aws-rds', 'prod', 'unknown', 'no proof read')],
+  resources: { total: 0, items: [] },
+  portability: { portable: 1, nonPortable: 1, items: [
+    { consumer: { key: 'orders', label: 'orders' }, configuration: 'db', via: 'interface', portable: true },
+    { consumer: { key: 'billing', label: 'billing' }, configuration: 'db', via: 'offering', portable: false, adapters: ['cloudnativepg'], reasons: [{ code: 'EXTENSION_NOT_PORTABLE', field: 'instances', message: 'sets an extension' }] },
+  ] },
+};
+
+it('draws each environment\'s adapter with its conformance, never an unjudged one as conformant, and each consumer\'s portability', () => {
+  const t = at(Impl as never, { impl, name: 'postgresql' });
+  const rows = [...t.querySelectorAll('[data-impl-bindings] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+  expect(rows[0]).toContain('every environment✓cloudnativepg');
+  expect(rows[1]).toContain('prod?aws-rds');
+  expect(rows[1]).toContain('no proof read');
+  const cs = [...t.querySelectorAll('[data-portability] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+  expect(cs[0]).toContain('portable');
+  expect(cs[1]).toContain('tied to cloudnativepg');
+  expect(t.querySelector('[data-portability] li:nth-child(2) .stw')!.getAttribute('title')).toContain('EXTENSION_NOT_PORTABLE');
+});
+
+it('plans the binding of one environment with its edit path and publishes the reviewed plan', async () => {
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: 'x', files: { 'producers.yaml': 'adapters:\n  prod: {}\n' }, intentDigest: 'sha256:b', refusals: [] } as never);
+  const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/postgresql:17.2.0@sha256:c', draft: false } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  const t = at(Impl as never, { impl, name: 'postgresql' });
+  t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
+  const ref = q<HTMLInputElement>('[data-bind-ref="prod"]');
+  expect(ref.value).toBe('oci://r/aws-rds@sha256:a');
+  ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  q<HTMLButtonElement>('[data-bind-plan]').click(); await settle();
+  expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' } });
+  expect(document.querySelector('[role=dialog] pre')!.textContent).toContain('prod');
+  q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
+  expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
+  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('Published oci://r/postgresql:17.2.0');
+});
+
+it('shows an adapter\'s page: the interface it implements, what it writes and each binding\'s conformance', () => {
+  const canon = { kind: 'adapter', n: 'postgresql-cloudnativepg', key: 'k', v: '1.0.0', cat: 'database', fam: 'relational', summary: '', asOf: '', partial: false, unread: [],
+    facts: { interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', adapter: 'cloudnativepg', offerings: ['postgresql'] },
+    bindings: [{ offering: 'postgresql', b: bnd('cloudnativepg', 'staging', 'notConformant', 'drift') }] };
+  const t = at(ViewCanonical as never, { canon, name: 'postgresql-cloudnativepg', kind: 'adapter' });
+  expect(t.querySelector('a[href="#/interfaces/postgresql"]')).not.toBeNull();
+  expect(t.textContent).toContain('postgresql.cnpg.io/v1/Cluster');
+  expect(t.querySelector('[data-bindings] li')!.textContent!.replace(/\s+/g, ' ')).toContain('✗not conformant');
+  const none = at(ViewCanonical as never, { canon: null, name: 'nope', kind: 'interface' });
+  expect(none.textContent).toContain('No interface named nope');
+});
+
+it('lists the rebinds over live resources and the consumer lines of a change', () => {
+  const t = at(PortLines as never, { p: { offering: 'postgresql', rebinds: [{ at: 'adapters.prod.ref', from: 'aws-rds', to: 'cloudnativepg', live: [{}] }], lines: [{ code: 'EXTENSION_NOT_APPLIED', consumer: 'billing', configuration: 'db', message: 'instances is not applied', breaking: false }] } });
+  expect(t.querySelector('details')!.open).toBe(true);
+  expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('1 live resource keep the old adapter');
+  expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning EXTENSION_NOT_APPLIED');
+});

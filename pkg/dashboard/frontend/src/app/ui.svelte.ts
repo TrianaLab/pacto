@@ -110,7 +110,7 @@ addEventListener('hashchange', () => (nav.hash = location.hash));
 
 // Which sidebar entry a route belongs to (the mockup's renderView navKey table).
 const NAV: Record<string, string> = {
-  welcome: 'build', services: 'home', owners: 'home', domains: 'home', externals: 'home', 'golden-paths': 'offerings', stages: 'delivery',
+  welcome: 'build', services: 'home', owners: 'home', domains: 'home', externals: 'home', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery',
   clusters: 'sources', people: 'home', targets: 'home', repositories: 'home', feed: 'home', me: 'home', glossary: 'home', changes: 'home',
   vulnerabilities: 'home', graph: 'home',
 };
