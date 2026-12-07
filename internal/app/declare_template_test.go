@@ -225,7 +225,8 @@ func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	}
 	// A URL the source refuses: the token never travels in clear text.
 	_, err = (&Service{}).InferredTemplate(t.Context(), "http://catalog.acme.io", "s3cret", templateSubject)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || strings.Contains(de.Message, "s3cret") {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || strings.Contains(de.Message, "s3cret") ||
+		!strings.HasSuffix(de.Served().Message, ": "+refusal.CauseHidden) || de.Served().Message == de.Message {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -250,7 +251,7 @@ func TestDeclareTemplateCatalogUnavailable(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 401, ""), "s3cret", templateSubject)
 	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnavailable || !strings.HasPrefix(de.Message, "the catalog at 127.0.0.1") ||
-		strings.Contains(de.Message, "s3cret") {
+		strings.Contains(de.Message, "s3cret") || !strings.HasSuffix(de.Served().Message, " could not be read: "+refusal.CauseHidden) || de.Served().Message == de.Message {
 		t.Fatalf("%+v", de)
 	}
 }

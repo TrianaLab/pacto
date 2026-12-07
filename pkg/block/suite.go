@@ -376,7 +376,7 @@ func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	if _, err := ReadProducers(b.Files[ProducersFile]); err != nil {
-		out = append(out, *refusal.New(refusal.ContractInvalid, ProducersFile, err.Error()))
+		out = append(out, *refusal.New(refusal.ContractInvalid, ProducersFile, "the producers file does not parse").WithCause(err))
 	}
 	for _, o := range b.Produces {
 		if o.Name == "" || strings.ContainsAny(o.Name, "=:") {

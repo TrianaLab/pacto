@@ -193,6 +193,15 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	served := err.(*dashboard.DeliveryError).Served()
 	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "Forbidden: "),
 		"the API server's text is the cause: %q served %q", err, served.Message)
+	// Delivery's own words reach a remote caller; an error it wraps (a
+	// registry, cluster or signing call) is a cause kept apart (sec-c p12 fixG).
+	err = deliveryRefusalOf(fmt.Errorf("read the Stage prod/payments: %w", errors.New("dial tcp 10.0.0.1:443: connection refused")))
+	served = err.(*dashboard.DeliveryError).Served()
+	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "10.0.0.1") &&
+		served.Message == "read the Stage prod/payments: "+refusal.CauseHidden, "a wrapped cause is kept apart: %q served %q", err, served.Message)
+	err = deliveryRefusalOf(errors.New("the Stage prod/payments holds no such operation"))
+	served = err.(*dashboard.DeliveryError).Served()
+	expect(t, served.Message == "the Stage prod/payments holds no such operation", "delivery's own words stay whole: %q", served.Message)
 	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)

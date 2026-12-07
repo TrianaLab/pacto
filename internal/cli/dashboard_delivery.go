@@ -430,8 +430,23 @@ func deliveryRefusalOf(err error) error {
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
 		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, err.Error())
 	}
-	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error())
+	// Everything else is delivery saying no to the request itself, in its
+	// own words; an error it wraps (a registry, cluster, signing or parse
+	// call) is a cause kept apart (sec-c p12 fixG).
+	return dashboard.FromRefusal(http.StatusUnprocessableEntity, ownWords(err))
+}
+
+// ownWords is err as a Refused refusal: the text err adds before the error
+// it wraps is the message, the wrapped error the cause. An error that wraps
+// none, or several, is the message whole.
+func ownWords(err error) *refusal.Refusal {
+	msg := err.Error()
+	if cause := errors.Unwrap(err); cause != nil {
+		if own, ok := strings.CutSuffix(msg, ": "+cause.Error()); ok {
+			return refusal.New(refusal.Refused, dashboard.RequestPath, own).WithCause(cause)
+		}
+	}
+	return refusal.New(refusal.Refused, dashboard.RequestPath, msg)
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {

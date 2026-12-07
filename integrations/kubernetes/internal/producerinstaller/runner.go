@@ -208,7 +208,8 @@ func (r *Runner) check(ctx context.Context, d *Declaration, mt, tag string) *ref
 		err = errors.New("it is a " + mt + " artifact")
 	}
 	if err != nil {
-		return refusal.New(refusal.ContractInvalid, d.Source(), d.Source()+" holds no producer: "+err.Error())
+		// The parse error is a cause: the log reads it, Served hides it.
+		return refusal.New(refusal.ContractInvalid, d.Source(), d.Source()+" holds no producer").WithCause(err)
 	}
 	if refs := producer.Check(doc); len(refs) > 0 {
 		return &refs[0]
