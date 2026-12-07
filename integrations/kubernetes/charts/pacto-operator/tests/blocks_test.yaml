@@ -130,3 +130,17 @@ tests:
       sources.allowedHosts: ['https://acme.io']
     asserts:
       - failedTemplate: {}
+  - it: blocks.helmRepositories renders the internal Helm repositories a person lists
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.helmRepositories:
+        - {url: 'https://charts.internal.acme.io', allowPrivate: true}
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: "helmRepositories:\n- allowPrivate: true\n  url: https://charts.internal.acme.io"}
+  - it: the schema refuses a Helm repository that is not https
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.helmRepositories:
+        - {url: 'http://charts.internal.acme.io', allowPrivate: true}
+    asserts:
+      - failedTemplate: {errorPattern: "helmRepositories"}

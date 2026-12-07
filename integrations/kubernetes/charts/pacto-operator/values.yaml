@@ -262,6 +262,12 @@ blocks:
   # stays classical until Sigstore issues post-quantum certificates, is
   # refused with `PostQuantumSignatureRequired`. See "Post-quantum readiness".
   requirePostQuantum: false
+  # -- Helm https repositories a producer import may read on a loopback,
+  # private or link-local address: `{url, allowPrivate: true}`, the same shape
+  # as a gate provider, matched by host and port (443 by default). Any other
+  # repository is read on public addresses only. Only a person changes this
+  # list. At most 16.
+  helmRepositories: []
 
 sources:
   # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,

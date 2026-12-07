@@ -874,6 +874,29 @@
           "maxItems": 16,
           "type": "array"
         },
+        "helmRepositories": {
+          "description": "Helm https repositories a producer import may read on a loopback, private or link-local address: {url, allowPrivate: true}, matched by host and port. Any other repository is read on public addresses only.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "allowPrivate": {
+                "type": "boolean"
+              },
+              "url": {
+                "maxLength": 512,
+                "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          },
+          "maxItems": 16,
+          "type": "array",
+          "x-pacto-tier": "sensitive-person"
+        },
         "publishers": {
           "description": "Publishers whose blocks are accepted on import: {identity, issuer} keyless or {key} a PEM public key, with optional kinds. Empty trusts no publisher.",
           "items": {

@@ -156,6 +156,7 @@ is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 {{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
 {{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
 {{- with $b.requirePostQuantum }}{{ $_ := set $out "requirePostQuantum" . }}{{ end }}
+{{- with $b.helmRepositories }}{{ $_ := set $out "helmRepositories" . }}{{ end }}
 {{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
 {{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}

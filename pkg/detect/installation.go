@@ -160,7 +160,7 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	}
 	if b := inst.Blocks; b != nil {
 		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs), RequirePostQuantum: b.RequirePostQuantum,
-			Sources: block.SourceSettings{AllowedHosts: slices.Clone(b.Sources.AllowedHosts)}}
+			Sources: block.SourceSettings{AllowedHosts: slices.Clone(b.Sources.AllowedHosts)}, HelmRepositories: slices.Clone(b.HelmRepositories)}
 	}
 	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
 		d.ScanMaxAge = age

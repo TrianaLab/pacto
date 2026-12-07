@@ -2,10 +2,13 @@ package block
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode"
@@ -20,6 +23,8 @@ import (
 const (
 	MaxPublishers = 32
 	MaxCatalogs   = 16
+	// MaxHelmRepositories bounds blocks.helmRepositories.
+	MaxHelmRepositories = 16
 	// maxTrustField caps an identity, issuer, name or ref; maxTrustKey a
 	// PEM public key.
 	maxTrustField = 512
@@ -70,6 +75,45 @@ type Catalog struct {
 	Issuer   string `json:"issuer" yaml:"issuer"`
 }
 
+// HelmRepository is one Helm https repository a person lists for a
+// producer import, the same shape as a gate provider: its URL and
+// whether the import may dial it on a loopback, private or link-local
+// address (an internal chart repository). Without allowPrivate, or for any
+// repository it does not list, such an address is refused at dial time.
+type HelmRepository struct {
+	URL          string `json:"url" yaml:"url"`
+	AllowPrivate bool   `json:"allowPrivate,omitempty" yaml:"allowPrivate,omitempty"`
+}
+
+// addr is the host:port r names (port 443 when it names none): an https
+// URL with a host and no user, query or fragment.
+func (r HelmRepository) addr() (string, error) {
+	u, err := url.Parse(r.URL)
+	switch {
+	case err != nil || len(r.URL) > maxTrustField:
+		return "", fmt.Errorf("url %q is not a URL of at most %d bytes", r.URL, maxTrustField)
+	case u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "":
+		return "", fmt.Errorf("url %q is not an https URL with a host and no user, query or fragment", r.URL)
+	}
+	return net.JoinHostPort(strings.ToLower(u.Hostname()), cmp.Or(u.Port(), "443")), nil
+}
+
+// PrivateHelmAddrs are the host:port pairs of the Helm repositories t
+// lists with allowPrivate: the only ones a producer import dials on an
+// internal address. None for a nil trust list.
+func (t *Trust) PrivateHelmAddrs() []string {
+	if t == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range t.HelmRepositories {
+		if a, err := r.addr(); err == nil && r.AllowPrivate {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // ParseTrust reads a trust list (the chart's blocks values, the operator's
 // blocks.yaml, --trust-file): strict, so an unknown key is refused, and
 // bounded. An empty document is an empty list, which trusts nobody.
@@ -96,6 +140,14 @@ func (t Trust) Validate() error {
 	}
 	if len(t.Catalogs) > MaxCatalogs {
 		return fmt.Errorf("trust list: %d catalogs, more than %d", len(t.Catalogs), MaxCatalogs)
+	}
+	if len(t.HelmRepositories) > MaxHelmRepositories {
+		return fmt.Errorf("trust list: %d helm repositories, more than %d", len(t.HelmRepositories), MaxHelmRepositories)
+	}
+	for i, h := range t.HelmRepositories {
+		if _, err := h.addr(); err != nil {
+			return fmt.Errorf("trust list: helmRepositories[%d]: %w", i, err)
+		}
 	}
 	if err := t.Sources.validate(); err != nil {
 		return fmt.Errorf("trust list: %w", err)

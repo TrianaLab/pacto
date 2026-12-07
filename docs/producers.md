@@ -160,6 +160,8 @@ those keys. Planning and publishing the offering checks it again against
 its signed outputs: a producer composing any other Secret is
 `ProducerResourceNotAllowed` on the CLI, over MCP and in the dashboard.
 
+### Import a Helm chart
+
 A chart from a Helm https repository is an import:
 `--start import:https://charts.example.com/<chart>@<version>`. Pacto reads the
 chart and its `.prov`, checks the signature against a publisher trusted for
@@ -167,6 +169,10 @@ the kind `producer` and the chart's sha256, and the published declaration
 names the chart in your registry by digest. A chart with no `.prov` waits
 until a person accepts its digest (`BlockSignatureUnverified`); one signed by
 a publisher not trusted for producers is `BlockPublisherNotTrusted`.
+Pacto reads a repository on public addresses only. For an internal
+repository, list it in the chart value `blocks.helmRepositories` as
+`{url: https://charts.internal.example, allowPrivate: true}`; only a person
+changes that list.
 
 ## Schema and upgrades
 

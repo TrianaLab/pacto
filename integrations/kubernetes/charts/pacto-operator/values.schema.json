@@ -1369,6 +1369,21 @@
         "requirePostQuantum": {
           "type": "boolean",
           "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
+        },
+        "helmRepositories": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "Helm https repositories a producer import may read on a loopback, private or link-local address: {url, allowPrivate: true}, matched by host and port. Any other repository is read on public addresses only.",
+          "x-pacto-tier": "sensitive-person",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url"],
+            "properties": {
+              "url": { "type": "string", "maxLength": 512, "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$" },
+              "allowPrivate": { "type": "boolean" }
+            }
+          }
         }
       }
     },
