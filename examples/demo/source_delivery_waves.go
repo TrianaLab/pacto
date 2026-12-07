@@ -92,7 +92,10 @@ func (d *demoDelivery) wavesStages() {
 	v = delivery.Verdict{Gate: delivery.GateErrorBudget, Phase: "pre", Result: delivery.Unknown,
 		Message:  "12% of the error budget is left; the Stage asks for 25%",
 		Citation: map[string]string{"code": string(refusal.ErrorBudgetLow), "min": "25"}}
-	d.simHeld(s, was, next, v, func(p *delivery.Plan) { p.ErrorBudget = b }, 15*time.Minute)
+	// the promoter judged every gate of the Stage: impact and readiness pass, the error budget is what holds it
+	passed := []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts 3.2.0"},
+		{Gate: delivery.GateReadiness, Phase: "pre", Result: delivery.Pass, Message: "readiness 82, minimum 70"}}
+	d.simHeld(s, was, next, v, func(p *delivery.Plan) { p.ErrorBudget, p.Verdicts = b, append(p.Verdicts, passed...) }, 15*time.Minute)
 }
 
 // simHeld holds a promote of to on s for a person, cited by v; more sets
