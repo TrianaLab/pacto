@@ -408,10 +408,14 @@ func (d *Delivery) Describe(ctx context.Context, stage *delivery.StageObject, di
 	return delivery.ResolveRevision(ctx, reg, repo, digest)
 }
 
-// Stage reads one Stage.
+// Stage reads one Stage. A Stage the cluster does not hold is NoStage, and
+// the error still wraps the apiserver's NotFound.
 func (d *Delivery) Stage(ctx context.Context, ns, name string) (*delivery.StageObject, error) {
 	s := &delivery.StageObject{}
 	if err := getInto(ctx, d.Dynamic.Resource(d.gvr(DeliveryGroup, "stages")).Namespace(ns), name, s); err != nil {
+		if apierrors.IsNotFound(err) {
+			err = fmt.Errorf("%w (%w)", refusal.New(refusal.NoStage, "stage", "no Stage "+name+" in namespace "+ns), err)
+		}
 		return nil, fmt.Errorf("reading Stage %s/%s: %w", ns, name, err)
 	}
 	return s, nil

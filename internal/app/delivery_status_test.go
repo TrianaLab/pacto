@@ -20,6 +20,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // statusStage is a Stage of service in env, fed by the Stage upNS/upName
@@ -395,6 +396,19 @@ func TestAuditStagesWalk(t *testing.T) {
 	})
 	if w, _ = d.auditStages(ctx, "", payments, false); walk(w) != "1 1 false [prod] 1" || w.read("test") {
 		t.Fatalf("per namespace = %s", walk(w))
+	}
+}
+
+// TestStageMissingIsNoStage: a Stage the cluster does not hold is NoStage,
+// with its next step, and the error still reads as the apiserver's NotFound.
+func TestStageMissingIsNoStage(t *testing.T) {
+	t.Parallel()
+	d, _ := statusFixture(t)
+	_, err := d.Stage(context.Background(), "team-a", "invoices-production")
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.NoStage || r.MCP != "pacto_delivery_status" || !apierrors.IsNotFound(err) ||
+		!strings.Contains(err.Error(), "reading Stage team-a/invoices-production: stage: no Stage invoices-production in namespace team-a") {
+		t.Fatalf("a missing Stage read %v (%+v)", err, r)
 	}
 }
 
