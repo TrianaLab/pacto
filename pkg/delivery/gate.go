@@ -469,19 +469,12 @@ func postJSON(ctx context.Context, client Doer, u string, limit int, body, out a
 // doJSON sends req to the provider at u and decodes a 2xx answer into out,
 // with postJSON's errors. An answer over limit bytes is refused.
 func doJSON(client Doer, req *http.Request, u string, limit int, out any) error {
-	resp, err := client.Do(req)
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err // its text repeats the url, query and all
-	}
+	resp, err := send(client, req, u)
 	if err != nil {
-		return fmt.Errorf("%s did not answer: %w", where(u), err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
-	}
 	if len(data) > limit {
 		return fmt.Errorf("%s answered more than %d MiB", where(u), limit>>20)
 	}
@@ -489,6 +482,24 @@ func doJSON(client Doer, req *http.Request, u string, limit int, out any) error 
 		return fmt.Errorf("%s answered something that is not the expected JSON", where(u))
 	}
 	return nil
+}
+
+// send sends req to the provider at u and answers its 2xx response, with
+// postJSON's errors otherwise; the caller closes the body.
+func send(client Doer, req *http.Request, u string) (*http.Response, error) {
+	resp, err := client.Do(req)
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err // its text repeats the url, query and all
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s did not answer: %w", where(u), err)
+	}
+	if resp.StatusCode/100 != 2 {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
+	}
+	return resp, nil
 }
 
 // where names a provider URL for messages: scheme, host and path, with no

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -20,7 +21,9 @@ import (
 // gate judges only the newest soak; switch to a count query once Mira offers
 // one.
 // A page of miraPageSize spans is far larger than a verdict answer, so a page
-// is bounded by miraMaxPageBytes; its rows are counted, never kept.
+// is bounded by miraMaxPageBytes on the wire and its rows are counted as they
+// stream by, never kept: the promoter holds one JSON token of a page at a
+// time (sec-c p12 F24).
 const (
 	miraPageSize     = 10000
 	miraMaxPages     = 20
@@ -243,21 +246,120 @@ func (m Mira) count(ctx context.Context, q miraQuery) (int, error) {
 	u := strings.TrimSuffix(m.URL, "/") + "/api/v1/query"
 	n := 0
 	for range miraMaxPages {
-		var page struct {
-			Rows *[]struct{} `json:"rows"` // counted, never kept
-			Next string      `json:"next"`
-		}
-		if err := postJSON(ctx, m.Client, u, miraMaxPageBytes, q, &page); err != nil {
+		rows, next, err := m.page(ctx, u, q)
+		if err != nil {
 			return 0, err
 		}
-		if page.Rows == nil {
-			return 0, fmt.Errorf("%s answered without rows", u)
-		}
-		n += len(*page.Rows)
-		if page.Next == "" {
+		n += rows
+		if next == "" {
 			return n, nil
 		}
-		q.After = page.Next
+		q.After = next
 	}
 	return 0, errMiraCap
+}
+
+// page posts q to u and counts the rows of the answer as they stream by. The
+// answer is asked for uncompressed, so miraMaxPageBytes counts the bytes on
+// the wire and a small gzip body cannot inflate past it.
+func (m Mira) page(ctx context.Context, u string, q miraQuery) (int, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(q.String()))
+	if err != nil {
+		return 0, "", fmt.Errorf("%s: the gate provider url does not parse", where(u))
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := send(m.Client, req, u)
+	if err != nil {
+		return 0, "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body := &io.LimitedReader{R: resp.Body, N: miraMaxPageBytes + 1}
+	rows, next, err := countRows(json.NewDecoder(body))
+	switch {
+	case body.N <= 0:
+		return 0, "", fmt.Errorf("%s answered more than %d MiB", where(u), miraMaxPageBytes>>20)
+	case errors.Is(err, errNoRows):
+		return 0, "", fmt.Errorf("%s answered without rows", u)
+	case err != nil:
+		return 0, "", fmt.Errorf("%s answered something that is not the expected JSON", where(u))
+	}
+	return rows, next, nil
+}
+
+// errNoRows is a Mira answer with no rows array.
+var errNoRows = errors.New("no rows")
+
+// countRows reads one Mira answer object from dec: how many elements its
+// rows array holds (the last rows key wins, as in a decode) and its next
+// cursor, skipping everything else token by token.
+func countRows(dec *json.Decoder) (n int, next string, err error) {
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return 0, "", errors.Join(err, errors.New("not an object"))
+	}
+	rows := false
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return 0, "", err
+		}
+		switch key {
+		case "rows":
+			if rows, n, err = countArray(dec); err != nil {
+				return 0, "", err
+			}
+		case "next":
+			err = dec.Decode(&next)
+		default:
+			err = skipValue(dec)
+		}
+		if err != nil {
+			return 0, "", err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return 0, "", err
+	}
+	if !rows {
+		return 0, "", errNoRows
+	}
+	return n, next, nil
+}
+
+// countArray counts the elements of the array dec is at; null is no array.
+func countArray(dec *json.Decoder) (bool, int, error) {
+	t, err := dec.Token()
+	if err != nil || t == nil {
+		return false, 0, err
+	}
+	if t != json.Delim('[') {
+		return false, 0, errors.New("rows is not an array")
+	}
+	n := 0
+	for ; dec.More(); n++ {
+		if err := skipValue(dec); err != nil {
+			return false, 0, err
+		}
+	}
+	_, err = dec.Token()
+	return true, n, err
+}
+
+// skipValue reads past the next value of dec one token at a time.
+func skipValue(dec *json.Decoder) error {
+	for depth := 0; ; {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch t {
+		case json.Delim('{'), json.Delim('['):
+			depth++
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
+		if depth == 0 {
+			return nil
+		}
+	}
 }
