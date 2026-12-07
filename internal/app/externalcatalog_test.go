@@ -248,10 +248,10 @@ func TestExtensionCancelledPullNotRemembered(t *testing.T) {
 	s := NewService(nil, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := s.orgCatalog(ctx, ref); err == nil {
+	if _, err := s.catalogs.orgCatalog(ctx, ref, s.env().now()); err == nil {
 		t.Fatal("a cancelled pull succeeded")
 	}
-	if _, err := s.orgCatalog(t.Context(), ref); err != nil {
+	if _, err := s.catalogs.orgCatalog(t.Context(), ref, s.env().now()); err != nil {
 		t.Fatalf("a cancelled caller's error was remembered: %v", err)
 	}
 }

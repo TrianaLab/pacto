@@ -150,11 +150,23 @@ func named(spec OperationSpec) bool {
 
 // samePerson compares two user names the way a person reads them. The
 // on-behalf-of name is asserted text, so " Dana@Example.com" still names
-// dana@example.com: the rules that keep the asker from deciding fail closed.
-// An empty name is nobody, so it matches no one.
+// dana@example.com, and an authenticator's username prefix does not tell
+// one person from another: "oidc:dana@example.com" is dana@example.com
+// signed in through another client. The rules that keep the asker from
+// deciding fail closed. An empty name is nobody, so it matches no one.
 func samePerson(a, b string) bool {
-	a = strings.TrimSpace(a)
-	return a != "" && strings.EqualFold(a, strings.TrimSpace(b))
+	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
+	return a != "" && (a == b || unprefixed(a) == unprefixed(b) && unprefixed(a) != "")
+}
+
+// unprefixed is name without the "<prefix>:" an authenticator puts before
+// the claim it reads (oidc:, github:), when there is one.
+func unprefixed(name string) string {
+	prefix, rest, ok := strings.Cut(name, ":")
+	if !ok || prefix == "" || strings.ContainsAny(prefix, "@/") {
+		return name
+	}
+	return rest
 }
 
 // AskedBy reports whether user asked for the change spec describes: its
@@ -413,6 +425,9 @@ type Conclusion struct {
 	Reason string
 	// Freeze says the conclusion itself freezes the Stage, for Reason.
 	Freeze bool
+	// At is when the operation concluded: a verified one stamps
+	// StageStatus.VerifiedAt with it.
+	At time.Time
 }
 
 // ApplyEffects updates a Stage's memories for the operation name (uid, spec,
@@ -451,6 +466,9 @@ func ApplyEffects(s *StageStatus, name, uid string, spec OperationSpec, st Opera
 func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStatus, c Conclusion) {
 	if c.Verification == Verified {
 		s.Verified = AddDigest(s.Verified, spec.Params.To, MaxVerified)
+		if !c.At.IsZero() {
+			s.VerifiedAt = c.At.UTC().Format(time.RFC3339)
+		}
 		if spec.Type == TypePromote && passedPublished(st.Verdicts) {
 			s.Offered = AddDigest(s.Offered, spec.Params.To, MaxOffered)
 		}

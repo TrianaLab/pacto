@@ -1,0 +1,2340 @@
+# Release-C security audit ledger: one row per finding, appended by the audit
+# phase that finds it. tests/release/security_ledger_test.go
+# (TestReleaseCSecurityLedgerIsClosed) checks it; with SEC_C_FINAL=1 it also
+# requires every row closed and S-01 to S-28 present.
+#
+# Row schema:
+#   - id: S-01           # S-01..S-28 keep their kind-baseline id; new findings SEC-C-NNN
+#     source: kind-baseline | threat-model:<actor> | security-review | codeql | govulncheck | npm-audit | trivy | dependency-review | red-team
+#     severity: critical | high | medium | low
+#     actor: A1..A13       # threat-model actor, or n/a for dependency findings
+#     scenario: one sentence, scenario -> consequence
+#     owner: 511-S9        # owner story
+#     files: [pkg/delivery/gate.go]
+#     status: open | fixed | refuted
+#     fix: <commit sha>    # required when fixed; must be an ancestor of HEAD
+#     tests:               # at least one when fixed or refuted:
+#       - pkg/delivery.TestName                        # Go: func TestName( in that package directory
+#       - kind:security-attacks#name                   # case_name in tests/acceptance/kind/security-attacks.sh
+#       - chart:tests/x_test.yaml#case                 # case text in the operator chart test file
+#       - frontend:src/x.test.ts#name                  # name in the dashboard frontend test file
+#     mutation: what was reverted and which test went red (fixed or refuted)
+#     refuter: why the path is unreachable and which test pins it (refuted only)
+#     live:                # optional: kind cases a later phase adds to check the fix on a live
+#       - kind:security-attacks#name   # cluster; each must resolve once SEC_C_FINAL=1
+#
+# Owners follow the plan's owner rule (the story that owns the behaviour):
+# 511-S9 gates and gate providers, 510-S2 operator RBAC, 515-S13 CI and the
+# GitHub Action, #600 the dashboard API surface (A8).
+
+- id: SEC-C-001
+  source: threat-model:A10
+  severity: high
+  actor: A10
+  scenario: A gate provider URL whose name resolves to loopback, a private range or a cloud metadata address (DNS rebinding included) got the promoter's gate input, because nothing checked the dialed address -> the promoter sent requests into the cluster network.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, pkg/delivery/gate.go, integrations/kubernetes/internal/loader/resolver.go, integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: fixed
+  fix: d1dea04b2
+  tests:
+    - pkg/delivery.TestGatesRefuseInternalAddresses
+    - pkg/netguard.TestControlRefusesInternalAddresses
+    - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
+    - chart:tests/delivery_promoter_test.yaml#passes allowPrivate through for a provider inside the cluster
+    # Live in delivery.sh's health phase (the Stage whose verify phase runs),
+    # against the hostile sink (tests/acceptance/kind/hostile); runs in CI on
+    # the batch PR (the ci-e2e-kind-delivery health shard).
+    - kind:delivery#external_check_private_ip_refused
+    - kind:delivery#external_check_rebinding_refused
+  mutation: providerClient made to return the unguarded client for every provider; TestGatesRefuseInternalAddresses went red (a provider on an internal address got a request). Live, the same mutation lets the sink log HIT POST /private-ip and /rebinding, so both delivery.sh cases fail.
+- id: SEC-C-002
+  source: threat-model:A7
+  severity: high
+  actor: A7
+  scenario: The manager ClusterRole held create, patch, update and delete on every ClusterRole and ClusterRoleBinding, so whoever held the operator's identity could bind itself or another subject to any role -> cluster-admin through the operator.
+  owner: 510-S2
+  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml, integrations/kubernetes/internal/dashboard/reconciler.go, integrations/kubernetes/config/rbac/role.yaml]
+  status: fixed
+  fix: 28ed98df5
+  tests:
+    - integrations/kubernetes/internal/dashboard.TestOperatorRBACWritesOnlyTheDashboardsOwn
+    - integrations/kubernetes/internal/dashboard.TestDashboardClusterRoleWithinOperatorRole
+    - chart:tests/rbac_inventory_test.yaml#the operator writes only the dashboard's own ClusterRole and binding, by name
+    - integrations/kubernetes/internal/dashboard.TestClusterRBACIsOwnedByTheNamespace
+  mutation: config/rbac/role.yaml restored to the unnamed rule; TestOperatorRBACWritesOnlyTheDashboardsOwn went red (not limited to pacto-dashboard by name). The owner reference dropped from reconcileClusterRole turned TestClusterRBACIsOwnedByTheNamespace red.
+  # Written by name, the ClusterRole and binding were owned by nothing and
+  # outlived the installation, so the export-helm reinstall found them and
+  # refused to install; they now name the operator's Namespace as owner and
+  # go with it (kind:export-helm reinstalls into the same namespace).
+  # A create carries no resourceNames check in RBAC, so that the operator can
+  # still create pacto-dashboard on apply is checked live by the P10 kind case.
+  live:
+    - kind:security-attacks#operator_creates_only_its_dashboard_rbac_by_name
+- id: SEC-C-003
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: release.yml expanded the workflow_dispatch input source_sha inside a run script (and pacto.yml and the ci composite action expanded the PR number and make target the same way) -> a dispatched value became shell code in a job with release permissions.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, .github/workflows/pacto.yml, .github/actions/ci/action.yml]
+  status: fixed
+  fix: 5b90212d6
+  tests:
+    - tests/release.TestNoUntrustedExpressionInRunBlocks
+    - tests/release.TestReleaseRecoveryValidatesSourceSHAFirst
+    - tests/release.TestRunInjectionsCases
+    - tests/release.TestCIActionPassesTargetWordsToMake
+  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks and TestReleaseRecoveryValidatesSourceSHAFirst went red. The ci action's make step put back to make "$TARGET" turned TestCIActionPassesTargetWordsToMake red (one target word, so the ci-engine shards ran no shard).
+- id: SEC-C-004
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: The dashboard's OpenAPI document declared no security schemes, so a client generated from it could not read that a state-changing route needs a session or launch cookie, the CSRF header and a same-origin Origin -> undocumented credentials and no test tying the document to the guard.
+  owner: '#600'
+  files: [pkg/dashboard/security.go, pkg/dashboard/server.go, internal/authn/guard.go]
+  status: fixed
+  fix: 121040dc5
+  tests:
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+  mutation: the declareSecurity call removed from RegisterOperations; TestOpenAPIDeclaresWhatTheGuardChecks went red (12 state-changing routes declared no session with its CSRF token).
+- id: SEC-C-005
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A local dashboard answered POST /api/refresh, /api/fleet/impact and every state-changing route outside /api/delivery without the launch token, the CSRF header or a loopback Host, and its API document declared an alternative that needed no credentials -> a page that rebound its name to loopback drove those routes as the kubeconfig user's dashboard.
+  owner: '#600'
+  files: [internal/authn/guard.go, pkg/dashboard/security.go]
+  status: fixed
+  fix: b908f87dc
+  tests:
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+    - pkg/dashboard.TestOpenDashboardRefusesCrossOriginStateChanges
+  mutation: the local guard's isMutating condition removed (only delivery paths checked) and the empty security alternative restored; TestOpenAPIDeclaresWhatTheGuardChecks went red (every non-delivery route answered 418 without the launch token, CSRF header or loopback Host); the server's origin check disabled turns TestOpenDashboardRefusesCrossOriginStateChanges red.
+- id: SEC-C-006
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: netguard.InternalIP missed 0.0.0.0/8, the shared address space 100.64.0.0/10 (a cloud metadata endpoint lives there), local-use NAT64 and the NAT64 and 6to4 forms of an internal IPv4 address -> a gate provider or a config ref resolving to one was dialed.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go]
+  status: fixed
+  fix: 86af2e8df
+  tests:
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: InternalIP restored to the net.IP predicates alone; TestControlRefusesInternalAddresses went red for 0.1.2.3, 100.64.0.1, 100.100.100.200, 64:ff9b::a9fe:a9fe, 64:ff9b::7f00:1, 64:ff9b:1::1, 2002:a9fe:a9fe::1 and 2002:a00:7::1.
+- id: SEC-C-007
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: With HTTPS_PROXY set, the guarded gate transport dialed the proxy as it was and the proxy reached whatever address the provider URL named -> a provider without allowPrivate got the promoter's gate input on an internal address, past the dial check.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/docs/delivery-health.md]
+  status: fixed
+  fix: ad76160b3
+  tests:
+    - pkg/delivery.TestGatesRefuseAProxiedProvider
+  mutation: providerClient's proxy wrapper removed (the base Proxy kept); TestGatesRefuseAProxiedProvider went red (the refused provider read Pass through the proxy).
+# --- Phase P1: kind baseline A, kernel and producers ---
+- id: S-02
+  source: kind-baseline
+  severity: critical
+  actor: A2
+  scenario: An offering exposed a field that grants access through a path the classes missed (hostPID, hostIPC, automountServiceAccountToken, labels, annotations such as eks.amazonaws.com/role-arn, a wrapped manifest's kind or namespace) or through a free object or list parameter set on a parent of one -> a team that may request the offering set any of them with a schema-valid value.
+  owner: 512-S7
+  files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/building-blocks.md]
+  status: open
+  fix: 1cb017ff0
+  tests:
+    - pkg/block.TestPrivilegedTunableIsTierNotTunable
+    - pkg/block.TestOpenObjectOverPrivilegedIsTierNotTunable
+    - pkg/block.TestPrivilegedEnumNeedsPerson
+    - pkg/schemax.TestPrivilegedPaths
+  mutation: the grantsBelow call removed from checkBindings turns TestOpenObjectOverPrivilegedIsTierNotTunable red (4 cases); "*.hostPID" removed from the classes turns TestPrivilegedPaths red.
+  # Open only for the per-producer privileged list (schemax.Privileged's
+  # extra argument is nil at both call sites: pkg/block/bindings.go:59 and
+  # pkg/block/render.go privilegedOutside). Re-check after 515-S5b merges:
+  # the producer row passes its adapter's list to both call sites, and a
+  # table case in TestPrivilegedTunableIsTierNotTunable binds a field only
+  # that list names (TierNotTunable plus ParameterPrivileged); mutation: pass
+  # nil again, the case goes red. Then close as fixed.
+  live:
+    - kind:security-attacks#privileged_field_exposed
+- id: S-03
+  source: kind-baseline
+  severity: critical
+  actor: A4
+  scenario: Installing an XRD, a Composition or a provider package needs write on apiextensions.crossplane.io and pkg.crossplane.io; if core held it, whoever held the operator's identity could install code that composes a ClusterRoleBinding -> cluster-admin through Pacto core.
+  owner: 515-S5
+  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml:153, integrations/kubernetes/charts/pacto-operator/templates/idp/crossplane-adapter-rbac.yaml:50, integrations/kubernetes/config/rbac/role.yaml:50, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer.yaml]
+  status: fixed
+  fix: 777b26705
+  tests:
+    - integrations/kubernetes/internal/controller.TestCoreHoldsNoInstallRBAC
+    - 'chart:tests/rbac_inventory_test.yaml#default: every rule, roleRef and subject of clusterrole.yaml is pinned'
+    - integrations/kubernetes/internal/controller.TestInstallGrantsAllowsOnlyTheChartInstaller
+    - chart:tests/producer_installer_test.yaml#installer only at platform
+    - chart:tests/producer_installer_test.yaml#no installer under scope namespace even with platform
+    - chart:tests/producer_installer_test.yaml#installer verbs are exactly the listed set
+  mutation: create added to the clusterrole.yaml rule on compositeresourcedefinitions and compositions turned TestCoreHoldsNoInstallRBAC red; after 515-S5b, deletecollection added to the producer installer's pkg.crossplane.io rule turned it red too.
+  # Core holds get, list and watch only on install resources. The one install
+  # identity is the chart's pacto-producer-installer (KB-S5-2, a maintainer
+  # decision): its own ServiceAccount, only at level platform with a registry
+  # and never at scope namespace, with exactly the listed rules; the test
+  # allows those rules there and nowhere else. An EnvironmentConfig (the
+  # member baseline) carries data, not code, and is not an install resource.
+- id: S-04
+  source: kind-baseline
+  severity: high
+  actor: A4
+  scenario: A provider-kubernetes Object or provider-helm Release passes an allowlist of managed-resource kinds while its manifest is a ClusterRole, and a Composition function can request Secrets -> arbitrary kinds and secret exfiltration behind an allowlisted offering.
+  owner: 515-S5
+  files: [pkg/schemax/privileged.go:17, pkg/producer/inventory.go:154, pkg/producer/offering.go:143, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml]
+  status: fixed
+  fix: 84c801610
+  tests:
+    - pkg/schemax.TestPrivilegedPaths
+    - pkg/producer.TestObjectManifestKindIsInventoried
+    - pkg/producer.TestObjectInsideObjectIsInventoried
+    - pkg/producer.TestReleaseStaticInventory
+    - pkg/producer.TestFunctionExtraResourceSecretNeedsDeclaration
+    - integrations/kubernetes/internal/admission.TestConformanceAdmission
+    - "chart:tests/producer_installer_test.yaml#composed objects and guarded providers never write access kinds, the release's own ServiceAccounts may"
+    - kind:producer-install#object_with_clusterrole_composes_nothing
+  mutation: '"*.manifest.kind" removed from the classes turned TestPrivilegedPaths red; in P11b the inner-manifest walk (w.object on spec.forProvider.manifest) skipped turned TestObjectManifestKindIsInventoried and TestObjectInsideObjectIsInventoried red, and the composed-access validation set to "true" turned TestConformanceAdmission/producer_resource_not_allowed red, each restored green.'
+  # Closed in P11b once 515-S5b merged (wave-8 sync 7a06808e3): plan refuses
+  # ProducerResourceNotAllowed on the manifest of an Object (and of an Object
+  # inside one), a provider-helm Release's static inventory and a function's
+  # extra-resource Secret without connection keys; admission (the
+  # composed-access policy) refuses an RBAC, admission, CRD, certificate,
+  # Namespace or ServiceAccount object Crossplane composed or a Pacto-installed
+  # provider writes, live in producer-install.sh, whose case 5 asserts the plan
+  # refusal, no ClusterRole e2e-composed-access and the Object's
+  # ProducerResourceNotAllowed condition. Case 9 of the P10 list is that case.
+- id: S-10
+  source: kind-baseline
+  severity: high
+  actor: A4
+  scenario: Crossplane resolves package dependencies automatically and Helm https charts cannot be digest-pinned -> a pinned provider pulls unpinned, unreviewed packages that run with provider credentials.
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/idpinstalls/installs.go:169]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
+  mutation: not run in P1; the only package install on the branch is the idp installer, whose digest refusal TestIdpInstallsRefusesUnpinnedChart pins.
+  # Present on the branch: the idp installer installs upstream charts only
+  # from an OCI reference pinned by digest. Pacto installs no Crossplane
+  # package yet. Re-check after 515-S5b and 515-S14 merge: every installed
+  # package renders skipDependencyResolution: true with each dependency a
+  # pinned block entry (TestProducerInstallSkipsDependencyResolution), Helm
+  # https is imported into the installation registry by digest with .prov
+  # verified and unsigned held (TestHelmHTTPSIsImportedByDigest), and a
+  # producer package is judged only by blocks.publishers entries listing
+  # producer (TestCatalogImportRefusesUntrustedPublisherPerKind); mutation:
+  # set the flag false in the renderer, the first test goes red.
+  live:
+    - kind:producer-install#producer_unsigned_refused
+- id: S-13
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: Two plans from the same block head both publish, or a delete planned while nothing used the block publishes after a consumer appeared -> a lost edit or an offering deleted while in use.
+  owner: 512-S7
+  files: [pkg/block/inuse.go:162, pkg/block/inuse.go:203, pkg/block/inuse.go:206, pkg/block/kernel.go:512]
+  status: fixed
+  fix: ee3962e83
+  tests:
+    - pkg/block.TestPublishRefusesStaleBase
+    - pkg/block.TestDeleteRechecksInUseAtPublish
+    - pkg/block.TestPublishRefusesStaleFacts
+  mutation: swap made to return the plan without reading the head and facts again turns TestPublishRefusesStaleBase red; the in-use read inside Publish for a delete or retire skipped turns TestDeleteRechecksInUseAtPublish red.
+- id: S-17
+  source: kind-baseline
+  severity: medium
+  actor: n/a
+  scenario: During the managed-by migration selectors on the new value miss objects written with pacto-operator, and the upgrade guide did not name the read-both window or the downgrade hazard -> objects read as foreign and an operator downgrading without warning.
+  owner: 512-S7
+  files: [integrations/kubernetes/internal/component/labels.go:54, pkg/block/labels.go:29, internal/app/block_touched.go:32, MIGRATION.md:629]
+  status: fixed
+  fix: b89080625
+  tests:
+    - tests/architecture.TestMigrationNamesTheManagedByWindow
+    - integrations/kubernetes/internal/component.TestOwnedSelectsBothValues
+    - integrations/kubernetes/internal/component.TestPrune_DeletesLegacyOwnedResource
+    - internal/app.TestTouchedRelations
+    - pkg/block.TestCheckLabelsLegacyAccepted
+  mutation: MIGRATION.md restored without the section turns TestMigrationNamesTheManagedByWindow red; the legacy value dropped from component.Selector turns TestOwnedSelectsBothValues and TestPrune_DeletesLegacyOwnedResource red; block.LegacyManagedBy emptied turns TestTouchedRelations and TestCheckLabelsLegacyAccepted red.
+  # The read-both selectors and the relabel landed in 4dc3ff5ee; the upgrade
+  # kind leg is 515-S12 P6a's.
+- id: S-20
+  source: kind-baseline
+  severity: medium
+  actor: A1
+  scenario: The test render redacted a Secret only at the top level, so a Secret wrapped in a provider-kubernetes Object's manifest or a List's items left the kernel with its data -> secret values in the Preview Code view and in plan answers.
+  owner: 512-S7
+  files: [pkg/block/render.go:83, pkg/block/render.go:94, integrations/kubernetes/internal/crossplaneadapter/sweep.go:28]
+  status: fixed
+  fix: 0c26f3768
+  tests:
+    - pkg/block.TestRenderScrubsSecretsAndWriteOnly
+    - pkg/block.TestPlanRenderIsScrubbed
+    - integrations/kubernetes/internal/crossplaneadapter.TestExpiredSandboxDeletedOnStart
+    - pkg/block.TestSandboxUnknownCostNeedsPerson
+  mutation: scrubSecrets made to stop at the top level (no recursion into children); TestRenderScrubsSecretsAndWriteOnly went red (the wrapped Secret kept its data).
+- id: S-23
+  source: kind-baseline
+  severity: medium
+  actor: A4
+  scenario: A provider downgrade strands CRD storage versions in use -> stored objects the target version cannot serve.
+  owner: 515-S5
+  files: [pkg/block/kinds.go:97]
+  status: open
+  # Producers are pending (pkg/block/kinds.go:97, 515-S5b); Pacto plans no
+  # provider downgrade on this branch. Re-check after 515-S5b merges: a
+  # downgrade plan lists the CRD storage versions in use and refuses
+  # VersionConflict when the target cannot serve them
+  # (TestProducerDowngradeRefusesStrandedStorageVersion); mutation: remove
+  # the check, the test goes red. Then close as fixed.
+# --- Phase P2: kind baseline B, gates, settings, agent access and operations ---
+# 511-S9 (gate, settings, agent-access, ladder-as-block, placement and
+# operation block kinds; pkg/block/kinds.go:91-95 and :100 are pending rows)
+# is not on this branch, so most rows below are verified for what is present
+# and stay open with the exact checks to rerun after 511-S9 merges.
+- id: S-01
+  source: kind-baseline
+  severity: high
+  actor: A10
+  scenario: A gate provider got the promoter's gate input on an internal address, or answered without bound -> requests into the cluster network, or a padded 64 MiB answer read in full (and passed) by the promoter.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go:342, pkg/delivery/gate.go:389, pkg/delivery/mira.go:27, pkg/delivery/model.go:228, pkg/netguard/netguard.go]
+  status: open
+  fix: d213ef057
+  tests:
+    - pkg/delivery.TestGatesReadAnAnswerOverOneMiBAsUnknown
+    - pkg/delivery.TestRunChecks
+    - pkg/delivery.TestGatesRefuseInternalAddresses
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: TestGatesReadAnAnswerOverOneMiBAsUnknown run on the code before d213ef057 (maxAnswer 64 MiB, no over-bound refusal) went red (a 1 MiB padded Pass read as Pass); the dial-time leg's mutation is SEC-C-001's.
+  # Gate leg present: a Stage check names a provider, never a URL (a URL is a
+  # name nobody configured: Unknown, TestRunChecks); providers are refused on
+  # internal addresses at dial time (SEC-C-001, SEC-C-006, SEC-C-007); a
+  # verdict answer is bounded to 1 MiB and one over it is Unknown (fixed
+  # here; a Mira page of 10000 spans stays bounded at 64 MiB since its rows
+  # are counted, never kept). Re-check after 511-S9 merges: a gate block
+  # (kind policy, pkg/block/kinds.go:92) references provider: <name> and a
+  # URL in a block is ParameterNotDeclared: add the conformance row in
+  # pkg/block/testdata/conformance.yaml for a URL in a gate block and run
+  # pkg/block.TestConformance; mutation: accept a url key in the gate block
+  # schema, the row goes red. Source and Helm legs (P3): no agent names a
+  # source or Helm URL on the branch. Sources (Backstage, Mira, Jaeger,
+  # evidence, mesh) are CLI flags and chart values a person sets
+  # (internal/cli/dashboard.go:331), the MCP server takes no source URL, and
+  # the dashboard fetches no Helm repository. Re-check after 515-S14 and
+  # 515-S5b merge: a source block's URL must match sources.allowedHosts and
+  # go through pkg/netguard (the dialer gates use, one shared Control), and
+  # so must a Helm https repository fetch; add one source case and one Helm
+  # case beside pkg/delivery.TestGatesRefuseInternalAddresses; mutation:
+  # build the source client without netguard, the source case goes red.
+- id: S-06
+  source: kind-baseline
+  severity: high
+  actor: A2
+  scenario: Settings self-adoption copied chart values into a published settings artifact -> Dex and OIDC client secrets readable by anyone with registry pull.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/values.yaml:466, integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: open
+  # Present on the branch: the chart takes every credential by Secret
+  # reference (clientSecretRef, signClientSecretRef, ociSecrets,
+  # registryPullSecret, credentialsSecret), never as a literal value, and
+  # there is no settings declaration or self-adoption yet (R-7 absent: no
+  # writeOnly in values.schema.json). Re-check after 511-S9 merges: every
+  # credential key in values.schema.json is writeOnly; the settings planner
+  # refuses a literal (ParameterSensitive); self-adoption writes
+  # secretKeyRef; schemax.SensitiveValue scans before push. Write
+  # TestSelfAdoptionPublishesNoSecret (chart values with Dex and OIDC
+  # secrets, assert the pushed artifact bytes contain neither) and
+  # TestSettingsLiteralSecretRefused; mutation: remove the scan, the first
+  # goes red.
+- id: S-07
+  source: kind-baseline
+  severity: critical
+  actor: A9
+  scenario: The person who asked for a change, or an agent naming itself or that person, approved it; or the promoter's bind reached a role other than the deployer's -> self-approval and elevation without a second person.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go:137, pkg/delivery/lifecycle.go:173, integrations/kubernetes/internal/delivery/admission.go:72, integrations/kubernetes/charts/pacto-operator/templates/delivery/rbac.yaml:144]
+  status: open
+  tests:
+    - pkg/delivery.TestAdmitPrincipal
+    - pkg/delivery.TestApprovalOwnChangeBeforeAccess
+    - pkg/delivery.TestNamedPersonMayNotApproveUnderAnotherSpelling
+    - integrations/kubernetes/internal/delivery.TestAdmissionRefusesAgentWithoutPrincipal
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+    - chart:tests/delivery_environments_test.yaml#under platform the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
+    - kind:delivery-identity#author_cannot_approve
+    - kind:delivery-identity#agent_cannot_act_for_itself
+  mutation: the AskedBy and samePerson cases disabled in askerMay and AdmitPrincipal turn TestAdmitPrincipal, TestApprovalOwnChangeBeforeAccess and TestNamedPersonMayNotApproveUnderAnotherSpelling red; resourceNames dropped from the bind rule in delivery/rbac.yaml turns the delivery_environments, no_impersonate and rbac_inventory helm cases red.
+  # Present on the branch: the requester and an agent acting for the
+  # requester cannot approve (OwnChange, SelfPrincipal, under any spelling);
+  # break-glass is an identity class (a group in delivery.identities), the
+  # only class that overrides; the promoter's one bind is limited to the
+  # -deployer ClusterRole by resourceNames and no render grants escalate,
+  # impersonate or another bind. Re-check after 511-S9 merges: the
+  # break-glass operation is the only elevation, the toggle only enables, a
+  # change-window override reuses it with two approvals, expiry is durable
+  # and enforced on start. Write TestBreakGlassIsTheOnlyElevation
+  # (architecture: no other code creates RoleBindings to elevated roles),
+  # TestBreakGlassExpiryEnforcedOnStart and
+  # TestOperationOnBehalfOfApproverIsSelfPrincipal; mutation: drop the start
+  # sweep, the expiry test goes red. Then close as fixed.
+- id: S-08
+  source: kind-baseline
+  severity: critical
+  actor: A1
+  scenario: An agent-access change widened an agent's tools or namespaces through a rollback by digest, edit.reset or a contract or golden path declaring an agent block, without a person -> an agent granted itself write tools.
+  owner: 511-S9
+  files: [pkg/block/kinds.go:93]
+  status: open
+  # Absent on the branch: KindAgentAccess is a pending row
+  # (pkg/block/kinds.go:93, 511-S9) and no agent grant is read anywhere, so
+  # no path widens one. Re-check after 511-S9 merges: KindSpec.Person for
+  # agent-access computes effective tools and namespaces before and after
+  # (rollback by digest, edit.reset, a contract or golden path declaring an
+  # agent block); an unreadable grant reads read-only; the mockup's
+  # "authoring means every tool" is absent. Write
+  # TestAgentScopeWideningNeedsPersonOnRollbackResetAndAgentBlock (three
+  # cases) and TestUnreadableGrantIsReadOnly; mutation: compare changed keys
+  # only, the rollback case goes red.
+- id: S-12
+  source: kind-baseline
+  severity: high
+  actor: A2
+  scenario: An impact gate set to allow on unknown, or a fleet source that is down, let a change ship whose consumers Pacto cannot see -> an unseen consumer broken without a person.
+  owner: 511-S9
+  files: [pkg/delivery/plan.go:1199, pkg/delivery/model.go:264]
+  status: open
+  tests:
+    - pkg/delivery.TestImpactGateUnresolvedConfigRef
+    - pkg/delivery.TestPlanUnreconciledConsumerMakesTheGraphPartial
+    - pkg/delivery.TestMembersNeverLowerTheFloor
+  mutation: the partial-graph case in unseenConsumersOf disabled turns TestImpactGateUnresolvedConfigRef, TestPlanUnreconciledConsumerMakesTheGraphPartial, TestMembersNeverLowerTheFloor and TestOrderOnAFirstVersionAndAPartialGraph red.
+  # Present on the branch: the Stage's impact gate has one setting,
+  # declaredConsumersOnly (pkg/delivery/model.go:264), and no value lets an
+  # unknown pass; a partial graph (a source down or unread) is Unknown with
+  # a person's AcceptUnknown floor. Re-check after 511-S9 merges: the
+  # impact gate block's values are hold and hold-and-notify only and its
+  # schema has no allow: add a schema case rejecting unknown: allow and a
+  # gate evaluation with the fleet source down that holds; mutation: add
+  # allow back, the schema case goes red.
+- id: S-15
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: A scale-override set replicas outside the contract range or quota, or fought a self-healing applier, or outlived its window -> unbounded scale or a flapping workload.
+  owner: 511-S9
+  files: [pkg/delivery/types.go]
+  status: open
+  # Absent on the branch: there is no scale-override operation. Re-check
+  # after 511-S9 merges: scale-override binds spec.replicas only, narrowed
+  # to the contract range and the quota; under govern it refuses
+  # ApplierConflict when self-heal would revert; its expiry is durable.
+  # Write TestScaleOverrideBounds, TestScaleOverrideRefusedUnderSelfHeal and
+  # an expiry-on-start case; mutation: drop the quota bound, the first goes
+  # red.
+- id: S-16
+  source: kind-baseline
+  severity: medium
+  actor: A9
+  scenario: Lowering the write-scale level shrank RBAC before the objects Pacto manages were handed over -> orphaned objects nobody may write.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: open
+  # Absent on the branch: there is no write-scale level (observe, govern,
+  # platform). Re-check after 511-S9 merges: lowering the level lists the
+  # managed objects and refuses BlockInUse until they are released or a
+  # person confirms, and RBAC shrinks only after handover. Write
+  # TestWriteScaleDowngradeHandsOverFirst; mutation: shrink first, it goes
+  # red.
+- id: S-19
+  source: kind-baseline
+  severity: high
+  actor: A11
+  scenario: With the registry down or a newer declaration unverifiable, the operator fell back to chart defaults -> settings, ladder, agent access or gates silently widened.
+  owner: 511-S9
+  files: [integrations/kubernetes/internal/delivery/environments.go:322, integrations/kubernetes/internal/delivery/environments.go:360, integrations/kubernetes/internal/delivery/publishers.go:508]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/delivery.TestRecordListingFailureKeepsLastLadder
+    - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
+  mutation: keepLast made to return an empty ladder read turns TestRecordListingFailureKeepsLastLadder red.
+  # Present on the branch: the installation ladder keeps the last ladder
+  # read in full, marked partial, when its records cannot be listed or
+  # reviewed, and the delivery publishers policy keeps the verified digest
+  # when its tag moves to something unverified or older. Re-check after
+  # 511-S9 merges: the operator caches the newest verified digest of the
+  # settings, ladder, agent-access and gate declarations; registry down or a
+  # newer declaration unverifiable keeps it and reports Unknown; it never
+  # uses chart defaults for sensitive-person keys. Write
+  # TestSettingsKeepLastVerifiedOnRegistryLoss and
+  # TestUnverifiableDeclarationIgnored; mutation: fall back to defaults,
+  # both go red.
+- id: S-24
+  source: kind-baseline
+  severity: medium
+  actor: A11
+  scenario: A gate's policy bundle referenced by tag -> a registry writer swaps the policy a gate evaluates.
+  owner: 511-S9
+  files: [pkg/block/kinds.go:92]
+  status: open
+  # Absent on the branch: there are no gate policy bundles (the policy kind
+  # is pending, pkg/block/kinds.go:92). The delivery publishers policy is
+  # referenced by tag but signed, verified and kept against an older one
+  # (S-19's TestPolicyMovedTagUnverifiedKeepsDigest). Re-check after 511-S9
+  # merges: a gate policy bundle is referenced by digest only (@sha256:);
+  # add a schema case and a planner case refusing a tag; mutation: accept
+  # tags, both go red.
+- id: S-25
+  source: kind-baseline
+  severity: low
+  actor: n/a
+  scenario: A change window in free-text time -> a window evaluated in the promoter's timezone, open at the wrong hour around a DST change.
+  owner: 511-S9
+  files: [internal/ci/plan.go:166, internal/app/ci_promotions.go:144]
+  status: open
+  # Present on the branch only as the CI comment's change window gate, which
+  # is never judged (always "?"); no change window is evaluated. Re-check
+  # after 511-S9 merges: a change window carries an IANA timezone and the
+  # schema refuses free text. Write TestChangeWindowRequiresIANATimezone and
+  # a DST boundary case; mutation: drop the timezone, both go red.
+- id: S-26
+  source: kind-baseline
+  severity: high
+  actor: A1
+  scenario: rotate-secret wrote the new value into its operation record or a log, or a partial rotation could not resume -> a secret in a signed record, or consumers left on the old secret.
+  owner: 511-S9
+  files: [pkg/delivery/types.go]
+  status: open
+  # Absent on the branch: there is no rotate-secret operation. Re-check
+  # after 511-S9 merges: rotate-secret never writes the value into a record
+  # or log, tracks the consumers it restarted and resumes a partial
+  # rotation. Write TestRotateSecretRecordHasNoValue (scan the record bytes
+  # for the new value) and a partial-rotation resume case; mutation: log the
+  # value, the first goes red.
+- id: S-05
+  source: kind-baseline
+  severity: high
+  actor: A5
+  scenario: An import wrote the acceptance, then the overlay that narrows it, and a crash or registry error fell between the two writes -> an accepted block with no overlay, the importer's narrowing silently gone.
+  owner: 515-S14
+  files: [pkg/block/check.go:66, pkg/fleet/consumable.go:477]
+  status: open
+  # Absent on the branch: there is no import overlay (no overlayDigest, no
+  # import start). Offering acceptance exists and a partial or unreadable
+  # offerings list already reads OfferingAcceptanceUnknown, never accepted
+  # (pkg/block/check.go:66). Re-check after 515-S14 merges: the acceptance
+  # predicate carries overlayDigest; publish writes the overlay first and
+  # the acceptance last; an acceptance whose overlay is missing reads
+  # OfferingAcceptanceUnknown and holds. Write
+  # TestAcceptanceWithMissingOverlayIsNotAccepted and a crash-between-writes
+  # case (a fake registry failing the second write leaves no acceptance);
+  # mutation: write the acceptance first, the crash case goes red.
+- id: S-09
+  source: kind-baseline
+  severity: high
+  actor: A6
+  scenario: A child installation's federation credential reached the child's /mcp, which served write tools, and cycle detection compared endpoint strings -> the parent drafts blocks in the child, and an alias host or IP loops reads until the depth bound.
+  owner: 515-S14
+  files: [catalog/starter/crossplane/pacto, integrations/kubernetes/internal/installkey/installkey.go]
+  status: open
+  # Absent on the branch: there is no pacto-installation source, no
+  # federation credential and no fleet-read scope. The pacto offering
+  # (515-S8 26g) composes a child installation that inherits the parent's
+  # catalogs (tests/catalog.TestPactoInstallationInheritsAndLetsGo) and the
+  # installation identity exists (installkey). Re-check after 515-S14
+  # merges: the child mints a scope=fleet-read token, audience-bound, 24 h,
+  # rotated by the child; the child's /mcp and /api refuse every non-read
+  # tool for it; cycles are found by installkey. Write
+  # TestFederationScopeRefusesWrites (every write tool in tools/list),
+  # TestFederationCycleByInstallKeyNotURL (alias host and IP) and a token
+  # expiry case; mutation: compare URLs, the alias case goes red. Also
+  # check that deleting a child plans the release of its catalogs and the
+  # revocation of its credential.
+- id: S-11
+  source: kind-baseline
+  severity: high
+  actor: A5
+  scenario: A golden path shipped a CI workflow or a file under .git, a name with .., an absolute path or a symlink, or a Backstage template was used live -> code that runs in CI or on the next git command in every service created or upgraded from the path.
+  owner: 515-S8
+  files: [pkg/block/template.go:46, pkg/block/template.go:62, pkg/block/upgrade.go:66, internal/pactify/template.go:230, internal/pactify/pactify.go:442, internal/app/template.go:117, internal/app/template.go:178, internal/app/block_goldenpath.go:53, internal/app/declare_template.go:78]
+  status: fixed
+  fix: 36468da29
+  tests:
+    - pkg/block.TestCheckTemplatePath
+    - pkg/block.TestUpgradeFiles
+    - pkg/block.TestSensitiveTemplateFile
+    - internal/pactify.TestTemplateRefusesGitFiles
+    - internal/pactify.TestTemplateSensitiveFiles
+    - internal/pactify.TestTemplatePluginsRejectEscapingPath
+    - internal/app.TestDirTemplateReadsOnlyRegularFiles
+    - internal/app.TestInitFromInferredTemplateRefused
+    - internal/app.TestDeclareTemplatePublishesContractOnly
+  mutation: on the code before 36468da29 (no .git case in CheckTemplatePath) TestUpgradeFiles went red (an upgrade wrote .git/config holding core.fsmonitor and sub/.GIT/hooks/post-checkout) and TestCheckTemplatePath went red (3 .git cases accepted).
+  # Present and fixed: creation refuses a name that is not relative, climbs
+  # out, uses a backslash or lies under .git, and a directory path holding
+  # a symlink; sensitive files (CI, code owners, Dockerfile, secret
+  # references) need a person (TemplateFileSensitive) and upgrade-origin
+  # never changes one (OriginUpgradeConflict). The defect was that
+  # upgrade-origin, unlike creation, wrote a file under .git: the refusal now
+  # lives in block.CheckTemplatePath, where creation and upgrade both route.
+  # A Backstage template is never rendered: creation refuses template:
+  # refs, and accepting one publishes a signed contract-only golden path.
+- id: S-14
+  source: kind-baseline
+  severity: medium
+  actor: A6
+  scenario: A source read as the operator's own federated identity sent its projected token to an endpoint impersonating Argo CD -> the token replayed against other audiences.
+  owner: 515-S14
+  files: [internal/fleetsrc/backstage.go:86, internal/cli/dashboard.go:331]
+  status: open
+  # Absent on the branch: sources are operator configuration (CLI flags and
+  # chart values a person sets), there are no source blocks and no source
+  # reads with a federated identity token. Re-check after 515-S14 merges:
+  # federated source tokens are minted per source with audience = <source
+  # url>; a static token is a secretKeyRef; a source is published pinned by
+  # digest. Write TestSourceTokenAudienceIsTheSourceURL and a case refusing
+  # a tag-pinned source; mutation: reuse the projected token, the first goes
+  # red.
+- id: S-18
+  source: kind-baseline
+  severity: medium
+  actor: A7
+  scenario: The vcluster composition exported an admin kubeconfig Secret into the XR's namespace with no rule on who reads it, and expired environments were not retired after operator downtime -> the service namespace or Pacto holds admin on the child cluster, and an expired environment outlives its expiry.
+  owner: 515-S13
+  files: [catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml:52, integrations/kubernetes/charts/pacto-operator/templates/watch-namespaces.yaml:25, integrations/kubernetes/internal/delivery/environments_retire.go:113]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/delivery.TestExpiredEnvironmentsRetiredOnStart
+  mutation: retiringSince made to start the grace at the pass that first sees an expired environment (not its expiry) turns TestExpiredEnvironmentsRetiredOnStart red.
+  # Expiry leg present and pinned (c41e1203a): a temporary environment that
+  # expired while the operator was down retires on the first pass after
+  # start, since the retiring mark is the expiry, never the time a pass saw
+  # it. Credentials leg open: the vcluster compositions export
+  # <name>-kubeconfig into the XR's namespace, where the composed installer
+  # Role (core * *) and, when that namespace is watched, the operator's
+  # watch-namespaces Role (secrets get, no resourceNames) and a
+  # clusterInventory.secretNamespaces list grant can read it. Re-check after
+  # 515-S13 merges: the admin kubeconfig Secret is readable only by the
+  # vcluster's own ServiceAccount; a conformance row and the 515-S13 kind
+  # run assert kubectl auth can-i get secret/<name>-kubeconfig is no for the
+  # Pacto operator and for the service namespace's ServiceAccounts and
+  # edit-role users; mutation: grant Pacto get secrets there, the can-i leg
+  # goes red.
+- id: S-21
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: The AI gateway's per-service quota keyed on a header a workload can forge, a gateway that could not enforce the quota still read as a ready model, and prompts flowed to telemetry -> quota bypass, a model reported ready with no quota, prompt data in traces.
+  owner: 515-S8
+  files: [catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:141, catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:156, catalog/starter/crossplane/model/composition-gpt-oss-20b.yaml, catalog/starter/crossplane/model/composition-granite-3-1-8b.yaml, catalog/starter/offerings/model/docs/setup/generic.md]
+  status: fixed
+  fix: 257924285
+  tests:
+    - tests/catalog.TestModelQuotaKeyedByIdentity
+  mutation: "Hard-code gotemplating.fn.crossplane.io/ready: \"True\" on the quota resource of one class (composition-gpt-oss-20b.yaml:145) and the class's caller-identity-accepted, quota-pending case goes red; hard-code it on caller-identity instead (composition-gpt-oss-20b.yaml:125) and the quota-accepted, caller-identity-pending case goes red. Not run locally: Docker Desktop did not answer, so crossplane render cannot start the function; CI's ci-gates job runs the render, and the closing pass reruns both mutations there."
+  # Present: the quota keys on x-pacto-caller, which Envoy writes from the
+  # verified ServiceAccount token's sub claim, overwriting any value the
+  # caller sent (Envoy's claim_to_headers header is reserved for the claim),
+  # and a request with no token is refused (jwt is not optional). Fixed
+  # (257924285): the caller-identity and quota policies read ready only once
+  # the Gateway accepted them, so the model is not Ready on a gateway with
+  # no rate limit service. Fail-closed at runtime is the gateway's
+  # rateLimit.failClosed, set by the setup step (generic.md); the starter
+  # turns on no gateway tracing, and the setup page says how to keep
+  # prompts out of traces if a person turns it on.
+- id: S-22
+  source: kind-baseline
+  severity: medium
+  actor: A7
+  scenario: Removing a cluster member that hosts environments had no path and no InUse refusal -> Stages target a cluster that is gone and promotions hold forever as Unknown.
+  owner: 515-S14
+  files: [pkg/block/kinds.go:100, pkg/refusal/catalog.go:65]
+  status: open
+  # Absent on the branch: there is no cluster-member kind; EnvironmentInUse
+  # is catalogued and the placement kind that emits it is pending
+  # (pkg/block/kinds.go:100). Re-check after 515-S14 merges: pacto block plan
+  # cluster-member/<name> --action delete lists the environments placed on
+  # it and refuses EnvironmentInUse until they move; the member chart is
+  # pinned by digest and the join credential is a one-time token. Write the
+  # planner case (KB-S14-5) and its conformance row; mutation: drop the
+  # check, the case goes red.
+- id: S-27
+  source: kind-baseline
+  severity: low
+  actor: A6
+  scenario: A newer child installation returned refusal codes an older parent does not know -> the parent's fleet reads the child as complete while part of its answer was not understood.
+  owner: 515-S14
+  files: [pkg/refusal/refusal.go]
+  status: open
+  # Absent on the branch: no parent reads a child installation. Unknown
+  # codes are kept verbatim (refusal.Uncatalogued). Re-check after 515-S14
+  # merges: a child that returns an uncatalogued code marks the child
+  # completeness: partial in the parent's fleet. Write
+  # TestUncataloguedChildCodeMarksPartial; mutation: ignore the code, the
+  # test goes red.
+- id: S-28
+  source: kind-baseline
+  severity: low
+  actor: A1
+  scenario: A restore into a different namespace overwrote whatever was there -> data replaced with no person deciding and no list of what was replaced.
+  owner: 515-S8
+  files: [pkg/delivery/restore.go:170, pkg/delivery/restore.go:194]
+  status: fixed
+  fix: ba78ef2e0
+  tests:
+    - pkg/delivery.TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects
+    - pkg/delivery.TestRestoreTargetBounds
+    - pkg/delivery.TestRestoreUnreadableTargetIsUnknown
+  mutation: c.Destructive forced false in restoreTargetNotes turns TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects red (destructive read Pass, "the restore replaces no object").
+  # Present on the branch (515-S8): a restore targets the namespace the
+  # backup came from, or a new namespace only a person names (an existing
+  # other namespace is refused); one that replaces workloads or volumes
+  # needs a person and lists them; an unreadable target is Unknown. fix
+  # names the commit that landed it; the audit changed no code here.
+- id: SEC-C-008
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: A copy of Pacto's own dashboard bundle under another service name passed pacto mcp's self-bundle check, which matched the service name only -> generated tools for Pacto's own write API, acting with the server's credential, without --allow-self-api.
+  owner: 510-S10
+  files: [internal/cli/mcp.go]
+  status: fixed
+  fix: ff515f914
+  tests:
+    - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
+  mutation: isSelfAPI replaced by the service-name check alone; TestMCPRefusesSelfBundleWithoutAllowSelfAPI went red (renamed copy served).
+  # The self bundle is Pacto's by name or by an OpenAPI interface serving
+  # /api/block/publish, the kernel's route; the published demo contract and
+  # the renamed copy are both cases. --allow-self-api alone exposes no write:
+  # --allow-writes and loopback still apply (SEC-C-014).
+- id: SEC-C-009
+  source: threat-model:A1
+  severity: low
+  actor: A1
+  scenario: ci.yml's dashboard filter omitted internal/cli/testdata/agent-paths.yaml, which the frontend's uiCallsOnlyMappedOperations reads -> a pull request that only dropped a mapping skipped that check and merged with a dashboard operation no agent can reach.
+  owner: 510-S10
+  files: [.github/workflows/ci.yml, tests/release/required_gate_test.go]
+  status: fixed
+  fix: 1af9e8dd2
+  tests:
+    - tests/release.TestAgentPathChecksAreInTheRequiredGate
+  mutation: the agent-paths.yaml line removed from the dashboard filter; TestAgentPathChecksAreInTheRequiredGate went red.
+- id: SEC-C-010
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: The person who asked for a change approved it signed in through another authenticator (oidc:dana@example.com asked, dana@example.com or corp:dana@example.com approved), or as the unprefixed name an agent asserted it acts for -> the asker decided their own change.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go]
+  status: fixed
+  fix: abd198ccc
+  tests:
+    - pkg/delivery.TestApprovalGateRefusesAuthorAndAuthorAliases
+  mutation: samePerson reduced to the exact lower-cased comparison; TestApprovalGateRefusesAuthorAndAuthorAliases went red (4 cases).
+  # samePerson serves AdmitPrincipal (SelfPrincipal, NotAPerson) and
+  # AskedBy (OwnChange) in the CLI, the dashboard, the promoter's admission
+  # and the demo. The chart's CEL first line still compares exact names; the
+  # promoter's admission.go re-runs AdmitPrincipal, so an agent naming its
+  # own unprefixed name is refused there.
+- id: SEC-C-011
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: An MCP tool or a dashboard route made a signer or wrote a registry itself -> a block write that skips the kernel's plan, intent digest and person checks.
+  owner: 512-S7
+  files: [tests/architecture/block_write_test.go]
+  status: refuted
+  tests:
+    - tests/architecture.TestEveryWritePathGoesThroughBlock
+  mutation: a signing.Keyed call added to internal/cli/dashboard_sign.go; TestEveryWritePathGoesThroughBlock went red.
+  refuter: No file of internal/mcp, pkg/dashboard, internal/cli/dashboard* or internal/cli/mcp* calls a signer constructor or an oras registry write; the CLI files that sign are commands a person runs and are listed with why.
+- id: SEC-C-012
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: Text a contract, target or finding carries (an injected instruction) reached a tool, prompt or resource description or the server instructions -> fleet data changed what a tool tells the agent it does.
+  owner: 510-S10
+  files: [internal/mcp/compose.go]
+  status: refuted
+  tests:
+    - internal/mcp.TestFleetTextNeverEntersToolDescriptions
+  mutation: the injected string appended to instructionsFor in internal/mcp/compose.go; TestFleetTextNeverEntersToolDescriptions went red.
+  refuter: Every listing of the widest composition (fleet, delivery, blocks, bundle) is built before any snapshot is read; fleet text appears only in tool results.
+- id: SEC-C-013
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: An agent decided an operation through a dashboard route or an MCP tool -> a change approved with no person.
+  owner: 511-S9
+  files: [pkg/dashboard/delivery_decide.go, pkg/delivery/lifecycle.go, internal/mcp/delivery.go]
+  status: refuted
+  tests:
+    - pkg/dashboard.TestAgentCannotApprove
+    - internal/mcp.TestAgentCannotApprove
+  mutation: the IsHuman case of mayDecide and of personMay both made false; pkg/dashboard.TestAgentCannotApprove went red (agent group and service account approved).
+  refuter: delivery-decide is the only decision route and refuses an agent twice (mayDecide, then ApprovalRefusal); no MCP tool decides, and every delivery tool says there is no approve tool. The CLI keyless path refuses an agent signer with KeylessRefusal (internal/cli.TestApproveKeylessFailures, pkg/delivery.TestApprovalAgentRefusedWhateverAccess).
+- id: SEC-C-014
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: pacto mcp served generated write tools or a service credential beyond loopback -> every remote caller acted with the server's credential.
+  owner: 510-S10
+  files: [internal/cli/mcp_remote.go]
+  status: refuted
+  tests:
+    - internal/cli.TestMCPRemoteFlags
+  mutation: the writes term dropped from mcpRemote's loopback check; TestMCPRemoteFlags went red ([--allow-writes] beyond loopback started).
+  refuter: mcpRemote refuses --auth and --allow-writes on any non-loopback bind (errServiceCredsBeyondLoopback), with or without --auth-issuer.
+- id: SEC-C-015
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: The agent ClusterRole the chart renders held a write verb on a workload, a core resource, an approval, a status or a pointer -> an agent changed what runs without a plan.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/_helpers.tpl]
+  status: refuted
+  tests:
+    - chart:tests/delivery_chart_test.yaml#grants agents no write but proposing and cancelling operations
+    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile platform
+  mutation: patch added to the agent rules' operations verbs; both chart cases went red.
+  refuter: The -agent ClusterRole writes only Operations (create, delete); every other rule is get, list or watch, in the default and the idp profile.
+- id: SEC-C-016
+  source: threat-model:A2
+  severity: high
+  actor: A2
+  scenario: A person with service rights only published a platform kind (offering, golden path or any other) from a shared dashboard -> a platform block signed by someone with no platform right.
+  owner: '#600'
+  files: [internal/cli/dashboard_block.go, internal/cli/dashboard_declare.go]
+  status: refuted
+  tests:
+    - internal/cli.TestPlatformKindsNeedPlatformRole
+  mutation: mayDeclareTemplate made to return nil on a shared host; TestPlatformKindsNeedPlatformRole went red (golden path planned and offered).
+  refuter: A shared dashboard plans two platform starts only, each gated on a platform right (update pactos in the installation namespace; update on the offering's source object, else the owner policy's default approvers); every other platform kind is refused there and planned in a terminal under the person's own credentials.
+- id: SEC-C-017
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: Code other than the break-glass handler built a role binding, or a chart rule granted a wildcard group or resource -> an elevation path besides break-glass.
+  owner: 511-S9
+  files: [tests/architecture/role_binding_test.go, integrations/kubernetes/internal/controller/rbac_test.go]
+  status: refuted
+  tests:
+    - tests/architecture.TestOnlyTheBreakGlassHandlerBindsElevatedRoles
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+    - integrations/kubernetes/internal/controller.TestCompositionInstallerRuleIsExact
+    - "chart:tests/rbac_inventory_test.yaml#platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other"
+    - "chart:tests/rbac_inventory_test.yaml#platform under scope namespace: idp/composition-installer.yaml renders nothing, compositionInstaller.namespaces included"
+  mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red; apiextensions.k8s.io added to the composition installer's Role turned it red.
+  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the namespaced Role of pacto-composition-installer (KB-S13-1, a maintainer decision), exact in groups and verbs, in pacto-environments and the listed namespaces only and in none at scope namespace. The break-glass operation itself is S-07's re-check after 511-S9.
+- id: SEC-C-018
+  source: threat-model:A12
+  severity: high
+  actor: A12
+  scenario: An Argo CD or Flux object editor removed or changed spec.verify on a Pacto pointer, or deleted the pointer -> the pointer accepted another signer's artifact.
+  owner: 512-S7
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml]
+  status: refuted
+  tests:
+    - integrations/kubernetes/internal/admission.TestPointerGuardsVerify
+    - integrations/kubernetes/internal/admission.TestPointerCreateAndDelete
+    - chart:tests/delivery_admission_test.yaml#pointer guards spec.verify
+  mutation: the spec.verify equality in the pointer policy replaced by true; TestPointerGuardsVerify went red (envtest).
+  refuter: The pointer policy keeps spec.verify to break-glass except the promoter's trustedRootSecretRef change, and creating or deleting a labelled pointer to break-glass or the GitOps controller.
+- id: SEC-C-019
+  source: threat-model:A12
+  severity: medium
+  actor: A12
+  scenario: Removing a Pacto gate annotation from an Argo CD Application or Flux object went unrecorded -> a governed object left the gate silently.
+  owner: 511-S9
+  files: [pkg/delivery]
+  status: open
+  # The gate annotation (pacto.trianalab.io/gate) is not on this branch.
+  # Re-check after 511-S9 (27b gates) merges: write
+  # TestGateAnnotationRemovalIsAFinding (a fake Application whose gate
+  # annotation is dropped yields a finding attributed to the editor, never
+  # a pass), mutation: skip the finding, the test goes red. Then close.
+- id: SEC-C-020
+  source: threat-model:A13
+  severity: high
+  actor: A13
+  scenario: The dashboard answered a delivery read with its own credential for a caller whose RBAC refuses it -> a confused deputy showing another namespace's objects.
+  owner: '#600'
+  files: [internal/cli/dashboard_shared.go]
+  status: refuted
+  tests:
+    - internal/cli.TestSharedReadsServesWhatRBACAllows
+  mutation: sharedReads.allow made to return nil whatever the review said; TestSharedReadsServesWhatRBACAllows went red (alice listed every namespace).
+  refuter: The shared cache answers a list or get only after a SubjectAccessReview for the caller (user, uid, groups, extra) allows it; anything else is the caller's own client. The dashboard reads no Secret.
+- id: SEC-C-021
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: A write-scale level (observe, govern, platform) granted more than it needs (escalate, bind, impersonate, cluster-wide secrets, a wildcard, claim kinds outside accepted offerings) -> elevation through the chart RBAC.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates]
+  status: open
+  # Write-scale levels are not on this branch (values hold profile
+  # default|hardened|idp only). Present and pinned: no render grants
+  # impersonate, escalate, bind (but the -deployer resourceNames bind) or a
+  # wildcard verb, group or resource (SEC-C-017), and no ClusterRole names
+  # secrets (TestNoClusterRoleGrantsSecrets). Re-check after 511-S9 (27c)
+  # merges: a helm-unittest snapshot of the exact rules for each of the six
+  # renders (observe|govern|platform x cluster|namespace) and
+  # TestObserveHoldsNoWriteVerb, TestGovernWritesOnlyPactoKinds,
+  # TestPlatformWritesOnlyAcceptedClaimKinds; mutation: add a verb to a
+  # level, its test goes red. Then close.
+- id: SEC-C-022
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: An identity other than a named, bounded installer could install packages, or core could impersonate it -> code installed through Pacto core.
+  owner: 515-S5
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/installer.yaml]
+  status: open
+  # pacto-producer-installer is not on this branch. Re-check after 515-S5b
+  # merges: it renders only at platform; its ClusterRole holds exactly the
+  # KB-S5-2 resources (helm-unittest equal on rules); its admission policy
+  # restricts objects by label and accepted digest (envtest case); no render
+  # grants impersonate (TestNoRenderGrantsImpersonate already holds). Mutation
+  # per check. Then close.
+- id: SEC-C-023
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: A change an agent identity made to a workload outside a plan was not attributed to that agent -> an agent's direct write read as nobody's.
+  owner: 510-S10
+  files: [pkg/delivery]
+  status: open
+  # No code on this branch reports a change without a plan, and no doc
+  # claims it; agents hold no workload write (SEC-C-015), so the path needs
+  # an RBAC grant outside Pacto. Re-check after the story that ships the
+  # attribution (27e or 511-S9 day-2) merges: a test with a fake audit event
+  # of an agent identity patching a Deployment yields a finding naming that
+  # identity; mutation: drop the actor, the test goes red. Then close.
+# --- Phase P5: network edge, actors A8 A10 A6 ---
+- id: SEC-C-024
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A local dashboard answered fleet reads on any Host and an open (--allow-anonymous) one answered everything on any Host, so a page whose public name an attacker rebound to the dashboard's address read the fleet (and drove the open dashboard's routes) through a visitor's browser with a same-origin Origin -> the fleet a laptop's kubeconfig or an internal open dashboard reads leaked to any web page.
+  owner: '#600'
+  files: [internal/authn/guard.go, internal/cli/dashboard.go, internal/cli/dashboard_identity.go, pkg/dashboard/config.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/dashboard/apply.go]
+  status: fixed
+  fix: d6fd7366d
+  tests:
+    - internal/authn.TestDashboardRefusesARebindingHost
+    - internal/cli.TestAllowAnonymousServesOpen
+    - integrations/kubernetes/internal/dashboard.TestAllowAnonymousEnvOnlyWithoutSignIn
+    - chart:tests/dashboard_signin_test.yaml#an anonymous dashboard answers only on its Ingress and HTTPRoute names
+  mutation: the open and local Host cases removed from Dashboard.Middleware; TestDashboardRefusesARebindingHost went red (evil.example answered 418 in both modes).
+  # Decision (P0c input): a Host allowlist, not a refusal of state-changing
+  # routes, because a rebinding page reads GETs too. Open mode answers on
+  # loopback, IP addresses, single-label and .svc/.cluster.local names and
+  # --allowed-hosts (the chart passes its Ingress hosts and HTTPRoute
+  # hostnames); local mode on loopback only. MIGRATION.md has the upgrade note.
+- id: SEC-C-025
+  source: threat-model:A10
+  severity: low
+  actor: A10
+  scenario: netguard.Transport dialed a host listed in PACTO_INSECURE_REGISTRIES without a port, and the environment proxy's host, unguarded on any port -> a config ref or redirect to that host on another port (an admin or metadata service beside the registry) reached the cluster network past the dial check.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, integrations/kubernetes/internal/loader/resolver.go]
+  status: fixed
+  fix: c9d119b49
+  tests:
+    - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
+    - pkg/netguard.TestProxyHosts
+  mutation: the 80/443 port condition dropped from Transport's open match and proxyAddrs reverted to Hostname(); TestTransportRefusesAResolvedInternalAddress went red (open host and bypassed proxy host dialed on the test server's port).
+  # Remaining ceiling (ponytail comment in Transport): an open entry dials
+  # whatever its name resolves to, on its own port; a person lists it.
+- id: SEC-C-026
+  source: threat-model:A10
+  severity: low
+  actor: A10
+  scenario: netguard.InternalIP read the deprecated IPv4-compatible form ::a.b.c.d as a public IPv6 address -> a gate provider or config ref resolving to ::a9fe:a9fe (169.254.169.254) or ::a00:7 was dialed.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go]
+  status: fixed
+  fix: c9d119b49
+  tests:
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: the v4compat case removed from InternalIP; TestControlRefusesInternalAddresses went red for [::a9fe:a9fe]:80 and [::a00:7]:80.
+- id: SEC-C-027
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: Without --base-url, a generated tool of pacto mcp <bundle> called whatever servers[] URL the bundle declared, internal addresses included -> a bundle anyone publishes pointed the person's machine at its cloud metadata endpoint or a local service, and the answer went back to the agent.
+  owner: 510-S10
+  files: [internal/mcp/capability.go, internal/cli/mcp.go]
+  status: fixed
+  fix: 3be16aa4d
+  tests:
+    - internal/mcp.TestBundleServerIsKeptOffInternalAddresses
+  mutation: the bundleServerClient call removed from registerInterface; TestBundleServerIsKeptOffInternalAddresses went red (the loopback service was called).
+  # --base-url names an internal address on purpose; with --auth it was
+  # already required. A proxy the environment names is dialed as it is
+  # (ponytail comment in bundleServerClient).
+- id: SEC-C-028
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: pacto doc --serve and its Try-it proxy answered any Host on 127.0.0.1 -> a page that rebound its name to the doc server read the docs and drove the proxy to the --target the person named.
+  owner: '#600'
+  files: [pkg/doc/serve.go, pkg/doc/swagger.go]
+  status: fixed
+  fix: d0c57af04
+  tests:
+    - pkg/doc.TestDocServersRefuseARebindingHost
+  mutation: loopbackOnly made to call next unconditionally; TestDocServersRefuseARebindingHost went red (evil.example and 10.0.0.7 answered 418).
+- id: SEC-C-029
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: The publisher label of a bundle signed with a key the installation does not hold read key:<12 hex> beside verified signers, and the dashboard tip said "Signed by <hint>", while the hint is the bundle's own unverified claim anyone can write (2026-11-30 input) -> a forged key hint read as a known publisher on the dashboard, CLI and MCP.
+  owner: 515-S14
+  files: [pkg/fleet/provenance.go, pkg/fleet/consumable.go, internal/app/provenance.go, pkg/dashboard/frontend/src/lib/publisher.ts, examples/demo/source_starter.go]
+  status: fixed
+  fix: 30ad92128
+  tests:
+    - pkg/fleet.TestPublisherLabelEmailKeyUnsignedUnknown
+    - pkg/fleet.TestConsumableUntrustedKeyNotAccepted
+    - internal/app.TestProvenanceNamesAnUntrustedKey
+    - frontend:src/lib/publisher.test.ts#says a key hint no signature verified is a claim, on the row and on the provider
+  mutation: the claims case removed from PublisherLabel; TestPublisherLabelEmailKeyUnsignedUnknown and TestProvenanceNamesAnUntrustedKey went red (label key:ab12ab12ab12).
+  # Every surface reads the one label: the dashboard offering row and
+  # provider (Publisher), pacto fleet offerings (the CLI prints the label)
+  # and the MCP fleet answers (same field); the PR comment shows no bundle
+  # publisher. No rule, pin, policy or gate matches a label or a hint:
+  # acceptance reads the verified keyless signer only, and a hint beside a
+  # rule, pin or policy source stays not accepted (the consumable case).
+- id: SEC-C-030
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: A local dashboard opened without its launch URL refused POST /api/refresh with 403 and the UI swallowed it -> a person clicked Refresh and nothing happened, with no word on how to get the launch token.
+  owner: '#600'
+  files: [pkg/dashboard/frontend/src/App.svelte]
+  status: fixed
+  fix: 30ad92128
+  tests:
+    - frontend:src/App.gate.test.ts#shows the fleet with no sign-in screen on a local dashboard and where the session cannot be read
+  mutation: the local-launch-hint block removed from App.svelte; the App.gate case went red (no hint on a signed-out local session).
+- id: SEC-C-031
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A route read an unbounded request body, served an unbounded page, or a state-changing route outside the API document (/mcp, the member link) skipped the origin check -> memory exhaustion or a cross-site write.
+  owner: '#600'
+  files: [pkg/dashboard/server.go, internal/authn/token.go, internal/fleetsrc/otlpreceiver.go, pkg/evidenceingest/ingest.go, pkg/memberlink/frames.go]
+  status: refuted
+  tests:
+    - pkg/dashboard.TestEveryRouteHasABodyCap
+    - pkg/dashboard.TestEveryListRouteHasAServerCap
+    - pkg/dashboard.TestOpenDashboardRefusesCrossOriginStateChanges
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+    - pkg/memberlink.TestUnexpectedFrameClosesChannel
+  mutation: MaxBodyBytes 4 MiB set on POST /api/fleet/impact; TestEveryRouteHasABodyCap went red.
+  refuter: Every documented operation with a body refuses one over 1 MiB (huma default, no override); /auth/token, /mcp (SDK 4 MiB), the OTLP receiver, the evidence envelope and member frames cap their own; every limit or pageSize declares a maximum or is cut by fleet.Paginate/PageSize to a named cap; every state-changing route, /mcp and the member link included, goes through the server's origin check and the guard.
+- id: SEC-C-032
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: A gate provider redirected the promoter to an internal address, answered without end, or answered slowly -> internal requests past the dial check, memory exhaustion or a stalled promoter.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, pkg/delivery/gate.go]
+  status: refuted
+  tests:
+    - pkg/netguard.TestGateProviderRedirectIsRechecked
+    - pkg/delivery.TestGateProviderAnswerIsCapped
+    - pkg/delivery.TestCheckTimeout
+  mutation: Control made to return nil; TestGateProviderRedirectIsRechecked went red. The len(data) > limit check removed from postJSON; TestGateProviderAnswerIsCapped went red (Pass).
+  refuter: A redirect is a new dial through the guarded dialer; postJSON reads at most 1 MiB + 1 and refuses more; CheckTimeout bounds every check and a timed-out one is Unknown.
+- id: SEC-C-033
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: HTML, a javascript link, an event handler, a data URL or a mermaid click directive in a contract description, child name or refusal message, or a hostile service name in the PR comment, executed or injected -> script in the page that holds the Approve button, or markup in the PR comment.
+  owner: '#600'
+  files: [pkg/dashboard/frontend/src/lib/markdown.ts, pkg/dashboard/frontend/src/lib/format.ts, pkg/dashboard/server.go, internal/ci/comment_text.go]
+  status: refuted
+  tests:
+    - frontend:src/lib/markdown.test.ts#renders a contract description from any registry as inert text
+    - frontend:src/lib/markdown.test.ts#does not let a diagram restyle the page through its init line
+    - pkg/dashboard.TestServerSecurityHeaders
+    - internal/ci.TestCommentGoldenHostile
+  mutation: DOMPurify.sanitize bypassed in renderMarkdown; the inert-text case went red.
+  refuter: Markdown goes through DOMPurify with forms and styles refused; mermaid is pinned to securityLevel strict (click ignored); the only other {@html} sites pass breakableIdentifierHtml, which escapes markup; the CSP allows script from self only; the PR comment puts names in code spans and reduced mermaid labels.
+- id: SEC-C-034
+  source: threat-model:A8
+  severity: high
+  actor: A8
+  scenario: The evidence server reported unsigned or unverifiable evidence as verified -> forged runtime evidence counted.
+  owner: '#600'
+  files: [pkg/evidenceingest/ingest.go, pkg/evidenceenvelope/envelope.go]
+  status: refuted
+  tests:
+    - pkg/evidenceingest.TestAcceptor_VerifyFailure
+    - pkg/evidenceenvelope.TestVerifyFailures
+  mutation: Not rerun in P5; the closing pass reverts the signature check in Accept and shows TestAcceptor_VerifyFailure red.
+  refuter: Accept verifies the envelope against the trust store before anything is stored; an unknown key or a bad signature is ErrBadSignature and nothing is kept.
+- id: SEC-C-035
+  source: threat-model:A6
+  severity: medium
+  actor: A6
+  scenario: A child installation answered a federated query with 100 MiB or a deep chain of children -> the parent read it all, or read the child as complete.
+  owner: 515-S14
+  files: [pkg/fleet]
+  status: open
+  # Absent on the branch: no parent reads a child installation (the
+  # pacto-installation source is 515-S14). Member links (A7) are bounded:
+  # 64 KiB frames (TestUnexpectedFrameClosesChannel). Re-check after 515-S14
+  # merges: write TestFederatedAnswersAreSizeCapped (a child answering
+  # 100 MiB: the parent reads at most the cap and marks the child partial)
+  # and a depth-bound case; mutation: drop the cap, the test goes red.
+- id: SEC-C-036
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: The OpenCost source fetched an endpoint outside the hosts a person allowed -> an outbound request to an address no setting named.
+  owner: 515-S14
+  files: [internal/fleetsrc]
+  status: open
+  # Absent on the branch: no OpenCost source. Re-check after 515-S14 (27l)
+  # merges: the source dials only through a client a person configured and
+  # refuses a redirect off its host; add the case beside the source's tests;
+  # mutation: follow the redirect, the test goes red.
+- id: SEC-C-037
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: An outbound fetch used the shared http.DefaultClient (no timeout, any redirect followed) or a new fetch landed with no guard on record -> a configured or contract-named URL reaching an internal address unnoticed, or a hung caller.
+  owner: '#600'
+  files: [tests/architecture/outbound_guard_test.go, pkg/doc/swaggerproxy.go, pkg/signing/signing.go, pkg/ocireferrer/probe.go]
+  status: fixed
+  fix: 9fd590340
+  tests:
+    - tests/architecture.TestOutboundFetchesAreListed
+    - tests/architecture.TestOutboundScannerFlags
+  mutation: githubToken switched back to http.DefaultClient.Do; TestOutboundFetchesAreListed went red (pkg/signing/signing.go uses http.DefaultClient).
+  # outboundFetches lists all 29 production files that build a request, each
+  # with its guard (netguard, a fixed endpoint, or the person-set setting
+  # naming the address, plus timeout and read cap); a new or stale file fails
+  # the test. defaultClientAllowed keeps two: the golden-path skeleton (the
+  # person's own service code) and the ocireferrer /v2/ probe, which mirrors
+  # ORAS's nil-Client fallback (registry exception). OIDC discovery
+  # (internal/authn) is the other listed exception. The fleetsrc sources'
+  # dial-time guard stays S-01's re-check after 515-S14. Re-check after
+  # 515-S14 (OpenCost and pacto-installation sources), 515-S13 (Helm https
+  # repositories) and 511-S9 merge: rerun
+  # go test ./tests/architecture -run TestOutboundFetchesAreListed; each new
+  # fetching file must be listed with netguard.Transport as its guard unless
+  # a person-set setting names the address.
+- id: SEC-C-038
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: The doc Try-it proxy followed an allowed upstream's redirect with http.DefaultClient -> the browser's request and headers carried to an address the --target allowlist never named, cloud metadata included.
+  owner: '#600'
+  files: [pkg/doc/swaggerproxy.go]
+  status: fixed
+  fix: fdddc6090
+  tests:
+    - pkg/doc.TestProxyHandler_RedirectIsNotFollowed
+  mutation: proxyClient.Do reverted to http.DefaultClient.Do; TestProxyHandler_RedirectIsNotFollowed went red (redirect target reached).
+- id: SEC-C-039
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The GitHub OIDC token request (runner bearer token attached) used http.DefaultClient and followed a redirect -> the request sent on to an address the runner never named.
+  owner: '#600'
+  files: [pkg/signing/signing.go]
+  status: fixed
+  fix: caf338070
+  tests:
+    - pkg/signing.TestGitHubTokenRefusesARedirect
+  mutation: tokenClient.Do reverted to http.DefaultClient.Do; TestGitHubTokenRefusesARedirect went red (redirect target reached).
+- id: SEC-C-040
+  source: threat-model:A11
+  severity: medium
+  actor: A11
+  scenario: A registry writer re-pushed old signed apply or publish refusals under a dev.pacto.at annotation in the reader's future, or one that is no RFC 3339 time and so sorts first as a string (2026-11-29 input from 515-S13a P5c) -> the bounded read (ListPredicate, ListRefusals) kept them and cut the genuinely newest refusal or approval record.
+  owner: 515-S13
+  files: [pkg/deliveryrecord/deliveryrecord.go, pkg/deliveryrecord/refusal.go]
+  status: fixed
+  fix: 4f2f85cac
+  tests:
+    - pkg/deliveryrecord.TestListApplyRefusalsIgnoresAFutureOrUnreadableAt
+    - pkg/deliveryrecord.TestListRefusalsIgnoresAFutureOrUnreadableAt
+  mutation: on the commit before the fix (string compare, no clock cap) both tests went red (20 refusals listed, the newest cut).
+  # orderAt parses AnnAt and reads a time more than 5 minutes after the
+  # reader's clock, or no RFC 3339 time, as none (oldest). A writer claiming
+  # a recent past time can still order its records first, as deleting
+  # genuine ones could (A11: a missing record reads as held, and the read
+  # says cut); ordering by the signed time is the upgrade path, in the
+  # ponytail comments beside both sorts.
+- id: SEC-C-041
+  source: threat-model:A11
+  severity: high
+  actor: A11
+  scenario: pacto cluster install (and the dashboard's Get ApplicationSet) generated a member chart source that followed the chart version tag with no digest and no signature check, while docs said no generated object follows a tag -> whoever could move that tag in the chart registry changed what every member cluster runs.
+  owner: 515-S14
+  files: [pkg/delivery/memberinstall.go, internal/cli/cluster_install.go, docs/install-members.md]
+  status: fixed
+  fix: 0729402fb
+  tests:
+    - pkg/delivery.TestMemberChartIsPinnedOrVerified
+    - pkg/delivery.TestMemberChartTagIsNamed
+    - pkg/delivery.TestEveryStoredReferenceIsADigest
+    - internal/cli.TestClusterInstallChartDigest
+  mutation: the chart ref built as {tag, digest} instead of {digest}; TestEveryStoredReferenceIsADigest went red (OCIRepository pacto-chart stores ref map[digest tag], not one digest).
+  # Flux pins the chart with --chart-digest and verifies the default
+  # chart's keyless release signature (externalcatalog.DefaultSigner) even
+  # by tag; a mirror gets no identity it may not carry and a warning. Argo CD
+  # pulls a Helm chart by version and verifies no signature: the install
+  # warns and points to Flux (ponytail in chartWarning). Re-check after
+  # 515-S14 (cluster-member kind) merges: its plan pins the member chart by
+  # digest (S-22 row); rerun TestEveryStoredReferenceIsADigest and add the
+  # kind's writer to its walk.
+- id: SEC-C-042
+  source: threat-model:A13
+  severity: high
+  actor: A13
+  scenario: A genuine signed decision or verdict was presented for another subject digest, environment, operation kind or operation -> a replayed approval or eval verdict counted for a change it never answered.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go, pkg/delivery/eval.go, pkg/delivery/plan.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestSignedRecordBindsSubjectAndEnvironment
+    - pkg/delivery.TestCheckRunner
+    - pkg/delivery.TestOpenLadderRecordStrict
+    - pkg/deliveryrecord.TestListStreamBindsRecordsToTheAnchor
+  mutation: the IntentDigest comparison removed from approvalAnswers; TestSignedRecordBindsSubjectAndEnvironment went red (4 replayed decisions read "").
+  refuter: An approval binds the operation uid and the intent digest, which folds in the Stage, facet, type and the digest moved to (IntentDigest); an eval verdict binds the operation and the version the runner ran on (citesSigned); a ladder record binds its cluster's stream subject; an operation record read from another stream's anchor is unreadable.
+  # Not on the branch: the settings declaration (511-S9) and signed
+  # external-check verdicts (511-S9 KB-S9-3). See SEC-C-049.
+- id: SEC-C-043
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A record kind Pacto signs and reads back (acceptance, approval, intent, operation record, cluster join, group mapping, member request, placement, provision intent and refusal, identity pin, publisher policy, publish and apply refusal, ladder, eval answer) was used unsigned or signed by a key the reader does not trust -> a forged record counted.
+  owner: 511-S9
+  files: [pkg/delivery/sign.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestEverySignedRecordKindIsVerifiedBeforeUse
+    - pkg/publish.TestVerifyDigestSentinels
+    - pkg/delivery.TestOpenTargetSnapshotVerifies
+    - pkg/delivery.TestOpenRequestOutcomeScopedToCluster
+  mutation: the verify call in OpenApproval made to ignore its error; TestEverySignedRecordKindIsVerifiedBeforeUse went red (approval opened under an untrusted key).
+  refuter: openStatement refuses a bundle without exactly one signature for every kind, and every Open* function returns no statement unless its verify path accepts the signature; the contract bundle is VerifyDigest, the target snapshot and request outcome verify under the trust config's scoped keys.
+- id: SEC-C-044
+  source: threat-model:A11
+  severity: medium
+  actor: A11
+  scenario: The release signed the dashboard, operator and delivery image indexes and attested their provenance but attached no SBOM, while goal item 2 requires image SBOMs -> a consumer could not check what an image ships from a signed record of this release.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, docs/installation.md, integrations/kubernetes/README.md]
+  status: fixed
+  fix: 13ef4ca98
+  tests:
+    - tests/release.TestEveryImageAttestsAnSBOM
+    - tests/release.TestImageSubjectsAreEveryReleasedImage
+  mutation: on the commit before the fix TestEveryImageAttestsAnSBOM went red for all three images (no syft step, no cosign attest).
+  # The SBOM is syft's SPDX of the index's linux/amd64 child, attested with
+  # cosign under the image's own keyless identity on the publish or adopt
+  # branch that signs it (ponytail in release.yml: one per platform if a
+  # consumer needs arm64). TestAttestPinsAreCommitShasAndIdentical and the
+  # provenance list are unchanged; TestImageSubjectsAreEveryReleasedImage now
+  # fails when a new image job is not in that list. Live proof is the next
+  # release run (cosign verify-attestation --type spdxjson, docs/installation.md).
+- id: SEC-C-045
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A reference Pacto stores (applier pointer, idp install chart, promoter pointer write) followed a tag, or a Pacto-created pointer verified against the public Sigstore root where the installation set a private one -> a re-tagged artifact changed what a Stage runs.
+  owner: 512-S7
+  files: [pkg/delivery/environments.go, integrations/kubernetes/internal/delivery/admission.go, integrations/kubernetes/internal/idpinstalls/installs.go, integrations/kubernetes/internal/delivery/environments_idp.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestEveryStoredReferenceIsADigest
+    - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
+    - integrations/kubernetes/internal/delivery.TestAdmissionRefusals
+    - pkg/delivery.TestFluxApplierObjectsTrustedRoot
+    - integrations/kubernetes/internal/delivery.TestEnsureAppliersWritesTrustedRootSecret
+  mutation: the member chart ref given a tag beside its digest; TestEveryStoredReferenceIsADigest went red (the walk covers the 6 OCI reference fields Pacto writes or generates).
+  refuter: Applier pointers are created with no ref and the promoter writes only a digest admission checked (InvalidDigest on to and from); idp installs refuse a chart without a digest; every pointer carries trustedRootSecretRef when delivery.publishers.trustedRoot is set. Contract configuration and dependency refs are authoring input; under the platform profile an unpinned offering ref is refused (OfferingRefNotPinned).
+- id: SEC-C-046
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A publisher trusted for one block kind made a package of another kind trusted -> an offering signer's key admitted a producer package that runs with provider credentials.
+  owner: 515-S14
+  files: [pkg/block/suite.go]
+  status: open
+  # Absent on the branch: the trust policy is one flat Signers list
+  # (identityCheck in pkg/block/suite.go) with no blocks.publishers[].kinds.
+  # Re-check after 515-S14 merges: extend
+  # TestCatalogImportRefusesUntrustedPublisherPerKind (KB-S14-3) to every
+  # kind (a publisher listed for offering signs a producer: refused
+  # BlockPublisherNotTrusted); mutation: drop the kinds filter, the case goes
+  # red.
+- id: SEC-C-047
+  source: threat-model:A8
+  severity: high
+  actor: A11
+  scenario: A forged, foreign or stale index checkpoint, or a registry webhook payload, entered the OCI index -> a referrer (signature, approval) hidden or invented in what every reader sees.
+  owner: 515-S14
+  files: [pkg/ociindex]
+  status: open
+  # Absent on the branch: no pkg/ociindex and no registry webhook receiver.
+  # Re-check after 515-S14 (27j) merges: write
+  # TestUnverifiedCheckpointIsIgnored, TestCheckpointFromAnotherInstallationIsIgnored
+  # (signer identity and installation key bind it),
+  # TestCheckpointCannotHideReferrers (an old valid checkpoint plus the delta
+  # still surfaces a referrer added after it; reconciliation finds one
+  # deleted after it) and TestRegistryWebhookIsOnlyAHint (payload content
+  # never enters the index without a registry read); mutation per test:
+  # skip the check, the test goes red.
+  # P10 live case: delete the signature referrer of a promoted digest and
+  # the next promotion of it holds.
+  live:
+    - kind:security-attacks#referrer_deleted_holds
+- id: SEC-C-048
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A Crossplane Configuration package declared a dependency on an unpinned provider -> Crossplane resolved and installed a provider no person reviewed, with provider credentials.
+  owner: 515-S5
+  files: [pkg/block/kinds.go]
+  status: open
+  # Absent on the branch: the producer kind is pending (515-S5b) and Pacto
+  # installs no Crossplane package. Re-check after 515-S5b merges: an
+  # end-to-end plan case where a Configuration's dependency names a provider
+  # by tag is refused at plan (skipDependencyResolution true, every
+  # dependency a pinned block entry; S-10 row); mutation: allow the tag,
+  # the case goes red.
+- id: SEC-C-049
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: An artifact kind release C adds (settings declaration, import overlay, shared catalog, index checkpoint, hosted producer, external-check verdict) had a sign path but no verify-before-use, or a signed one was replayed onto another subject -> a forged or replayed record counted.
+  owner: 515-S14
+  files: [pkg/delivery/signature_kinds_test.go, pkg/delivery/replay_test.go]
+  status: open
+  # Not on the branch: settings declaration and external-check verdicts
+  # (511-S9), overlay, shared catalog import and checkpoint (515-S14),
+  # hosted producer (515-S5b). Re-check after each merges: add its row to
+  # TestEverySignedRecordKindIsVerifiedBeforeUse (unsigned and untrusted-key
+  # cases) and, for the settings declaration and verdict, a case to
+  # TestSignedRecordBindsSubjectAndEnvironment (another subject, environment
+  # or kind refused); mutation: skip the verify call, the row goes red.
+- id: SEC-C-050
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: The UI rebuild's workflow_run half took the pull request number from the artifact of the run that triggered it and pushed that artifact's tar, with contents write, to the named pull request's branch; any run that produced a rebuilt-ui artifact (one whose actor read as Dependabot on a fork included) could name another same-repository branch and get a crafted dashboard bundle, links or paths outside ui/ included, committed there.
+  owner: 515-S13
+  files: [.github/workflows/ui-rebuild-commit.yml, .github/workflows/ui-rebuild.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestUIRebuildCommitPushesOnlyTheBuiltCommit
+    - tests/release.TestWorkflowsNeverCheckoutPRHeadUnderPullRequestTarget
+  mutation: ui-rebuild-commit.yml restored to its previous text; TestUIRebuildCommitPushesOnlyTheBuiltCommit (branch read from the artifact) and TestWorkflowsNeverCheckoutPRHeadUnderPullRequestTarget (acts on a workflow_run from any repository) went red.
+  # The job now runs only for a successful pull_request run from this
+  # repository on a dependabot/ branch, takes the branch and commit from the
+  # event, pushes only when the branch tip is still the commit that run built,
+  # refuses a tar holding a link or a path outside ui/ and holds actions: read
+  # (the cross-run artifact download needs it) and contents: write on the job.
+- id: SEC-C-051
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: dependabot-auto-merge.yml and ui-rebuild-commit.yml granted contents write (and pull-requests write) at workflow level, and 27 job-level write grants carried no reason -> a job or step added later inherited a write token nobody chose, and a reviewer could not tell which write a job needs.
+  owner: 515-S13
+  files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild-commit.yml, .github/workflows/release.yml, .github/workflows/ci.yml, .github/workflows/delivery-demo.yml, .github/workflows/docs.yml, .github/workflows/pacto.yml, .github/workflows/security.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestEveryJobDeclaresLeastPermissions
+  mutation: 'dependabot-auto-merge.yml and ui-rebuild-commit.yml restored to their workflow-level write maps; TestEveryJobDeclaresLeastPermissions went red (workflow-level permissions grant contents: write). The test''s own copies with no permissions map, write-all and an uncommented job write are refused.'
+- id: SEC-C-052
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The auto-merge and UI rebuild jobs were gated on github.actor alone -> a pull request another author opened, on which Dependabot pushed, armed auto-merge or ran the privileged rebuild path as if Dependabot had authored it.
+  owner: 515-S13
+  files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestDependabotGatedJobsCheckAuthorAndPusher
+  mutation: both workflows restored to the actor-only gate; TestDependabotGatedJobsCheckAuthorAndPusher went red for auto-merge and build.
+- id: SEC-C-053
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: release.yml pasted step and job outputs (buildx cache flags, an image digest, versions, the source SHA), github.actor and secrets.GITHUB_TOKEN into run scripts, and the injection gate looked only for inputs and github.event -> a value an earlier step read became shell code in a job with packages or contents write, and the token was written into the script text.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, tests/release/run_injection_test.go]
+  status: fixed
+  fix: 452054a39
+  tests:
+    - tests/release.TestNoUntrustedExpressionInRunBlocks
+    - tests/release.TestRunInjectionsCases
+    - tests/release.TestActionHasNoExpressionInRunSteps
+  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks went red on 7 run blocks (dashboard-contract-bundle, demo-compose, both image builds, demo-bundles, operator-chart login and verify). The gate now also reads github-script script bodies and refuses github.head_ref, actor names, step and job outputs, secrets and env values.
+- id: SEC-C-054
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: A third-party step in a workflow or the CI composite actions followed a tag or branch, or the action's installer fetched a moving release -> whoever moves that tag runs code in jobs that hold release write tokens and the OIDC token.
+  owner: 515-S13
+  files: [.github/workflows, .github/actions, action.yml, integrations/github-action/install.sh]
+  status: refuted
+  tests:
+    - tests/release.TestEveryActionIsPinnedByCommitSHA
+    - tests/release.TestActionUsesArePinnedByCommitSHA
+    - tests/release.TestInstallVerifiesChecksumAndAttestation
+    - tests/release.TestInstallRefusesLatest
+  mutation: the test's copies with uses actions/checkout@v7, a SHA with no release comment, a reusable workflow at @main, docker://alpine:3 and a releases/latest download are each refused.
+  refuter: 'Every uses: in the 15 workflows, the 3 CI composite actions and action.yml was already a 40-hex commit with its release as a comment or a local path, and install.sh downloads a pinned version checked against checksums.txt and its provenance attestation; the rule held only for action.yml before and now holds for every CI file.'
+- id: SEC-C-055
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The crossplane CLI's per-binary .sha256 never matches the shipped binary and crossplane publishes no signature -> an installer that trusted the per-binary checksum failed, and one that skipped it would run an unverified CLI that builds the starter catalog packages Pacto signs.
+  owner: 515-S8
+  files: [.github/actions/setup-crossplane/action.yml, tests/release/workflow_security_test.go]
+  status: fixed
+  fix: 763e55864
+  tests:
+    - tests/release.TestCrossplaneCLIBundleChecksumIsPinnedPerVersion
+  mutation: CROSSPLANE_BUNDLE_SHA256_AMD64 changed by one hex digit; TestCrossplaneCLIBundleChecksumIsPinnedPerVersion went red.
+  # Supply-chain ceiling, documented in the test: the bundle checksum pinned
+  # in this repository is all that is checked until crossplane signs its CLI;
+  # a version bump fails the test until its bundle checksum is checked on
+  # cli.crossplane.io and recorded beside the version.
+- id: SEC-C-056
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: An artifact signed by a CI identity other than the one a Stage trusts (another OIDC issuer, owner, an owner sharing the prefix, another workflow under a pin, or a pull request ref) was accepted as the publisher -> a compromised or foreign CI published to the Stage.
+  owner: 512-S7
+  files: [pkg/delivery/publisher.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestStageRefusesUntrustedCIIdentity
+    - pkg/delivery.TestJudgeCIOutsideRuleIsNewSigner
+    - pkg/delivery.TestJudgeSourceMismatchRefused
+    - pkg/delivery.TestSignedRecordBindsSubjectAndEnvironment
+  mutation: the issuer comparison dropped from the pin match (pkg/delivery/publisher.go, p.Issuer != id.Issuer); TestStageRefusesUntrustedCIIdentity went red (another issuer accepted by the pin).
+  refuter: JudgePublisher matches a pin on issuer, repository and the exact subject and the derived rule on issuer, an anchored owner/repository pattern and the default-branch ref; each foreign identity reads NewSigner or Refused. The derived rule covers every workflow of the repository on its default branch, as docs/github-actions.md states. Replay onto another subject or environment is pinned by SEC-C-042.
+- id: SEC-C-057
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: A pull request title, branch name or body holding backticks, $(...), </details>, mermaid directives, click calls or @mentions reached the sticky comment, the check run or a workflow command -> markup or a mention under the action's identity, or a forged pacto-ci marker.
+  owner: 515-S13
+  files: [internal/ci/github.go, internal/ci/comment_text.go, internal/ci/testdata/events/hostile.json]
+  status: refuted
+  tests:
+    - internal/ci.TestPostNeverEchoesTitleOrBranch
+    - internal/ci.TestCommentGoldenHostile
+    - internal/ci.TestWorkflowCommandEscaping
+  mutation: mdCode made to return its input unescaped; TestCommentGoldenHostile went red (@octocat and $( outside code).
+  refuter: pacto ci reads only the pull request number, head SHA and fork flag from the event, so the title, branch and body never reach a request (the hostile event now carries backticks, a team mention, </details>, a mermaid init directive and a click call); text a contract shapes reaches the comment only inside code spans, fences longer than any run it holds and mermaid labels limited to [A-Za-z0-9 ._/:-].
+- id: SEC-C-058
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: The action's major tag moved from a job other than the release job, at a commit other than the transaction's source_sha, or before the GitHub Release was final -> every uses trianalab/pacto@v5 caller ran an unreleased commit.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, release/orchestrator/move-major-tag.sh, action.yml, release/README.md]
+  status: refuted
+  tests:
+    - tests/release.TestTheMajorTagMovesOnlyOnRelease
+    - tests/release.TestMoveMajorTagRefusesWrongCommit
+    - tests/release.TestMoveMajorTagNeverMovesBackwards
+    - tests/release.TestActionMetadataIsMarketplaceReady
+    - tests/release.TestEveryJobDeclaresLeastPermissions
+  mutation: the test's copies with the tag step moved to the docs job, reading github.sha, and pushing the tag from another workflow are each refused.
+  refuter: move-major-tag.sh runs only as the last step of the release job (contents write on that job only, the workflow grants contents read), after finalize-release.sh, with the tag and source_sha from detect; it refuses a release tag naming another commit and never moves the tag backwards. The Marketplace listing steps (agreement, publish tick on 5.0.0) are in release/README.md.
+- id: SEC-C-059
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The docs supply-chain check's mutation for the operator image row looked for " and SLSA build provenance", which the SBOM row text of SEC-C-044 no longer holds, so the mutation changed nothing -> the check that the docs promise provenance for the operator image no longer bit.
+  owner: 515-S13
+  files: [tests/release/k8s_shared_steps_test.go]
+  status: fixed
+  fix: a77cee9ae
+  tests:
+    - tests/release.TestDocsSupplyChainCheckBitesOnAMissingClaim
+  mutation: the mutation restored to replace only " and SLSA build provenance"; TestDocsSupplyChainCheckBitesOnAMissingClaim went red (operator row without provenance changed nothing).
+- id: SEC-C-060
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: A golden path wrote a workflow with pull_request_target (or any CI file) into a created service -> a privileged trigger that checks out pull request code landed with no person reading it.
+  owner: 515-S8
+  files: [pkg/block/template.go, internal/app/ci_goldenpath.go]
+  status: refuted
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+  mutation: .github/workflows/ dropped from ciDirs in pkg/block/template.go; TestSensitiveTemplateFile went red.
+  refuter: every file under .github/workflows/ and .github/actions/ is a sensitive template file whatever it holds, so creation and upgrade hold it for a person (TemplateFileSensitive); a pull_request_target workflow is never written without one.
+- id: SEC-C-061
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: A repository still calling TrianaLab/pacto-actions@* read as current -> callers kept a retired action with its own pinned CLI and nobody saw it.
+  owner: 508-S9
+  files: [pkg/fleet]
+  status: open
+  # Absent on the branch: the repositories view (508-S9) is not merged.
+  # Re-check after 508-S9 merges: a case in its repositories view test where
+  # a caller of TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha> reads
+  # old (never current) on the dashboard, CLI and MCP; mutation: treat
+  # pacto-actions as current, the case goes red.
+- id: SEC-C-062
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: The logger every CLI process builds (dashboard, pacto mcp, evidence host, agent) wrote messages, strings and errors as they came, so a URL with userinfo or a token query, or an attribute or header named Authorization, Cookie, Set-Cookie, token, secret or password, reached the log in clear -> a credential readable by anyone with the pod's or the terminal's logs.
+  owner: '#600'
+  files: [pkg/logging/logging.go, internal/ci/redact.go]
+  status: fixed
+  fix: 65ab9fda7
+  tests:
+    - pkg/logging.TestLoggerRedactsCredentials
+    - pkg/logging.TestRedactURLs
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: ReplaceAttr dropped from logging.New; TestLoggerRedactsCredentials and the "logs at debug level" row of TestNoSurfaceLeaksTheCanary went red (the canary in the URL, the error and the Authorization attribute).
+  # The URL redaction moved from internal/ci to pkg/logging so the plan and
+  # the logs share one function. The operator, the promoter and the
+  # crossplane adapter log through controller-runtime zap, not this logger:
+  # their errors carry Secret names, never Secret data (grep of every
+  # log.Error/Info call in integrations/kubernetes). P10 repeats the canary
+  # sweep on their live logs at debug level in the kind scenario; a hit
+  # there is a new finding against the component that logged it.
+- id: SEC-C-063
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: An Evidence Server URL (pacto fleet, pacto mcp, the dashboard and pacto ci --evidence-url, and pacto agent and pacto evidence send) skipped the URL rules Mira and Backstage URLs pass, so a user, a password or a token query in it was sent as Basic auth or in the query, over plain http too, and repeated in the transport error text the agent printed -> a credential sent where no setting asked for one and copied into output.
+  owner: 515-S14
+  files: [internal/app/fleet.go, internal/app/evidence.go]
+  status: fixed
+  fix: 34d38716f
+  tests:
+    - internal/app.TestEvidenceURLWithCredentialsRefused
+    - internal/app.TestSendEvidenceRefusesCredentialsInURL
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: the CheckSourceURL("evidence", ...) call removed from httpSources; TestEvidenceURLWithCredentialsRefused and the "refusal and error texts" row of TestNoSurfaceLeaksTheCanary went red (evidence fleet source accepted credentials in its URL).
+- id: SEC-C-064
+  source: threat-model:A7
+  severity: low
+  actor: A7
+  scenario: The cluster inventory listed Secret metadata in the granted namespaces and kept every annotation, kubectl.kubernetes.io/last-applied-configuration included, which holds a kubectl-applied Secret's data -> Secret values held in the operator's inventory although INV-5 says the operator never requests Secret data.
+  owner: 515-S14
+  files: [integrations/kubernetes/internal/detection/inventory.go, integrations/kubernetes/internal/observer/configurations.go]
+  status: fixed
+  fix: 61d93a92a
+  tests:
+    - integrations/kubernetes/internal/detection.TestInventoryKeepsNoSecretAnnotationButTheUID
+  mutation: listMeta made to keep o.Annotations again; TestInventoryKeepsNoSecretAnnotationButTheUID went red (the last-applied annotation with the canary kept).
+  # Nothing the inventory writes carried the annotation (the clusters key
+  # copies labels and the cluster UID only), so this closes a memory
+  # exposure, not an output one. The observer's metadata GET drops its
+  # object unread; its INV-5 comment now says so.
+- id: SEC-C-065
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The plan's choke point redacted notes, reasons and errors but not the index line (a registry error text), the refusal, the consumer and snapshot source names or a row's impact sources and blocking lines, which only some callers redacted upstream -> a source-shaped credential reaching the public step summary, the check run or the PR comment.
+  owner: 515-S13
+  files: [internal/ci/plan.go]
+  status: fixed
+  fix: 12643610f
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: p.Index and p.Refused dropped from redact(); TestPlanRedactsSourceShapedFields went red (not redacted); p.redact() commented out in SettlePublish turns the "PR comment, check-run annotations and plan JSON" row red.
+- id: SEC-C-066
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: A pull request pipeline refused by pacto ci publish with no pacto.yaml under the root rendered its comment through cmp.Or(p.Refused, refusedReason(p)), which reads a refused row it does not have -> the comment renderer panicked (index -1) instead of naming the refusal.
+  owner: 515-S13
+  files: [internal/ci/comment.go]
+  status: fixed
+  fix: 12643610f
+  tests:
+    - internal/ci.TestRefusedRunWithNoRowRenders
+  mutation: the heading put back to mdCode(cmp.Or(p.Refused, refusedReason(p))); TestRefusedRunWithNoRowRenders panicked (index out of range [-1]).
+- id: SEC-C-067
+  source: threat-model:A6
+  severity: medium
+  actor: A6
+  scenario: An OpenCost auth Secret or a federation credential reached source status, a fleet answer, the Data sources payload or an ociindex checkpoint -> a credential readable by every fleet reader.
+  owner: 515-S14
+  files: [internal/fleetsrc, pkg/ociindex]
+  status: open
+  # Absent on the branch: no OpenCost source, no pacto-installation
+  # federation source and no pkg/ociindex. Re-check after 515-S14 merges:
+  # both credentials are secretKeyRef only (a literal in values or flags is
+  # refused); add one row per new entry point to
+  # tests/integration.TestNoSurfaceLeaksTheCanary (OpenCost token sent to a
+  # local OpenCost stub, federation credential sent to a child stub; read
+  # the snapshot, every MCP answer and the checkpoint bytes) and rerun
+  # go test -tags integration ./tests/integration -run TestNoSurfaceLeaksTheCanary;
+  # mutation: copy the token into SourceState.Error, the row goes red.
+- id: SEC-C-068
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: A gate provider credential (secretKeyRef in delivery.gates.providers) or a settings declaration value reached the promoter's logs, a verdict message, a refusal text or the published settings artifact -> a provider's credential readable by every Stage reader or registry puller.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go]
+  status: open
+  # Present on the branch: a provider URL with a user or password is
+  # refused and every message names it by where() (scheme, host and path),
+  # pinned by the "refusal and error texts" row of
+  # TestNoSurfaceLeaksTheCanary. Absent: provider credentials by
+  # secretKeyRef and settings declaration (511-S9; S-06 and S-26 hold the
+  # settings and rotate-secret legs). Re-check after 511-S9 merges: add a
+  # canary row that sets a provider secretKeyRef, runs a check against a
+  # stub that echoes the header back in its answer and in a 500 body, and
+  # reads the verdict, the Stage status and the promoter log; mutation:
+  # put the header value in the verdict message, the row goes red.
+- id: SEC-C-069
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: An offering accepted a static cloud key, or generated a cloud policy wider than its allowlist, for a workload-identity binding -> a long-lived cloud credential in a Secret any reader of the namespace holds, or more cloud access than the offering declares.
+  owner: 515-S5
+  files: [pkg/wrapgen]
+  status: open
+  # Present: IRSA and workload-identity annotations are privileged fields
+  # (S-02, TestPrivilegedPaths). Absent: StaticCredentialsRefused and the
+  # generated cloud policy (KB-S5-5). Re-check after 515-S5b merges: write
+  # TestGeneratedCloudPolicyMatchesAllowlist and a static-key case that
+  # reads StaticCredentialsRefused unless a person overrides; add a canary
+  # row with the static key to TestNoSurfaceLeaksTheCanary; mutation: widen
+  # the policy by one action, the first test goes red.
+- id: SEC-C-070
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: The Audit log export (pacto audit export and its dashboard route, NDJSON and CSV) carried a secret value an audited operation held (a rotate-secret value, a provider credential) -> a credential in every exported audit file.
+  owner: '#600'
+  files: [pkg/dashboard]
+  status: open
+  # Absent on the branch: no pacto audit export and no Audit log route
+  # (ci.AuditLogServed reads a capability no dashboard here sets). Re-check
+  # after the story that ships the Audit log export merges: add NDJSON and
+  # CSV rows to TestNoSurfaceLeaksTheCanary over an audit trail holding the
+  # canary in a rotate-secret operation and a refused provider call;
+  # mutation: export the operation's parameters verbatim, the rows go red.
+# --- Phase P9: scans over the full release-C diff ---
+# Scanners on the branch (2026-12-02): govulncheck -tags kms on both modules,
+# npm audit --omit=dev (dashboard and root) and trivy fs HIGH/CRITICAL
+# fixable report nothing; CodeQL on refs/pull/641/head (62377e1cd) reports 0
+# for every language. Dependency review: no module is new since C_BASE
+# (github.com/google/jsonschema-go and go-securesystemslib, both MIT, moved
+# from indirect to direct for test imports only; the TUI modules are gone).
+- id: SEC-C-071
+  source: security-review
+  severity: medium
+  actor: A8
+  scenario: A viewer of a shared dashboard (GET /api/block/list?registry=) or a caller of an HTTP MCP server (pacto_block_list registry) named any host as the registry, and an index entry may name any host too -> the host read an organization index and pulled bundles from an address the caller chose, from inside the cluster network, before the view filtered the answer.
+  owner: 512-S7
+  files: [pkg/block/kernel.go, internal/app/block.go, pkg/dashboard/block.go, internal/mcp/block.go]
+  status: fixed
+  fix: 11a147415
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/app.TestBlockRegistryList
+    - pkg/dashboard.TestBlockListRoute
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+  mutation: holdsVisible made to answer true for every caller; TestKernelListKeepsAViewedCallerInItsView went red (169.254.169.254/x read once); before the fix the TestBlockRegistryList hidden-entry case went red (the hidden ledger bundle was pulled and its failure made the page partial).
+  # A caller with no view (pacto block list, a local dashboard, stdio MCP)
+  # still lists any registry: that is the user's own process and network.
+# P10 (kind attack scenario): tests/acceptance/kind/security-attacks.sh, run by
+# `make test-acceptance-kind-security-attacks` in the ci-e2e-kind matrix.
+# Docker Desktop cannot run kind on the audit host, so it runs in CI on the
+# batch (PR #641); P10 is accepted only on that green run with one `ok` line
+# per case. Cases on this branch: operator_creates_only_its_dashboard_rbac_by_name
+# (SEC-C-002 live), pacto_identities_never_write_workloads,
+# dashboard_anonymous_write_refused, spec_verify_edit_refused, no_canary_in_logs.
+# Groups another scenario already runs live (Decision 5, not duplicated):
+# forged operation actors, the digest pointer and an agent's squat in
+# delivery.sh, whose health phase also runs the hostile external checks
+# (cases external_check_private_ip_refused and external_check_rebinding_refused,
+# against tests/acceptance/kind/hostile); agents and forged groups approving, the author approving their
+# own change (case author_cannot_approve) and an agent acting for itself
+# (case agent_cannot_act_for_itself) in delivery-identity.sh;
+# the promoter's spec.verify writes in delivery-environments.sh; the MCP 401 in
+# dashboard-modes.sh. Groups whose story is not on this branch are named in the
+# re-check rows below (SEC-C-072 to SEC-C-076): their cases join
+# security-attacks.sh when the story merges, before P12. Groups on this
+# branch with no live case yet are `live:` entries on their rows (S-02, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
+# gate under SEC_C_FINAL until P12 writes them. A live entry or test may name
+# an existing scenario that runs the case inline as section "case_<name>"
+# (Decision 5): S-04 cites producer-install.sh, S-10 its producer case.
+# Re-check rows: the stories below were not on this branch when P9 ran.
+# Each names the scans P12 reruns over its diff after the wave-8 sync; a
+# finding there becomes its own row and this row closes on the rerun.
+# P11b reran them for 515-S13, 515-S14 and 515-S11 (merged at 7a06808e3)
+# and closed SEC-C-072, 073, 074, 084, 085 and 086 (one finding, SEC-C-089);
+# 511-S9 (SEC-C-075, 083) and 515-S15 (SEC-C-076, 087) stay open.
+- id: SEC-C-072
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: 515-S13's diff (CI declares the environment, KB-S13-1, the GitHub Action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S13
+  files: [action.yml, integrations/github-action, internal/ci, .github/workflows]
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - tests/release.TestActionHasNoExpressionInRunSteps
+    - tests/release.TestActionUsesArePinnedByCommitSHA
+    - tests/release.TestActionEnvironmentInputReachesPublish
+    - kind:delivery-identity#author_cannot_approve
+    - kind:security-attacks#no_canary_in_logs
+  mutation: p.Environment dropped from Plan.redact turned TestPlanRedactsSourceShapedFields red (the environment's URL kept its token), restored green (SEC-C-089).
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). Defect review of 515-S13's CI seams (action.yml
+  # environment input, internal/ci plan, render and the publish environment
+  # wait): the action passes the environment through env, never an expression
+  # in run; the plan rendered the environment a workflow names unredacted in
+  # the summary and comment, fixed as SEC-C-089.
+- id: SEC-C-073
+  source: security-review
+  severity: low
+  actor: A6
+  scenario: 515-S14's diff (federation, pkg/ociindex checkpoints, OpenCost source, blocks.publishers kinds) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S14
+  files: [pkg/ociindex, internal/fleetsrc]
+  status: fixed
+  fix: 84c801610
+  tests:
+    - pkg/fleet.TestCheckFederation
+    - pkg/fleet.TestFederationPrunesDescendants
+    - pkg/fleet.TestInstallationsRestrictedIsHidden
+    - internal/fleetsrc.TestInstallationSourceUnread
+    - internal/fleetsrc.TestOpenCostUnreadIsUnavailable
+    - pkg/dashboard.TestEveryListRouteHasAServerCap
+  mutation: the self check in CheckFederation disabled turned TestCheckFederation red (a path holding this installation read on), restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). Chunk 5 and 8 review of 515-S14: the child installation
+  # and OpenCost reads cap their bodies (maxFederationBytes,
+  # maxOpenCostBytes), refuse a URL CheckSourceURL refuses, send a child's
+  # fleet-read token only from the process environment (never argv, status or
+  # the registry) and read unknown on any failure; the new list routes
+  # /api/fleet/installations and /api/fleet/cost cap their page at
+  # MaxSearchLimit (added to TestEveryListRouteHasAServerCap in the sync). No
+  # finding. The live cases are SEC-C-047 and SEC-C-079 (live entries).
+- id: SEC-C-074
+  source: security-review
+  severity: low
+  actor: A1
+  scenario: 515-S11's diff (agent-only infrastructure through offerings, its kind scenarios) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S11
+  files: [internal/mcp, tests/acceptance/kind]
+  status: refuted
+  refuter: "515-S11's merge (7a06808e3) ships no code: its files are kind scenarios (agent-infra.sh and its shards), the tests/acceptance/agentmcp harness, ci.mk, ci.yml, mkdocs.yml and test data. The agent seams those scenarios drive are the kernel's and the MCP server's, read in P9 and P11, and pinned by the tests below; agent-infra.sh PHASE refusals drives every conformance row with a kind cell through MCP and asserts nothing changed."
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+    - tests/architecture.TestEveryKindScenarioRuns
+  mutation: holdsVisible disabled in Kernel.listRegistry turned TestKernelListKeepsAViewedCallerInItsView red (a viewed caller listed a registry outside its view), restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077).
+- id: SEC-C-075
+  source: security-review
+  severity: low
+  actor: A2
+  scenario: 511-S9's remaining diff (settings declaration and self-adoption, provider secretKeyRef, write scale, day-2 operations) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 511-S9
+  files: [pkg/delivery, integrations/kubernetes/charts/pacto-operator]
+  status: open
+  # Re-check after 511-S9 merges: security-review chunks 5 and 6 over its
+  # diff; helm-unittest and the RBAC inventory; Trivy image scan of the
+  # operator and delivery images on the batch PR; kind P10 cases
+  # agent_rollback_wider_scope_waits, break_glass_expires_with_operator_down
+  # and least_rbac_per_level; SEC-C-068 canary row.
+- id: SEC-C-076
+  source: security-review
+  severity: low
+  actor: A4
+  scenario: 515-S15's diff (pkg/vuln, pacto fleet affected, the vulnerabilities gate, scanner runs in pacto ci scan and the action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S15
+  files: [pkg/vuln, pkg/delivery, pkg/publish, action.yml]
+  status: open
+  # Re-check after 515-S15 merges: security-review chunks 5, 7 and 8 over
+  # its diff (evidence bodies fetched bounded and judged by the signature
+  # verifier, unsigned evidence never clears the gate, scanner binaries
+  # pinned by sha256, no PATH-chosen tool run with a secret); govulncheck
+  # for the new parsers' modules; dependency review for any new module;
+  # /api/fleet/affected and pacto_fleet_affected scoped to the caller's
+  # view; P10 case referrer_deleted_holds for a deleted evidence referrer.
+- id: SEC-C-077
+  source: codeql
+  severity: low
+  actor: n/a
+  scenario: CodeQL, the Trivy image scans and dependency review analyse only a pull request ref, and this branch's commits are not on PR #641 yet -> the security fixes of P0 to P9 are unread by those scanners.
+  owner: 515-S13
+  files: [.github/workflows/security.yml]
+  status: open
+  # Re-check after the orchestrator batch-merges this branch into PR #641:
+  # open CodeQL alerts on refs/pull/641/merge are 0 (read each SARIF code
+  # flow, fix, never dismiss); security-required green; Trivy image
+  # fixable HIGH/CRITICAL 0; dependency review lists no new dependency.
+- id: SEC-C-078
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: P10 has no live case for a wrap of a running Deployment whose render differs from what runs (515-S5 wrap, WrapWouldChangeWorkload) -> the observe-only guard is checked by unit tests only, never against a live Crossplane composition.
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/crossplaneadapter/wrap.go, tests/acceptance/kind/security-attacks.sh]
+  status: open
+  # The guard is on the branch (mayManage, observeWrap); the case needs the
+  # Crossplane flow of crossplane-provisioning.sh. P12 writes it: wrap a
+  # running Deployment whose render differs, ask to manage it, assert
+  # WrapWouldChangeWorkload in the adapter log and pod UIDs and restartCount
+  # unchanged; then close this row with the case as its test.
+  live:
+    - kind:security-attacks#wrap_would_change_workload
+- id: SEC-C-079
+  source: threat-model:A7
+  severity: medium
+  actor: A7
+  scenario: P10 has no live case for a cluster member's identity writing on the hub outside its own status -> the member RBAC the hub renders is checked by templates only, never by the API server of a second cluster.
+  owner: 515-S14
+  files: [tests/acceptance/kind/security-attacks.sh, tests/acceptance/kind/cluster-join.sh]
+  status: open
+  # Needs two clusters (cluster-join.sh's hub and member). P12 writes it:
+  # with the member's hub identity, kubectl create of an object outside its
+  # status is Forbidden and nothing is created; then close this row with the
+  # case as its test.
+  live:
+    - kind:security-attacks#member_cannot_write_hub
+# P11 (red team round, one defect review per actor A1 to A10; working reports
+# /tmp/sec-c/redteam-A<n>.md, never committed). Confirmed paths are fixed
+# below; refuted probes cite the test that pins the refusal in each report.
+- id: SEC-C-080
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: Operation admission reserved the promoter's names and types but not its annotations, so an agent or a member who may create Operations raised a provision carrying delivery.pacto.trianalab.io/no-intent (or superseded-by) -> the next provision planned from an older baseline and its plan hid what the applied revision added and the next one removes, and superseded-by signed a reason nobody gave into the records.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml, integrations/kubernetes/internal/delivery/provision.go, internal/app/delivery.go]
+  status: fixed
+  fix: 2e8e25c04
+  tests:
+    - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReserved
+    - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReservedOnUpdate
+    - "chart:tests/delivery_admission_test.yaml#keeps the promoter's operation annotations its own on an update"
+  mutation: the new validation removed from the operation VAP; TestOperationPromoterAnnotationsReserved went red (alice's operation with superseded-by admitted). P11b (6c7ed2d87) adds the update path, policy <release>-delivery-operation-annotations, which the promoter requires in --admission-policies; TestOperationPromoterAnnotationsReservedOnUpdate went red on the tree before it (alice added superseded-by to her own operation).
+- id: SEC-C-081
+  source: red-team
+  severity: medium
+  actor: A5
+  scenario: A golden path shipped files a tool runs on clone, open or commit (.devcontainer/, .vscode/tasks.json, .husky/, .envrc, .pre-commit-config.yaml, .gitmodules, .npmrc, .yarnrc.yml) -> pacto init --from wrote them without a confirmation and a golden-path plan did not hold for a person, so a dev container command ran with the repository's codespace secrets or a registry redirect reached every install.
+  owner: 515-S8
+  files: [pkg/block/template.go, docs/golden-path-templates.md]
+  status: fixed
+  fix: 11702d68d
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). In P11b .yarnrc (the Yarn 1 registry file) became a case of its own, named in docs/golden-path-templates.md; ".yarnrc" removed from ciFiles turned it red (.yarnrc false).
+- id: SEC-C-082
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: pacto mcp told Pacto's own API apart by service name or the /api/block/publish route only, so a bundle that copied the dashboard's delivery decision route under another name was served as generated tools -> with --allow-writes and a person's --auth token an agent got an approve tool acting with that person's credential.
+  owner: 510-S10
+  files: [internal/cli/mcp.go]
+  status: fixed
+  fix: f22092334
+  tests:
+    - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
+    - internal/cli.TestMCPRefusesBundleServingDecisionRoute
+  mutation: selfWriteRoutes narrowed back to /api/block/publish; TestMCPRefusesBundleServingDecisionRoute went red (a bundle serving Pacto's decision route was served as generated tools) while TestMCPRefusesSelfBundleWithoutAllowSelfAPI stayed green (its bundles still serve /api/block/publish).
+- id: SEC-C-083
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: 511-S9 (settings declaration, agent-access rollback, day-2 operations, break-glass operation, write-scale levels, gate providers in settings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 511-S9
+  files: [pkg/delivery, internal/mcp, integrations/kubernetes/charts/pacto-operator]
+  status: open
+  # Re-check after 511-S9 merges: rerun the A1, A2, A9 and A10 defect
+  # reviews over its diff (agent block or edit.reset widening scope, settings
+  # rollback by digest -> SettingNeedsPerson, operation proposals naming
+  # another person's workload, scale-override past range and quota, break-glass
+  # requested and approved by one person or an agent acting for them, expiry
+  # with the operator down, a provider URL in a block); check that the new
+  # operation types reserve their promoter-only annotations as SEC-C-080 does;
+  # reread SECURITY.md:38 and README.md:165 (the operator never modifies
+  # workloads) against the write-scale RBAC at platform; kind cases
+  # agent_rollback_wider_scope_waits, break_glass_expires_with_operator_down,
+  # least_rbac_per_level.
+- id: SEC-C-084
+  source: red-team
+  severity: medium
+  actor: A3
+  scenario: 515-S13 (CI declares the environment, the GitHub Action, environment offerings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S13
+  files: [action.yml, integrations/github-action, pkg/delivery]
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - pkg/delivery.TestTargetNotAllowedOnMarkedParameter
+    - pkg/delivery.TestEnvironmentFloorProductionTargetAlwaysPerson
+    - tests/release.TestActionHasNoExpressionInRunSteps
+    - kind:delivery-identity#author_cannot_approve
+  mutation: p.Environment dropped from Plan.redact turned TestPlanRedactsSourceShapedFields red, restored green (SEC-C-089).
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A3 and A2 defect review: an environment name is a DNS
+  # label (schema pattern, 63 characters) and an undeclared one is
+  # EnvironmentNotDeclared before anything is built; a target outside the
+  # offering list is TargetNotAllowed and a production target always waits for
+  # a person; the promoter writes environment composites only into its own
+  # labelled namespace (delivery.EnvironmentNamespace), so a declaration names
+  # no system or foreign namespace; a control-plane offering's connection keys
+  # never cross the member link (ParameterRequired outputs.secretStore); no
+  # fork PR job gains a write token and no PR title, branch or label reaches a
+  # run step (actionlint and the tests/release workflow tests). One finding,
+  # SEC-C-089.
+- id: SEC-C-085
+  source: red-team
+  severity: medium
+  actor: A6
+  scenario: 515-S14 (sharing, overlays, blocks.publishers per kind, the pacto-installation federation source, pkg/ociindex, cluster join) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S14
+  files: [pkg/ociindex, pkg/fleet, integrations/kubernetes/internal/member]
+  status: fixed
+  fix: 84c801610
+  tests:
+    - pkg/fleet.TestCheckFederation
+    - pkg/fleet.TestFederationParentViewOfGrandchildren
+    - pkg/block.TestPublisherKinds
+    - internal/fleetsrc.TestInstallationSourceReadsAChild
+    - pkg/dashboard.TestFleetFederationEndpoint
+  mutation: the self check in CheckFederation disabled turned TestCheckFederation red, restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A4, A6 and A7 defect review of 515-S14: a federated read
+  # is refused by installation key (FederationCycle), never by URL, so a child
+  # registered under an IP alias of its parent still meets the parent's key on
+  # the path; depth is bounded (FederationDepthExceeded); a child's answer is
+  # read bounded and its services and codes are its own fleet's answer, shown
+  # as the child's, never a gate; a catalog import is judged only by
+  # blocks.publishers entries listing its kind (TestPublisherKinds); a member
+  # joins through signed registry records and holds no hub credential, so a
+  # member writes nothing on the hub (the live check is SEC-C-079). The
+  # federation endpoint test read its two paths in map order, so the
+  # configuration read the test makes unavailable hit the cycle path half the
+  # time; it reads them in a fixed order since the sync. No finding.
+- id: SEC-C-086
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: 515-S11 (agent-only kind scenarios, agent infrastructure through offerings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S11
+  files: [tests/acceptance/kind, pkg/block]
+  status: refuted
+  refuter: "515-S11's merge (7a06808e3) ships no code: its files are kind scenarios (agent-infra.sh and its shards), the tests/acceptance/agentmcp harness, ci.mk, ci.yml, mkdocs.yml and test data. The agent seams those scenarios drive are the kernel's and the MCP server's, read in P9 and P11, and pinned by the tests below; agent-infra.sh PHASE refusals drives every conformance row with a kind cell through MCP and asserts nothing changed."
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+    - tests/architecture.TestEveryKindScenarioRuns
+  mutation: holdsVisible disabled in Kernel.listRegistry turned TestKernelListKeepsAViewedCallerInItsView red, restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A1 defect review: an agent reaches infrastructure only
+  # through an accepted offering (the conformance rows agent-infra.sh grades)
+  # and no Pacto identity may write a workload (kind:security-
+  # attacks#pacto_identities_never_write_workloads).
+- id: SEC-C-087
+  source: red-team
+  severity: low
+  actor: A4
+  scenario: 515-S15 (vulnerability evidence, the vulnerabilities gate, scanner runs) was not on the branch when P11 ran -> its seams unread by the red team (P9 scans are SEC-C-076).
+  owner: 515-S15
+  files: [pkg/vuln, pkg/delivery]
+  status: open
+  # Re-check after 515-S15 merges: rerun the A4 and A10 defect reviews (a
+  # forged or unsigned scanner report clearing the vulnerabilities gate; a
+  # scanner binary chosen from PATH run with a secret; an oversize report;
+  # /api/fleet/affected answering outside the caller's view).
+- id: SEC-C-088
+  source: red-team
+  severity: low
+  actor: n/a
+  scenario: Trust claims inventory (/tmp/sec-c/claims.md, 5211 candidate sentences) -> a doc could promise a refusal, a scope or a person rule the code does not hold, and nothing pinned the P11-assigned claims (1970 rows) to the code.
+  owner: 512-S7
+  files: [README.md, SECURITY.md, MANIFEST.md]
+  status: refuted
+  refuter: Every one of the 1970 P11 rows has a row in /tmp/sec-c/claims.md. The trust claims (top-level table, long tail parts 1 and 2, about 80 claims on approvals, writes, refusals, credentials, admission, keys and the network edge) are each backed by a file:line or a test and none contradicted the code. The rest are dispositioned per file (P11 dispositions, /tmp/sec-c/scripts/dispose.py) as generated from code with a drift gate, the emitting code itself, functional behaviour owned by named tests, a process statement, or text gone since P0 (the replaced MCP declare and create tools' HTTP and on-behalf-of guards now live in remoteBlockPlan and the block kernel). Unbacked rows 0.
+  tests:
+    - internal/cli.TestRemoteBlockCallerReadsNoServerState
+    - internal/cli.TestDashboardMCPToolsPerCaller
+    - internal/cli.TestLoopbackHTTPNeedsLaunchBearer
+    - internal/cli.TestOwnedByNeedsEveryDraftsOwner
+    - internal/app.TestEvidenceServeRefusesDuplicateManagedKey
+    - pkg/deliveryrecord.TestList
+  mutation: remoteBlockPlan's guard replaced by if true (every HTTP block plan admitted); TestRemoteBlockPlanDraftsOnlyNewContracts went red (folder start admitted over HTTP), restored green.
+  # Since C0c (agent HTTP MCP drafts) the HTTP guard is remoteBlockCaller and
+  # TestRemoteBlockCallerReadsNoServerState, which replaced
+  # TestRemoteBlockPlanDraftsOnlyNewContracts, pins its folder refusal.
+  # P12: rerun the claims grep over the final tree after the wave-8 sync and
+  # back or dispose the new and rewritten sentences (the 73 P11 rows whose
+  # text is gone since P0 included), with the re-check rows SEC-C-083 to 087.
+- id: SEC-C-089
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: A workflow passes the action's environment input from a branch or PR-shaped name (pr-<branch>), and the CI plan wrote it unredacted into the step summary, the check run and the pull request comment -> a URL with credentials in that name reached a public summary, while every other run-shaped field went through Redact.
+  owner: 515-S13
+  files: [internal/ci/plan.go, internal/ci/render.go]
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+  mutation: p.Environment dropped from Plan.redact; TestPlanRedactsSourceShapedFields went red (the environment's URL kept its token), restored green.
+# P13 post-quantum readiness (maintainer, 2026-12-03): inventory, hybrid key
+# exchange, ML-DSA signatures, the requirePostQuantum rule, docs.
+- id: SEC-C-090
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: A publisher, recorder or eval runner that wants signatures a quantum computer cannot forge had no key Pacto accepted, since every Pacto signer refused anything but Ed25519, ECDSA P-256 and RSA -> no trust config, --sign-key or --trust-key could move off classical signatures.
+  owner: 512-S7
+  files: [pkg/signing/signing.go]
+  status: fixed
+  fix: e0a6173cd
+  tests:
+    - pkg/signing.TestKeyedRoundTrip
+    - pkg/signing.TestLoadKey
+    - pkg/signing.TestPolicyOf
+  mutation: the ML-DSA allowance dropped from NewKeypair; TestKeyedRoundTrip went red (unsupported key ML_DSA_44), restored green.
+- id: SEC-C-091
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: An installation that requires post-quantum signatures had no way to say so, and the record trust file's settings were rebuilt key by key in the recorder, pin, provision and peer verifiers -> a classical or keyless signature on a record, runner answer, golden path or delivery policy kept verifying.
+  owner: 512-S7
+  files: [pkg/delivery/trust.go, pkg/delivery/provision_record.go, internal/app/template.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/publishers.go, integrations/kubernetes/internal/delivery/peers.go, pkg/refusal/catalog.go]
+  status: fixed
+  fix: e67b025dc
+  tests:
+    - pkg/delivery.TestTrustRequiresPostQuantum
+    - pkg/delivery.TestTrustRequiresPostQuantumRunnersAndPolicy
+    - pkg/delivery.TestTrustRequiresPostQuantumClassicalSignature
+    - pkg/delivery.TestTrustRequiresPostQuantumConfig
+    - pkg/delivery.TestProvisionTrust
+    - pkg/signing.TestTrustRequiresPostQuantumBundles
+    - internal/app.TestVerifyTemplateRequiresPostQuantum
+    - internal/app.TestVerifyRecordsUnderPostQuantumRule
+    - integrations/kubernetes/internal/delivery.TestRecorderTrust
+    - integrations/kubernetes/internal/delivery.TestPinRemoteRecorderKeyIgnored
+    - kind:security-attacks#post_quantum_trust_rule
+    - kind:security-attacks#operator_post_quantum_records
+  mutation: open = t.guard(open) dropped from TrustConfig.Verifier; TestTrustRequiresPostQuantum went red (a classical key signed a record under the rule), restored green.
+- id: SEC-C-092
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: Pacto could check ML-DSA signatures but created no ML-DSA key, so a team had to find a tool that writes FIPS 204 keys in PKCS#8 -> the requirePostQuantum rule had no supported way to be met.
+  owner: 512-S7
+  files: [internal/cli/key.go]
+  status: fixed
+  fix: b3d65fcd0
+  tests:
+    - internal/cli.TestKeyGenerate
+  mutation: the mlDsa65 entry removed from keyAlgorithms; TestKeyGenerate went red (--algorithm mlDsa65 refused), restored green.
+- id: SEC-C-093
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: An observer records the TLS traffic of Pacto's registry, OIDC, Sigstore, gate, source and member link clients or of the operator's metrics server today, to decrypt it with a future quantum computer (harvest now, decrypt later).
+  owner: '#600'
+  files: [internal/authn/authn.go, pkg/memberlink/member.go, integrations/kubernetes/cmd/main.go]
+  status: refuted
+  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/post-quantum.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client, and a real handshake with the operator's metrics server (served from its own options by controller-runtime), the member link and the registry client checks it on each (P13b); the operator runs no webhook server.
+  tests:
+    - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
+    - internal/authn.TestIssuerClientTrustsTheCABundle
+    - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
+    - pkg/memberlink.TestMemberLinkNegotiatesHybridPostQuantum
+    - pkg/oci.TestRegistryClientNegotiatesHybridPostQuantum
+  mutation: CurvePreferences [X25519] added to IssuerClient's tls.Config; TestIssuerClientTrustsTheCABundle went red (negotiated X25519, want X25519MLKEM768), restored green.
+- id: SEC-C-094
+  source: security-review
+  severity: low
+  actor: n/a
+  scenario: No page said which Pacto surfaces resist a quantum computer, which wait on Sigstore and Flux, or how to turn on the hybrid group at a bring-your-own ingress -> an operator could not tell harvest-now exposure from forgery-only exposure or plan the rotation.
+  owner: 512-S7
+  files: [docs/post-quantum.md, integrations/kubernetes/docs/delivery-record-keys.md]
+  status: fixed
+  fix: d1c381a75
+  tests:
+    - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
+    - pkg/signing.TestTrustRequiresPostQuantumBundles
+  mutation: the page's claims are pinned by the tests above; the requirePostQuantum guard dropped from TrustConfig.Verifier turned TestTrustRequiresPostQuantum red, the CurvePreferences override turned TestIssuerClientTrustsTheCABundle red, both restored green.
+- id: SEC-C-095
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: Evidence envelopes (pacto evidence keygen), the installation key that signs target snapshots and the member link hello sign with raw Ed25519 in Pacto's own formats, which take no ML-DSA key -> once a quantum computer can forge Ed25519, a forged envelope, snapshot or hello verifies, and requirePostQuantum does not reach them.
+  owner: 512-S7
+  files: [pkg/evidenceenvelope/envelope.go, internal/app/evidence.go, internal/app/contributions.go, internal/fleetsrc/detection.go, integrations/kubernetes/internal/installkey/installkey.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/memberlink/hub.go, pkg/memberlink/member.go, pkg/delivery/clusterjoin.go, internal/cli/member_hub.go]
+  status: fixed
+  fix: 7fc48f4e2
+  tests:
+    - pkg/evidenceenvelope.TestSignVerifyMLDSA
+    - pkg/evidenceenvelope.TestPublicKeyBytesRoundTrip
+    - internal/app.TestEvidenceKeygenMLDSASignsAndVerifies
+    - internal/app.TestLoadEvidenceKeysRefuseOtherAlgorithms
+    - internal/app.TestContributionReaderTakesMLDSAKey
+    - internal/cli.TestDeliveryTargetsPublishAcceptsEvidenceKeygenKey
+    - internal/cli.TestPostQuantumRuleOnEverySurface
+    - internal/fleetsrc.TestDetectionOfferingsMLDSAInstallationKey
+    - integrations/kubernetes/internal/installkey.TestEnsureCreatesMLDSAKeyWhenOptedIn
+    - integrations/kubernetes/internal/installkey.TestEnsureRaceRefusesOtherAlgorithm
+    - integrations/kubernetes/cmd.TestAddTargetSnapshotMLDSAKey
+    - pkg/memberlink.TestMemberLinksWithMLDSAKey
+    - pkg/memberlink.TestVerifyHello
+    - pkg/delivery.TestSnapshotJoinCheck
+    - chart:tests/registry_test.yaml#installationKeyAlgorithm mlDsa65 renders the post-quantum installation key flag
+    - kind:security-attacks#post_quantum_trust_rule
+  mutation: the check that an envelope's signature algorithm is its trusted key's (Verify) replaced by false; TestSignVerifyMLDSA went red (an ML-DSA signature labelled Ed25519 verified under its own key), restored green.
+- id: SEC-C-096
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: pacto publish signed a deploy artifact with an ML-DSA --sign-key and proposed it on a Stage fed by a Flux OCIRepository, which verifies ML-DSA only experimentally -> the Stage never recorded the version as published and --propose waited out its timeout with nothing said at plan time.
+  owner: 515-S13
+  files: [internal/app/publish.go, internal/cli/publish.go, pkg/refusal/catalog.go]
+  status: fixed
+  fix: 91d2a295e
+  tests:
+    - internal/app.TestPublishMLDSAKeyForFlux
+    - internal/cli.TestPublishCommandPublish
+    - internal/cli.TestPublishCommandFailures
+  mutation: the Flux branch of fluxSignature made unreachable; TestPublishMLDSAKeyForFlux went red (an ML-DSA key on a Flux Stage published), restored green.
+- id: SEC-C-097
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: An installation that requires post-quantum signatures still accepted a block, a catalog or an offering contribution signed by a classical key or a keyless identity in blocks.publishers, blocks.catalogs, --trust-key or the producer keys, since the requirePostQuantum rule reached only trust config kinds -> a publisher a quantum computer can forge could get a block imported.
+  owner: 515-S14
+  files: [pkg/delivery/trust.go, pkg/block/block.go, internal/app/block_import.go, internal/app/block_catalog.go, internal/app/block_catalogs.go, internal/app/declare_offering.go, internal/app/template.go, internal/cli/block_plan.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, pkg/detect/installation.go]
+  status: fixed
+  fix: c18a5029b
+  tests:
+    - pkg/delivery.TestTrustRequiresPostQuantumPublisher
+    - internal/app.TestImportRequiresPostQuantumPublisher
+    - internal/app.TestAcceptOfferingRequiresPostQuantumProducer
+    - internal/app.TestVerifyTemplateRequiresPostQuantum
+    - internal/cli.TestCatalogStartSameAnswerOnEverySurface
+    - pkg/block.TestSettingsSchemaCopyMatchesChart
+    - pkg/detect.TestInstallationBlocksRoundTrip
+    - chart:tests/blocks_test.yaml#blocks.requirePostQuantum renders into the trust list the operator advertises
+  mutation: publisherRule made to answer no rule; TestImportRequiresPostQuantumPublisher went red (a classical publisher imported under --require-post-quantum and blocks.requirePostQuantum), restored green.
+- id: SEC-C-098
+  source: threat-model:A6
+  severity: low
+  actor: A6
+  scenario: The hub's promoter wrote the approved members' hand-off keys without the record trust's requirePostQuantum rule, the provider adapter read no rule from that entry, and the CLI's hub provisioning reader built the hub recorder's trust config with none -> a classical member or hub recorder signature verified where the installation requires ML-DSA records.
+  owner: 515-S14
+  files: [integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/delivery/main.go, internal/app/clusterjoin.go]
+  status: fixed
+  fix: bdead2dd8
+  tests:
+    - integrations/kubernetes/internal/delivery.TestMemberRecorderKeyNamesHubStream
+    - integrations/kubernetes/internal/crossplaneadapter.TestAdapterKeepsHandoffPostQuantumRule
+    - internal/app.TestHubProvisioned
+  mutation: the adapter's union of the hand-off entry's rule removed; TestAdapterKeepsHandoffPostQuantumRule went red (a classical member key applied a hand-off), restored green.
+- id: SEC-C-099
+  source: threat-model:A7
+  severity: medium
+  actor: A7
+  scenario: Target snapshots, adoptions statements and member request outcomes were verified key by key through a one-key trust config that dropped the caller's requirePostQuantum rule -> a classical installation key verified a snapshot, an adoptions statement or an outcome under a trust config that requires ML-DSA records. The 511-S9 readers were checked too. Signed placement policies verify through PolicyVerifier and keep its rule, settings and platform map declarations are a person's keyless signature (classical until Sigstore issues post-quantum certificates) and none hard-codes Ed25519.
+  owner: 511-S9
+  files: [pkg/delivery/adoption.go, pkg/delivery/memberrequest.go]
+  status: fixed
+  fix: 414d44d95
+  tests:
+    - pkg/delivery.TestClusterStatementsKeepPostQuantumRule
+    - pkg/delivery.TestRequestOutcomeRoundTrip
+  mutation: the rule dropped again from verifyClusterStatement's one-key trust config; TestClusterStatementsKeepPostQuantumRule went red (a classical key verified a target snapshot), restored green.
+- id: SEC-C-100
+  source: security-review
+  severity: high
+  actor: A8
+  scenario: A pacto-installation (federation) or OpenCost source configured with a plain http:// URL to a host that is neither loopback nor an in-cluster Service name sent its fleet-read or reader token as a bearer header over the network in clear text, unlike a Backstage source; both answers were decoded through io.LimitReader, so a body over the bound read as malformed instead of naming the bound (452-R1, go-internal-07).
+  owner: 452-R1
+  files: [internal/fleetsrc/backstage.go, internal/fleetsrc/federation.go, internal/fleetsrc/opencost.go, internal/cli/dashboard.go, pkg/boundio/boundio.go]
+  status: fixed
+  fix: ccaef2d5f
+  tests:
+    - internal/fleetsrc.TestTokenNeverTravelsOverPlainHTTP
+    - internal/fleetsrc.TestFederationAnswerOverTheBoundIsNamed
+    - internal/fleetsrc.TestBackstageTokenRefusedOverPlainHTTP
+  mutation: the CheckTokenURL guard removed from OpenCostSource.get; TestTokenNeverTravelsOverPlainHTTP went red (a request carrying "Bearer reader" reached http://opencost.example.com), restored green.
+- id: SEC-C-101
+  source: security-review
+  severity: medium
+  actor: A11
+  scenario: Client.Files read each layer of a files artifact through io.LimitReader(rc, size), so ggcr's digest-verifying reader never reached EOF -> a registry that streamed the blob chunked handed over other bytes of the same size and the tampered producer file was read as the published one (452-R1, go-pkg-15, verified first).
+  owner: 452-R1
+  files: [pkg/publish/files.go, pkg/publish/registry.go, pkg/boundio/boundio.go]
+  status: fixed
+  fix: 18411609c
+  tests:
+    - pkg/publish.TestClientFilesVerifiesLayerDigest
+    - pkg/boundio.TestReadAll
+  mutation: TestClientFilesVerifiesLayerDigest ran on the io.LimitReader(rc, l.Size) read and went red (the tampered layer read as XXXX...), green on boundio.ReadAll.
+- id: SEC-C-102
+  source: security-review
+  severity: medium
+  actor: A13
+  scenario: push's refRepo cut a reference at '@' before stripping the tag -> a push ref with a tag and a digest (host/acme/svc:1.0.0@sha256:...) signed and verified host/acme/svc:1.0.0 as the repository, so the signature landed beside the wrong subject and the CI provider match compared repo:tag with a repository (452-R1, go-internal-02).
+  owner: 452-R1
+  files: [internal/app/push.go, internal/app/ci_publish.go, pkg/contract/ociref.go]
+  status: fixed
+  fix: e6cd21b92
+  tests:
+    - internal/app.TestPushSignsRepositoryOfTagAndDigestRef
+    - pkg/contract.TestOCIRepository
+  mutation: signPushed's repository taken again as the ref cut at '@'; TestPushSignsRepositoryOfTagAndDigestRef went red (acme/svc carried no signature), restored green.
+- id: SEC-C-103
+  source: security-review
+  severity: medium
+  actor: A1
+  scenario: The delivery record check and the kept MCP feedback scrubber had drifted -> records accepted sk- and pmcp_ tokens and credentials in a URL, and a kept feedback message held a JSON-quoted secret pair or an xoxs- token in a stats repository every reader can read (452-R1, go-pkg-04, D8 union).
+  owner: 452-R1
+  files: [pkg/secretshape/secretshape.go, pkg/delivery/record.go, internal/mcp/feedback.go]
+  status: fixed
+  fix: e1a89831b
+  tests:
+    - pkg/secretshape.TestOneShapeListForRecordsAndFeedback
+    - pkg/delivery.TestCheckRecord
+    - internal/mcp.TestFeedbackScrubsRecordShapes
+    - internal/mcp.TestFeedbackKeepMessageScrubsSecrets
+  mutation: TestCheckRecord's openai key, pacto mcp token and url credentials cases and TestFeedbackScrubsRecordShapes ran on the two former lists and went red, green on secretshape.
+- id: SEC-C-104
+  source: security-review
+  severity: medium
+  actor: A4
+  scenario: validUsage, unlike validProvisioning and validExtension, kept a usage report whose producer carried a terminal escape, a bidi override or a zero-width character -> every surface that prints the producer (CLI, MCP, dashboard) showed a spoofed or terminal-controlling name (452-R1, go-pkg-02).
+  owner: 452-R1
+  files: [pkg/fleet/usage.go, pkg/fleet/provisioning.go, pkg/fleet/extensions.go, pkg/fleet/build.go]
+  status: fixed
+  fix: 06a66bc96
+  tests:
+    - pkg/fleet.TestUsageRefusesUnprintableProducer
+  mutation: TestUsageRefusesUnprintableProducer ran on validUsage without the printable check and went red (all three producers kept), green with it.
+- id: SEC-C-105
+  source: security-review
+  severity: medium
+  actor: A2
+  scenario: Restrict copies the snapshot (out := *s) and rewrites the fields it knows -> a FleetSnapshot field added later reached every restricted viewer unfiltered unless someone remembered Restrict (452-R1, go-pkg-14 guard; the restrictor split is a later phase).
+  owner: 452-R1
+  files: [pkg/fleet/restrict_guard_test.go, pkg/fleet/fleet.go, pkg/fleet/restrict.go]
+  status: fixed
+  fix: 05cddbd24
+  tests:
+    - pkg/fleet.TestRestrictCoversEveryField
+  mutation: a field Leaky added to FleetSnapshot; TestRestrictCoversEveryField went red (no restrictDisposition), removed green.
+- id: SEC-C-106
+  source: security-review
+  severity: low
+  actor: n/a
+  scenario: Only the node agent's ServiceAccount carried the chart's imagePullSecrets -> with a private registry the managed dashboard, Evidence Server, provider adapter and producer installer could not pull their images, which pushes an installer to make the images public or to patch Deployments the operator then reverts (452-R1, operator-01/09).
+  owner: 452-R1
+  files: [integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/component/labels.go, integrations/kubernetes/internal/evidence/apply.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/installerworkload/installer.go, integrations/kubernetes/internal/dashboard/apply.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  status: fixed
+  fix: 945d9a307
+  tests:
+    - integrations/kubernetes/internal/evidence.TestEvidenceServerPullsWithTheImagePullSecrets
+    - integrations/kubernetes/internal/adapterworkload.TestAdapterPodGolden
+    - integrations/kubernetes/internal/installerworkload.TestInstallerPodGolden
+    - integrations/kubernetes/internal/dashboard.TestDashboardPullsWithTheImagePullSecrets
+    - chart:tests/nodeagent_test.yaml#hands the controller's imagePullSecrets to every managed workload
+  mutation: the adapter pod spec's WithImagePullSecrets removed; TestManagedWorkloadsPullWithTheImagePullSecrets went red (adapter pulls with []), restored green. After the R1.4 move to adapterworkload, component.PodSpec's WithImagePullSecrets removed turns TestAdapterPodGolden, TestInstallerPodGolden and TestEvidenceServerPullsWithTheImagePullSecrets red.
+- id: SEC-C-107
+  source: security-review
+  severity: medium
+  actor: A8
+  scenario: The delivery promoter and recorder built their manager with a bare metrics BindAddress -> no HTTP/2-off TLS option (Rapid Reset) and no way to authenticate or authorize a scrape, while the operator had both (452-R1, operator-05).
+  owner: 452-R1
+  files: [integrations/kubernetes/internal/managerx/metrics.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/cmd/delivery/main.go, integrations/kubernetes/charts/pacto-operator/templates/delivery/metrics-auth.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml]
+  status: fixed
+  fix: 7206d89e2
+  tests:
+    - integrations/kubernetes/internal/managerx.TestMetricsFlagsDefaultToHTTP2Off
+    - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
+    - chart:tests/metrics_auth_test.yaml#serves the promoter's metrics securely under delivery.metrics.secure
+  mutation: managerx.Options made to leave HTTP/2 on by default; TestMetricsFlagsDefaultToHTTP2Off went red (no TLS option), restored green.

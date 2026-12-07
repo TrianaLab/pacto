@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -33,13 +34,17 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
+	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/metrics"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -105,6 +110,12 @@ type PactoReconciler struct {
 	// Linked lists the workloads the linker matched to a published contract with no Pacto CR, for the
 	// dependency resolution of every observer the reconciler builds; nil lists none.
 	Linked func() []observer.LinkedSibling
+	// EvidenceURL is the Evidence Server the operator runs, "" while it is off: a required configuration no
+	// binding gives the workload is observed through the signed provisioning reports it serves. Nil reads none.
+	EvidenceURL func() string
+	// HelmCommonMetadata says why the cluster's HelmRelease cannot label what a chart applies with its
+	// environment, "" when it can (HelmCommonMetadata); nil assumes it can.
+	HelmCommonMetadata func(context.Context) string
 }
 
 // +kubebuilder:rbac:groups=pacto.trianalab.io,resources=pactos,verbs=get;list;watch;create;update;patch;delete
@@ -381,7 +392,9 @@ func (r *PactoReconciler) evaluateRuntime(ctx context.Context, pacto *pactov1.Pa
 
 	// 10. Collect runtime evidence (spec section 9.1).
 	probing, metricsObs, readErr := r.observeSettings(ctx, pacto.Namespace)
-	evidenceSet, windowUpdates, collectErr := obs.Collect(ctx, r.buildCollectInput(pacto, ec, probing, metricsObs))
+	input := r.buildCollectInput(pacto, ec, probing, metricsObs)
+	input.Environment, input.Provisioned = r.provisionedSource(ctx, pacto, effectiveContract.Service.Name)
+	evidenceSet, windowUpdates, collectErr := obs.Collect(ctx, input)
 	if e := pacto.Status.EvaluatedRevision; e != nil {
 		e.KernelCoverage = obs.KernelCoverage()
 	}
@@ -429,6 +442,66 @@ func (r *PactoReconciler) evaluateRuntime(ctx context.Context, pacto *pactov1.Pa
 	summary := summarizeFindings(allFindings)
 	pacto.Status.Summary = &summary
 	pacto.Status.ContractStatus = validation.DeriveStatus(allFindings, cov)
+}
+
+// provisionedSource is where the observer reads the provisioning reports of pacto's revision: the Evidence
+// Server's (evidenceingest.ProvisionedReader, the reader the promoter and every client plan with) and the
+// environment a report must name, nil while no Evidence Server runs.
+func (r *PactoReconciler) provisionedSource(ctx context.Context, pacto *pactov1.Pacto,
+	service string) (string, func(context.Context) ([]fleet.RawProvisioning, string)) {
+	url := ""
+	if r.EvidenceURL != nil {
+		url = r.EvidenceURL()
+	}
+	if url == "" {
+		return "", nil
+	}
+	env, why := r.environment(ctx, pacto, service)
+	if why != "" {
+		// Guessing would let one environment's report speak for another's: no report counts.
+		return "", func(context.Context) ([]fleet.RawProvisioning, string) { return nil, why }
+	}
+	return env, evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, url)
+}
+
+// environment is the environment pacto's workload runs in: its environment label, which Pacto stamps on
+// what it applies (delivery.FluxApplierObjects), else, for a workload applied by hand, the environment the
+// Stages of service in its namespace deliver to (the Stages whose verify gate judges this Pacto), else the
+// default environment "". Stages it cannot list place it nowhere either. why names the Stages when they
+// deliver to several environments: then the environment is unknown.
+// ponytail: one uncached Stage list per reconcile while the Evidence Server runs; a cached read if it costs.
+func (r *PactoReconciler) environment(ctx context.Context, pacto *pactov1.Pacto, service string) (env, why string) {
+	if env := pacto.Labels[fleet.TargetEnvironmentLabel]; env != "" {
+		return env, ""
+	}
+	var stages dv1.StageList
+	if err := r.APIReader.List(ctx, &stages, client.InNamespace(pacto.Namespace)); err != nil {
+		return "", ""
+	}
+	var found []string
+	envs := map[string]bool{}
+	chart := false
+	for _, s := range stages.Items {
+		if s.Spec.Service.Name == service {
+			found = append(found, s.Name+" ("+s.Spec.Environment+")")
+			envs[s.Spec.Environment], env = true, s.Spec.Environment
+			chart = chart || s.Spec.ApplyRef.Kind == delivery.ApplierHelmRelease
+		}
+	}
+	// A chart Stage labels its workload through HelmRelease commonMetadata: on a Flux without it, the
+	// fallback would read the environment silently instead of the label that never came.
+	if chart && r.HelmCommonMetadata != nil {
+		if why := r.HelmCommonMetadata(ctx); why != "" {
+			return "", "the environment of Pacto " + pacto.Name + " is unknown: " + why
+		}
+	}
+	if len(envs) > 1 {
+		slices.Sort(found)
+		return "", "the environment of Pacto " + pacto.Name + " is unknown: Stages " + strings.Join(found, ", ") +
+			" of " + service + " in " + pacto.Namespace + " deliver to several environments; label it " +
+			fleet.TargetEnvironmentLabel
+	}
+	return env, ""
 }
 
 // buildCollectInput maps the resolved target, its bindings and the persisted observation windows onto the

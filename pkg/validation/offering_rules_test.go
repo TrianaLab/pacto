@@ -271,3 +271,16 @@ func TestBelowKeywordReadsDefaults(t *testing.T) {
 		}
 	}
 }
+
+// TestBelowKeepsTheFieldsFirstRefusal: a field that already holds a
+// refusal of its own schema is not refused again for not being below.
+func TestBelowKeepsTheFieldsFirstRefusal(t *testing.T) {
+	doc := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"max": map[string]any{"type": "integer"},
+		"min": map[string]any{"type": "integer", "maximum": 5.0, "x-pacto-below": "max"},
+	}}
+	got := BlockFindings(doc, map[string]any{"min": 10, "max": 8}, nil, nil, nil)
+	if len(got) != 1 || got[0].Field != "values.min" || got[0].Code == finding.Code(refusal.ParameterNotBelow) {
+		t.Fatalf("%+v", got)
+	}
+}

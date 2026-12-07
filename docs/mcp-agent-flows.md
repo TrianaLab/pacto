@@ -47,7 +47,7 @@ The agent subscribes to one or more topics:
 | `pacto://changes/fleet` | A version published, or a new service seen running without one |
 | `pacto://changes/attention` | An attention item opened or closed |
 | `pacto://changes/clusters` | A cluster turned unreachable or reachable again |
-| `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed concluding or being blocked |
+| `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed, or read with `pacto_delivery_get` while it ran, concluding or being blocked |
 
 A notification carries identities and `asOf`, never the whole entity, and
 only for entities the caller may read. Read the entity to see what changed.
@@ -67,6 +67,11 @@ the structured content. `detail: full` raises the cap to 65536 bytes.
 
 - An answer that reaches its cap says so in `capped`: `omitted` counts what
   it left out and `rest` is the call that returns it.
+- A list page that holds one item still over its cap leaves out fields
+  inside that item: `guarantees`, `schemaPaths`, `allowed`, `exposeUI` and
+  `enum` first, `parameters`, `classes` and `snippet` last. With no next
+  page, `rest` names the detail tool, such as `pacto_fleet_entity`, that
+  answers the item whole.
 - Every list takes `cursor` and `page_size` (50 by default, at most 500) and
   answers `nextCursor` while it continues. Pass it with the same arguments.
 - A cursor is pinned to the snapshot it came from, so pages never skip or

@@ -5,16 +5,17 @@
 # ("dashboard and identity", in delivery-identity.sh), phase 6 ("records"),
 # phase 7 ("ladder", in delivery-ladder.sh), phase 8 ("appliers", in
 # delivery-appliers.sh), phase 9 ("registrytags", in
-# delivery-registry-tags.sh) and phase 10 ("vulnerabilities", in
-# delivery-vulnerabilities.sh), described where each starts below.
+# delivery-registry-tags.sh), phase 10 ("vulnerabilities", in
+# delivery-vulnerabilities.sh) and phase 11 ("waves", in delivery-waves.sh),
+# described where each starts below.
 # DELIVERY_SKIP_CORE=1, DELIVERY_SKIP_HEALTH=1, DELIVERY_SKIP_PUBLISH=1,
 # DELIVERY_SKIP_ORDER=1, DELIVERY_SKIP_IDENTITY=1, DELIVERY_SKIP_RECORDS=1,
-# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1, DELIVERY_SKIP_REGISTRYTAGS=1
-# and DELIVERY_SKIP_VULNERABILITIES=1
+# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1, DELIVERY_SKIP_REGISTRYTAGS=1,
+# DELIVERY_SKIP_VULNERABILITIES=1 and DELIVERY_SKIP_WAVES=1
 # skip those scenarios (the setup still runs); phase 4 needs phase 1, phase 6
 # needs phases 1 and 3, and phase 9 needs phase 1 and runs after all the others.
 #
-# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags,vulnerabilities (any subset)
+# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags,vulnerabilities,waves (any subset)
 # runs only the named phases plus the ones they need, by setting the skip switch
 # of every other phase; CI runs one phase per shard. DELIVERY_DRY_RUN=1 prints
 # which phases would run and stops before touching Docker or a cluster.
@@ -88,12 +89,13 @@ NS=pacto-system
 DNS=pacto-delivery
 REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 LOCAL_REG_PORT=5602
-# Pinned with the GitOps shard: spec.ref.digest and lastAttemptedRevision are both there.
-FLUX_VERSION=v2.9.5
 FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 APP_REPO="apps/payments"
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
+# The Flux release the chart vendors (files/flux/VERSION), as the GitOps shard:
+# spec.ref.digest and lastAttemptedRevision are both there.
+FLUX_VERSION="v$(vendored_flux version)"
 # Every section and every wait is timed; the summary prints when the run ends.
 KIND_TIMING="${KIND_TIMING:-$(mktemp)}"
 export KIND_TIMING
@@ -105,7 +107,7 @@ KIND_POLL=1
 # Every version a phase ships waits on this scan, so the run keeps it short.
 CANDIDATE_INTERVAL=2s
 
-PHASES="core health publish ordering identity records ladder appliers registrytags vulnerabilities"
+PHASES="core health publish ordering identity records ladder appliers registrytags vulnerabilities waves"
 # skip_var PHASE — the name of the phase's skip switch.
 skip_var() { echo "DELIVERY_SKIP_$(tr '[:lower:]' '[:upper:]' <<<"${1/ordering/order}")"; }
 if [ -n "${DELIVERY_PHASES:-}" ]; then
@@ -270,17 +272,17 @@ DL_IMG="${DL_REPO}:${VER}"
 DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
 
 # Third-party images the run waits on, pinned and preloaded, so no rollout the
-# run waits on pulls from the internet. Flux's install manifest is pinned by its
-# checksum; only the two controllers the run waits on are preloaded from it. Its
+# run waits on pulls from the internet. Flux's install manifest is pinned by the
+# vendored checksum; only the two controllers the run waits on are preloaded,
+# by the digests files/flux/VERSION pins. Its
 # other controllers (helm, notification, image-reflector, image-automation,
 # source-watcher) are still pulled by the nodes mid-run, and nothing waits on
 # them. zot is pinned by digest too (lib.sh install_registry).
 MIRA_IMG=ghcr.io/trianalab/mira:0.4.5@sha256:f352396a4debb9c5b86ec820412c8071e5d68c86041baba213569eed3e8fce2a
 AGNHOST=registry.k8s.io/e2e-test-images/agnhost:2.53@sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
 PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
-FLUX_INSTALL_SHA256=cc3dcd743af16215838b6937e1fce83745bf24c0dcc6c59737c59df15429caaf
-FLUX_IMAGES=(ghcr.io/fluxcd/source-controller:v1.9.5@sha256:6f20d232d596a758c923d2861f23511718fc303b8a2e36a1434a7c736b9f4268
-  ghcr.io/fluxcd/kustomize-controller:v1.9.5@sha256:a3a955eb2bc432c2eaa94d2d3714e3beae7fdf17586fd23aadf71ab597ac3339)
+FLUX_INSTALL_SHA256="$(vendored_flux sha256)"
+FLUX_IMAGES=("$(vendored_flux_image source-controller)" "$(vendored_flux_image kustomize-controller)")
 
 if [ -n "${DELIVERY_SAVE_IMAGES:-}" ]; then
   timed "build the operator, dashboard and pacto-delivery images" build_images
@@ -307,11 +309,11 @@ else
 fi
 FLUX_INSTALL="$(mktemp)"
 infra "download the Flux $FLUX_VERSION install manifest" \
-  curl -fsSL --retry 2 -o "$FLUX_INSTALL" "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+  curl -fsSL --retry 2 -o "$FLUX_INSTALL" "$(vendored_flux source)"
 [ "$(shasum -a 256 "$FLUX_INSTALL" | cut -d' ' -f1)" = "$FLUX_INSTALL_SHA256" ] \
   || fail "the Flux $FLUX_VERSION install manifest changed upstream: its checksum is not the pinned one"
 # The appliers phase waits on helm-controller too.
-phase_runs appliers && FLUX_IMAGES+=(ghcr.io/fluxcd/helm-controller:v1.6.4@sha256:8ff15409e46d354338045f483d58ca9cb35dffa2f87e4addd1f5eba1e6a9175f)
+phase_runs appliers && FLUX_IMAGES+=("$(vendored_flux_image helm-controller)")
 for img in "${FLUX_IMAGES[@]}" "$PAUSE_IMG"; do pull_pinned "$img"; done
 FLUX_IMAGES=("${FLUX_IMAGES[@]%@*}")
 EXTRA_IMAGES=()
@@ -321,6 +323,17 @@ phase_runs health && { pull_pinned "$MIRA_IMG"; EXTRA_IMAGES+=("${MIRA_IMG%@*}")
 # The registrytags phase records on distribution, which serves no Referrers API.
 phase_runs registrytags && { pull_pinned "$PACTO_NOREFERRERS_REGISTRY_IMAGE"; EXTRA_IMAGES+=("${PACTO_NOREFERRERS_REGISTRY_IMAGE%@*}"); }
 MIRA_IMG="${MIRA_IMG%@*}" AGNHOST="${AGNHOST%@*}" PAUSE_IMG="${PAUSE_IMG%@*}"
+# Phase 2's hostile external checks dial a sink that records every request
+# (tests/acceptance/kind/hostile, from a scratch image).
+HOSTILE_IMG=localhost:5001/pacto-hostile:e2e
+if phase_runs health; then
+  HOSTILE_DIR="$(mktemp -d)"
+  ( cd "$_PACTO_ROOT" && CGO_ENABLED=0 GOOS=linux go build -o "$HOSTILE_DIR/hostile" ./tests/acceptance/kind/hostile ) \
+    || fail "building the hostile endpoint failed"
+  printf 'FROM scratch\nCOPY hostile /hostile\nENTRYPOINT ["/hostile"]\n' > "$HOSTILE_DIR/Dockerfile"
+  infra "build the hostile image" docker build --load -q -t "$HOSTILE_IMG" "$HOSTILE_DIR" >/dev/null
+  EXTRA_IMAGES+=("$HOSTILE_IMG")
+fi
 phase_runs identity && for img in "$DEX_IMG" "$KC_IMG"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
 PACTO="$(build_pacto)"
 OP_CHART="$(package_chart "$PACTO_CHART")"
@@ -375,9 +388,20 @@ STATS_REPO="acme/pacto-stats"
 # Both are installed with the charts, not by phase 2 itself: an upgrade
 # restarts the operator and the promoter under the phases running beside it.
 OP_HEALTH=() DL_HEALTH=()
+HOSTILE_NS=sec-hostile HOSTILE_NAME=checks.hostile.example
 if phase_runs health; then
   OP_HEALTH=(--set nodeAgent.enabled=true --set nodeAgent.publishInterval=5s)
-  DL_HEALTH=(--set-json "delivery.gates.providers=[{\"name\":\"mira\",\"type\":\"mira\",\"url\":\"http://mira.${NS}.svc.cluster.local:4318\",\"allowPlainHTTP\":true}]")
+  # The hostile providers (ledger SEC-C-001): one on the sink's cluster
+  # address and one whose public-looking name the cluster DNS answers with
+  # it, neither setting allowPrivate; and the control, the sink with
+  # allowPrivate, which shows the sink is reachable from the promoter.
+  PROVIDERS="$(jq -nc --arg mira "http://mira.${NS}.svc.cluster.local:4318" --arg sink "http://hostile.${HOSTILE_NS}.svc.cluster.local:8080" \
+    --arg name "http://${HOSTILE_NAME}:8080" '[
+      {name: "mira", type: "mira", url: $mira, allowPlainHTTP: true, allowPrivate: true},
+      {name: "hostile-control", type: "http", url: "\($sink)/control", allowPlainHTTP: true, allowPrivate: true},
+      {name: "hostile-private-ip", type: "http", url: "\($sink)/private-ip", allowPlainHTTP: true},
+      {name: "hostile-rebinding", type: "http", url: "\($name)/rebinding", allowPlainHTTP: true}]')"
+  DL_HEALTH=(--set-json "delivery.gates.providers=$PROVIDERS")
 fi
 # The Pacto chart install and rollout below are the product under test, not
 # infrastructure: it runs once and a failure is a FAIL, never a retry. One chart
@@ -437,6 +461,32 @@ metadata: {name: mira}
 spec: {selector: {app: mira}, ports: [{name: http, port: 4318, targetPort: 4318}]}
 YAML
   infra "roll out Mira" kubectl -n "$NS" rollout status deploy/mira --timeout=120s >/dev/null
+  section "the hostile sink and the public-looking name the cluster DNS answers with its address"
+  kubectl create namespace "$HOSTILE_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$HOSTILE_NS" apply -f - >/dev/null <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hostile}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: hostile}}
+  template:
+    metadata: {labels: {app: hostile}}
+    spec:
+      containers:
+      - {name: sink, image: $HOSTILE_IMG, imagePullPolicy: Never, args: [sink, ":8080"], ports: [{containerPort: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hostile}
+spec: {selector: {app: hostile}, ports: [{name: http, port: 8080, targetPort: 8080}]}
+YAML
+  infra "roll out the hostile sink" kubectl -n "$HOSTILE_NS" rollout status deploy/hostile --timeout=120s >/dev/null
+  SINK_IP="$(kubectl -n "$HOSTILE_NS" get svc hostile -o jsonpath='{.spec.clusterIP}')"
+  # Before any phase runs: the restart is the only CoreDNS change of the run.
+  coredns_hosts "$(kubectl config current-context)" "$SINK_IP $HOSTILE_NAME"
+  resolves_to_sink() { kubectl -n "$HOSTILE_NS" exec deploy/hostile -- /hostile resolve "$HOSTILE_NAME" 2>/dev/null | grep -qxF "$SINK_IP"; }
+  eventually 40 resolves_to_sink || fail "$HOSTILE_NAME never resolved to the sink's $SINK_IP in the cluster"
 fi
 
 section "wait for the Pacto operator and delivery"
@@ -1200,6 +1250,10 @@ phase_health() {
 #   - a regression after a version was verified triggers exactly one rollback;
 #   - a version the node agent sees calling a service its contract never
 #     declares fails the claim gate, though Pacto's own status is only Warning.
+#   - an external check provider on an internal address, or whose name the
+#     cluster DNS answers with one, gets no request and reads Unknown
+#     (cases external_check_private_ip_refused and
+#     external_check_rebinding_refused, ledger SEC-C-001).
 section "phase 2: Mira, the node agent and a Stage with health and claim checks"
 ! phase_runs core || await operator-back
 H=health
@@ -1528,7 +1582,51 @@ s_rolled_back() { [ "$(rollbacks_of "$OPS")" = 1 ]; }
 eventually 30 s_rolled_back || fail "S's rollback was not raised: $(rollbacks_of "$OPS")"
 [ "$(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')" = "system:serviceaccount:${DNS}:pacto-operator-delivery" ] \
   || fail "promote-s-rollback is not the promoter's: $(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')"
-pass "admission refused the squat; S failed and the promoter raised its rollback"
+# The rollback verifies against the Stage's checks as they are when it runs:
+# it concludes before X changes them, or it reads X's hostile checks, is held
+# for a person and keeps the pointer lock X waits on.
+wait_concluded "$H" promote-s-rollback Succeeded/Verified
+pass "admission refused the squat; S failed and the promoter rolled it back"
+
+section "X: hostile external checks get no request on an internal address (ledger SEC-C-001)"
+# The Stage now verifies with the hostile providers only. X ships; while it
+# verifies, the control reaches the sink (so the path is open), and the
+# provider on the sink's cluster address and the one whose name resolves to
+# it read Unknown, refused when dialed, with the sink never hit on their paths.
+kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+  {"name":"control","provider":"hostile-control"},
+  {"name":"private-ip","provider":"hostile-private-ip"},
+  {"name":"rebinding","provider":"hostile-rebinding"}]}}}}' >/dev/null
+X="$(publish_health x)"
+OPX="$(ship x "$X")"
+control_reached() {
+  [ "$(field "$H" "$OPX" phase)" = Verifying ] && verdict "$OPX" control .message | grep -q 'answered result' \
+    && kubectl -n "$HOSTILE_NS" logs deploy/hostile | grep -qxF 'HIT POST /control'
+}
+eventually 60 control_reached || fail "the control check never reached the sink: $(field "$H" "$OPX" phase) $(verdict "$OPX" control .)"
+SINK_LOG="$(kubectl -n "$HOSTILE_NS" logs deploy/hostile)"
+# case_external_check_refused CASE CHECK PATH — CHECK read Unknown because its
+# dial was refused, and the sink never received a request on PATH.
+case_external_check_refused() {
+  [ "$(verdict "$OPX" "$2" .result)" = '"Unknown"' ] || fail "$2 did not read Unknown: $(verdict "$OPX" "$2" .)"
+  verdict "$OPX" "$2" .message | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .message)"
+  ! grep -qF " $3" <<<"$SINK_LOG" || fail "the sink received a request on $3: $SINK_LOG"
+  echo "ok $1 Unknown"
+}
+case_external_check_private_ip_refused() { case_external_check_refused external_check_private_ip_refused private-ip /private-ip; }
+case_external_check_rebinding_refused() { case_external_check_refused external_check_rebinding_refused rebinding /rebinding; }
+case_external_check_private_ip_refused
+case_external_check_rebinding_refused
+# Unknown holds X for a person; the Stage gets its checks back before alice
+# rejects it, so the rollback to H1 verifies as before.
+eventually 60 held "$H" "$OPX" || fail "X was not held for a person: $(field "$H" "$OPX" phase)"
+kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+  {"name":"health","provider":"mira","params":{"minSpans":"20","maxErrorRatio":"0.2","soak":"10s"}},
+  {"name":"claims","provider":"pacto.runtime","params":{"soak":"10s"}}]}}}}' >/dev/null
+approve_as alice team-payments "$H" "$OPX" reject "hostile checks"
+wait_concluded "$H" "$OPX" Failed/
+wait_concluded "$H" "${OPX}-rollback" Succeeded/Verified
+pass "X: the hostile providers got nothing; the control reached the sink"
 
 kill "$GEN_PID" "$MIRA_PF_PID" 2>/dev/null || true
 echo "DELIVERY HEALTH PASS"
@@ -2041,6 +2139,9 @@ source "$(dirname "$0")/delivery-appliers.sh"
 # confirmed-vulnerability leg runs last (see the end of this script).
 # shellcheck source=tests/acceptance/kind/delivery-vulnerabilities.sh
 source "$(dirname "$0")/delivery-vulnerabilities.sh"
+# Phase 11 runs beside the others, in its own two namespaces.
+# shellcheck source=tests/acceptance/kind/delivery-waves.sh
+source "$(dirname "$0")/delivery-waves.sh"
 # Phase 9 runs alone, last: it moves the recorder to distribution.
 # shellcheck source=tests/acceptance/kind/delivery-registry-tags.sh
 source "$(dirname "$0")/delivery-registry-tags.sh"

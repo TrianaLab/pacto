@@ -399,12 +399,12 @@ func (q *Query) revisionReadiness(r *ContractRevision) StatusPart {
 }
 
 // groupStrip is the strip of the services member keeps (no inferred
-// service and no golden path): each part is the worst over them, naming the
+// service, no golden path and no interface or adapter): each part is the worst over them, naming the
 // service, with how many share that state. Nil when member keeps none.
 func (q *Query) groupStrip(member func(*ServiceRecord) bool) *EntityStatus {
 	var keys []ServiceKey
 	for k, s := range q.snap.Services {
-		if !s.Inferred() && !s.Template && member(s) {
+		if !s.Inferred() && !s.Template && s.listed() && member(s) {
 			keys = append(keys, k)
 		}
 	}

@@ -627,6 +627,51 @@ spec:
                     items:
                       type: string
                     type: array
+                  errorBudget:
+                    description: |-
+                      ErrorBudget is the error budget pacto.errorbudget or a progressive
+                      gate block judged.
+                    properties:
+                      asOf:
+                        description: AsOf is when the budget was read (RFC 3339).
+                        type: string
+                      completeness:
+                        description: Completeness is complete when a source answered,
+                          unknown when none did.
+                        enum:
+                        - complete
+                        - unknown
+                        type: string
+                      provenance:
+                        description: 'Provenance is observed: the value is what a
+                          source measured.'
+                        type: string
+                      query:
+                        description: Query is what the source was asked, so the value
+                          can be read again.
+                        type: string
+                      remaining:
+                        description: |-
+                          Remaining is the percent of the error budget left, rounded down so it
+                          never reads higher than the source said: 100 untouched, 0 spent, below
+                          0 overspent. Absent when it is unknown.
+                        type: integer
+                      source:
+                        description: |-
+                          Source and SourceType name the provider of delivery.gates.providers
+                          that answered.
+                        type: string
+                      sourceType:
+                        type: string
+                      why:
+                        description: Why says why the budget is unknown, naming each
+                          source tried.
+                        type: string
+                    required:
+                    - asOf
+                    - completeness
+                    - provenance
+                    type: object
                   floor:
                     description: |-
                       Floor is the approval floor plan() computed: whether a human must decide,
@@ -929,7 +974,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-
@@ -938,13 +999,54 @@ spec:
                               type: string
                             configuration:
                               type: string
+                            connection:
+                              description: |-
+                                Connection is what the change gives the consumer's workload: the
+                                Secret its offering's outputs declare and the keys read from it; nil
+                                when they declare none, for a delete and for a restore.
+                              properties:
+                                keys:
+                                  items:
+                                    description: |-
+                                      ConnectionKey is one key the workload reads, named as the offering's
+                                      outputs.keys names it, and the key of the Secret it is read from.
+                                    properties:
+                                      key:
+                                        type: string
+                                      name:
+                                        type: string
+                                    required:
+                                    - key
+                                    - name
+                                    type: object
+                                  type: array
+                                secret:
+                                  type: string
+                              required:
+                              - secret
+                              type: object
                             deletionPolicy:
+                              description: |-
+                                DeletionPolicy is Orphan for a stateful offering, whose data outlives
+                                a delete, and for an offering that adopts a workload that already
+                                runs (a wrapped workload or an observed producer), whatever its state
+                                type: a removal never deletes what Pacto adopted. Delete otherwise.
                               enum:
                               - Orphan
                               - Delete
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);
@@ -985,8 +1087,9 @@ spec:
                               description: |-
                                 RendersOn is where the offering's claims render, from its producers
                                 file: workload (the cluster of the consumer's Stage) or control-plane
-                                (the hub). Empty for an offering that ships no producers file, so the
-                                plan digests of those are unchanged.
+                                (the hub). Empty for an offering whose producers file names no
+                                producer (producer.Binding.NamesProducer), so the plan digests of
+                                those are unchanged.
                               enum:
                               - workload
                               - control-plane
@@ -1048,6 +1151,31 @@ spec:
                         type: array
                       environment:
                         type: string
+                      notes:
+                        description: |-
+                          Notes are what the plan says beside the changes, never a refusal:
+                          each changed configuration whose offering declares nothing it gives
+                          the workload (ConnectionOutputsUndeclared).
+                        items:
+                          description: |-
+                            ProvisionNote is one note of a provision plan: a catalog code of family
+                            info, the configuration it is about, what it says and the next step.
+                          properties:
+                            code:
+                              type: string
+                            configuration:
+                              type: string
+                            message:
+                              type: string
+                            next:
+                              type: string
+                          required:
+                          - code
+                          - configuration
+                          - message
+                          type: object
+                        maxItems: 20
+                        type: array
                       revision:
                         description: Revision is the consumer contract reference the
                           changes render.
@@ -1173,6 +1301,58 @@ spec:
                       - result
                       type: object
                     type: array
+                  waves:
+                    description: |-
+                      Waves are the waves pacto.waves moves the version through and the
+                      one this Stage is in.
+                    properties:
+                      current:
+                        type: integer
+                      waves:
+                        items:
+                          description: 'Wave is one wave: its number (from 1), state
+                            and Stages.'
+                          properties:
+                            number:
+                              type: integer
+                            stages:
+                              items:
+                                description: |-
+                                  WaveTarget is one Stage of a wave: its key (StageKey) and what it did
+                                  with the version.
+                                properties:
+                                  stage:
+                                    type: string
+                                  state:
+                                    enum:
+                                    - verified
+                                    - failed
+                                    - pending
+                                    type: string
+                                required:
+                                - stage
+                                - state
+                                type: object
+                              type: array
+                            state:
+                              description: |-
+                                State is verified when every Stage of the wave verified the version,
+                                failed when it failed on one of them, else pending.
+                              enum:
+                              - verified
+                              - failed
+                              - pending
+                              type: string
+                          required:
+                          - number
+                          - stages
+                          - state
+                          type: object
+                        type: array
+                    required:
+                    - current
+                    - waves
+                    type: object
                 required:
                 - intentDigest
                 - predicted
@@ -1325,6 +1505,27 @@ spec:
                       Gates configures the Stage's gates. The pre-gates are fixed by the operation
                       type; the Pacto contract check always verifies, beside the Stage's checks.
                     properties:
+                      errorBudget:
+                        description: |-
+                          ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                          is off.
+                        properties:
+                          min:
+                            description: Min is the percent of the error budget that
+                              must remain.
+                            maximum: 100
+                            minimum: 0
+                            type: integer
+                          source:
+                            description: |-
+                              Source names the provider of delivery.gates.providers to read. Empty
+                              reads the configured SLO source (prometheus, grafana or openslo),
+                              else a mira provider that sets an objective.
+                            maxLength: 253
+                            type: string
+                        required:
+                        - min
+                        type: object
                       impact:
                         description: ImpactGate tunes pacto.impact.
                         properties:
@@ -1415,22 +1616,51 @@ spec:
                           gate is off.
                         properties:
                           maxScanAge:
-                            description: MaxScanAge is how old a scan may be, as a
-                              Go duration (default 168h).
+                            description: |-
+                              MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                              (default the installation's vulnerabilities.scanMaxAge).
                             pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                             type: string
                           minSeverity:
                             description: |-
-                              MinSeverity is the lowest severity that refuses a promote. A finding
-                              of unknown severity meets every threshold.
+                              MinSeverity is the lowest severity that refuses a promote (default
+                              the installation's vulnerabilities.severityThreshold). A finding of
+                              unknown severity meets every threshold.
                             enum:
                             - critical
                             - high
                             - medium
                             - low
                             type: string
+                        type: object
+                      waves:
+                        description: Waves opts the Stage into pacto.waves. Absent,
+                          the gate is off.
+                        properties:
+                          sizes:
+                            description: |-
+                              Sizes are how many targets the waves up to each one cover, for every
+                              wave but the last, which covers them all: a count such as "1" or a
+                              percentage such as "25%". Empty splits the targets evenly.
+                            items:
+                              pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                              type: string
+                            maxItems: 19
+                            type: array
+                          wait:
+                            description: |-
+                              Wait is how long a wave waits after the waves before it verified, as
+                              a Go duration (default none).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          waves:
+                            description: Waves is how many waves the targets split
+                              into.
+                            maximum: 20
+                            minimum: 1
+                            type: integer
                         required:
-                        - minSeverity
+                        - waves
                         type: object
                     type: object
                   records:
@@ -2230,6 +2460,51 @@ spec:
                     items:
                       type: string
                     type: array
+                  errorBudget:
+                    description: |-
+                      ErrorBudget is the error budget pacto.errorbudget or a progressive
+                      gate block judged.
+                    properties:
+                      asOf:
+                        description: AsOf is when the budget was read (RFC 3339).
+                        type: string
+                      completeness:
+                        description: Completeness is complete when a source answered,
+                          unknown when none did.
+                        enum:
+                        - complete
+                        - unknown
+                        type: string
+                      provenance:
+                        description: 'Provenance is observed: the value is what a
+                          source measured.'
+                        type: string
+                      query:
+                        description: Query is what the source was asked, so the value
+                          can be read again.
+                        type: string
+                      remaining:
+                        description: |-
+                          Remaining is the percent of the error budget left, rounded down so it
+                          never reads higher than the source said: 100 untouched, 0 spent, below
+                          0 overspent. Absent when it is unknown.
+                        type: integer
+                      source:
+                        description: |-
+                          Source and SourceType name the provider of delivery.gates.providers
+                          that answered.
+                        type: string
+                      sourceType:
+                        type: string
+                      why:
+                        description: Why says why the budget is unknown, naming each
+                          source tried.
+                        type: string
+                    required:
+                    - asOf
+                    - completeness
+                    - provenance
+                    type: object
                   floor:
                     description: |-
                       Floor is the approval floor plan() computed: whether a human must decide,
@@ -2532,7 +2807,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-
@@ -2541,13 +2832,54 @@ spec:
                               type: string
                             configuration:
                               type: string
+                            connection:
+                              description: |-
+                                Connection is what the change gives the consumer's workload: the
+                                Secret its offering's outputs declare and the keys read from it; nil
+                                when they declare none, for a delete and for a restore.
+                              properties:
+                                keys:
+                                  items:
+                                    description: |-
+                                      ConnectionKey is one key the workload reads, named as the offering's
+                                      outputs.keys names it, and the key of the Secret it is read from.
+                                    properties:
+                                      key:
+                                        type: string
+                                      name:
+                                        type: string
+                                    required:
+                                    - key
+                                    - name
+                                    type: object
+                                  type: array
+                                secret:
+                                  type: string
+                              required:
+                              - secret
+                              type: object
                             deletionPolicy:
+                              description: |-
+                                DeletionPolicy is Orphan for a stateful offering, whose data outlives
+                                a delete, and for an offering that adopts a workload that already
+                                runs (a wrapped workload or an observed producer), whatever its state
+                                type: a removal never deletes what Pacto adopted. Delete otherwise.
                               enum:
                               - Orphan
                               - Delete
                               type: string
                             destructive:
                               type: boolean
+                            droppedExtensions:
+                              description: |-
+                                DroppedExtensions are the extension keys the consumer sets for
+                                adapters not bound in this environment, sorted: the change renders
+                                without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+                                environment does not get.
+                              items:
+                                type: string
+                              maxItems: 16
+                              type: array
                             expires:
                               description: |-
                                 Expires is when a sandbox instance's resource is deleted (RFC 3339);
@@ -2588,8 +2920,9 @@ spec:
                               description: |-
                                 RendersOn is where the offering's claims render, from its producers
                                 file: workload (the cluster of the consumer's Stage) or control-plane
-                                (the hub). Empty for an offering that ships no producers file, so the
-                                plan digests of those are unchanged.
+                                (the hub). Empty for an offering whose producers file names no
+                                producer (producer.Binding.NamesProducer), so the plan digests of
+                                those are unchanged.
                               enum:
                               - workload
                               - control-plane
@@ -2651,6 +2984,31 @@ spec:
                         type: array
                       environment:
                         type: string
+                      notes:
+                        description: |-
+                          Notes are what the plan says beside the changes, never a refusal:
+                          each changed configuration whose offering declares nothing it gives
+                          the workload (ConnectionOutputsUndeclared).
+                        items:
+                          description: |-
+                            ProvisionNote is one note of a provision plan: a catalog code of family
+                            info, the configuration it is about, what it says and the next step.
+                          properties:
+                            code:
+                              type: string
+                            configuration:
+                              type: string
+                            message:
+                              type: string
+                            next:
+                              type: string
+                          required:
+                          - code
+                          - configuration
+                          - message
+                          type: object
+                        maxItems: 20
+                        type: array
                       revision:
                         description: Revision is the consumer contract reference the
                           changes render.
@@ -2776,6 +3134,58 @@ spec:
                       - result
                       type: object
                     type: array
+                  waves:
+                    description: |-
+                      Waves are the waves pacto.waves moves the version through and the
+                      one this Stage is in.
+                    properties:
+                      current:
+                        type: integer
+                      waves:
+                        items:
+                          description: 'Wave is one wave: its number (from 1), state
+                            and Stages.'
+                          properties:
+                            number:
+                              type: integer
+                            stages:
+                              items:
+                                description: |-
+                                  WaveTarget is one Stage of a wave: its key (StageKey) and what it did
+                                  with the version.
+                                properties:
+                                  stage:
+                                    type: string
+                                  state:
+                                    enum:
+                                    - verified
+                                    - failed
+                                    - pending
+                                    type: string
+                                required:
+                                - stage
+                                - state
+                                type: object
+                              type: array
+                            state:
+                              description: |-
+                                State is verified when every Stage of the wave verified the version,
+                                failed when it failed on one of them, else pending.
+                              enum:
+                              - verified
+                              - failed
+                              - pending
+                              type: string
+                          required:
+                          - number
+                          - stages
+                          - state
+                          type: object
+                        type: array
+                    required:
+                    - current
+                    - waves
+                    type: object
                 required:
                 - intentDigest
                 - predicted
@@ -2928,6 +3338,27 @@ spec:
                       Gates configures the Stage's gates. The pre-gates are fixed by the operation
                       type; the Pacto contract check always verifies, beside the Stage's checks.
                     properties:
+                      errorBudget:
+                        description: |-
+                          ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                          is off.
+                        properties:
+                          min:
+                            description: Min is the percent of the error budget that
+                              must remain.
+                            maximum: 100
+                            minimum: 0
+                            type: integer
+                          source:
+                            description: |-
+                              Source names the provider of delivery.gates.providers to read. Empty
+                              reads the configured SLO source (prometheus, grafana or openslo),
+                              else a mira provider that sets an objective.
+                            maxLength: 253
+                            type: string
+                        required:
+                        - min
+                        type: object
                       impact:
                         description: ImpactGate tunes pacto.impact.
                         properties:
@@ -3018,22 +3449,51 @@ spec:
                           gate is off.
                         properties:
                           maxScanAge:
-                            description: MaxScanAge is how old a scan may be, as a
-                              Go duration (default 168h).
+                            description: |-
+                              MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                              (default the installation's vulnerabilities.scanMaxAge).
                             pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                             type: string
                           minSeverity:
                             description: |-
-                              MinSeverity is the lowest severity that refuses a promote. A finding
-                              of unknown severity meets every threshold.
+                              MinSeverity is the lowest severity that refuses a promote (default
+                              the installation's vulnerabilities.severityThreshold). A finding of
+                              unknown severity meets every threshold.
                             enum:
                             - critical
                             - high
                             - medium
                             - low
                             type: string
+                        type: object
+                      waves:
+                        description: Waves opts the Stage into pacto.waves. Absent,
+                          the gate is off.
+                        properties:
+                          sizes:
+                            description: |-
+                              Sizes are how many targets the waves up to each one cover, for every
+                              wave but the last, which covers them all: a count such as "1" or a
+                              percentage such as "25%". Empty splits the targets evenly.
+                            items:
+                              pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                              type: string
+                            maxItems: 19
+                            type: array
+                          wait:
+                            description: |-
+                              Wait is how long a wave waits after the waves before it verified, as
+                              a Go duration (default none).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          waves:
+                            description: Waves is how many waves the targets split
+                              into.
+                            maximum: 20
+                            minimum: 1
+                            type: integer
                         required:
-                        - minSeverity
+                        - waves
                         type: object
                     type: object
                   records:

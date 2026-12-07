@@ -130,6 +130,9 @@ spec:
           args:
             - recorder
             - --leader-elect={{ $r.leaderElect }}
+            {{- if .Values.delivery.metrics.secure }}
+            - --metrics-secure
+            {{- end }}
             - --poll={{ $r.poll }}
             - {{ printf "--streams-repository=%s" $streams | quote }}
             - {{ printf "--approvals-repository=%s" (include "pacto-operator.delivery.approvalsRepository" .) | quote }}

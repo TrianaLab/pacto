@@ -163,7 +163,7 @@ func TestFluxGateOnlyWhenOnAndWriting(t *testing.T) {
 	o := &options{adoptionFluxGate: true, adoptionFluxAllowUnverified: true,
 		adoptionGateSelector: "gated=true", adoptionGateNamespaceSelector: "platform"}
 	if err := addFluxGate(mgr, o); err != nil || len(mgr.added) != 1 || o.fluxGateState() == nil ||
-		!o.fluxGate.AllowUnverified || o.fluxGate.GateSelector == nil || o.fluxGate.GateNamespaceSelector == nil {
+		!o.fluxGate.AllowUnverified || o.fluxGate.Scope.Object == nil || o.fluxGate.Scope.Namespace == nil {
 		t.Fatalf("%v %+v", err, o.fluxGate)
 	}
 	for _, o := range []*options{

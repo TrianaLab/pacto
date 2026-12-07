@@ -39,6 +39,9 @@ type MapEnvironment struct {
 	Name      string   `json:"name"`
 	Upstreams []string `json:"upstreams,omitempty"`
 	Offerings []string `json:"offerings"`
+	// Interfaces is the offering that serves each canonical interface
+	// here, keyed by interface name (see [ResolveInterface]).
+	Interfaces map[string]string `json:"interfaces,omitempty"`
 	// Limits is what the environment's namespace carries on each cluster
 	// target, or the values of its environment offering target.
 	Limits *EnvLimits `json:"limits,omitempty"`
@@ -199,7 +202,7 @@ func (m PlatformMap) Focus(path string) (MapFocus, *refusal.Refusal) {
 func FocusOf(b Block, focus string) (MapFocus, *refusal.Refusal) {
 	var values map[string]any
 	if b.Kind != KindLadder || yaml.Unmarshal(b.Files["ladder.yaml"], &values) != nil || values == nil {
-		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" is not a platform map: only a ladder block takes a focus")
+		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" is not a platform map, and only a platform map takes a focus")
 	}
 	m, err := ParsePlatformMap(values)
 	if err != nil {

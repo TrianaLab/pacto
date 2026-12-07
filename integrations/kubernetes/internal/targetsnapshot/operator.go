@@ -9,7 +9,7 @@ package targetsnapshot
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,13 +18,13 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/google/go-containerregistry/pkg/authn"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"oras.land/oras-go/v2/registry/remote"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -53,7 +53,7 @@ type Config struct {
 	// Watched are the namespaces a scoped operator reads; empty reads all.
 	Watched []string
 	// Key is the installation key (installkey.Ensure).
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes (credentials.OperatorKeychain
 	// with allowHostOnly).
 	Keychain authn.Keychain
@@ -78,17 +78,18 @@ type Config struct {
 	// DeliveryNamespace is where delivery publishes the installation ladder;
 	// empty carries none.
 	DeliveryNamespace string
-	// GateSelector and GateNamespaceSelector are label selectors that declare
-	// the impact gate by object label or namespace label
-	// (--adoption-gate-selector, --adoption-gate-namespace-selector); empty
-	// declares none.
-	GateSelector, GateNamespaceSelector string
+	// Scope declares the impact gate by object label or namespace label
+	// (--adoption-gate-selector, --adoption-gate-namespace-selector).
+	Scope declscope.Scope
 	// Judge builds the operator's own impact read of the declared objects
 	// once per cycle; nil reads none, so no declared Application reads clear.
 	Judge func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict
 	// FluxGate is what the Flux gate last did for a declared Flux object; nil
 	// when the gate is off.
 	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
+	// Refresher, when set, patches an Application whose gate annotation
+	// changed with one hard refresh; nil under profile observe.
+	Refresher client.Writer
 }
 
 // ForOperator is the operator's snapshot publisher, or nil when no registry is
@@ -102,22 +103,14 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 	if cfg.ClusterID == "" {
 		return nil, errors.New("the target snapshot needs the cluster id: the operator could not read the kube-system namespace UID")
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the target snapshot needs the installation key")
-	}
-	gate, err := parseSelector("--adoption-gate-selector", cfg.GateSelector)
-	if err != nil {
-		return nil, err
-	}
-	nsGate, err := parseSelector("--adoption-gate-namespace-selector", cfg.GateNamespaceSelector)
-	if err != nil {
-		return nil, err
 	}
 	repo, err := openTargets(cfg)
 	if err != nil {
 		return nil, err
 	}
-	kp, _ := signing.FromPrivateKey(cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(cfg.Key) // an Ed25519 or ML-DSA key always loads
 	log := ctrl.Log.WithName("targets")
 	name, source := joinName(cfg, log)
 	return &TargetPublisher{Client: cfg.Reader, Repo: repo, Signer: signing.Keyed(kp, ""), Key: cfg.Key,
@@ -128,20 +121,8 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
 		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
-		Judge: cfg.Judge, FluxGate: cfg.FluxGate, GateSelector: gate, GateNamespaceSelector: nsGate,
+		Judge: cfg.Judge, FluxGate: cfg.FluxGate, Refresher: cfg.Refresher, Scope: cfg.Scope,
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
-}
-
-// parseSelector is the label selector s of flag, nil when s is empty.
-func parseSelector(flag, s string) (labels.Selector, error) {
-	if s == "" {
-		return nil, nil
-	}
-	sel, err := labels.Parse(s)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", flag, err)
-	}
-	return sel, nil
 }
 
 // joinName is the display name the join block publishes: the cluster's own

@@ -19,13 +19,14 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/content"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -261,7 +262,7 @@ func TestSnapshotAdoptionsCarryNoConditionText(t *testing.T) {
 
 func TestAdoptionsSelectorDeclaresGate(t *testing.T) {
 	ns := &unstructured.Unstructured{}
-	ns.SetGroupVersionKind(gvkNamespaceList.GroupVersion().WithKind("Namespace"))
+	ns.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"})
 	ns.SetName("platform")
 	ns.SetLabels(map[string]string{"pacto.trianalab.io/gated": "true"})
 	objs := []client.Object{ns,
@@ -271,8 +272,7 @@ func TestAdoptionsSelectorDeclaresGate(t *testing.T) {
 		declared(core.KindApplication, "web", "bad", map[string]string{core.AnnotationGate: "yes"}, nil),
 	}
 	e := newTargetsEnv(t, adoptionReader(objs...))
-	e.p.GateSelector, _ = labels.Parse("team=web")
-	e.p.GateNamespaceSelector, _ = labels.Parse("pacto.trianalab.io/gated=true")
+	e.p.Scope, _ = declscope.Parse("team=web", "pacto.trianalab.io/gated=true")
 	a := e.p.adoptions(context.Background(), at("10:00"))
 	got := map[string]core.DeclaredBy{}
 	for _, ad := range a.Adoptions {
@@ -326,7 +326,7 @@ func TestAdoptionsReadFailuresArePartial(t *testing.T) {
 			return c.List(ctx, list, opts...)
 		}})
 	e := newTargetsEnv(t, c)
-	e.p.GateNamespaceSelector, _ = labels.Parse("gated=true")
+	e.p.Scope, _ = declscope.Parse("", "gated=true")
 	a := e.p.adoptions(context.Background(), at("10:00"))
 	if sec := a.Sources[0]; sec.Completeness != fleet.CompletenessPartial || len(sec.Limitations) != 2 {
 		t.Fatalf("%+v", sec)
@@ -392,5 +392,88 @@ func TestFieldTimeReadsOnlyTheNamedKeys(t *testing.T) {
 	}
 	if got := fieldTime(entries, "annotations", []string{"team"}); !got.IsZero() {
 		t.Fatal(got)
+	}
+}
+
+// TestAdoptionsRefreshArgoOncePerGateValue: when an Application's gate
+// annotation changes, the operator patches one hard refresh on the live
+// object, keyed on the gate value, and never again for the same value: not
+// after Argo CD drops the refresh, nor when a parent that self-heals applies
+// the Git manifest again. Removing the gate refreshes once more and drops
+// the mark; an Application that never declared the gate is never patched,
+// and neither is any under profile observe (no Refresher). A patch that
+// fails is logged and asked again at the next cycle.
+func TestAdoptionsRefreshArgoOncePerGateValue(t *testing.T) {
+	gated := declared(core.KindApplication, "payments", "payments", map[string]string{core.AnnotationGate: "impact"}, nil)
+	plain := declared(core.KindApplication, "payments", "other", nil, nil)
+	c := adoptionReader(gated, plain)
+	var patches []string
+	fail := false
+	e := newTargetsEnv(t, c)
+	e.p.Refresher = interceptor.NewClient(c, interceptor.Funcs{
+		Patch: func(ctx context.Context, w client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
+			if fail {
+				return errors.New("forbidden")
+			}
+			body, _ := p.Data(obj)
+			patches = append(patches, obj.GetName()+" "+string(body))
+			return w.Patch(ctx, obj, p, opts...)
+		}})
+	live := func() *unstructured.Unstructured {
+		u := declared(core.KindApplication, "payments", "payments", nil, nil)
+		if err := c.Get(context.Background(), client.ObjectKeyFromObject(u), u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	edit := func(f func(map[string]string)) {
+		u := live()
+		anns := u.GetAnnotations()
+		if anns == nil {
+			anns = map[string]string{}
+		}
+		f(anns)
+		u.SetAnnotations(anns)
+		if err := c.Update(context.Background(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cycle := func() { e.p.adoptions(context.Background(), at("10:00")) }
+	fail = true
+	cycle()
+	if len(patches) != 0 || !strings.Contains(e.logged(), "could not ask Argo CD to refresh") {
+		t.Fatalf("a failed patch: %v %s", patches, e.logged())
+	}
+	fail = false
+	cycle()
+	want := `payments {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":"impact"}}}`
+	if len(patches) != 1 || patches[0] != want {
+		t.Fatalf("patches %v", patches)
+	}
+	// Argo CD refreshes and drops its annotation; a parent self-heals with
+	// the Git manifest, which carries the gate and neither annotation.
+	edit(func(anns map[string]string) {
+		delete(anns, core.AnnotationArgoRefresh)
+		anns[core.AnnotationGate] = "impact"
+	})
+	cycle()
+	cycle()
+	if len(patches) != 1 {
+		t.Fatalf("refreshed twice for the same gate value: %v", patches)
+	}
+	edit(func(anns map[string]string) { delete(anns, core.AnnotationGate) })
+	cycle()
+	cycle()
+	if len(patches) != 2 || patches[1] != `payments {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}` {
+		t.Fatalf("patches %v", patches)
+	}
+	if _, marked := live().GetAnnotations()[core.AnnotationGateRefreshed]; marked {
+		t.Fatal("the mark outlived the gate")
+	}
+	e.p.Refresher = nil
+	edit(func(anns map[string]string) { anns[core.AnnotationGate] = "impact" })
+	cycle()
+	if len(patches) != 2 {
+		t.Fatalf("patched under observe: %v", patches)
 	}
 }

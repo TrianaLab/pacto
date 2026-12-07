@@ -1,0 +1,41 @@
+# The XRD of the bucket interface: an S3-compatible bucket for one service,
+# served from its namespace. The core every adapter honours sits at spec,
+# each adapter's extensions at spec.extensions.<adapterKey>, which Pacto
+# validates against that adapter's schema; the adapter picks the
+# Composition. Status carries the outputs the interface declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: buckets.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Bucket, plural: buckets}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An S3-compatible bucket for one service, served from its namespace.
+          properties:
+            spec:
+              type: object
+              properties:
+                quotaGi:
+                  type: integer
+                  description: The space the bucket may use in GiB.
+                  minimum: 1
+                  maximum: 1000
+                  default: 10
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret holding AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.

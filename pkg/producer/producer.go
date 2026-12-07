@@ -15,16 +15,16 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
-	mmsemver "github.com/Masterminds/semver/v3"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // MediaType is the media type of a producer declaration layer.
@@ -191,16 +191,13 @@ func Parse(b []byte) (Doc, error) {
 	return d, nil
 }
 
-// pinned is an OCI reference ending in a sha256 digest.
-var pinned = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
-
 // Check is what the schema cannot say: a semver version, every package
 // pinned to a digest, a package for every type but hosted and a hosted
 // block for hosted, at least one member to install on, and a secrets-store
 // reference for an identity that reads a static credential.
 func Check(d Doc) []refusal.Refusal {
 	var out []refusal.Refusal
-	if _, err := mmsemver.StrictNewVersion(d.Version); err != nil {
+	if _, err := semver.Parse(d.Version, semver.Strict); err != nil {
 		out = append(out, *refusal.New(refusal.ContractInvalid, "version", fmt.Sprintf("producer %s declares version %q, which is no semver version", d.Name, d.Version)))
 	}
 	out = append(out, typeAndPackage(d.Spec)...)
@@ -241,9 +238,15 @@ func typeAndPackage(s Spec) []refusal.Refusal {
 	return pin("spec.package", s.Package)
 }
 
+// pinned reports whether ref names a sha256 digest.
+func pinned(ref string) bool {
+	r, err := contract.ParseOCIReference(contract.TrimOCIScheme(ref))
+	return err == nil && r.RequireDigest() == nil
+}
+
 // pin refuses ref at at unless it names a sha256 digest.
 func pin(at, ref string) []refusal.Refusal {
-	if pinned.MatchString(ref) {
+	if pinned(ref) {
 		return nil
 	}
 	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}

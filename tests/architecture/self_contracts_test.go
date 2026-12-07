@@ -10,7 +10,8 @@ import (
 
 // TestSelfContractsStateTheProbes: the operator's and the promoter's own
 // contracts state the probe and metrics paths controller-runtime serves
-// for them, and each binary registers both probes; the CI validates every
+// for them, and each binary registers both probes (healthz through
+// managerx.New, which builds every binary's manager); the CI validates every
 // contract under pactos/.
 func TestSelfContractsStateTheProbes(t *testing.T) {
 	for name, main := range map[string]string{
@@ -27,11 +28,15 @@ func TestSelfContractsStateTheProbes(t *testing.T) {
 			t.Errorf("%s states %v", name, got)
 		}
 		src := readRepoFile(t, main)
-		for _, probe := range []string{`AddHealthzCheck("healthz"`, `AddReadyzCheck("readyz"`} {
-			if !strings.Contains(src, probe) {
-				t.Errorf("%s registers no %s", main, probe)
-			}
+		if !strings.Contains(src, `AddReadyzCheck("readyz"`) {
+			t.Errorf("%s registers no readyz probe", main)
 		}
+		if !strings.Contains(src, "managerx.New(") {
+			t.Errorf("%s builds its manager outside managerx.New, which registers the healthz probe", main)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "integrations", "kubernetes", "internal", "managerx", "manager.go"), `AddHealthzCheck("healthz"`) {
+		t.Error("managerx.New registers no healthz probe")
 	}
 	if wf := readRepoFile(t, ".github", "workflows", "pacto.yml"); !strings.Contains(wf, "for d in pactos/*/") {
 		t.Error("the pacto workflow validates only some contracts under pactos/")

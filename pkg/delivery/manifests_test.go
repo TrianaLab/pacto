@@ -390,7 +390,7 @@ func TestInspectRevision(t *testing.T) {
 		t.Fatalf("read: %+v", in)
 	}
 	in := InspectRevision(ctx, layerRegistry{err: errors.New("down")}, "r/a", dA, ManifestTarget{Namespace: "prod", Unread: []string{"x"}}, BuiltinScope)
-	wantVerdict(t, "down", in, Unknown, "x; Pacto could not read the artifact sha256:aaaaaaaaaaaa: down")
+	wantVerdict(t, "down", in, Unknown, "x; Pacto could not read the artifact sha256:aaaaaaaaaaaa…: down")
 	old := registryTimeout
 	registryTimeout = 0
 	defer func() { registryTimeout = old }()

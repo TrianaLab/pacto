@@ -40,7 +40,7 @@ func withCluster(u *unstructured.Unstructured, uid, issuer, key string) {
 func TestRenderEnvironmentInManagedNamespace(t *testing.T) {
 	for _, offering := range []string{"postgresqlinstance", "bucket"} {
 		c := envChange(offering)
-		obj, err := Render(c, map[string]any{"class": "small"}, classes, delivery.ServiceRef{}, "pr-482", 3, "rec-3", xrds(t))
+		obj, err := Render(c, map[string]any{"class": "small"}, classes, nil, delivery.ServiceRef{}, "pr-482", 3, "rec-3", xrds(t))
 		if err != nil {
 			t.Fatal(err)
 		}

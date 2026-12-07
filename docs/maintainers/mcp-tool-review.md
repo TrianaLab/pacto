@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 56 | 1 |
+| After the review | 58 | 1 |
 
 ## Naming pattern
 
@@ -28,7 +28,8 @@ Every tool name matches
 (an area, then an optional object and verb), is a contract-file verb
 (`pacto_edit`, `pacto_check`, `pacto_schema`), is one of the building-block
 tools (`pacto_block_list`, `pacto_block_get`, `pacto_block_check`,
-`pacto_block_plan`, `pacto_block_publish`, `pacto_block_test`) or is listed
+`pacto_block_plan`, `pacto_block_publish`, `pacto_block_test`,
+`pacto_block_drafts`, `pacto_block_withdraw`) or is listed
 under naming exceptions. `TestToolNamesFollowPattern` checks it.
 
 ## Naming exceptions
@@ -74,12 +75,14 @@ with the same handler and annotations, and its description reads
 
 | Tool | Decision | Reason |
 |---|---|---|
+| `pacto_block_drafts` | keep | Added after the review: lists the pending agent drafts an HTTP server stored, in the caller's view, one cursor page at a time. |
 | `pacto_block_check` | keep | Checks a consumer's values against a block's closed parameters, one code per mistake. |
 | `pacto_block_get` | keep | Reads one pinned block: its parameters, input schema, setup steps, declarations, graph or suite. |
 | `pacto_block_list` | keep | Lists the blocks a registry's organization index holds, one cursor page at a time. |
 | `pacto_block_plan` | keep | Plans any block change through the kernel and writes nothing. |
 | `pacto_block_publish` | keep | Writes the draft of the plan a person reviewed, by its intent digest. |
 | `pacto_block_test` | keep | Runs a block's conformance suite. |
+| `pacto_block_withdraw` | keep | Added after the review: the author withdraws a pending draft of theirs, so no person publishes it. |
 | `pacto_capabilities` | keep | Says what this server serves; an agent reads it before it plans. |
 | `pacto_catalog_revision` | keep | Reads one revision by its full identity on the catalog server. |
 | `pacto_check` | keep | Validates a contract file as CI does. |

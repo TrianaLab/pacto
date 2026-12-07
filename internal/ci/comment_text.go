@@ -4,50 +4,9 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 )
-
-// mdCode is s as one inline code span that nothing in s can close: the
-// fence is one backtick longer than the longest run in s, line breaks become
-// spaces and a span that starts or ends with a backtick is padded. Text
-// inside a code span is never a mention, a link, a heading or HTML. An empty
-// s is "—".
-func mdCode(s string) string {
-	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-	if s == "" {
-		return "—"
-	}
-	f := strings.Repeat("`", longestRun(s)+1)
-	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") {
-		s = " " + s + " "
-	}
-	return f + s + f
-}
-
-// cellCode is mdCode for a table cell: a pipe is escaped, so it cannot end
-// the cell.
-func cellCode(s string) string {
-	return strings.ReplaceAll(mdCode(s), "|", `\|`)
-}
-
-// fence is a code fence for a block holding s: three backticks, or one more
-// than the longest run in s, so s cannot close the block.
-func fence(s string) string {
-	return strings.Repeat("`", max(3, longestRun(s)+1))
-}
-
-// longestRun is the length of the longest run of backticks in s.
-func longestRun(s string) int {
-	n, best := 0, 0
-	for i := range len(s) {
-		if s[i] != '`' {
-			n = 0
-			continue
-		}
-		n++
-		best = max(best, n)
-	}
-	return best
-}
 
 var (
 	// mermaidUnsafe is every character a mermaid label does not keep.
@@ -113,5 +72,5 @@ func ver(v string) string {
 	case semverish.MatchString(v):
 		return v
 	}
-	return mdCode(v)
+	return mdsafe.Code(v)
 }

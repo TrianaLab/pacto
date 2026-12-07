@@ -3,6 +3,7 @@ package producer
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -38,8 +39,8 @@ var packageKinds = map[string]string{TypeProvider: "Provider", TypeFunction: "Fu
 var HostedKinds = []string{"CompositeResourceDefinition", "Composition"}
 
 // Manifests is the objects installing d takes, each labelled for d and
-// annotated with source (repository@digest): its package and each
-// dependency as a pinned package object with dependency resolution off, a
+// annotated with source (repository@digest): each dependency, then its
+// package, as a pinned package object with dependency resolution off, a
 // provider's DeploymentRuntimeConfig pinning its ServiceAccount name, and a
 // hosted producer's CompositeResourceDefinition and Composition read from
 // files, whether its base is composition or own. A chart, or a hosted producer whose base is a chart, installs
@@ -47,11 +48,14 @@ var HostedKinds = []string{"CompositeResourceDefinition", "Composition"}
 // why nothing installs.
 func Manifests(d Doc, files map[string][]byte, source string) ([]map[string]any, error) {
 	var out []map[string]any
-	if kind, ok := packageKinds[d.Spec.Type]; ok {
-		out = append(out, pkgObjects(kind, d.Name, d.Spec.Package)...)
-	}
+	// Dependency resolution is off, so each dependency (an adapter's
+	// interface package, its providers and functions) is written before
+	// the package that needs it.
 	for _, dep := range d.Spec.Dependencies {
 		out = append(out, pkgObjects(packageKinds[dep.Type], depName(dep.Package), dep.Package)...)
+	}
+	if kind, ok := packageKinds[d.Spec.Type]; ok {
+		out = append(out, pkgObjects(kind, d.Name, d.Spec.Package)...)
 	}
 	if h := d.Spec.Hosted; h != nil && h.Base != BaseChart { // composition or own: XRDs and Compositions from files
 		hosted, err := hostedObjects(files, h.Files)
@@ -62,10 +66,25 @@ func Manifests(d Doc, files map[string][]byte, source string) ([]map[string]any,
 	}
 	for _, o := range out {
 		meta := o["metadata"].(map[string]any)
-		meta["labels"] = map[string]any{labelManagedBy: "pacto", labelBlock: d.Name, labelBlockVersion: d.Version}
-		meta["annotations"] = map[string]any{AnnotationSource: source}
+		// A hosted file's own labels and annotations stay: a Composition's
+		// labels are what a compositionSelector matches, and an XRD's
+		// pacto.trianalab.io/offering names the offering it backs. Pacto's
+		// own keys are set over them.
+		meta["labels"] = overlay(meta["labels"], map[string]any{labelManagedBy: "pacto", labelBlock: d.Name, labelBlockVersion: d.Version})
+		meta["annotations"] = overlay(meta["annotations"], map[string]any{AnnotationSource: source})
 	}
 	return out, nil
+}
+
+// overlay is the map base holds (none when it is no map) with set's keys
+// over it.
+func overlay(base any, set map[string]any) map[string]any {
+	out := map[string]any{}
+	if m, ok := base.(map[string]any); ok {
+		maps.Copy(out, m)
+	}
+	maps.Copy(out, set)
+	return out
 }
 
 // ManifestsYAML is Manifests as one YAML stream.

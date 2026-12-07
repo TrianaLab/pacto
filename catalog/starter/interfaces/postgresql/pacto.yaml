@@ -1,0 +1,56 @@
+# The postgresql interface: the common core every PostgreSQL adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the connection Secret keys and status paths below on every
+# adapter; adapter-specific fields go under extensions.<adapterKey>. The
+# guarantees (state, readiness, x-pacto-restore in the core) bind every
+# adapter. crossplane/xrd.yaml is the XRD the postgresql package installs.
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.0.0
+  summary: A PostgreSQL database per service, with point-in-time recovery, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PostgreSQL
+  xrd: crossplane/xrd.yaml
+  category: database
+  family: relational
+  outputs:
+    keys: [uri, host, port, dbname, user, password]
+    status:
+      - {path: secretName, required: true}
+      - {path: restored, required: true, echoes: restore}
+  conditions: [Ready]
+  creates:
+    - {group: postgresql.cnpg.io}
+    - {group: rds.aws.m.upbound.io}
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 40
+      description: What a consumer gets, the outputs it reads and how to recover the database
+    - id: point-in-time-recovery
+      type: document
+      category: backup-recovery
+      status: done
+      evidence: docs/overview.md
+      weight: 60
+      description: Write-ahead log archive and daily base backups into a bucket, kept for backupRetentionDays

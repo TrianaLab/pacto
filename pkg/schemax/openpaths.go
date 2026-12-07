@@ -10,7 +10,9 @@ import (
 // that declares patternProperties (a bounded map aside, see [boundedMap]), a node that keeps unknown fields
 // (x-kubernetes-preserve-unknown-fields: true), a node with no type, enum,
 // const, allOf, anyOf or oneOf (a true schema included), and a class
-// property with no enum. Paths start at "schema" and follow the keywords,
+// property with no enum. The reserved extensions property at the root
+// (see [ReservedExtensions]) is closed by the adapters' own schemas, so it
+// is not open here. Paths start at "schema" and follow the keywords,
 // such as schema.properties.backups. It walks
 // properties, items, prefixItems and the members of allOf, anyOf and oneOf
 // of a node that has no type, enum or const of its own. An array with no
@@ -44,12 +46,7 @@ func openWalk(node any, path string, out *[]string) {
 	}
 	if props, ok := m["properties"].(map[string]any); ok {
 		for name, v := range props {
-			p := path + ".properties." + name
-			if sub, ok := v.(map[string]any); ok && name == ClassProperty && sub["enum"] == nil {
-				*out = append(*out, p)
-				continue
-			}
-			openWalk(v, p, out)
+			propertyWalk(name, v, path, out)
 		}
 	}
 	if boundedMap(m) {
@@ -94,6 +91,23 @@ func open(m map[string]any) bool {
 		}
 	}
 	return true
+}
+
+// propertyWalk appends the open paths of the property name, node v, of the
+// node at path: a class property with no enum is open unless an
+// installation list closes it (x-pacto-allowed, as a model name is: each
+// adapter serves its own), and the reserved extensions property at the
+// root is closed by each adapter's extensions schema.
+func propertyWalk(name string, v any, path string, out *[]string) {
+	p := path + ".properties." + name
+	if sub, ok := v.(map[string]any); ok && name == ClassProperty && sub["enum"] == nil && !allowedClass(sub) {
+		*out = append(*out, p)
+		return
+	}
+	if path == "schema" && name == ExtensionsProperty && ReservedExtensions(v) {
+		return
+	}
+	openWalk(v, p, out)
 }
 
 // boundedMap reports whether the object node m is a map whose keys and
@@ -165,4 +179,11 @@ func eachPath(node any, path string, depth int, fn func(path string, depth int, 
 			}
 		}
 	}
+}
+
+// allowedClass reports whether the class node sub is closed by an
+// installation list and bounded as a string.
+func allowedClass(sub map[string]any) bool {
+	_, listed := Allowed(sub)
+	return listed && sub["type"] == "string" && sub["maxLength"] != nil
 }

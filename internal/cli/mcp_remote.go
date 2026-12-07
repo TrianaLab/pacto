@@ -23,7 +23,9 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -324,11 +326,11 @@ func mcpRemote(cmd *cobra.Command, d deps, s *mcpServe) error {
 	}
 	creds, _ := cmd.Flags().GetStringArray("auth")
 	writes, _ := cmd.Flags().GetBool("allow-writes")
-	if !isLoopback(s.host) && (len(creds) > 0 || writes) {
+	if !netguard.IsLoopback(s.host) && (len(creds) > 0 || writes) {
 		return errServiceCredsBeyondLoopback
 	}
 	if s.issuer == "" {
-		if !isLoopback(s.host) {
+		if !netguard.IsLoopback(s.host) {
 			return errAuthBeyondLoopback
 		}
 		// Loopback is reachable by every local process: only the one that
@@ -595,23 +597,31 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 	}
 	includeK8s, _ := cmd.Flags().GetBool("k8s")
 	detected, _ := cmd.Flags().GetString("detected")
-	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(fleetJoins(cmd, d, includeK8s, detected)), d), nil
+	joins := fleetJoins(cmd, d, includeK8s, detected)
+	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins), svc.PlanPeerStages(joins), provisionedReader(cmd), d), nil
 }
 
 // deliveryClientsFor builds each caller's delivery client over their own
-// token with trust, the policy namespace policyNS and the hub's members.
-func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members, d deps) func(dyn dynamic.Interface) *app.Delivery {
+// token with trust, the policy namespace policyNS, the hub's members, the
+// Stages they record and the provisioning reports provisioned reads.
+func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members,
+	peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error), provisioned func(context.Context) ([]fleet.RawProvisioning, string),
+	d deps) func(dyn dynamic.Interface) *app.Delivery {
 	// API discovery is the same for every caller: read once, as the server.
+	// So is the cluster's id, which a caller's token may not read.
 	var scope delivery.ScopeFunc
 	var infra delivery.InfraFunc
+	var clusterID func(context.Context) (string, bool)
 	if d.clusterConfig != nil {
 		cfg, _ := d.clusterConfig()
 		scope, infra = app.DiscoveryScope(cfg)
+		clusterID = newHomeCluster(cfg, d).UID
 	}
 	versions := servedVersions(d)
 	return func(dyn dynamic.Interface) *app.Delivery {
 		return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
-			ServedVersions: versions, Members: members, TrustedRoot: trustedRoot}).CheckOfferings()
+			ServedVersions: versions, Members: members, PeerStages: peers, TrustedRoot: trustedRoot, Provisioned: provisioned,
+			ClusterID: clusterID}).CheckOfferings()
 	}
 }

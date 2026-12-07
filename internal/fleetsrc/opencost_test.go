@@ -64,12 +64,19 @@ func TestOpenCostReadsTheReportedCurrency(t *testing.T) {
 
 func TestOpenCostUnreadIsUnavailable(t *testing.T) {
 	bad := openCostServer(t, "", `not json`)
+	// An answer cut short of its Content-Length cannot be read.
+	cut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"da`))
+	}))
+	t.Cleanup(cut.Close)
 	for name, spec := range map[string]OpenCostSpec{
 		"no currency": {Name: "a", URL: bad.URL},
 		"refused":     {Name: "b", URL: bad.URL, Currency: "EUR"},
 		"not json":    {Name: "c", URL: bad.URL, Currency: "EUR", Token: "tok"},
 		"unreachable": {Name: "d", URL: "http://127.0.0.1:1", Currency: "EUR"},
 		"bad url":     {Name: "e", URL: "http://[::1", Currency: "EUR"},
+		"cut short":   {Name: "f", URL: cut.URL, Currency: "EUR"},
 	} {
 		col, err := NewOpenCostSource(spec, nil, costNow).Collect(context.Background())
 		if err != nil || col.State == nil || col.State.Status != fleet.SourceUnavailable || col.Spend != nil {

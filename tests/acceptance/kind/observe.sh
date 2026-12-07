@@ -155,7 +155,7 @@ for w in obs-shop/Deployment/web obs-ops/Deployment/batch; do
 done
 pass "cart's owner is team:payments (inferred from its team label); web and batch have none"
 jq -e '.firstRisks.unowned | .count >= 2 and (.unknown // "") == "" and (.items | length) >= 1 and (.items | length) <= 3
-    and all(.items[]; .declaration == "inferred")' <<<"$OV" >/dev/null \
+    and all(.items[]; .code == "UNOWNED_INFERRED")' <<<"$OV" >/dev/null \
   || fail "the unowned line does not count the workloads with no owner as up to three inferred items: $(jq -c .firstRisks.unowned <<<"$OV")"
 jq -e '(.firstRisks.undeclaredCalls.unknown // "") != "" and (.firstRisks.outOfRange.unknown // "") != ""' <<<"$OV" >/dev/null \
   || fail "undeclared calls or incompatible versions do not read unknown with a reason: $(jq -c .firstRisks <<<"$OV")"

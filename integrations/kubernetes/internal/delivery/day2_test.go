@@ -19,6 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	evrecord "k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -238,7 +239,8 @@ func TestChangeWithoutPlan(t *testing.T) {
 }
 
 // TestChangeWithoutPlanErrors: a workload, operation list or create that
-// fails is retried; a workload Pacto may not read reports nothing.
+// fails is retried; a workload Pacto may not read is reported unseen, never
+// as no change.
 func TestChangeWithoutPlanErrors(t *testing.T) {
 	edited := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
 	for _, fail := range []string{"get/Deployment", "list/Operation", "create/Operation"} {
@@ -251,7 +253,17 @@ func TestChangeWithoutPlanErrors(t *testing.T) {
 	}
 	e := baseEnv(t, nil)
 	e.st.APIReader = forbiddenReader{}
+	rec := evrecord.NewFakeRecorder(10)
+	e.st.Events = rec
 	must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+	select {
+	case ev := <-rec.Events:
+		if !strings.Contains(ev, "Warning WorkloadUnreadable") {
+			t.Fatalf("a workload Pacto may not read says so: %s", ev)
+		}
+	default:
+		t.Fatal("a workload Pacto may not read reports nothing, not even that it is unseen")
+	}
 }
 
 type forbiddenReader struct{ client.Reader }

@@ -54,10 +54,11 @@ func (r crudRow) cells() map[string]crudCell {
 
 var crudOps = []string{"create", "read", "update", "delete"}
 
-// crudPendingOwner is who owes a pending cell: a story or the merge of a
+// crudPendingOwner is who owes a pending cell: a story, an open phase of a
+// story's plan (600-M15b) or the merge of a
 // branch. #600 M13c2 and M13c3 have closed: every cell they owed has its
 // control and its journey, so neither owns a cell again.
-var crudPendingOwner = regexp.MustCompile(`^(\d{3}-S\d+[a-z]?|merge feat/[\w./-]+): \S`)
+var crudPendingOwner = regexp.MustCompile(`^(\d{3}-[SM]\d+[a-z]?|merge feat/[\w./-]+): \S`)
 
 // crudAmendmentKinds is every kind the binding 2026-12-05 22:00 amendment
 // names ("M13c applies to ABSOLUTELY everything ... no other cell may be left
@@ -291,6 +292,7 @@ func TestCRUDCellProblems(t *testing.T) {
 		{"na", crudCell{NA: "never"}, ""},
 		{"no control", live, "no dashboard control or no journey, and no pending owner"},
 		{"owned", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "515-S14: build it"}, ""},
+		{"owned by a plan phase", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "600-M15b: build it"}, ""},
 		{"closed phase", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "M13c3: a journey"}, "names no owner"},
 		{"ownerless pending", crudCell{Pending: "later"}, "names no owner"},
 		{"stale control", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Dashboard: &crudControl{"#/x", "views/x.svelte", "Delete gate"}, Pending: "515-S14: j"}, "lacks the control"},

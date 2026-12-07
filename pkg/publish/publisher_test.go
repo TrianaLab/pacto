@@ -263,15 +263,21 @@ func TestPolicyVerifierPredicateType(t *testing.T) {
 	}
 }
 
-// seenTransport records every request a client sends.
+// seenTransport records every request a client sends, and counts the
+// referrers listings go-containerregistry sends (the probe goes through
+// oras).
 type seenTransport struct {
-	mu   sync.Mutex
-	reqs []string
+	mu       sync.Mutex
+	reqs     []string
+	listings int
 }
 
 func (s *seenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	s.mu.Lock()
 	s.reqs = append(s.reqs, r.Method+" "+r.URL.Path)
+	if strings.Contains(r.URL.Path, "/referrers/") && strings.Contains(r.UserAgent(), "go-containerregistry") {
+		s.listings++
+	}
 	s.mu.Unlock()
 	return http.DefaultTransport.RoundTrip(r)
 }
@@ -296,14 +302,18 @@ func TestNewScopedClientTransport(t *testing.T) {
 	if err := SignDigest(t.Context(), reg, signing.Keyed(kp, ""), repo, d); err != nil {
 		t.Fatal(err)
 	}
+	before := rt.listings
+	if descs, err := reg.ReferrerDescriptors(t.Context(), repo, d); err != nil || len(descs) != 1 {
+		t.Fatalf("%v %v", descs, err)
+	}
 	var write, tag, referrer bool
 	for _, r := range rt.reqs {
 		write = write || r == "PUT /v2/acme/x/manifests/"+d
 		tag = tag || r == "PUT /v2/acme/x/manifests/1.0.0"
 		referrer = referrer || (strings.HasPrefix(r, "PUT /v2/acme/x/manifests/sha256:") && !strings.HasSuffix(r, d))
 	}
-	if !write || !tag || !referrer {
-		t.Errorf("the transport saw write %v, tag %v, referrer %v: %v", write, tag, referrer, rt.reqs)
+	if !write || !tag || !referrer || rt.listings == before {
+		t.Errorf("the transport saw write %v, tag %v, referrer %v, an unfiltered listing %v: %v", write, tag, referrer, rt.listings > before, rt.reqs)
 	}
 }
 

@@ -1,0 +1,49 @@
+# The velero adapter of the backup interface: scheduled backups by Velero,
+# as CSI snapshots, file copies or database-native backups. It honours every
+# core field and guarantee of the interface. Its extensions:
+# volumeSnapshotClass (platform-owned).
+pactoVersion: "2.6"
+service:
+  name: backup-velero
+  version: 1.0.0
+  summary: Scheduled backups by Velero, as CSI snapshots, file copies or database-native backups
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.0.0
+    adapter: velero
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-velero readiness claim checks it.
+  - name: velero
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-velero
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: Velero runs with a backup storage location; the check at the end of the setup steps passes

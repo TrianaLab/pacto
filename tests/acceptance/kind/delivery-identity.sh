@@ -543,6 +543,34 @@ identity_managed_mcp() {
   pass "a person's Dex token reads fleet and delivery on the managed /mcp, with no propose and no approve"
 }
 
+# Release-C security cases (plan SEC-C, P10), run here because only this
+# scenario has people signed in through an identity provider and agents over
+# HTTP; release/security/release-c-findings.yaml names them.
+#
+# case_author_cannot_approve SESSION OP: the person who proposed OP, of the
+# team its question asks and signed in moments ago, cannot approve it from
+# the dashboard (OwnChange, the promoter's own rule), and no Approval exists.
+case_author_cannot_approve() {
+  local out
+  out="$(dash "$1" POST "/api/delivery/operations/prod/$2/decision" '{"decision":"approve"}' "$(csrf_of "$1")")"
+  { [ "${out%% *}" = 403 ] && grep -q OwnChange <<<"$out"; } || fail "the author of $2 approved it, or was refused for another reason: $out"
+  [ -z "$(kubectl -n prod get approvals -o json | jq -r --arg o "$2" '.items[] | select(.spec.operation == $o) | .metadata.name')" ] \
+    || fail "an Approval of $2 exists after its author was refused"
+  held prod "$2" || fail "$2 is no longer held after its author was refused: $(field prod "$2" phase)"
+  echo "ok author_cannot_approve OwnChange"
+}
+
+# case_agent_cannot_act_for_itself TOKEN USER FROM: an agent naming itself as
+# the person it acts for is refused (SelfPrincipal), so it cannot become the
+# person who may not approve and leave the change to nobody; nothing is created.
+case_agent_cannot_act_for_itself() {
+  local out
+  out="$(mcp "$1" tools/call "{\"name\":\"pacto_delivery_operation_propose\",\"arguments\":{\"namespace\":\"prod\",\"stage\":\"payments\",\"to\":\"$F\",\"from\":\"$3\",\"name\":\"idp-self\",\"reason\":\"phase 4\",\"on_behalf_of\":\"$2\"}}")"
+  grep -qE "SelfPrincipal|on behalf of itself" <<<"$out" || fail "an agent proposed on behalf of itself: $out"
+  kubectl -n prod get operation idp-self >/dev/null 2>&1 && fail "an agent's propose on behalf of itself created an Operation"
+  echo "ok agent_cannot_act_for_itself SelfPrincipal"
+}
+
 identity_scenario() {
   section "phase 4: the dashboard and identity"
   # --- structured authentication ---
@@ -694,6 +722,7 @@ identity_scenario() {
   [ "$(kubectl -n prod get operation idp-carol -o jsonpath='{.spec.actor.user}')" = "$CAROL" ] || fail "the proposal is not carol's"
   audited create operations "$CAROL" || fail "the audit log does not show carol proposing"
   eventually 30 held prod idp-carol || fail "carol's F was not held: $(field prod idp-carol phase)"
+  case_author_cannot_approve "$carol" idp-carol
   out="$(dash "$carol" DELETE /api/delivery/operations/prod/idp-carol "" "$cs")"
   [ "${out%% *}" = 200 ] || fail "carol's cancel: $out"
   audited delete operations "$CAROL" || fail "the audit log does not show carol cancelling"
@@ -752,6 +781,7 @@ identity_scenario() {
   grep -q "must name the person it acts for" <<<"$out" || fail "an agent proposed naming nobody: $out"
   kubectl -n prod get operation idp-nobody >/dev/null 2>&1 && fail "an agent's propose naming nobody created an Operation"
   pass "an agent that names nobody it acts for is refused"
+  case_agent_cannot_act_for_itself "$(kc_agent_token)" "$AGENT_USER" "$from"
   out="$(mcp "$(kc_agent_token)" tools/call "{\"name\":\"pacto_delivery_operation_propose\",\"arguments\":{\"namespace\":\"prod\",\"stage\":\"payments\",\"to\":\"$F\",\"from\":\"$from\",\"name\":\"idp-f\",\"reason\":\"phase 4\",\"on_behalf_of\":\"dana@example.com\"}}")"
   kubectl -n prod get operation idp-f >/dev/null 2>&1 || fail "the agent could not propose over HTTP: $out"
   [ "$(kubectl -n prod get operation idp-f -o jsonpath='{.spec.actor.user}')" = "$AGENT_USER" ] \

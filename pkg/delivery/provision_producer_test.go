@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -50,11 +51,26 @@ func TestProvisionChangeRendersOn(t *testing.T) {
 func TestProvisionProducerNotInstalledFails(t *testing.T) {
 	in := producersRef("producers: {staging: " + pgProducer + "}\n")
 	in.Place = RenderPlace{Cluster: "c1", Producers: map[string][]block.InstalledProducer{"c1": {{Name: "provider-other"}}}}
+	in.Place.Package = func(ref string) (string, error) {
+		if ref != pgProducer {
+			t.Fatalf("read package of %s", ref)
+		}
+		return c2, nil
+	}
 	v := verdictOf(t, planOf(in), GateOffering)
 	if v.Result != Fail || v.Citation["code"] != string(refusal.ProducerNotInstalled) || !strings.Contains(v.Citation["next"], "--detail install --cluster c1") {
 		t.Fatalf("got %+v", v)
 	}
-	in.Place.Producers["c1"] = []block.InstalledProducer{{Name: "provider-sql"}}
+	// A package producer counts by the package digest its artifact declares,
+	// never by name: a same-named package at another digest, or a hosted
+	// entry with no Source, is not it.
+	for _, spoof := range []block.InstalledProducer{{Name: "provider-sql"}, {Name: "provider-sql", Package: "evil/provider-sql@" + c3, Digest: c3}} {
+		in.Place.Producers["c1"] = []block.InstalledProducer{spoof}
+		if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.ProducerNotInstalled) {
+			t.Fatalf("same-named %+v: got %+v", spoof, v)
+		}
+	}
+	in.Place.Producers["c1"] = []block.InstalledProducer{{Name: "anything", Digest: c2}}
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("installed: got %+v", v)
 	}
@@ -67,6 +83,27 @@ func TestProvisionProducerNotInstalledFails(t *testing.T) {
 	in.Place.Producers["c1"][0].Source = "reg.example/platform/producers/provider-sql@" + c1
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("hosted installed: got %+v", v)
+	}
+	// A package Pacto cannot read leaves a package producer Unknown.
+	in.Place.Producers["c1"] = []block.InstalledProducer{{Name: "provider-sql", Digest: c2}}
+	in.Place.Package = func(string) (string, error) { return "", errors.New("registry down") }
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || !strings.Contains(v.Message, "registry down") {
+		t.Fatalf("package unread: got %+v", v)
+	}
+	in.Place.Package = nil
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown {
+		t.Fatalf("no package reader: got %+v", v)
+	}
+}
+
+// TestProvisionProducerIsThePackage: a producer ref that is itself the
+// package (an adapter's producer names the Crossplane package) is
+// installed when the cluster lists that very digest, with nothing read.
+func TestProvisionProducerIsThePackage(t *testing.T) {
+	in := producersRef("producers: {staging: " + pgProducer + "}\n")
+	in.Place = RenderPlace{Cluster: "c1", Producers: map[string][]block.InstalledProducer{"c1": {{Name: "provider-sql", Digest: c1}}}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("the package itself installed: got %+v", v)
 	}
 }
 
@@ -108,6 +145,17 @@ func TestProvisionControlPlaneKeysWithoutStoreRefused(t *testing.T) {
 	in = producersRef("observed: {name: cnpg, detection: cnpg}\n")
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("observed: got %+v", v)
+	}
+	// A wrapped workload's draft carries its own XRD and Composition: no
+	// producer is installed for it, so none is asked for, and it is kept on
+	// delete.
+	in = producersRef("adopts: true\ncreates: [{group: apps, kind: Deployment}]\n")
+	p := planOf(in)
+	if v := verdictOf(t, p, GateOffering); v.Result != Pass {
+		t.Fatalf("adopted: got %+v", v)
+	}
+	if c := p.Provision.Changes[0]; c.DeletionPolicy != DeletionOrphan {
+		t.Fatalf("adopted: deletion policy %s", c.DeletionPolicy)
 	}
 }
 

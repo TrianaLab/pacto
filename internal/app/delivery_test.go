@@ -48,6 +48,10 @@ type fakeDeliveryRegistry struct {
 	layer     []byte
 }
 
+func (*fakeDeliveryRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (f *fakeDeliveryRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	if f.layer == nil {
 		return "", nil, errors.New("no layer")
@@ -748,7 +752,7 @@ func TestDeliveryUpstreamStage(t *testing.T) {
 
 // upstreamOf is the upstream a plan reads for stage.
 func upstreamOf(ctx context.Context, d *Delivery, stage *delivery.StageObject) (*delivery.StageStatus, string) {
-	s, why, _ := planSources{d}.Upstream(ctx, *stage)
+	s, why, _ := planSources{d: d}.Upstream(ctx, *stage)
 	return s, why
 }
 
@@ -994,11 +998,44 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 // producer inventory, and with no cluster client it tells nothing.
 func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
 	d, _, _ := deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
-	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
 		t.Fatalf("got %+v", got)
 	}
-	if got := (planSources{&Delivery{}}).Place(t.Context()); got.Cluster != "" {
+	if got := (planSources{d: &Delivery{}}).Place(t.Context()); got.Cluster != "" {
 		t.Fatalf("no cluster client: got %+v", got)
+	}
+}
+
+// TestDeliveryPlanPlaceReadsTheServersClusterID: a caller whose token may
+// not read kube-system (an agent bound in one namespace) plans on the uid
+// the server reads, the one the promoter binds into the plan digest; a
+// server that cannot read it leaves the caller's read.
+func TestDeliveryPlanPlaceReadsTheServersClusterID(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "agent", nil, nil)
+	d.ClusterID = func(context.Context) (string, bool) { return "uid-server", true }
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-server" {
+		t.Fatalf("got %+v", got)
+	}
+	d, _, _ = deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	d.ClusterID = func(context.Context) (string, bool) { return "", false }
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" {
+		t.Fatalf("server read none: got %+v", got)
+	}
+}
+
+// TestDeliveryPlanPlaceReadsTheStagesCluster: the cluster the Stage's
+// promoter publishes in its status comes first, before the server's read
+// and the caller's; a Stage whose status names none leaves them.
+func TestDeliveryPlanPlaceReadsTheStagesCluster(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "agent", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	d.ClusterID = func(context.Context) (string, bool) { return "uid-server", true }
+	var stage delivery.StageObject
+	stage.Status.Cluster.ID = "uid-promoter"
+	if got := (planSources{d: d, stage: &stage}).Place(t.Context()); got.Cluster != "uid-promoter" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := (planSources{d: d, stage: &delivery.StageObject{}}).Place(t.Context()); got.Cluster != "uid-server" {
+		t.Fatalf("no status cluster: got %+v", got)
 	}
 }
 

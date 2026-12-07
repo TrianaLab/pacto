@@ -1,9 +1,11 @@
 pacto_block_check
+pacto_block_drafts
 pacto_block_get
 pacto_block_list
 pacto_block_plan
 pacto_block_publish
 pacto_block_test
+pacto_block_withdraw
 pacto_capabilities
 pacto_catalog_revision
 pacto_check

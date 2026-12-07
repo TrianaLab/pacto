@@ -72,6 +72,7 @@ func printStatus(out io.Writer, s *delivery.ServiceStatus) {
 	}
 	_ = w.Flush()
 	printApplier(out, s.Stages, time.Now())
+	printBudgets(out, s.Stages)
 	printNotOffered(out, s.Stages)
 	printNotReady(out, s.Stages)
 	for _, r := range s.Stages {
@@ -79,6 +80,29 @@ func printStatus(out io.Writer, s *delivery.ServiceStatus) {
 	}
 	printAnswerNotes(out, nil, s.Unreadable)
 	_, _ = fmt.Fprintln(out, s.Note)
+}
+
+// printBudgets says, for each Stage that carries one, the error budget
+// the promoter last read for it. Nothing when no Stage carries one.
+func printBudgets(out io.Writer, rows []delivery.StageRow) {
+	if !slices.ContainsFunc(rows, func(r delivery.StageRow) bool { return r.ErrorBudget != nil }) {
+		return
+	}
+	_, _ = fmt.Fprintln(out, "error budget:")
+	for _, r := range rows {
+		if r.ErrorBudget != nil {
+			_, _ = fmt.Fprintf(out, "  %s/%s: %s\n", r.Namespace, r.Stage, budgetText(*r.ErrorBudget))
+		}
+	}
+}
+
+// budgetText is an error budget as a person reads it: what remains and
+// from which source as of when, or unknown and why.
+func budgetText(b delivery.ErrorBudget) string {
+	if b.Remaining == nil {
+		return "unknown as of " + b.AsOf + ": " + b.Why
+	}
+	return fmt.Sprintf("%d%% left, from %s (%s) as of %s", *b.Remaining, b.Source, b.SourceType, b.AsOf)
 }
 
 // versionCell is a version, else a short digest, else "-".

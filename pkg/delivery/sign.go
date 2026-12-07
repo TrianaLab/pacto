@@ -75,6 +75,28 @@ func OpenRecord(bundle []byte, verify Verifier) (Statement, string, error) {
 	return st, sha256Hex(payload), nil
 }
 
+// openVerified opens bundle as one signed statement of predicateType, checks
+// its signature with verify, which is given the decoded statement so a
+// stream-scoped verifier can read the stream it names, and returns the
+// statement and its id: the sha256 of its signed payload. Nothing the
+// statement says is trusted until verify accepts it.
+func openVerified[P any](bundle []byte, predicateType string, verify func(PredicateStatement[P]) error) (PredicateStatement[P], string, error) {
+	var st PredicateStatement[P]
+	payload, err := openStatement(bundle, predicateType, &st)
+	if err != nil {
+		return PredicateStatement[P]{}, "", err
+	}
+	if err := verify(st); err != nil {
+		return PredicateStatement[P]{}, "", fmt.Errorf("signature: %w", err)
+	}
+	return st, sha256Hex(payload), nil
+}
+
+// bundleVerifier adapts a verifier of the whole bundle to openVerified.
+func bundleVerifier[P any](bundle []byte, verify func([]byte) error) func(PredicateStatement[P]) error {
+	return func(PredicateStatement[P]) error { return verify(bundle) }
+}
+
 // openStatement checks a bundle carries one DSSE-signed in-toto statement and
 // decodes it into st, which must then be of the predicate want. It returns the
 // payload, unverified: the caller checks the signature.

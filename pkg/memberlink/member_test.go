@@ -3,11 +3,13 @@ package memberlink
 import (
 	"bufio"
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/sha1" //nolint:gosec // the WebSocket accept key is defined over SHA-1
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -156,6 +158,22 @@ func unexpectedFrameClosesMemberChannel(t *testing.T) {
 				t.Fatalf("linked = %v, err = %v", linked, err)
 			}
 		})
+	}
+}
+
+// failingSigner holds an Ed25519 public key but cannot sign.
+type failingSigner struct{ crypto.Signer }
+
+func (failingSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.New("hsm offline")
+}
+
+func TestMemberHelloStopsWhenTheKeyCannotSign(t *testing.T) {
+	srv, roots := fakeHub(t, func(ws *websocket.Conn) { _, _ = challenge(ws) })
+	_, key, _ := ed25519.GenerateKey(nil)
+	m := NewMember(MemberOptions{URL: srv.URL, RootCAs: roots, Cluster: "c1", KeyID: "kid-1", Key: failingSigner{key}, Logger: quiet})
+	if linked, err := m.session(context.Background(), hubURL(t, srv.URL)); linked || err == nil || !strings.Contains(err.Error(), "hsm offline") {
+		t.Fatalf("linked = %v, err = %v", linked, err)
 	}
 }
 

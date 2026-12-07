@@ -10,13 +10,13 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: installs eight policies, each bound with Deny
+  - it: installs nine policies, each bound with Deny
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
       - equal:
           path: spec.validationActions
           value: [Deny]
@@ -272,7 +272,7 @@ tests:
       delivery.argocd.enabled: true
     asserts:
       - hasDocuments:
-          count: 20
+          count: 22
       - equal:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [applications]
@@ -415,6 +415,38 @@ tests:
           path: 'spec.validations[?(@.message == "WrittenByPacto: status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "object\\.status\\.record\\.ref.*object\\.status\\.intentRecord\\.digest.*object\\.status\\.intentRecord\\.ref.*object\\.status\\.stream\\.approvals"
 
+  - it: keeps the promoter's operation annotations its own on an update, the recorder's too when on
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector:
+      path: spec.matchConditions[0].name
+      value: not-the-promoter
+    asserts:
+      - equal:
+          path: spec.matchConstraints.resourceRules[0].operations
+          value: [UPDATE]
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'\\]\\.all\\(k,"
+
+  - it: lets the recorder mark a provision it could not record
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    set:
+      delivery.recorder.enabled: true
+    documentSelector:
+      path: spec.matchConditions[0].name
+      value: not-the-promoter
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
+
   - it: keeps the record fields to the recorder, and the recorder away from what runs
     capabilities:
       apiVersions:
@@ -423,7 +455,7 @@ tests:
       delivery.recorder.enabled: true
     asserts:
       - hasDocuments:
-          count: 18
+          count: 20
       - equal:
           path: 'spec.variables[?(@.name == "recorder")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
@@ -728,7 +760,7 @@ tests:
       delivery.environments.enabled: false
     asserts:
       - hasDocuments:
-          count: 14
+          count: 16
       - notEqual:
           path: metadata.name
           value: d-pacto-operator-delivery-promoter-managed
@@ -738,7 +770,7 @@ tests:
       delivery.environments: null
     asserts:
       - hasDocuments:
-          count: 14
+          count: 16
 
   - it: under platform promoter-managed holds the Flux objects and the deployer identity it creates
     set:

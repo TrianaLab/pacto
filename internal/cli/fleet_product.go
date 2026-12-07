@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,20 +14,23 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "entities [text]",
 		Short: "List services, owners, business domains, platform offerings or any other entity kind",
-		Long: "Lists services, owners, business domains and platform offerings, paged, or the one --kind you name. " +
+		Long: "Lists services, owners, business domains and platform offerings one page at a time, or the one --kind you name. " +
 			"A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. " +
 			"Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.",
 		Args:              cobra.MaximumNArgs(1),
@@ -62,7 +66,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)")
+	f.String("kind", "", "entity kind ("+strings.Join(fleet.EntityKinds(), ", ")+"; empty lists services, owners, domains and offerings)")
 	f.String("class", "", "with --kind external, external systems of this class ("+strings.Join(fleet.ExternalClasses(), ", ")+")")
 	f.Bool("outside-contract", false, "external systems with a managed resource no offering produced (lists kind external)")
 	f.Bool("needs-someone", false, "declared services that need a person: non-compliant, invalid, no owner or disputed owners (lists kind service)")
@@ -96,11 +100,12 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source", "", "entities read from this fleet source, by source key")
 	f.String("scope", "", "targets in this scope, such as a namespace")
 	f.String("readiness", "", "revisions by declared readiness (passing, below-threshold, expired, not-declared)")
-	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
+	f.String("source-health", "", "sources by health (available, partial, stale or unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
 	f.String("repository", "", "a repository URL or key: that repository and the services and revisions it publishes or that name it")
 	addRepositoryFlags(cmd)
+	addTaxonomyFlags(cmd)
 	addStatsReadRegistryFlag(f)
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
@@ -175,8 +180,24 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 		Scope: get("scope"), Readiness: get("readiness"), SourceHealth: get("source-health"), Class: get("class"), OutsideContract: outside, NeedsSomeone: needs, Linked: linked,
 	}
 	repositoryFilterFromCmd(cmd, &f)
+	taxonomyFilterFromCmd(cmd, &f)
 	f.Kinds = fleet.ListKinds(get("kind"), f)
 	return f
+}
+
+// addTaxonomyFlags adds --category and --family, the interface taxonomy
+// filters (MQ7) the entity and offering lists share.
+func addTaxonomyFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String("category", "", "interfaces, adapters and implementing offerings of this interface category; the table: "+fleet.TaxonomyText())
+	f.String("family", "", "interfaces, adapters and implementing offerings of this interface family, from the same table")
+	_ = cmd.RegisterFlagCompletionFunc("category", staticCompletions(slices.Sorted(maps.Keys(validation.InterfaceTaxonomy()))...))
+}
+
+// taxonomyFilterFromCmd sets f's category and family from cmd's flags.
+func taxonomyFilterFromCmd(cmd *cobra.Command, f *fleet.EntityFilter) {
+	f.Category, _ = cmd.Flags().GetString("category")
+	f.Family, _ = cmd.Flags().GetString("family")
 }
 
 // addRepositoryFlags adds the filters that keep repositories only.
@@ -293,6 +314,31 @@ func attachReached(cmd *cobra.Command, d deps) pactomcp.ReachedReader {
 		}
 		a := c.Reached(ctx, service)
 		q.AttachReached(h, a.ByContract, a.Times, a.Reason, a.Unreadable)
+	}
+}
+
+// stageErrorBudgets reads, with the ambient cluster credentials, the error
+// budget the promoter last read on each Stage of a service; with no cluster
+// to read from it says so, and a list the cluster refuses is hidden.
+func stageErrorBudgets(d deps) pactomcp.ErrorBudgetReader {
+	return func(ctx context.Context, service fleet.ServiceKey) fleet.ServiceErrorBudgets {
+		out := fleet.ServiceErrorBudgets{Items: []fleet.StageErrorBudget{}}
+		dyn, err := d.newDynamic()
+		if err != nil {
+			out.Read, out.Reason = fleet.BudgetsNotRead, "no cluster to read delivery from: "+err.Error()
+			return out
+		}
+		stages, err := (&app.Delivery{Dynamic: dyn, ServedVersions: servedVersions(d)}).Stages(ctx, "")
+		switch {
+		case apierrors.IsForbidden(err):
+			out.Read, out.Reason = fleet.BudgetsHidden, err.Error()
+		case err != nil:
+			out.Read, out.Reason = fleet.BudgetsNotRead, "delivery could not be read: "+err.Error()
+		default:
+			domain, name := fleet.ParseServiceKey(service)
+			out.Read, out.Items = fleet.BudgetsRead, delivery.StageBudgets(stages, name, domain)
+		}
+		return out
 	}
 }
 
@@ -750,8 +796,8 @@ func lifecycleText(l *contract.InterfaceLifecycle) string {
 }
 
 // printOfferingText renders an offering's availability, its providers, its
-// consumers, the callers seen without a declaration and how many of each the
-// caller's permissions hide.
+// consumers, the callers seen without a declaration, its adapters and
+// resources and how many of each the caller's permissions hide.
 func printOfferingText(w io.Writer, o *fleet.OfferingDetailData) {
 	printOfferingAvailability(w, o)
 	_, _ = fmt.Fprintln(w, "Providers:")
@@ -764,6 +810,9 @@ func printOfferingText(w io.Writer, o *fleet.OfferingDetailData) {
 	}
 	printObservedConsumers(w, o)
 	printOfferingAdapters(w, o)
+	for _, l := range o.Resources.Lines() {
+		_, _ = fmt.Fprintln(w, l)
+	}
 }
 
 // printOfferingAdapters renders who reports on the offering's requests

@@ -30,7 +30,7 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 	var out []sourcedUse
 	for _, sk := range slices.Sorted(maps.Keys(snap.Services)) {
 		svc := snap.Services[sk]
-		rev := newestRevision(snap, svc)
+		rev := NewestRevision(snap, svc, withContract)
 		if svc.Template || rev == nil || rev.Record == nil {
 			continue
 		}
@@ -62,18 +62,6 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 		}
 	}
 	return out
-}
-
-// newestRevision is the newest revision of s that carries a contract, in
-// revision chronology; nil when none does.
-func newestRevision(snap *FleetSnapshot, s *ServiceRecord) *ContractRevision {
-	var newest *ContractRevision
-	for _, rk := range s.Revisions {
-		if r := snap.Revisions[rk]; r != nil && r.Contract != nil && (newest == nil || LessRevisionChrono(newest, r)) {
-			newest = r
-		}
-	}
-	return newest
 }
 
 // repositoryUse is the use source s of the external on record field f names,

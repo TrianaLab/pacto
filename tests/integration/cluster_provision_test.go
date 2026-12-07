@@ -38,8 +38,9 @@ const (
 )
 
 // TestClusterListShowsProvisionedMember: pacto cluster list, against a hub
-// with no approver signer whose recorder pushed the join of the cluster an
-// environment offering produced, shows that member approved by
+// with no approver signer whose recorder, the pin signer its publishers.json
+// names, pushed the join of the cluster an environment offering produced,
+// shows that member approved by
 // provision:<operation> and the environment it was produced for.
 func TestClusterListShowsProvisionedMember(t *testing.T) {
 	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{TagsLink: true}))
@@ -91,7 +92,8 @@ func TestClusterListShowsProvisionedMember(t *testing.T) {
 	}
 	detected := filepath.Join(t.TempDir(), "detected.json")
 	writeFile(t, detected, string(det))
-	fakeHub(t, provHub)
+	publishers, _ := json.Marshal(delivery.PublisherConfig{PinSigner: recPEM})
+	fakeHub(t, provHub, string(publishers))
 
 	out, err := runCommand(t, nil, "cluster", "list", "--registry", registry, "--detected", detected)
 	if err != nil {
@@ -141,15 +143,21 @@ func provisioningEvidence(t *testing.T, at time.Time, keyID string) []byte {
 }
 
 // fakeHub points KUBECONFIG at a minimal API server of the hub uid: its
-// kube-system namespace, every access review allowed, and nothing else (so
-// no approver signers: only the recorder's join can count).
-func fakeHub(t *testing.T, uid string) {
+// kube-system namespace, every access review allowed, the delivery
+// identities ConfigMap holding publishers as publishers.json and no
+// policy.json (so no approver signers: only the recorder's join can count),
+// and nothing else.
+func fakeHub(t *testing.T, uid, publishers string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/namespaces/kube-system":
 			_, _ = io.WriteString(w, `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"kube-system","uid":"`+uid+`"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/namespaces/"+delivery.PolicyNamespace+"/configmaps/"+delivery.PolicyConfigMap:
+			_ = json.NewEncoder(w).Encode(map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+				"metadata": map[string]any{"name": delivery.PolicyConfigMap, "namespace": delivery.PolicyNamespace},
+				"data":     map[string]any{delivery.PublishersKey: publishers}})
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "accessreviews"):
 			var review map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&review)

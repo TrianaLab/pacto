@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"gopkg.in/yaml.v3"
 )
 
@@ -28,15 +28,15 @@ func ValidateCrossField(c *contract.Contract, bundleFS fs.FS) ValidationResult {
 	var result ValidationResult
 
 	validateServiceVersion(c, &result)
-	validateInterfaceNamesUnique(c, &result)
+	validateNamesUnique(c, contract.DeclarationKindInterface, &result)
 	validateInterfaceLifecycle(c, &result)
 	validateServiceLifecycle(c, &result)
 	validateTemplate(c, &result)
 	validateOrigin(c, &result)
 	validateServiceExternal(c, &result)
-	validateConfigurationNamesUnique(c, &result)
-	validatePolicyNamesUnique(c, &result)
-	validateDependencyNamesUnique(c, &result)
+	validateNamesUnique(c, contract.ReferenceKindConfig, &result)
+	validateNamesUnique(c, contract.ReferenceKindPolicy, &result)
+	validateNamesUnique(c, contract.DeclarationKindDependency, &result)
 	validateCapabilities(c, &result)
 	validateInterfaceFiles(c, bundleFS, &result)
 	validateInterfaceFileContent(c, bundleFS, &result)
@@ -238,7 +238,7 @@ func isCanonicalDate(s string) bool {
 }
 
 func validateSemver(version, field, code string, result *ValidationResult) {
-	if _, err := semver.NewVersion(version); err != nil {
+	if _, err := semver.Parse(version, semver.Lenient); err != nil { // D1: validation stays lenient
 		result.AddError(field, code, fmt.Sprintf("%q is not valid semver: %v", version, err))
 	}
 }
@@ -249,68 +249,38 @@ func validateOCIRef(ref, field, code string, result *ValidationResult) {
 	}
 }
 
+// duplicateNames maps each declaration kind to the list it is declared in, the
+// code a repeat is reported under and the noun its message uses.
+var duplicateNames = map[string]struct{ field, code, noun string }{
+	contract.DeclarationKindInterface:  {"interfaces", "DUPLICATE_INTERFACE_NAME", "interface"},
+	contract.ReferenceKindConfig:       {"configurations", "DUPLICATE_CONFIGURATION_NAME", "configuration"},
+	contract.ReferenceKindPolicy:       {"policies", "DUPLICATE_POLICY_NAME", "policy"},
+	contract.DeclarationKindDependency: {"dependencies", "DUPLICATE_DEPENDENCY_NAME", "dependency"},
+}
+
+// validateNamesUnique reports the names of kind the contract declares more
+// than once. The rule itself lives on the contract
+// (contract.DuplicateDeclarations), because `pacto lock` enforces it without
+// running validation. Reporting it is this layer's half.
+func validateNamesUnique(c *contract.Contract, kind string, result *ValidationResult) {
+	t := duplicateNames[kind]
+	for _, d := range c.DuplicateDeclarations() {
+		if d.Kind != kind {
+			continue
+		}
+		result.AddError(
+			fmt.Sprintf("%s[%d].name", t.field, d.Index),
+			t.code,
+			fmt.Sprintf("%s name %q is already declared at %s[%d]", t.noun, d.Name, t.field, d.First),
+		)
+	}
+}
+
 func validateServiceVersion(c *contract.Contract, result *ValidationResult) {
 	if c.Service.Version == "" {
 		return // not declared: only 2.5 schemas allow it, and publishing requires it
 	}
 	validateSemver(c.Service.Version, "service.version", "INVALID_SEMVER", result)
-}
-
-func validateInterfaceNamesUnique(c *contract.Contract, result *ValidationResult) {
-	seen := make(map[string]int)
-	for i, iface := range c.Interfaces {
-		if prev, exists := seen[iface.Name]; exists {
-			result.AddError(
-				fmt.Sprintf("interfaces[%d].name", i),
-				"DUPLICATE_INTERFACE_NAME",
-				fmt.Sprintf("interface name %q is already declared at interfaces[%d]", iface.Name, prev),
-			)
-		}
-		seen[iface.Name] = i
-	}
-}
-
-// The declaration-uniqueness rule itself lives on the contract
-// (contract.DuplicateDeclarations), because `pacto lock` enforces the same rule
-// without running validation. Reporting it is this layer's half.
-func validateConfigurationNamesUnique(c *contract.Contract, result *ValidationResult) {
-	for _, d := range c.DuplicateDeclarations() {
-		if d.Kind != contract.ReferenceKindConfig {
-			continue
-		}
-		result.AddError(
-			fmt.Sprintf("configurations[%d].name", d.Index),
-			"DUPLICATE_CONFIGURATION_NAME",
-			fmt.Sprintf("configuration name %q is already declared at configurations[%d]", d.Name, d.First),
-		)
-	}
-}
-
-func validatePolicyNamesUnique(c *contract.Contract, result *ValidationResult) {
-	for _, d := range c.DuplicateDeclarations() {
-		if d.Kind != contract.ReferenceKindPolicy {
-			continue
-		}
-		result.AddError(
-			fmt.Sprintf("policies[%d].name", d.Index),
-			"DUPLICATE_POLICY_NAME",
-			fmt.Sprintf("policy name %q is already declared at policies[%d]", d.Name, d.First),
-		)
-	}
-}
-
-func validateDependencyNamesUnique(c *contract.Contract, result *ValidationResult) {
-	seen := make(map[string]int)
-	for i, dep := range c.Dependencies {
-		if prev, exists := seen[dep.Name]; exists {
-			result.AddError(
-				fmt.Sprintf("dependencies[%d].name", i),
-				"DUPLICATE_DEPENDENCY_NAME",
-				fmt.Sprintf("dependency name %q is already declared at dependencies[%d]", dep.Name, prev),
-			)
-		}
-		seen[dep.Name] = i
-	}
 }
 
 // validateCapabilities validates the capability rules JSON Schema cannot express:

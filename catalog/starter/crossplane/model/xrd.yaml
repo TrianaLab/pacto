@@ -1,6 +1,10 @@
-# An OpenAI-compatible model endpoint for one service, behind the in-cluster
-# AI gateway that enforces its quota per calling workload. Status names the
-# endpoint, the model and the token audience.
+# The XRD of the model interface: an OpenAI-compatible model endpoint for
+# one service, behind the in-cluster AI gateway that enforces its quota per
+# calling workload. The core every adapter honours sits at spec, each
+# adapter's extensions at spec.extensions.<adapterKey>; providerAuthRef
+# stays declared for the composites starter 1.0.0 wrote, and the
+# envoyAiGateway adapter maps its own providerAuthRef onto it. Status names
+# the endpoint, the model and the token audience.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -41,6 +45,10 @@ spec:
                   pattern: "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
                   maxLength: 253
                   default: ""
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

@@ -590,4 +590,31 @@ describe('adapters reporting', () => {
     expect(tip).toContain('Signature unverified');
     done();
   });
+  it('lists the observed instances of the API collapsed, each with its readiness and consumers, and no block without any', async () => {
+    const orders = ref('service', 'orders');
+    const res = { ...preview([
+      { type: 'platform.acme.io/XPostgres', namespace: 'shop', name: 'orders-db', ready: 'true', consumers: [orders], provenance: 'observed' },
+      { type: 'platform.acme.io/XPostgres', namespace: 'shop', name: 'invoices-db', ready: 'unknown', hiddenConsumers: 1, provenance: 'observed' },
+    ]), completeness: 'complete', hidden: 2 };
+    const { target, done } = await render(detail({ resources: res }));
+    const block = target.querySelector('[data-testid="offering-resources"]') as HTMLElement;
+    const details = block.querySelector('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(text(block)).toContain('2 instances of this API running');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    flushSync();
+    const rows = block.querySelectorAll('[data-testid="offering-resource"]');
+    expect(rows).toHaveLength(2);
+    expect(text(rows[0])).toContain('shop/orders-db');
+    expect(text(rows[0])).toContain('ready');
+    expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('#/fleet/services/orders');
+    expect(text(rows[1])).toContain('ready unknown');
+    expect(text(rows[1])).toContain('+1 you may not see');
+    expect(text(block.querySelector('[data-testid="hidden-resources"]'))).toBe('2 instances you may not see');
+    done();
+    const none = await render(detail({ resources: { ...preview([]), completeness: 'complete' } }));
+    expect(none.target.querySelector('[data-testid="offering-resources"]')).toBeNull();
+    none.done();
+  });
 });

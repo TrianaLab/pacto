@@ -60,8 +60,9 @@ var conformanceFacts = map[string]block.Facts{
 // test that pins it there; TestPlannerRefusalReachesMCP pins that a
 // planner's refusal reaches pacto_block_plan as it is.
 var mcpElsewhere = map[string]string{
-	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
-	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"live test needs local credentials": "internal/mcp TestBlockTestLive",
+	"unknown environment":               "internal/app TestEnvironmentNotDeclared",
+	"golden path signature unverified":  "internal/app TestCreateUnverifiedPathHeld",
 	// pacto_block_plan plans a draft offering through Kernel.PlanChange,
 	// which judges its bindings.
 	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
@@ -82,6 +83,7 @@ var mcpElsewhere = map[string]string{
 	"producer resource not allowed":                "pkg/block TestOfferingInventoryAtPlanAndPublish",
 	"offering without producer for an environment": "pkg/block TestProducersKeyedByEnvironment",
 	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
+	"offering binding needs a person":              "tests/catalog TestStarterBindingGate",
 	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
 	// pacto_block_get with detail install reads it per member.
 	"producer not installed on a member": "internal/cli TestBlockGetInstallParity",

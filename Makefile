@@ -213,6 +213,7 @@ e2e-otel: test-acceptance-local
 # and liveness are different properties and a merged suite proves neither.
 #
 # PW_SHARD=i/n runs one Playwright slice (CI shards the suite to fit its timeout).
+# PW_SPECS runs only those spec files (ci.yml narrows a spec-only change to them).
 # PW_LEG=layout|scale|rest picks the layout matrix, the fleet map at real sizes with its
 # time budgets (one worker) or everything else (playwright.config.ts), so CI shards each
 # leg by its own weight; unset runs the whole suite.
@@ -240,7 +241,7 @@ test-browser:
 	$(if $(filter layout scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
 # WebKit too outside the layout leg, for the webkit project's demo smoke (Safari's
 # smaller worker stack); on a CI runner it needs its system libraries as well.
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter layout scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e$(if $(PW_SHARD), -- --shard=$(PW_SHARD))
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter layout scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
 e2e-dashboard-wasm: test-browser
 
 # The full SPEC 23 resolution matrix: every named viewport from a 320px phone to a
@@ -327,7 +328,7 @@ e2e-runtime-conformance-kind-down:
 # The Kubernetes delivery demo (docs/examples/kubernetes-demo.md): -up leaves it
 # running, -story plays the payments story, -browser runs B6 to B10, the agent
 # beat and the dashboard journeys, -reach adds prod-us (a second cluster, applied
-# by Argo CD, following prod through signed records
+# by Argo CD, following test through signed records
 # and refusing a version prod-eu froze on), -down removes it. e2e-delivery-demo runs them all; CI runs it in shards (DELIVERY_DEMO_SHARD).
 e2e-delivery-demo: test-acceptance-kind-delivery-demo
 e2e-delivery-demo-up:

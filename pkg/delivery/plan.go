@@ -3,8 +3,6 @@ package delivery
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -17,12 +15,14 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind
@@ -71,8 +71,7 @@ func CheckCorrelationID(id string) error {
 }
 
 func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // Revision is one side of a pointer move: the artifact digest and, when it could
@@ -98,6 +97,9 @@ type Revision struct {
 	// SourceRevision is the source revision pacto publish stamped on the
 	// artifact (SourceRevisionAnnotation). An annotation, not signed.
 	SourceRevision string
+	// resolver read ConfigRefs (pullContract): a sandbox over the contract
+	// reads the interface and adapters its offering binds through it.
+	resolver validation.BundleResolver
 }
 
 // PlanInput is everything plan() reads. Gathering it is the caller's job, so the
@@ -109,8 +111,11 @@ type PlanInput struct {
 	// Namespace is the Stage's namespace, where the resources it provisions
 	// live.
 	Namespace string
-	From      Revision
-	To        Revision
+	// Name is the Stage's name and Cluster the cluster a reader that merges
+	// several read it from: pacto.waves places the Stage among its targets.
+	Name, Cluster string
+	From          Revision
+	To            Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// StatusValues are the configuration values the listed Pactos' status
@@ -122,6 +127,9 @@ type PlanInput struct {
 	// not hold: a resource a service's earlier revision provisioned, and no
 	// later provision changed, still holds its host.
 	Provisioned []fleet.RawProvisioning
+	// Rotated is the revision the Stage runs, whose claim a rotate-secret
+	// names (rotateRefusal); zero for any other type.
+	Rotated Revision
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -139,6 +147,13 @@ type PlanInput struct {
 	// its upstream Stage verified.
 	Stages    []StageObject
 	StagesErr error
+	// PeerStages are the Stages of the same service and environment that
+	// other member clusters record, read from their signed streams (the
+	// remote view UpstreamFromRecords builds), and PeerStagesErr why some
+	// could not be read. Only pacto.waves reads them: they deliver nothing
+	// this cluster moves, so they stay out of Stages.
+	PeerStages    []StageObject
+	PeerStagesErr error
 	// Misplaced are the Pactos whose environment label no Stage declares
 	// (EnvironmentPactos): they count everywhere, and while one of them is a
 	// consumer of the service the impact gate cannot clear the change until
@@ -173,6 +188,12 @@ type PlanInput struct {
 	// infrastructure in the artifact fails pacto.manifests instead of asking
 	// a person.
 	RefuseRawInfra bool
+	// Managed says Pacto created the Stage, so in platform mode it writes
+	// the connection patch (ConnectionPatch) on its Kustomization and
+	// pacto.manifests refuses a version that patch cannot name a container
+	// of. The promoter fills it from its private state, a client from the
+	// label Pacto writes on the Stage; it only ever refuses.
+	Managed bool
 	// Manifests inspects the deploy artifact of To. It reads the registry,
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
@@ -184,11 +205,19 @@ type PlanInput struct {
 	// operator's adoption pass read: the live objects the applier applies
 	// against the signed bundle. Nil reads unknown.
 	AdoptionObjects *ObjectsDiff
+	// ErrorBudget reads the service's error budget in the Stage's
+	// environment from the named source ("" for the default order
+	// Budgets.Read follows). pacto.errorbudget and a progressive gate block
+	// with a budget call it; nil reads nothing, so the budget is unknown.
+	ErrorBudget func(ctx context.Context, source string) ErrorBudget
 	// Vulnerabilities reads the evidence attached to the images of To and
 	// the person-signed exceptions that cover it. pacto.vulnerabilities calls
 	// it only on a Stage that opts into the gate; nil reads nothing, so the
 	// gate is Unknown.
 	Vulnerabilities func(ctx context.Context) (vuln.Evidence, []vuln.Exception)
+	// VulnerabilityDefaults is the published ClassPolicy.Vulnerabilities:
+	// the limits a Stage's gates.vulnerabilities may only tighten.
+	VulnerabilityDefaults VulnerabilityDefaults
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -210,6 +239,10 @@ type PlanInput struct {
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
+	// Adapters are the conformance proofs of the adapters a provision's
+	// implementing offerings bind (PlanSources.AdapterProofs); an adapter
+	// missing here has proofs nobody read, so its conformance is unknown.
+	Adapters []AdapterProofs
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string
@@ -287,7 +320,9 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
 		levelPromote(in, p)
-		declaredGates(in, p)
+		wavesGate(in, p)
+		errorBudgetGate(ctx, in, p)
+		declaredGates(ctx, in, p)
 		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
@@ -465,7 +500,7 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
-		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
+		return fmt.Sprintf("NotPermitted: %s may not raise %s: ask a person to propose it", ClassPhrase(in.Class), in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
 	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):
@@ -490,6 +525,9 @@ func admitRefusal(in PlanInput) string {
 		return why
 	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
+	}
+	if why := rotateRefusal(in); why != "" {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
@@ -638,8 +676,10 @@ func predict(in PlanInput, p *Plan) Prediction {
 	switch {
 	case unknownRunning:
 		return PredictWaits
-	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
-		return PredictWaits // a person is asked once the window opens
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool {
+		return strings.HasPrefix(c, conflictWindowClosed) || strings.HasPrefix(c, conflictWavePending)
+	}):
+		return PredictWaits // a person is asked once the window opens or the earlier waves verified
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:
@@ -1218,7 +1258,7 @@ func diffGate(ctx context.Context, in PlanInput) Verdict {
 		}
 		v.Citation["owner"] = strings.Join(owner, ", ")
 	}
-	v.Message = classWords(d.Classification.String()) + ": " + countOf(len(d.Changes), "contract change")
+	v.Message = classWords(d.Classification.String()) + ": " + words.Count(len(d.Changes), "contract change", "contract changes")
 	return v
 }
 
@@ -1275,7 +1315,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
-		v.Message = countOf(len(res.Consumers), "consumer") + ", none incompatible"
+		v.Message = words.Count(len(res.Consumers), "consumer", "consumers") + ", none incompatible"
 	}
 	p.Verdicts = append(p.Verdicts, v)
 }
@@ -1600,14 +1640,6 @@ func limitationCodes(ls []fleet.Limitation) string {
 	return strings.Join(codes, ", ")
 }
 
-// countOf is a count with its noun in the matching form: "1 consumer", "2 consumers".
-func countOf(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
-}
-
 // classWords names a diff classification in plain words for a message; the
 // citation keeps the code.
 func classWords(c string) string {
@@ -1628,7 +1660,7 @@ func countText(n, noun string) string {
 	if err != nil {
 		return cmp.Or(n, "0") + " " + noun + "s"
 	}
-	return countOf(i, noun)
+	return words.Count(i, noun, noun+"s")
 }
 
 // short trims a digest for messages.
@@ -1636,10 +1668,7 @@ func short(d string) string {
 	if d == "" {
 		return "(none)"
 	}
-	if i := strings.IndexByte(d, ':'); i >= 0 && len(d) > i+13 {
-		return d[:i+13]
-	}
-	return d
+	return digest.Short(d)
 }
 
 // StillPasses reports whether an approval given on prev still covers cur:

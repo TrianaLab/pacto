@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -73,25 +77,35 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 	expect(t, !lists(nil, "stripe") && !lists(empty, "stripe"), "a view lists no external system it does not hold")
 }
 
-// TestRemoteBlockPlanDraftsOnlyNewContracts: over HTTP a block plan passes
-// only for a new contract from a name and an owner; every start that reads a
-// cluster, a folder or a registry answers ExecuteNeedsStdio.
-func TestRemoteBlockPlanDraftsOnlyNewContracts(t *testing.T) {
-	w := "web"
-	scratch := &block.Start{Scratch: &block.Scratch{}}
-	_, err := remoteBlockPlan(t.Context(), block.Change{Kind: block.KindService, Name: "payments", Start: scratch}, block.Approval{})
-	expect(t, err == nil, "a new contract: %v", err)
-	for name, c := range map[string]block.Change{
-		"workload": {Kind: block.KindService, Start: &block.Start{Workload: &w}},
-		"folder":   {Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}},
-		"offering": {Kind: block.KindOffering, Start: scratch},
-		"edit":     {Kind: block.KindService, Start: scratch, Edit: &block.Edit{}},
-		"none":     {Kind: block.KindService},
-	} {
-		_, err := remoteBlockPlan(t.Context(), c, block.Approval{})
+// TestRemoteBlockCallerReadsNoServerState: over HTTP every kind plans, a
+// start that reads a folder answers ExecuteNeedsStdio, and the planners read
+// the cluster only through the caller's own credential and delivery client,
+// never what only this server holds (a placement's target cluster, the
+// objects Pacto manages).
+func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "")
+	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
+	pg := block.ParseRef("reg.io/other/pg:1.0.0@sha256:i")
+	for _, st := range []*block.Start{{Import: &pg}, {Catalog: &pg}} {
+		_, err := plan(t.Context(), block.Change{Kind: block.KindOffering, Name: "pg", Start: st}, block.Approval{})
 		r, ok := refusal.As(err)
-		expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start", "%s: %v", name, err)
+		expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start", "%s: %v", st.Name(), err)
 	}
+
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	own, dl := &app.Delivery{Dynamic: dyn}, &app.Delivery{Dynamic: dyn, PolicyNamespace: "hub"}
+	ctx := context.WithValue(t.Context(), reviewedKey{}, reviewed{own: own, delivery: dl})
+	placement := block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"target": map[string]any{"cluster": "prod"}}}}
+	for _, c := range []block.Change{placement, {Kind: block.KindSettings}, {Kind: block.KindEnvironmentOffering, Name: "pr-1"}, {Kind: block.KindClusterMember, Name: "m"}} {
+		got, err := plan(ctx, c, block.Approval{})
+		bc := app.BlockCallerOf(got)
+		expect(t, err == nil && bc.Declare.Dynamic == dyn && bc.OpenAPI == nil && bc.Objects == nil && bc.Managed == nil && bc.Accept.Agent, "%s: %+v %v", c.Kind, bc, err)
+		expect(t, (bc.Delivery == dl) == (c.Kind == block.KindEnvironmentOffering), "%s delivery: %+v", c.Kind, bc.Delivery)
+	}
+	got, err := plan(t.Context(), block.Change{Kind: block.KindService, Name: "payments", Start: &block.Start{Scratch: &block.Scratch{}}}, block.Approval{})
+	expect(t, err == nil && app.BlockCallerOf(got).Declare.Dynamic == nil, "a token that reads the fleet only reads no cluster: %v", err)
 }
 
 // TestMCPAuthoringReadsTheExternalCatalog: over stdio --external-catalog is

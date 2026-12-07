@@ -883,6 +883,32 @@ func TestDetectorCrossplaneFromControllerDeployment(t *testing.T) {
 	}
 }
 
+// A Crossplane the platform team installed itself reads as found; only the
+// one this release rendered (platform.crossplane.install: Helm's release
+// annotations naming the operator's namespace, the Deployment in it) reads
+// as installed by this Pacto release.
+func TestDetectorCrossplaneFoundOrInstalledByThisRelease(t *testing.T) {
+	foreign := crossplaneDeployment("x:v2.4.3", map[string]string{"app.kubernetes.io/name": "crossplane"})
+	c := newClient(interceptor.Funcs{}, operatorDeployment(), foreign)
+	if e := crossplaneEntry(t, newDetector(c, servedCrossplane("v2")), c); e.Value != "Crossplane v2.4.3" ||
+		e.Evidence != "runs and serves apiextensions.crossplane.io/v2; found, not installed by Pacto" {
+		t.Errorf("foreign = %+v", e)
+	}
+	// Annotated for the operator's namespace but running elsewhere: still found.
+	foreign.Annotations = map[string]string{"meta.helm.sh/release-namespace": opNS}
+	c = newClient(interceptor.Funcs{}, operatorDeployment(), foreign)
+	if e := crossplaneEntry(t, newDetector(c, servedCrossplane("v2")), c); !strings.HasSuffix(e.Evidence, "found, not installed by Pacto") {
+		t.Errorf("annotated elsewhere = %+v", e)
+	}
+	ours := crossplaneDeployment("x:v2.4.3", map[string]string{"app.kubernetes.io/name": "crossplane"})
+	ours.Namespace, ours.Annotations = opNS, map[string]string{"meta.helm.sh/release-namespace": opNS}
+	c = newClient(interceptor.Funcs{}, operatorDeployment(), ours)
+	if e := crossplaneEntry(t, newDetector(c, servedCrossplane("v2")), c); e.Evidence != "runs and serves apiextensions.crossplane.io/v2; installed by this Pacto release" ||
+		strings.Contains(e.Evidence, opNS) {
+		t.Errorf("ours = %+v", e)
+	}
+}
+
 func TestDetectorCrossplaneCRDsWithoutControllerPartial(t *testing.T) {
 	c := newClient(interceptor.Funcs{}, operatorDeployment())
 	e := crossplaneEntry(t, newDetector(c, servedCrossplane("v2")), c)

@@ -23,7 +23,7 @@ func TestDNSRecordClosedAndTiered(t *testing.T) {
 	if got := props["type"].(map[string]any)["enum"]; !slices.Equal(got.([]any), []any{"A", "AAAA", "CNAME", "TXT"}) {
 		t.Errorf("type enum %v", got)
 	}
-	for field, tier := range map[string]string{"class": schemax.TierContract, "name": schemax.TierContract, "type": schemax.TierContract, "target": schemax.TierTunable} {
+	for field, tier := range map[string]string{"name": schemax.TierContract, "type": schemax.TierContract, "target": schemax.TierTunable} {
 		if got, declared := schemax.TierAt(doc, []string{field}); !declared || got != tier {
 			t.Errorf("%s is %s (declared %v), want %s", field, got, declared, tier)
 		}
@@ -50,7 +50,7 @@ func TestDNSRecordHostNotAllowed(t *testing.T) {
 	doc := offeringSchema(t, offering(t, "dns-record"))
 	acme := &validation.AllowedLists{Domains: []string{"apps.acme.io"}}
 	values := func(name string) map[string]any {
-		return map[string]any{"class": "external-dns", "name": name, "type": "CNAME", "target": "lb.example.net"}
+		return map[string]any{"name": name, "type": "CNAME", "target": "lb.example.net"}
 	}
 	if f := validation.BlockFindings(doc, values("shop.example.com"), nil, nil, acme); len(f) != 1 || string(f[0].Code) != string(refusal.HostNotAllowed) {
 		t.Errorf("outside the domains: %v", f)

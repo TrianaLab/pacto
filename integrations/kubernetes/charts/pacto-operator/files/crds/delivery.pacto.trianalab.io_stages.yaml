@@ -208,6 +208,27 @@ spec:
                   Gates configures the Stage's gates. The pre-gates are fixed by the operation
                   type; the Pacto contract check always verifies, beside the Stage's checks.
                 properties:
+                  errorBudget:
+                    description: |-
+                      ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                      is off.
+                    properties:
+                      min:
+                        description: Min is the percent of the error budget that must
+                          remain.
+                        maximum: 100
+                        minimum: 0
+                        type: integer
+                      source:
+                        description: |-
+                          Source names the provider of delivery.gates.providers to read. Empty
+                          reads the configured SLO source (prometheus, grafana or openslo),
+                          else a mira provider that sets an objective.
+                        maxLength: 253
+                        type: string
+                    required:
+                    - min
+                    type: object
                   impact:
                     description: ImpactGate tunes pacto.impact.
                     properties:
@@ -298,22 +319,50 @@ spec:
                       gate is off.
                     properties:
                       maxScanAge:
-                        description: MaxScanAge is how old a scan may be, as a Go
-                          duration (default 168h).
+                        description: |-
+                          MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                          (default the installation's vulnerabilities.scanMaxAge).
                         pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                         type: string
                       minSeverity:
                         description: |-
-                          MinSeverity is the lowest severity that refuses a promote. A finding
-                          of unknown severity meets every threshold.
+                          MinSeverity is the lowest severity that refuses a promote (default
+                          the installation's vulnerabilities.severityThreshold). A finding of
+                          unknown severity meets every threshold.
                         enum:
                         - critical
                         - high
                         - medium
                         - low
                         type: string
+                    type: object
+                  waves:
+                    description: Waves opts the Stage into pacto.waves. Absent, the
+                      gate is off.
+                    properties:
+                      sizes:
+                        description: |-
+                          Sizes are how many targets the waves up to each one cover, for every
+                          wave but the last, which covers them all: a count such as "1" or a
+                          percentage such as "25%". Empty splits the targets evenly.
+                        items:
+                          pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                          type: string
+                        maxItems: 19
+                        type: array
+                      wait:
+                        description: |-
+                          Wait is how long a wave waits after the waves before it verified, as
+                          a Go duration (default none).
+                        pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                        type: string
+                      waves:
+                        description: Waves is how many waves the targets split into.
+                        maximum: 20
+                        minimum: 1
+                        type: integer
                     required:
-                    - minSeverity
+                    - waves
                     type: object
                 type: object
               records:
@@ -491,6 +540,17 @@ spec:
                 description: Candidate is the newest eligible candidate the stage
                   reconciler saw.
                 type: string
+              cluster:
+                description: |-
+                  Cluster is the cluster the promoter runs in, as it names it in every
+                  change it plans. A caller bound in one namespace may not read
+                  kube-system, so a client plans on this id to match the promoter's plan
+                  digest. Written by the promoter only.
+                properties:
+                  id:
+                    description: ID is the kube-system namespace uid.
+                    type: string
+                type: object
               conditions:
                 description: |-
                   Conditions holds Ready. It is False, naming what is missing, when the
@@ -539,6 +599,51 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              errorBudget:
+                description: |-
+                  ErrorBudget is the service's error budget in the Stage's environment
+                  as the promoter last read it, every recheck interval.
+                properties:
+                  asOf:
+                    description: AsOf is when the budget was read (RFC 3339).
+                    type: string
+                  completeness:
+                    description: Completeness is complete when a source answered,
+                      unknown when none did.
+                    enum:
+                    - complete
+                    - unknown
+                    type: string
+                  provenance:
+                    description: 'Provenance is observed: the value is what a source
+                      measured.'
+                    type: string
+                  query:
+                    description: Query is what the source was asked, so the value
+                      can be read again.
+                    type: string
+                  remaining:
+                    description: |-
+                      Remaining is the percent of the error budget left, rounded down so it
+                      never reads higher than the source said: 100 untouched, 0 spent, below
+                      0 overspent. Absent when it is unknown.
+                    type: integer
+                  source:
+                    description: |-
+                      Source and SourceType name the provider of delivery.gates.providers
+                      that answered.
+                    type: string
+                  sourceType:
+                    type: string
+                  why:
+                    description: Why says why the budget is unknown, naming each source
+                      tried.
+                    type: string
+                required:
+                - asOf
+                - completeness
+                - provenance
+                type: object
               failedDigests:
                 description: |-
                   FailedDigests are the last 50 versions that failed here; none of them is
@@ -1070,6 +1175,11 @@ spec:
                 items:
                   type: string
                 type: array
+              verifiedAt:
+                description: |-
+                  VerifiedAt is when the newest digest of Verified verified here (RFC
+                  3339): pacto.waves waits by it.
+                type: string
             type: object
         required:
         - spec
@@ -1273,6 +1383,27 @@ spec:
                   Gates configures the Stage's gates. The pre-gates are fixed by the operation
                   type; the Pacto contract check always verifies, beside the Stage's checks.
                 properties:
+                  errorBudget:
+                    description: |-
+                      ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                      is off.
+                    properties:
+                      min:
+                        description: Min is the percent of the error budget that must
+                          remain.
+                        maximum: 100
+                        minimum: 0
+                        type: integer
+                      source:
+                        description: |-
+                          Source names the provider of delivery.gates.providers to read. Empty
+                          reads the configured SLO source (prometheus, grafana or openslo),
+                          else a mira provider that sets an objective.
+                        maxLength: 253
+                        type: string
+                    required:
+                    - min
+                    type: object
                   impact:
                     description: ImpactGate tunes pacto.impact.
                     properties:
@@ -1363,22 +1494,50 @@ spec:
                       gate is off.
                     properties:
                       maxScanAge:
-                        description: MaxScanAge is how old a scan may be, as a Go
-                          duration (default 168h).
+                        description: |-
+                          MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                          (default the installation's vulnerabilities.scanMaxAge).
                         pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                         type: string
                       minSeverity:
                         description: |-
-                          MinSeverity is the lowest severity that refuses a promote. A finding
-                          of unknown severity meets every threshold.
+                          MinSeverity is the lowest severity that refuses a promote (default
+                          the installation's vulnerabilities.severityThreshold). A finding of
+                          unknown severity meets every threshold.
                         enum:
                         - critical
                         - high
                         - medium
                         - low
                         type: string
+                    type: object
+                  waves:
+                    description: Waves opts the Stage into pacto.waves. Absent, the
+                      gate is off.
+                    properties:
+                      sizes:
+                        description: |-
+                          Sizes are how many targets the waves up to each one cover, for every
+                          wave but the last, which covers them all: a count such as "1" or a
+                          percentage such as "25%". Empty splits the targets evenly.
+                        items:
+                          pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                          type: string
+                        maxItems: 19
+                        type: array
+                      wait:
+                        description: |-
+                          Wait is how long a wave waits after the waves before it verified, as
+                          a Go duration (default none).
+                        pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                        type: string
+                      waves:
+                        description: Waves is how many waves the targets split into.
+                        maximum: 20
+                        minimum: 1
+                        type: integer
                     required:
-                    - minSeverity
+                    - waves
                     type: object
                 type: object
               records:
@@ -1556,6 +1715,17 @@ spec:
                 description: Candidate is the newest eligible candidate the stage
                   reconciler saw.
                 type: string
+              cluster:
+                description: |-
+                  Cluster is the cluster the promoter runs in, as it names it in every
+                  change it plans. A caller bound in one namespace may not read
+                  kube-system, so a client plans on this id to match the promoter's plan
+                  digest. Written by the promoter only.
+                properties:
+                  id:
+                    description: ID is the kube-system namespace uid.
+                    type: string
+                type: object
               conditions:
                 description: |-
                   Conditions holds Ready. It is False, naming what is missing, when the
@@ -1604,6 +1774,51 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              errorBudget:
+                description: |-
+                  ErrorBudget is the service's error budget in the Stage's environment
+                  as the promoter last read it, every recheck interval.
+                properties:
+                  asOf:
+                    description: AsOf is when the budget was read (RFC 3339).
+                    type: string
+                  completeness:
+                    description: Completeness is complete when a source answered,
+                      unknown when none did.
+                    enum:
+                    - complete
+                    - unknown
+                    type: string
+                  provenance:
+                    description: 'Provenance is observed: the value is what a source
+                      measured.'
+                    type: string
+                  query:
+                    description: Query is what the source was asked, so the value
+                      can be read again.
+                    type: string
+                  remaining:
+                    description: |-
+                      Remaining is the percent of the error budget left, rounded down so it
+                      never reads higher than the source said: 100 untouched, 0 spent, below
+                      0 overspent. Absent when it is unknown.
+                    type: integer
+                  source:
+                    description: |-
+                      Source and SourceType name the provider of delivery.gates.providers
+                      that answered.
+                    type: string
+                  sourceType:
+                    type: string
+                  why:
+                    description: Why says why the budget is unknown, naming each source
+                      tried.
+                    type: string
+                required:
+                - asOf
+                - completeness
+                - provenance
+                type: object
               failedDigests:
                 description: |-
                   FailedDigests are the last 50 versions that failed here; none of them is
@@ -2135,6 +2350,11 @@ spec:
                 items:
                   type: string
                 type: array
+              verifiedAt:
+                description: |-
+                  VerifiedAt is when the newest digest of Verified verified here (RFC
+                  3339): pacto.waves waits by it.
+                type: string
             type: object
         required:
         - spec

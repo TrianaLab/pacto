@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -69,16 +68,40 @@ type ProvisionChange struct {
 	OfferingRepository string `json:"offeringRepository,omitempty" doc:"The repository of the offering contract"`
 	// +optional
 	OfferingDigest string `json:"offeringDigest,omitempty" doc:"The offering contract digest the change renders; empty when the reference pins none"`
+	// Class is the class the consumer requests; for an offering that
+	// implements an interface, the Composition the bound adapter picks for
+	// it (its classes entry, the default one for an absent class).
 	// +optional
-	Class string `json:"class,omitempty" doc:"The class the consumer requests"`
+	Class string `json:"class,omitempty" doc:"The class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it"`
+	// Adapter is the repository of the adapter the offering binds for this
+	// change's environment and class, and AdapterDigest its digest; both
+	// empty for an offering that implements no interface, so the plan
+	// digests of those are unchanged.
+	// +optional
+	Adapter string `json:"adapter,omitempty" doc:"The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface"`
+	// AdapterDigest is the digest of that adapter: an existing resource
+	// keeps it until a person approves a move to another adapter.
+	// +optional
+	AdapterDigest string `json:"adapterDigest,omitempty" doc:"The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move"`
+	// DroppedExtensions are the extension keys the consumer sets for
+	// adapters not bound in this environment, sorted: the change renders
+	// without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the
+	// environment does not get.
+	// +optional
+	// +kubebuilder:validation:MaxItems=16
+	DroppedExtensions []string `json:"droppedExtensions,omitempty" maxItems:"16" doc:"The extension keys the consumer sets for adapters not bound in this environment, which the change renders without"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
 	Stateful bool `json:"stateful,omitempty" doc:"True when the offering declares stateful state"`
 	// +optional
-	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
+	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering, or a move to another adapter: a person decides"`
 	// +kubebuilder:validation:Enum=Orphan;Delete
-	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete; Delete otherwise"`
+	// DeletionPolicy is Orphan for a stateful offering, whose data outlives
+	// a delete, and for an offering that adopts a workload that already
+	// runs (a wrapped workload or an observed producer), whatever its state
+	// type: a removal never deletes what Pacto adopted. Delete otherwise.
+	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise"`
 	// Wrap is manage on the update that moves a wrapped workload from
 	// observe-only to managed, planned only once the provider's newest
 	// verified report says its render matches what runs.
@@ -100,11 +123,12 @@ type ProvisionChange struct {
 	Expires string `json:"expires,omitempty" format:"date-time" doc:"When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire"`
 	// RendersOn is where the offering's claims render, from its producers
 	// file: workload (the cluster of the consumer's Stage) or control-plane
-	// (the hub). Empty for an offering that ships no producers file, so the
-	// plan digests of those are unchanged.
+	// (the hub). Empty for an offering whose producers file names no
+	// producer (producer.Binding.NamesProducer), so the plan digests of
+	// those are unchanged.
 	// +optional
 	// +kubebuilder:validation:Enum=workload;control-plane
-	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering whose producers file names no producer"`
 	// Cluster is the uid of the cluster the change renders on; empty when
 	// the offering ships no producers file or Pacto cannot tell the hub.
 	// +optional
@@ -113,6 +137,11 @@ type ProvisionChange struct {
 	// change, so their plan digests are unchanged.
 	// +optional
 	Restore *RestoreParams `json:"restore,omitempty" doc:"What a restore change brings back and where; absent on every other change"`
+	// Connection is what the change gives the consumer's workload: the
+	// Secret its offering's outputs declare and the keys read from it; nil
+	// when they declare none, for a delete and for a restore.
+	// +optional
+	Connection *Connection `json:"connection,omitempty" doc:"The Secret the offering's outputs declare and the keys the workload reads from it; absent when they declare none"`
 	// Replaces lists, on a restore, the objects in the target namespace
 	// the restore would replace.
 	// +optional
@@ -133,6 +162,21 @@ type ProvisionPlan struct {
 	// Unknown says why the changes may be incomplete.
 	// +optional
 	Unknown []string `json:"unknown,omitempty" doc:"Why the changes may be incomplete; empty when Pacto read both revisions"`
+	// Notes are what the plan says beside the changes, never a refusal:
+	// each changed configuration whose offering declares nothing it gives
+	// the workload (ConnectionOutputsUndeclared).
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Notes []ProvisionNote `json:"notes,omitempty" doc:"What the plan says beside the changes, never a refusal"`
+}
+
+// ProvisionNote is one note of a provision plan: a catalog code of family
+// info, the configuration it is about, what it says and the next step.
+type ProvisionNote struct {
+	Code          string `json:"code" doc:"The catalog code, of family info"`
+	Configuration string `json:"configuration" doc:"The consumer configuration the note is about"`
+	Message       string `json:"message" doc:"What the note says"`
+	Next          string `json:"next,omitempty" doc:"The next step"`
 }
 
 // ProvisionInput is what PlanProvision reads: the consumer revision that ran
@@ -144,6 +188,10 @@ type ProvisionInput struct {
 	Service                ServiceRef
 	From, To               Revision
 	Snapshot               *fleet.FleetSnapshot
+	// ReportsUnread is why the provisioning reports were not read in whole
+	// ("" when they were): a wrapped workload's switch to managed is then
+	// unknown, never silently left out.
+	ReportsUnread string
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
 }
@@ -153,9 +201,13 @@ type ProvisionInput struct {
 // hub; "" when Pacto cannot tell), and the producer packages each cluster
 // reports installed, by cluster uid (nil when the inventory was not read,
 // which leaves every producer's presence unknown, never installed).
+// Package reads the package digest a producer artifact ref declares (its
+// spec.package's digest, "" for none); nil when Pacto reads no producer
+// artifacts, which leaves a package producer's presence unknown.
 type RenderPlace struct {
 	Cluster, Hub string
 	Producers    map[string][]block.InstalledProducer
+	Package      func(ref string) (string, error)
 }
 
 // renderCluster is the uid of the cluster an offering whose claims render
@@ -235,7 +287,7 @@ func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
 		// pointer path names oci://repo@digest refs, and one revision must read
 		// the same either way or each spelling raises, and supersedes, its own
 		// provision.
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(p.Status.Contract.ResolvedRef))
+		repo := contract.OCIRepository(p.Status.Contract.ResolvedRef)
 		refs["oci://"+repo+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
 	}
 	switch len(refs) {
@@ -256,7 +308,38 @@ type request struct {
 	values                     map[string]any
 	doc                        any // the offering's configuration schema, nil when unreadable
 	stateful                   bool
-	binding                    *producer.Binding // the offering's producers file, nil when it ships none
+	binding                    *producer.Binding // the offering's producers file (its bound adapter's for an implementing offering), nil when it ships none
+	// adapter and adapterDigest name the adapter an implementing offering
+	// binds for the request, and composition the Composition it picks.
+	adapter, adapterDigest, composition string
+	ext                                 map[string]any // the bound adapter's extensions schema
+	dropped                             []string       // the consumer's extension keys of adapters not bound here
+}
+
+// tierAt is the tier of the value at path in r's values: a field under
+// extensions.<key> takes the tier the bound adapter's extensions schema
+// gives it, any other the offering schema's.
+func (r *request) tierAt(path []string) string {
+	if len(path) > 2 && path[0] == schemax.ExtensionsProperty && r.ext != nil {
+		tier, _ := schemax.TierAt(r.ext, path[2:])
+		return tier
+	}
+	tier, _ := schemax.TierAt(r.doc, path)
+	return tier
+}
+
+// renderClass is the class a change of r carries: the Composition the
+// bound adapter picks, else the class the consumer requests.
+func (r *request) renderClass() string {
+	if r.adapter != "" {
+		return r.composition
+	}
+	return r.class
+}
+
+// moved reports whether cur renders through another adapter than old.
+func moved(old, cur *request) bool {
+	return old.adapter != cur.adapter || old.adapterDigest != cur.adapterDigest
 }
 
 // PlanProvision lists the resource changes the running revision To asks for
@@ -279,16 +362,27 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		c, changed := classifyChange(old, cur)
 		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
-		if !changed && wrapReady(in.Snapshot, in.Service.Name, c.Namespace+"/"+c.Name) {
-			c.Action, c.Wrap, changed = ProvisionUpdate, WrapManage, true
+		if !changed {
+			var hold string
+			changed, hold = planWrap(in, &c, cmp.Or(cur, old))
+			if hold != "" {
+				p.Unknown = append(p.Unknown, hold)
+			}
 		}
 		if !changed {
 			continue
 		}
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
-		if b := side.binding; b != nil {
+		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
+		}
+		if cur != nil {
+			c.Connection = connectionOf(cur.binding, c.Name)
+			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
+				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
+			}
 		}
 		p.Changes = append(p.Changes, c)
 	}
@@ -356,15 +450,18 @@ func environment(rev Revision, env string) contract.Environment {
 func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env string) (*request, string) {
 	switch {
 	case r.Err != nil:
+		if re, ok := refusal.As(r.Err); ok && slices.Contains(interfaceRefusals, re.Code) {
+			return nil, string(re.Code) + ": " + re.Error()
+		}
 		return nil, r.Err.Error()
+	case referencesInterface(r):
+		// Unresolved: the caller read no platform map (ResolveInterfaces).
+		return nil, "configuration " + claim.Configuration + " references the interface " + r.Ref + ": the offering that serves it in " + env +
+			" resolves through the platform map, which this plan did not read"
 	case r.Offering == nil:
 		return nil, ""
 	}
-	var given any
-	if v, ok := claim.Environments[env]; ok {
-		given = v
-	}
-	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	values := claimValues(claim, env)
 	repo, _, digest := contract.SplitOCIRef(r.Ref)
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
@@ -372,6 +469,11 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	var why string
 	if req.binding, why = offeringBinding(r.OfferingFS); why != "" {
 		return req, "offering " + req.provider + ": " + why
+	}
+	if r.Adapters != nil {
+		if why := bindAdapter(req, r, env); why != "" {
+			return nil, why
+		}
 	}
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
 	if err == nil {
@@ -385,24 +487,35 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	return req, ""
 }
 
+// claimValues is what claim sets in env: its values with env's over them.
+func claimValues(claim contract.Claim, env string) map[string]any {
+	var given any
+	if v, ok := claim.Environments[env]; ok {
+		given = v
+	}
+	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
+	return values
+}
+
 // offeringBinding is the producers file an offering bundle ships, nil when
 // it ships none, and why when it cannot be read.
 func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
-	if fsys == nil {
-		return nil, ""
-	}
-	data, err := fs.ReadFile(fsys, producer.OfferingFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
-	}
-	if err != nil {
-		return nil, "cannot read " + producer.OfferingFile + ": " + err.Error()
-	}
-	b, err := producer.ParseBinding(data)
+	b, err := producer.ReadBinding(fsys)
 	if err != nil {
 		return nil, err.Error()
 	}
-	return &b, ""
+	return b, ""
+}
+
+// deletionPolicy is Orphan for a request whose data outlives a delete (a
+// stateful offering) or whose offering adopts a workload that already runs:
+// a removal never deletes what Pacto adopted, whatever the state type.
+// Delete otherwise.
+func deletionPolicy(r *request) string {
+	if r.stateful || r.binding.Adopted() {
+		return DeletionOrphan
+	}
+	return DeletionDelete
 }
 
 // classifyChange is the change from what one configuration asked for before
@@ -411,9 +524,10 @@ func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
 func classifyChange(old, cur *request) (ProvisionChange, bool) {
 	side := cmp.Or(cur, old)
 	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
-		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: DeletionDelete}
-	if c.Stateful {
-		c.DeletionPolicy = DeletionOrphan
+		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
+		Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
+	if cur != nil {
+		c.DroppedExtensions = cur.dropped
 	}
 	switch {
 	case old == nil:
@@ -422,6 +536,9 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		c.Action, c.Destructive = ProvisionDelete, c.Stateful
 	default:
 		c.Fields = changedPaths(old.values, cur.values, "")
+		if moved(old, cur) {
+			c.Fields = append([]string{"adapter"}, c.Fields...)
+		}
 		if old.digest != cur.digest {
 			c.Fields = append([]string{"offering"}, c.Fields...)
 		}
@@ -429,10 +546,12 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 			return c, false
 		}
 		c.Action = ProvisionUpdate
-		if replaces(old, cur, c.Fields) {
+		if replaces(old, cur, c.Fields) || moved(old, cur) {
 			c.Action = ProvisionReplace
 		}
-		c.Destructive = c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
+		// A rebinding moves an existing resource only through a provision a
+		// person approves (D18): the move is destructive whatever the state.
+		c.Destructive = moved(old, cur) || c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
 		c.Fields = c.Fields[:min(len(c.Fields), MaxListedObjects)]
 	}
 	return c, true
@@ -447,7 +566,7 @@ func replaces(old, cur *request, fields []string) bool {
 		return true
 	}
 	for _, f := range fields {
-		if tier, _ := schemax.TierAt(cur.doc, strings.Split(f, ".")); f != "offering" && tier == schemax.TierContract {
+		if f != "offering" && f != "adapter" && cur.tierAt(strings.Split(f, ".")) == schemax.TierContract {
 			return true
 		}
 	}
@@ -557,13 +676,47 @@ func leaf(m map[string]any, path string) any {
 	return v
 }
 
-// wrapReady reports whether the newest verified, current report of service
-// about object says the wrapped workload there is ready to manage: its
-// render matched what runs. A report about any other use, or a newer one
-// that says nothing of the wrap (the switch ran), plans nothing.
-func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
+// planWrap moves c, a configuration r asks for unchanged, to managed when
+// it is a wrapped workload the newest verified, current report of the
+// service about it says may move, and says why the plan holds for a person
+// (hold): an observe-only Helm release reads no values, so its switch is
+// offered only as unknown, and only while its render matches the values the
+// draft captured; where it differs, that evidence keeps it observe-only and
+// the hold names the way forward. Evidence only ever holds more: it never
+// clears a switch. A report about any other use, or a newer one that says
+// nothing of the wrap (the switch ran), plans nothing; with the reports
+// unread, a wrapped workload's switch is unknown.
+func planWrap(in ProvisionInput, c *ProvisionChange, r *request) (changed bool, hold string) {
+	object := c.Namespace + "/" + c.Name
+	rep := wrapReport(in.Snapshot, in.Service.Name, object)
+	const evidenceOnly = " (evidence captured when the draft was made, not a verdict)"
+	what := "the wrapped Helm release " + object + " of configuration " + c.Configuration
+	switch {
+	case rep == nil && in.ReportsUnread != "" && r.binding.Adopted():
+		return false, "Pacto cannot tell whether the wrapped workload " + object + " is ready to manage: " + in.ReportsUnread
+	case rep == nil:
+		return false, ""
+	case rep.Wrap == evidence.WrapReadyToManage:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, ""
+	case rep.Wrap == evidence.WrapValuesUnobservable && len(rep.Mismatches) == 0:
+		c.Action, c.Wrap = ProvisionUpdate, WrapManage
+		return true, string(refusal.WrapValuesUnobservable) + ": " + what + " reports no values Pacto can read, so whether managing it " +
+			"changes what runs is unknown; its render matches the values captured at draft" + evidenceOnly +
+			"; approve once a person confirms the release runs these values"
+	case rep.Wrap == evidence.WrapValuesUnobservable:
+		return false, string(refusal.WrapValuesUnobservable) + ": " + what + " stays observe-only: its render differs from the values captured at draft at " +
+			strings.Join(rep.Mismatches, ", ") + evidenceOnly + "; re-capture the draft from what runs now, or edit the wrap's values to match, " +
+			"and the switch is offered for a person"
+	}
+	return false, ""
+}
+
+// wrapReport is the newest verified, current report of service about
+// object, nil for none.
+func wrapReport(snap *fleet.FleetSnapshot, service, object string) *fleet.ProvisioningRecord {
 	if snap == nil {
-		return false
+		return nil
 	}
 	var newest *fleet.ProvisioningRecord
 	for _, r := range currentReports(snap, object) {
@@ -571,7 +724,7 @@ func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
 			newest = &r
 		}
 	}
-	return newest != nil && newest.Wrap == evidence.WrapReadyToManage
+	return newest
 }
 
 // changeKind is the kind the newest verified, current Observed report from

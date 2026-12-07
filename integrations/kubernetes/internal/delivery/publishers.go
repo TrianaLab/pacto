@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -337,14 +338,10 @@ func (r *StageReconciler) writePublisher(ctx context.Context, stage *dv1.Stage, 
 		return nil
 	}
 	next.CheckedAt = now.UTC().Format(time.RFC3339)
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
 		s.Status.Published = applyVerdicts(s.Status.Published, verdicts)
 		s.Status.Publisher = &next
-	}); err != nil {
-		return err
-	}
-	stage.Status.Published, stage.Status.Publisher = published, &next
-	return nil
+	})
 }
 
 // publisherStatus is the next status.publisher: what the watch judged
@@ -653,13 +650,8 @@ func (p *Publishers) verifiedPolicy(ctx context.Context, reg publish.Registry, d
 // policyRepo is the repository of a policy reference, repo:tag or
 // repo@digest.
 func policyRepo(ref string) string {
-	if repo, _, ok := strings.Cut(ref, "@"); ok {
-		return repo
-	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		return ref[:i]
-	}
-	return ref
+	repo, _, _ := contract.SplitOCIRef(ref)
+	return repo
 }
 
 // pinRead is the pin a watch uses, the high-water mark it moves to and what
@@ -727,6 +719,7 @@ func PinVerifier(pinSigner, recordTrust []byte) (verify delivery.Verifier, ok bo
 		}
 		if i == 1 {
 			t = t.PinKeys()
+			keys.RequirePostQuantum = t.RequirePostQuantum
 		}
 		keys.Keys = append(keys.Keys, t.Keys...)
 	}
@@ -797,19 +790,8 @@ func (r *StageReconciler) trustAsk(ctx context.Context, stage *dv1.Stage, verdic
 	if err != nil {
 		return trust{}, err
 	}
-	for _, o := range ops {
-		switch {
-		case o.Spec.Type != delivery.TypeTrust:
-		case o.Name == name && o.Status.Phase == delivery.PhaseConcluded && o.Status.Outcome != delivery.Rejected && o.Status.Outcome != delivery.Succeeded:
-			// Nobody answered it (expired) or it failed: it is asked again, so
-			// the one of the same name goes. A person's answer stays until it is
-			// collected.
-			if err := r.Delete(ctx, &o); client.IgnoreNotFound(err) != nil {
-				return trust{}, err
-			}
-		case o.Status.Phase != delivery.PhaseConcluded && o.Name != name:
-			return trust{why: "the trust operation " + o.Name + " is pending, so " + v.Identity.Subject + " is asked once it concludes"}, nil
-		}
+	if why, err := r.clearTrustOps(ctx, ops, name, v.Identity.Subject); why != "" || err != nil {
+		return trust{why: why}, err
 	}
 	reason := "new signer " + v.Identity.Subject
 	if len(b.pins) > 0 {
@@ -825,4 +807,26 @@ func (r *StageReconciler) trustAsk(ctx context.Context, stage *dv1.Stage, verdic
 	return trust{name: name, spec: &delivery.OperationSpec{Type: delivery.TypeTrust, Stage: stage.Name, Facet: delivery.FacetTrust,
 		Params: delivery.Params{From: stage.Status.Pointer, To: v.Digest, Publisher: v.Identity}, Reason: reason,
 		Actor: delivery.Actor{User: r.Policy.ControllerUser}}}, nil
+}
+
+// clearTrustOps deletes the concluded trust operation called name among the
+// Stage's ops that nobody answered or that failed, so it is asked again, and
+// says why none is asked while another trust operation is pending.
+func (r *StageReconciler) clearTrustOps(ctx context.Context, ops []dv1.Operation, name, subject string) (string, error) {
+	for _, o := range ops {
+		switch {
+		case o.Spec.Type != delivery.TypeTrust:
+		case o.Name == name && o.Status.Phase == delivery.PhaseConcluded && o.Status.Outcome != delivery.Rejected &&
+			o.Status.Outcome != delivery.Succeeded:
+			// Nobody answered it (expired) or it failed: it is asked again, so
+			// the one of the same name goes. A person's answer stays until it is
+			// collected.
+			if err := r.Delete(ctx, &o); client.IgnoreNotFound(err) != nil {
+				return "", err
+			}
+		case o.Status.Phase != delivery.PhaseConcluded && o.Name != name:
+			return "the trust operation " + o.Name + " is pending, so " + subject + " is asked once it concludes", nil
+		}
+	}
+	return "", nil
 }

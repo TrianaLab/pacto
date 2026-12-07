@@ -491,6 +491,24 @@ func TestIntakeNoStageAndAmbiguous(t *testing.T) {
 	}
 }
 
+// TestIntakeStageWithDomain: a request naming the service by name alone
+// raises on the Stage the ladder placed under the service's domain; one
+// naming another domain finds no Stage.
+func TestIntakeStageWithDomain(t *testing.T) {
+	st := inStage("billing-prod", inNS, "production")
+	st.Spec.Service.Domain = "registry.example/acme"
+	e := newIntake(t, st)
+	e.request()
+	e.poll()
+	if ops := e.ops(); len(ops) != 1 || ops[0].Spec.Stage != "billing-prod" {
+		t.Fatalf("a request by name raises on the Stage under its domain, got %d", len(ops))
+	}
+	if !sameService(st.Spec.Service, core.ServiceRef{Name: "billing", Domain: "registry.example/acme"}) ||
+		sameService(st.Spec.Service, core.ServiceRef{Name: "billing", Domain: "other.example/acme"}) {
+		t.Fatal("a request naming a domain matches only that domain")
+	}
+}
+
 // TestIntakeStageBySynonym: a request for production finds the Stage whose
 // environment reads prod, as the hub's placement canonicalizes it; a member
 // with no Stage at all answers NoStage even when the allowlist would also
@@ -1004,5 +1022,32 @@ func TestJoinRequestsOnlyWithIntake(t *testing.T) {
 	e.poll()
 	if got := e.i.JoinRequests(); got != nil {
 		t.Fatalf("a non-URL issuer takes no requests, got %+v", got)
+	}
+}
+
+// TestIntakeAsksPendingPlacement: the promote raised on a Stage the
+// promoter created whose placement waits for a person starts with the
+// placement question, as the promoter's own promotes do, so its approval
+// confirms the placement; a placement no person need confirm adds nothing.
+func TestIntakeAsksPendingPlacement(t *testing.T) {
+	p := core.Placement{Namespace: inNS, Provenance: core.PlacementDefault, Confirm: true}
+	for _, confirm := range []bool{true, false} {
+		p.Confirm = confirm
+		rows, _ := json.Marshal([]core.PlacementRow{{Service: "billing", Environment: "production", Stage: inNS + "/billing-prod", Placement: &p}})
+		st := inStage("billing-prod", inNS, "production")
+		st.Labels = map[string]string{core.ManagedLabel: core.ManagedBy}
+		cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: core.PlacementsConfigMap}, Data: map[string]string{"rows.json": string(rows)}}
+		e := newIntake(t, st, cm)
+		e.i.PlacementsNamespace = "pacto-delivery"
+		e.request()
+		e.poll()
+		ops := e.ops()
+		if len(ops) != 1 {
+			t.Fatalf("confirm %v: %d operations", confirm, len(ops))
+		}
+		asks := strings.HasPrefix(ops[0].Spec.Reason, core.PlacementQuestion("billing", p))
+		if asks != confirm {
+			t.Errorf("confirm %v: reason %q", confirm, ops[0].Spec.Reason)
+		}
 	}
 }

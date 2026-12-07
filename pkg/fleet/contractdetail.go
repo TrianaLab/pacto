@@ -1,11 +1,12 @@
 package fleet
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -185,12 +186,12 @@ func readBundleFile(rev *ContractRevision, path string, max int) ([]byte, string
 	defer f.Close() //nolint:errcheck // read-only
 	// One byte past the bound, so "exactly at the bound" and "over it" are
 	// distinguishable without trusting a reported file size.
-	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	data, err := boundio.ReadAll(f, int64(max))
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return nil, fmt.Sprintf("it exceeds the %d-byte read bound", max)
+	}
 	if err != nil {
 		return nil, "the file could not be read: " + err.Error()
-	}
-	if len(data) > max {
-		return nil, fmt.Sprintf("it exceeds the %d-byte read bound", max)
 	}
 	return data, ""
 }

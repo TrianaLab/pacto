@@ -1,0 +1,11 @@
+# The adapter that implements the postgres interface with the two
+# Compositions of this directory. The scenario writes the interface's
+# reference, pinned by digest, in place of INTERFACE_REF.
+pactoVersion: "2.6"
+service:
+  name: postgres-e2e
+  version: 1.0.0
+  owner: {team: team-data, dri: d, contacts: [{type: email, value: data@e.com, purpose: escalation}]}
+  implements:
+    ref: INTERFACE_REF
+    adapter: e2e

@@ -1,8 +1,6 @@
 package delivery
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -107,6 +106,15 @@ const (
 	// GateVulnerabilities refuses or holds a promote by the vulnerabilities
 	// in the signed evidence attached to its images (Gates.Vulnerabilities).
 	GateVulnerabilities = "pacto.vulnerabilities"
+	// GateWaves moves a promote through waves of the Stages that deliver
+	// the service to the same environment (Gates.Waves): a Stage waits until
+	// every Stage of the waves before its own verified the version, and a
+	// failure there holds it for a person.
+	GateWaves = "pacto.waves"
+	// GateErrorBudget holds a promote for a person while less of the
+	// service's error budget remains than the Stage asks
+	// (Gates.ErrorBudget), and while it is unknown.
+	GateErrorBudget = "pacto.errorbudget"
 	// GateRestore admits a restore only of the running revision's
 	// configuration, through an offering that offers the restore asked,
 	// into the namespace the backup came from or a new one a person names.
@@ -139,8 +147,7 @@ type OperationType struct {
 // Digest is the sha256 of the descriptor's encoding/json bytes. Records cite it.
 func (t OperationType) Digest() string {
 	b, _ := json.Marshal(t)
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // Deadlines returns the type's approval and execution deadlines, with the
@@ -554,6 +561,20 @@ type ClassPolicy struct {
 	// may hold with no person (platform.environments.maxUnattendedPerOwner); 0
 	// sets no cap.
 	EnvironmentMaxUnattendedPerOwner int `json:"environmentMaxUnattendedPerOwner,omitempty"`
+	// Vulnerabilities are the installation's vulnerability settings (the
+	// chart's vulnerabilities), the limits pacto.vulnerabilities applies on
+	// every Stage that opts in.
+	Vulnerabilities VulnerabilityDefaults `json:"vulnerabilities,omitzero"`
+}
+
+// VulnerabilityDefaults are the installation's vulnerability settings: the
+// lowest severity that refuses a promote and how old a scan may be, as a Go
+// duration such as 168h. A Stage's gates.vulnerabilities may only tighten
+// them. Empty, vuln.SeverityCritical and vuln.DefaultMaxScanAge apply and a
+// Stage sets its own.
+type VulnerabilityDefaults struct {
+	SeverityThreshold string `json:"severityThreshold,omitempty"`
+	ScanMaxAge        string `json:"scanMaxAge,omitempty"`
 }
 
 // EnvironmentFloor is the floor options of environments the policy p

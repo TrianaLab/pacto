@@ -21,11 +21,14 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/ucond"
 )
 
 // adoptionKinds are the kinds that carry a declaration, with their list kind.
@@ -37,9 +40,6 @@ var adoptionKinds = []struct {
 	{core.KindKustomization, schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "KustomizationList"}},
 	{core.KindHelmRelease, schema.GroupVersionKind{Group: "helm.toolkit.fluxcd.io", Version: "v2", Kind: "HelmReleaseList"}},
 }
-
-// gvkNamespaceList is the Namespace list kind, read for the namespace selector.
-var gvkNamespaceList = schema.GroupVersionKind{Version: "v1", Kind: "NamespaceList"}
 
 // pactoPlugin is the name the GitOps guide gives the Pacto CMP plugin; an
 // Application rendered by another plugin also reports sourceType Plugin.
@@ -120,18 +120,13 @@ func (p *TargetPublisher) adoptions(ctx context.Context, now time.Time) core.Tar
 // a list that fails marks sec partial.
 func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.SnapshotSource) map[string]time.Time {
 	out := map[string]time.Time{}
-	if p.GateNamespaceSelector == nil {
-		return out
-	}
-	items, err := p.listIn(ctx, gvkNamespaceList)
+	items, err := p.Scope.Namespaces(ctx, p.Client)
 	if err != nil {
 		p.limit(sec, "namespaces", err)
 		return out
 	}
 	for _, ns := range items {
-		if p.GateNamespaceSelector.Matches(labels.Set(ns.GetLabels())) {
-			out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.GateNamespaceSelector))
-		}
+		out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.Scope.Namespace))
 	}
 	return out
 }
@@ -141,7 +136,10 @@ func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.Snap
 // unverified when no gate judged it.
 func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructured.Unstructured, selectedNS map[string]time.Time, asOf string) (core.Adoption, bool) {
 	o := core.DeclaredObject{Kind: kind, Namespace: u.GetNamespace(), Name: u.GetName()}
-	selected := p.GateSelector != nil && p.GateSelector.Matches(labels.Set(u.GetLabels()))
+	if kind == core.KindApplication {
+		p.refreshOnGateChange(ctx, u)
+	}
+	selected := p.Scope.Selected(u.GetLabels())
 	nsAt, nsSelected := selectedNS[o.Namespace]
 	step, by, r := core.ParseDeclaration(o, u.GetAnnotations(), selected, nsSelected)
 	if step == core.AdoptionObserve {
@@ -161,10 +159,37 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	case core.DeclaredByAnnotation:
 		declaredAt = fieldTime(u.GetManagedFields(), "annotations", []string{core.AnnotationGate, core.AnnotationDelivery})
 	case core.DeclaredBySelector:
-		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.GateSelector))
+		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.Scope.Object))
 	}
 	p.argoVerdict(ctx, &a, u, declaredAt)
 	return a, true
+}
+
+// refreshOnGateChange asks Argo CD for a hard refresh of the live
+// Application u once its gate annotation holds a value other than the one
+// the operator last refreshed it for (core.AnnotationGateRefreshed), so
+// Argo CD never serves a render it cached before the gate changed. The
+// same patch records the value, so the operator asks once per gate value:
+// a parent Application that self-heals does not carry either annotation,
+// so it never makes the operator ask again. A patch that fails is logged
+// and tried at the next cycle.
+func (p *TargetPublisher) refreshOnGateChange(ctx context.Context, u unstructured.Unstructured) {
+	anns := u.GetAnnotations()
+	gate := anns[core.AnnotationGate]
+	refreshed, had := anns[core.AnnotationGateRefreshed]
+	if p.Refresher == nil || refreshed == gate && (had || gate == "") {
+		return
+	}
+	var mark any = gate
+	if gate == "" {
+		mark = nil // the gate is gone: drop the mark with it
+	}
+	body, _ := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		core.AnnotationArgoRefresh: "hard", core.AnnotationGateRefreshed: mark}}}) // plain data always marshals
+	u.SetGroupVersionKind(adoptionKinds[0].list.GroupVersion().WithKind(core.KindApplication))
+	if err := p.Refresher.Patch(ctx, &u, client.RawPatch(types.MergePatchType, body)); err != nil {
+		p.Log.Error(err, "could not ask Argo CD to refresh an Application whose gate changed", "namespace", u.GetNamespace(), "name", u.GetName())
+	}
 }
 
 // fluxGate is what the Flux gate last did for o; false without a gate.
@@ -200,14 +225,12 @@ func (p *TargetPublisher) argoVerdict(ctx context.Context, a *core.Adoption, u u
 // renderErrors says whether u holds a ComparisonError condition, and whether
 // one is the plugin's BLOCKED. The condition text never leaves this function.
 func renderErrors(u unstructured.Unstructured) (failed, blocked bool) {
-	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if t, _ := m["type"].(string); t != "ComparisonError" {
+	for _, c := range ucond.List(u.Object) {
+		if c.Type != "ComparisonError" {
 			continue
 		}
 		failed = true
-		if msg, _ := m["message"].(string); strings.Contains(msg, blockedMessage) {
+		if strings.Contains(c.Message, blockedMessage) {
 			blocked = true
 		}
 	}

@@ -341,17 +341,3 @@ func TestPushFromAnotherCommitIsUnchanged(t *testing.T) {
 		t.Fatalf("%+v %v pulled %q", res, err, pulled)
 	}
 }
-
-func TestRefRepo(t *testing.T) {
-	t.Parallel()
-	for ref, want := range map[string]string{
-		"ghcr.io/acme/app:1.0.0":        "ghcr.io/acme/app",
-		"ghcr.io/acme/app@sha256:ab":    "ghcr.io/acme/app",
-		"localhost:5000/acme/app":       "localhost:5000/acme/app",
-		"localhost:5000/acme/app:1.0.0": "localhost:5000/acme/app",
-	} {
-		if got := refRepo(ref); got != want {
-			t.Errorf("refRepo(%q) = %q, want %q", ref, got, want)
-		}
-	}
-}

@@ -13,15 +13,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
-	"unicode/utf8"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // Kind is a Git host's API.
@@ -185,8 +186,7 @@ func plainHTTP(u *url.URL) *Error {
 	if u.Scheme != "http" {
 		return nil
 	}
-	h := u.Hostname()
-	if ip := net.ParseIP(h); h == "localhost" || (ip != nil && ip.IsLoopback()) {
+	if netguard.IsLoopback(u.Hostname()) {
 		return nil
 	}
 	return failed("plain HTTP would send your token in clear: use https://%s", strings.TrimPrefix(u.String(), "http://"))
@@ -203,33 +203,19 @@ func branchExists(branch string) *Error {
 // from Pacto sits in a code span, so it cannot mention people or plant links.
 func prBody(d Declaration) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Declares %s %s, published as %s.\n\n", code(d.Service), code(d.Tag), code(d.Bundle))
+	fmt.Fprintf(&b, "Declares %s %s, published as %s.\n\n", mdsafe.Cap(d.Service, 200), mdsafe.Cap(d.Tag, 200), mdsafe.Cap(d.Bundle, 200))
 	fmt.Fprintf(&b, "- State: %s\n", d.State)
 	signer := "unsigned draft, proposer asserted"
 	if d.Signer != "" {
-		signer = code(d.Signer)
+		signer = mdsafe.Cap(d.Signer, 200)
 	}
 	fmt.Fprintf(&b, "- Signed by: %s\n", signer)
 	if d.OnBehalfOf != "" {
-		fmt.Fprintf(&b, "- On behalf of: %s\n", code(d.OnBehalfOf))
+		fmt.Fprintf(&b, "- On behalf of: %s\n", mdsafe.Cap(d.OnBehalfOf, 200))
 	}
-	fmt.Fprintf(&b, "- Repository found by: %s\n\n", code(d.Rung))
+	fmt.Fprintf(&b, "- Repository found by: %s\n\n", mdsafe.Cap(d.Rung, 200))
 	b.WriteString("CI recomputes pacto.inferred.yaml on its next publish; declared values travel through the registry.\n")
 	return b.String()
-}
-
-// code is s as a code span: backticks and line breaks dropped, at most 200
-// runes.
-func code(s string) string {
-	s = strings.NewReplacer("`", "", "\n", " ", "\r", " ").Replace(s)
-	return "`" + capRunes(s, 200) + "`"
-}
-
-func capRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n])
 }
 
 // client sends the host's requests with the token, one bounded request at a
@@ -301,7 +287,7 @@ func (c *client) hostMessage(data []byte) string {
 	if json.Unmarshal(data, &m) == nil && m.Message != "" {
 		msg = m.Message
 	}
-	return capRunes(c.redact(msg), 200)
+	return textcap.Runes(c.redact(msg), 200, "")
 }
 
 // redact removes the token, and the password half of a username:password,

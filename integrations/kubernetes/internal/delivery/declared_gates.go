@@ -27,7 +27,7 @@ func (r *EnvironmentReconciler) declaredGates(ctx context.Context, stage *dv1.St
 	if r == nil {
 		return nil
 	}
-	pm, unread := r.readPlatform(ctx)
+	pm, unread := r.platformReader().readPlatform(ctx)
 	switch {
 	case unread != "":
 		return []delivery.DeclaredGate{{Name: gatePlatformMap, Unread: unread}}

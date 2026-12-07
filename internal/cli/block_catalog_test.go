@@ -87,7 +87,7 @@ func TestCatalogStartSameAnswerOnEverySurface(t *testing.T) {
 	err := Execute(ctx, root, []string{"block", "plan", "offering", "--start", "catalog:oci://" + host + "/vendor/platform:1.0.0",
 		"--registry", host + "/acme", "--trust-key", trust, "-o", "json"})
 	out := stdout.String()
-	var view blockPlanView
+	var view app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &view) != nil {
 		t.Fatal(err, out)
 	}
@@ -96,5 +96,12 @@ func TestCatalogStartSameAnswerOnEverySurface(t *testing.T) {
 		block.Change{Kind: block.KindOffering, Registry: host + "/acme", Start: &block.Start{Catalog: &ref}})
 	if err != nil || view.IntentDigest == "" || view.IntentDigest != p.IntentDigest || !strings.Contains(view.Declarations, "action: copy") {
 		t.Fatalf("%v\ncli %s\nkernel %s\n%s", err, view.IntentDigest, p.IntentDigest, out)
+	}
+	// --require-post-quantum refuses the classical key that signed the pack.
+	stdout.Reset()
+	err = Execute(ctx, root, []string{"block", "plan", "offering", "--start", "catalog:oci://" + host + "/vendor/platform:1.0.0",
+		"--registry", host + "/acme", "--trust-key", trust, "--require-post-quantum", "-o", "json"})
+	if err == nil || !strings.Contains(stdout.String()+err.Error(), "PostQuantumSignatureRequired") {
+		t.Fatalf("--require-post-quantum: %v\n%s", err, stdout.String())
 	}
 }

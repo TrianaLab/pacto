@@ -864,6 +864,31 @@ type ProductOfferingDetail struct {
 	Availability ProductAvailability             `json:"availability"`
 	// ObservedConsumers is the navigable preview of observed consumers.
 	ObservedConsumers ProductObservedConsumersPreview `json:"observedConsumers"`
+	// Resources is the navigable preview of the offering's resources.
+	Resources ProductOfferingResourcesPreview `json:"resources"`
+}
+
+// ProductOfferingResource is an offering resource with navigable consumers.
+type ProductOfferingResource struct {
+	fleet.OfferingResource
+	Consumers []ProductRef `json:"consumers,omitempty"`
+}
+
+// ProductOfferingResourcesPreview is a navigable preview of offering resources.
+type ProductOfferingResourcesPreview struct {
+	fleet.OfferingResourcesPreview
+	Items []ProductOfferingResource `json:"items"`
+}
+
+func productOfferingResources(p fleet.OfferingResourcesPreview) ProductOfferingResourcesPreview {
+	items := make([]ProductOfferingResource, len(p.Items))
+	for i, r := range p.Items {
+		items[i] = ProductOfferingResource{OfferingResource: r}
+		for _, c := range r.Consumers {
+			items[i].Consumers = append(items[i].Consumers, Ref(c))
+		}
+	}
+	return ProductOfferingResourcesPreview{OfferingResourcesPreview: p, Items: items}
 }
 
 // ProductObservedConsumer is an observed consumer with a navigable provider
@@ -910,6 +935,7 @@ func toProductOfferingDetail(d *fleet.OfferingDetailData) *ProductOfferingDetail
 		Consumers:          productOfferingUses(d.Consumers),
 		Availability:       productAvailability(d.Availability),
 		ObservedConsumers:  productObservedConsumers(d.ObservedConsumers),
+		Resources:          productOfferingResources(d.Resources),
 	}
 }
 

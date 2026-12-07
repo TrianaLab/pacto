@@ -17,8 +17,11 @@ import (
 // parameters are its one configuration's inline schema; a ref, more than
 // one configuration or a schema file the bundle does not hold leaves them
 // unread), a golden path when it declares service.template (its
-// parameters are its template variables, VariablesFile), else a
-// service. What it requires is its configuration refs and the producers its
+// parameters are its template variables, VariablesFile), an interface
+// when it declares an interface block (its parameters are its core), an
+// adapter when it implements one with an adapter key (its parameters are
+// its extensions), else a service. What it requires is the interface it
+// implements (a slot), its configuration refs and the producers its
 // producers file names (one that does not read fails suite check 6). Its
 // signer is left unknown: nothing here verified a signature. A published
 // block and a draft are read the same way.
@@ -30,6 +33,15 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
 	case c.Service.Template != nil:
 		out.Kind, out.Params = KindGoldenPath, templateVariables(files)
+	case c.Interface != nil:
+		out.Kind = KindInterface
+		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
+	case c.Service.Implements != nil && c.Service.Implements.Adapter != "":
+		out.Kind = KindAdapter
+		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
+	}
+	if im := c.Service.Implements; im != nil {
+		out.Requires = append(out.Requires, Requirement{Kind: string(KindInterface), Name: path.Base(ParseRef(im.Ref).Repo), Ref: im.Ref})
 	}
 	for _, i := range c.Interfaces {
 		out.Produces = append(out.Produces, Output{Kind: "interface", Name: i.Name})

@@ -9,7 +9,7 @@ package crossplaneadapter
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -43,7 +44,7 @@ const (
 // LoadKey reads the adapter's signing key from Secret namespace/name and
 // returns it with its key id. The operator creates the Secret; the adapter
 // only reads it, so it never needs to create Secrets.
-func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (ed25519.PrivateKey, string, error) {
+func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (crypto.Signer, string, error) {
 	k, err := installkey.Read(ctx, r, namespace, name)
 	if err != nil {
 		return nil, "", err
@@ -53,8 +54,8 @@ func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (ed25
 
 // KeyID is the key id of the adapter key k in the Evidence Server's trust:
 // crossplane-adapter-<first 8 hex of the sha256 of its DER public key>.
-func KeyID(k ed25519.PrivateKey) string {
-	der, _ := x509.MarshalPKIXPublicKey(k.Public()) // an Ed25519 key always marshals
+func KeyID(k crypto.Signer) string {
+	der, _ := x509.MarshalPKIXPublicKey(k.Public()) // an Ed25519 or ML-DSA key always marshals
 	sum := sha256.Sum256(der)
 	return ProducerID + "-" + hex.EncodeToString(sum[:4])
 }
@@ -83,6 +84,13 @@ func LoadVerifier(dir, cluster string) (delivery.Verifier, []string, error) {
 			return nil, nil, fmt.Errorf("%s: %w", HandoffTrustFile, err)
 		}
 		t.Keys = append(t.Keys, members.HandoffKeys(cluster).Keys...)
+		// Either file's requirePostQuantum rule holds: the hand-off entry
+		// carries the hub's record trust rule.
+		for _, kind := range members.RequirePostQuantum {
+			if !slices.Contains(t.RequirePostQuantum, kind) {
+				t.RequirePostQuantum = append(t.RequirePostQuantum, kind)
+			}
+		}
 	}
 	v, err := signing.TrustVerifier(t)
 	return v, t.HandoffKeys(cluster).HandoffStreams(), err

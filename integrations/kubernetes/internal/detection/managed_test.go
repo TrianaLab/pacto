@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -266,31 +268,57 @@ func TestDetectorReportsSecretRefs(t *testing.T) {
 	p := pod("shop", "orders-1", "orders-5d9", "ghcr.io/acme/orders:1")
 	p.Labels = map[string]string{"pod-template-hash": "5d9"}
 	p.Spec.Containers[0].Env = []corev1.EnvVar{{Name: "DB", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-		LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "url"}}}}
+		LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "url"}}},
+		{Name: "READER", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "orders-db-conn"}, Key: "awsRds.readerHost"}}},
+		{Name: "PLAIN", Value: "hunter2"}}
 	p.Spec.Volumes = []corev1.Volume{{Name: "v", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "orders-db-conn"}}}}
 	p2 := p.DeepCopy()
 	p2.Name, p2.UID = "orders-2", "orders-2"
 	bare := pod("shop", "job", "", "ghcr.io/acme/job:1")
 	bare.Spec.Containers[0].EnvFrom = []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "job-env"}}}}
-	c := newClient(interceptor.Funcs{}, operatorDeployment(), p, p2, bare)
-	_ = newDetector(c, servedAll).Sync(context.Background())
-	_, res := readResult(t, c)
-	want := []fleet.RawSecretRef{
-		{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: "Pod", Name: "job", Secret: "job-env"},
-		{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn"},
+	noSecret := interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*corev1.Secret); ok {
+				t.Errorf("the detector read the Secret %s", key)
+			}
+			return cl.Get(ctx, key, obj, opts...)
+		},
+		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*corev1.SecretList); ok {
+				t.Error("the detector listed Secrets")
+			}
+			return cl.List(ctx, list, opts...)
+		},
 	}
-	slices.SortFunc(res.SecretRefs, func(a, b fleet.RawSecretRef) int { return strings.Compare(a.Name, b.Name) })
+	c := newClient(noSecret, operatorDeployment(), p, p2, bare)
+	_ = newDetector(c, servedAll).Sync(context.Background())
+	cm, res := readResult(t, c)
+	// The names the pod spec gives, with the adapter-prefixed key it reads
+	// by name and the Secrets it reads whole; any other key, and every value,
+	// stays unread: no Secret is read at all.
+	ref := func(kind, name, secret, key string) fleet.RawSecretRef {
+		return fleet.RawSecretRef{Cluster: "cluster-uid", ClusterName: "kind-pacto", Namespace: "shop", Kind: kind, Name: name, Secret: secret, Key: key}
+	}
+	want := []fleet.RawSecretRef{ref("Pod", "job", "job-env", ""), ref("Pod", "job", "job-env", "*"),
+		ref("Deployment", "orders", "orders-db-conn", ""), ref("Deployment", "orders", "orders-db-conn", "*"), ref("Deployment", "orders", "orders-db-conn", "awsRds.readerHost")}
+	slices.SortFunc(res.SecretRefs, func(a, b fleet.RawSecretRef) int { return strings.Compare(a.Name+a.Key, b.Name+b.Key) })
 	if !slices.Equal(res.SecretRefs, want) {
 		t.Errorf("refs = %+v", res.SecretRefs)
 	}
-	if res.SecretRefsTotal != 2 || res.SecretRefsCapped() {
+	if res.SecretRefsTotal != 5 || res.SecretRefsCapped() {
 		t.Errorf("total %d", res.SecretRefsTotal)
+	}
+	for _, leak := range []string{"hunter2", `"url"`, "PLAIN"} {
+		if strings.Contains(cm.Data[detect.ConfigMapKey], leak) {
+			t.Errorf("the detection holds %s: %s", leak, cm.Data[detect.ConfigMapKey])
+		}
 	}
 	// Past the bound no ref is kept, and each is counted once.
 	refs := secretRefs{seen: map[fleet.RawSecretRef]bool{}, out: make([]fleet.RawSecretRef, detect.MaxSecretRefs)}
 	refs.add(detect.Object{}, bare)
 	refs.add(detect.Object{}, bare)
-	if len(refs.out) != detect.MaxSecretRefs || refs.total != 1 {
+	if len(refs.out) != detect.MaxSecretRefs || refs.total != 2 {
 		t.Errorf("kept %d refs, counted %d", len(refs.out), refs.total)
 	}
 }
@@ -388,5 +416,69 @@ func TestXRDVersion(t *testing.T) {
 		if got := xrdVersion(u); got != tc.want {
 			t.Errorf("%v = %q", tc.versions, got)
 		}
+	}
+}
+
+// TestDetectorReadsBrownfieldHashes: each composite kind an XRD defines is
+// reported with the hashes of its XRD and of the Compositions that select
+// it, never their specs; Compositions the operator may not list leave the
+// targets unread, and a failed list leaves the entry unknown.
+func TestDetectorReadsBrownfieldHashes(t *testing.T) {
+	comp := map[string]any{"metadata": map[string]any{"name": "pg-dev"}, "spec": map[string]any{
+		"compositeTypeRef": map[string]any{"apiVersion": "platform.example.org/v1alpha1", "kind": "XPostgreSQLInstance"}, "mode": "pipeline-marker"}}
+	o := objects()
+	o["CompositionList"] = []map[string]any{comp}
+	d, c := managedDetector(&cluster{objects: o})
+	if err := d.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cm, res := readResult(t, c)
+	want := fleet.BrownfieldTarget{Target: "platform.example.org/XPostgreSQLInstance",
+		Brownfield: adapterkit.BrownfieldOf("cluster-uid", xrd(), map[string]map[string]any{"pg-dev": comp})}
+	if len(res.Brownfield) != 2 || !reflect.DeepEqual(res.Brownfield[0], want) || len(res.Brownfield[1].Compositions) != 0 {
+		t.Fatalf("brownfield = %+v", res.Brownfield)
+	}
+	if strings.Contains(cm.Data[detect.ConfigMapKey], "pipeline-marker") {
+		t.Error("a Composition's spec left the cluster")
+	}
+	res = managedResult(t, &cluster{objects: o, forbidden: []string{"CompositionList"}})
+	if e := entry(t, res, fleet.ProviderManagedResources); len(res.Brownfield) != 0 || !slices.Contains(e.Details, "unread apiextensions.crossplane.io/compositions") {
+		t.Errorf("compositions forbidden = %+v %+v", res.Brownfield, e)
+	}
+	if e := entry(t, managedResult(t, &cluster{objects: o, failing: []string{"CompositionList"}}), fleet.ProviderManagedResources); e.Completeness != detect.Unknown {
+		t.Errorf("compositions failing = %+v", e)
+	}
+}
+
+// TestDetectorListsOfferingResources: every claim, and a root composite that
+// names no claim, is an offering resource of its XRD's slug; a composite a
+// claim owns and a nested composite are not, and the list is bounded.
+func TestDetectorListsOfferingResources(t *testing.T) {
+	o := objects()
+	o["XPostgreSQLInstanceList"] = append(o["XPostgreSQLInstanceList"], map[string]any{"metadata": map[string]any{"name": "shared-xr", "uid": "shared-uid"},
+		"spec":   map[string]any{"writeConnectionSecretToRef": map[string]any{"namespace": "crossplane-system", "name": "shared-conn"}},
+		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}})
+	res := managedResult(t, &cluster{objects: o})
+	got := make([]string, 0, len(res.OfferingResources))
+	for _, r := range res.OfferingResources {
+		got = append(got, r.Offering+" "+r.Type+" "+r.Namespace+"/"+r.Name+" "+r.Ready+" "+strings.Join(r.ConnectionSecrets, ","))
+		if r.Cluster != "cluster-uid" || r.ClusterName != "kind-pacto" || !r.ObservedAt.Equal(now) {
+			t.Errorf("provenance %+v", r)
+		}
+	}
+	want := []string{
+		"postgresqlinstance platform.example.org/XPostgreSQLInstance /shared-xr True crossplane-system/shared-conn",
+		"postgresqlinstance platform.example.org/PostgreSQLInstance shop/orders-db  shop/orders-db-conn",
+		"postgresqlinstance platform.example.org/PostgreSQLInstance shop/no-secret  ",
+	}
+	if !slices.Equal(got, want) || res.OfferingResourcesTotal != 3 {
+		t.Errorf("offering resources = %q (total %d)", got, res.OfferingResourcesTotal)
+	}
+	o["PostgreSQLInstanceList"] = make([]map[string]any, detect.MaxOfferingResources+1)
+	for i := range o["PostgreSQLInstanceList"] {
+		o["PostgreSQLInstanceList"][i] = map[string]any{"metadata": map[string]any{"namespace": "shop", "name": fmt.Sprint("db-", i)}}
+	}
+	if res := managedResult(t, &cluster{objects: o}); len(res.OfferingResources) != detect.MaxOfferingResources || !res.OfferingResourcesCapped() {
+		t.Errorf("kept %d of %d", len(res.OfferingResources), res.OfferingResourcesTotal)
 	}
 }

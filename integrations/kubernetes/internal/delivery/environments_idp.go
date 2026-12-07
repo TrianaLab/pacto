@@ -8,9 +8,7 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -113,12 +111,12 @@ func (r *EnvironmentReconciler) ensureNamespace(ctx context.Context, st *placeme
 		}
 		limits = limits[1:]
 	}
-	if why := r.createOwned(ctx, &st.state, n, kindNamespace, svc, environment); why != "" {
+	if why := r.store().createOwned(ctx, &st.state, n, kindNamespace, svc, environment); why != "" {
 		return why
 	}
 	st.namespaces[ns] = true
 	for _, o := range limits {
-		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, environment); why != "" {
+		if why := r.store().createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, environment); why != "" {
 			return why
 		}
 	}
@@ -163,12 +161,12 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 		}
 	}
 	if len(r.TrustedRoot) > 0 {
-		if why := r.ensureTrustedRoot(ctx, &st.state, p.Namespace); why != "" {
+		if why := r.store().ensureTrustedRoot(ctx, &st.state, p.Namespace); why != "" {
 			return delivery.ApplyRef{}, why
 		}
 	}
 	for _, o := range objs {
-		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, e.row.Environment); why != "" {
+		if why := r.store().createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, e.row.Environment); why != "" {
 			return delivery.ApplyRef{}, why
 		}
 	}
@@ -182,40 +180,9 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 // its Flux objects apply as and its RoleBinding to DeployerRole.
 func (r *EnvironmentReconciler) ensureDeployer(ctx context.Context, s *managedState, svc delivery.ServiceRef, ns string) string {
 	for _, o := range delivery.DeployerObjects(svc.Name, ns, r.DeployerRole) {
-		if why := r.createOwned(ctx, s, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, ""); why != "" {
+		if why := r.store().createOwned(ctx, s, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, ""); why != "" {
 			return why
 		}
-	}
-	return ""
-}
-
-// ensureTrustedRoot makes sure the Secret delivery.TrustedRootSecretName in
-// ns holds TrustedRoot: created when missing and recorded with no service
-// (every pointer in ns shares it), patched back when one Pacto created
-// drifted (a rotated root, or a tampered one), and never touched when one
-// Pacto did not create exists: then it says why, and no pointer is created.
-// Only a namespace the chart grants the promoter a Role in
-// (delivery.publishers.trustedRootNamespaces) holds one: no ClusterRole
-// names Secrets.
-func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *managedState, ns string) string {
-	what := kindSecret + " " + delivery.TrustedRootSecretName + " in " + ns
-	cur := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ns, Name: delivery.TrustedRootSecretName}, cur)
-	switch {
-	case apierrors.IsNotFound(err):
-		return r.createOwned(ctx, s, &unstructured.Unstructured{Object: delivery.TrustedRootObject(ns, r.TrustedRoot)},
-			kindSecret, delivery.ServiceRef{}, "")
-	case apierrors.IsForbidden(err):
-		return "the promoter may not read the " + what + ": add " + ns + " to delivery.publishers.trustedRootNamespaces"
-	case err != nil:
-		return "the " + what + " could not be read: " + err.Error()
-	case !s.owns(cur.UID):
-		return "a " + what + " not created by Pacto exists"
-	case bytes.Equal(cur.Data[trustedRootKey], r.TrustedRoot):
-		return ""
-	}
-	if err := mergePatch(ctx, r.Client, cur, map[string]any{"data": map[string]any{trustedRootKey: r.TrustedRoot}}); err != nil {
-		return "the " + what + " could not be updated: " + err.Error()
 	}
 	return ""
 }
@@ -242,7 +209,7 @@ func (r *EnvironmentReconciler) syncTrustedRoot(ctx context.Context, st *placeme
 	}
 	for _, ns := range slices.Sorted(maps.Keys(byNS)) {
 		if len(r.TrustedRoot) > 0 {
-			if why := r.ensureTrustedRoot(ctx, &st.state, ns); why != "" {
+			if why := r.store().ensureTrustedRoot(ctx, &st.state, ns); why != "" {
 				st.missed = append(st.missed, why)
 				continue
 			}
@@ -267,7 +234,7 @@ func (r *EnvironmentReconciler) dropTrustedRoots(ctx context.Context, st *placem
 		if o.Kind != kindSecret || o.Name != delivery.TrustedRootSecretName || keep[o.Namespace] {
 			continue
 		}
-		if err := r.deleteOwned(ctx, o); err != nil {
+		if err := r.store().deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+kindSecret+" "+o.Name+" in "+o.Namespace+" could not be deleted: "+err.Error())
 			continue
 		}
@@ -314,40 +281,6 @@ func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, o managedObject
 	return ""
 }
 
-// createOwned creates o, of kind, and records its UID in s, unless it
-// exists: one s records is Pacto's and is left as it is, any other was not
-// created by Pacto and is never touched. It says why o is not there.
-// ponytail: an object created whose state write then fails reads as not
-// created by Pacto from the next pass: Pacto stops acting on it, never the
-// other way round.
-func (r *EnvironmentReconciler) createOwned(ctx context.Context, s *managedState, o client.Object, kind string, svc delivery.ServiceRef, environment string) string {
-	what := kind + " " + o.GetName()
-	if o.GetNamespace() != "" {
-		what += " in " + o.GetNamespace()
-	}
-	cur := o.DeepCopyObject().(client.Object)
-	err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(o), cur)
-	switch {
-	case err == nil && s.owns(cur.GetUID()):
-		return ""
-	case err == nil:
-		return "a " + what + " not created by Pacto exists"
-	case !apierrors.IsNotFound(err):
-		return "the " + what + " could not be read: " + err.Error()
-	case len(s.Objects) >= maxManagedObjects:
-		return fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
-	}
-	labels := pactoLabels(svc, environment)
-	maps.Copy(labels, o.GetLabels())
-	o.SetLabels(labels)
-	if err := r.Client.Create(ctx, o); err != nil {
-		return "the " + what + " could not be created: " + err.Error()
-	}
-	s.Objects = append(s.Objects, managedObject{Kind: kind, Namespace: o.GetNamespace(), Name: o.GetName(), UID: o.GetUID(),
-		Service: svc.Name, Domain: svc.Domain, Environment: environment})
-	return ""
-}
-
 // pactoLabels are the labels of the labelling contract on an object the
 // promoter creates for svc in environment: managed by Pacto, of the service
 // block, its service and its environment. An object every service shares
@@ -378,12 +311,12 @@ func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string 
 // of time. A declared placement needs no person. Nothing is read from an
 // annotation.
 func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) error {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, rows, err := r.readPrivate(ctx)
+	s, rows, err := r.store().readPrivate(ctx)
 	if err != nil {
 		return err
 	}
@@ -391,10 +324,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	if !s.owns(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
 		return nil
 	}
-	by := ""
-	if n := len(op.Status.Approvals); n > 0 && op.Status.Approvals[n-1].Decision != delivery.Reject {
-		by = op.Status.Approvals[n-1].By
-	}
+	by := countedApprover(op)
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
 	switch {
 	case unsettled(rows, i):
@@ -412,7 +342,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 		s.Confirmations = append(s.Confirmations, placementConfirmation{Stage: stage.UID, Operation: op.Name, By: by, At: r.Now().UTC().Format(time.RFC3339)})
 	}
 	// The deployer objects it created are recorded whatever else failed.
-	if err := errors.Join(err, r.writeState(ctx, s)); err != nil {
+	if err := errors.Join(err, r.store().writeState(ctx, s)); err != nil {
 		return err
 	}
 	return mergePatch(ctx, r.Client, stage, map[string]any{"metadata": map[string]any{"annotations": map[string]string{delivery.PlacementConfirmedByAnnotation: by}}})
@@ -420,43 +350,94 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 
 // wireConnections sets the patches of the Kustomization Pacto created for
 // the managed Stage to the connection patch of the revision a, its applier,
-// now points at: none when that revision gives no Secret or cannot be read.
+// now points at: none when that revision gives no Secret, and an error,
+// leaving the patches as they are, when Pacto cannot read the Secrets it
+// gives or its workload's containers, or the workload has several and none
+// named like the service. A failed read never removes a patch. A write also
+// sets its commonMetadata to the Stage's environment label, as it does on a
+// HelmRelease Pacto created, which takes no connection patch.
 // Only a Kustomization whose UID the private state records is written, so a
 // hand-written one is never touched, and outside platform mode Pacto created
 // none: there the plan prints the patch instead.
 func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.Stage, a applier) error {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, _, err := r.readPrivate(ctx)
+	s, _, err := r.store().readPrivate(ctx)
 	if err != nil {
 		return err
 	}
 	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
-		if o.Kind != "Kustomization" {
+		if o.Kind == delivery.ApplierFlux {
 			continue
 		}
 		u := &unstructured.Unstructured{}
 		u.SetGroupVersionKind(fluxGVK(o.Kind))
 		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u); err != nil || u.GetUID() != o.UID {
-			return fmt.Errorf("the Kustomization %s in %s Pacto created could not be read as created: %v", o.Name, o.Namespace, err)
+			return fmt.Errorf("the %s %s in %s Pacto created could not be read as created: %v", o.Kind, o.Name, o.Namespace, err)
 		}
-		patch := r.Cluster.connectionPatch(ctx, a.src(), stage.Spec)
-		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
-		if onlyPatch(u, patch) || patch == nil && empty(cur) {
+		if o.Kind == delivery.ApplierHelmRelease {
+			// A chart takes no connection patch: only the environment label is written.
+			if err := r.stampEnvironment(ctx, u, stage.Spec.Environment); err != nil {
+				return err
+			}
 			continue
 		}
-		var patches any
-		if patch != nil {
-			patches = []any{patch}
-		}
-		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"patches": patches}}); err != nil {
+		if err := r.wireKustomization(ctx, stage, a, u); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// wireKustomization sets the patches of u, a Kustomization Pacto created for
+// the managed Stage, to the connection patch of the revision a points at,
+// and its commonMetadata to the Stage's environment label, unless both
+// already say so.
+func (r *EnvironmentReconciler) wireKustomization(ctx context.Context, stage *dv1.Stage, a applier,
+	u *unstructured.Unstructured) error {
+	patch, refused := r.Cluster.connectionPatch(ctx, a, stage.Namespace, stage.Spec)
+	if refused != nil {
+		return refused
+	}
+	cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
+	env, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel)
+	if env == stage.Spec.Environment && (onlyPatch(u, patch) || patch == nil && empty(cur)) {
+		return nil
+	}
+	var patches any
+	if patch != nil {
+		patches = []any{patch}
+	}
+	// A Kustomization created before Pacto stamped the environment gets it here.
+	spec := map[string]any{"patches": patches, "commonMetadata": delivery.EnvironmentMetadata(stage.Spec.Environment)}
+	return mergePatch(ctx, r.Client, u, map[string]any{"spec": spec})
+}
+
+// manages says whether the promoter is on and stage is a Stage it manages.
+func (r *EnvironmentReconciler) manages(stage *dv1.Stage) bool {
+	return r != nil && !r.Off && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy
+}
+
+// countedApprover is who gave the operation's last approval, "" when it has
+// none or the last one rejects.
+func countedApprover(op *dv1.Operation) string {
+	n := len(op.Status.Approvals)
+	if n == 0 || op.Status.Approvals[n-1].Decision == delivery.Reject {
+		return ""
+	}
+	return op.Status.Approvals[n-1].By
+}
+
+// stampEnvironment sets the commonMetadata of u, a HelmRelease Pacto created,
+// to the environment label, unless it already names env.
+func (r *EnvironmentReconciler) stampEnvironment(ctx context.Context, u *unstructured.Unstructured, env string) error {
+	if cur, _, _ := unstructured.NestedString(u.Object, "spec", "commonMetadata", "labels", delivery.EnvironmentLabel); cur == env {
+		return nil
+	}
+	return mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"commonMetadata": delivery.EnvironmentMetadata(env)}})
 }
 
 // unlock creates the deployer identity of the managed Stage's service and
@@ -510,29 +491,16 @@ func fluxGVK(kind string) schema.GroupVersionKind {
 	return gvkOCIRepository
 }
 
-// writeState merge-patches the private state alone into
-// PlacementsConfigMap, which the pass wrote before.
-func (r *EnvironmentReconciler) writeState(ctx context.Context, s managedState) error {
-	cm := &corev1.ConfigMap{}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.PlacementsConfigMap}, cm); err != nil {
-		return err
-	}
-	b, _ := json.Marshal(s) // ponytail: plain strings: Marshal cannot fail
-	patch := client.MergeFrom(cm.DeepCopy())
-	cm.Data[stateKey] = string(b)
-	return r.Client.Patch(ctx, cm, patch)
-}
-
 // question is the placement sentence a promote or trust question of the
 // managed Stage starts with while its placement waits for a person, "" when
 // it does not: the Stage is not one the private state records, its
 // placement needs no person or one confirmed it. A private state that cannot
 // be read is an error, so no question is raised without the sentence.
 func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) (string, error) {
-	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+	if !r.manages(stage) {
 		return "", nil
 	}
-	s, rows, err := r.readPrivate(ctx)
+	s, rows, err := r.store().readPrivate(ctx)
 	if err != nil {
 		return "", fmt.Errorf("whether the placement of Stage %s waits for a person could not be read: %w", stage.Name, err)
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	appsv1 "k8s.io/api/apps/v1"
@@ -230,7 +231,7 @@ func TestDeploymentAC_RegistryCredentials(t *testing.T) {
 
 	var mount *corev1ac.VolumeMountApplyConfiguration
 	for i := range container.VolumeMounts {
-		if *container.VolumeMounts[i].Name == volumeRegistry {
+		if *container.VolumeMounts[i].Name == "registry-credentials" {
 			mount = &container.VolumeMounts[i]
 		}
 	}
@@ -240,7 +241,7 @@ func TestDeploymentAC_RegistryCredentials(t *testing.T) {
 	if mount.ReadOnly == nil || !*mount.ReadOnly {
 		t.Error("registry credentials must be mounted read-only")
 	}
-	vol := findVolume(deploy, volumeRegistry)
+	vol := findVolume(deploy, "registry-credentials")
 	if vol == nil || vol.Secret == nil || *vol.Secret.SecretName != "registry-creds" {
 		t.Fatalf("expected the existing Secret to be referenced, got %+v", vol)
 	}
@@ -250,12 +251,12 @@ func TestDeploymentAC_RegistryCredentials(t *testing.T) {
 	}
 	var dockerConfig string
 	for _, env := range container.Env {
-		if *env.Name == DockerConfigEnvVar {
+		if *env.Name == component.DockerConfigEnvVar {
 			dockerConfig = *env.Value
 		}
 	}
-	if dockerConfig != RegistryMountPath {
-		t.Errorf("%s=%q, want %q", DockerConfigEnvVar, dockerConfig, RegistryMountPath)
+	if dockerConfig != component.RegistryMountPath {
+		t.Errorf("%s=%q, want %q", component.DockerConfigEnvVar, dockerConfig, component.RegistryMountPath)
 	}
 }
 
@@ -263,12 +264,12 @@ func TestDeploymentAC_RegistryCredentials(t *testing.T) {
 // in-cluster registry must not get an empty Docker config pointed at it.
 func TestDeploymentAC_NoRegistryCredentials(t *testing.T) {
 	deploy := deploymentACFor(t, serverCfg())
-	if findVolume(deploy, volumeRegistry) != nil {
+	if findVolume(deploy, "registry-credentials") != nil {
 		t.Error("expected no registry-credentials volume when unconfigured")
 	}
 	for _, env := range deploy.Spec.Template.Spec.Containers[0].Env {
-		if *env.Name == DockerConfigEnvVar {
-			t.Errorf("expected no %s when no credentials Secret is configured", DockerConfigEnvVar)
+		if *env.Name == component.DockerConfigEnvVar {
+			t.Errorf("expected no %s when no credentials Secret is configured", component.DockerConfigEnvVar)
 		}
 	}
 }

@@ -38,6 +38,15 @@ describe('renderMarkdown', () => {
     expect(html).toContain('cover');
   });
 
+  it('renders a contract description from any registry as inert text', () => {
+    const html = renderMarkdown(
+      '[docs](javascript:alert(1)) <a href="JaVaScRiPt:alert(2)">x</a> <img src=x onerror=alert(3)> <svg onload=alert(4)></svg> [d](data:text/html,<script>alert(5)</script>)',
+    );
+    for (const bad of ['javascript:', 'JaVaScRiPt:', 'onerror', 'onload', 'data:text/html', '<script']) {
+      expect(html).not.toContain(bad);
+    }
+  });
+
   it('forces safe link target/rel on anchors', () => {
     const html = renderMarkdown('[link](https://example.com)');
     expect(html).toContain('href="https://example.com"');
@@ -54,7 +63,7 @@ describe('renderMarkdown', () => {
   it('does not let a diagram restyle the page through its init line', async () => {
     mermaid.initialize(MERMAID_CONFIG);
     await mermaid.parse(
-      '%%{init: {"themeCSS": "body{display:none}", "fontFamily": "Evil", "securityLevel": "loose", "htmlLabels": true}}%%\ngraph TD; A-->B',
+      '%%{init: {"themeCSS": "body{display:none}", "fontFamily": "Evil", "securityLevel": "loose", "htmlLabels": true}}%%\ngraph TD; A-->B\nclick A "javascript:alert(1)"\nclick B call alert(2)',
     );
     const cfg = mermaid.mermaidAPI.getConfig();
     expect(cfg.themeCSS ?? '').not.toContain('display:none');

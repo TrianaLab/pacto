@@ -59,3 +59,20 @@ func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 	held := fluxObject(t, "kustomize.toolkit.fluxcd.io/v1", "Kustomization", map[string]string{"pacto.trianalab.io/held": "unverified"}, nil)
 	allowed(t, mergePatch(op, held, `{"spec":{"suspend":null},"metadata":{"annotations":{"pacto.trianalab.io/held":null}}}`))
 }
+
+// TestArgoRefreshAdmissionNarrowsTheOperator: on an Argo CD Application the
+// operator may set and drop only the refresh annotation and its own mark of
+// the gate value it refreshed for; a person is not this policy's concern.
+func TestArgoRefreshAdmissionNarrowsTheOperator(t *testing.T) {
+	u := obj("argoproj.io/v1alpha1", "Application", uniq("argo-refresh"), nil, map[string]any{"project": "default"})
+	u.SetAnnotations(map[string]string{"pacto.trianalab.io/gate": "impact"})
+	u = mustCreate(t, admin, u)
+	op := as(operatorSA)
+	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":"impact"}}}`))
+	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}`))
+	for _, p := range []string{`{"spec":{"project":"other"}}`, `{"operation":{"sync":{}}}`, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`,
+		`{"metadata":{"labels":{"team":"payments"}}}`, `{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}`} {
+		denied(t, mergePatch(op, u, p), "the operator may change only")
+	}
+	allowed(t, mergePatch(as("alice"), u, `{"spec":{"project":"other"}}`))
+}

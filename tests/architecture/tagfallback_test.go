@@ -79,6 +79,10 @@ var writeOnceCallers = []string{
 	// records in <prefix>pacto-evidence, the Evidence Server's only tagged
 	// repository (#572).
 	"internal/evidenceoci/ledger.go",
+	// Store.Put and Store.Close: pending agent drafts, their closures and
+	// day anchors in the installation's own <registry>/pacto-drafts, never
+	// a user's apply or contract repository (510-S10).
+	"pkg/blockdraft/registry/registry.go",
 	// PutRecord and Push: the delivery record streams repository (records,
 	// approvals, intents and identity pins) and the approvals repository, and
 	// cluster join records in <registry>/pacto-targets; the operator's
@@ -93,12 +97,18 @@ var writeOnceCallers = []string{
 	"tests/acceptance/kind/laddersign/main.go",
 }
 
-// writeOnceTagWriters write write-once tags outside PushWriteOnce, each with
-// the tag literal only it may name and the repository it writes.
-var writeOnceTagWriters = map[string]string{
-	// pkg/publish.ApplyDraft: draft-<n> contract bundles in the service's own
-	// bundle repository; bundle manifests go through the publish applier.
-	"draft-": "pkg/publish/apply.go",
+// writeOnceTagWriters name each write-once tag literal and the only files
+// that may name it, each with the repository it writes.
+var writeOnceTagWriters = map[string][]string{
+	"draft-": {
+		// pkg/publish.ApplyDraft: draft-<n> contract bundles in the service's
+		// own bundle repository; bundle manifests go through the publish
+		// applier.
+		"pkg/publish/apply.go",
+		// The pending agent drafts store: draft-<id> tags through
+		// PushWriteOnce in <registry>/pacto-drafts alone (510-S10).
+		"pkg/blockdraft/registry/registry.go",
+	},
 }
 
 // writeOnceTagSimulators name a write-once tag and write no registry: the
@@ -253,14 +263,14 @@ func productionGo(t *testing.T, root string) []string {
 // names a writeOnceTagWriters tag literal.
 func checkWriteOnceTagWriters(t *testing.T, root string) {
 	t.Helper()
-	for prefix, writer := range writeOnceTagWriters {
+	for prefix, writers := range writeOnceTagWriters {
 		for _, rel := range productionGo(t, root) {
 			src, err := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // a path under the repository root
 			if err != nil {
 				t.Fatal(err)
 			}
-			if found, err := tagLiterals(rel, src, prefix); err != nil || found && rel != writer && !slices.Contains(writeOnceTagSimulators, rel) {
-				t.Errorf("%s names a %q tag (%v): only %s writes those write-once tags", rel, prefix, err, writer)
+			if found, err := tagLiterals(rel, src, prefix); err != nil || found && !slices.Contains(writers, rel) && !slices.Contains(writeOnceTagSimulators, rel) {
+				t.Errorf("%s names a %q tag (%v): only %v write those write-once tags", rel, prefix, err, writers)
 			}
 		}
 	}

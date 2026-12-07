@@ -39,7 +39,7 @@ func TestBlockPlanHeldForAPerson(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	out, _, err = runRoot(t, d, nil, append(args, "-o", "json")...)
-	var v blockPlanView
+	var v app.BlockPlanDoc
 	if jerr := json.Unmarshal([]byte(out), &v); jerr != nil || err == nil || !slices.Equal(v.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) || v.IntentDigest != "" {
 		t.Fatalf("%v %v %+v\n%s", err, jerr, v, out)
 	}

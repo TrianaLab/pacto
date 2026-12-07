@@ -46,16 +46,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -82,8 +84,8 @@ func main() {
 
 func runPromoter(args []string) error {
 	fs := flag.NewFlagSet("promoter", flag.ExitOnError)
-	metricsAddr := fs.String("metrics-bind-address", ":8080",
-		"The address the metrics endpoint binds to, or 0 to disable it.")
+	var metrics managerx.Metrics
+	metrics.Bind(fs)
 	probeAddr := fs.String("health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	leaderElect := fs.Bool("leader-elect", true, "Elect one active promoter.")
 	controllerUser := fs.String("controller-user", "",
@@ -112,8 +114,10 @@ func runPromoter(args []string) error {
 			"The operation a Stage runs is never deleted.")
 	gateProviders := fs.String("gate-providers", "",
 		`The health gate providers Stages may name, as JSON: `+
-			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval. `+
-			`Plain http only on loopback or with "allowPlainHTTP": true.`)
+			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval and the error budget `+
+			`sources prometheus, grafana and openslo (a mira provider with an objective reads one too). `+
+			`Plain http only on loopback or with "allowPlainHTTP": true. `+
+			`A loopback, private or link-local address only with "allowPrivate": true.`)
 	upstreamTrust := fs.String("upstream-trust-config", "",
 		"A trust config (YAML) of the recorder keys of other clusters, per stream glob. "+
 			"Stages with candidates.upstreamRecords promote only on records these keys signed.")
@@ -189,7 +193,7 @@ func runPromoter(args []string) error {
 			"contract, or a temporary environment expires, before Pacto retires it.")
 	provisionEnvironments := fs.Bool("environment-provision", false,
 		"Raise the provision operation of each environment an accepted revision or a rung declares on an offering "+
-			"(profile platform): create, update, and retire it once it expires or nothing declares it.")
+			"(profile platform): create, update and retire it once it expires or nothing declares it.")
 	envOfferings := fs.String("environment-offerings", "",
 		"A file (YAML) of the rungs of the installation ladder an accepted offering builds, by rung name: "+
 			"{ref, compatibility, values}. Empty builds none.")
@@ -206,21 +210,14 @@ func runPromoter(args []string) error {
 	delivery.BindAllowed(fs, &allowed)
 	_ = fs.Parse(args)
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
-	linkedCM, err := namespacedName(*linked)
-	if err != nil {
-		return err
-	}
-	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
-		return err
-	}
-	rungs, err := environmentOfferings(*envOfferings)
+	linkedCM, rungs, err := preflight(*linked, *createAppliers, *deployerRole, *envOfferings)
 	if err != nil {
 		return err
 	}
 
 	watches := &delivery.WatchHealth{Now: time.Now}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
-		watches.Handler())
+	mgr, err := managerx.New(managerSettings(metrics, *probeAddr, *leaderElect, "pacto-delivery-promoter",
+		float32(*qps), *burst, watches.Handler()))
 	if err != nil {
 		return err
 	}
@@ -236,7 +233,7 @@ func runPromoter(args []string) error {
 	clusterID := ident.ID
 	scope, keychain := writerScope(*registry, *statsRepository)
 	insecure := oci.EnvInsecureRegistries()
-	configured, err := configuredGates(*gateProviders)
+	configured, budgets, err := configuredGates(*gateProviders)
 	if err != nil {
 		return err
 	}
@@ -246,7 +243,7 @@ func runPromoter(args []string) error {
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
 		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs, Linked: linkedCM,
-		Allowed: allowed,
+		Allowed: allowed, Budgets: budgets,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}
@@ -254,14 +251,20 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(keychain, insecure))
+	pinSigner, recordRule, err := peerTrust(*pinSignerConfig, *recordTrustConfig)
+	if err != nil {
+		return err
+	}
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
-		keychain, insecure))
+		keychain, insecure, pinSigner, recordRule))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
 	if err != nil {
 		return err
 	}
+	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
+		keychain, insecure, pinSigner, recordRule), peers)
 	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
-		mgr.GetClient(), keychain, insecure)); err != nil {
+		mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -271,6 +274,11 @@ func runPromoter(args []string) error {
 	provisionSources(&cluster, pubs, *evidenceURL)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
+	// Interface references resolve through the platform map envs, set
+	// below, verifies, and the offerings published under --registry.
+	var envs *delivery.EnvironmentReconciler
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))
+	cluster.Interfaces = func(ctx context.Context) core.InterfaceReader { return envs.Interfaces(ctx, offerings) }
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {
 		return err
@@ -280,9 +288,9 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	envs := &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
+	envs = &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
 		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, ClusterName: ident.Name, NameSource: ident.NameSource,
-		Ladder: delivery.SplitList(*ladder), Off: !*environments, Now: time.Now,
+		Ladder: flagx.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
@@ -291,33 +299,71 @@ func runPromoter(args []string) error {
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
-	if err := readDeclarations(envs, *registry, recordOpts); err != nil {
-		return err
-	}
-	if err := envs.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := (&delivery.OperationReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
-		Policy: policy, Workers: *workers, Gates: gates, Now: time.Now, Poll: *poll, Records: *records,
-		RecordOptions: recordOpts,
-		Freshness:     *authFreshness,
-		RecordedTTL:   *recordedTTL,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
-		Events:            mgr.GetEventRecorderFor("pacto-delivery"),
-		Stats:             stats,
-		Environments:      envs,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies)}).SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
-		Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
-		Resync: *resync, AdmissionPolicies: delivery.SplitList(*admissionPolicies), Freshness: *authFreshness,
-		Publishers: pubs, Environments: envs, WatchHealth: watches,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
-		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
+	if err := firstErr(func() error { return readDeclarations(envs, *registry, recordOpts) },
+		func() error { return envs.SetupWithManager(mgr) },
+		func() error {
+			return (&delivery.OperationReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
+				Policy: policy, Workers: *workers, Gates: gates, Now: time.Now, Poll: *poll, Records: *records,
+				RecordOptions: recordOpts,
+				Freshness:     *authFreshness,
+				RecordedTTL:   *recordedTTL,
+				//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
+				Events:            mgr.GetEventRecorderFor("pacto-delivery"),
+				Stats:             stats,
+				Environments:      envs,
+				AdmissionPolicies: flagx.SplitList(*admissionPolicies)}).SetupWithManager(mgr)
+		},
+		func() error {
+			return (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
+				Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
+				Resync: *resync, AdmissionPolicies: flagx.SplitList(*admissionPolicies), Freshness: *authFreshness,
+				Publishers: pubs, Environments: envs, WatchHealth: watches,
+				//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
+				Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr)
+		}); err != nil {
 		return err
 	}
 	return startPromoter(mgr, user)
+}
+
+// preflight checks the promoter's flags that need no cluster: the linked
+// ConfigMap reference, appliers with a deployer role and the environment
+// offerings file.
+func preflight(linked string, createAppliers bool, deployerRole, envOfferings string) (
+	types.NamespacedName, map[string]contract.EnvironmentOffering, error) {
+	linkedCM, err := namespacedName(linked)
+	if err != nil {
+		return types.NamespacedName{}, nil, err
+	}
+	if err := checkAppliers(createAppliers, deployerRole); err != nil {
+		return types.NamespacedName{}, nil, err
+	}
+	rungs, err := environmentOfferings(envOfferings)
+	return linkedCM, rungs, err
+}
+
+// peerTrust reads this cluster's pin signer and the record trust's
+// requirePostQuantum rule.
+func peerTrust(pinSignerConfig, recordTrustConfig string) ([]byte, []string, error) {
+	pinSigner, err := readOptional(pinSignerConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("--pin-signer-config: %w", err)
+	}
+	recordRule, err := trustRule(recordTrustConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("--record-trust-config: %w", err)
+	}
+	return pinSigner, recordRule, nil
+}
+
+// firstErr runs steps in order and stops at the first error.
+func firstErr(steps ...func() error) error {
+	for _, step := range steps {
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addJoinProvisioner runs j, reading the provisioning reports of the
@@ -328,7 +374,7 @@ func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceU
 	if j.Repository == "" || evidenceURL == "" {
 		return nil
 	}
-	j.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	j.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
 	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
 	return mgr.Add(j)
 }
@@ -427,12 +473,16 @@ func namespacedName(s string) (types.NamespacedName, error) {
 }
 
 // provisionSources sets what a provision plan reads: the offerings'
-// signatures judged by the registry watch, and the provisioning reports of
-// the Evidence Server at evidenceURL (none when it is empty).
+// signatures judged by the registry watch, the adapters' conformance proofs
+// under the trust the operator's detection advertises, and the provisioning
+// reports of the Evidence Server at evidenceURL (none when it is empty).
 func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
 	c.Offerings = pubs.Offerings
+	if c.Linked.Name != "" {
+		c.AdapterProofs = delivery.DetectedAdapterProofs(c.Client, c.Linked, pubs)
+	}
 	if evidenceURL != "" {
-		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+		c.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
 	}
 }
 
@@ -458,28 +508,23 @@ func checkAppliers(create bool, role string) error {
 	return nil
 }
 
-// configuredGates are the health gate providers of the JSON in raw.
-func configuredGates(raw string) (map[string]core.Gate, error) {
+// configuredGates are the health gate providers of the JSON in raw and
+// the error budget sources among them.
+func configuredGates(raw string) (map[string]core.Gate, *core.Budgets, error) {
 	providers, err := core.ParseProviders(raw)
 	if err == nil {
 		err = core.ReadCredentials(providers, os.Getenv)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return core.NewGates(providers, &http.Client{Timeout: 30 * time.Second}, signing.OpenKey)
-}
-
-// addStorageMigration adds the runnable that rewrites every delivery object
-// stored as v1alpha1 as v1, after which the CRDs stop listing v1alpha1 as
-// stored. It runs on every promoter, unconditionally.
-func addStorageMigration(mgr manager.Manager, dc discovery.DiscoveryInterface) error {
-	dyn, err := dynamic.NewForConfig(mgr.GetConfig())
+	hc := &http.Client{Timeout: 30 * time.Second}
+	gates, err := core.NewGates(providers, hc, signing.OpenKey)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	return mgr.Add(&storagemigrate.Migrator{Client: dyn, Discovery: dc, Targets: storagemigrate.DeliveryTargets(),
-		From: "v1alpha1", To: "v1", Log: ctrl.Log.WithName("storage-migration")})
+	budgets, err := core.NewBudgets(providers, hc)
+	return gates, budgets, err
 }
 
 // infra reads the cluster's infrastructure objects and tells which APIs it
@@ -494,7 +539,7 @@ func infra(mgr manager.Manager) (core.InfraFunc, *delivery.Discovery, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := addStorageMigration(mgr, dc); err != nil {
+	if err := managerx.AddStorageMigration(mgr, dc, storagemigrate.DeliveryTargets()); err != nil {
 		return nil, nil, err
 	}
 	cached := memory.NewMemCacheClient(dc)
@@ -538,9 +583,6 @@ func startPromoter(mgr manager.Manager, user string) error {
 		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
 		return err
 	}
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
-		return err
-	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		return err
 	}
@@ -560,8 +602,9 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 }
 
 // addMemberHandoff keeps the approved members' hand-off keys in ref (the
-// --handoff-configmap, namespace/name) on a hub that reads joins; nothing
-// on a member, without a targets repository or with no ref.
+// --handoff-configmap, namespace/name) on a hub that reads joins, under the
+// record trust's requirePostQuantum rule o carries; nothing on a member,
+// without a targets repository or with no ref.
 func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
 	ns, name, ok := strings.Cut(ref, "/")
 	if !ok || member || o.Repository == "" {
@@ -571,15 +614,36 @@ func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.P
 	if err != nil {
 		return err
 	}
-	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name})
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name,
+		RequirePostQuantum: o.RequirePostQuantum})
+}
+
+// trustRule is the requirePostQuantum rule of the trust config in file,
+// none when file is empty.
+func trustRule(file string) ([]string, error) {
+	t, err := upstreamTrustConfig(file)
+	if t == nil || err != nil {
+		return nil, err
+	}
+	return t.RequirePostQuantum, nil
 }
 
 // peerOptions read the members that joined this cluster from targets, the
-// --targets-repository: none when it is empty.
+// --targets-repository: none when it is empty. pinSigner, this cluster's
+// recorder key, judges the automatic joins of the clusters it produced under
+// rule, the record trust's requirePostQuantum.
 func peerOptions(targets, clusterID string, member bool, policy core.ClassPolicy, c client.Client,
-	keychain authn.Keychain, insecure []string) delivery.PeerOptions {
+	keychain authn.Keychain, insecure []string, pinSigner []byte, rule []string) delivery.PeerOptions {
 	return delivery.PeerOptions{Repository: targets, ClusterID: clusterID, Member: member, Policy: policy, Client: c,
-		Registry: readOnlyOptions(keychain, insecure), Now: time.Now}
+		Registry: readOnlyOptions(keychain, insecure), PinSigner: pinSigner, RequirePostQuantum: rule, Now: time.Now}
+}
+
+// readOptional is the content of file, nil when file is empty.
+func readOptional(file string) ([]byte, error) {
+	if file == "" {
+		return nil, nil
+	}
+	return os.ReadFile(file)
 }
 
 // registryUsage is the --registry help of both delivery subcommands.
@@ -618,14 +682,14 @@ func addStats(mgr manager.Manager, repository, dockerConfig string, kc authn.Key
 
 func runRecorder(args []string) error {
 	fs := flag.NewFlagSet("recorder", flag.ExitOnError)
-	metricsAddr := fs.String("metrics-bind-address", ":8080",
-		"The address the metrics endpoint binds to, or 0 to disable it.")
+	var metrics managerx.Metrics
+	metrics.Bind(fs)
 	probeAddr := fs.String("health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	leaderElect := fs.Bool("leader-elect", true, "Elect one active recorder.")
 	poll := fs.Duration("poll", 30*time.Second, "How long a registry or signer failure backs off.")
 	streams := fs.String("streams-repository", "",
 		"The repository (host/path) that holds one anchor per stream. Required.")
-	keyFile := fs.String("signing-key-file", "", "A PEM private key to sign with (Ed25519, ECDSA P-256 or RSA).")
+	keyFile := fs.String("signing-key-file", "", "A PEM private key to sign with (ML-DSA, Ed25519, ECDSA P-256 or RSA).")
 	kmsKey := fs.String("kms-key", "",
 		"A KMS key URI to sign with (awskms://, gcpkms://, azurekms://, hashivault://).")
 	keyless := fs.Bool("keyless", false, "Sign keyless with a Fulcio certificate for the pod's identity.")
@@ -686,7 +750,7 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
+	mgr, err := managerx.New(managerSettings(metrics, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -711,9 +775,15 @@ func runRecorder(args []string) error {
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Registry: func(hosts ...string) core.Registry {
 		return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(oci.EnvInsecureRegistries(), hosts)...))
 	}}
+	// An intent reads back the offering the approved plan pinned; it
+	// needs no platform map.
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+	cluster.Interfaces = func(context.Context) core.InterfaceReader {
+		return core.RegistryInterfaces(nil, "the recorder reads no platform map", *registry, offerings)
+	}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
+		AdmissionPolicies: flagx.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
 	if *sink != "" {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}
@@ -723,9 +793,6 @@ func runRecorder(args []string) error {
 	joins := &delivery.JoinProvisioner{Client: mgr.GetClient(), ClusterID: clusterID, Repository: *targetsRepo,
 		Registry: store.Options, Signer: signer, Verify: verify, Policy: policy}
 	if err := addJoinProvisioner(mgr, joins, *evidenceURL); err != nil {
-		return err
-	}
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}
 	// Ready while the streams repository can be written and listed in
@@ -792,25 +859,16 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-// newManager builds a manager whose client makes qps requests a second,
-// bursting to burst; zero keeps client-go's 20 and 30. Its client reads
-// unstructured objects live (Cluster.Client). onWatchError, when set, sees
-// every watch its cache drops with an error.
-func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
-	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
-	scheme := newScheme()
-	cfg := ctrl.GetConfigOrDie()
-	if qps > 0 {
-		cfg.QPS, cfg.Burst = qps, burst
-	}
-	return ctrl.NewManager(cfg, ctrl.Options{
-		Scheme:                 scheme,
-		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
-		HealthProbeBindAddress: probeAddr,
-		LeaderElection:         leaderElect,
-		LeaderElectionID:       id,
-		Cache:                  cache.Options{DefaultWatchErrorHandler: onWatchError},
-	})
+// managerSettings are a delivery binary's manager, serving metrics as the
+// operator does (HTTP/2 off, authenticated under --metrics-secure), whose
+// client makes qps requests a second, bursting to burst; zero keeps
+// client-go's 20 and 30. Its client reads unstructured objects live
+// (Cluster.Client). onWatchError, when set, sees every watch its cache drops
+// with an error.
+func managerSettings(metrics managerx.Metrics, probeAddr string, leaderElect bool, id string,
+	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) managerx.Settings {
+	return managerx.Settings{Scheme: newScheme(), Metrics: metrics, ProbeAddr: probeAddr, LeaderElect: leaderElect,
+		LeaderElectionID: id, Cache: cache.Options{DefaultWatchErrorHandler: onWatchError}, QPS: qps, Burst: burst}
 }
 
 // kubeIdentity reads the cluster id and display name (kubecluster.Identify).

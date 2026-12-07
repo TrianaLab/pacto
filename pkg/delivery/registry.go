@@ -81,8 +81,8 @@ func pullContract(ctx context.Context, reg Registry, r *Revision, timedOut func(
 		r.Err = timedOut(err)
 		return
 	}
-	r.Bundle = b
-	r.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, lockPinned(b), b.FS, validation.ConfigRefOptions{Resolver: registryResolver{reg}})
+	r.Bundle, r.resolver = b, registryResolver{reg}
+	r.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, lockPinned(b), b.FS, validation.ConfigRefOptions{Resolver: r.resolver})
 }
 
 // lockPinned is b's contract with each configuration reference its own

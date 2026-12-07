@@ -3,7 +3,6 @@ package publish
 import (
 	"context"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 
@@ -14,6 +13,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/static"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 )
 
 // AnnotationTitle names the file a layer of a files artifact holds.
@@ -59,7 +60,7 @@ func (c *Client) Files(ctx context.Context, repo, digest string, limit int64) (s
 		layer, _ := img.LayerByDigest(l.Digest) // the manifest names it
 		rc, err := layer.Compressed()
 		if err == nil {
-			files[p], err = io.ReadAll(io.LimitReader(rc, l.Size))
+			files[p], err = boundio.ReadAll(rc, l.Size)
 			_ = rc.Close()
 		}
 		if err != nil {

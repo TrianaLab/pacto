@@ -25,7 +25,7 @@ export class ApiError extends Error {
   /** The fresh plan a PlanStale refusal carries. */
   plan?: DeliveryPlan;
   /** On PlanStale, the bound field that alone explains the difference
-   *  (reason, on-behalf-of person, both, or cause); empty when something else moved. */
+   *  (reason, on-behalf-of person, both or cause); empty when something else moved. */
   differs: string;
   /** On a 409 for a target key that names targets in more than one cluster, the
    *  cluster-qualified keys to choose from, each with its label; empty otherwise. */
@@ -117,7 +117,7 @@ export type FleetCostQuery = NonNullable<operations['fleet-cost']['parameters'][
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
-/** One building block, or with detail one view of it (GET /api/block/get). */
+/** One block, or with detail one view of it (GET /api/block/get). */
 export type BlockDetail = JSON200<'block-get'>;
 /** What installing a producer takes per member, its cloud identity included (detail install). */
 export type InstallDetail = NonNullable<BlockDetail['install']>;
@@ -507,7 +507,8 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
     const impact = (error as { impact?: unknown } | null)?.impact;
-    if (Array.isArray(impact)) err.impact = impact.filter((x): x is string => typeof x === 'string');
+    // each use a refused removal counts, as the plan's impact names it ({service, why})
+    if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
     throw err;
   }
   return (data ?? null) as T;

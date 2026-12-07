@@ -14,6 +14,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The engines a member install is generated for.
@@ -54,8 +57,9 @@ var ErrNoChartVersion = errors.New("no chart version: pass --chart-version, or r
 
 // MemberInstallOptions are what a member install is generated from. Registry
 // is the chart's registry value; HubURL, when set, its hub.url; Chart the
-// chart reference (DefaultMemberChart when empty) at ChartVersion. Digest, a
-// pushed install's manifest digest, adds the Flux bootstrap that pins it.
+// chart reference (DefaultMemberChart when empty) at ChartVersion, pinned by
+// ChartDigest when set (Flux only). Digest, a pushed install's manifest
+// digest, adds the Flux bootstrap that pins it.
 // Flux are the Flux candidates (their kubeconfig refs); Argo the Argo CD
 // candidates. ArgoNamespaces are where Argo CD's controllers run, the
 // ApplicationSet's namespace (else the candidates', else an assumed argocd,
@@ -64,13 +68,13 @@ var ErrNoChartVersion = errors.New("no chart version: pass --chart-version, or r
 // or states the hub's UID may already run Pacto and gets a warning. Warnings
 // lead the result's: what the inputs could not rule out.
 type MemberInstallOptions struct {
-	Engine, Registry, HubURL, Chart, ChartVersion, Digest string
-	InsecureRegistry                                      bool
-	Flux, Argo                                            []detect.Candidate
-	ArgoNamespaces                                        []string
-	Matched                                               []ClusterCandidate
-	HubUID                                                string
-	Warnings                                              []string
+	Engine, Registry, HubURL, Chart, ChartVersion, ChartDigest, Digest string
+	InsecureRegistry                                                   bool
+	Flux, Argo                                                         []detect.Candidate
+	ArgoNamespaces                                                     []string
+	Matched                                                            []ClusterCandidate
+	HubUID                                                             string
+	Warnings                                                           []string
 }
 
 // InstallFile is one generated file; Content is YAML text.
@@ -90,11 +94,9 @@ var (
 	registryPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`)
 	hubURLPattern   = regexp.MustCompile(`^(https|wss)://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	chartVerPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
-	digestPattern   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// dataKey is a Secret or ConfigMap data key, of at most 253 bytes, and subdomainPattern a DNS subdomain; both
-	// lengths are checked in code: a {1,253} repeat overflows a WebKit worker's call stack at package init.
-	dataKey          = regexp.MustCompile(`^[-._a-zA-Z0-9]+$`)
-	subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	// dataKey is a Secret or ConfigMap data key, of at most 253 bytes; the length is checked in code: a
+	// {1,253} repeat overflows a WebKit worker's call stack at package init.
+	dataKey = regexp.MustCompile(`^[-._a-zA-Z0-9]+$`)
 )
 
 // MemberInstall generates the files that install the Pacto chart on every
@@ -119,7 +121,7 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 		return MemberInstallResult{}, err
 	}
 	docs[0].nodes[0].HeadComment = fmt.Sprintf(pushCredentialStep, opts.Registry)
-	res := MemberInstallResult{Warnings: append([]string{}, slices.Concat(opts.Warnings, warns, candidateWarnings(opts))...)}
+	res := MemberInstallResult{Warnings: append([]string{}, slices.Concat(opts.Warnings, warns, candidateWarnings(opts), chartWarning(opts))...)}
 	for _, d := range docs {
 		var b bytes.Buffer
 		enc := yaml.NewEncoder(&b)
@@ -131,6 +133,23 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 		res.Files = append(res.Files, InstallFile{Path: d.path, Content: b.String()})
 	}
 	return res, nil
+}
+
+// chartWarning says when what every member runs follows a tag of the member
+// chart that nothing pins: whoever can move the tag changes it.
+func chartWarning(o MemberInstallOptions) []string {
+	switch {
+	case o.Engine == InstallArgoCD:
+		// ponytail: Argo CD verifies no Helm chart signature and pulls by
+		// version; pinning waits on an Argo CD that pulls a chart by digest.
+		return []string{"Argo CD pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
+			o.Chart + " changes what every member runs; install members through Flux to pin and verify it"}
+	case o.ChartDigest != "":
+		return nil
+	case o.Chart == DefaultMemberChart:
+		return []string{"the member chart follows tag " + o.ChartVersion + ", verified as signed by the Pacto release: pass --chart-digest to pin it"}
+	}
+	return []string{"the member chart " + o.Chart + " follows tag " + o.ChartVersion + " and Flux checks no signature on it: pass --chart-digest to pin it"}
 }
 
 // checkMemberInstall refuses what would not install or could reach a file
@@ -152,8 +171,22 @@ func checkMemberInstall(o *MemberInstallOptions) error {
 		return fmt.Errorf("chart version %q is not a version", o.ChartVersion)
 	case !strings.HasPrefix(o.Chart, "oci://") || !registryPattern.MatchString(strings.TrimPrefix(o.Chart, "oci://")) || !strings.Contains(o.Chart[len("oci://"):], "/"):
 		return fmt.Errorf("chart %q: name it oci://<registry>/<path>/<chart>", o.Chart)
-	case o.Digest != "" && !digestPattern.MatchString(o.Digest):
+	case o.Digest != "" && !digest.Valid(o.Digest):
 		return fmt.Errorf("digest %q: name it sha256:<64 hex>", o.Digest)
+	}
+	return checkChartDigest(*o)
+}
+
+// checkChartDigest refuses a chart digest that is no digest, or one Argo CD
+// would drop.
+func checkChartDigest(o MemberInstallOptions) error {
+	switch {
+	case o.ChartDigest == "":
+		return nil
+	case !digest.Valid(o.ChartDigest):
+		return fmt.Errorf("chart digest %q: name it sha256:<64 hex>", o.ChartDigest)
+	case o.Engine == InstallArgoCD:
+		return errors.New("a chart digest pins Flux's chart source; Argo CD pulls a Helm chart by version")
 	}
 	return nil
 }
@@ -184,7 +217,7 @@ func argoInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 		return nil, nil, errors.New("a digest pins the Flux bootstrap; for Argo CD point an Application at the pushed reference")
 	}
 	ns, warns := argoNamespace(o)
-	if !dnsLabel(ns) {
+	if !k8sname.Label(ns) {
 		return nil, nil, fmt.Errorf("the Argo CD namespace %q is not a DNS label", ns)
 	}
 	chartRepo, chart := splitChart(o.Chart)
@@ -283,11 +316,23 @@ func fluxInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	chartRef := ymap("tag", o.ChartVersion)
+	if o.ChartDigest != "" {
+		chartRef = ymap("digest", o.ChartDigest)
+	}
+	verified := o.Chart == DefaultMemberChart
 	var docs []installDoc
 	for i, ref := range refs {
 		if i == 0 || refs[i-1].Namespace != ref.Namespace {
-			repo := ymap("interval", "1h", "url", o.Chart, "ref", ymap("tag", o.ChartVersion),
+			repo := ymap("interval", "1h", "url", o.Chart, "ref", chartRef,
 				"layerSelector", ymap("mediaType", helmChartLayer, "operation", "copy"))
+			if verified {
+				// The release workflow signs the chart keyless; a mirror carries
+				// whatever signature its owner gives it, so it gets none here.
+				repo.Content = append(repo.Content, ystr("verify"), ymap("provider", "cosign", "matchOIDCIdentity", yseq(ymap(
+					"issuer", "^"+regexp.QuoteMeta(externalcatalog.DefaultIssuer)+"$",
+					"subject", "^"+regexp.QuoteMeta(externalcatalog.DefaultSigner)+"$"))))
+			}
 			if o.InsecureRegistry {
 				repo.Content = append(repo.Content, ystr("insecure"), ybool(true))
 			}
@@ -364,7 +409,7 @@ func fluxRefs(cands []detect.Candidate) ([]detect.KubeConfigRef, []string, error
 // checkKubeConfigRef refuses a ref that is not a Secret or ConfigMap with a
 // DNS name, or names a key that is not a data key.
 func checkKubeConfigRef(r detect.KubeConfigRef) error {
-	if (r.Kind != "Secret" && r.Kind != "ConfigMap") || !dnsLabel(r.Namespace) || !subdomainPattern.MatchString(r.Name) || len(r.Name) > 63-len("pacto-") {
+	if (r.Kind != "Secret" && r.Kind != "ConfigMap") || !k8sname.Label(r.Namespace) || !k8sname.Subdomain(r.Name) || len(r.Name) > 63-len("pacto-") {
 		return fmt.Errorf("the Flux kubeconfig %s %q in namespace %q: a Secret or ConfigMap with a DNS name of at most 57 characters", r.Kind, r.Name, r.Namespace)
 	}
 	if r.Key != "" && (len(r.Key) > 253 || !dataKey.MatchString(r.Key)) {

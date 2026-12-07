@@ -104,7 +104,9 @@ func TestKernelInstallRefusals(t *testing.T) {
 // TestInstallDetailByLevel (Decision 7): platform answers the plan that
 // publishes, govern the manifests, observe the prompt only.
 func TestInstallDetailByLevel(t *testing.T) {
-	for profile, want := range map[string]string{"platform": LevelPlatform, "idp": LevelPlatform, "hardened": LevelObserve, "": LevelGovern} {
+	for profile, want := range map[string]string{"platform": LevelPlatform, "idp": LevelPlatform, "hardened": LevelObserve, "": LevelGovern,
+		// the chart's own spellings since 511-S9, alone or in a list
+		"observe": LevelObserve, "govern": LevelGovern, "govern,platform": LevelPlatform} {
 		in, err := installKernel(t, Facts{Read: true, Profile: profile}).Install(t.Context(), installRef, "eu-prod", time.Now())
 		if err != nil || in.Level != want {
 			t.Fatalf("%s: %+v %v", profile, in, err)
@@ -125,8 +127,14 @@ func TestInstallDetailByLevel(t *testing.T) {
 			}
 		}
 	}
-	if LevelOf(Facts{Profile: "hardened"}) != LevelGovern {
-		t.Fatal("facts not read whole are no observe level")
+}
+
+// TestLevelOfUnreadFacts: facts not read whole are no observe level.
+func TestLevelOfUnreadFacts(t *testing.T) {
+	for _, profile := range []string{"hardened", "observe"} {
+		if LevelOf(Facts{Profile: profile}) != LevelGovern {
+			t.Fatalf("%s: facts not read whole are no observe level", profile)
+		}
 	}
 }
 
@@ -137,13 +145,24 @@ func TestProducerNotInstalledUnreadIsUnknown(t *testing.T) {
 	}
 }
 
-func TestInstallDetailHostedByName(t *testing.T) {
+// TestInstallDetailHostedByContent: a hosted producer is installed only
+// when the inventory lists it with the pinned artifact as its Source (its
+// objects hold that artifact's content); one of the same name with no
+// Source, or another artifact's, is missing.
+func TestInstallDetailHostedByContent(t *testing.T) {
 	d := producer.Doc{Name: "team-queue", Version: "0.1.0", Spec: producer.Spec{Type: producer.TypeHosted, Hosted: &producer.Hosted{Base: "composition", Files: []string{"x.yaml"}},
 		Install: []producer.Install{{Member: "hub"}}}}
 	files := map[string][]byte{"x.yaml": []byte("apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nmetadata: {name: queue}\n")}
-	in, err := installDetail(d, files, installRef, map[string][]InstalledProducer{"hub": {{Name: "team-queue"}}}, "hub", time.Unix(0, 0))
+	src := installRef.Repo + "@" + installRef.Digest
+	in, err := installDetail(d, files, installRef, map[string][]InstalledProducer{"hub": {{Name: "team-queue", Source: src}}}, "hub", time.Unix(0, 0))
 	if err != nil || in.Clusters[0].State != InstallInstalled {
 		t.Fatalf("detail %+v, %v", in, err)
+	}
+	for _, spoof := range []InstalledProducer{{Name: "team-queue"}, {Name: "team-queue", Source: installRef.Repo + "@sha256:other"}} {
+		in, err := installDetail(d, files, installRef, map[string][]InstalledProducer{"hub": {spoof}}, "hub", time.Unix(0, 0))
+		if err != nil || in.Clusters[0].State != InstallMissing {
+			t.Fatalf("%+v read as %+v, %v", spoof, in, err)
+		}
 	}
 	files["x.yaml"] = []byte("kind: ClusterRole\n")
 	if _, err := installDetail(d, files, installRef, nil, "", time.Unix(0, 0)); codeOf(err) != refusal.ContractInvalid {

@@ -193,6 +193,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 
 | Code | Category |
 | --- | --- |
+| `ADAPTER_PARTIAL_COVERAGE` | `ConfigurationViolation` |
 | `CONFIGURATION_ABSENT` | `RuntimeDrift` |
 | `CONFIGURATION_MISMATCH` | `RuntimeDrift` |
 | `CONFIG_REF_NOT_ENFORCED` | `UnresolvedReference` |
@@ -201,6 +202,9 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DEPENDENCY_UNREACHABLE` | `RuntimeDrift` |
 | `DEPENDENCY_VERSION_MISMATCH` | `RuntimeDrift` |
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
+| `EXTENSION_NOT_APPLIED` | `ConfigurationViolation` |
+| `EXTENSION_NOT_PORTABLE` | `ConfigurationViolation` |
+| `OFFERING_NOT_PORTABLE` | `ConfigurationViolation` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
 | `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |
 | `TAG_NOT_DIGEST` | `InvalidReference` |
@@ -222,5 +226,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | --- | --- |
 | `ALLOWED_LIST_UNCHECKED` | `Inconclusive` |
 | `CONTRACT_BEHIND` | `OutdatedVersion` |
+| `ConnectionOutputsUndeclared` | `Inconclusive` |
 | `DEPENDENCY_OFFERING_UNCHECKED` | `Inconclusive` |
 | `SECRET_VALUE_UNCHECKED` | `Inconclusive` |
+| `WrapValuesUnobservable` | `Inconclusive` |

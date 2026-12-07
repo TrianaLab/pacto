@@ -55,6 +55,7 @@ creates:
   - {group: rds.aws.upbound.io, kind: Instance}
 outputs:
   keys: [host, port, username, password]
+  secret: "{name}-conn"
 ```
 
 - `producers` holds one producer per environment the offering is available
@@ -67,8 +68,10 @@ outputs:
   the extra resources a function asks for. A kind outside `creates`, a kind it cannot read and any
   RBAC, admission, CRD, certificate, `Namespace` or `ServiceAccount` kind is
   `ProducerResourceNotAllowed`.
-- `outputs` names the connection keys a claim's Secret holds, or the claim
-  field the workload's ServiceAccount is passed to (`identity`).
+- `outputs` names what a claim gives the workload: connection keys and the
+  Secret they land in, or the claim field the workload's ServiceAccount is
+  passed to (`identity`). [Connection Secrets](connection-secrets.md)
+  describes how Pacto wires them.
 
 A field that grants access in a producer, such as an AWS role policy, a
 service account in an `Object` manifest or a chart's `rbac` values, is
@@ -81,20 +84,47 @@ file each environment names, in one shape on every path.
 A provision records where each change renders, the Stage's cluster or the
 hub for `control-plane`, and waits for that cluster to hold the
 environment's producer: `ProducerNotInstalled` when its inventory lacks it,
-Unknown while unread. A hosted producer counts as installed only when the
-cluster holds its XRDs and Compositions with the content of the producer
-artifact the offering pins; a label or annotation alone never counts. A control-plane offering names `outputs.secretStore`
-or an `identity` output, since its keys never cross the member link.
+Unknown while unread. A hosted producer is installed only when the cluster
+holds its XRDs and Compositions with the content of the artifact the offering
+pins, never by label alone. A control-plane offering names
+`outputs.secretStore` or an `identity` output, since its keys never cross the
+member link.
 
-The connection Secret lands in the service's namespace. In platform mode
-Pacto adds one patch to the Kustomization it created for a managed Stage,
-an `envFrom` entry for that Secret, and mediation accepts no other patch
-there. Anywhere else `pacto delivery plan` prints the snippet to add, and
-Resources reads `wired: yes`, `no` or `unknown` from whether the workload
-references the Secret. An `identity` output sets the bound claim field to
-the workload's ServiceAccount. Once a claim is Ready the adapter compares
-the kinds it composed with `creates` and reports each extra kind as
+An `identity` output sets the bound claim field to the workload's
+ServiceAccount. Once a claim is Ready the adapter compares the kinds it
+composed with `creates` and reports each extra kind as
 `ProducerResourceNotAllowed`.
+
+### An offering that implements an interface
+
+An offering that implements a canonical interface binds adapters instead of
+producers. Its `producers.yaml` names no producers, `creates`, `outputs.keys`
+or `rendersOn`, since each adapter carries its own:
+
+```yaml
+adapter: oci://ghcr.io/acme/catalog/adapters/postgresql/cloudnativepg@sha256:1f0c...
+adapters:
+  production:
+    ref: oci://ghcr.io/acme/catalog/adapters/postgresql/aws-rds@sha256:9b2e...
+    values: {region: eu-west-1, subnetGroup: db, securityGroups: [sg-1]}
+```
+
+- An environment picks, in order, its class override
+  (`adapters.<env>.classes.<class>`), its own `ref`, the class default
+  (`adapterByClass.<class>`) and then `adapter`. An interface with no class
+  binds the class `default`.
+- `adapterValues` and `adapters.<env>.values` set the adapter's
+  platform-owned extension fields. A field with no default left out is
+  `ParameterRequired`, and a consumer-owned field set here is
+  `ExtensionOwnerMismatch`.
+- Every ref is pinned (`OfferingRefNotPinned`), and one adapter key names
+  one adapter repository in every environment (`AdapterKeyConflict`).
+
+The adapter's own `producers.yaml` names its Crossplane package
+(`producer`), the composite kind it writes (`target`), the Composition each
+class picks (`classes`), where each field lands (`fields`) and its outputs.
+[Interfaces and adapters](interfaces-and-adapters.md) says how a provision
+picks the adapter.
 
 ## Plan and publish a producer
 
@@ -121,10 +151,11 @@ For a producer that does not exist yet, plan a `hosted` producer:
 chart, and a starter drafts them from a provider package. Pacto checks every
 file line by line and publishes them in the same signed artifact. A hosted
 producer composes no Secret except its offering's connection Secret: pass the
-offering's outputs in the values (`offeringOutputs: {keys: [endpoint]}`), and
-the Secret must be named from the composite's `metadata.name` and hold exactly
-those keys. Planning and publishing the offering checks it again against
-its signed outputs: a producer composing any other Secret is
+offering's outputs in the values
+(`offeringOutputs: {keys: [endpoint], secret: "{name}"}`), and the Secret must
+be named from the composite's `metadata.name` and hold exactly those keys.
+Planning and publishing the offering checks it again against its signed
+outputs: a producer composing any other Secret is
 `ProducerResourceNotAllowed` on the CLI, over MCP and in the dashboard.
 
 A chart from a Helm https repository is an import:

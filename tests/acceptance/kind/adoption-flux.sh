@@ -33,8 +33,6 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 LOCAL_REG_PORT=5693
 LOCAL_GIT_PORT=5694
 GITOPS_USERS='["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
-# The same Flux release as gitops-flux.sh.
-FLUX_VERSION=v2.9.5
 PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tests/acceptance/kind/lib.sh
@@ -103,10 +101,12 @@ REPO="$WORK/payments-git"
 render_service payments 1.4.0 "$REPO/deploy"
 git_push_fixture "$REPO" payments "payments 1.4.0 from Git"
 
+# The Flux release the chart vendors (files/flux/VERSION).
+FLUX_VERSION="v$(vendored_flux version)"
 section "Flux $FLUX_VERSION (source and kustomize controllers), before Pacto so the chart grants it"
 FLUX_MANIFEST="$(mktemp)"
 infra "download Flux $FLUX_VERSION" curl -fsSL --max-time 60 -o "$FLUX_MANIFEST" \
-  "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+  "$(vendored_flux source)"
 kubectl apply --server-side -f "$FLUX_MANIFEST" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
 # A served ImageUpdateAutomation means Flux owns promotion and Pacto only
@@ -140,7 +140,7 @@ ks_source() { ks_json | jq -r '"\(.spec.sourceRef.kind)/\(.spec.sourceRef.name):
 ks_ready() { [ "$(ks_json | jq -r '[.status.conditions[]? | select(.type == "Ready")][0].status')" = True ]; }
 ks_spec() { ks_json | jq -cS '{l: .metadata.labels, a: (.metadata.annotations // {} | with_entries(select(.key | startswith("pacto.trianalab.io/")))), s: .spec}' | openssl dgst -sha256 | awk '{print $NF}'; }
 
-section "Pacto with delivery on (profile default), the installation ladder off until payments runs"
+section "Pacto with delivery on (profile govern, the default), the installation ladder off until payments runs"
 helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set dashboard.enabled=false --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
@@ -195,21 +195,34 @@ not_written() { [ "$(ks_spec)" = "$DECLARED" ] && [ "$(ks_source)" = GitReposito
 always 10 not_written || fail "Pacto wrote to the Kustomization before anyone approved"
 APPROVAL="$(person_approve alice team-payments "$APP_NS" "$OP")"
 [ -n "$APPROVAL" ] || fail "the adopt $OP records no approval by alice"
-wait_concluded "$APP_NS" "$OP" Succeeded/Unverified
 ptr_json() { kubectl -n "$APP_NS" get ocirepository "$STAGE" -o json 2>/dev/null; }
+has_root() { ptr_json | jq -e '.spec.verify.provider == "cosign" and .spec.verify.trustedRootSecretRef.name != null' >/dev/null; }
+eventually 60 has_root || fail "the adopt created no pointer $APP_NS/$STAGE verifying against a trusted root: $(ptr_json | jq -c .spec.verify)"
+root="$(ptr_json | jq -r '.spec.verify.trustedRootSecretRef.name // empty')"
+kubectl -n "$APP_NS" get secret "$root" >/dev/null 2>&1 \
+  || fail "the pointer's spec.verify.trustedRootSecretRef names no Secret in $APP_NS: $(ptr_json | jq -c .spec.verify)"
+# As in day-one: with a custom trusted root source-controller wants a Rekor
+# log in it, and the private Sigstore keylesssign runs has only a timestamp
+# authority. Break-glass drops spec.verify once the run has read it; the
+# promoter checked the same signature against this root before it raised the
+# adopt. It is the one harness write to the pointer.
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_GROUP_FLAGS=()
+while IFS= read -r g; do ADMIN_GROUP_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl --as "$(jq -r .status.userInfo.username <<<"$WHOAMI")" --as-group pacto:break-glass "${ADMIN_GROUP_FLAGS[@]}" -n "$APP_NS" \
+  patch ocirepository "$STAGE" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+  || fail "the break-glass drop of spec.verify from $APP_NS/$STAGE failed"
+wait_concluded "$APP_NS" "$OP" Succeeded/Unverified
 ptr_json | jq -e --arg d "$P140" --arg s "$STAGE" --arg r "oci://${REG_HOST}/acme/apps/payments" \
   '.spec.ref.digest == $d and .spec.url == $r and .metadata.labels["delivery.pacto.trianalab.io/apply-ref"] == $s and
    .metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto"' >/dev/null \
   || fail "the pointer $APP_NS/$STAGE does not pin the signed 1.4.0 digest: $(ptr_json | jq -c '{l: .metadata.labels, s: .spec}')"
-root="$(ptr_json | jq -r '.spec.verify.trustedRootSecretRef.name // empty')"
-{ [ -n "$root" ] && kubectl -n "$APP_NS" get secret "$root" >/dev/null 2>&1; } \
-  || fail "the pointer's spec.verify.trustedRootSecretRef names no Secret in $APP_NS: $(ptr_json | jq -c .spec.verify)"
 [ "$(ks_source)" = "OCIRepository/$STAGE:./" ] || fail "the Kustomization does not read the pointer: $(ks_source)"
 echo "  write: Kustomization $APP_NS/payments -> $(ks_source), after approval $APPROVAL by alice on $OP"
 on_digest() { ks_ready && ks_json | jq -e --arg d "${P140#sha256:}" '.status.lastAppliedRevision // "" | contains($d)' >/dev/null; }
 eventually 90 on_digest || fail "Flux never applied the signed bundle: $(ks_json | jq -c '{r: .status.lastAppliedRevision, c: .status.conditions}')"
 kubectl -n "$APP_NS" get deploy payments >/dev/null || fail "the workload payments is gone after the switch"
-pass "oci_apply: Flux applies $P140 through the pointer, which verifies against Secret $root, after approval $APPROVAL"
+pass "oci_apply: Flux applies $P140 through the pointer, which named the trusted root Secret $root, after approval $APPROVAL"
 
 section "LEG revert: removing the annotation raises a release that waits; alice approves"
 kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/delivery- >/dev/null

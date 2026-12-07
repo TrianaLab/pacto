@@ -235,6 +235,21 @@ func TestProviderConfigMissingRefusesAtParameters(t *testing.T) {
 	}
 }
 
+// TestUnrenderedPlanNeverPassesParameters: a plan that could not tell
+// whether the environment exists renders nothing, so a target whose
+// ProviderConfig is missing was never judged: the parameters gate is
+// Unknown with the reason, never a silent pass, and a person decides.
+func TestUnrenderedPlanNeverPassesParameters(t *testing.T) {
+	in := envIn("pr-9", accepted("payments", now, preview("pr-9", later, map[string]any{"target": "prod-eu"})))
+	in.Environment.Targets.Items[0] = fleet.EnvironmentTarget{Parameter: "target", Name: "prod-eu", State: fleet.TargetUnavailable, Code: string(refusal.ProviderConfigMissing)}
+	in.Environment.CreatedWhy = "the fleet was read in part (oci down)"
+	p := planOf(in)
+	v := verdictOf(t, p, GateParameters)
+	if v.Result != Unknown || !strings.Contains(v.Message, "were not checked") || !strings.Contains(v.Message, "oci down") || !p.Floor.Human {
+		t.Fatalf("%+v %+v", v, p.Floor)
+	}
+}
+
 // TestEnvironmentUnknownNeverProceeds: whatever Pacto cannot tell (the
 // offering unread, its acceptance, a target's state, whether the
 // environment exists, the owner count) holds the change for a person.

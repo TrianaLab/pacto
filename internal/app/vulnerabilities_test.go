@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
@@ -94,7 +95,7 @@ func TestProvenanceEvidence(t *testing.T) {
 	}
 	e.attachSigned(t, e.image, publish.ScanType, string(trivy))
 	e.attach(t, attachment{record: delivery.AcceptanceRecord{Service: e.key("reports"), Version: "1.6.0", Kind: delivery.AcceptKindVulnerability,
-		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31", Reason: "r"}}, token: personTok("ana@acme.com")})
+		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: exceptionUntil(), Reason: "r"}}, token: personTok("ana@acme.com")})
 	q, _ := vuln.ParseQuery("CVE-2026-0001")
 	fleetEv, fleetEx := e.pc.evidenceOf(nil)(t.Context(), "oci", e.bundle, e.b(nil))
 	gateEv, gateEx := e.pc.RevisionEvidence(t.Context(), delivery.Revision{ContractRef: e.bundle, Bundle: &contract.Bundle{Contract: e.c}})
@@ -203,7 +204,7 @@ func TestExceptionByAttestedOwner(t *testing.T) {
 	e := newEvidenceEnv(t)
 	e.c.Service.Owner = contract.Owner{}
 	e.attach(t, attachment{record: delivery.AcceptanceRecord{Service: e.key("reports"), Version: "1.6.0", Kind: delivery.AcceptKindVulnerability,
-		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31", Reason: "r"}}, token: personTok("ana@acme.com")})
+		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: exceptionUntil(), Reason: "r"}}, token: personTok("ana@acme.com")})
 	e.pc.remember(contract.OCIScheme+e.subject, attestedProvenance())
 	rec := attestedRecord("billing")
 	rec.Format, rec.Fields[0].Confidence = contract.InferredRecordFormat, "likely"
@@ -275,7 +276,7 @@ func TestEvidenceVerifiedByServicePin(t *testing.T) {
 func TestExceptionsNeedInstallationSigners(t *testing.T) {
 	e := newEvidenceEnv(t)
 	e.attach(t, attachment{record: delivery.AcceptanceRecord{Service: e.key("reports"), Version: "1.6.0", Kind: delivery.AcceptKindVulnerability,
-		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31", Reason: "r"}}, token: personTok("ana@acme.com")})
+		Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: exceptionUntil(), Reason: "r"}}, token: personTok("ana@acme.com")})
 	if ex := e.pc.exceptions(t.Context(), "oci://bad repo@sha256:"+strings.Repeat("0", 64), e.b(nil), nil); ex != nil {
 		t.Fatalf("an unopenable repository: %+v", ex)
 	}
@@ -284,3 +285,8 @@ func TestExceptionsNeedInstallationSigners(t *testing.T) {
 		t.Fatalf("%+v", ex)
 	}
 }
+
+// exceptionUntil is an exception's until date two weeks after today: these
+// records are signed and read on the real clock, and an exception counts only
+// while it is at most 30 days after the day it was signed.
+func exceptionUntil() string { return time.Now().UTC().AddDate(0, 0, 14).Format(time.DateOnly) }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 //go:embed schema/pacto-v2.0.schema.json
@@ -237,16 +238,24 @@ func needs24(result *ValidationResult, data any) any {
 	})
 }
 
-// needs26 records a NEEDS_PACTO_2_6 error for each environment of an older
-// contract that names an offering, and each dependency whose identity is a
-// spiffe:// workload identity, in place of the older schema's generic error,
-// and returns data without the key for that schema to check the rest.
+// needs26 records a NEEDS_PACTO_2_6 error for each part only pactoVersion
+// 2.6 has in an older contract (an environment that names an offering, a
+// dependency whose identity is a spiffe:// workload identity, the interface
+// block and service.implements), in place of the older schema's generic
+// "not allowed", and returns data without them for that schema to check the
+// rest.
 func needs26(result *ValidationResult, data any) any {
+	data = needsServiceFields(result, data, "2.6", finding.CodeNeedsPacto26, "implements")
 	m, _ := data.(map[string]any) // an older pactoVersion was read from it
 	m = needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "dependencies", func(im map[string]any) []needsKey {
 		id, _ := im["identity"].(string)
 		return []needsKey{{"identity", "a spiffe:// identity on a dependency needs ", strings.HasPrefix(id, "spiffe://"), nil}}
 	})
+	if _, ok := m["interface"]; ok {
+		result.AddError("interface", string(finding.CodeNeedsPacto26), `interface needs pactoVersion "2.6"; set pactoVersion: "2.6", which keeps every older field`)
+		m = maps.Clone(m)
+		delete(m, "interface")
+	}
 	return needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "environments", func(map[string]any) []needsKey {
 		return []needsKey{{"offering", "offering on an environment needs ", true, nil}}
 	})
@@ -467,6 +476,10 @@ func addSchemaError(result *ValidationResult, err error) {
 func collectErrors(result *ValidationResult, ve *jsonschema.ValidationError) {
 	if len(ve.Causes) == 0 {
 		path := instancePath(ve)
+		if path == "interface.category" || path == "interface.family" {
+			addOfferingFinding(result.AddError, path, refusal.InterfaceTaxonomyUnknown, ve.Error()+enumSuggestion(ve.ErrorKind))
+			return
+		}
 		result.AddError(path, "SCHEMA_VIOLATION", ve.Error()+enumSuggestion(ve.ErrorKind))
 		return
 	}

@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,37 @@ func TestHistoryUnreadRegistryIsPartial(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err := k.History(t.Context(), r, Page{Cursor: "2.0.0"}, time.Now()); err != nil || got.Completeness != completenessPartial || len(got.Versions) != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// TestHistoryUnresolvedBlockIsRefused: a block that does not resolve has
+// no history.
+func TestHistoryUnresolvedBlockIsRefused(t *testing.T) {
+	k := NewKernel(Options{Registry: pathVersions()})
+	if _, err := k.History(t.Context(), Ref{Repo: "reg.io/acme/paths/gone", Version: "1.0.0", Digest: "sha256:gone"}, Page{}, time.Now()); err == nil {
+		t.Fatal("an unresolved block had a history")
+	}
+}
+
+// TestUseInNamesOnlyServicesInView: a service named after a repository of
+// the view is in it; a place, or a service of another repository, is not.
+func TestUseInNamesOnlyServicesInView(t *testing.T) {
+	in := UseIn(map[string]bool{"reg.io/acme/payments": true})
+	if !in(Use{Service: "payments"}) || in(Use{Service: "orders"}) || in(Use{}) {
+		t.Fatal("UseIn")
+	}
+}
+
+// TestConsumersReadInPartListsWhatWasRead: uses read in part list the uses
+// read, partial with the reason.
+func TestConsumersReadInPartListsWhatWasRead(t *testing.T) {
+	k := NewKernel(Options{Registry: pathVersions(), Uses: func(context.Context, Kind, Ref) ([]Use, error) {
+		return nil, &PartialUses{Uses: []Use{{Service: "a"}}, Reason: "reports disagree"}
+	}})
+	got, err := k.Consumers(t.Context(), Ref{Repo: "reg.io/acme/paths/web", Version: "2.0.0", Digest: "sha256:2.0.0"}, Page{}, nil, time.Now())
+	if err != nil || got.Completeness != completenessPartial || !strings.Contains(got.Partial, "read in part: reports disagree") ||
+		len(got.Consumers) != 1 || got.Consumers[0].Service != "a" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }

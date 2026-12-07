@@ -490,7 +490,7 @@
         "path": "values.storegeGi",
         "message": "values.storegeGi is not a parameter of this offering",
         "closest": "storageGi",
-        "cli": "remove the field or pick one the offering declares",
+        "cli": "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it",
         "mcp": "pacto_check"
       }
     ]

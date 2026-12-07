@@ -659,7 +659,7 @@ func TestProvisionedUsageNotReportedRoundTrip(t *testing.T) {
 }
 
 func TestProvisionedWrapState(t *testing.T) {
-	for _, w := range []string{"", WrapObserve, WrapReadyToManage} {
+	for _, w := range []string{"", WrapObserve, WrapReadyToManage, WrapValuesUnobservable} {
 		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: w}); err != nil {
 			t.Errorf("wrap %q refused: %v", w, err)
 		}

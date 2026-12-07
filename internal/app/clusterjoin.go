@@ -3,10 +3,9 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
-	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -14,11 +13,12 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -51,16 +51,15 @@ type JoinOptions struct {
 	// its operator's detection advertises: its plans read no joins and count
 	// one unread cluster, as its promoter does (delivery.MemberOnlyUnread).
 	Member bool
-	// Provisioned reads the hub recorder's key and the provisioning reports
-	// a join the recorder signed for a produced cluster is judged with
+	// Provisioned reads the hub recorder's key a join the recorder signed
+	// for a produced cluster is judged with
 	// (deliveryrecord.JoinRead.Provisioned); nil counts no such join.
 	Provisioned ProvisionedReader
 }
 
 // ProvisionedReader reads the trust the hub recorder's key verifies an
-// automatic join with and the provisioning reports that bind a produced
-// cluster's key, or why it could not.
-type ProvisionedReader = func(ctx context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string)
+// automatic join with, or why it could not.
+type ProvisionedReader = func(ctx context.Context) (*delivery.TrustConfig, string)
 
 const (
 	// joinVerdictTTL is how long an approve review is remembered.
@@ -165,10 +164,7 @@ func openTargets(path string) (*remote.Repository, error) {
 }
 
 // joinVerdictCache remembers approve reviews by user and member.
-type joinVerdictCache struct {
-	mu sync.Mutex
-	m  map[string]joinVerdict
-}
+type joinVerdictCache = boundedmap.Map[string, joinVerdict]
 
 type joinVerdict struct {
 	allowed bool
@@ -179,12 +175,8 @@ type joinVerdict struct {
 // names none), may approve clusterjoins named uid in the hub. An answer is
 // remembered for a minute; an error never is.
 func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user, uid string, now time.Time) (bool, error) {
-	c := &s.joinVerdicts
 	key := user + "\x00" + uid
-	c.mu.Lock()
-	v, ok := c.m[key]
-	c.mu.Unlock()
-	if ok && now.Before(v.until) {
+	if v, ok := s.joinVerdicts.Get(key); ok && now.Before(v.until) {
 		return v.allowed, nil
 	}
 	res := authn.ClusterJoinResource
@@ -193,13 +185,7 @@ func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user
 	if err != nil {
 		return false, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// ponytail: cleared whole when full; an LRU if a hub ever reviews more.
-	if c.m == nil || len(c.m) >= maxJoinVerdicts {
-		c.m = map[string]joinVerdict{}
-	}
-	c.m[key] = joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}
+	s.joinVerdicts.Put(key, joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}, maxJoinVerdicts)
 	return allowed, nil
 }
 
@@ -244,54 +230,30 @@ func producedBy(p *delivery.JoinProvision) *fleet.EnvironmentRef {
 	return &fleet.EnvironmentRef{Name: p.Environment, Offering: p.Offering, Revision: p.OfferingDigest}
 }
 
-// HubProvisioned reads what an automatic join is judged with from the hub's
-// own snapshot in repo (the pacto-targets repository), verified under the
-// installation key the detection at detected advertises, read with dyn: the
-// hub recorder's key its join block names, scoped to the hub's environment
-// streams, and the provisioning reports its evidence section carries. A
-// snapshot that cannot be read or verified, or names no recorder key, says
-// why.
-func HubProvisioned(dyn dynamic.Interface, detected, hub, repo string, now func() time.Time) ProvisionedReader {
-	return func(ctx context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
-		res, why := readDetection(ctx, dyn, detected, now)
-		switch {
-		case why != "":
-			return nil, nil, "the hub's detection could not be read: " + why
-		case res.Installation == nil || res.Installation.SnapshotKey == "":
-			return nil, nil, "the hub's detection names no installation key"
-		}
-		r, err := openTargets(repo)
-		var b []byte
-		if err == nil {
-			b, _, err = deliveryrecord.FetchTargetSnapshot(ctx, r, delivery.TargetSnapshotTagPrefix+hub)
-		}
+// HubProvisioned reads what an automatic join is judged with from the
+// hub's publisher trust config, read through d: the hub recorder's key (its
+// pin signer), scoped to the hub's environment streams
+// (delivery.AutomaticJoinTrust). It needs no detection, so a CI run reads it
+// with the hub's ConfigMap alone; a config that cannot be read says why.
+// The recorder key keeps the requirePostQuantum rule of the delivery trust
+// config ($PACTO_DELIVERY_TRUST), so a classical hub record is refused where
+// the reader requires ML-DSA.
+func HubProvisioned(d *Delivery, hub string) ProvisionedReader {
+	return func(ctx context.Context) (*delivery.TrustConfig, string) {
+		local, err := DeliveryTrust("")
 		if err != nil {
-			return nil, nil, "the hub's snapshot could not be read: " + err.Error()
+			return nil, "the delivery trust config could not be read: " + err.Error()
 		}
-		return hubProvisionedOf(b, hub, res.Installation.SnapshotKey)
+		cfg, err := d.publisherConfig(ctx)
+		if err != nil {
+			return nil, "the hub's publisher trust config could not be read: " + err.Error()
+		}
+		trust, why := delivery.AutomaticJoinTrust([]byte(cfg.PinSigner), hub)
+		if trust != nil && local != nil {
+			trust.RequirePostQuantum = local.RequirePostQuantum
+		}
+		return trust, why
 	}
-}
-
-// hubProvisionedOf is HubProvisioned over bundle, the hub's snapshot, and
-// key, the base64 DER of the installation key it must verify under.
-func hubProvisionedOf(bundle []byte, hub, key string) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
-	trust := delivery.JoinTrust([]delivery.ClusterJoinState{{UID: hub, Name: "hub", PublicKey: key, State: delivery.JoinApproved}})
-	snap, err := deliveryrecord.OpenMember(bundle, trust, signing.OpenKey, hub)
-	switch {
-	case err != nil:
-		return nil, nil, "the hub's snapshot was not used: " + err.Error()
-	case snap.Join == nil || snap.Join.RecorderKey == nil:
-		return nil, nil, "the hub's snapshot names no recorder key: set delivery.recorder.signing.publicKey on the hub"
-	case len(snap.Evidence) == 0:
-		return nil, nil, "the hub's snapshot carries no provisioning reports: turn on the Evidence Server on the hub"
-	}
-	col, err := evidenceingest.TargetsCollection("hub-evidence", snap.Evidence)
-	if err != nil {
-		return nil, nil, "the hub's provisioning reports were not used: " + err.Error()
-	}
-	k := *snap.Join.RecorderKey
-	k.Name, k.Role, k.Streams = "hub-recorder", "", []string{"environments/" + url.PathEscape(hub) + "/*"}
-	return &delivery.TrustConfig{Keys: []delivery.TrustedKey{k}}, col.Provisioning, ""
 }
 
 // membersOnly is opts reading no candidates, however it resolves: the fleet
@@ -362,7 +324,7 @@ func checkApprovable(ctx context.Context, r *remote.Repository, rec delivery.Clu
 }
 
 // shortKey is a key id as messages show it: sha256: and its first 12 hex.
-func shortKey(id string) string { return "sha256:" + id[:min(12, len(id))] + "..." }
+func shortKey(id string) string { return digest.Short(digest.Prefix + id) }
 
 // ClassPolicy is the hub's published identity policy, its approver signers
 // (delivery.identities.signers) among it, read as a join read reads it.
@@ -378,18 +340,32 @@ func (d *Delivery) ClassPolicy(ctx context.Context) (delivery.ClassPolicy, error
 // credentials are set: they answer any host, and a detection a ConfigMap
 // writer can forge must not choose where they are sent.
 func AdvertisedTargets(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time) (string, error) {
+	return advertised(ctx, dyn, ref, now, func(i *detect.Installation) string { return i.Targets })
+}
+
+// AdvertisedRegistry is the installation registry the operator's detection
+// at ref advertises (installation.registry), read as AdvertisedTargets
+// reads it.
+func AdvertisedRegistry(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time) (string, error) {
+	return advertised(ctx, dyn, ref, now, func(i *detect.Installation) string { return i.Registry })
+}
+
+// advertised is what pick reads of the installation the detection at ref
+// advertises, under AdvertisedTargets' rules.
+func advertised(ctx context.Context, dyn dynamic.Interface, ref string, now func() time.Time, pick func(*detect.Installation) string) (string, error) {
 	res, why := readDetection(ctx, dyn, ref, now)
 	switch {
 	case why != "":
 		return "", fmt.Errorf("the detection %s names no registry: %s", ref, why)
-	case res.Installation == nil || res.Installation.Targets == "":
+	case res.Installation == nil || pick(res.Installation) == "":
 		return "", nil
 	}
+	at := pick(res.Installation)
 	if env := oci.EnvCredentialOptions(); env.Token != "" || (env.Username != "" && env.Password != "") {
 		return "", fmt.Errorf("the detection %s advertises %s, not contacted: PACTO_REGISTRY_* credentials answer any host; pass --registry %s",
-			ref, res.Installation.Targets, res.Installation.Targets)
+			ref, at, at)
 	}
-	return res.Installation.Targets, nil
+	return at, nil
 }
 
 // AdvertisedMember reports whether the operator's detection at ref
@@ -459,6 +435,47 @@ func (s *Service) PlanMembers(joins *JoinOptions) func(ctx context.Context, envi
 			home = &fleet.Cluster{ID: list.Hub.UID, Name: list.Hub.Name}
 		}
 		return delivery.MembersOf(list, read, environment, known, r.now, home)
+	}
+}
+
+// errMemberPeers is why a client plan on a member cluster reads its peers'
+// Stages unknown.
+var errMemberPeers = errors.New("this cluster is a member of a hub: its promoter reads the Stages of the hub's other members, so plan the waves on the hub")
+
+// PlanPeerStages reads, for pacto.waves, the Stages of a service in an
+// environment that the approved members of the hub joins resolves to
+// record, through the promoter's own reader (deliveryrecord.PeerStages), so
+// a client plans the same wave the hub's promoter does. A join list read
+// only partly is an error, so a member it did not see never reads absent.
+// nil joins gives nil: no peers.
+// ponytail: on a member cluster the promoter verifies the hub's member list
+// under its own approvers (Peers in the operator); a client cannot review
+// those, so it reads the peers unknown and the waves hold for a person.
+func (s *Service) PlanPeerStages(joins *JoinOptions) func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+	if joins == nil {
+		return nil
+	}
+	return func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+		if joins.Resolve != nil {
+			if r, err := joins.Resolve(ctx); err == nil && r.Member {
+				return nil, errMemberPeers
+			}
+		}
+		list := s.ClusterJoins(ctx, membersOnly(*joins))
+		if list.Completeness != fleet.CompletenessComplete {
+			why := make([]string, 0, len(list.Limitations))
+			for _, l := range list.Limitations {
+				why = append(why, l.Message)
+			}
+			return nil, errors.New("the members were read only partly: " + strings.Join(why, "; "))
+		}
+		var approved []delivery.ClusterJoinState
+		for _, m := range list.Clusters {
+			if m.State == delivery.JoinApproved {
+				approved = append(approved, m)
+			}
+		}
+		return deliveryrecord.PeerStages(ctx, approved, list.Hub.UID, svc, environment, openTargets, signing.OpenKey)
 	}
 }
 

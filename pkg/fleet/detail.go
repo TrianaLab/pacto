@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -299,16 +300,7 @@ func runtimePreview(m map[string]any) RuntimePreview {
 func capRuntimeValue(v any) string { return capLen(fmt.Sprint(v), maxRuntimeValueLen) }
 
 // capLen truncates s to at most max runes, appending an ellipsis when truncated.
-func capLen(s string, max int) string {
-	if len(s) <= max { // fast path: byte length <= max implies rune count <= max
-		return s
-	}
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
-}
+func capLen(s string, max int) string { return textcap.Runes(s, max, "…") }
 
 // keysBounded returns up to limit lexicographically-smallest keys of m in sorted
 // order and whether ALL of m's keys fit (len(m) <= limit). It allocates O(limit),
@@ -1337,6 +1329,10 @@ type OfferingDetailData struct {
 	// the ProviderConfig each maps to; absent for any other offering and for
 	// one whose targets need no ProviderConfig.
 	Targets *OfferingTargets `json:"targets,omitempty" doc:"The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster"`
+	// Resources are the instances of the platform API the offering is
+	// backed by (Crossplane XRs and claims of its XRD), observed in the
+	// clusters, each with the services that read its connection Secret.
+	Resources OfferingResourcesPreview `json:"resources"`
 }
 
 // UnresolvedUses counts consumers' declared references that may name a
@@ -1456,7 +1452,8 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering, external, repository and environment.
+// owner, source, domain, offering, external, repository, environment,
+// interface and adapter.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1491,6 +1488,8 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.repositoryDetail(key)
 	case KindEnvironment:
 		return q.environmentDetail(key)
+	case KindInterface, KindAdapter:
+		return q.canonicalDetail(kind, key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}
@@ -1718,8 +1717,34 @@ func (q *Query) targetDetail(key string) (*EntityDetail, error) {
 	}, nil
 }
 
+// ownerRevisions walks the revisions that declare owner key: the services
+// they claim, their refs (tallied into sum) and the golden paths among them.
+func (q *Query) ownerRevisions(key string, sum *OwnerSummary) (map[ServiceKey]bool, []EntityRef, int) {
+	claimed := map[ServiceKey]bool{}
+	var revisions []EntityRef
+	paths := 0
+	for _, r := range q.snap.Revisions {
+		switch {
+		case !revisionClaim(q.snap, r).IsKey(key):
+		case q.goldenPath(r.ServiceKey):
+			paths++
+		case q.apart(r.ServiceKey): // an interface's or adapter's revision is that entity's
+		default:
+			claimed[r.ServiceKey] = true
+			revisions = append(revisions, revisionEntityRef(r))
+			sum.Readiness.add(r.Readiness)
+			// Read validity from the authoritative snapshot record: revisionStatus knows
+			// the difference between "validated and invalid" and "never validated".
+			if revisionStatus(r) == StatusInvalid {
+				sum.InvalidRevisions++
+			}
+		}
+	}
+	return claimed, revisions, paths
+}
+
 func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
-	var services, deployments, revisions []EntityRef
+	var services, deployments []EntityRef
 	// The aggregate is accumulated in the SAME walk that builds the previews, over the
 	// same records, so the summary and the lists can never describe two populations.
 	var sum OwnerSummary
@@ -1736,26 +1761,9 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 	// `team-a` the estate of `team-a-platform`.
 	// The golden paths of the owner are no part of the estate; they only keep
 	// the page of an owner who publishes nothing else.
-	claimed := map[ServiceKey]bool{}
-	paths := 0
-	for _, r := range q.snap.Revisions {
-		switch {
-		case !revisionClaim(q.snap, r).IsKey(key):
-		case q.goldenPath(r.ServiceKey):
-			paths++
-		default:
-			claimed[r.ServiceKey] = true
-			revisions = append(revisions, revisionEntityRef(r))
-			sum.Readiness.add(r.Readiness)
-			// Read validity from the authoritative snapshot record: revisionStatus knows
-			// the difference between "validated and invalid" and "never validated".
-			if revisionStatus(r) == StatusInvalid {
-				sum.InvalidRevisions++
-			}
-		}
-	}
+	claimed, revisions, paths := q.ownerRevisions(key, &sum)
 	for sk, s := range q.snap.Services {
-		if !claimed[sk] || s.Inferred() {
+		if !claimed[sk] || s.Inferred() || !s.listed() {
 			continue
 		}
 		if !q.ownerClaimsOf(s).hasKey(key) {
@@ -1806,7 +1814,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 	owners := map[string]bool{}
 	paths := 0
 	for _, s := range q.snap.Services {
-		if key == "" || s.BusinessDomain != key || s.Inferred() {
+		if key == "" || s.BusinessDomain != key || s.Inferred() || !s.listed() {
 			continue
 		}
 		// A golden path is no part of the estate; it only keeps the page.
@@ -1895,14 +1903,17 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
+	entity := offeringEntityRef(key, offeringProvenance(q.snap, key))
+	q.setImplementation(&entity, records)
 	return &EntityDetail{
-		Meta: meta, Entity: offeringEntityRef(key, offeringProvenance(q.snap, key)),
+		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
 			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
+			Resources: q.offeringResources(key, MaxDetailPreview),
 		},
 		Actions: []string{"impact"},
 	}, nil
@@ -2073,7 +2084,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 	}
 	// ponytail: bounded by the unresolved preview.
 	for _, u := range unresolved {
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cmp.Or(u.RequestedRef, u.Ref)))
+		repo := contract.OCIRepository(cmp.Or(u.RequestedRef, u.Ref))
 		name := strings.ToLower(path.Base(repo))
 		switch p := providers[name]; {
 		case offerings[name]:
@@ -2328,6 +2339,23 @@ func LessRevisionChrono(a, b *ContractRevision) bool {
 	return a.Key < b.Key
 }
 
+// NewestRevision is the last revision of svc in [LessRevisionChrono] order
+// among those keep accepts (every revision of svc when keep is nil); nil when
+// none is left or svc is nil. It is the one "newest" every surface picks: a non-semver
+// version sorts after every semver one, equal versions fall to the key.
+func NewestRevision(snap *FleetSnapshot, svc *ServiceRecord, keep func(*ContractRevision) bool) *ContractRevision {
+	var newest *ContractRevision
+	if svc == nil {
+		return nil
+	}
+	for _, rk := range svc.Revisions {
+		if r := snap.Revisions[rk]; r != nil && (keep == nil || keep(r)) && (newest == nil || LessRevisionChrono(newest, r)) {
+			newest = r
+		}
+	}
+	return newest
+}
+
 // revisionEdges builds the declared, resolved dependency and configuration-reference
 // edges a specific revision declares. Observed edges carry no revision, so only this revision's declared
 // dependencies appear; every edge shares this revision's service as its source, so
@@ -2567,17 +2595,17 @@ func evidenceForTargets(targets []*TargetRecord) []EvidenceItem {
 func (q *Query) entitiesFromSource(key string) []EntityRef {
 	var out []EntityRef
 	for _, s := range q.snap.Services {
-		if containsStr(s.Sources, key) {
+		if slices.Contains(s.Sources, key) && s.listed() {
 			out = append(out, serviceEntityRef(s))
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if containsStr(r.Sources, key) || r.Source == key {
+		if slices.Contains(r.Sources, key) || r.Source == key {
 			out = append(out, revisionEntityRef(r))
 		}
 	}
 	for _, t := range q.snap.Targets {
-		if containsStr(t.Sources, key) || t.Source == key {
+		if slices.Contains(t.Sources, key) || t.Source == key {
 			out = append(out, targetEntityRef(t))
 		}
 	}
@@ -2907,3 +2935,6 @@ func pactoVersionStatus(v string) (current string, unknown bool) {
 	}
 	return "", false
 }
+
+// withContract keeps the revisions that carry a contract.
+func withContract(r *ContractRevision) bool { return r.Contract != nil }

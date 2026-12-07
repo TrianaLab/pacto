@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -23,23 +24,33 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // dashboardIdentity is how the dashboard identifies callers and acts for them.
 type dashboardIdentity struct {
-	auth    *authn.Dashboard
+	auth *authn.Dashboard
+	// drafts stores the drafts agents plan over /mcp (nil: none stored).
+	drafts  *draftstore.Store
 	cluster *rest.Config // nil: no cluster, so no delivery
 	// policyNS is where the promoter's identity policy is published.
 	policyNS string
 	// trustedRoot is the Sigstore trusted_root.json offering signatures are
 	// verified with (--trusted-root), as the promoter verifies them.
 	trustedRoot string
+	// provisioned reads the provisioning reports of the operator-wired
+	// Evidence Server (PACTO_EVIDENCE_SOURCE_URL), as the promoter does, so
+	// a provision this dashboard plans (a wrap switching to managed among
+	// them) matches the one the promoter admits; nil reads none.
+	provisioned func(context.Context) ([]fleet.RawProvisioning, string)
 	registry    func(...string) app.DeliveryRegistry
 	records     app.RecordRepo
 	trust       *delivery.TrustConfig
@@ -51,9 +62,12 @@ type dashboardIdentity struct {
 	// planMembers are the hub's approved members a promote's plan reads
 	// (Service.PlanMembers); nil reads none.
 	planMembers func(context.Context, string, map[string]bool) delivery.Members
-	served      func(*rest.Config, string) (bool, error)
-	now         func() time.Time
-	state       func(context.Context) authn.State
+	// planPeers are the Stages the hub's members record, which a promote's
+	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
+	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)
+	served    func(*rest.Config, string) (bool, error)
+	now       func() time.Time
+	state     func(context.Context) authn.State
 	// viewer narrows the fleet views to what the signed-in person's Kubernetes
 	// RBAC lets them read; nil outside shared mode with sign-in.
 	viewer *authn.Viewer
@@ -80,8 +94,8 @@ type dashboardIdentity struct {
 	selfAuthTime string
 	selfAt       time.Time
 
-	// probe guards the discovery answer; mu guards revisions. A slow cluster
-	// never holds up describe.
+	// probe guards the discovery answer. A slow cluster never holds up
+	// describe.
 	probe     sync.Mutex
 	checked   time.Time
 	installed bool
@@ -90,8 +104,7 @@ type dashboardIdentity struct {
 	// (see servedVersion); nil until asked.
 	version map[string]string
 
-	mu        sync.Mutex
-	revisions map[string]delivery.Revision
+	revisions boundedmap.Map[string, delivery.Revision]
 	// members reads the hub's members' plans and refusals; nil on a host
 	// that reads no members.
 	members *memberDelivery
@@ -243,6 +256,27 @@ func viewedMembers(v *authn.Viewer, members func(context.Context, string, map[st
 	}
 }
 
+// viewedPeerStages is peers as the viewer sees them: a Stage of a member
+// cluster the person may not list hides every peer, so pacto.waves reads
+// unknown and holds for a person rather than name a cluster they may not
+// see or let it pass on what they cannot check.
+func viewedPeerStages(v *authn.Viewer, peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error),
+	personOf func(context.Context) (authn.Person, bool)) func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error) {
+	if v == nil || peers == nil {
+		return peers
+	}
+	return func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+		out, err := peers(ctx, svc, environment)
+		p, named := personOf(ctx)
+		for _, s := range out {
+			if all, lerr := v.MayList(ctx, p, s.Metadata.Cluster, "", authn.PactoResource, "list"); !named || lerr != nil || !all {
+				return nil, errors.New("a Stage of " + svc.Name + " in " + environment + " sits in a member cluster you may not see")
+			}
+		}
+		return out, err
+	}
+}
+
 // delivery is the caller's delivery API: the kubeconfig user in local mode,
 // the signed-in person's own token in shared mode, nothing in open mode. In
 // shared mode, Stages and Operations are read from the shared cache, filtered
@@ -282,7 +316,9 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	}
 	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
+		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
+		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
+		ClusterID: id.homeUID}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}
@@ -328,26 +364,17 @@ func (id *dashboardIdentity) sharedReads() *sharedReads {
 const callerQPS = 100
 
 // describe caches what a digest carries: a digest never changes.
-// ponytail: a bounded map reset when full; an LRU if dashboards ever cycle
-// through more than maxRevisions digests.
 const maxRevisions = 1024
 
 func (id *dashboardIdentity) describe(ctx context.Context, d *app.Delivery, stage *delivery.StageObject, digest string) delivery.Revision {
 	key := stage.Spec.ApplyRef.Name + "/" + stage.Metadata.Namespace + "@" + digest
-	id.mu.Lock()
-	r, ok := id.revisions[key]
-	id.mu.Unlock()
+	r, ok := id.revisions.Get(key)
 	if ok {
 		return r
 	}
 	r = d.Describe(ctx, stage, digest)
 	if r.Bundle != nil || r.NoContract {
-		id.mu.Lock()
-		if len(id.revisions) >= maxRevisions {
-			id.revisions = map[string]delivery.Revision{}
-		}
-		id.revisions[key] = r
-		id.mu.Unlock()
+		id.revisions.Put(key, r, maxRevisions)
 	}
 	return r
 }
@@ -384,6 +411,10 @@ func deliveryRefusalOf(err error) error {
 	var who *app.PrincipalError
 	if errors.As(err, &who) {
 		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
+	}
+	if r, ok := refusal.Of(err); ok {
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
 	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {

@@ -195,7 +195,7 @@ func TestEvalThroughRunChecks(t *testing.T) {
 	open := func(TrustedKey) (func([]byte) error, error) {
 		return func(b []byte) error { _, err := trustRunner(b); return err }, nil
 	}
-	gates, err := NewGates([]ProviderConfig{{Name: "evals", Type: ProviderEval, URL: srv.URL, Signers: []TrustedKey{{Name: "ci"}}}}, srv.Client(), open)
+	gates, err := NewGates([]ProviderConfig{{Name: "evals", Type: ProviderEval, URL: srv.URL, AllowPrivate: true, Signers: []TrustedKey{{Name: "ci"}}}}, srv.Client(), open)
 	if err != nil {
 		t.Fatal(err)
 	}

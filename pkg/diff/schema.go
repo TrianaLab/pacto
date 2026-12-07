@@ -478,6 +478,9 @@ func classifySchemaChange(dir schemaDirection, path string, elem bool, ct Change
 	if isDocOnly(segs) {
 		return NonBreaking
 	}
+	if restoreRemoved(path, ct) {
+		return Breaking // a restore the producer no longer offers
+	}
 	if _, ok := tierField(path); ok {
 		return tierEffect(tierDoc(old), tierDoc(new), nil)
 	}
@@ -599,7 +602,7 @@ func tierEffect(old, new any, node []string) Classification {
 func fieldsUnder(old, new any, node []string) [][]string {
 	names := map[string]bool{}
 	for _, doc := range []any{old, new} {
-		props, _ := schemaNode(doc, node)["properties"].(map[string]any)
+		props, _ := schemax.NodeAt(doc, node)["properties"].(map[string]any)
 		for k := range props {
 			names[k] = true
 		}
@@ -612,17 +615,6 @@ func fieldsUnder(old, new any, node []string) [][]string {
 		out = append(out, fieldsUnder(old, new, append(slices.Clone(node), k))...)
 	}
 	return out
-}
-
-// schemaNode is the node at the properties path in doc, nil when there is
-// none.
-func schemaNode(doc any, path []string) map[string]any {
-	m, _ := doc.(map[string]any)
-	for _, p := range path {
-		props, _ := m["properties"].(map[string]any)
-		m, _ = props[p].(map[string]any)
-	}
-	return m
 }
 
 // tierReason is why a tier keyword edit on field grades as it does, from

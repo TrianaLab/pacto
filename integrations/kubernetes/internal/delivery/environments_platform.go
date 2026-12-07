@@ -62,6 +62,22 @@ func (k *keptDeclarations) gate(name, ref, unread string) string {
 	return unread
 }
 
+// platformReader reads the platform map and the placements published for this installation and verifies them
+// under the approver signers, keeping the newest that verified.
+type platformReader struct {
+	platform    func(context.Context) ([]byte, string, error)
+	placements  func(context.Context) (map[string][]byte, error)
+	policy      delivery.ClassPolicy
+	clusterName string
+	kept        *keptDeclarations
+}
+
+// platformReader is the reconciler's platform map and placements reader, keeping what verified in r.kept.
+func (r *EnvironmentReconciler) platformReader() platformReader {
+	return platformReader{platform: r.Platform, placements: r.Placements, policy: r.Policy, clusterName: r.ClusterName,
+		kept: &r.kept}
+}
+
 // readPlatform is the newest platform map a person published, verified
 // under the approver signers; nil when none is published or none is read
 // (Platform nil). The chart ladder (Ladder) only seeds the installation
@@ -70,7 +86,7 @@ func (k *keptDeclarations) gate(name, ref, unread string) string {
 // cannot be read or does not verify returns the last one that did, with
 // unread said: the cluster keeps hosting its steps, never the chart
 // ladder's, while every promotion waits.
-func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (*block.PlatformMap, string) {
+func (r platformReader) readPlatform(ctx context.Context) (*block.PlatformMap, string) {
 	m, dgst, unread := r.readNewestPlatform(ctx)
 	switch {
 	case m != nil:
@@ -82,21 +98,30 @@ func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (*block.Platfo
 	return nil, ""
 }
 
+// Interfaces is the reader a provision resolves interface references with
+// (Cluster.Interfaces): the platform map readPlatform verifies and the
+// offerings published under Registry, read through reg, the reader every
+// client builds the same way (delivery.RegistryInterfaces).
+func (r *EnvironmentReconciler) Interfaces(ctx context.Context, reg delivery.OfferingRegistry) delivery.InterfaceReader {
+	m, unread := r.platformReader().readPlatform(ctx)
+	return delivery.RegistryInterfaces(m, unread, r.Registry, reg)
+}
+
 // readNewestPlatform is readPlatform for the newest declaration alone.
-func (r *EnvironmentReconciler) readNewestPlatform(ctx context.Context) (m *block.PlatformMap, dgst, unread string) {
-	if r.Platform == nil {
+func (r platformReader) readNewestPlatform(ctx context.Context) (m *block.PlatformMap, dgst, unread string) {
+	if r.platform == nil {
 		return nil, "", ""
 	}
-	bundle, dgst, err := r.Platform(ctx)
+	bundle, dgst, err := r.platform(ctx)
 	switch {
 	case err != nil:
 		return nil, "", "the platform map could not be read: " + err.Error()
 	case dgst == "":
 		return nil, "", ""
-	case len(r.Policy.Signers) == 0:
+	case len(r.policy.Signers) == 0:
 		return nil, dgst, "the platform map " + dgst + " is not used: no approver signer is configured to verify it"
 	}
-	d, err := settings.Verified(bundle, string(block.KindLadder), r.Policy)
+	d, err := settings.Verified(bundle, string(block.KindLadder), r.policy)
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)
@@ -120,7 +145,7 @@ func (r *EnvironmentReconciler) readNewestPlatform(ctx context.Context) (m *bloc
 // usePlatform reads the platform map into st: its rungs as the ladder the
 // cluster hosts when one is used, else why a published one is not, added
 // to unread.
-func (r *EnvironmentReconciler) usePlatform(ctx context.Context, st *placementState, unread []string) []string {
+func (r platformReader) usePlatform(ctx context.Context, st *placementState, unread []string) []string {
 	st.platform, st.platformUnread = r.readPlatform(ctx)
 	if st.platform != nil {
 		st.ladder = mapRungs(st.platform) // each service follows its own ladder (rungsFor)
@@ -155,6 +180,71 @@ func mapRungs(m *block.PlatformMap) []delivery.LadderRung {
 		out = append(out, delivery.LadderRung{Name: n, Source: platformSource, Provenance: delivery.RungDeclared})
 	}
 	return out
+}
+
+// declaredLadder is the declared ladder the view publishes and the seed draft:
+// the platform map's steps once one is used, the chart ladder (seeded,
+// its rungs) with the platform map it seeds while none is published, and
+// nothing while a published map cannot be read and none verified before.
+func (st *placementState) declaredLadder(seeded []delivery.LadderRung, ladder []string) ([]delivery.LadderRung, map[string]any) {
+	switch {
+	case st.platform != nil:
+		return mapDeclared(st.platform), nil
+	case st.platformUnread != "":
+		return nil, nil
+	}
+	return seeded, seedMap(ladder).Values()
+}
+
+// rungNames are the names of rungs, in order.
+func rungNames(rungs []delivery.LadderRung) []string {
+	out := make([]string, 0, len(rungs))
+	for _, r := range rungs {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
+// mapDeclared is every step of m's ladders as a rung fed by the step
+// before it on that ladder: a step two ladders reach from different steps
+// is one rung per upstream, so the rungs that end a ladder are production.
+func mapDeclared(m *block.PlatformMap) []delivery.LadderRung {
+	var out []delivery.LadderRung
+	for _, l := range m.Ladders {
+		for i, step := range l.Path {
+			rung := delivery.LadderRung{Name: step, Source: platformSource, Provenance: delivery.RungDeclared}
+			if i > 0 {
+				rung.Upstream = l.Path[i-1]
+			}
+			if !slices.Contains(out, rung) {
+				out = append(out, rung)
+			}
+		}
+	}
+	return out
+}
+
+// seedMap is the platform map the chart ladder seeds: each rung an
+// environment, on one ladder named default.
+func seedMap(ladder []string) block.PlatformMap {
+	m := block.PlatformMap{Ladders: []block.MapLadder{{Name: "default", Path: ladder}}}
+	for _, name := range ladder {
+		m.Environments = append(m.Environments, block.MapEnvironment{Name: name})
+	}
+	return m
+}
+
+// withProduction is p with the rungs that end the declared ladder the view
+// publishes added to its production environments: the platform map's, or
+// the chart seed's until a person publishes one. The readiness gate and
+// every production check read it, never the chart value beside a map.
+func (r *EnvironmentReconciler) withProduction(ctx context.Context, p delivery.ClassPolicy) delivery.ClassPolicy {
+	if r == nil || r.APIReader == nil { // no environments reconciler reads the view
+		return p
+	}
+	prod, _ := r.ladder(ctx)
+	p.ProductionEnvironments = slices.Concat(p.ProductionEnvironments, prod)
+	return p
 }
 
 // platformSource is where a rung of the platform map comes from.
@@ -193,8 +283,8 @@ func (st *placementState) rungsFor(s contract.Service) ([]delivery.LadderRung, s
 // A placement that cannot be read, does not verify, was published by an
 // agent or names no environment is said in unread and leaves the policy
 // step unknown: it might have placed a service elsewhere.
-func (r *EnvironmentReconciler) usePlacements(ctx context.Context, st *placementState) {
-	if r.Placements == nil {
+func (r platformReader) usePlacements(ctx context.Context, st *placementState) {
+	if r.placements == nil {
 		return
 	}
 	rules, why := r.placementRules(ctx)
@@ -207,12 +297,12 @@ func (r *EnvironmentReconciler) usePlacements(ctx context.Context, st *placement
 
 // placementRules are the rules of the published placements for this
 // cluster, by name, and why any could not be used.
-func (r *EnvironmentReconciler) placementRules(ctx context.Context) ([]delivery.PlacementRule, string) {
-	bundles, err := r.Placements(ctx)
+func (r platformReader) placementRules(ctx context.Context) ([]delivery.PlacementRule, string) {
+	bundles, err := r.placements(ctx)
 	switch {
 	case err != nil:
 		return nil, "the published placements could not be read: " + err.Error()
-	case len(bundles) > 0 && len(r.Policy.Signers) == 0:
+	case len(bundles) > 0 && len(r.policy.Signers) == 0:
 		return nil, "the published placements are not used: no approver signer is configured to verify them"
 	}
 	var rules []delivery.PlacementRule
@@ -222,7 +312,7 @@ func (r *EnvironmentReconciler) placementRules(ctx context.Context) ([]delivery.
 		switch {
 		case err != nil:
 			why = append(why, "placement "+name+" is not used: "+err.Error())
-		case p.Target.Cluster == r.ClusterName && p.Target.Namespace != "":
+		case p.Target.Cluster == r.clusterName && p.Target.Namespace != "":
 			rules = append(rules, delivery.PlacementRule{Name: "placement/" + name, Environments: []string{p.Environment}, Namespace: p.Target.Namespace})
 		}
 	}
@@ -231,8 +321,8 @@ func (r *EnvironmentReconciler) placementRules(ctx context.Context) ([]delivery.
 
 // verifiedPlacement is the placement bundle declares, signed by a person
 // the approver signers name.
-func (r *EnvironmentReconciler) verifiedPlacement(bundle []byte) (block.Placement, error) {
-	d, err := settings.Verified(bundle, string(block.KindPlacement), r.Policy)
+func (r platformReader) verifiedPlacement(bundle []byte) (block.Placement, error) {
+	d, err := settings.Verified(bundle, string(block.KindPlacement), r.policy)
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)

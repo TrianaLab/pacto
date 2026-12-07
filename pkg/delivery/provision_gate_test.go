@@ -373,11 +373,28 @@ func TestProvisionFloorLastRungIsProduction(t *testing.T) {
 		}
 	}
 	in.Stage.Environment = "staging"
-	for _, env := range []string{"live", "preview"} {
+	declareEnvironment(&in, "live")
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("live, the rung that ends the declared ladder, proceeds: %+v", p)
+	}
+	// A confirmed rung is a leaf beside the declared ladder: it ends none.
+	declareEnvironment(&in, "preview")
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("preview, a confirmed leaf, held: %+v", p)
+	}
+	// A temporary environment never ends a ladder, even when its name does.
+	temporary := func(env string) {
 		declareEnvironment(&in, env)
-		if p := planOf(in); !p.Floor.Human {
-			t.Fatalf("%s, a rung that ends the ladder, proceeds: %+v", env, p)
-		}
+		envs := in.To.Bundle.Contract.Environments
+		envs[slices.IndexFunc(envs, func(e contract.Environment) bool { return e.Name == env })].Lifetime = contract.EnvironmentTemporary
+	}
+	temporary("live")
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("a temporary live held: %+v", p)
+	}
+	temporary("prod")
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("a temporary prod, production by name, proceeds: %+v", p)
 	}
 	view.LadderUnread = "more than 64 ladder records"
 	in.Production, in.Ladder = view.Production(), view.Rungs()
@@ -616,6 +633,69 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, newer)
 	if p := planOf(in); len(p.Provision.Changes) != 0 {
 		t.Errorf("managed planned %+v", p.Provision.Changes)
+	}
+}
+
+// TestWrapHelmValuesUnobservable: an observe-only Helm release reads no
+// values, so its switch is offered only as unknown, for a person, while its
+// render matches the values captured at draft.
+func TestWrapHelmValuesUnobservable(t *testing.T) {
+	p := planOf(wrapIn(evidence.WrapValuesUnobservable))
+	if p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Wrap != WrapManage {
+		t.Fatalf("captured values: not offered: %+v", p.Provision)
+	}
+	v := verdictOf(t, p, GateProvisionTarget)
+	if v.Result != Unknown || v.Citation["code"] != string(refusal.WrapValuesUnobservable) || !strings.Contains(v.Message, "not a verdict") ||
+		!strings.Contains(v.Message, "matches the values captured at draft") || v.Citation["next"] == "" {
+		t.Fatalf("captured values: %+v", v)
+	}
+	if !p.Floor.Human || p.Floor.Decision != AcceptUnknown || p.Predicted != PredictHeld || !strings.Contains(p.Question, "captured at draft") {
+		t.Fatalf("captured values: not held for a person: %+v %s %q", p.Floor, p.Predicted, p.Question)
+	}
+}
+
+// TestWrapHelmValuesDifferFromDraft: where an observe-only Helm release's
+// render differs from the values captured at draft, the switch is not offered
+// and the hold names the way forward; once a re-capture or a value edit makes
+// them match, it is offered again.
+func TestWrapHelmValuesDifferFromDraft(t *testing.T) {
+	in := wrapIn(evidence.WrapValuesUnobservable)
+	in.Snapshot.Provisioning[0].Mismatches = []string{"replicaCount"}
+	p := planOf(in)
+	if len(p.Provision.Changes) != 0 {
+		t.Fatalf("differs from the draft: offered %+v", p.Provision.Changes)
+	}
+	v := verdictOf(t, p, GateProvisionTarget)
+	if v.Result != Unknown || v.Citation["code"] != string(refusal.WrapValuesUnobservable) || !strings.Contains(v.Message, "at replicaCount") ||
+		!strings.Contains(v.Message, "re-capture the draft from what runs now, or edit the wrap's values to match") ||
+		!strings.Contains(v.Citation["next"], "re-capture the draft") || !p.Floor.Human {
+		t.Fatalf("differs from the draft: %+v %+v", v, p.Floor)
+	}
+	// A re-capture or a value edit: the adapter's newer report finds the
+	// render matching the draft, and the switch is offered again.
+	newer := in.Snapshot.Provisioning[0]
+	newer.Mismatches, newer.ObservedAt = nil, now.Add(time.Minute)
+	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, newer)
+	if p := planOf(in); len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Wrap != WrapManage || p.Predicted != PredictHeld {
+		t.Fatalf("after a re-capture: %+v %s", p.Provision, p.Predicted)
+	}
+}
+
+// TestWrapSwitchUnknownWithReportsUnread: a client that reads no reports
+// cannot tell whether a wrapped workload may move, so its plan says so
+// rather than leave the switch out in silence.
+func TestWrapSwitchUnknownWithReportsUnread(t *testing.T) {
+	r := offeringRef(c3, pgSchema, false)
+	r.OfferingFS.(fstest.MapFS)["producers.yaml"] = &fstest.MapFile{Data: []byte("adopts: true\ncreates: [{group: apps, kind: Deployment}]\n")}
+	in := provisionIn(consumer(c1, "", r), consumer(c2, "", r))
+	in.ProvisionedWhy = "this client reads no provisioning reports"
+	v := verdictOf(t, planOf(in), GateProvisionTarget)
+	if v.Result != Unknown || !strings.Contains(v.Message, "cannot tell whether the wrapped workload team-billing/invoices-database-staging is ready to manage") {
+		t.Fatalf("got %+v", v)
+	}
+	in.ProvisionedWhy = ""
+	if v := verdictOf(t, planOf(in), GateProvisionTarget); v.Result != Pass {
+		t.Fatalf("reports read: %+v", v)
 	}
 }
 

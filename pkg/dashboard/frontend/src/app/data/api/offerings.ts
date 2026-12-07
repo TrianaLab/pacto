@@ -179,7 +179,8 @@ export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsig
 export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   const p = c?.consumable?.providers?.[0];
   const { fixed, tune } = shapeOf(p?.parameters);
-  const by = (c?.consumable?.providers ?? []).map((x) => x.service.label).filter(Boolean);
+  // a provider's service is left off the consumable list's wire (its budget): the consume snippet's ref names its repository
+  const by = (c?.consumable?.providers ?? []).map((x) => (x.snippet?.ref ?? '').replace(/^oci:\/\//, '').split(/[@:]/)[0].split('/').pop() ?? '').filter(Boolean);
   return {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,

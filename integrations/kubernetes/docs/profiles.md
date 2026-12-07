@@ -118,7 +118,8 @@ source-controller, kustomize-controller and helm-controller in `flux-system`,
 their CRDs and RBAC.
 The chart renders the upstream release manifests vendored under `files/flux/`,
 pinned in `files/flux/VERSION`, and changes only Pacto's labels,
-`helm.sh/resource-policy: keep` and these controller arguments:
+`helm.sh/resource-policy: keep`, each image, pinned by digest, and these
+arguments:
 
 - `--no-cross-namespace-refs=true` and `--default-service-account=default` on
   kustomize-controller and helm-controller: an applier object reads sources
@@ -273,7 +274,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
   `pacto block list --kind offering --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
-- Off: `platform.namespaceGuard.enabled=false`, profile default, scope namespace
+- Off: `platform.namespaceGuard.enabled=false`, profile observe or govern, scope namespace
   and uninstalling Pacto remove the two policies and their bindings and leave
   every resource in place.
 

@@ -1,5 +1,4 @@
 //go:build e2e
-// +build e2e
 
 /*
 Copyright 2026.
@@ -62,7 +61,8 @@ func createRunningPod(t *testing.T, ns, app string, containerPort int32) string 
 func createPodEndpointSlice(t *testing.T, ns, svcName string, port int32, podUID string) {
 	t.Helper()
 	slice := &discoveryv1.EndpointSlice{
-		ObjectMeta:  metav1.ObjectMeta{Name: svcName + "-slice", Namespace: ns, Labels: map[string]string{discoveryv1.LabelServiceName: svcName}},
+		ObjectMeta: metav1.ObjectMeta{Name: svcName + "-slice", Namespace: ns,
+			Labels: map[string]string{discoveryv1.LabelServiceName: svcName}},
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Ports:       []discoveryv1.EndpointPort{{Port: &port}},
 		Endpoints: []discoveryv1.Endpoint{{
@@ -77,9 +77,12 @@ func createPodEndpointSlice(t *testing.T, ns, svcName string, port int32, podUID
 }
 
 // publishNode writes the node agent's view of kernelNode for the pods given.
-func publishNode(t *testing.T, ns string, published time.Time, state pactov1.CollectionState, pods ...pactov1.PodRuntimeObservation) {
+func publishNode(
+	t *testing.T, ns string, published time.Time, state pactov1.CollectionState, pods ...pactov1.PodRuntimeObservation,
+) {
 	t.Helper()
-	nro := &pactov1.NodeRuntimeObservation{ObjectMeta: metav1.ObjectMeta{Name: kernelNode, Namespace: ns, Labels: nodeagent.Labels()}}
+	nro := &pactov1.NodeRuntimeObservation{
+		ObjectMeta: metav1.ObjectMeta{Name: kernelNode, Namespace: ns, Labels: nodeagent.Labels()}}
 	if err := k8sClient.Create(testCtx, nro); err != nil {
 		t.Fatalf("create node runtime observation: %v", err)
 	}
@@ -112,7 +115,8 @@ func reasonFor(state pactov1.CollectionState) string {
 func requireCollector(t *testing.T, p *pactov1.Pacto, code, collector string) {
 	t.Helper()
 	f := findFinding(p, code)
-	if f == nil || len(f.EvidenceRefs) == 0 || f.EvidenceRefs[0].Collector != collector || f.EvidenceRefs[0].DetectedAt == "" {
+	if f == nil || len(f.EvidenceRefs) == 0 ||
+		f.EvidenceRefs[0].Collector != collector || f.EvidenceRefs[0].DetectedAt == "" {
 		t.Fatalf("finding %s: want evidence by %q with a detection time, got %+v", code, collector, f)
 	}
 }
@@ -138,7 +142,8 @@ func TestKernelEvidence(t *testing.T) {
 		createDeployment(t, ns, "svc", deployOpts{})
 		uid := createRunningPod(t, ns, "svc", port)
 		createPodEndpointSlice(t, ns, "svc", port, uid)
-		createPacto(t, "p", ns, pactov1.PactoSpec{ContractRef: pactov1.ContractRef{Inline: ifaceContract}, Target: ifaceTarget})
+		createPacto(t, "p", ns,
+			pactov1.PactoSpec{ContractRef: pactov1.ContractRef{Inline: ifaceContract}, Target: ifaceTarget})
 		return ns, uid
 	}
 
@@ -151,10 +156,12 @@ func TestKernelEvidence(t *testing.T) {
 		deaf := createRunningPod(t, ns, "svc", port)
 		canary := createRunningPod(t, ns, "canary", port)
 		createPodEndpointSlice(t, ns, "svc", port, canary)
-		createPacto(t, "p", ns, pactov1.PactoSpec{ContractRef: pactov1.ContractRef{Inline: ifaceContract}, Target: ifaceTarget})
+		createPacto(t, "p", ns,
+			pactov1.PactoSpec{ContractRef: pactov1.ContractRef{Inline: ifaceContract}, Target: ifaceTarget})
 		publishNode(t, ns, time.Now(), running,
 			pactov1.PodRuntimeObservation{UID: deaf},
-			pactov1.PodRuntimeObservation{UID: canary, Listeners: []pactov1.RuntimeListener{{Port: port, Family: "IPv4", Address: "0.0.0.0"}}})
+			pactov1.PodRuntimeObservation{UID: canary,
+				Listeners: []pactov1.RuntimeListener{{Port: port, Family: "IPv4", Address: "0.0.0.0"}}})
 		p := reconcile(t, "p", ns, reconcileOpts{kernelNamespace: ns}).pacto
 		requireStatus(t, p, pactov1.ContractStatusCompliant)
 		requireNoFinding(t, p, "INTERFACE_ABSENT")
@@ -253,7 +260,8 @@ func TestKernelEvidence(t *testing.T) {
 	t.Run("dependency_reachable_via_kernel_compliant", func(t *testing.T) {
 		ns, uid, ip := depCase(t)
 		publishNode(t, ns, time.Now(), running, pactov1.PodRuntimeObservation{
-			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: ip, Port: port, Successes: 3, LastSuccessAt: &metav1.Time{Time: time.Now()}}},
+			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: ip, Port: port, Successes: 3,
+				LastSuccessAt: &metav1.Time{Time: time.Now()}}},
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{kernelNamespace: ns}).pacto
 		requireStatus(t, p, pactov1.ContractStatusCompliant)
@@ -264,7 +272,8 @@ func TestKernelEvidence(t *testing.T) {
 	t.Run("dependency_refused_noncompliant_DEPENDENCY_UNREACHABLE", func(t *testing.T) {
 		ns, uid, _ := depCase(t)
 		publishNode(t, ns, time.Now(), running, pactov1.PodRuntimeObservation{
-			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: "10.244.0.1", Port: port, Failures: 5, LastFailureAt: &metav1.Time{Time: time.Now()}}},
+			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: "10.244.0.1", Port: port, Failures: 5,
+				LastFailureAt: &metav1.Time{Time: time.Now()}}},
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{kernelNamespace: ns}).pacto
 		requireStatus(t, p, pactov1.ContractStatusUnknown)
@@ -282,7 +291,8 @@ func TestKernelEvidence(t *testing.T) {
 		createSiblingPacto(t, ns, "ledger", "ledger-svc", "ghcr.io/e2e/"+ns+"-ledger:2.0.0", "2.0.0")
 		createService(t, ns, "ledger-svc", 5432)
 		publishNode(t, ns, time.Now(), running, pactov1.PodRuntimeObservation{
-			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: clusterIP(t, ns, "ledger-svc"), Port: 5432, Successes: 1, LastSuccessAt: &metav1.Time{Time: time.Now()}}},
+			UID: uid, Connections: []pactov1.RuntimeConnection{{Address: clusterIP(t, ns, "ledger-svc"), Port: 5432,
+				Successes: 1, LastSuccessAt: &metav1.Time{Time: time.Now()}}},
 		})
 		p := reconcile(t, "p", ns, reconcileOpts{kernelNamespace: ns}).pacto
 		requireStatus(t, p, pactov1.ContractStatusWarning)
@@ -301,12 +311,14 @@ func TestKernelEgress(t *testing.T) {
 	uid := createRunningPod(t, ns, "svc", port)
 	createPodEndpointSlice(t, ns, "svc", port, uid)
 	createPacto(t, "p", ns, pactov1.PactoSpec{
-		ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-		Target:      pactov1.TargetRef{ServiceName: "svc", InterfaceBindings: apiBinding("api")},
+		ContractRef: pactov1.ContractRef{
+			Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+		Target: pactov1.TargetRef{ServiceName: "svc", InterfaceBindings: apiBinding("api")},
 	})
 	publishNode(t, ns, time.Now(), pactov1.CollectionRunning, pactov1.PodRuntimeObservation{
 		UID: uid, Connections: []pactov1.RuntimeConnection{{
-			Address: "203.0.113.10", Host: "api.stripe.com", Port: 443, Successes: 1, LastSuccessAt: &metav1.Time{Time: time.Now()},
+			Address: "203.0.113.10", Host: "api.stripe.com", Port: 443, Successes: 1,
+			LastSuccessAt: &metav1.Time{Time: time.Now()},
 		}},
 	})
 	nro := &pactov1.NodeRuntimeObservation{}
@@ -351,17 +363,21 @@ func TestObserverRegressions(t *testing.T) {
 		}
 		yes, p := true, port
 		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta:  metav1.ObjectMeta{Name: "svc-slice", Namespace: ns, Labels: map[string]string{discoveryv1.LabelServiceName: "svc"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "svc-slice", Namespace: ns,
+				Labels: map[string]string{discoveryv1.LabelServiceName: "svc"}},
 			AddressType: discoveryv1.AddressTypeIPv4,
 			Ports:       []discoveryv1.EndpointPort{{Name: new("http"), Port: &p}},
-			Endpoints:   []discoveryv1.Endpoint{{Addresses: []string{"10.244.0.1"}, Conditions: discoveryv1.EndpointConditions{Ready: &yes}}},
+			Endpoints: []discoveryv1.Endpoint{{Addresses: []string{"10.244.0.1"},
+				Conditions: discoveryv1.EndpointConditions{Ready: &yes}}},
 		}
 		if err := k8sClient.Create(testCtx, slice); err != nil {
 			t.Fatalf("create endpointslice: %v", err)
 		}
 		createPacto(t, "p", ns, pactov1.PactoSpec{
-			ContractRef: pactov1.ContractRef{Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
-			Target:      pactov1.TargetRef{ServiceName: "svc", InterfaceBindings: []pactov1.InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(80)}}},
+			ContractRef: pactov1.ContractRef{
+				Inline: buildContract(contractSpec{name: "app", ifaces: []ifaceSpec{{name: "api"}}})},
+			Target: pactov1.TargetRef{ServiceName: "svc",
+				InterfaceBindings: []pactov1.InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(80)}}},
 		})
 		got := reconcile(t, "p", ns, reconcileOpts{}).pacto
 		requireStatus(t, got, pactov1.ContractStatusCompliant)

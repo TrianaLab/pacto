@@ -127,3 +127,56 @@ func TestUnplannedWrite(t *testing.T) {
 		t.Fatal("a write already seen is reported once")
 	}
 }
+
+// TestRotateSecretFollowsTheClaimsProducer (coherence C6, producers x
+// per-cluster identity x day-2): a rotate-secret reads the revision the
+// Stage runs. A claim whose producers give the workload a cloud identity
+// (each cluster's own) and no keys has no secret to rotate, and a key the
+// producers do not output is not one; both are refused with
+// ParameterOutOfRange. A listed key passes, a control-plane offering's keys
+// in its secrets-store pass, and a running revision Pacto could not read
+// refuses nothing.
+func TestRotateSecretFollowsTheClaimsProducer(t *testing.T) {
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}, Status: StageStatus{Pointer: dA}}
+	running := func(file string) Revision {
+		return consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), "producers: {staging: "+pgProducer+"}\n"+file))
+	}
+	rotate := func(claim, key string) OperationSpec {
+		return OperationSpec{Type: TypeRotateSecret, Stage: stage.Metadata.Name, Facet: FacetSecret, Params: Params{Claim: claim, Key: key}}
+	}
+	for _, tc := range []struct {
+		name, file, key string
+		run             *Revision
+		code            string
+	}{
+		{"identity output", "outputs: {identity: {serviceAccountField: spec.sa}}\n", "password", nil, "ParameterOutOfRange"},
+		{"key the producers do not output", "outputs: {keys: [host, password]}\n", "token", nil, "ParameterOutOfRange"},
+		{"listed key", "outputs: {keys: [host, password]}\n", "password", nil, ""},
+		{"control-plane keys in a secrets-store", "rendersOn: control-plane\noutputs: {keys: [password], secretStore: oci://reg.example/offerings/vault@" + c1 + "}\n", "password", nil, ""},
+		{"no producers file", "", "password", func() *Revision { r := consumer(c2, "", offeringRef(c3, pgSchema, false)); return &r }(), ""},
+		{"unreadable running revision", "", "password", &Revision{Digest: dA, Err: "registry down"}, ""},
+		{"claim that names no offering", "outputs: {identity: {serviceAccountField: spec.sa}}\n", "cache/password", nil, ""},
+	} {
+		src := &fakeSources{to: running(tc.file)}
+		if tc.run != nil {
+			src.to = *tc.run
+		}
+		claim, key, ok := strings.Cut(tc.key, "/")
+		if !ok {
+			claim, key = "database", tc.key
+		}
+		in, err := AssemblePlanInput(context.Background(), src, rotate(claim, key), stage, ClassHuman, day2Now, false)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		p := PlanFor(context.Background(), in)
+		got := ""
+		if p.Predicted == PredictRejected {
+			got, _, _ = strings.Cut(strings.Join(p.Conflicts, ""), ":")
+		}
+		if got != tc.code {
+			t.Errorf("%s: %s %v, want code %q", tc.name, p.Predicted, p.Conflicts, tc.code)
+		}
+	}
+}

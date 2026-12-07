@@ -25,9 +25,11 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/sbom"
@@ -130,6 +132,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	seenSourceIDs := map[string]bool{}
 	var observed []observedInput
 	var ext externalInputs
+	var offeringRes []RawOfferingResource
 	var facts []sourcedFact
 	var templates []sourcedTemplate
 	var inferred []inferredInput
@@ -162,12 +165,9 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			undeclaredOnly[src.ID()] = r.col.ObservedUndeclaredOnly
 			observed = append(observed, observedEdgesOf(src.ID(), r.col, clusters)...)
 			ext.add(src.ID(), r.col)
+			offeringRes = append(offeringRes, r.col.OfferingResources...)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
-			ingestOfferingObservations(snap, r.col.Offerings)
-			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
-			for _, t := range r.col.StageTies {
-				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
-			}
+			ingestPlatformFacts(snap, src.ID(), r.col)
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}
@@ -194,7 +194,8 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	snap.Limitations = append(snap.Limitations, opts.ExternalCatalogLimitations...)
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
-	indexSecretReaders(snap, ext.refs)
+	indexSecretReaders(snap, ext.refs, ext.resources)
+	ingestOfferingResources(snap, offeringRes, ext.refs)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
 	foldServiceFacts(snap, facts)
@@ -247,8 +248,7 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return pdigest.Of(data)
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
@@ -707,7 +707,7 @@ const maxLiveClusterNameLen = 253
 
 func validClusterName(name, nameSource string, maxLen int) bool {
 	return name != "" && len(name) <= maxLen && utf8.ValidString(name) && clusterNameRank[nameSource] > 0 &&
-		!strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
+		printable(name)
 }
 
 // clusterNameClaim is one source's claim on the name of a cluster.
@@ -2201,6 +2201,9 @@ func aggregateServices(snap *FleetSnapshot) {
 		snap.Limitations = append(snap.Limitations, deriveOwner(snap, s)...)
 		snap.Limitations = append(snap.Limitations, deriveBusinessDomain(snap, s)...)
 		deriveTemplate(snap, s, placed)
+		if s.Declaration == DeclarationDeclared {
+			s.Canonical = canonicalKind(newestReadable(serviceRevisions(snap, s)))
+		}
 		snap.Limitations = append(snap.Limitations, deriveOffering(snap, s)...)
 	}
 }
@@ -2386,13 +2389,10 @@ func reportedDomainsFrom(raw RawTarget) ([]string, bool) {
 	}
 }
 
-// businessDomainPattern is service.domain's slug rule in the contract schema.
-var businessDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
 // validBusinessDomain reports whether d can be a business domain, so a filter
 // value such as NoBusinessDomain never collides with one.
 func validBusinessDomain(d string) bool {
-	return len(d) <= 63 && businessDomainPattern.MatchString(d)
+	return k8sname.Label(d)
 }
 
 // deriveOwner sets a deterministic owner SUMMARY for a service — the owner
@@ -2766,7 +2766,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return containsStr(c.keys, k)
+		return slices.Contains(c.keys, k)
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2776,7 +2776,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !containsStr(c.keys, k) {
+		if !slices.Contains(c.keys, k) {
 			c.keys = append(c.keys, k)
 		}
 		return
@@ -3048,13 +3048,14 @@ func (f *edgeFold) count(k observedEdgeKey, oi observedInput, match string) {
 	a.add(oi)
 }
 
-// emit calls fn for every aggregated edge, sorted by key.
-func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdgeKey, *observedEdgeAgg)) {
+// emit appends every aggregated edge to snap with provenance (see
+// [emitAggregated]), sorted by key.
+func (f *edgeFold) emit(snap *FleetSnapshot, provenance string) {
 	slices.SortFunc(f.order, func(a, b observedEdgeKey) int {
 		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(a.to, b.to), cmp.Compare(a.ext, b.ext))
 	})
 	for _, k := range f.order {
-		fn(snap, k, f.edges[k])
+		emitAggregated(snap, k, f.edges[k], provenance)
 	}
 }
 
@@ -3070,7 +3071,7 @@ func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdg
 // keeping the declared graph declared while making observed-only (shadow)
 // callers reachable in the operational graph. An edge with an inferred end
 // and no unresolved one is an inferred relationship (see
-// emitInferredRelationship); an inferred caller of a declared service also
+// emitAggregated); an inferred caller of a declared service also
 // stays an uncontracted caller.
 func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 	if len(observed) == 0 {
@@ -3128,23 +3129,27 @@ func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 		}
 	}
 	setUncontractedCallers(snap, uncontracted)
-	edges.emit(snap, emitObservedRelationship)
-	inferred.emit(snap, emitInferredRelationship)
+	edges.emit(snap, ProvenanceObserved)
+	inferred.emit(snap, ProvenanceInferred)
 }
 
-// emitObservedRelationship appends the observed relationship of one
-// aggregated edge. A service edge extends the observed adjacency indexes; an
-// edge to an external system records its caller on the system's record
-// instead.
-func emitObservedRelationship(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg) {
-	rel := aggregatedRelationship(k, a, ProvenanceObserved)
-	snap.Relationships = append(snap.Relationships, rel)
+// emitAggregated appends the relationship of one aggregated runtime edge. An
+// observed edge goes to Relationships and the observed adjacency; an edge with
+// an inferred end goes to InferredRelationships and the inferred adjacency,
+// never to Relationships. An edge to an external system records its caller on
+// the system's record instead of extending an adjacency.
+func emitAggregated(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg, provenance string) {
+	rels, fwd, rev := &snap.Relationships, snap.observedForward, snap.observedReverse
+	if provenance == ProvenanceInferred {
+		rels, fwd, rev = &snap.InferredRelationships, snap.inferredForward, snap.inferredReverse
+	}
+	*rels = append(*rels, aggregatedRelationship(k, a, provenance))
 	if k.ext != "" {
-		recordObservedExternal(snap, k.from, k.ext, a.match, ProvenanceObserved)
+		recordObservedExternal(snap, k.from, k.ext, a.match, provenance)
 		return
 	}
-	snap.observedForward[k.from] = appendUnique(snap.observedForward[k.from], k.to)
-	snap.observedReverse[k.to] = appendUnique(snap.observedReverse[k.to], k.from)
+	fwd[k.from] = appendUnique(fwd[k.from], k.to)
+	rev[k.to] = appendUnique(rev[k.to], k.from)
 }
 
 // aggregatedRelationship is the dependency relationship of one aggregated
@@ -3529,13 +3534,13 @@ func externalCatalogRefs(refs []externalcatalog.Ref) []ExternalCatalogRef {
 }
 
 // revisionReferenceEdges builds config- and policy-reference edges (kept
-// distinct) for a revision. An environment's offering is no configuration
-// of the revision, so it makes no edge here.
+// distinct) for a revision. An environment's offering and the implemented
+// interface are no configuration of the revision, so they make no edge here.
 func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRevision) []Relationship {
 	var out []Relationship
 	index := !snap.Services[rev.ServiceKey].Template
 	for _, ref := range rev.Contract.ReferenceRefs() {
-		if ref.Kind == contract.ReferenceKindEnvironmentOffering {
+		if ref.Kind == contract.ReferenceKindEnvironmentOffering || ref.Kind == contract.ReferenceKindImplements {
 			continue
 		}
 		typ := RelationshipConfigRef
@@ -3704,7 +3709,7 @@ func ociRepository(ref string) string {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return ""
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }
 
@@ -3853,7 +3858,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 // revisionReadFrom reports whether rev was read from repo.
 func revisionReadFrom(rev *ContractRevision, repo string) bool {
 	for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
-		if r, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); r == repo {
+		if r := contract.OCIRepository(ref); r == repo {
 			return true
 		}
 	}
@@ -3869,7 +3874,7 @@ func revisionReadFrom(rev *ContractRevision, repo string) bool {
 func authoritativeRefIdentities(ref contract.ReferenceRef, locked *lock.Reference) []string {
 	var ids []string
 	add := func(id string) {
-		if id != "" && !containsStr(ids, id) {
+		if id != "" && !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
@@ -3931,9 +3936,7 @@ func completenessExcept(snap *FleetSnapshot, skip ...string) Completeness {
 		}
 	}
 	for _, l := range snap.Limitations {
-		switch l.Code {
-		case LimitationExternalCatalogUnavailable, LimitationInferredRecordUnreadable,
-			LimitationDeclarationSignerUnverified, LimitationDeclarationSignerNotAllowed, LimitationOwnerDeclarationUnverified:
+		if slices.Contains(partialCodes, l.Code) {
 			return CompletenessPartial
 		}
 	}
@@ -3941,6 +3944,26 @@ func completenessExcept(snap *FleetSnapshot, skip ...string) Completeness {
 		return CompletenessEmpty
 	}
 	return CompletenessComplete
+}
+
+// partialCodes are the limitations that make a snapshot partial whatever
+// its sources say.
+var partialCodes = []string{LimitationExternalCatalogUnavailable, LimitationInferredRecordUnreadable,
+	LimitationDeclarationSignerUnverified, LimitationDeclarationSignerNotAllowed, LimitationOwnerDeclarationUnverified}
+
+// MakesPartial reports whether l is one of the reasons s reads partial: a
+// limitation that makes any snapshot partial, one a degraded source wrote
+// (an advisory source never degrades), a source's own limitation for a
+// source the snapshot does not list, or what a restricted view hides. A limitation that only describes the answer
+// (a superseded contribution, an unresolved dependency) is no reason.
+func (s *FleetSnapshot) MakesPartial(l Limitation) bool {
+	if slices.Contains(partialCodes, l.Code) || l.Code == LimitationHiddenByPermissions || l.Code == LimitationClusterHidden {
+		return true
+	}
+	if i := slices.IndexFunc(s.Sources, func(st SourceState) bool { return st.ID == l.Source }); i >= 0 {
+		return s.Sources[i].degraded()
+	}
+	return l.Code == LimitationSourceUnavailable || l.Code == LimitationSourceStale || l.Code == LimitationSourcePartial
 }
 
 // degradedLimitations turns non-available source states into stale/partial
@@ -4082,4 +4105,19 @@ func setDifferences(rev *ContractRevision, c *contract.Contract, fsys fs.FS) {
 		return
 	}
 	rev.differences, rev.differencesTotal, _ = boundSlice(diffs, MaxDetailPreview)
+}
+
+// ingestPlatformFacts folds the platform-wide facts one source's collection
+// carries into snap: offering observations, the first platform map, the
+// brownfield targets, the provider configs and the stage ties.
+func ingestPlatformFacts(snap *FleetSnapshot, srcID string, col *Collection) {
+	ingestOfferingObservations(snap, col.Offerings)
+	if snap.PlatformMap == nil {
+		snap.PlatformMap = col.PlatformMap
+	}
+	snap.Brownfield = append(snap.Brownfield, col.Brownfield...)
+	snap.providerConfigs = append(snap.providerConfigs, col.ProviderConfigs...)
+	for _, t := range col.StageTies {
+		snap.stageTies = append(snap.stageTies, sourcedStageTie{srcID, t})
+	}
 }

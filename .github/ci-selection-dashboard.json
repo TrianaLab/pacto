@@ -1,0 +1,724 @@
+{
+  "inputs": [
+    "pkg/dashboard/**",
+    "internal/cli/testdata/agent-paths.yaml",
+    "examples/demo/**",
+    "examples/story/**",
+    "pkg/doc/**",
+    "internal/cli/doc.go",
+    ".github/ci-selection-dashboard.json"
+  ],
+  "full": [
+    "pkg/dashboard/frontend/package.json",
+    "pkg/dashboard/frontend/package-lock.json",
+    "pkg/dashboard/frontend/*.config.*",
+    "pkg/dashboard/frontend/tsconfig.json",
+    "pkg/dashboard/frontend/src/test-setup.ts"
+  ],
+  "e2e": [
+    {
+      "leg": "layout",
+      "shard": 1,
+      "of": 6
+    },
+    {
+      "leg": "layout",
+      "shard": 2,
+      "of": 6
+    },
+    {
+      "leg": "layout",
+      "shard": 3,
+      "of": 6
+    },
+    {
+      "leg": "layout",
+      "shard": 4,
+      "of": 6
+    },
+    {
+      "leg": "layout",
+      "shard": 5,
+      "of": 6
+    },
+    {
+      "leg": "layout",
+      "shard": 6,
+      "of": 6
+    },
+    {
+      "leg": "rest",
+      "shard": 1,
+      "of": 3
+    },
+    {
+      "leg": "rest",
+      "shard": 2,
+      "of": 3
+    },
+    {
+      "leg": "rest",
+      "shard": 3,
+      "of": 3
+    },
+    {
+      "leg": "scale",
+      "shard": 1,
+      "of": 4
+    },
+    {
+      "leg": "scale",
+      "shard": 2,
+      "of": 4
+    },
+    {
+      "leg": "scale",
+      "shard": 3,
+      "of": 4
+    },
+    {
+      "leg": "scale",
+      "shard": 4,
+      "of": 4
+    }
+  ],
+  "routes": {
+    "audit": {
+      "views": [
+        "AuditView"
+      ],
+      "specs": [
+        "e2e/audit-evidence.spec.ts",
+        "e2e/audit.spec.ts"
+      ]
+    },
+    "build": {
+      "views": [
+        "BuildView"
+      ],
+      "specs": [
+        "e2e/frame.spec.ts"
+      ]
+    },
+    "delivery": {
+      "views": [
+        "DeliveryInboxView"
+      ],
+      "specs": [
+        "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/offline-export.spec.ts",
+        "e2e/webkit.spec.ts"
+      ]
+    },
+    "delivery/autonomy": {
+      "views": [
+        "DeliveryAutonomyView"
+      ],
+      "specs": [
+        "e2e/delivery.spec.ts",
+        "e2e/demo-delivery.spec.ts"
+      ]
+    },
+    "delivery/changes": {
+      "views": [
+        "DeliveryChangeView"
+      ],
+      "specs": [
+        "e2e/adoption.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/live-queue.spec.ts",
+        "e2e/multi-cluster.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/provisioning.spec.ts",
+        "e2e/safe-actions.spec.ts"
+      ]
+    },
+    "delivery/environments": {
+      "views": [
+        "DeliveryEnvironmentsView"
+      ],
+      "specs": [
+        "e2e/adoption.spec.ts",
+        "e2e/delivery-environments-ladder.spec.ts",
+        "e2e/delivery-values.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-adoption.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/problem-drill.spec.ts",
+        "e2e/safe-actions.spec.ts"
+      ]
+    },
+    "delivery/history": {
+      "views": [
+        "DeliveryHistoryView"
+      ],
+      "specs": [
+        "e2e/act-from-investigation.spec.ts",
+        "e2e/changes.spec.ts",
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/delivery-values.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/multi-cluster.spec.ts"
+      ]
+    },
+    "delivery/inbox": {
+      "views": [
+        "DeliveryInboxView"
+      ],
+      "specs": [
+        "e2e/csp.spec.ts",
+        "e2e/delivery-environments-ladder.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/keyboard.spec.ts",
+        "e2e/live-queue.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/problem-drill.spec.ts",
+        "e2e/publisher-trust.spec.ts"
+      ]
+    },
+    "delivery/publish": {
+      "views": [
+        "DeliveryPublishView"
+      ],
+      "specs": [
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/provisioning.spec.ts",
+        "e2e/publisher-trust.spec.ts"
+      ]
+    },
+    "delivery/stages": {
+      "views": [
+        "StageView"
+      ],
+      "specs": [
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/stage-cluster.spec.ts"
+      ]
+    },
+    "diff": {
+      "views": [
+        "DiffView"
+      ],
+      "specs": [
+        "e2e/demo.spec.ts",
+        "e2e/headings.spec.ts"
+      ]
+    },
+    "fleet": {
+      "views": [
+        "FleetOverview"
+      ],
+      "specs": [
+        "e2e/adoption.spec.ts",
+        "e2e/audit.spec.ts",
+        "e2e/data-sources.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-adoption.spec.ts",
+        "e2e/demo-delivery.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/domains.spec.ts",
+        "e2e/entity-figures.spec.ts",
+        "e2e/externals.spec.ts",
+        "e2e/first-value.spec.ts",
+        "e2e/fleet-ia.spec.ts",
+        "e2e/fleet-map.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/graph-state.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/home.spec.ts",
+        "e2e/impact-figure.spec.ts",
+        "e2e/inferred-services.spec.ts",
+        "e2e/inventory-acceptance.spec.ts",
+        "e2e/inventory-numbers.spec.ts",
+        "e2e/keyboard.spec.ts",
+        "e2e/lazy-reserve.spec.ts",
+        "e2e/managed-resources.spec.ts",
+        "e2e/minimal-contract.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/my-work.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/offerings.spec.ts",
+        "e2e/org-health.spec.ts",
+        "e2e/owners.spec.ts",
+        "e2e/parity.spec.ts",
+        "e2e/portal.spec.ts",
+        "e2e/product-pages.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/viz-acceptance.spec.ts",
+        "e2e/watched-namespaces.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/attention": {
+      "views": [
+        "FleetOverview"
+      ],
+      "specs": [
+        "e2e/claim.spec.ts",
+        "e2e/declare.spec.ts",
+        "e2e/fleet-map.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/inferred-contracts.spec.ts",
+        "e2e/inferred-services.spec.ts",
+        "e2e/member-links.spec.ts",
+        "e2e/offering-publisher.spec.ts",
+        "e2e/owners.spec.ts",
+        "e2e/problem-drill.spec.ts",
+        "e2e/product-pages.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/resources.spec.ts",
+        "e2e/swr.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/changes": {
+      "views": [
+        "ChangeAnalysisView"
+      ],
+      "specs": [
+        "e2e/accept.spec.ts",
+        "e2e/act-from-investigation.spec.ts",
+        "e2e/changes.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/externals.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/impact-events.spec.ts",
+        "e2e/impact-figure.spec.ts",
+        "e2e/inferred-record.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/multi-cluster.spec.ts",
+        "e2e/offerings.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/viz-acceptance.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/clusters": {
+      "views": [
+        "ClusterView"
+      ],
+      "specs": [
+        "e2e/frame.spec.ts",
+        "e2e/stage-cluster.spec.ts"
+      ]
+    },
+    "fleet/domains": {
+      "views": [
+        "FleetOverview",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/domains.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/org-health.spec.ts"
+      ]
+    },
+    "fleet/environments": {
+      "views": [
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/environments.spec.ts"
+      ]
+    },
+    "fleet/externals": {
+      "views": [
+        "FleetOverview",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/claim.spec.ts",
+        "e2e/externals-recognized.spec.ts",
+        "e2e/externals.spec.ts",
+        "e2e/folder-externals.spec.ts",
+        "e2e/inferred-contracts.spec.ts",
+        "e2e/managed-resources.spec.ts"
+      ]
+    },
+    "fleet/feed": {
+      "views": [
+        "FeedView"
+      ],
+      "specs": [
+        "e2e/feed.spec.ts"
+      ]
+    },
+    "fleet/golden-paths": {
+      "views": [
+        "FleetGoldenPathsView"
+      ],
+      "specs": [
+        "e2e/declare.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/golden-paths.spec.ts",
+        "e2e/offering-publisher.spec.ts"
+      ]
+    },
+    "fleet/graph": {
+      "views": [
+        "GraphView"
+      ],
+      "specs": [
+        "e2e/cluster-identity.spec.ts",
+        "e2e/csp.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/externals-recognized.spec.ts",
+        "e2e/externals.spec.ts",
+        "e2e/fleet-map.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/graph-state.spec.ts",
+        "e2e/graph-visual.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/keyboard.spec.ts",
+        "e2e/managed-resources.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/impact": {
+      "views": [
+        "ChangeAnalysisView"
+      ],
+      "specs": []
+    },
+    "fleet/offerings": {
+      "views": [
+        "FleetOfferingsView",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/demo.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/inferred-edges.spec.ts",
+        "e2e/inferred-offerings.spec.ts",
+        "e2e/keyboard.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/offering-publisher.spec.ts",
+        "e2e/offering-targets.spec.ts",
+        "e2e/offerings-imported.spec.ts",
+        "e2e/offerings.spec.ts"
+      ]
+    },
+    "fleet/owners": {
+      "views": [
+        "FleetOverview",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/changes.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/owners.spec.ts",
+        "e2e/product-pages.spec.ts",
+        "e2e/team-person.spec.ts",
+        "e2e/viz-acceptance.spec.ts"
+      ]
+    },
+    "fleet/people": {
+      "views": [
+        "PersonView"
+      ],
+      "specs": [
+        "e2e/headings.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/repositories": {
+      "views": [
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/product-scale.spec.ts",
+        "e2e/repositories.spec.ts"
+      ]
+    },
+    "fleet/revisions": {
+      "views": [
+        "FleetEntityListView",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/act-from-investigation.spec.ts",
+        "e2e/changes.spec.ts",
+        "e2e/contract-behind.spec.ts",
+        "e2e/contract-records.spec.ts",
+        "e2e/declaration.spec.ts",
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/entity-figures.spec.ts",
+        "e2e/extension-evidence.spec.ts",
+        "e2e/folder-discovery.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/history-scale.spec.ts",
+        "e2e/inferred-record.spec.ts",
+        "e2e/inventory-acceptance.spec.ts",
+        "e2e/minimal-contract.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/publisher-trust.spec.ts",
+        "e2e/service-environments.spec.ts",
+        "e2e/swr.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/viz-acceptance.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/services": {
+      "views": [
+        "FleetOverview",
+        "RepositoryLensView",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/adoption.spec.ts",
+        "e2e/attested-owner.spec.ts",
+        "e2e/changes.spec.ts",
+        "e2e/contributions.spec.ts",
+        "e2e/create-service.spec.ts",
+        "e2e/declare.spec.ts",
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/delivery.spec.ts",
+        "e2e/demo-adoption.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/folder-externals.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/impact-events.spec.ts",
+        "e2e/inferred-edges.spec.ts",
+        "e2e/inferred-handover.spec.ts",
+        "e2e/inferred-record.spec.ts",
+        "e2e/inferred-services.spec.ts",
+        "e2e/inventory-acceptance.spec.ts",
+        "e2e/keyboard.spec.ts",
+        "e2e/linked-workload.spec.ts",
+        "e2e/minimal-contract.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/multi-cluster.spec.ts",
+        "e2e/offering-publisher.spec.ts",
+        "e2e/offerings.spec.ts",
+        "e2e/owners.spec.ts",
+        "e2e/place.spec.ts",
+        "e2e/portal.spec.ts",
+        "e2e/product-pages.spec.ts",
+        "e2e/product-scale.spec.ts",
+        "e2e/provisioning.spec.ts",
+        "e2e/references.spec.ts",
+        "e2e/repositories.spec.ts",
+        "e2e/resources.spec.ts",
+        "e2e/service-context.spec.ts",
+        "e2e/service-environments.spec.ts",
+        "e2e/suggest.spec.ts",
+        "e2e/swr.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/viz-acceptance.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/sources": {
+      "views": [
+        "FleetSourcesView",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/cluster-candidates.spec.ts",
+        "e2e/cluster-join.spec.ts",
+        "e2e/contributions.spec.ts",
+        "e2e/data-sources.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/detected-cluster.spec.ts",
+        "e2e/environments.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/managed-resources.spec.ts",
+        "e2e/member-links.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/multi-cluster.spec.ts",
+        "e2e/narration.spec.ts",
+        "e2e/product-pages.spec.ts",
+        "e2e/repositories.spec.ts",
+        "e2e/stage-cluster.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/workspace-geometry.spec.ts"
+      ]
+    },
+    "fleet/targets": {
+      "views": [
+        "FleetEntityListView",
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/act-from-investigation.spec.ts",
+        "e2e/cluster-identity.spec.ts",
+        "e2e/contributions.spec.ts",
+        "e2e/delivery-lifecycle.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/linked-workload.spec.ts",
+        "e2e/mobile.spec.ts",
+        "e2e/multi-cluster.spec.ts",
+        "e2e/stage-cluster.spec.ts",
+        "e2e/typography.spec.ts"
+      ]
+    },
+    "glossary": {
+      "views": [
+        "GlossaryView"
+      ],
+      "specs": [
+        "e2e/frame.spec.ts",
+        "e2e/narration.spec.ts"
+      ]
+    },
+    "graph": {
+      "views": [
+        "GraphPageView"
+      ],
+      "specs": [
+        "e2e/contract-graph-external.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/headings.spec.ts"
+      ]
+    },
+    "impact": {
+      "views": [
+        "ChangeAnalysisView"
+      ],
+      "specs": []
+    },
+    "me": {
+      "views": [
+        "MyWorkView"
+      ],
+      "specs": [
+        "e2e/frame.spec.ts"
+      ]
+    },
+    "metrics": {
+      "views": [
+        "FleetMetricsView"
+      ],
+      "specs": [
+        "e2e/demo-metrics.spec.ts",
+        "e2e/frame.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/typography.spec.ts"
+      ]
+    },
+    "metrics/runs": {
+      "views": [
+        "RunsView"
+      ],
+      "specs": [
+        "e2e/frame.spec.ts",
+        "e2e/runs.spec.ts"
+      ]
+    },
+    "owners": {
+      "views": [
+        "OwnersView",
+        "OwnerDetailView",
+        "LegacyEntityRedirect"
+      ],
+      "specs": [
+        "e2e/demo.spec.ts",
+        "e2e/headings.spec.ts"
+      ]
+    },
+    "readiness": {
+      "views": [
+        "ReadinessView"
+      ],
+      "specs": [
+        "e2e/demo.spec.ts",
+        "e2e/headings.spec.ts"
+      ]
+    },
+    "repositories": {
+      "views": [
+        "FleetEntityView"
+      ],
+      "specs": [
+        "e2e/repositories.spec.ts"
+      ]
+    },
+    "services": {
+      "views": [
+        "ServiceListView",
+        "ServiceDetailView",
+        "DiffView",
+        "LegacyEntityRedirect"
+      ],
+      "specs": [
+        "e2e/delivery.spec.ts",
+        "e2e/demo.spec.ts",
+        "e2e/headings.spec.ts",
+        "e2e/inventory-numbers.spec.ts",
+        "e2e/offline-export.spec.ts",
+        "e2e/service-security.spec.ts",
+        "e2e/typography.spec.ts",
+        "e2e/webkit.spec.ts"
+      ]
+    },
+    "settings": {
+      "views": [
+        "SettingsView"
+      ],
+      "specs": [
+        "e2e/settings-vulnerabilities.spec.ts"
+      ]
+    },
+    "sources": {
+      "views": [
+        "NotFoundView"
+      ],
+      "specs": [
+        "e2e/sources-evidence.spec.ts"
+      ]
+    },
+    "traces": {
+      "views": [
+        "NotFoundView"
+      ],
+      "specs": [
+        "e2e/delivery.spec.ts"
+      ]
+    },
+    "vulnerabilities": {
+      "views": [
+        "NotFoundView"
+      ],
+      "specs": [
+        "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/vulnerabilities.spec.ts"
+      ]
+    }
+  },
+  "anyRoute": [
+    "e2e/audit-section.spec.ts",
+    "e2e/axe.spec.ts",
+    "e2e/kit.spec.ts",
+    "e2e/layout-matrix.spec.ts",
+    "e2e/mermaid.spec.ts",
+    "e2e/metrics.spec.ts",
+    "e2e/novice-journeys.spec.ts",
+    "e2e/palette.spec.ts",
+    "e2e/producers.spec.ts",
+    "e2e/proposed-ranges.spec.ts",
+    "e2e/responsive.spec.ts",
+    "e2e/rich-fleet.spec.ts",
+    "e2e/settings.spec.ts",
+    "e2e/stress.spec.ts"
+  ]
+}

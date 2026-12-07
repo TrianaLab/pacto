@@ -523,3 +523,32 @@ func TestOwnerLabelContactsOnly(t *testing.T) {
 		t.Errorf("row owner = %q", got)
 	}
 }
+
+// TestInvalidOfferingIsNamed: a service that declares an offering only in a
+// revision that does not validate has no offering row, so the offering
+// list names it OFFERING_INVALID and reads partial instead of silently
+// leaving it out; an inferred offering list does not.
+func TestInvalidOfferingIsNamed(t *testing.T) {
+	q := rowFleet(t)
+	mq := q.snap.Services[NewServiceKeyDomain(acme, "mq")]
+	mq.Offering = ""
+	for _, r := range q.revisionsOf(mq) {
+		r.validated, r.Valid = true, false
+	}
+	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(l.Meta.Limitations, func(x Limitation) bool { return x.Code == LimitationOfferingInvalid })
+	want := "mq declares the offering queue only in revisions that do not validate"
+	if i < 0 || l.Meta.Completeness != CompletenessPartial || !strings.HasPrefix(l.Meta.Limitations[i].Message, want) {
+		t.Fatalf("%s %+v", l.Meta.Completeness, l.Meta.Limitations)
+	}
+	if _, listed := offeringRows(t, q, EntityFilter{})["queue"]; listed {
+		t.Error("an offering read from an invalid revision is a row")
+	}
+	inf, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Declaration: DeclarationInferred})
+	if err != nil || hasLimitation(inf.Meta.Limitations, LimitationOfferingInvalid) {
+		t.Fatalf("an inferred list: %v %+v", err, inf.Meta.Limitations)
+	}
+}

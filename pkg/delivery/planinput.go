@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -43,6 +45,15 @@ type PlanSources interface {
 	// Offerings checks, under the installation's publisher rules, the
 	// signature of the offering each configuration reference in refs names.
 	Offerings(ctx context.Context, stage StageObject, refs []string) []OfferingRevision
+	// AdapterProofs reads, under the installation's trust, the
+	// conformance proofs attached to each adapter ref in refs, the
+	// adapter's publisher and, for a brownfield proof, the target as the
+	// cluster holds it now. A reader that reads none says so in Err.
+	AdapterProofs(ctx context.Context, stage StageObject, refs []string) []AdapterProofs
+	// Interfaces is what resolves the configurations that reference a
+	// canonical interface (InterfaceReader), with Why set when it reads
+	// none: they stay unknown then.
+	Interfaces(ctx context.Context, stage StageObject) InterfaceReader
 	// Provisioned reads the provisioning reports providers' adapters sent,
 	// and why they are not all read ("" when they are): with no report
 	// source Pacto cannot tell who else uses a resource.
@@ -62,6 +73,14 @@ type PlanSources interface {
 	// bundle and the exceptions that cover it (PlanInput.Vulnerabilities),
 	// with the reader's own registry client and publisher trust.
 	Vulnerabilities(ctx context.Context, stage StageObject, to Revision) (vuln.Evidence, []vuln.Exception)
+	// ErrorBudget reads the error budget of the Stage's service in its
+	// environment from the named source ("" for the default order), with
+	// the reader's own sources: one that reads none answers it unknown.
+	ErrorBudget(ctx context.Context, stage StageObject, source string) ErrorBudget
+	// PeerStages are the Stages of the Stage's service in its environment
+	// that other member clusters record, read from their signed streams
+	// (PlanInput.PeerStages); none, nil error, where no member is read.
+	PeerStages(ctx context.Context, stage StageObject) ([]StageObject, error)
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -73,6 +92,7 @@ type PlanSources interface {
 // PlanFor asks, for that gate or the objects diff: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
+		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)
@@ -82,6 +102,10 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	}
 	if spec.Type == TypeAutonomy {
 		assembleAutonomy(ctx, src, stage, &in)
+		return in, nil
+	}
+	if spec.Type == TypeRotateSecret && stage.Status.Pointer != "" {
+		_, in.Rotated = src.Revisions(ctx, stage, "", stage.Status.Pointer)
 		return in, nil
 	}
 	if spec.Type == TypeAutonomyRamp {
@@ -109,6 +133,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	if spec.Type == TypePromote {
 		promoteReads(ctx, src, stage, &in)
 		in.Place = src.Place(ctx)
+		in.PeerStages, in.PeerStagesErr = src.PeerStages(ctx, stage)
 	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)
@@ -136,9 +161,11 @@ func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
 // promoteReads sets what only a promote reads once both sides are read: the
 // revision its provision plans from and, on a Stage that opts into
 // pacto.vulnerabilities, a read of the incoming revision's evidence the gate
-// makes when it asks.
+// makes when it asks, and the read of the error budget a budget gate makes
+// when it asks.
 func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
 	in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	in.ErrorBudget = func(ctx context.Context, source string) ErrorBudget { return src.ErrorBudget(ctx, stage, source) }
 	if stage.Spec.Gates.Vulnerabilities != nil {
 		to := in.To
 		in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {
@@ -221,8 +248,15 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	} else if err := assembleRunning(ctx, src, &in, stage, pactos, listErr); err != nil {
 		return in, err
 	}
+	if referencesAnInterface(in.From, in.To) {
+		ir, env := src.Interfaces(ctx, stage), stage.Spec.Environment
+		in.From, in.To = ResolveInterfaces(ctx, in.From, env, ir), ResolveInterfaces(ctx, in.To, env, ir)
+	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	if refs := adapterRefs(in.To); len(refs) > 0 {
+		in.Adapters = src.AdapterProofs(ctx, stage, refs)
+	}
 	in.Place = src.Place(ctx)
 	raws, why := src.Provisioned(ctx)
 	col := &fleet.Collection{Provisioning: raws}
@@ -231,6 +265,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	}
 	in.StatusValues, in.Provisioned = StatusValues(pactos), raws
 	sides := []Revision{in.From, in.To}
+	sides = append(sides, offeringSides(sides...)...)
 	if in.Spec.Params.Sandbox != nil {
 		sides = nil // a sandbox's revision is no service's
 	}
@@ -270,6 +305,29 @@ func assembleRunning(ctx context.Context, src PlanSources, in *PlanInput, stage 
 		}
 	}
 	return nil
+}
+
+// offeringSides are the providers the configuration references of revs
+// resolved to, as revisions of the snapshot, sorted and once each: a
+// provider's report about a configuration matches only a use whose provider
+// the snapshot holds, so without them every such report would be dropped.
+func offeringSides(revs ...Revision) []Revision {
+	byRef := map[string]Revision{}
+	for _, rev := range revs {
+		for _, r := range rev.ConfigRefs {
+			repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(r.Ref))
+			if r.Provider == nil || r.Err != nil || digest == "" {
+				continue
+			}
+			ref := "oci://" + repo + "@" + digest
+			byRef[ref] = Revision{ContractRef: ref, Digest: digest, Bundle: &contract.Bundle{Contract: r.Provider, FS: r.ProviderFS}}
+		}
+	}
+	out := make([]Revision, 0, len(byRef))
+	for _, ref := range slices.Sorted(maps.Keys(byRef)) {
+		out = append(out, byRef[ref])
+	}
+	return out
 }
 
 // offeringRefs is every configuration reference of the revisions that

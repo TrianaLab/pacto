@@ -1,0 +1,8 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata: {name: queue-nats-jetstream}
+spec:
+  crossplane: {version: ">=v2.0.0"}
+  dependsOn:
+    - configuration: ghcr.io/trianalab/pacto/catalog/crossplane/queue
+      version: "2.0.0"

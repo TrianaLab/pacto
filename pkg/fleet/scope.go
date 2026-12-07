@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // NamespaceScopeLimitation says which namespaces source watches and that the
@@ -16,11 +18,11 @@ func NamespaceScopeLimitation(source string, names []string, hidden int) Limitat
 	var watches string
 	switch {
 	case hidden == 0:
-		watches = countNamespaces(len(names)) + " (" + joinNames(names) + ")"
+		watches = words.Count(len(names), "namespace", "namespaces") + " (" + joinNames(names) + ")"
 	case len(names) == 0:
-		watches = countNamespaces(hidden) + " you may not read"
+		watches = words.Count(hidden, "namespace", "namespaces") + " you may not read"
 	default:
-		watches = countNamespaces(len(names)) + " you may read (" + joinNames(names) + ") and " + strconv.Itoa(hidden) + " more"
+		watches = words.Count(len(names), "namespace", "namespaces") + " you may read (" + joinNames(names) + ") and " + strconv.Itoa(hidden) + " more"
 	}
 	return Limitation{
 		Code: LimitationK8sNamespaceScoped, Source: source,
@@ -51,13 +53,6 @@ func unreadableNamespace(l Limitation) (string, bool) {
 	_, rest, ok := strings.Cut(l.Message, unreadablePhrase)
 	ns, _, _ := strings.Cut(rest, ":")
 	return ns, ok && ns != ""
-}
-
-func countNamespaces(n int) string {
-	if n == 1 {
-		return "1 namespace"
-	}
-	return strconv.Itoa(n) + " namespaces"
 }
 
 // joinNames joins names with commas and a final "and"; more than 4 show the

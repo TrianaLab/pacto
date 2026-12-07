@@ -246,9 +246,6 @@ func TestReplacementLineObserved(t *testing.T) {
 	if got := l.Line(fixedNow()); got != "observed: pacto.trianalab.io/contract oci://r/p:1; no Pacto" {
 		t.Errorf("link line %q", got)
 	}
-	if got := shortDigestOf("sha256:ab"); got != "sha256:ab" {
-		t.Errorf("short %q", got)
-	}
 }
 
 func allVisible(string, string) bool           { return true }

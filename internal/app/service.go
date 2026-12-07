@@ -32,8 +32,9 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
-	// Availability reads the platform map: the offerings each environment
-	// of each ladder offers. Nil reads none, so availability is unknown.
+	// Availability, when set, replaces the platform map's offerings per
+	// environment of each ladder; nil reads the map the caller read, or the
+	// one published under the caller's registry.
 	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
@@ -60,6 +61,15 @@ type Service struct {
 	sys sysDeps
 	// catalogs remembers the external catalog checks and pulls across builds.
 	catalogs catalogLoader
+	// fleetState is what the fleet build remembers across builds.
+	fleetState
+}
+
+// fleetState holds the caches the operational-graph build reads through: the
+// fleet sub-service of Service. Its zero value is ready, so a Service built as
+// a struct literal has it; the methods that orchestrate a build stay on
+// Service because they read its exported dependencies.
+type fleetState struct {
 	// snapshots remembers the target snapshot bundles read across builds.
 	snapshots targetSnapshotCache
 	// joinRecords remembers the cluster join records read across builds, and
@@ -131,6 +141,10 @@ type sysDeps struct {
 	statsRepo func(path string) (*remote.Repository, error)
 	// login is the person's interactive Sigstore login `pacto block publish` signs with.
 	login func(context.Context, declareLogin) (string, error)
+	// droppedInUse is the composite resources of the cluster dyn reads that
+	// name a Composition the Configuration installed and pkg no longer
+	// ships; nil reads them through the producer package reader.
+	droppedInUse func(ctx context.Context, dyn dynamic.Interface, configuration, pkg string) ([]string, error)
 }
 
 // env is sys with every unset field at its production default.

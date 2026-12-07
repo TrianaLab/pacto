@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -234,12 +235,12 @@ func TestFluxGateReadsSelectorDeclarations(t *testing.T) {
 	nsObj.SetName(ns)
 	nsObj.SetLabels(map[string]string{"platform": "payments"})
 	g, c := newFluxGate(t, append(blockedWorld(), ks, nsObj)...)
-	g.GateSelector = labels.SelectorFromSet(labels.Set{"gated": "true"})
+	g.Scope.Object = labels.SelectorFromSet(labels.Set{"gated": "true"})
 	g.Resync(context.Background())
 	if a, _ := g.Last(paymentsKsObject); a.DeclaredBy != delivery.DeclaredBySelector {
 		t.Fatalf("%+v", a)
 	}
-	g.GateSelector, g.GateNamespaceSelector = nil, labels.SelectorFromSet(labels.Set{"platform": "payments"})
+	g.Scope = declscope.Scope{Namespace: labels.SelectorFromSet(labels.Set{"platform": "payments"})}
 	g.Resync(context.Background())
 	if a, _ := g.Last(paymentsKsObject); a.DeclaredBy != delivery.DeclaredByNamespace {
 		t.Fatalf("%+v", a)
@@ -251,7 +252,7 @@ func TestFluxGateReadsSelectorDeclarations(t *testing.T) {
 
 func TestFluxGateWritesNothingOnUnreadNamespaces(t *testing.T) {
 	g, c := newFluxGate(t, append(blockedWorld(), gatedKs(nil, false))...)
-	g.GateNamespaceSelector = labels.Everything()
+	g.Scope.Namespace = labels.Everything()
 	g.Client = interceptor.NewClient(c.(client.WithWatch), interceptor.Funcs{List: func(ctx context.Context, cl client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
 		if u, ok := l.(*unstructured.UnstructuredList); ok && u.GetKind() == "NamespaceList" {
 			return errors.New("forbidden")

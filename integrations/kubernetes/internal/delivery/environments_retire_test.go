@@ -133,7 +133,7 @@ func TestMaxLifetimeRetiresBeforeExpires(t *testing.T) {
 	for i := range st.Objects {
 		st.Objects[i].CreatedAt = "2026-11-19T00:00:00Z"
 	}
-	if err := pe.r.writeState(t.Context(), st); err != nil {
+	if err := pe.r.store().writeState(t.Context(), st); err != nil {
 		t.Fatal(err)
 	}
 	pe.at(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
@@ -148,6 +148,29 @@ func TestMaxLifetimeRetiresBeforeExpires(t *testing.T) {
 	}
 	if e := pe.entry(t, "payments-production", "payments-production"); e == nil || e.RetiringSince != "" {
 		t.Fatalf("production %+v", e)
+	}
+}
+
+// TestExpiredEnvironmentsRetiredOnStart pins that a temporary environment
+// whose expiry and grace both passed while the operator was down is retired
+// on the first pass after start: the retiring mark is the expiry, never the
+// time a pass first saw it (sec-c S-18).
+func TestExpiredEnvironmentsRetiredOnStart(t *testing.T) {
+	pe := twoRungs(t, nil)
+	pe.contractOf("payments").Environments = []contract.Environment{
+		{Name: "staging", Lifetime: contract.EnvironmentTemporary, Expires: "2026-11-20T00:00:00Z"}, {Name: "production"}}
+	pe.at(time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	pe.seed(t, "payments-staging", "payments-staging")
+	// The operator is down until 2026-12-01: a pass reads its state from the
+	// cluster, never from memory, so the next pass is the first after start.
+	pe.at(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	if pe.has(t, &dv1.Stage{}, "payments-staging", "payments-staging") {
+		t.Fatal("an environment that expired while the operator was down survived the first pass")
+	}
+	if !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+		t.Fatal("production retired")
 	}
 }
 
@@ -245,14 +268,14 @@ func TestRetireKeepsWhatIsNotPactos(t *testing.T) {
 	// another UID stands for the Stage Pacto created.
 	o := managedObject{Kind: kindStage, Namespace: "payments-production", Name: "payments-production", UID: "older",
 		Service: "payments", Domain: pe.root, Environment: "production", RetiringSince: "2026-11-01T00:00:00Z"}
-	if err := pe.r.deleteOwned(t.Context(), o); err != nil { // gone: nothing to do
+	if err := pe.r.store().deleteOwned(t.Context(), o); err != nil { // gone: nothing to do
 		t.Fatal(err)
 	}
 	s.ResourceVersion = ""
 	if err := pe.c.Create(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.deleteOwned(t.Context(), o); err != nil || !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+	if err := pe.r.store().deleteOwned(t.Context(), o); err != nil || !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
 		t.Fatalf("deleted a Stage not Pacto's: %v", err)
 	}
 }
@@ -384,7 +407,7 @@ func TestServiceGoneFromIndexRetires(t *testing.T) {
 func (pe *placeEnv) seed(t *testing.T, ns, name string) *dv1.Stage {
 	t.Helper()
 	s := pe.stage(t, ns, name)
-	s.Status.Stream.ID = "cid/" + ns + "/" + name
+	s.Status.Stream.ID, s.Status.Cluster.ID = "cid/"+ns+"/"+name, "cid"
 	if err := pe.c.Update(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +489,7 @@ func (pe *placeEnv) writeState(t *testing.T, s managedState) {
 		Data: map[string]string{"rows.json": "[]"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.writeState(t.Context(), s); err != nil {
+	if err := pe.r.store().writeState(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
 }

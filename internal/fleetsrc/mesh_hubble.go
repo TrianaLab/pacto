@@ -34,6 +34,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Bounds of a Hubble read. ponytail: each is fixed; a value only when a
@@ -236,21 +237,21 @@ func (r hubbleRead) edges(id string, asOf time.Time, namespaces []string) ([]fle
 	}
 	start := r.shortestSpan()
 	kept := asOf.Sub(start)
-	add(fleet.LimitationMeshCoveragePartial, r.unavailable > 0, countOf(int(r.unavailable), "node", "nodes")+" not reachable through Hubble Relay")
+	add(fleet.LimitationMeshCoveragePartial, r.unavailable > 0, words.Count(int(r.unavailable), "node", "nodes")+" not reachable through Hubble Relay")
 	add(fleet.LimitationMeshCoveragePartial, !r.nodesKnown, "Hubble Relay did not say how many nodes it reaches")
-	add(fleet.LimitationMeshCoveragePartial, r.lost > 0, countOf(int(r.lost), "flow was", "flows were")+" lost before Hubble Relay could serve them")
+	add(fleet.LimitationMeshCoveragePartial, r.lost > 0, words.Count(int(r.lost), "flow was", "flows were")+" lost before Hubble Relay could serve them")
 	add(fleet.LimitationMeshTelemetryUnread, r.full, "only the newest "+strconv.Itoa(maxHubbleFlows)+" flows of the last hour were read")
 	add(fleet.LimitationMeshTelemetryUnread, start.IsZero(), "Hubble Relay served no flow for the last hour")
 	add(fleet.LimitationMeshCoveragePartial, !r.full && !start.IsZero() && kept < meshWindow-hubbleWindowSlack,
-		"Hubble Relay kept only the last "+countOf(max(1, int(kept/time.Minute)), "minute", "minutes")+" of flows")
+		"Hubble Relay kept only the last "+words.Count(max(1, int(kept/time.Minute)), "minute", "minutes")+" of flows")
 	edges, cross, out, clusters, undirected := flowEdges(r.flows, namespaces)
 	egress, worldOut, unnamed, capped := worldEdges(r.flows, namespaces)
 	edges, out = append(edges, egress...), out+worldOut
-	add(fleet.LimitationMeshCallsUnattributed, undirected > 0, countOf(undirected, "flow", "flows")+" had no request direction")
-	add(fleet.LimitationMeshCallsUnattributed, out > 0, countOf(out, "flow reaches", "flows reach")+" namespaces this installation does not read")
-	add(fleet.LimitationMeshCallsUnattributed, unnamed > 0, countOf(unnamed, "flow", "flows")+" left the cluster with no name; enable DNS visibility for egress names")
+	add(fleet.LimitationMeshCallsUnattributed, undirected > 0, words.Count(undirected, "flow", "flows")+" had no request direction")
+	add(fleet.LimitationMeshCallsUnattributed, out > 0, words.Count(out, "flow reaches", "flows reach")+" namespaces this installation does not read")
+	add(fleet.LimitationMeshCallsUnattributed, unnamed > 0, words.Count(unnamed, "flow", "flows")+" left the cluster with no name; enable DNS visibility for egress names")
 	add(fleet.LimitationEgressSeriesCap, capped, egressCapText)
-	add(fleet.LimitationMeshCallsUnattributed, cross > 0, countOf(cross, "cross-cluster flow was", "cross-cluster flows were")+" not attributed")
+	add(fleet.LimitationMeshCallsUnattributed, cross > 0, words.Count(cross, "cross-cluster flow was", "cross-cluster flows were")+" not attributed")
 	// Build qualifies every end with this source's cluster, so the flows of
 	// several clusters cannot be told apart: no edge, as for Prometheus.
 	add(fleet.LimitationMeshTelemetryUnread, clusters > 1, "Hubble Relay holds flows of several clusters; Pacto cannot tell which is this one")

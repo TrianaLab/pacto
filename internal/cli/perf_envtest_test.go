@@ -154,6 +154,9 @@ func (perfRegistry) Layer(context.Context, string, int64) (string, []byte, error
 
 func (perfRegistry) Resolve(context.Context, string) (string, error) { return "", nil }
 
+// ListTags lists no tags: the perf fleet references no interface.
+func (perfRegistry) ListTags(context.Context, string) ([]string, error) { return nil, nil }
+
 // ── seeding ────────────────────────────────────────────────────────────
 
 // toU is v as an object of apiVersion and kind.
@@ -430,7 +433,7 @@ func perfDashboard(t testing.TB, cp *controlPlane, cnt *counter, q *atomic.Point
 			// The identity layer names the person from the ID token's claims.
 			return authn.State{SignedIn: tok != "", Token: tok, Person: authn.Claims{}.Person(tok)}
 		},
-		revisions: map[string]delivery.Revision{}, reads: newReadCache()}
+		reads: newReadCache()}
 	id.viewer = authn.NewViewer(oneReview(clusterReview(cp.config(perfDashboardSA.token, 0), newClient, reviewCluster)))
 	o := dashboard.Options{UI: fstest.MapFS{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Fleet:     func(context.Context) (*fleet.Query, error) { return q.Load(), nil },

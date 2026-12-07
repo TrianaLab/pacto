@@ -139,7 +139,7 @@ func TestPublishersExceptions(t *testing.T) {
 		st := delivery.AcceptanceStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateAcceptance,
 			Subject: []delivery.Subject{{Name: repo, Digest: map[string]string{"sha256": h.Hex}}},
 			Predicate: delivery.AcceptanceRecord{Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), "payments")), Version: "1.0.0",
-				Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: "2099-12-31", Reason: "r"}}}
+				Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly), Reason: "r"}}}
 		payload, _ := json.Marshal(st)
 		b, err := w.signer(sigtest.Token(email, personIssuer)).Sign(t.Context(), delivery.PayloadType, payload)
 		must(t, err)
@@ -212,6 +212,33 @@ func TestPromoterPlansVulnerabilityGate(t *testing.T) {
 	u.drive("p2")
 	if reads != 0 {
 		t.Fatalf("an ungated Stage read evidence %d times", reads)
+	}
+}
+
+// TestPromoterGateLimitsFromSettings: the promoter plans the installation's
+// vulnerability settings from its policy: a Stage whose looser override
+// (critical) would admit a high finding is refused at the installation's
+// high, as TestGateLimitsParity's clients plan it.
+func TestPromoterGateLimitsFromSettings(t *testing.T) {
+	now := time.Now()
+	ev := vuln.Evidence{Images: []vuln.Image{{Digest: "sha256:img",
+		Inventories: []vuln.Item[vuln.Inventory]{{Time: now, Verdict: vuln.Verified, Value: vuln.Inventory{Packages: []vuln.Package{{Name: "openssl", Version: "3.0.7"}}}}},
+		Reports: []vuln.Item[vuln.Report]{{Time: now, Verdict: vuln.Verified, Value: vuln.Report{ScannedAt: now, Scanner: "grype",
+			Findings: []vuln.Finding{{ID: "CVE-2026-0002", Severity: vuln.SeverityHigh, Package: vuln.Package{Name: "openssl", Version: "3.0.7"}}}}}}}}}
+	e := baseEnv(t, nil)
+	e.op.Policy.Vulnerabilities = delivery.VulnerabilityDefaults{SeverityThreshold: "high", ScanMaxAge: "72h"}
+	e.op.Cluster.Vulnerabilities = func(context.Context, delivery.StageObject, delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+		return ev, nil
+	}
+	s := e.getStage()
+	s.Spec.Gates.Vulnerabilities = &delivery.VulnerabilityGate{MinSeverity: "critical"}
+	must(t, e.c.Update(context.Background(), s))
+	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, s.Spec)
+	e.create(op)
+	o := e.drive("p1")
+	if v := verdictOf(o.Status.Verdicts, delivery.GateVulnerabilities); v.Result != delivery.Fail || v.Citation["minSeverity"] != "high" || v.Citation["maxScanAge"] != "72h" {
+		t.Fatalf("the installation's limits apply: %+v (%s)", v, o.Status.Message)
 	}
 }
 

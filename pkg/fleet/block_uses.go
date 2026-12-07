@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -44,15 +45,16 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
 	if kind == block.KindOffering {
-		providers, hidden = nil, q.HiddenProviders(name)
-		for _, svc := range snap.Services {
-			if svc.Offering == name {
-				providers = append(providers, svc.Key)
-			}
-		}
+		providers, hidden = OfferingProviders(snap, name), q.HiddenProviders(name)
 	}
 	var out []block.Use
-	names := blockConsumers(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	var names []string
+	partial := ""
+	if kind == block.KindOffering {
+		out, partial = offeringUses(q, snap, providers)
+	} else {
+		names = blockConsumers(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	}
 	for _, n := range slices.Concat(names, blockCallers(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
@@ -61,7 +63,75 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
 	}
+	if partial != "" {
+		return out, &block.PartialUses{Uses: out, Reason: partial}
+	}
 	return out, nil
+}
+
+// OfferingProviders is every service of snap that provides the offering name.
+func OfferingProviders(snap *FleetSnapshot, name string) []ServiceKey {
+	var out []ServiceKey
+	for _, svc := range snap.Services {
+		if svc.Offering == name {
+			out = append(out, svc.Key)
+		}
+	}
+	return out
+}
+
+// offeringUses is a use per consumer of providers and environment it uses
+// the offering in: each environment its provisioning reads in, and ""
+// (it may be anywhere) when it declares none, sorted, and why the uses
+// were read in part ("" when whole, OfferingUsesOf).
+func offeringUses(q *Query, snap *FleetSnapshot, providers []ServiceKey) ([]block.Use, string) {
+	uses, partial := OfferingUsesOf(q, providers)
+	var out []block.Use
+	add := func(u block.Use) {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	for _, u := range uses {
+		for _, st := range u.Provisioning {
+			add(block.Use{Service: u.Consumer.Label, Environment: st.Environment})
+		}
+		if len(u.Provisioning) == 0 || DeclaresNoEnvironment(snap, ServiceKey(u.Consumer.Key)) {
+			add(block.Use{Service: u.Consumer.Label})
+		}
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment))
+	})
+	return out, partial
+}
+
+// OfferingUsesOf is every use of providers the fleet reports and why it is
+// partial ("" when whole): the limitations the read raises (providers
+// reporting provisioning or usage that conflict), each reason named, never
+// a use dropped.
+func OfferingUsesOf(q *Query, providers []ServiceKey) ([]OfferingUse, string) {
+	var out []OfferingUse
+	var reasons []string
+	for _, p := range providers {
+		uses, lims := q.UsesOf(p)
+		out = append(out, uses...)
+		for _, l := range lims {
+			reasons = append(reasons, l.Message)
+		}
+	}
+	return out, strings.Join(reasons, "; ")
+}
+
+// DeclaresNoEnvironment says the newest contract of the service key names
+// declares no environment, or is not read: it may run anywhere.
+func DeclaresNoEnvironment(snap *FleetSnapshot, key ServiceKey) bool {
+	rec := snap.Services[key]
+	if rec == nil {
+		return true
+	}
+	rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+	return rev == nil || len(rev.Contract.Environments) == 0
 }
 
 // importedUses is, for an imported catalog, each block imported from it (the
@@ -155,15 +225,34 @@ func readableCaller(name string) string {
 // ReadGap is why snap may miss a use, "" when it is complete or misses only
 // what the caller's permissions hide, which BlockUses counts.
 func ReadGap(snap *FleetSnapshot) string {
+	return gapIgnoring(snap, LimitationHiddenByPermissions)
+}
+
+// EnvironmentGap is why snap may not say whether an environment exists:
+// ReadGap, but an owner claim a revision makes is never one, since who owns
+// a service says nothing of which environments are declared.
+func EnvironmentGap(snap *FleetSnapshot) string {
+	return gapIgnoring(snap, LimitationHiddenByPermissions, LimitationOwnerDeclarationUnverified, LimitationOwnerDeclarationRefused)
+}
+
+// gapIgnoring is the first limitation that makes snap partial, skip aside:
+// "" when snap is complete or partial only for skip, and its completeness
+// when no limitation says why.
+func gapIgnoring(snap *FleetSnapshot, skip ...string) string {
 	if snap.Completeness == CompletenessComplete {
 		return ""
 	}
+	skipped := false
 	for _, l := range snap.Limitations {
-		if l.Code != LimitationHiddenByPermissions {
+		switch {
+		case !snap.MakesPartial(l):
+		case slices.Contains(skip, l.Code):
+			skipped = true
+		default:
 			return l.Message
 		}
 	}
-	if len(snap.Limitations) > 0 {
+	if skipped {
 		return ""
 	}
 	return string(cmp.Or(snap.Completeness, "unknown"))

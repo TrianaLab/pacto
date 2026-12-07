@@ -16,8 +16,10 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // memberPlanHub is how the hub, the current kubeconfig context, plans over the
@@ -29,10 +31,7 @@ func memberPlanHub(cmd *cobra.Command, d deps) (app.MemberPlanOptions, error) {
 		return app.MemberPlanOptions{}, errors.New("a member request reads the members from the registry: pass --registry")
 	}
 	ns, _ := cmd.Flags().GetString("delivery-namespace")
-	// --detected names the hub's detection, whose snapshot carries the
-	// recorder key and provisioning reports that judge automatic joins.
-	detected, _ := cmd.Flags().GetString("detected")
-	_, opts, err := hubJoins(cmd.Context(), d, "", registry, detected, ns)
+	_, opts, err := hubJoins(cmd.Context(), d, "", registry, "", ns)
 	if err != nil {
 		return app.MemberPlanOptions{}, err
 	}
@@ -73,7 +72,7 @@ func printMemberPlan(w io.Writer, p delivery.MemberPlan) {
 		if m.Stale {
 			line += "stale, "
 		}
-		line += strings.Join(slices.DeleteFunc([]string{m.State, short(m.Digest), m.Operation}, func(s string) bool { return s == "" }), " ")
+		line += strings.Join(slices.DeleteFunc([]string{m.State, pdigest.Short(m.Digest), m.Operation}, func(s string) bool { return s == "" }), " ")
 		if m.Reason != "" {
 			line += " (" + m.Reason + ")"
 		}
@@ -89,7 +88,7 @@ func printMemberPlan(w io.Writer, p delivery.MemberPlan) {
 		_, _ = fmt.Fprintf(w, "not placed: %s (%s): %s\n", u.Name, shortUID(u.UID), u.Reason)
 	}
 	if p.Hidden > 0 {
-		_, _ = fmt.Fprintf(w, "%s hidden: %s\n", plural(p.Hidden, "member"), p.HiddenReason)
+		_, _ = fmt.Fprintf(w, "%s hidden: %s\n", words.Count(p.Hidden, "member", "members"), p.HiddenReason)
 	}
 	for _, n := range p.Notes {
 		_, _ = fmt.Fprintf(w, "note: %s\n", n)
@@ -98,22 +97,6 @@ func printMemberPlan(w io.Writer, p delivery.MemberPlan) {
 	if p.Next != "" {
 		_, _ = fmt.Fprintf(w, "confirm with: %s\n", p.Next)
 	}
-}
-
-// short is a digest as a member line shows it.
-func short(d string) string {
-	if len(d) <= len("sha256:")+12 {
-		return d
-	}
-	return d[:len("sha256:")+12]
-}
-
-// plural is "1 word" or "n words".
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // memberRequested is one request propose --confirm signed and pushed.
@@ -162,7 +145,7 @@ func proposeMembers(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service
 	}
 	return formatResult(cmd, format, out, func() error {
 		for _, r := range out.Requests {
-			_, _ = fmt.Fprintf(w, "requested %s on %s as %s; recorded %s\n", short(req.To), r.Member, mr.user, r.Ref)
+			_, _ = fmt.Fprintf(w, "requested %s on %s as %s; recorded %s\n", pdigest.Short(req.To), r.Member, mr.user, r.Ref)
 			if r.Tag != "" {
 				_, _ = fmt.Fprintf(w, "pushed %s (write-once tag; registry has no Referrers)\n", r.Tag)
 			}
@@ -197,7 +180,7 @@ func (mr *memberRequests) build() ([]delivery.OperationRequest, error) {
 	issuer, _ := mr.cmd.Flags().GetString("issuer")
 	signer, ok := pickSigner(policy, issuer)
 	if !ok {
-		return nil, errors.New("pick the approver signer with --issuer; the hub's identity policy lists " + plural(len(policy.Signers), "signer"))
+		return nil, errors.New("pick the approver signer with --issuer; the hub's identity policy lists " + words.Count(len(policy.Signers), "signer", "signers"))
 	}
 	for _, m := range members {
 		if !slices.Contains(m.Requests.Issuers, signer.Issuer) {

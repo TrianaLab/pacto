@@ -10,10 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
@@ -71,7 +71,6 @@ var (
 	outcomes      = []string{OutcomePassed, OutcomeFailed, OutcomeUnverified, OutcomePublished, OutcomeUnchanged, OutcomeRefused}
 	verdicts      = []string{VerdictClear, VerdictBlocked, VerdictUnverified, VerdictRefused}
 	completeness  = []string{"complete", "partial", "empty"}
-	digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	errIncomplete = errors.New("consumers, completeness and asOf must be set together")
 )
 
@@ -232,7 +231,7 @@ type GateResult struct {
 // ID is the distinct-change key of a run:
 // "sha256:" + hex(sha256(kind|service|oldRevision|newRevision)).
 func ID(kind, service, oldRevision, newRevision string) string {
-	return "sha256:" + hexSum(kind+"|"+service+"|"+oldRevision+"|"+newRevision)
+	return digest.Of([]byte(kind + "|" + service + "|" + oldRevision + "|" + newRevision))
 }
 
 // AnchorTag is the tag that keeps service's anchor from being collected.
@@ -292,7 +291,7 @@ func validateIdentity(r Record) error {
 	switch {
 	case r.Version != Version:
 		return fmt.Errorf("version %q is not %s", r.Version, Version)
-	case r.Kind != KindOperation && !digestPattern.MatchString(r.ID):
+	case r.Kind != KindOperation && !digest.Valid(r.ID):
 		return fmt.Errorf("id %q is not sha256:<64 hex>", r.ID)
 	case r.Service == "":
 		return errors.New("service is empty")

@@ -11,7 +11,7 @@ spec:
   names: {kind: XPostgreSQL, plural: xpostgresqls}
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - name: v1
     served: true
     referenceable: true
     schema:
@@ -23,3 +23,7 @@ spec:
             type: object
             properties:
               storageGi: {type: integer, minimum: 10, maximum: 500}
+          status:
+            type: object
+            properties:
+              storageGi: {type: integer}

@@ -634,6 +634,30 @@ func TestWrapMismatchRaisesWrapFinding(t *testing.T) {
 	}
 }
 
+// TestWrapValuesUnobservableRaisesItsFinding: a Helm release's paths are
+// evidence captured at draft, never a mismatch with what runs: they raise
+// WrapValuesUnobservable naming the way forward; with none it raises
+// nothing, since the plan offers the switch to a person.
+func TestWrapValuesUnobservableRaisesItsFinding(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Mismatches, r.Wrap = []string{"replicaCount"}, "values-unobservable"
+	})}))
+	u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; st.Wrap != "values-unobservable" || st.Conformance != "" {
+		t.Fatalf("status = %+v", st)
+	}
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != "WrapValuesUnobservable" || items[0].NextStep == "" ||
+		!strings.Contains(items[0].Label, "differs from the values captured at draft at replicaCount") ||
+		!strings.Contains(items[0].Label, "re-capture the draft from what runs now, or edit the wrap's values to match") {
+		t.Errorf("items = %+v", items)
+	}
+	q = NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) { r.Wrap = "values-unobservable" })}))
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("captured values: items = %+v", items)
+	}
+}
+
 // TestProvisioningRecordCarriesExpiry: ingestion copies a report's expiry and
 // reason into its record and the status reads them; an invalid reason, or one
 // on a report that is not Observed, drops the record.
@@ -709,5 +733,37 @@ func TestFleetKeepsProducedCluster(t *testing.T) {
 	unobserved.Outcome, unobserved.Provider, unobserved.ExternalRef, unobserved.Phase = "Failed", "", "", ""
 	if s := provisioningSnap(t, 0, base, []RawProvisioning{unobserved}); len(s.Provisioning) != 0 {
 		t.Errorf("a cluster on a non-Observed report kept: %+v", s.Provisioning)
+	}
+}
+
+// The revision running in an environment speaks for its slot: orders 1.3.0
+// is published but runs nowhere in production, where 1.2.0 runs with a
+// Ready report, so production reads Ready; where 1.3.0 runs with no report
+// of its own, the slot reads Unknown, naming the revision that has none.
+func TestOfferingUseProvisioning_RunningRevision(t *testing.T) {
+	runs := func(version string) *Collection {
+		base := ordersFleet()
+		base.Targets = []RawTarget{{Scope: "shop", Kind: "Deployment", Name: "orders", Service: "orders", Domain: acme,
+			Digest: testDigest(acme, "orders", version), Labels: map[string]string{TargetEnvironmentLabel: "production"}}}
+		return base
+	}
+	old := []RawProvisioning{report(func(r *RawProvisioning) { r.Digest = testDigest(acme, "orders", "1.2.0") })}
+	for _, tc := range []struct{ runs, want string }{
+		{"1.2.0", "production Ready reported=Ready stale=false conflict=[] verified=true source=evidence-0/evidence-http rev=1.2.0 reason="},
+		{"1.3.0", "production Unknown reported=Ready stale=false conflict=[] verified=true source=evidence-0/evidence-http rev=1.2.0 reason=last report is for 1.2.0; 1.3.0 has no report yet"},
+	} {
+		u, _ := use(t, NewQuery(provisioningSnap(t, 0, runs(tc.runs), old)), "orders", "postgresql", RelationshipConfigRef)
+		if len(u.Provisioning) != 1 || statusLine(u.Provisioning[0]) != tc.want {
+			t.Errorf("production runs %s:\n got %+v\nwant %q", tc.runs, u.Provisioning, tc.want)
+		}
+	}
+	// Two targets running different revisions name none: the newest speaks.
+	mixed := runs("1.2.0")
+	second := mixed.Targets[0]
+	second.Name, second.Digest = "orders-canary", testDigest(acme, "orders", "1.3.0")
+	mixed.Targets = append(mixed.Targets, second)
+	u, _ := use(t, NewQuery(provisioningSnap(t, 0, mixed, old)), "orders", "postgresql", RelationshipConfigRef)
+	if len(u.Provisioning) != 1 || !strings.HasSuffix(u.Provisioning[0].Reason, "1.3.0 has no report yet") {
+		t.Errorf("mixed targets: %+v", u.Provisioning)
 	}
 }

@@ -14,7 +14,7 @@ import (
 func loadContributionTrust(t *testing.T, repo string) error {
 	t.Helper()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "platform", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "platform", "", false); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, "trust.yaml")
@@ -48,7 +48,7 @@ func TestTrustConfigRefusesForeignContributionPath(t *testing.T) {
 func TestTrustConfigBarePubGrantsNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "my-idp", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "my-idp", "", false); err != nil {
 		t.Fatal(err)
 	}
 	ts, err := loadTrustStore(dir)
@@ -67,7 +67,7 @@ func TestTrustConfigBarePubGrantsNothing(t *testing.T) {
 func managedTrustDir(t *testing.T, keyID string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "crossplane-adapter", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "crossplane-adapter", "", false); err != nil {
 		t.Fatal(err)
 	}
 	body := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n  - {keyId: " + keyID + ", producerId: crossplane-adapter, " +

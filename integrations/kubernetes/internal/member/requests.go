@@ -9,7 +9,8 @@ package member
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -34,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // RequestLabel marks an Operation raised for a member request, by the first
@@ -85,7 +87,7 @@ type Intake struct {
 	Records *deliveryrecord.Reader
 	Repo    *remote.Repository
 	Signer  core.Signer
-	Key     ed25519.PrivateKey
+	Key     crypto.Signer
 	// ClusterID is this cluster's uid; ClusterName and NameSource its
 	// display name, which says the environments it hosts.
 	ClusterID, ClusterName, NameSource string
@@ -100,6 +102,10 @@ type Intake struct {
 	// namespaces (empty: every namespace).
 	Allow    core.RequestAllowlist
 	Observed []string
+	// PlacementsNamespace is the delivery namespace, where the promoter
+	// keeps the placement rows of the Stages it created
+	// (core.PlacementsConfigMap); "" reads none.
+	PlacementsNamespace string
 	// RecordedTTL is the recorder's Operation TTL; 0 adds no bound.
 	RecordedTTL time.Duration
 	Now         func() time.Time
@@ -164,16 +170,9 @@ func (i *Intake) Start(ctx context.Context) error {
 		return nil
 	}
 	i.Self = self
-	t := time.NewTicker(i.Interval)
-	defer t.Stop()
-	for {
-		i.poll(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	i.poll(ctx)
+	tick.Every(ctx, i.Interval, nil, nil, i.poll)
+	return nil
 }
 
 // poll answers the requests and writes the outcomes of raised Operations.
@@ -290,7 +289,7 @@ func (i *Intake) outcomes(ctx context.Context, request string) (map[core.Request
 	if err != nil {
 		return nil, false
 	}
-	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 key always encodes
+	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 or ML-DSA key always encodes
 	trust := &core.TrustConfig{Keys: []core.TrustedKey{{Name: "installation", PublicKey: pub, Streams: []string{i.ClusterID + "/*/*"}}}}
 	states := map[core.RequestState]bool{}
 	for _, f := range recs {
@@ -355,7 +354,7 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 	var allowed []dv1.Stage
 	var outside memberRefusal
 	for _, s := range list.Items {
-		if s.Spec.Service != r.Service || !core.SameEnvironment(s.Spec.Environment, r.Environment) {
+		if !sameService(s.Spec.Service, r.Service) || !core.SameEnvironment(s.Spec.Environment, r.Environment) {
 			continue
 		}
 		found++
@@ -379,6 +378,14 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 			why: fmt.Sprintf("%d Stages of %s in %s: %s", len(allowed), r.Service.Name, r.Environment, strings.Join(names, ", "))}, nil
 	}
 	return &allowed[0], memberRefusal{}, nil
+}
+
+// sameService reports whether a Stage of service st is one a request for
+// want may raise on: the same name, and the same domain when the request
+// names one. A request names the service as the person typed it, while the
+// ladder places a Stage under the domain its index entry carries.
+func sameService(st, want core.ServiceRef) bool {
+	return st.Name == want.Name && (want.Domain == "" || st.Domain == want.Domain)
 }
 
 // moved says why the Stage changed since r was signed: it runs the digest,
@@ -428,6 +435,13 @@ func (i *Intake) raise(ctx context.Context, policy core.ClassPolicy, r request, 
 	if r.req.Reason != "" {
 		reason += ": " + r.req.Reason
 	}
+	q, err := i.placementQuestion(ctx, st)
+	if err != nil {
+		return err
+	}
+	if q != "" {
+		reason = q + " " + reason
+	}
 	spec := core.OperationSpec{Type: core.TypePromote, Stage: st.Name, Facet: core.FacetPointer,
 		Params: core.Params{From: st.Status.Pointer, To: r.req.Digest}, Reason: reason, CorrelationID: r.req.CorrelationID,
 		Actor: i.Self, OnBehalfOf: &core.Principal{User: r.user}}
@@ -440,6 +454,39 @@ func (i *Intake) raise(ctx context.Context, policy core.ClassPolicy, r request, 
 	}
 	i.Log.Info("raised a promote for a member request", "request", r.manifest, "operation", st.Namespace+"/"+op.Name, "requester", r.user)
 	return nil
+}
+
+// placementQuestion is the placement sentence the promote of a Stage the
+// promoter created starts with while that placement waits for a person, as
+// the promoter's own promotes do: the person who approves the promote then
+// confirms the placement, and the promoter unsuspends what it applies
+// through. "" for a Stage the promoter did not create or whose placement
+// needs no person. A placement state that cannot be read is an error, so no
+// promote is raised without the sentence; the next poll tries again.
+func (i *Intake) placementQuestion(ctx context.Context, st *dv1.Stage) (string, error) {
+	if i.PlacementsNamespace == "" || st.Labels[core.ManagedLabel] != core.ManagedBy {
+		return "", nil
+	}
+	cm := &corev1.ConfigMap{}
+	err := i.Reader.Get(ctx, client.ObjectKey{Namespace: i.PlacementsNamespace, Name: core.PlacementsConfigMap}, cm)
+	switch {
+	case apierrors.IsNotFound(err):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("the placement of Stage %s/%s could not be read: %w", st.Namespace, st.Name, err)
+	}
+	var rows []core.PlacementRow
+	if v := cm.Data["rows.json"]; v != "" {
+		if err := json.Unmarshal([]byte(v), &rows); err != nil {
+			return "", fmt.Errorf("the placement rows of %s: %w", core.PlacementsConfigMap, err)
+		}
+	}
+	for _, row := range rows {
+		if row.Stage == st.Namespace+"/"+st.Name && row.Placement != nil && row.Placement.Confirm {
+			return core.PlacementQuestion(st.Spec.Service.Name, *row.Placement), nil
+		}
+	}
+	return "", nil
 }
 
 // ownHub is the hub that approved this cluster's own key, by the join

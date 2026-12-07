@@ -19,7 +19,7 @@
 # Member requests (delivery.remote, 514-S6) add their own ClusterRole and
 # binding in delivery/member-intake-rbac.yaml wherever delivery renders with a
 # registry (`platform with registry`): Stage read, Operation create and read,
-# create subjectaccessreviews and the identities ConfigMap by name.
+# create subjectaccessreviews and the identities and placements ConfigMaps by name.
 # The helm uninstall hook (delivery/uninstall-hook.yaml) renders its own
 # ServiceAccount, ClusterRole and binding in every delivery render, deleted with
 # the hook whatever its outcome; `delivery with uninstall deleteNamespaces` pins
@@ -42,7 +42,8 @@
 # ConfigMap (recorder create and get/update by name, operator get by name).
 # The producer installer (idp/producer-installer.yaml) renders wherever profile
 # platform has a registry: its own ServiceAccount, a ClusterRole on exactly six
-# Crossplane package and composition resources, get by name on the accepted
+# Crossplane package and composition resources, a ClusterRole aggregating only
+# Crossplane's per-XRD aggregate-to-browse roles (composite read), get by name on the accepted
 # ConfigMap the operator writes; the operator gains get and patch by name on
 # that ConfigMap and the publishers one, and its Deployment.
 # The namespace guard (delivery/namespace-guard.yaml) adds one ClusterRole rule
@@ -66,6 +67,10 @@
 # ServiceAccount pacto-composition-installer the starter compositions'
 # HelmReleases run as, a Role on the kinds the vcluster and Valkey charts install
 # (Secrets among them: Helm's release storage) and its RoleBinding.
+# With the Crossplane adapter on and hub.memberRecorderKeySecret set
+# (role.yaml), the operator may get that one Secret by name in
+# pacto-environments, to publish the member recorder key's public half in the
+# member baseline: idp_member_baseline_test.yaml pins the rule.
 # Profile platform (idp/installer.yaml) lets the operator get, create, patch and
 # delete OCIRepositories and HelmReleases in the release namespace, so turning
 # platform.gateway.install or platform.certManager.install off removes its HelmRelease.
@@ -93,6 +98,9 @@ templates:
   - templates/delivery/linked-rbac.yaml
   - templates/delivery/uninstall-hook.yaml
   - templates/delivery/member-intake-rbac.yaml
+  # secure delivery metrics, rendered only with delivery.metrics.secure; its
+  # rules and bindings are pinned in metrics_auth_test.yaml
+  - templates/delivery/metrics-auth.yaml
   # break-glass, rendered only with delivery.breakGlass.enabled
   - templates/delivery/break-glass.yaml
   - templates/dashboard-signin.yaml
@@ -157,7 +165,8 @@ tests:
               verbs: [get]
             - apiGroups: [rbac.authorization.k8s.io]
               resources: [clusterroles, clusterrolebindings]
-              verbs: [create, delete, get, list, patch, update, watch]
+              verbs: [create, delete, get, patch, update]
+              resourceNames: [pacto-dashboard]
             - apiGroups: [authorization.k8s.io]
               resources: [subjectaccessreviews]
               verbs: [create]
@@ -476,6 +485,23 @@ tests:
             resources: [secrets]
           any: true
 
+  - it: the operator writes only the dashboard's own ClusterRole and binding, by name
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [create, delete, get, patch, update]
+            resourceNames: [pacto-dashboard]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [create, delete, get, list, patch, update, watch]
+
   - it: watching the node agent namespace fails
     template: templates/watch-namespaces.yaml
     set:
@@ -774,7 +800,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -1910,7 +1937,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -2083,7 +2111,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: *id003
     asserts:
-    - hasDocuments: {count: 9}
+    - hasDocuments: {count: 10}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-delivery-promoter}
@@ -2285,6 +2313,22 @@ tests:
           resources: [environments]
           verbs: [update]
       documentIndex: 8
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 9
+    - equal: {path: metadata.name, value: pacto-operator-delivery-planner}
+      documentIndex: 9
+    - notExists: {path: metadata.namespace}
+      documentIndex: 9
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pacto.trianalab.io]
+          resources: [pactos]
+          verbs: [list]
+        - apiGroups: [kustomize.toolkit.fluxcd.io]
+          resources: [kustomizations]
+          verbs: [list]
+      documentIndex: 9
   # The trusted-root Role renders whenever the installation ladder is on, under
   # any profile: an adopt's pointer verifies against pacto-trusted-root, so the
   # promoter keeps it in each namespace delivery.publishers.trustedRootNamespaces
@@ -2294,7 +2338,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: {delivery.enabled: true, delivery.publishers.trustedRoot: trusted-root-json, 'delivery.publishers.trustedRootNamespaces': [payments-staging]}
     asserts:
-    - hasDocuments: {count: 11}
+    - hasDocuments: {count: 12}
     - equal: {path: kind, value: Role}
       documentIndex: 3
     - equal: {path: metadata.namespace, value: payments-staging}
@@ -2313,7 +2357,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: {delivery.enabled: true, delivery.environments.enabled: false, delivery.publishers.trustedRoot: trusted-root-json, 'delivery.publishers.trustedRootNamespaces': [payments-staging]}
     asserts:
-    - hasDocuments: {count: 9}
+    - hasDocuments: {count: 10}
   - it: 'delivery: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
     set: *id003
@@ -2642,7 +2686,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -3053,7 +3098,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: *id004
     asserts:
-    - hasDocuments: {count: 9}
+    - hasDocuments: {count: 10}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-delivery-promoter}
@@ -3255,6 +3300,22 @@ tests:
           resources: [environments]
           verbs: [update]
       documentIndex: 8
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 9
+    - equal: {path: metadata.name, value: pacto-operator-delivery-planner}
+      documentIndex: 9
+    - notExists: {path: metadata.namespace}
+      documentIndex: 9
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pacto.trianalab.io]
+          resources: [pactos]
+          verbs: [list]
+        - apiGroups: [kustomize.toolkit.fluxcd.io]
+          resources: [kustomizations]
+          verbs: [list]
+      documentIndex: 9
   - it: 'watchNamespaces with delivery: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
     set: *id004
@@ -3662,7 +3723,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -4020,7 +4082,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -5528,7 +5591,8 @@ tests:
           verbs: [get, list, watch]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -5707,7 +5771,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: {profile: platform}
     asserts:
-    - hasDocuments: {count: 10}
+    - hasDocuments: {count: 11}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-delivery-promoter}
@@ -5980,6 +6044,25 @@ tests:
           resources: [environments]
           verbs: [update]
       documentIndex: 9
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 10
+    - equal: {path: metadata.name, value: pacto-operator-delivery-planner}
+      documentIndex: 10
+    - notExists: {path: metadata.namespace}
+      documentIndex: 10
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pacto.trianalab.io]
+          resources: [pactos]
+          verbs: [list]
+        - apiGroups: [kustomize.toolkit.fluxcd.io]
+          resources: [kustomizations]
+          verbs: [list]
+        - apiGroups: [helm.toolkit.fluxcd.io]
+          resources: [helmreleases]
+          verbs: [list]
+      documentIndex: 10
   - it: 'platform: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
     set: {profile: platform}
@@ -7168,6 +7251,9 @@ tests:
         - apiGroups: [argoproj.io]
           resources: [applications]
           verbs: [list]
+        - apiGroups: [argoproj.io]
+          resources: [applications]
+          verbs: [patch]
         - apiGroups: [kustomize.toolkit.fluxcd.io]
           resources: [kustomizations]
           verbs: [list]
@@ -7289,6 +7375,9 @@ tests:
         - apiGroups: [argoproj.io]
           resources: [applications]
           verbs: [list]
+        - apiGroups: [argoproj.io]
+          resources: [applications]
+          verbs: [patch]
         - apiGroups: [kustomize.toolkit.fluxcd.io]
           resources: [kustomizations]
           verbs: [list]
@@ -7347,7 +7436,8 @@ tests:
           verbs: [get, list, watch]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -7562,7 +7652,7 @@ tests:
     template: templates/delivery/rbac.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 10}
+    - hasDocuments: {count: 11}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-delivery-promoter}
@@ -7835,6 +7925,25 @@ tests:
           resources: [environments]
           verbs: [update]
       documentIndex: 9
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 10
+    - equal: {path: metadata.name, value: pacto-operator-delivery-planner}
+      documentIndex: 10
+    - notExists: {path: metadata.namespace}
+      documentIndex: 10
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pacto.trianalab.io]
+          resources: [pactos]
+          verbs: [list]
+        - apiGroups: [kustomize.toolkit.fluxcd.io]
+          resources: [kustomizations]
+          verbs: [list]
+        - apiGroups: [helm.toolkit.fluxcd.io]
+          resources: [helmreleases]
+          verbs: [list]
+      documentIndex: 10
   - it: 'platform with registry: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
@@ -8611,7 +8720,7 @@ tests:
           resources: [subjectaccessreviews]
           verbs: [create]
         - apiGroups: ['']
-          resourceNames: [pacto-delivery-identities]
+          resourceNames: [pacto-delivery-identities, pacto-delivery-placements]
           resources: [configmaps]
           verbs: [get]
       documentIndex: 0
@@ -8950,7 +9059,7 @@ tests:
     template: templates/idp/producer-installer.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 6}
+    - hasDocuments: {count: 8}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
@@ -8982,12 +9091,35 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
       documentIndex: 2
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 3
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer-composites}
+      documentIndex: 3
+    - equal:
+        path: aggregationRule
+        value:
+          clusterRoleSelectors:
+          - matchLabels: {rbac.crossplane.io/aggregate-to-browse: 'true'}
+      documentIndex: 3
+    - notExists: {path: rules}
+      documentIndex: 3
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 4
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-producer-installer-composites}
+      documentIndex: 4
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
+      documentIndex: 4
     - equal: {path: kind, value: Role}
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: metadata.namespace, value: pacto-operator-system}
-      documentIndex: 3
+      documentIndex: 5
     - equal:
         path: rules
         value:
@@ -8995,22 +9127,22 @@ tests:
           resourceNames: [pacto-operator-producer-installer-accepted]
           resources: [configmaps]
           verbs: [get]
-      documentIndex: 3
+      documentIndex: 5
     - equal: {path: kind, value: RoleBinding}
-      documentIndex: 4
+      documentIndex: 6
     - equal: {path: metadata.name, value: pacto-operator-producer-installer}
-      documentIndex: 4
+      documentIndex: 6
     - equal: {path: metadata.namespace, value: pacto-operator-system}
-      documentIndex: 4
+      documentIndex: 6
     - equal:
         path: roleRef
         value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-producer-installer}
-      documentIndex: 4
+      documentIndex: 6
     - equal:
         path: subjects
         value:
         - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
-      documentIndex: 4
+      documentIndex: 6
   - it: 'platform with registry: every rule, roleRef and subject of idp/crossplane-adapter-rbac.yaml is pinned'
     template: templates/idp/crossplane-adapter-rbac.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
@@ -9380,6 +9512,27 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-composition-installer, namespace: pacto-environments}
       documentIndex: 3
+  - it: 'platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: platform, platform.compositionInstaller.namespaces: [payments]}
+    asserts:
+    - hasDocuments: {count: 7}
+    - equal: {path: kind, value: Role}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: payments}
+      documentIndex: 5
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['', apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
+          resources: ['*']
+          verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+      documentIndex: 5
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-composition-installer, namespace: payments}
+      documentIndex: 6
   - it: 'default: idp/composition-installer.yaml renders nothing'
     template: templates/idp/composition-installer.yaml
     asserts:

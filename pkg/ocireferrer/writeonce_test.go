@@ -448,3 +448,29 @@ func TestRepositoryNotFound(t *testing.T) {
 		}
 	}
 }
+
+// TestTagsAfterHeld: a listing after a held tag reads from it on (a page
+// bound of one page of two answers it among 10,000 earlier tags), an empty
+// answer after it is no tag at all, and a registry that does not sort is
+// scanned whole with the tags up to the held one dropped.
+func TestTagsAfterHeld(t *testing.T) {
+	tags := []string{"d-5", "d-5-a", "d-6-b"}
+	for i := range 5000 {
+		tags = append(tags, fmt.Sprintf("d-0%05d", i), fmt.Sprintf("a-%05d", i))
+	}
+	repo, _ := tagged(t, testutil.ReferrersOptions{TagsLink: true}, tags...)
+	repo.TagListPageSize = 2
+	old := maxTagPages
+	maxTagPages = 2
+	t.Cleanup(func() { maxTagPages = old })
+	if got, err := TagsAfter(t.Context(), repo, "d-5", "d-"); err != nil || !slices.Equal(got, []string{"d-5-a", "d-6-b"}) {
+		t.Fatalf("after d-5 = %v %v", got, err)
+	}
+	if got, err := TagsAfter(t.Context(), repo, "d-6-b", "d-"); err != nil || got != nil {
+		t.Fatalf("after the last tag = %v %v", got, err)
+	}
+	unsorted := tagsServer(t, false, "d-6-b", "a", "d-5", "d-4-x", "d-5-a")
+	if got, err := TagsAfter(t.Context(), unsorted, "d-5", "d-"); err != nil || !slices.Equal(got, []string{"d-6-b", "d-5-a"}) {
+		t.Fatalf("unsorted = %v %v", got, err)
+	}
+}

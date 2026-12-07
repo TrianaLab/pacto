@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 )
@@ -92,7 +93,7 @@ func openAPIDigestText(link string) string {
 	if link == "" {
 		return "none"
 	}
-	return shortDigest(fleet.ExternalOpenAPIDigest(link))
+	return digest.Short(fleet.ExternalOpenAPIDigest(link))
 }
 
 // printExternalConsumers writes the consumers of one lane of an external

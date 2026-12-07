@@ -95,8 +95,8 @@ func (s *Service) declaredEnvironment(ctx context.Context, e *CIEnvironment, hub
 			why += " (the registry could not be read: " + err.Error() + ")"
 		case len(delivery.Declarations(acceptedRevisions(snap), nil, e.Name)) > 0:
 			return nil
-		case fleet.ReadGap(snap) != "":
-			why += " (the fleet was read in part: " + fleet.ReadGap(snap) + ")"
+		case fleet.EnvironmentGap(snap) != "":
+			why += " (the fleet was read in part: " + fleet.EnvironmentGap(snap) + ")"
 		}
 	}
 	if hub == nil {

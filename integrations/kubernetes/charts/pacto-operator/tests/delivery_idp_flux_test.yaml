@@ -232,7 +232,7 @@ tests:
       delivery.publishers.trustedRootNamespaces: [staging, production]
     template: templates/delivery/rbac.yaml
     asserts:
-      - hasDocuments: {count: 14}
+      - hasDocuments: {count: 15}
       - equal: {path: kind, value: Role}
         documentIndex: 3
       - equal: {path: metadata.namespace, value: production}
@@ -280,4 +280,4 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
         documentIndex: 1
-      - hasDocuments: {count: 10}
+      - hasDocuments: {count: 11}

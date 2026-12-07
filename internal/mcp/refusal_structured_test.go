@@ -238,10 +238,27 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // the installation's own kinds, day-2 parameters) raised it by 10 KB; the
 // merge of 515-S15 raised it by 15 KB: pacto_fleet_affected (about 8 KB) and
 // four refusal codes in the refusal schema every tool repeats (about 100 bytes
-// on each of 55 tools); the #600 integration raised it by 10 KB: the
-// pacto_block detail consumers and history (wave 8) and the refusal codes
-// the fix lines added, repeated on each of 56 tools.
-const toolsListCeiling = 460_000
+// on each of 55 tools). The error budget gate raised it by 5 KB: its two
+// refusal codes on every tool and its note on the plan tool. The merge of
+// release C security raised it by 5 KB: its refusal codes (post-quantum
+// among them) in the refusal schema every tool repeats.
+// ConnectionContainerAmbiguous and ConnectionContainersUnread raised it by
+// 5 KB, the same refusal schema repeated on every tool.
+// Canonical interfaces (CI1) raised it by 5 KB: six
+// refusal codes the refusal schema of every tool repeats. The conformance
+// kit (CI2) raised it by 5 KB: five more. Adapter bindings (CI3) raised it
+// by 2 KB: two more. The interface taxonomy (CI7a) raised it by 2 KB: one
+// more. The canonical fleet reads (CI10) raised it by 2.5 KB: the category
+// and family filters of pacto_fleet_entities and the offering argument of
+// pacto_fleet_get. BindingNeedsPerson (CI8) joined the code enums. The
+// brownfield live leg (CI9) raised it by 3 KB: LiveTestNeedsLocalCredentials
+// in the code enum every tool repeats and the live, binding, values and
+// namespace arguments of pacto_block_test. Merging them with the wave-8
+// follow-ups' codes added 2 KB. The #600 integration raised it by 10 KB:
+// the pacto_block detail consumers and history (wave 8) and the refusal
+// codes the fix lines added, repeated on each tool, and joining it with the
+// interfaces line 5 KB more.
+const toolsListCeiling = 500_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

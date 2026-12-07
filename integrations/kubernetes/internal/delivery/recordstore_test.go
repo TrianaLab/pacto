@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 )
 
@@ -237,5 +238,10 @@ func TestRecordStoreKeepsNativeReferrerPlacement(t *testing.T) {
 	var on []ocispec.Descriptor
 	if err := l.to.repo.Referrers(ctx, l.to.desc, "", func(p []ocispec.Descriptor) error { on = append(on, p...); return nil }); err != nil || len(on) != 1 {
 		t.Fatalf("referrers on the apply manifest: %v %v", on, err)
+	}
+	// Coherence C6: the record names its object with the registry index's
+	// shared key, so the audit log over pkg/ociindex lists it.
+	if got := on[0].Annotations[ociindex.AnnObject]; got != "st" {
+		t.Fatalf("the record's %s = %q, want the Stage", ociindex.AnnObject, got)
 	}
 }

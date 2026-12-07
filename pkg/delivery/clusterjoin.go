@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -17,7 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -91,7 +93,7 @@ type AdvertisedEnvironment struct {
 var snapshotNameSources = []string{fleet.ClusterNameFromNodeLabel, fleet.ClusterNameFromContext, fleet.ClusterNameFromFile, fleet.ClusterNameFromUID}
 
 // checkJoin refuses a join block of cluster uid whose key id is not the
-// fingerprint of its Ed25519 key, whose name or an environment name is not a
+// fingerprint of its Ed25519 or ML-DSA key, whose name or an environment name is not a
 // DNS label, whose name source is unknown or approval, with over 16
 // environments or a source that is empty, over 200 bytes or not printable
 // ASCII, a recorder key or a stream checkJoinStreams refuses, and requests
@@ -100,7 +102,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 	if err := checkKeyID(j.PublicKey, j.KeyID); err != nil {
 		return err
 	}
-	if !dnsLabel(j.Name) {
+	if !k8sname.Label(j.Name) {
 		return fmt.Errorf("name %q is not a DNS label", j.Name)
 	}
 	if !slices.Contains(snapshotNameSources, j.NameSource) {
@@ -110,7 +112,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 		return fmt.Errorf("%d environments, over the %d bound", len(j.Environments), maxAdvertisedEnvironments)
 	}
 	for _, e := range j.Environments {
-		if !dnsLabel(e.Name) {
+		if !k8sname.Label(e.Name) {
 			return fmt.Errorf("environment name %q is not a DNS label", e.Name)
 		}
 		if e.Source == "" || len(e.Source) > maxEnvironmentSource || strings.ContainsFunc(e.Source, func(r rune) bool { return r < ' ' || r > '~' }) {
@@ -155,11 +157,11 @@ func checkJoinStreams(uid string, j SnapshotJoin) error {
 // that is not a DNS label.
 func (s JoinStream) Check(uid string) error {
 	parts := strings.Split(s.Stream, "/")
-	if len(parts) != 3 || parts[0] != uid || !dnsLabel(parts[1]) || parts[1] == TargetSnapshotRepository ||
+	if len(parts) != 3 || parts[0] != uid || !k8sname.Label(parts[1]) || parts[1] == TargetSnapshotRepository ||
 		len(parts[2]) > 253 || !stageNamePattern.MatchString(parts[2]) {
 		return fmt.Errorf("stream %q is not %s/<namespace>/<name> outside %s", s.Stream, uid, TargetSnapshotRepository)
 	}
-	if s.Service.Name == "" || !dnsLabel(s.Environment) {
+	if s.Service.Name == "" || !k8sname.Label(s.Environment) {
 		return fmt.Errorf("stream %s: needs a service and an environment that is a DNS label", s.Stream)
 	}
 	return nil
@@ -182,7 +184,7 @@ func (r *JoinRequests) Check() error {
 		}
 	}
 	for _, e := range r.Environments {
-		if !dnsLabel(e) {
+		if !k8sname.Label(e) {
 			return fmt.Errorf("requests environment %q is not a DNS label", e)
 		}
 	}
@@ -190,7 +192,7 @@ func (r *JoinRequests) Check() error {
 }
 
 // checkKeyID refuses a publicKey that is not the base64 PKIX DER of an
-// Ed25519 key, and a keyID that is not the hex sha256 of that DER.
+// Ed25519 or ML-DSA key, and a keyID that is not the hex sha256 of that DER.
 func checkKeyID(publicKey, keyID string) error {
 	der, err := base64.StdEncoding.DecodeString(publicKey)
 	if err != nil {
@@ -200,22 +202,14 @@ func checkKeyID(publicKey, keyID string) error {
 	if err != nil {
 		return fmt.Errorf("public key: %w", err)
 	}
-	if _, ok := pub.(ed25519.PublicKey); !ok {
-		return fmt.Errorf("public key is a %T, want Ed25519", pub)
+	if evidenceenvelope.Algorithm(pub) == "" {
+		return fmt.Errorf("public key is a %T, want Ed25519 or ML-DSA", pub)
 	}
 	if sum := sha256.Sum256(der); keyID != hex.EncodeToString(sum[:]) {
 		return fmt.Errorf("key id %q is not the sha256 of the public key", keyID)
 	}
 	return nil
 }
-
-// dnsLabelPattern is an RFC 1123 label.
-var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
-
-// dnsLabel reports whether s is an RFC 1123 label: at most 63 lower-case
-// letters, digits or dashes, starting and ending alphanumeric. No homoglyph,
-// bidi control or shell metacharacter fits.
-func dnsLabel(s string) bool { return len(s) <= 63 && dnsLabelPattern.MatchString(s) }
 
 // environmentTokens are the cluster-name tokens that name an environment.
 var environmentTokens = []string{"prod", "production", "staging", "stage", "dev", "development", "test", "qa"}
@@ -227,7 +221,7 @@ var environmentTokens = []string{"prod", "production", "staging", "stage", "dev"
 func AdvertisedEnvironments(pactos []PactoView, name, nameSource string) []AdvertisedEnvironment {
 	counts := map[string]int{}
 	for _, p := range pactos {
-		if env := p.Metadata.Labels[EnvironmentLabel]; dnsLabel(env) {
+		if env := p.Metadata.Labels[EnvironmentLabel]; k8sname.Label(env) {
 			counts[env]++
 		}
 	}
@@ -253,7 +247,7 @@ func AdvertisedEnvironments(pactos []PactoView, name, nameSource string) []Adver
 
 // PredicateClusterJoin is the predicate of a person's signed decision to
 // approve a cluster as a member of a hub, or to remove it.
-const PredicateClusterJoin = "delivery.pacto.trianalab.io/cluster-join/v1"
+const PredicateClusterJoin = predicate.ClusterJoin
 
 // MaxJoinRecords bounds the distinct join records a hub reads per cluster.
 const MaxJoinRecords = 20
@@ -324,25 +318,20 @@ func (j ClusterJoin) Check() error {
 		return errors.New("no hub")
 	case j.Approver == "":
 		return errors.New("no approver")
-	case j.Name != "" && !dnsLabel(j.Name):
+	case j.Name != "" && !k8sname.Label(j.Name):
 		return fmt.Errorf("name %q is not a DNS label", j.Name)
 	case j.Decision != JoinApprove && j.Decision != JoinRemove:
 		return fmt.Errorf("decision %q: want approve or remove", j.Decision)
 	case (j.Provision != nil) != strings.HasPrefix(j.Approver, ProvisionApprover):
 		return fmt.Errorf("approver %q: a record names a provision exactly when its approver starts with %s", j.Approver, ProvisionApprover)
-	case j.Provision != nil && (!dnsLabel(j.Provision.Environment) || j.Provision.Operation == ""):
+	case j.Provision != nil && (!k8sname.Label(j.Provision.Environment) || j.Provision.Operation == ""):
 		return fmt.Errorf("provision names environment %q and operation %q: want a DNS label and an operation", j.Provision.Environment, j.Provision.Operation)
 	}
 	return checkKeyID(j.PublicKey, j.KeyID)
 }
 
 // ClusterJoinStatement is an in-toto Statement v1 carrying a join record.
-type ClusterJoinStatement struct {
-	Type          string      `json:"_type"`
-	Subject       []Subject   `json:"subject"`
-	PredicateType string      `json:"predicateType"`
-	Predicate     ClusterJoin `json:"predicate"`
-}
+type ClusterJoinStatement = PredicateStatement[ClusterJoin]
 
 // NewClusterJoinStatement builds the statement of j: its subject is the
 // member's snapshot tag, by the sha256 of the member key's DER (its key id).
@@ -362,12 +351,9 @@ func SignClusterJoin(ctx context.Context, s Signer, st ClusterJoinStatement) ([]
 // statement, once Check accepts the record and its subject is the snapshot
 // tag of the cluster and the key it names.
 func OpenClusterJoin(bundle []byte, verify func(bundle []byte) error) (ClusterJoinStatement, error) {
-	var st ClusterJoinStatement
-	if _, err := openStatement(bundle, PredicateClusterJoin, &st); err != nil {
+	st, _, err := openVerified(bundle, PredicateClusterJoin, bundleVerifier[ClusterJoin](bundle, verify))
+	if err != nil {
 		return ClusterJoinStatement{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return ClusterJoinStatement{}, fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Check(); err != nil {
 		return ClusterJoinStatement{}, err

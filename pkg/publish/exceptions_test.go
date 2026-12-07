@@ -67,7 +67,7 @@ func newExceptionWorld(t *testing.T) *exceptionWorld {
 func (w *exceptionWorld) exception(id string) []byte {
 	st := delivery.AcceptanceStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateAcceptance,
 		Subject:   []delivery.Subject{{Name: "r/reports", Digest: map[string]string{"sha256": w.subject.Digest.Encoded()}}},
-		Predicate: delivery.AcceptanceRecord{Service: "reports", Version: "1.6.0", Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: id, Until: "2026-12-31", Reason: "r"}}}
+		Predicate: delivery.AcceptanceRecord{Service: "reports", Version: "1.6.0", Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: id, Until: "2026-12-15", Reason: "r"}}}
 	payload, _ := json.Marshal(st)
 	b, _ := json.Marshal(map[string]any{"mediaType": delivery.BundleMediaType, "dsseEnvelope": map[string]any{
 		"payload": payload, "payloadType": delivery.PayloadType, "signatures": []map[string]any{{"sig": "c2ln"}}}})

@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // joinProvisionInterval is how often the JoinProvisioner looks.
@@ -58,18 +59,14 @@ type JoinProvisioner struct {
 
 // Start runs a pass every joinProvisionInterval until ctx ends.
 func (j *JoinProvisioner) Start(ctx context.Context) error {
-	t := time.NewTicker(joinProvisionInterval)
-	defer t.Stop()
-	for {
+	pass := func(ctx context.Context) {
 		if err := j.Pass(ctx); err != nil {
 			j.Log.Error(err, "automatic joins not written; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	pass(ctx)
+	tick.Every(ctx, joinProvisionInterval, nil, nil, pass)
+	return nil
 }
 
 // joined is a member the recorder joined for an environment: its uid, the

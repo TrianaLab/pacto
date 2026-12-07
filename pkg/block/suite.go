@@ -3,13 +3,14 @@ package block
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
-	mmsemver "github.com/Masterminds/semver/v3"
-
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -47,6 +48,8 @@ type Report struct {
 	Verdict string
 	Checks  []CheckResult
 	Sandbox *SandboxResult `json:",omitempty"`
+	// Live is what an adapter's live leg found, when one was asked.
+	Live *adapterkit.LiveReport `json:",omitempty"`
 }
 
 // SuiteCheck is one numbered check of the suite: run, or judge for a check
@@ -137,7 +140,40 @@ func (k *Kernel) test(ctx context.Context, r Ref, b Block, err *refusal.Refusal,
 	if opts.Sandbox && err == nil {
 		rep.Sandbox = k.sandbox(ctx, b, opts.Approval)
 	}
+	if opts.Live != nil && err == nil {
+		rep.Live = k.live(ctx, b, *opts.Live)
+	}
 	return rep
+}
+
+// live runs b's live leg: only an adapter has one, and only a surface that
+// holds the caller's own kube credentials runs it.
+func (k *Kernel) live(ctx context.Context, b Block, t LiveTest) *adapterkit.LiveReport {
+	failed := func(r *refusal.Refusal) *adapterkit.LiveReport {
+		return &adapterkit.LiveReport{Result: adapterkit.ResultFailed, Refusals: []refusal.Refusal{*r}}
+	}
+	switch {
+	case b.Kind != KindAdapter:
+		return failed(refusal.New(refusal.ArgumentInvalid, "live", "only an adapter has a live leg; "+b.Ref.String()+" is a "+string(b.Kind)))
+	case k.o.Live == nil:
+		return failed(LiveNeedsLocalCredentials())
+	}
+	rep, err := k.o.Live(ctx, b, t)
+	if err != nil {
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.ArgumentInvalid, "live", err.Error())
+		}
+		return failed(r)
+	}
+	return rep
+}
+
+// LiveNeedsLocalCredentials is the refusal of a live test asked of a
+// surface that holds no caller's own kube credentials.
+func LiveNeedsLocalCredentials() *refusal.Refusal {
+	return refusal.New(refusal.LiveTestNeedsLocalCredentials, "live", "the live leg provisions with your own kube credentials, so only the CLI and a stdio MCP server run it").
+		WithCLI("pacto block test adapter/<name> --live --binding <offering>@<environment>")
 }
 
 // runCheck is c's verdict on b, unreadable when err is set.
@@ -188,7 +224,7 @@ func CheckParams(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 func identityCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	at := b.Ref.String()
-	if _, err := mmsemver.StrictNewVersion(b.Version); err != nil {
+	if _, err := semver.Parse(b.Version, semver.Strict); err != nil {
 		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("%s declares version %q, which is no semver version", at, b.Version)))
 	}
 	if trust := k.facts(ctx).Trust; b.Provenance.Signer != "" && trust != nil && !slices.Contains(trust.Signers, b.Provenance.Signer) {
@@ -268,22 +304,12 @@ func eachNode(b Block, f func(path string, node map[string]any)) {
 		}
 		f(path, m)
 		props, _ := m["properties"].(map[string]any)
-		for _, k := range sortedKeys(props) {
+		for _, k := range slices.Sorted(maps.Keys(props)) {
 			walk(path+".properties."+k, props[k])
 		}
 		walk(path+".items", m["items"])
 	}
 	walk("schema", map[string]any(b.Params))
-}
-
-// sortedKeys is m's keys in order.
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // tiersCheck: every tier a node declares is contract or tunable (a node
@@ -335,23 +361,13 @@ func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 			}
 		}
 	})
-	for _, name := range sortedFiles(b.Files) {
+	for _, name := range slices.Sorted(maps.Keys(b.Files)) {
 		tokens := strings.FieldsFunc(string(b.Files[name]), func(r rune) bool { return strings.ContainsRune(" \t\r\n\"',", r) })
 		if slices.ContainsFunc(tokens, schemax.SensitiveValue) {
 			out = append(out, *refusal.New(refusal.ParameterSensitive, name, name+" holds a URL that carries a credential"))
 		}
 	}
 	return out
-}
-
-// sortedFiles is the bundle's file names in order.
-func sortedFiles(files map[string][]byte) []string {
-	names := make([]string, 0, len(files))
-	for n := range files {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	return names
 }
 
 // outputsCheck: outputs name keys only, never a value, every external

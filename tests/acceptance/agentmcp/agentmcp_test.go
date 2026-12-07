@@ -3,6 +3,7 @@ package agentmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -48,6 +49,31 @@ type fixture struct {
 	mu     sync.Mutex
 	auth   []string
 	client string
+	// ended are the session ids the server ended: it answers 404.
+	ended map[string]bool
+	// subs are the sessions that subscribed, in order.
+	subs []string
+	// logged is what a read of the changes topic with ?since= lists.
+	logged []map[string]any
+}
+
+// end ends session id as Pacto does at its deadline: closed on the server,
+// and every later request answered 404.
+func (f *fixture) end(id string) {
+	f.mu.Lock()
+	f.ended = map[string]bool{id: true}
+	f.mu.Unlock()
+	for ss := range f.server.Sessions() {
+		if ss.ID() == id {
+			_ = ss.Close()
+		}
+	}
+}
+
+func (f *fixture) subscribers() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.subs)
 }
 
 func (f *fixture) seen() ([]string, string) {
@@ -64,7 +90,12 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{}
 	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fixture", Version: "1"}, &mcpsdk.ServerOptions{
-		SubscribeHandler:   func(context.Context, *mcpsdk.SubscribeRequest) error { return nil },
+		SubscribeHandler: func(_ context.Context, req *mcpsdk.SubscribeRequest) error {
+			f.mu.Lock()
+			f.subs = append(f.subs, req.Session.ID())
+			f.mu.Unlock()
+			return nil
+		},
 		UnsubscribeHandler: func(context.Context, *mcpsdk.UnsubscribeRequest) error { return nil },
 	})
 	read := &mcpsdk.ToolAnnotations{ReadOnlyHint: true}
@@ -105,11 +136,23 @@ func newFixture(t *testing.T) *fixture {
 	s.AddResource(&mcpsdk.Resource{URI: changesURI, Name: "delivery changes"}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: changesURI, Text: "{}"}}}, nil
 	})
+	s.AddResourceTemplate(&mcpsdk.ResourceTemplate{URITemplate: "pacto://changes/{topic}{?since}", Name: "changes"},
+		func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+			f.mu.Lock()
+			body, err := json.Marshal(map[string]any{"complete": true, "changes": f.logged})
+			f.mu.Unlock()
+			return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: req.Params.URI, Text: string(body)}}}, err
+		})
 	h := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return s }, &mcpsdk.StreamableHTTPOptions{Stateless: false})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		gone := f.ended[r.Header.Get("Mcp-Session-Id")]
 		f.mu.Unlock()
+		if gone {
+			http.Error(w, "this session is gone: initialize again", http.StatusNotFound)
+			return
+		}
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -148,6 +191,26 @@ func TestDialSendsBearerAndClientName(t *testing.T) {
 	}
 	if client != "pacto-e2e-agent" {
 		t.Fatalf("client name %q", client)
+	}
+}
+
+// A server that ends the session (Pacto at its bounded lifetime) answers
+// 404; the agent initializes again and the call runs on the new session.
+func TestCallInitializesAgainWhenTheServerEndsTheSession(t *testing.T) {
+	f := newFixture(t)
+	s := dial(t, f)
+	if _, err := s.Call(t.Context(), "small", nil); err != nil {
+		t.Fatal(err)
+	}
+	old := s.cs.ID()
+	f.mu.Lock()
+	f.ended = map[string]bool{old: true}
+	f.mu.Unlock()
+	if _, err := s.Call(t.Context(), "small", nil); err != nil {
+		t.Fatalf("call after the server ended the session: %v", err)
+	}
+	if s.cs.ID() == old || len(s.Calls) != 2 {
+		t.Fatalf("session %q (was %q), %d calls", s.cs.ID(), old, len(s.Calls))
 	}
 }
 
@@ -267,7 +330,7 @@ func notify(f *fixture, stop <-chan struct{}, ids ...string) {
 	for {
 		for _, id := range ids {
 			meta := mcpsdk.Meta{"pacto/changes": map[string]any{"topic": "delivery", "changes": []map[string]any{
-				{"kind": "operation", "operation": "provision-staging-" + id, "correlationId": id}}}}
+				{"kind": "operation", "operation": "team-a/provision-staging-" + id, "correlationId": id}}}}
 			_ = f.server.ResourceUpdated(context.Background(), &mcpsdk.ResourceUpdatedNotificationParams{URI: changesURI, Meta: meta})
 		}
 		select {
@@ -288,9 +351,84 @@ func TestWaitUpdatedMatchesCorrelationID(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), "corr-1") || strings.Contains(string(raw), "other") {
 		t.Fatalf("%s %v", raw, err)
 	}
-	raw, err = s.WaitUpdated(t.Context(), changesURI, "provision-staging-corr-1", 10*time.Second)
+	raw, err = s.WaitUpdated(t.Context(), changesURI, "team-a/provision-staging-corr-1", 10*time.Second)
 	if err != nil || !json.Valid(raw) {
 		t.Fatalf("an operation name matches too: %s %v", raw, err)
+	}
+}
+
+// fastProbe makes waits probe their session every 20ms; call it before a
+// wait starts.
+func fastProbe(t *testing.T) {
+	probeEvery = 20 * time.Millisecond
+	t.Cleanup(func() { probeEvery = 30 * time.Second })
+}
+
+// waitOver ends the session a wait subscribed on and returns once the wait
+// subscribed again on a new session.
+func waitOver(t *testing.T, f *fixture) {
+	t.Helper()
+	until := time.Now().Add(5 * time.Second)
+	for len(f.subscribers()) == 0 {
+		if time.Now().After(until) {
+			t.Fatal("the wait never subscribed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	old := f.subscribers()[0]
+	f.end(old)
+	for len(f.subscribers()) < 2 {
+		if time.Now().After(until) {
+			t.Fatal("the wait never subscribed on a new session")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if f.subscribers()[1] == old {
+		t.Fatalf("subscribed again on the ended session %s", old)
+	}
+}
+
+// The server ends the session mid-wait; the update arrives on the new one.
+func TestWaitUpdatedSurvivesTheEndOfItsSession(t *testing.T) {
+	f := newFixture(t)
+	s := dial(t, f)
+	fastProbe(t)
+	got := make(chan error, 1)
+	go func() {
+		raw, err := s.WaitUpdated(t.Context(), changesURI, "corr-1", 10*time.Second)
+		if err == nil && !strings.Contains(string(raw), "corr-1") {
+			err = errors.New("the update does not name corr-1: " + string(raw))
+		}
+		got <- err
+	}()
+	waitOver(t, f)
+	stop := make(chan struct{})
+	defer close(stop)
+	go notify(f, stop, "corr-1")
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A change notified while no session subscribed is read back after the wait
+// subscribes again.
+func TestWaitUpdatedReadsWhatTheSwitchMissed(t *testing.T) {
+	f := newFixture(t)
+	f.logged = []map[string]any{{"kind": "operation", "operation": "team-a/other", "correlationId": "other"},
+		{"kind": "operation", "operation": "team-a/provision-staging-corr-2", "correlationId": "corr-2"}}
+	s := dial(t, f)
+	fastProbe(t)
+	got := make(chan error, 1)
+	go func() {
+		raw, err := s.WaitUpdated(t.Context(), changesURI, "corr-2", 10*time.Second)
+		if err == nil && (!strings.Contains(string(raw), "corr-2") || strings.Contains(string(raw), "other")) {
+			err = errors.New("the read back names " + string(raw))
+		}
+		got <- err
+	}()
+	waitOver(t, f)
+	if err := <-got; err != nil {
+		t.Fatal(err)
 	}
 }
 

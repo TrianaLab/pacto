@@ -56,8 +56,8 @@ func TestGoldenPathUsageByRevision(t *testing.T) {
 	if g := p.GoldenPaths[0]; g.Usage != nil || !slices.Contains(g.Unchecked, ci.UncheckedUsage) || !slices.Contains(g.Unchecked, ci.UncheckedUpgrade) {
 		t.Fatalf("no snapshot must leave usage unknown: %+v", g)
 	}
-	if newServiceFiles(nil) != nil || compareVersions("b", "a") <= 0 {
-		t.Fatal("newServiceFiles(nil) or the text fallback")
+	if newServiceFiles(nil) != nil {
+		t.Fatal("newServiceFiles(nil)")
 	}
 }
 

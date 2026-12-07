@@ -60,11 +60,11 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 		return func(context.Context) ([]byte, string, error) { return b, dgst, err }
 	}
 	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
-	if m, why := r.readPlatform(t.Context()); m != nil || why != "" {
+	if m, why := r.platformReader().readPlatform(t.Context()); m != nil || why != "" {
 		t.Fatalf("no reader: %v %q", m, why)
 	}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
-	m, why := r.readPlatform(t.Context())
+	m, why := r.platformReader().readPlatform(t.Context())
 	if why != "" || m == nil || len(m.Ladders) != 2 || slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == "default" }) {
 		t.Fatalf("%+v %q", m, why)
 	}
@@ -78,13 +78,13 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 		"does not check: EnvironmentSelf": serve(signedMap(t, ss, selfUp, "ladder", false), "sha256:d", nil),
 	} {
 		r.Platform, r.kept = read, keptDeclarations{}
-		if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
+		if m, why := r.platformReader().readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
 			t.Errorf("%q: %+v %q", want, m, why)
 		}
 	}
 	r.Policy, r.kept = delivery.ClassPolicy{}, keptDeclarations{}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
-	if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
+	if m, why := r.platformReader().readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
 		t.Fatalf("%+v %q", m, why)
 	}
 }
@@ -99,7 +99,7 @@ func TestReadPlatformKeepsTheLastVerifiedMap(t *testing.T) {
 	good := signedMap(t, ss, twoLadders, "ladder", false)
 	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
 	r.Platform = func(context.Context) ([]byte, string, error) { return good, "sha256:a", nil }
-	if m, why := r.readPlatform(t.Context()); m == nil || why != "" {
+	if m, why := r.platformReader().readPlatform(t.Context()); m == nil || why != "" {
 		t.Fatalf("%+v %q", m, why)
 	}
 	for _, read := range []func(context.Context) ([]byte, string, error){
@@ -110,7 +110,7 @@ func TestReadPlatformKeepsTheLastVerifiedMap(t *testing.T) {
 	} {
 		r.Platform = read
 		st := &placementState{}
-		unread := r.usePlatform(t.Context(), st, nil)
+		unread := r.platformReader().usePlatform(t.Context(), st, nil)
 		if st.platform == nil || len(st.ladder) != 4 || len(unread) != 1 || !strings.Contains(unread[0], "last verified platform map sha256:a stays") {
 			t.Fatalf("%v %+v", unread, st)
 		}
@@ -189,12 +189,12 @@ func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
 		return signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil
 	}
 	st := &placementState{}
-	if unread := r.usePlatform(t.Context(), st, nil); len(unread) != 0 || st.platform == nil || len(st.ladder) == 0 {
+	if unread := r.platformReader().usePlatform(t.Context(), st, nil); len(unread) != 0 || st.platform == nil || len(st.ladder) == 0 {
 		t.Fatalf("used map: %v %+v", unread, st)
 	}
 	r.Platform = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }
 	st = &placementState{}
-	if unread := r.usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
+	if unread := r.platformReader().usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
 		t.Fatalf("unread map: %v", unread)
 	}
 }
@@ -205,6 +205,17 @@ func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
 // recorded beside it, with its labels and node selector; an environment
 // with no limits gets the namespace alone, and an object Pacto cannot
 // create says why.
+// wantLimitedNamespace: the namespace exists with the staging labels and
+// node selector, managed and kept by Pacto.
+func wantLimitedNamespace(t *testing.T, pe *placeEnv, name string) {
+	t.Helper()
+	n := &corev1.Namespace{}
+	if !pe.has(t, n, "", name) || n.Labels["tier"] != "staging" || n.Labels[delivery.ManagedLabel] != delivery.ManagedBy ||
+		n.Annotations["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" || n.Annotations[delivery.KeepAnnotation] != "true" {
+		t.Fatalf("namespace %+v", n.ObjectMeta)
+	}
+}
+
 func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{})
 	pe.r.CreateNamespaces = true
@@ -219,11 +230,7 @@ func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	if why := pe.r.ensureNamespace(t.Context(), st, svc, "staging", &delivery.Placement{Namespace: "team-a"}); why != "" {
 		t.Fatal(why)
 	}
-	n := &corev1.Namespace{}
-	if !pe.has(t, n, "", "team-a") || n.Labels["tier"] != "staging" || n.Labels[delivery.ManagedLabel] != delivery.ManagedBy ||
-		n.Annotations["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" || n.Annotations[delivery.KeepAnnotation] != "true" {
-		t.Fatalf("namespace %+v", n.ObjectMeta)
-	}
+	wantLimitedNamespace(t, pe, "team-a")
 	kinds := make([]string, 0, len(st.state.Objects))
 	for _, o := range st.state.Objects {
 		kinds = append(kinds, o.Kind)
@@ -293,5 +300,59 @@ func TestPublishedPlacementPlacesTheEnvironment(t *testing.T) {
 	pe.r.Policy, pe.r.Placements = delivery.ClassPolicy{}, serve(map[string][]byte{"a": signedDoc(t, ss, here, "placement", false)}, nil)
 	if v := pe.pass(t); !strings.Contains(v.CompletenessReason, "no approver signer") {
 		t.Fatalf("%q", v.CompletenessReason)
+	}
+}
+
+// TestChartLadderOnlySeedsThePlatformMap is the migration from the chart
+// ladder to the platform map: with no map published the chart value seeds
+// the installation and the view offers it as a platform map draft a person
+// signs; once a person publishes a map, the declared ladder, its production
+// rungs and the production every gate reads come from the map alone.
+// wantChartSeed: the seed is a valid platform map draft whose one default
+// ladder is the chart's.
+func wantChartSeed(t *testing.T, values map[string]any) {
+	t.Helper()
+	seed, err := block.ParsePlatformMap(values)
+	if err != nil || len(seed.Ladders) != 1 || seed.Ladders[0].Name != "default" || !slices.Equal(seed.Ladders[0].Path, []string{"staging", "live"}) || len(seed.Check()) > 0 {
+		t.Fatalf("the seed draft: %+v %v", seed, err)
+	}
+}
+
+func TestChartLadderOnlySeedsThePlatformMap(t *testing.T) {
+	ss := sigtest.New(t)
+	f := newEnvFixture(t, interceptor.Funcs{})
+	f.r.Ladder, f.r.Policy = []string{"staging", "live"}, withSigners(delivery.ClassPolicy{}, ss)
+	v := f.pass(t)
+	wantChartSeed(t, v.Seed)
+	if got := v.Production(); !slices.Equal(got, []string{"live"}) {
+		t.Fatalf("seeded production %v", got)
+	}
+	if p := f.r.withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); !slices.Equal(p.ProductionEnvironments, []string{"production", "live"}) {
+		t.Fatalf("seeded policy production %v", p.ProductionEnvironments)
+	}
+
+	f.r.Platform = func(context.Context) ([]byte, string, error) {
+		return signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil
+	}
+	v = f.pass(t)
+	if v.Seed != nil || slices.ContainsFunc(v.Declared, func(r delivery.LadderRung) bool { return r.Name == "live" || r.Source == ladderSource }) {
+		t.Fatalf("the chart ladder still declares beside the map: %+v %+v", v.Seed, v.Declared)
+	}
+	if got := v.Production(); !slices.Equal(got, []string{"production"}) {
+		t.Fatalf("map production %v, want the end of both ladders", got)
+	}
+	if got := v.Rungs(); !slices.Equal(slices.Compact(slices.Sorted(slices.Values(got))), []string{"dev", "production", "qa", "staging"}) {
+		t.Fatalf("map rungs %v", got)
+	}
+	if p := f.r.withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); slices.Contains(p.ProductionEnvironments, "live") {
+		t.Fatalf("the readiness gate still reads the chart ladder: %v", p.ProductionEnvironments)
+	}
+	if p := (*EnvironmentReconciler)(nil).withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); !slices.Equal(p.ProductionEnvironments, []string{"production"}) {
+		t.Fatalf("no reconciler: %v", p.ProductionEnvironments)
+	}
+
+	f.r.Platform, f.r.kept = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }, keptDeclarations{}
+	if v = f.pass(t); v.Seed != nil || v.Declared != nil {
+		t.Fatalf("an unread map with none kept falls back to the chart ladder: %+v %+v", v.Seed, v.Declared)
 	}
 }

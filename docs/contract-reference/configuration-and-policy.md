@@ -157,12 +157,14 @@ The Kubernetes integration binds a `configurations[]` scope to a runtime object
 only when the Pacto CR sets `spec.target.configBindings`. When it does, it
 validates the **decoded content of the bound ConfigMap key** against the
 declared schema, or against the referenced schema for a configuration that
-takes its schema by `ref`. It validates the whole decoded JSON or YAML value at that key.
+takes its schema by `ref`.
 For a `Secret` it verifies only that the object exists and never reads Secret
 values. A `required`
 scope whose bound object or key is confirmed absent is a violation
 (NonCompliant), and so is a schema mismatch on observed content. A binding that
 the operator cannot observe is insufficient evidence (Unknown).
+
+An unbound `required` scope backed by an offering reads its signed provisioning report instead.
 
 ---
 

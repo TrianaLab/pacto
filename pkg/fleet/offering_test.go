@@ -1109,6 +1109,34 @@ func TestConsumeSnippet_ExposeUI(t *testing.T) {
 	}
 }
 
+// TestConsumeSnippet_ExposeUIFromAdapter: an implementing offering whose
+// bound adapter declares the ui block in its extensions (the openbao ui, a
+// consumer-owned extension) gets "Expose the UI" too, the block set under
+// extensions.<adapter key>.
+func TestConsumeSnippet_ExposeUIFromAdapter(t *testing.T) {
+	ifaceRef := "oci://ghcr.io/acme/secrets-store:1.0.0@" + testDigest("ghcr.io/acme", "secrets-store", "1.0.0")
+	bao := svc24("secrets-store-openbao", "1.0.0", "")
+	bao.Service.Implements = &contract.Implements{Ref: ifaceRef, Adapter: "openbao"}
+	bao.Configurations = []contract.Configuration{{Name: contract.ExtensionsConfiguration, Schema: "e.json"}}
+	ext := `{"properties":{"ui":{"type":"object","properties":{"expose":{"type":"boolean"},
+		"route":{"type":"string","description":"The route.","x-pacto-dependency":"http-route"}}}}}`
+	store := svc24("vault", "1.0.0", "vault")
+	store.Service.Implements = &contract.Implements{Ref: ifaceRef}
+	store.Configurations = []contract.Configuration{{Name: contract.CoreConfiguration, Schema: "s.json", Required: true}}
+	baoRef := "oci://ghcr.io/acme/secrets-store-openbao:1.0.0@" + testDigest("ghcr.io/acme", "secrets-store-openbao", "1.0.0")
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{
+		ociRev("ghcr.io/acme", bao, fstest.MapFS{"e.json": {Data: []byte(ext)}}),
+		ociRev("ghcr.io/acme", store, fstest.MapFS{"s.json": {Data: []byte(`{"properties":{"region":{"type":"string"}}}`)}, "producers.yaml": {Data: []byte("adapter: " + baoRef + "\n")}}),
+	}})
+	x := offeringData(t, q, "vault").Providers.Items[0].Consume.ExposeUI
+	if x == nil || len(x.Slots) != 1 || x.Slots[0].Slot != "route" {
+		t.Fatalf("expose = %+v", x)
+	}
+	if want := "      extensions: {openbao: {ui: {expose: true, route: vault-ui-route}}}\n"; !strings.Contains(x.YAML, want) {
+		t.Errorf("composite lacks %q:\n%s", want, x.YAML)
+	}
+}
+
 // exposeUISlotsOK checks the login slot no provider fills and the route slot
 // the catalog fills, in that order.
 func exposeUISlotsOK(slots []ConsumeUISlot, routeRef string) bool {

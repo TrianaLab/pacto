@@ -1,10 +1,8 @@
 package deliveryrecord
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
 
 	"oras.land/oras-go/v2/registry/remote"
 
@@ -63,35 +61,22 @@ type ApplyRefusalListing struct {
 // an error: the registry could not be read, which is never the same as no
 // refusal.
 func (r *Reader) ListApplyRefusals(ctx context.Context, repo *remote.Repository, svc delivery.ServiceRef, verify func([]byte) error) (ApplyRefusalListing, error) {
-	stream := delivery.ApplyRefusalStream(svc)
-	fetched, cut, err := r.ListPredicate(ctx, repo, stream, delivery.PredicateApplyRefusal, "", MaxApplyRefusals)
+	l, err := listVerified(ctx, r, repo, delivery.ApplyRefusalStream(svc), delivery.PredicateApplyRefusal, MaxApplyRefusals,
+		func(f Fetched) (ApplyRefusal, string, bool) {
+			st, id, err := delivery.OpenApplyRefusal(f.Bundle, verify)
+			switch {
+			case err != nil:
+				return ApplyRefusal{}, err.Error(), true
+			case st.Predicate.Service != svc:
+				return ApplyRefusal{}, fmt.Sprintf("names service %q, read from the apply refusals of %q", st.Predicate.Service.Name, svc.Name), true
+			}
+			return ApplyRefusal{ID: id, Manifest: f.Manifest, Refusal: st.Predicate}, "", false
+		}, func(a ApplyRefusal) string { return a.Refusal.At })
 	if err != nil {
 		return ApplyRefusalListing{}, err
 	}
-	out := ApplyRefusalListing{Refusals: []ApplyRefusal{}, Cut: cut}
-	for _, f := range fetched {
-		st, id, err := delivery.OpenApplyRefusal(f.Bundle, verify)
-		why := ""
-		switch {
-		case err != nil:
-			why = err.Error()
-		case st.Predicate.Service != svc:
-			why = fmt.Sprintf("names service %q, read from the apply refusals of %q", st.Predicate.Service.Name, svc.Name)
-		}
-		if why != "" {
-			r.Reject(stream, delivery.PredicateApplyRefusal, f.Manifest)
-			out.Unreadable = append(out.Unreadable, f.Manifest+": "+why)
-			continue
-		}
-		out.Refusals = append(out.Refusals, ApplyRefusal{ID: id, Manifest: f.Manifest, Refusal: st.Predicate})
-	}
-	slices.SortStableFunc(out.Refusals, func(a, b ApplyRefusal) int { return cmp.Compare(b.Refusal.At, a.Refusal.At) })
-	seen := map[[3]string]bool{}
-	out.Refusals = slices.DeleteFunc(out.Refusals, func(a ApplyRefusal) bool {
-		k := [3]string{a.Refusal.Namespace, a.Refusal.Stage, a.Refusal.Digest}
-		dup := seen[k]
-		seen[k] = true
-		return dup
+	refusals := newestPer(l.items, func(a ApplyRefusal) [3]string {
+		return [3]string{a.Refusal.Namespace, a.Refusal.Stage, a.Refusal.Digest}
 	})
-	return out, nil
+	return ApplyRefusalListing{Refusals: refusals, Unreadable: l.unreadable, Cut: l.cut}, nil
 }

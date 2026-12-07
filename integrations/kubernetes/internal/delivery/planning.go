@@ -10,6 +10,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -91,7 +92,8 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
-	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
+	in.VulnerabilityDefaults = r.Policy.Vulnerabilities
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments, r.Policy.BreakGlassMinutes
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)
 		if err != nil {
@@ -106,6 +108,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
 	}
 	if op.Spec.Type == delivery.TypePromote {
+		in.Managed = managedStage(ctx, r.Environments, stage)
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
@@ -113,6 +116,18 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
+}
+
+// managedStage says Pacto created stage, as wireConnections requires before
+// it writes the connection patch: the managed label and the private state's
+// record of its UID. An unreadable private state reads managed:
+// PlanInput.Managed only ever refuses, and wireConnections fails on it too.
+func managedStage(ctx context.Context, envs *EnvironmentReconciler, stage *dv1.Stage) bool {
+	if stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+		return false
+	}
+	owns, err := ownedBy(ctx, envs)
+	return err != nil || owns(stage.UID)
 }
 
 func stageObject(s *dv1.Stage) delivery.StageObject {
@@ -143,11 +158,16 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 	if err != nil {
 		return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace, Unread: []string{"the applier: " + err.Error()}}
 	}
-	ks, ksErr := p.c.kustomizations(ctx)
+	return p.c.inspect(ctx, stage, a, digest)
+}
+
+// inspect is Manifests through the applier a already read.
+func (c Cluster) inspect(ctx context.Context, stage delivery.StageObject, a applier, digest string) delivery.ManifestInspection {
+	ks, ksErr := c.kustomizations(ctx)
 	s := a.src()
 	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, ksErr)
-	target.Infra = p.c.Infra
-	return delivery.InspectRevision(ctx, p.c.registryFor(s), s.repo, digest, target, scopeFrom(p.c.Client.RESTMapper()))
+	target.Infra = c.Infra
+	return delivery.InspectRevision(ctx, c.registryFor(s), s.repo, digest, target, scopeFrom(c.Client.RESTMapper()))
 }
 
 // Contract reads a consumer contract reference with the registry client of
@@ -172,6 +192,24 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 // noProvisioningReports is why the promoter reads no provisioning reports.
 const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
 
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.c.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "the promoter reads no conformance proofs")
+	}
+	return p.c.AdapterProofs(ctx, refs)
+}
+
+// Interfaces reads with Cluster.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.c.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "the promoter reads no platform map"}
+	}
+	return p.c.Interfaces(ctx)
+}
+
 // Offerings checks the offerings' signatures with Cluster.Offerings; with
 // none configured it checks nothing, which reads acceptance unknown.
 func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
@@ -191,6 +229,20 @@ func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageOb
 		return vuln.Evidence{Err: noEvidenceReader}, nil
 	}
 	return p.c.Vulnerabilities(ctx, stage, to)
+}
+
+// ErrorBudget reads the Stage's error budget live from Cluster.Budgets.
+func (p planSources) ErrorBudget(ctx context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	return p.c.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, time.Now())
+}
+
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Cluster.PeerStages; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.c.PeerStages == nil {
+		return nil, nil
+	}
+	return p.c.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 // Provisioned reads the provisioning reports with Cluster.Provisioned;
@@ -231,7 +283,8 @@ func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
 // on it, and it is its own hub unless it is a member, whose hub's uid it
 // does not know. Its producer inventory is read live through c on every
 // plan (InstalledProducers, a hosted producer's artifact read through
-// files); one that cannot be read leaves every producer's presence Unknown.
+// files, as is the package a producer artifact declares); one that cannot
+// be read leaves every producer's presence Unknown.
 // A nil c reads none.
 func OwnPlace(clusterID string, member bool, c client.Reader, files HostedFiles) func(context.Context) delivery.RenderPlace {
 	return func(ctx context.Context) delivery.RenderPlace {
@@ -244,6 +297,9 @@ func OwnPlace(clusterID string, member bool, c client.Reader, files HostedFiles)
 		}
 		if held, err := InstalledProducers(ctx, c, files); err == nil {
 			p.Producers = map[string][]block.InstalledProducer{clusterID: held}
+		}
+		if files != nil {
+			p.Package = func(ref string) (string, error) { return block.DeclaredPackage(ctx, files, ref) }
 		}
 		return p
 	}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostgreSQL on Amazon RDS",
+  "description": "The awsRds extensions. A consumer may set instanceClass and multiAz, which only work where the awsRds adapter is bound; unset, the class gives them. The offering's binding sets the network.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "instanceClass": {
+      "type": "string",
+      "description": "The RDS instance class, such as db.r7g.2xlarge. The class gives db.t4g.small, db.m7g.large or db.m7g.xlarge.",
+      "pattern": "^db\\.[a-z0-9]+\\.[a-z0-9]+$",
+      "maxLength": 32,
+      "x-pacto-tier": "tunable"
+    },
+    "multiAz": {
+      "type": "boolean",
+      "description": "Whether the instance runs a standby in another availability zone. The class gives false for small, true otherwise.",
+      "x-pacto-tier": "tunable"
+    },
+    "region": {
+      "type": "string",
+      "description": "The AWS region the instance runs in, such as eu-west-1.",
+      "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$",
+      "maxLength": 32,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "subnetGroup": {
+      "type": "string",
+      "description": "The DB subnet group the instance lands in.",
+      "pattern": "^[a-zA-Z0-9][-a-zA-Z0-9_. ]*$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "securityGroups": {
+      "type": "array",
+      "description": "The VPC security groups of the instance.",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {"type": "string", "pattern": "^sg-[0-9a-f]{8,17}$", "maxLength": 20},
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

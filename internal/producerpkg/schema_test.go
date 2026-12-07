@@ -108,7 +108,7 @@ func image(t *testing.T, layers ...mutate.Addendum) v1.Image {
 func xpkgLayer(t *testing.T, files map[string][]byte, base bool) mutate.Addendum {
 	a := mutate.Addendum{Layer: static.NewLayer(gz(tarOf(t, files)), types.OCILayer)}
 	if base {
-		a.Annotations = map[string]string{baseAnnotation: "base"}
+		a.Annotations = map[string]string{"io.crossplane.xpkg": "base"}
 	}
 	return a
 }

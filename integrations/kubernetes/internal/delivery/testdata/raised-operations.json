@@ -1,0 +1,30 @@
+{
+  "payments-prod-auto-1-freeze": {
+    "correlation": "corr",
+    "intentDigest": "sha256:8e8d8f86828d98705a3284e29737666cb949ce57973b54b737d6d8e753b9fdb7",
+    "reason": "payments-prod-auto-1 failed after release (slo)",
+    "stageLabel": "payments-prod",
+    "type": "delivery.pacto.trianalab.io/freeze"
+  },
+  "payments-prod-auto-1-rollback": {
+    "correlation": "corr",
+    "intentDigest": "sha256:a48d1e60dee0b517e8927c3df687057aa90c71ad29195c54403d58cf4e1b2237",
+    "reason": "automatic rollback: payments-prod-auto-1 failed (slo)",
+    "stageLabel": "payments-prod",
+    "type": "delivery.pacto.trianalab.io/rollback"
+  },
+  "payments-prod-auto-1-stepdown": {
+    "correlation": "corr",
+    "intentDigest": "sha256:96e46aa7a67c3539fc75ee14e5888333f79c27858755c4c16e9bd8a2be9f8668",
+    "reason": "automatic step-down: payments-prod-auto-1, which shipped with no person on autonomous, failed (slo)",
+    "stageLabel": "payments-prod",
+    "type": "delivery.pacto.trianalab.io/autonomy"
+  },
+  "payments-prod-auto-76b57cf2ad": {
+    "correlation": "",
+    "intentDigest": "sha256:b5ae21f0259198b9a76f95326009a6ee530fe3474697a70dd163d9a9ad34fa19",
+    "reason": "",
+    "stageLabel": "payments-prod",
+    "type": "delivery.pacto.trianalab.io/promote"
+  }
+}

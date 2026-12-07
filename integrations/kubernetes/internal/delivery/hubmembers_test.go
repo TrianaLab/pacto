@@ -511,3 +511,58 @@ func TestMemberHandoffPublishesApprovedMembers(t *testing.T) {
 		t.Fatal("an unread join list removed the members' keys")
 	}
 }
+
+// TestOperatorCountsAutomaticJoinUnderItsRecorderKey: a join this hub's
+// recorder signed for a produced cluster makes it a member under the hub's
+// own pin signer, with no approver signer; without the pin signer, under a
+// record trust whose requirePostQuantum lists record (the recorder key is
+// classical), or once the member's key changes, it stays pending.
+func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
+	e := newPeerEnv(t)
+	_, rec, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(rec.Public())
+	pinSigner := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	eu := newPeer(peerEU, "vcluster")
+	e.publish(t, eu, e.now)
+	j := eu.join()
+	rj := delivery.ClusterJoin{Cluster: eu.uid, Hub: peerHub, KeyID: j.KeyID, PublicKey: j.PublicKey, Decision: delivery.JoinApprove,
+		Approver: delivery.ProvisionApprover + "pacto-delivery/pr-482-provision-x", At: e.now.Add(-time.Hour).Format(time.RFC3339),
+		Provision: &delivery.JoinProvision{Environment: "pr-482", Offering: "oci://o@sha256:1", OfferingDigest: "sha256:1", Operation: "pacto-delivery/pr-482-provision-x"}}
+	kp, _ := signing.FromPrivateKey(rec)
+	b, err := delivery.SignClusterJoin(t.Context(), signing.Keyed(kp, ""), delivery.NewClusterJoinStatement(rj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := ocireferrer.Open(e.path, ocireferrer.Options{})
+	if _, _, err := deliveryrecord.PushClusterJoin(t.Context(), repo, b); err != nil {
+		t.Fatal(err)
+	}
+	var rule []string
+	state := func(pin []byte) delivery.ClusterJoinState {
+		o := e.options(false)
+		o.Policy, o.PinSigner, o.RequirePostQuantum = delivery.ClassPolicy{}, pin, rule
+		list, _ := (&peerReader{o: o}).joinsLocked(t.Context())
+		for _, c := range list.Clusters {
+			if c.UID == eu.uid {
+				return c
+			}
+		}
+		t.Fatalf("%s not listed: %+v", eu.uid, list)
+		return delivery.ClusterJoinState{}
+	}
+	if st := state(pinSigner); st.State != delivery.JoinApproved || st.Provision == nil {
+		t.Fatalf("%+v", st)
+	}
+	if st := state(nil); st.State != delivery.JoinPending {
+		t.Fatalf("counted with no pin signer: %+v", st)
+	}
+	rule = []string{delivery.KindRecord}
+	if st := state(pinSigner); st.State != delivery.JoinPending {
+		t.Fatalf("counted a classical recorder's join under requirePostQuantum: %+v", st)
+	}
+	rule = nil
+	e.publish(t, newPeer(peerEU, "vcluster"), e.now)
+	if st := state(pinSigner); st.State != delivery.JoinPending || st.ApprovedKeyID == st.KeyID {
+		t.Fatalf("counted under another key: %+v", st)
+	}
+}

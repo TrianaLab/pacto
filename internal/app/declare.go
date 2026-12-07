@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"oras.land/oras-go/v2/registry/remote"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -51,6 +51,10 @@ type DeclareRequest struct {
 	CallWindow                          time.Duration
 	Signing                             declareSigning
 	Dynamic                             dynamic.Interface
+	// RequirePostQuantum (--require-post-quantum) accepts only ML-DSA
+	// signatures by the publishers, catalogs and producers this run reads
+	// (delivery.KindPublisher), as blocks.requirePostQuantum does.
+	RequirePostQuantum bool
 	// DeliveryTrust is the trust config the signed target snapshots that
 	// carry the owner policy are verified with ($PACTO_DELIVERY_TRUST when
 	// empty).
@@ -74,6 +78,11 @@ type DeclareRequest struct {
 	// Store is the registry the run reads and writes through; nil is the
 	// one the service's own credentials reach.
 	Store publish.Registry
+	// Open opens the repository an installation document (a ladder, a
+	// gate, a placement, agent access, settings) is written to; nil opens
+	// it with the service's own credentials. A server writes through a push
+	// scope that holds that one repository.
+	Open func(path string) (*remote.Repository, error)
 	// Observed is what an HTTP surface's caller sees of the workload in
 	// their restricted fleet view. When set, the plan never reads the
 	// cluster or the running image with the service's own identity for the
@@ -133,6 +142,17 @@ type DeclareRequest struct {
 	// Create creates Service from a golden path: its first version, a
 	// declaration with no workload behind it.
 	Create *CreateFrom
+	// Adapter is set only on an acceptance as an adapter (D17): the
+	// inferred offering From names is drafted as an adapter of the canonical
+	// interface Adapter.Implements pins, under Service's name, and no
+	// declared offering is created for its source.
+	Adapter *AdapterAcceptance
+}
+
+// AdapterAcceptance is how an inferred offering is accepted as an adapter:
+// the canonical interface it implements, pinned by digest.
+type AdapterAcceptance struct {
+	Implements string
 }
 
 // DeclareObserved is a workload as the caller's restricted fleet view shows
@@ -159,12 +179,14 @@ func (req DeclareRequest) claimName() string {
 	return cmp.Or(req.Name, inferredcontract.ServiceName(k))
 }
 
-// store is the registry req reads and writes through.
+// store is the registry req reads and writes through, listing each
+// subject's referrers once per read when ctx carries a referrer cache
+// (referrersOnce).
 func (s *Service) store(req DeclareRequest) publish.Registry {
 	if req.Store != nil {
-		return req.Store
+		return referrersOnce(req.Store)
 	}
-	return s.env().publishRegistry()
+	return referrersOnce(s.env().publishRegistry())
 }
 
 // DeclarePlan is what a declare run would publish, signed by whom, decided
@@ -1415,7 +1437,6 @@ func signerText(v SignerView) string {
 // baseline bundle, the draft accepted and, only with --pr, the pull
 // request's repository and folder.
 func intentDigest(p *DeclarePlan, raw []byte, accepted []contract.InferredAcceptance, draft string) string {
-	sum := sha256.Sum256(raw)
 	acc := slices.Clone(accepted)
 	slices.SortFunc(acc, func(a, b contract.InferredAcceptance) int { return strings.Compare(a.Field, b.Field) })
 	baseline := ""
@@ -1433,9 +1454,8 @@ func intentDigest(p *DeclarePlan, raw []byte, accepted []contract.InferredAccept
 		Draft      string                        `json:"draft"`
 		PR         string                        `json:"pr,omitempty"`
 		Create     string                        `json:"create,omitempty"`
-	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, "sha256:" + hex.EncodeToString(sum[:]), acc, baseline, draft, p.pr, p.create})
-	out := sha256.Sum256(intent)
-	return "sha256:" + hex.EncodeToString(out[:])
+	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, digest.Of(raw), acc, baseline, draft, p.pr, p.create})
+	return digest.Of(intent)
 }
 
 // DeclareResult is what a declare run did: the plan it carried out, whether

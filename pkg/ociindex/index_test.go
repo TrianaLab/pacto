@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -84,7 +85,7 @@ func (f *fakeRegistry) Tags(_ context.Context, path string, fn func([]string) er
 		return err
 	}
 	f.mu.Lock()
-	names := sortedKeys(f.tags[path])
+	names := slices.Sorted(maps.Keys(f.tags[path]))
 	f.mu.Unlock()
 	return pages(names, f.page, fn)
 }

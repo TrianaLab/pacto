@@ -15,6 +15,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -23,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // provenanceRegistry is the registry access a provenance check needs.
@@ -106,7 +108,7 @@ func NewProvenanceChecker() *ProvenanceChecker {
 }
 
 func newProvenanceChecker(reg provenanceRegistry) *ProvenanceChecker {
-	return &ProvenanceChecker{reg: reg, now: time.Now, memo: map[string]provenanceEntry{}}
+	return &ProvenanceChecker{reg: cachingRegistry{reg}, now: time.Now, memo: map[string]provenanceEntry{}}
 }
 
 // signatureJudge decides what can be said about the signatures of
@@ -153,6 +155,20 @@ func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identi
 	return p.check(ctx, source, ref, ref, nil, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
+}
+
+// withConformance is Check that also reads, for an adapter's bundle, the
+// conformance proofs proofs reads under the caller's trust, so fleet judges
+// the adapter as the offering gate does.
+func (p *ProvenanceChecker) withConformance(proofs func(context.Context, string) adapterkit.Proofs) func(context.Context, string, string, *contract.Contract) *fleet.BundleProvenance {
+	return func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance {
+		res := p.Check(ctx, source, ref, c)
+		if c != nil && c.Service.Implements != nil && c.Service.Implements.Adapter != "" {
+			got := proofs(ctx, ref)
+			res.Conformance = &got
+		}
+		return res
+	}
 }
 
 // check checks ref, a bundle of c (nil for none), with judge, remembered
@@ -371,7 +387,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		// Named so the publisher reads as the key, still unknown: without the
 		// key the signature cannot be checked, so nothing accepts it.
 		sig.Signer = keyHint
-		sig.Reason = capReason(fmt.Sprintf("Signed with the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
+		sig.Reason = capReason(fmt.Sprintf("Claims a signature by the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
 	}
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
@@ -388,7 +404,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		// Capped apart, so a long verdict never hides what was not applied.
 		sig.Reason = strings.TrimSuffix(sig.Reason, ".") + ". " + capReason(upperFirst(note)+".")
 	}
-	return sig, verifiedSigners(signers, t.classes)
+	return sig, delivery.VerifiedSigners(signers, t.classes)
 }
 
 // keySigned judges repo@digest when no keyless signer verified: the
@@ -419,22 +435,6 @@ func (p *ProvenanceChecker) operatorKeySigned(ctx context.Context, k *delivery.T
 		return delivery.PublisherIdentity{}, false
 	}
 	return delivery.PublisherIdentity{Subject: signing.Hint(pol.Key)}, true
-}
-
-// verifiedSigners is ids as the fleet lists them: classified by the verified
-// installation policy's signer rules (else the default rule), sorted by
-// issuer, subject and class, without duplicates. The fleet bounds the list
-// once it has matched a declaration's signer against all of it.
-func verifiedSigners(ids []delivery.PublisherIdentity, classes []delivery.SignerClassRule) []fleet.VerifiedSigner {
-	var out []fleet.VerifiedSigner
-	for _, id := range ids {
-		id = delivery.Classified(id, classes)
-		out = append(out, fleet.VerifiedSigner{Subject: id.Subject, Issuer: id.Issuer, Class: string(id.Class)})
-	}
-	slices.SortFunc(out, func(a, b fleet.VerifiedSigner) int {
-		return cmp.Or(strings.Compare(a.Issuer, b.Issuer), strings.Compare(a.Subject, b.Subject), strings.Compare(a.Class, b.Class))
-	})
-	return slices.Compact(out)
 }
 
 // installTrust is what a signature is judged against: rules from source,
@@ -760,10 +760,7 @@ func cloneProvenance(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 
 // capReason bounds copy that embeds a registry or verifier error.
 func capReason(s string) string {
-	if r := []rune(s); len(r) > provenanceMaxReason {
-		return string(r[:provenanceMaxReason]) + "…"
-	}
-	return s
+	return textcap.Runes(s, provenanceMaxReason, "…")
 }
 
 // needsTLog says whether a signature must carry a transparency log entry:

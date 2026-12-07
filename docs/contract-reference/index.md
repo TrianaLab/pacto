@@ -26,7 +26,7 @@ The canonical JSON Schemas, one per `pactoVersion`:
 | [`pacto-v2.3.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.3.schema.json) | `environments` | [window](../support-policy.md#contract-versions) |
 | [`pacto-v2.4.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.4.schema.json) | `service.domain`, `service.offering`, `service.summary`, `service.lifecycle`, `service.template` and `service.origin`, and `values` and a `configuration` selector beside a configuration `ref` | [window](../support-policy.md#contract-versions) |
 | [`pacto-v2.5.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.5.schema.json) | makes `pactoVersion`, `service`, `service.name` and `service.version` optional and adds an interface `port` and `breaks` | [window](../support-policy.md#contract-versions) |
-| [`pacto-v2.6.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.6.schema.json) | the newest; makes `environments[].file` optional | [window](../support-policy.md#contract-versions) |
+| [`pacto-v2.6.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.6.schema.json) | the newest; makes `environments[].file` optional and adds [`interface`](interface.md) and `service.implements` | [window](../support-policy.md#contract-versions) |
 
 A contract is validated against the schema of its [`pactoVersion`](sections.md#pactoversion), or of the newest version when it declares none.
 

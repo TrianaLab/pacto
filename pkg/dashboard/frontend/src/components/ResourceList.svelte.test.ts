@@ -185,6 +185,17 @@ describe('ResourceList', () => {
     r.done();
   });
 
+  it('a wrapped Helm release says its values cannot be read, with the draft evidence', () => {
+    let r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'values-unobservable', mismatches: ['replicaCount'] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe(
+      'Observe only: its values cannot be read, and its render differs from the values captured at draft at replicaCount (evidence, not a verdict)');
+    r.done();
+    r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'values-unobservable', mismatches: [] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe(
+      'Observe only: its values cannot be read, so a person confirms them before it is managed');
+    r.done();
+  });
+
   it('no line without mismatch', () => {
     const { target, done } = render({ uses: withStatus({ producer: 'crossplane-adapter', mismatches: [] }) });
     expect(target.querySelector('[data-testid="resource-mismatch"]')).toBeNull();

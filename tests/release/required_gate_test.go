@@ -284,3 +284,27 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 		t.Errorf("ci.yml job %q is not in required.needs, so a red full matrix would not hold the release", caller)
 	}
 }
+
+// TestAgentPathChecksAreInTheRequiredGate: the two checks that every
+// operation the dashboard offers has an agent path run in jobs the required
+// context gates, and on every pull request that can change what they read.
+// TestEveryUIOperationHasAnAgentPath runs in ci-engine (internal/cli),
+// uiCallsOnlyMappedOperations in ci-dashboard (the frontend's npm test),
+// which reads internal/cli/testdata/agent-paths.yaml: a pull request that
+// only edits that map must start ci-dashboard too (sec-c A1).
+func TestAgentPathChecksAreInTheRequiredGate(t *testing.T) {
+	gated := gatedJobs(t, loadGateWorkflows(t))
+	for _, job := range []string{"ci.yml:ci-engine", "ci.yml:ci-dashboard"} {
+		if !gated[job] {
+			t.Errorf("%s runs an agent-path check but no required context depends on it", job)
+		}
+	}
+	// The engine filter is everything outside integrations/, docs/ and
+	// overrides/, so it holds internal/cli.
+	dashboard := pathFilters(t, repoRoot(t))["dashboard"]
+	for _, f := range []string{"pkg/dashboard/frontend/src/lib/architecture.test.ts", "internal/cli/testdata/agent-paths.yaml"} {
+		if !matchesAny(dashboard, f) {
+			t.Errorf("ci.yml's dashboard filter misses %s: a pull request changing only it skips uiCallsOnlyMappedOperations", f)
+		}
+	}
+}

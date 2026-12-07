@@ -47,7 +47,7 @@ var ownObjectAppliers = map[string]string{
 	// The installer renders each package object itself from a verified
 	// producer declaration (producer.Manifests): a version carries none of it.
 	"integrations/kubernetes/internal/producerinstaller/runner.go": "the Crossplane packages the producer installer renders from verified producer declarations",
-	"integrations/kubernetes/internal/evidence/producers.go":       "the producer installer Deployment and the accepted ConfigMap",
+	"integrations/kubernetes/internal/component/applier.go":        "the provider adapter's and the producer installer's own objects, each under its own field manager",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production

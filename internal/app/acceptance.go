@@ -300,7 +300,7 @@ func (st *acceptanceStore) judgeOne(ctx context.Context, repo *remote.Repository
 	if b := stmt.Predicate.Break; b != nil && q.Expires != nil {
 		expires = q.Expires(*b)
 	}
-	state, reason := delivery.JudgeAcceptance(stmt, signer, st.rules, st.acceptanceOwner(ctx, q), expires, st.now())
+	state, reason := delivery.JudgeAcceptance(stmt, signer, st.rules, st.acceptanceOwner(ctx, q), expires, at, st.now())
 	return delivery.JudgedAcceptance{Record: stmt.Predicate, ID: id, Ref: q.Repo + "@" + d.Digest.String(), Signer: signer.Subject,
 		Issuer: signer.Issuer, State: state, Reason: reason, SignedAt: at}, "", nil
 }
@@ -411,7 +411,7 @@ type AcceptOptions struct {
 	From     string
 	Intent   string
 	// Vulnerability is the exception the edit accepts: one vulnerability
-	// until a date at most MaxExceptionDays ahead, and why.
+	// until a date at most delivery.MaxExceptionDays ahead, and why.
 	Vulnerability *delivery.AcceptedVulnerability
 	Trust         func(context.Context) (Installation, error)
 	// Signing is how Accept signs: 513-S3's declare signer, where only a
@@ -545,16 +545,12 @@ func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo str
 	return nil
 }
 
-// MaxExceptionDays is how far ahead a vulnerability exception's until date
-// may be: an exception is a dated decision, never a standing waiver.
-const MaxExceptionDays = 90
-
 // vulnerabilityID is the shape of a vulnerability id an exception names:
 // CVE-…, GHSA-…, a distribution's or a scanner's own id.
 var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
 // checkException refuses an exception whose id is not an id,
-// whose until date is not after today or more than MaxExceptionDays ahead
+// whose until date is not after today or more than delivery.MaxExceptionDays ahead
 // of now, or whose reason is empty or over 500 characters.
 func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 	until, err := time.Parse(time.DateOnly, v.Until)
@@ -564,8 +560,8 @@ func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
 	case err != nil:
 		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
-	case !until.After(now) || until.After(now.AddDate(0, 0, MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", MaxExceptionDays, v.Until)
+	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
 	case strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500:
 		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
 	default:
@@ -604,7 +600,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 		return nil, err
 	}
 	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
-	if repoOf(opts.Draft) != repo {
+	if contract.OCIRepository(opts.Draft) != repo {
 		return nil, notFound
 	}
 	d, signed, err := s.readAcceptanceDraft(ctx, opts.Draft)
@@ -706,7 +702,7 @@ func acceptCommand(opts AcceptOptions, extra string) string {
 // publish.bundle its checkout Dir declares.
 func acceptRepo(opts AcceptOptions) (string, error) {
 	if opts.Dir == "" {
-		return repoOf(opts.Ref), nil // a tag or digest names the repository's newest version too
+		return contract.OCIRepository(opts.Ref), nil // a tag or digest names the repository's newest version too
 	}
 	b, err := loadLocalBundle(opts.Dir)
 	if err != nil {
@@ -844,27 +840,17 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 func providerRepo(c *contract.Contract, rec *contract.InferredRecord, name string) string {
 	for _, d := range c.Dependencies {
 		if d.Name == name && d.Ref != "" && !d.External {
-			return repoOf(d.Ref)
+			return contract.OCIRepository(d.Ref)
 		}
 	}
 	if rec != nil {
 		for _, f := range rec.Fields {
 			if f.Field == "dependencies["+name+"].ref" {
-				return repoOf(f.Value)
+				return contract.OCIRepository(f.Value)
 			}
 		}
 	}
 	return ""
-}
-
-// repoOf is the repository of an oci:// reference, without tag or digest.
-func repoOf(ref string) string {
-	r := publish.Repo(ref)
-	r, _, _ = strings.Cut(r, "@")
-	if i := strings.LastIndex(r, ":"); i > strings.LastIndex(r, "/") {
-		r = r[:i]
-	}
-	return r
 }
 
 // breakSource reads the provider version: published in repo, else from
@@ -977,7 +963,7 @@ func (s *Service) writeAcceptance(ctx context.Context, open func(string) (*remot
 // does not hold one acceptance draft within the acceptance bounds, is
 // DraftNotFound.
 func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery.AcceptanceDraft, []byte, error) {
-	repo := repoOf(ref)
+	repo := contract.OCIRepository(ref)
 	tag := ref[strings.LastIndex(ref, ":")+1:]
 	notFound := refusal.New(refusal.DraftNotFound, ref, "there is no acceptance draft "+ref)
 	if !strings.HasPrefix(tag, acceptanceDraftPrefix) {

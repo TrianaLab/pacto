@@ -54,6 +54,9 @@ spec:
           args:
             - promoter
             - --leader-elect={{ .Values.delivery.promoter.leaderElect }}
+            {{- if .Values.delivery.metrics.secure }}
+            - --metrics-secure
+            {{- end }}
             - --poll={{ .Values.delivery.promoter.poll }}
             - --resync={{ .Values.delivery.promoter.resync }}
             - --workers={{ .Values.delivery.promoter.workers }}
@@ -90,7 +93,7 @@ spec:
             {{- with dig "environments" "retireAfter" "" .Values.delivery }}
             - --environment-retire-after={{ . }}
             {{- end }}
-            {{- if include "pacto-operator.platform" . }}
+            {{- if and (include "pacto-operator.platform" .) (dig "environments" "provision" true .Values.delivery) }}
             - --environment-provision
             {{- end }}
             {{- if dig "environments" "offerings" dict .Values.delivery }}
@@ -101,7 +104,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $fullname := include "pacto-operator.delivery.fullname" . }}
-            {{- $policies := list "operation" "cancel" "approval" "pointer" "applier" "promoter-writes" "status" }}
+            {{- $policies := list "operation" "operation-annotations" "cancel" "approval" "pointer" "applier" "promoter-writes" "status" }}
             {{- if $argocd }}{{ $policies = concat $policies (list "pointer-argocd" "promoter-writes-argocd") }}{{ end }}
             {{- if $fluxHelm }}{{ $policies = append $policies "applier-helmrelease" }}{{ end }}
             {{- if include "pacto-operator.recorderEnabled" . }}{{ $policies = append $policies "records" }}{{ end }}

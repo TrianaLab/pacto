@@ -254,8 +254,420 @@
               "description": "The skeleton of the golden path the service started from (pactoVersion 2.6), the id an upgrade merges again."
             }
           }
+        },
+        "implements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ref"
+          ],
+          "description": "The canonical interface this contract implements (pactoVersion 2.6). An offering that implements an interface names only ref and keeps a byte-identical copy of the interface core as its parameter schema; an adapter names ref and its adapter key. A contract with interface never carries it.",
+          "properties": {
+            "ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\u0000-\u001f\u007f-\u009f]+$",
+              "description": "The oci:// reference of the interface, pinned by digest: pacto lock pins it like any configuration reference."
+            },
+            "adapter": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]{0,62}$",
+              "description": "The adapter key, lowerCamelCase (such as awsRds): consumers set this adapter's extensions under values.extensions.<adapter>. Only an adapter carries it; an offering that carries it is no offering, so service.offering is not allowed beside it."
+            }
+          }
         }
       }
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiVersion",
+        "kind",
+        "xrd",
+        "category",
+        "family",
+        "outputs",
+        "conditions",
+        "creates"
+      ],
+      "description": "Marks this contract as a canonical interface (pactoVersion 2.6): the common core every adapter of it honours. Its provisioning configuration is the core: the inputs a consumer sets. The block names the embedded XRD, the outputs a consumer reads, the conditions and the kinds any adapter may compose. A contract with interface carries neither service.offering nor service.implements.",
+      "properties": {
+        "apiVersion": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?/v[1-9][0-9]*$",
+          "maxLength": 253,
+          "description": "The group and version of the embedded XRD, such as catalog.pacto.trianalab.io/v1. A new major publishes a new XRD under group v<N>.catalog.pacto.trianalab.io."
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{0,62}$",
+          "description": "The composite kind the embedded XRD defines, such as PostgreSQL."
+        },
+        "xrd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\u0000-\u001f\u007f-\u009f]+$",
+          "description": "The path, in the bundle, of the embedded XRD (crossplane/xrd.yaml): its v<major> spec declares every core input and its status every output path."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "database",
+            "cache",
+            "messaging",
+            "storage",
+            "network",
+            "identity",
+            "security",
+            "observability",
+            "compute",
+            "ai",
+            "platform"
+          ],
+          "description": "The interface's category, a facet for catalog navigation, fleet filters and policy selectors: database, cache, messaging, storage, network, identity, security, observability, compute, ai or platform. Portability comes from the interface itself."
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z]{0,62}$",
+          "description": "The family within the category, from the closed list of the category: database is relational, document, keyValue, wideColumn, graph or timeSeries; messaging is queue or stream."
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "What a consumer reads from every adapter: the connection Secret keys and the status paths.",
+          "properties": {
+            "keys": {
+              "type": "array",
+              "uniqueItems": true,
+              "description": "The keys of the connection Secret every adapter writes. Removing one is breaking.",
+              "items": {
+                "type": "string",
+                "pattern": "^[-._a-zA-Z0-9]{1,253}$"
+              }
+            },
+            "status": {
+              "type": "array",
+              "description": "The status paths every adapter reports. Removing a required one is breaking; adding an optional one is minor.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path",
+                  "required"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*){0,7}$",
+                    "description": "The dotted path under the composite's status, such as secretName or cluster.uid."
+                  },
+                  "required": {
+                    "type": "boolean",
+                    "description": "Whether every adapter writes the path. An optional path is one adapters need not write until the next major."
+                  },
+                  "echoes": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]{0,62}$",
+                    "description": "The core input the path echoes once the adapter acted on it (such as restore): the conformance kit verifies the guarantee through it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "contains": {
+            "const": "Ready"
+          },
+          "description": "The conditions every adapter reports on the composite. Ready is always one of them.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]{0,62}$"
+          }
+        },
+        "creates": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The ceiling of kinds any adapter of the interface may compose: an adapter's own creates stays inside it.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "group"
+            ],
+            "properties": {
+              "group": {
+                "type": "string",
+                "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+                "maxLength": 253,
+                "description": "The API group, empty for the core group."
+              },
+              "kind": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9]{0,62}$",
+                "description": "The kind; absent allows every kind of the group."
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "database"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "relational",
+                  "document",
+                  "keyValue",
+                  "wideColumn",
+                  "graph",
+                  "timeSeries"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "cache"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "keyValue"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "messaging"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "queue",
+                  "stream"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "storage"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "object",
+                  "block",
+                  "file",
+                  "backup"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "network"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "route",
+                  "dns",
+                  "gateway"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "identity"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "authentication",
+                  "oidc",
+                  "workloadIdentity"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "security"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "certificate",
+                  "secrets",
+                  "policy"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "observability"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "telemetry"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "compute"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "cluster",
+                  "sandbox"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "ai"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "model",
+                  "agent"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "platform"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "controlPlane"
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "interfaces": {
       "type": "array",
@@ -1349,5 +1761,62 @@
       "type": "object",
       "description": "A free-form object for attaching custom extensions to the service contract."
     }
-  }
+  },
+  "allOf": [
+    {
+      "description": "A contract carries interface or service.implements, never both.",
+      "not": {
+        "required": [
+          "interface",
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "required": [
+              "implements"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "An interface is no offering: service.offering is not allowed beside interface.",
+      "not": {
+        "required": [
+          "interface",
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "required": [
+              "offering"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "An adapter is no offering: service.offering is not allowed beside service.implements.adapter.",
+      "not": {
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "required": [
+              "implements",
+              "offering"
+            ],
+            "properties": {
+              "implements": {
+                "required": [
+                  "adapter"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

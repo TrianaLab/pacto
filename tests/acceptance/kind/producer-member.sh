@@ -31,9 +31,10 @@
 #   4. case_secret_local_hub_holds_none: the connection Secret is in
 #      team-billing on the member, and the hub holds no Secret of that name in
 #      any namespace;
-#   5. case_workload_reads_secret: under platform, the Kustomization of
-#      invoices-staging carries exactly Pacto's envFrom patch, the pod's
-#      environment holds the key and Resources reads wired: yes;
+#   5. case_workload_reads_secret: the harness owns the Kustomization of
+#      invoices-staging, so Pacto leaves its patches alone (it patches only
+#      one it created) and the Deployment reads the connection Secret itself;
+#      the pod reads it through envFrom and Resources reads wired: yes;
 #   6. case_member_delete_refused_while_in_use: once the member advertises
 #      staging (the invoices Pacto it runs carries the environment label),
 #      planning its delete on the hub is refused EnvironmentInUse naming
@@ -87,6 +88,12 @@ dump_member() {
   kubectl --context "kind-$MEMBER" -n "$APP_NS" get stages,operations,kustomizations -o yaml || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs "deploy/$INSTALLER" --tail=200 || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/pacto-operator-crossplane-adapter --tail=200 || true
+  # A Provider with no status means the member's Crossplane never reconciled
+  # it: its revisions, events and logs say why.
+  echo "--- member: Crossplane provider revisions, events and logs ---"
+  kubectl --context "kind-$MEMBER" get providerrevisions.pkg.crossplane.io -o yaml || true
+  kubectl --context "kind-$MEMBER" -n "$NS" get events --sort-by=.lastTimestamp || true
+  kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/crossplane --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_member; }; [ -z "$SIGSTORE_PID" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
@@ -193,16 +200,23 @@ KS_REPO="$PREG/platform/producers/kube-secret"
 # The producer is pinned by digest once published; until then the offering
 # names the digest the publish will write, so the plan is read before the
 # publish and the publish must write exactly it.
-KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"]}}')"
+# The plan's outputs name the Secret the Composition composes, named like the
+# resource: a composed Secret is allowed only as the declared connection Secret.
+KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"], secret: "{name}"}}')"
 kubectl config use-context "$CTX_H" >/dev/null
 mkdir -p "$WORK/kube-secret"
 cp "$FIX/member/xrd.yaml" "$FIX/member/composition.yaml" "$WORK/kube-secret/"
 cp -R "$FIX/offering" "$WORK/offering"
 sed -i.bak 's/kube-config/kube-secret/g; s/One ConfigMap/One connection Secret/' "$WORK/offering/pacto.yaml" && rm -f "$WORK/offering/pacto.yaml.bak"
+# The class selects the Composition: the adapter renders only a class the
+# offering's class enum lists, so the offering offers kube-secret's one.
+SCHEMA="$WORK/offering/configuration/provisioning.schema.json"
+jq '.properties.class = {type: "string", enum: ["kube-secret"]}' "$SCHEMA" >"$SCHEMA.new" && mv "$SCHEMA.new" "$SCHEMA"
 # offering_producer DIGEST — the offering's producers.yaml naming kube-secret
-# at DIGEST for staging, with its connection key.
+# at DIGEST for staging, with its connection key and the Secret, named like
+# the resource, it lands in.
 offering_producer() {
-  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n' "$KS_REPO" "$1" \
+  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n  secret: "{name}"\n' "$KS_REPO" "$1" \
     >"$WORK/offering/producers.yaml"
 }
 # The producer is published first and installed nowhere: it names the member,
@@ -226,7 +240,7 @@ environments: [{name: staging}]
 dependencies:
   - {name: kube-secret, ref: "oci://$PREG/kube-secret", required: true, compatibility: ^1.0.0}
 configurations:
-  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {data: e2e}}
+  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {class: kube-secret, data: e2e}}
 YAML
 C_REF="oci://$PREG/invoices@$("$PACTO" push "oci://$PREG/invoices:0.1.0" -p "$WORK/invoices" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 tree="$(mktemp -d)"
@@ -240,7 +254,7 @@ spec:
   template:
     metadata: {labels: {app: invoices}}
     spec:
-      containers: [{name: app, image: "${PAUSE_IMG%@*}"}]
+      containers: [{name: app, image: "${PAUSE_IMG%@*}", envFrom: [{secretRef: {name: $RES, optional: true}}]}]
 ---
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
@@ -354,7 +368,13 @@ pass "the member pulled provider-kubernetes by digest and kube-secret's Composit
 section "case_claim_renders_on_member"
 TIMING_PHASE=claim_renders
 xr_ready() { mk -n "$APP_NS" get "$XR" "$RES" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
-eventually 200 xr_ready || fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"
+# member_object_diag — what the composed Object and the provider say when the XR stays unready.
+member_object_diag() {
+  echo "  -- member Objects:"; mk get objects.kubernetes.m.crossplane.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", ref: .spec.providerConfigRef, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member provider-kubernetes pods:"; mk -n "$NS" get pods -o wide 2>&1 | grep -i kubernetes | sed 's/^/    /'
+  echo "  -- member provider-kubernetes log:"; mk -n "$NS" logs -l pkg.crossplane.io/provider=provider-kubernetes --tail=40 2>&1 | sed 's/^/    /'
+}
+eventually 200 xr_ready || { member_object_diag; fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"; }
 ! hk get "$XR" -A >/dev/null 2>&1 || [ -z "$(hk get "$XR" -A -o name 2>/dev/null)" ] || fail "the hub holds an XR of $XR"
 pass "invoices' claim rendered $RES on the member, Ready"
 
@@ -367,20 +387,23 @@ pass "the connection Secret $RES is in $APP_NS on the member; the hub holds none
 
 section "case_workload_reads_secret"
 TIMING_PHASE=workload_reads
-patched() {
-  mk -n "$APP_NS" get kustomization invoices -o json | jq -e --arg s "$RES" \
-    '(.spec.patches | length) == 1 and (.spec.patches[0].patch | contains($s)) and (.spec.patches[0].patch | contains("envFrom"))' >/dev/null
-}
-eventually 120 patched || fail "the Kustomization invoices does not carry exactly Pacto's envFrom patch: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
+# Pacto writes the connection patch only on a Kustomization it created for a
+# managed Stage; the harness's own is never touched.
+unpatched() { mk -n "$APP_NS" get kustomization invoices -o json | jq -e '(.spec.patches // []) | length == 0' >/dev/null; }
+always 10 unpatched || fail "Pacto patched the harness's Kustomization invoices: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
 env_has_key() {
   mk -n "$APP_NS" get pods -l app=invoices -o json | jq -e --arg s "$RES" 'any(.items[].spec.containers[].envFrom[]?; .secretRef.name == $s)' >/dev/null
 }
 eventually 120 env_has_key || fail "the invoices pod does not read $RES through envFrom"
 kubectl config use-context "$CTX_M" >/dev/null
-entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
+# The member's adapter reports provisioning to its own Evidence Server, the
+# only source a provisioning status, and so wired, is read from.
+EV_PF_PID="$(pf 5613 svc/pacto-evidence 8686)" || fail "port-forwarding the member's Evidence Server failed"
+entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --evidence-url http://127.0.0.1:5613 --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
-pass "the Kustomization carries exactly Pacto's patch, the pod reads $RES and Resources reads wired: yes"
+kill "$EV_PF_PID" 2>/dev/null || true
+pass "Pacto left the harness's Kustomization unpatched, the pod reads $RES and Resources reads wired: yes"
 
 section "case_member_delete_refused_while_in_use"
 TIMING_PHASE=member_in_use

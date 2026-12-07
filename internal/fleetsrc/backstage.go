@@ -2,9 +2,8 @@ package fleetsrc
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,8 +11,10 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // ponytail: 500 per page, 10s and 16 MiB are fixed; add flags when a catalog
@@ -31,13 +32,14 @@ var inCluster = inClusterEnv
 // inClusterEnv reads KUBERNETES_SERVICE_HOST, which the kubelet sets in every pod.
 func inClusterEnv() bool { return os.Getenv("KUBERNETES_SERVICE_HOST") != "" }
 
-// CheckBackstageConfig holds every rule on a Backstage catalog URL and its
-// reader token: the URL rules of [CheckSourceURL], and a token goes over plain
-// http only to a loopback host, or to an in-cluster Service name from inside
-// a cluster. A laptop that resolves a .svc name through its DNS search path
-// never sends the token in clear text. The error never contains the token.
-func CheckBackstageConfig(u, token string) error {
-	if err := CheckSourceURL("backstage", u); err != nil {
+// CheckTokenURL holds every rule on a source URL of kind (backstage,
+// opencost, pacto-installation) and the token sent with it: the URL rules of
+// [CheckSourceURL], and a token goes over plain http only to a loopback host,
+// or to an in-cluster Service name from inside a cluster. A laptop that
+// resolves a .svc name through its DNS search path never sends the token in
+// clear text. The error never contains the token.
+func CheckTokenURL(kind, u, token string) error {
+	if err := CheckSourceURL(kind, u); err != nil {
 		return err
 	}
 	p, _ := url.Parse(u) // CheckSourceURL parsed it
@@ -46,19 +48,13 @@ func CheckBackstageConfig(u, token string) error {
 		host += ":80" // CheckEndpoint wants an explicit port; plain http defaults to 80
 	}
 	in := inCluster()
-	if token == "" || p.Scheme == "https" || loopback(p.Hostname()) || in && detect.CheckEndpoint("http://"+host) == nil {
+	if token == "" || p.Scheme == "https" || netguard.IsLoopback(p.Hostname()) || in && detect.CheckEndpoint("http://"+host) == nil {
 		return nil
 	}
 	if in {
-		return fmt.Errorf("backstage source http://%s: a reader token travels only over https; use https or the in-cluster Service name http://<service>.<namespace>.svc:<port>", p.Hostname())
+		return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or the in-cluster Service name http://<service>.<namespace>.svc:<port>", kind, p.Hostname())
 	}
-	return fmt.Errorf("backstage source http://%s: a reader token travels only over https; use https or run inside the cluster", p.Hostname())
-}
-
-// loopback reports whether host is this machine.
-func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
+	return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or run inside the cluster", kind, p.Hostname())
 }
 
 // BackstageSource reads the Components of a Backstage catalog through its
@@ -78,9 +74,9 @@ type BackstageSource struct {
 
 // NewBackstageSource returns a Backstage source over baseURL that sends token,
 // when set, as a bearer token. The client refuses redirects and times out
-// after 10s. A URL or token [CheckBackstageConfig] refuses is an error.
+// after 10s. A URL or token [CheckTokenURL] refuses is an error.
 func NewBackstageSource(id, baseURL, token string, now func() time.Time) (*BackstageSource, error) {
-	if err := CheckBackstageConfig(baseURL, token); err != nil {
+	if err := CheckTokenURL("backstage", baseURL, token); err != nil {
 		return nil, err
 	}
 	return &BackstageSource{id: id, baseURL: strings.TrimRight(baseURL, "/"), token: token, now: now, client: &http.Client{
@@ -221,12 +217,12 @@ func (s *BackstageSource) page(ctx context.Context, cursor string, at time.Time)
 	if serr := backstageStatus(resp.StatusCode); serr != nil {
 		return backstage.CatalogRead{}, serr
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBackstageBodyBytes+1))
+	data, err := boundio.ReadAll(resp.Body, maxBackstageBodyBytes)
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return backstage.CatalogRead{}, &fleet.SourceError{Code: "TOO_LARGE", Message: fmt.Sprintf("a catalog page is larger than %d MiB", maxBackstageBodyBytes>>20)}
+	}
 	if err != nil {
 		return backstage.CatalogRead{}, &fleet.SourceError{Code: "UNREACHABLE", Message: "the catalog answer could not be read"}
-	}
-	if len(data) > maxBackstageBodyBytes {
-		return backstage.CatalogRead{}, &fleet.SourceError{Code: "TOO_LARGE", Message: fmt.Sprintf("a catalog page is larger than %d MiB", maxBackstageBodyBytes>>20)}
 	}
 	read, err := backstage.ReadCatalogPage(data, at)
 	if err != nil {

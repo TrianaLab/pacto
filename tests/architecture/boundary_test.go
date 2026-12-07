@@ -41,6 +41,7 @@ import (
 // exporter build on, so a k8s edge here would reach every consumer of either.
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
+	"github.com/trianalab/pacto/v4/pkg/adapterkit/...",
 	"github.com/trianalab/pacto/v4/pkg/auditlog/...",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
 	"github.com/trianalab/pacto/v4/pkg/block/...",
@@ -138,6 +139,12 @@ var catalogForbidden = []string{
 var catalogAllowedPacto = map[string]bool{
 	"github.com/trianalab/pacto/v4/pkg/catalog":  true,
 	"github.com/trianalab/pacto/v4/pkg/contract": true,
+	// The leaves pkg/contract parses with: no registry, network or delivery
+	// mechanism in any of them.
+	"github.com/trianalab/pacto/v4/pkg/boundio": true,
+	"github.com/trianalab/pacto/v4/pkg/digest":  true,
+	"github.com/trianalab/pacto/v4/pkg/k8sname": true,
+	"github.com/trianalab/pacto/v4/pkg/semver":  true,
 }
 
 func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
@@ -148,7 +155,7 @@ func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
 			}
 		}
 		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && !catalogAllowedPacto[dep] {
-			t.Errorf("boundary violation: the catalog core reaches Pacto package %q; it may reuse only pkg/contract, and everything else belongs behind the Resolver port", dep)
+			t.Errorf("boundary violation: the catalog core reaches Pacto package %q; it may reuse only pkg/contract and its leaves, and everything else belongs behind the Resolver port", dep)
 		}
 	}
 }
@@ -228,14 +235,32 @@ func deps(t *testing.T, pkg string) []string {
 	return strings.Split(strings.TrimSpace(string(out)), "\n")
 }
 
+// leafPackages are the rule leaves (bounded reads, digest identity, version parsing,
+// Kubernetes names) that import no other Pacto package, so the domain model
+// may build on them without inverting the layering.
+var leafPackages = []string{
+	"github.com/trianalab/pacto/v4/pkg/boundio",
+	"github.com/trianalab/pacto/v4/pkg/digest",
+	"github.com/trianalab/pacto/v4/pkg/k8sname",
+	"github.com/trianalab/pacto/v4/pkg/semver",
+}
+
 // TestContractIsTheLeaf keeps pkg/contract the domain layer every other
 // package builds on (ARCHITECTURE.md, strict layering): it may reach no other
-// Pacto package, or the layering inverts and an import cycle is one edit away.
+// Pacto package but the rule leaves, which reach none, or the layering
+// inverts and an import cycle is one edit away.
 func TestContractIsTheLeaf(t *testing.T) {
 	const self = "github.com/trianalab/pacto/v4/pkg/contract"
 	for _, dep := range deps(t, self) {
-		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != self {
+		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != self && !slices.Contains(leafPackages, dep) {
 			t.Errorf("boundary violation: pkg/contract reaches %q; the domain model imports no other Pacto package", dep)
+		}
+	}
+	for _, leaf := range leafPackages {
+		for _, dep := range deps(t, leaf) {
+			if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != leaf {
+				t.Errorf("boundary violation: leaf %s reaches %q", leaf, dep)
+			}
 		}
 	}
 }

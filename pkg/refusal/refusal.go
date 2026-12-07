@@ -203,6 +203,21 @@ func As(err error) (*Refusal, bool) {
 	return r, ok
 }
 
+// Of is the refusal err is or wraps, else the refusal of the catalog code
+// its message starts with ("Code: why", how pkg/delivery still words some
+// refusals), with no path; false when err names no catalog refusal. Every
+// surface codes an error through it, so one error reads as one code.
+func Of(err error) (*Refusal, bool) {
+	if r, ok := As(err); ok || err == nil {
+		return r, ok
+	}
+	prefix, rest, ok := strings.Cut(err.Error(), ": ")
+	if e, known := Lookup(Code(prefix)); ok && known && e.Family != FamilyInfo {
+		return New(e.Code, "", rest), true
+	}
+	return nil, false
+}
+
 // WithCLI sets the next CLI step to a concrete command; "" keeps the
 // catalog's.
 func (r *Refusal) WithCLI(cli string) *Refusal {

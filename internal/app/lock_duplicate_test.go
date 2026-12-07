@@ -169,3 +169,19 @@ func TestReferenceClosure_ConfigAndPolicyMaySharedAName(t *testing.T) {
 		t.Fatalf("want both declarations pinned, got %d: %+v", len(refs), refs)
 	}
 }
+
+// A repeated interface or dependency name makes no two lock entries alike, so
+// the closure is built; validation reports the repeat.
+func TestReferenceClosure_DuplicateInterfaceOrDependencyIsNotALockRefusal(t *testing.T) {
+	t.Parallel()
+	s := NewService(dupStore(), nil)
+	_, err := s.buildReferenceClosure(context.Background(), &contract.Contract{
+		Service:        contract.Service{Name: "app", Version: "1.0.0"},
+		Interfaces:     []contract.Interface{{Name: "api"}, {Name: "api"}},
+		Dependencies:   []contract.Dependency{{Name: "db"}, {Name: "db"}},
+		Configurations: []contract.Configuration{{Name: "settings", Ref: "oci://r/leaf"}},
+	}, "")
+	if err != nil {
+		t.Fatalf("interface and dependency repeats refused the lock: %v", err)
+	}
+}

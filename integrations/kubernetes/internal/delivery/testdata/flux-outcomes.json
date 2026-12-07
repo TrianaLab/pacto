@@ -1,0 +1,226 @@
+{
+  "ready=/ rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=/ rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/DependencyNotReady rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/Progressing rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ProgressingWithRetry rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ReconciliationFailed rev=attempted observedGeneration=1/2": {
+    "helmRelease": "failed",
+    "kustomization": "failed"
+  },
+  "ready=False/ReconciliationFailed rev=attempted observedGeneration=2/2": {
+    "helmRelease": "failed",
+    "kustomization": "failed"
+  },
+  "ready=False/ReconciliationFailed rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ReconciliationFailed rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ReconciliationFailed rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "failed",
+    "kustomization": "failed"
+  },
+  "ready=False/ReconciliationFailed rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "failed",
+    "kustomization": "failed"
+  },
+  "ready=False/ReconciliationFailed rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=False/ReconciliationFailed rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=True/ReconciliationSucceeded rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=True/ReconciliationSucceeded rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=True/ReconciliationSucceeded rev=done observedGeneration=1/2": {
+    "helmRelease": "ok",
+    "kustomization": "ok"
+  },
+  "ready=True/ReconciliationSucceeded rev=done observedGeneration=2/2": {
+    "helmRelease": "ok",
+    "kustomization": "ok"
+  },
+  "ready=True/ReconciliationSucceeded rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "ok",
+    "kustomization": "ok"
+  },
+  "ready=True/ReconciliationSucceeded rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "ok",
+    "kustomization": "ok"
+  },
+  "ready=True/ReconciliationSucceeded rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=True/ReconciliationSucceeded rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=done observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=done observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=done+attempted observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "ok"
+  },
+  "ready=Unknown/Progressing rev=done+attempted observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "ok"
+  },
+  "ready=Unknown/Progressing rev=neither observedGeneration=1/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  },
+  "ready=Unknown/Progressing rev=neither observedGeneration=2/2": {
+    "helmRelease": "not yet",
+    "kustomization": "not yet"
+  }
+}

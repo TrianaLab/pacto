@@ -508,7 +508,7 @@ func TestMCPDashboardIdentityIsComplete(t *testing.T) {
 	d := readDeps(nil)
 	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, "pacto-delivery")
 	expect(t, id.newClient != nil && id.now != nil && id.registry != nil && id.served != nil && id.state != nil && id.reads != nil &&
-		id.revisions != nil && id.stageNS != nil && id.policyNS == "pacto-delivery", "incomplete identity: %+v", id)
+		id.stageNS != nil && id.policyNS == "pacto-delivery", "incomplete identity: %+v", id)
 	_, err := newDashDelivery(id, actFor(t, d), "").StageNamespaces(context.Background())
 	expect(t, err != nil, "the fake cannot list namespaces, and says so without panicking")
 }

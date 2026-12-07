@@ -93,23 +93,26 @@ jobs:
           path: pactos/pacto-dashboard/
 
       # On PRs: diff against the published contract
-      # On PRs: diff against the published contract
       - name: Contract diff
         if: github.event_name == 'pull_request'
         continue-on-error: true
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           pacto diff \
             oci://ghcr.io/trianalab/pacto/dashboard-contract \
             ./pactos/pacto-dashboard \
-            --new-set service.version=0.0.0-pr.${{ github.event.pull_request.number }} \
+            --new-set service.version="0.0.0-pr.${PR_NUMBER}" \
             -o markdown || true
 
       # On PRs: generate docs
       - name: Contract doc
         if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           pacto doc ./pactos/pacto-dashboard \
-            --set service.version=0.0.0-pr.${{ github.event.pull_request.number }}
+            --set service.version="0.0.0-pr.${PR_NUMBER}"
 
   # The pacto this pull request builds, as an artifact the action runs
   # instead of downloading a release (its pacto-artifact input).
@@ -145,6 +148,7 @@ jobs:
     if: needs.changes.outputs.ci-step == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # pull-requests: write posts the sticky comment and checks: write the Pacto check run.
     permissions: {contents: read, packages: read, pull-requests: write, checks: write}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

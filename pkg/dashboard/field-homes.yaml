@@ -208,8 +208,39 @@ schema:
   "environments[].offering.ref": {today: "EnvironmentList", home: {page: revision, section: environments}}
   "environments[].offering.compatibility": {today: "EnvironmentList", home: {page: revision, section: environments}}
   "environments[].offering.values": {today: "EnvironmentList", home: {page: revision, section: environments}}
+  "service.implements": {container: its fields have their own entries}
+  "service.implements.ref": {today: "none", home: {page: revision, section: interface}}
+  "service.implements.adapter": {today: "none", home: {page: revision, section: interface}}
+  "interface": {container: its fields have their own entries}
+  "interface.apiVersion": {today: "none", home: {page: revision, section: interface}}
+  "interface.kind": {today: "none", home: {page: revision, section: interface}}
+  "interface.xrd": {today: "none", home: {page: revision, section: interface}}
+  "interface.category": {today: "none", home: {page: revision, section: interface}}
+  "interface.family": {today: "none", home: {page: revision, section: interface}}
+  "interface.outputs": {container: its fields have their own entries}
+  "interface.outputs.keys": {container: its fields have their own entries}
+  "interface.outputs.keys[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.outputs.status": {container: its fields have their own entries}
+  "interface.outputs.status[]": {container: its fields have their own entries}
+  "interface.outputs.status[].path": {today: "none", home: {page: revision, section: interface}}
+  "interface.outputs.status[].required": {today: "none", home: {page: revision, section: interface}}
+  "interface.outputs.status[].echoes": {today: "none", home: {page: revision, section: interface}}
+  "interface.conditions": {container: its fields have their own entries}
+  "interface.conditions[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.creates": {container: its fields have their own entries}
+  "interface.creates[]": {container: its fields have their own entries}
+  "interface.creates[].group": {today: "none", home: {page: revision, section: interface}}
+  "interface.creates[].kind": {today: "none", home: {page: revision, section: interface}}
 api:
   ProductServiceDetail:
+    "currentRevision.canonical": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.category": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.family": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.implementation": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.canonical": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.category": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.family": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.implementation": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "security": {container: its fields have their own entries}
     "security.newest": {today: "none", home: {page: service, section: evidence}}
     "security.running": {today: "none", home: {page: service, section: evidence}}
@@ -620,8 +651,12 @@ api:
     "currentRevision.availabilityProvenance": {today: "none", home: {page: revision, section: header}}
     "currentRevision.businessDomain": {today: "none", home: {page: revision, section: header}}
     "currentRevision.businessDomainUnknown": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.canonical": {today: "none", home: {page: revision, section: header}}
     "currentRevision.catalogEntry": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.category": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumable": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.family": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.implementation": {today: "none", home: {page: revision, section: header}}
     "currentRevision.unclaimed": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumers": {today: "none", home: {page: revision, section: header}}
     "currentRevision.contributedBy": {today: "none", home: {page: revision, section: header}}
@@ -791,8 +826,12 @@ api:
     "next.availabilityProvenance": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.canonical": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.category": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.family": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.implementation": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.unclaimed": {today: "none", home: {page: revision, section: history}}
     "next.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -867,8 +906,12 @@ api:
     "previous.availabilityProvenance": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.canonical": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.category": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.family": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.implementation": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.unclaimed": {today: "none", home: {page: revision, section: history}}
     "previous.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -960,8 +1003,12 @@ api:
     "service.availabilityProvenance": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.businessDomain": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.businessDomainUnknown": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.canonical": {today: "RevisionEntity", home: {page: revision, section: header}}
     "service.catalogEntry": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.category": {today: "RevisionEntity", home: {page: revision, section: header}}
     "service.consumable": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.family": {today: "RevisionEntity", home: {page: revision, section: header}}
+    "service.implementation": {today: "RevisionEntity", home: {page: revision, section: header}}
     "service.unclaimed": {today: "none", home: {page: revision, section: header}}
     "service.consumers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.contributedBy": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1139,8 +1186,12 @@ api:
     "revision.availabilityProvenance": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.canonical": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.category": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.family": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.implementation": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.unclaimed": {today: "none", home: {page: target, section: header}}
     "revision.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1195,8 +1246,12 @@ api:
     "service.availabilityProvenance": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.canonical": {today: "TargetEntity", home: {page: target, section: header}}
     "service.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.category": {today: "TargetEntity", home: {page: target, section: header}}
     "service.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.family": {today: "TargetEntity", home: {page: target, section: header}}
+    "service.implementation": {today: "TargetEntity", home: {page: target, section: header}}
     "service.unclaimed": {today: "none", home: {page: target, section: header}}
     "service.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1348,6 +1403,14 @@ api:
     "summary.undeclaredDependencies": {today: "ScopeHealth", home: {page: domain, section: header}}
     "summary.unresolvedDependencies": {today: "ScopeHealth", home: {page: domain, section: header}}
   ProductOfferingDetail:
+    "resources": {container: its fields have their own entries}
+    "resources.asOf": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.completeness": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.count": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.hidden": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.items": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.total": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
+    "resources.truncated": {today: "OfferingEntity / Resources", home: {page: offering, section: resources}}
     "adapters": {container: its fields have their own entries}
     "adapters.conflicting": {today: "OfferingEntity / Also calling a provider", home: {page: offering, section: adapters}}
     "adapters.count": {today: "OfferingEntity / Adapters reporting", home: {page: offering, section: adapters}}
@@ -1528,8 +1591,12 @@ api:
     "caller.availabilityProvenance": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.canonical": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.category": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.family": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.implementation": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "caller.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1586,8 +1653,12 @@ api:
     "entity.availabilityProvenance": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.canonical": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.category": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.family": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.implementation": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "entity.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1910,6 +1981,8 @@ api:
     "verdicts[].result": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "versions": {today: "BlamePanel", home: {page: stage, section: blame}}
   UndoOutputBody:
+    "plan.errorBudget": {today: "none", home: {page: stage, section: undo}}
+    "plan.waves": {today: "none", home: {page: stage, section: undo}}
     "command": {today: "UndoPanel", home: {page: stage, section: undo}}
     "kind": {today: "UndoPanel", home: {page: stage, section: undo}}
     "note": {today: "UndoPanel", home: {page: stage, section: undo}}
@@ -2039,8 +2112,12 @@ api:
     "owner.availabilityProvenance": {today: "none", home: {page: owner, section: team}}
     "owner.businessDomain": {today: "none", home: {page: owner, section: team}}
     "owner.businessDomainUnknown": {today: "none", home: {page: owner, section: team}}
+    "owner.canonical": {today: "none", home: {page: owner, section: team}}
     "owner.catalogEntry": {today: "none", home: {page: owner, section: team}}
+    "owner.category": {today: "none", home: {page: owner, section: team}}
     "owner.consumable": {today: "none", home: {page: owner, section: team}}
+    "owner.family": {today: "none", home: {page: owner, section: team}}
+    "owner.implementation": {today: "none", home: {page: owner, section: team}}
     "owner.unclaimed": {today: "none", home: {page: owner, section: team}}
     "owner.consumers": {today: "none", home: {page: owner, section: team}}
     "owner.contributedBy": {today: "none", home: {page: owner, section: team}}

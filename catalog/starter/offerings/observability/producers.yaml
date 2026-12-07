@@ -1,0 +1,3 @@
+# The adapters the observability offering binds: otelCollector in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/observability/otel-collector:1.0.0

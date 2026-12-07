@@ -224,12 +224,20 @@ var credRE = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://[^@/]*:[^@]+|[^@/
 // never a user:password@host credential.
 var identitySchemes = map[string]bool{"oidc": true, "agent": true}
 
+// pinnedImage is an image name:tag pinned by digest, such as
+// nats:2.15-alpine@sha256:<hex>, which reads like user:password@host.
+var pinnedImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$`)
+
 // SensitiveValue reports whether a value is a URL that carries a credential:
 // a non-empty password in its userinfo, or a query parameter with a sensitive
 // name. A value url.Parse rejects, or reads as an opaque scheme:rest, is read
-// with credRE instead, so a malformed password still counts. It never returns
+// with credRE instead, so a malformed password still counts; an image pinned
+// by digest is none. It never returns
 // the value.
 func SensitiveValue(v string) bool {
+	if pinnedImage.MatchString(v) {
+		return false
+	}
 	u, err := url.Parse(v)
 	if err == nil && u.Opaque != "" && identitySchemes[strings.ToLower(u.Scheme)] {
 		return false

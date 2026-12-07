@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PostgreSQL",
-  "description": "The parameters of a PostgreSQL database for one service.",
+  "description": "The common core of a PostgreSQL database for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
   "x-pacto-restore": ["pointInTime", "snapshot"],
@@ -43,6 +43,9 @@
       "maxLength": 63,
       "x-pacto-dependency": "bucket",
       "x-pacto-tier": "contract"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -629,6 +631,12 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 	if _, err := k.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
 	}
+	// A block that can no longer be planned is refused as the plan is.
+	gone := p
+	gone.Change = e.change(block.Ref{Repo: e.src.Repo, Version: "9.9.9", Digest: "sha256:" + strings.Repeat("d", 64)}, "")
+	if _, err := (importPlanner{s: e.svc}).Publish(ctx, gone, block.Approval{}); err == nil {
+		t.Fatal("a block that cannot be planned was published")
+	}
 }
 
 // TestImportGradesAgainstTheCopy: importing a newer version over a copy
@@ -789,3 +797,66 @@ func TestUnsignedPackageAcceptedOnce(t *testing.T) {
 
 // refusalsOf is the refusals of a CheckValues answer, its notes dropped.
 func refusalsOf(r []refusal.Refusal, _ []block.Note) []refusal.Refusal { return r }
+
+// TestImportRequiresPostQuantumPublisher: the one requirePostQuantum rule
+// (delivery.KindPublisher) holds an import a classical key signed with
+// PostQuantumSignatureRequired whether the person asks for it
+// (--require-post-quantum), blocks.requirePostQuantum sets it or the
+// --trust-key config lists publisher, and an ML-DSA publisher's block
+// still imports under it (sec-c P13b).
+func TestImportRequiresPostQuantumPublisher(t *testing.T) {
+	e := newImportEnv(t)
+	trustPQ := writeTemp(t, "trust.yaml", "requirePostQuantum: [publisher]\nkeys:\n  - publicKey: "+strconv.Quote(e.vendorPEM)+"\n")
+	listed := &block.Trust{Publishers: []block.Publisher{{Key: e.vendorPEM}}, RequirePostQuantum: true}
+	for name, caller := range map[string]BlockCaller{
+		"flag":             {RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{RequirePostQuantum: true}},
+		"installation":     {Facts: block.Facts{Read: true, Trust: listed}},
+		"trust-key config": {RunTrust: RunTrust{Key: trustPQ}},
+	} {
+		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), caller), e.change(e.src, ""))
+		if !isRefusal(err, refusal.PostQuantumSignatureRequired) || p.IntentDigest != "" || !strings.Contains(err.Error(), "ML-DSA signatures on publisher") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	kp, err := signing.FromPrivateKey(ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	repo := e.host + "/pq/postgresql"
+	ref := block.Ref{Repo: repo, Version: "16.1.0", Digest: e.pushDir(t, repo, "16.1.0", filepath.Join(conformanceDir, "conformance", "pg"), kp)}
+	pq := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: mlPEM}}, RequirePostQuantum: true}}})
+	if acc := acceptanceOf(t, e.plan(t, pq, e.change(ref, ""))); acc.TrustedBy != trustedBySettings {
+		t.Fatalf("an ML-DSA publisher under the rule: %+v", acc)
+	}
+}
+
+// TestImportCanonicalKinds: an interface or an adapter is trusted only from
+// a publisher that names its kind, and the two kinds plan only an import.
+func TestImportCanonicalKinds(t *testing.T) {
+	e := newImportEnv(t)
+	for _, kind := range []block.Kind{block.KindInterface, block.KindAdapter} {
+		if _, refused := e.svc.judgeImport(e.ctx(t), e.src, kind); len(refused) != 1 || refused[0].Code != refusal.BlockSignatureUnverified {
+			t.Fatalf("%s trusted by a publisher that lists no kinds: %+v", kind, refused)
+		}
+		if j, refused := e.svc.judgeImport(e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{kind}}), e.src, kind); len(refused) != 0 || j.trustedBy != trustedBySettings {
+			t.Fatalf("%s: %+v %+v", kind, j, refused)
+		}
+		pl := canonicalPlanner{importPlanner{e.svc, kind}}
+		if _, err := pl.Plan(e.ctx(t), block.Change{Kind: kind, Name: "postgresql"}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s with no start: %v", kind, err)
+		}
+		if _, err := pl.Publish(e.ctx(t), block.Plan{Change: block.Change{Kind: kind, Start: &block.Start{Inferred: &e.src}}}, block.Approval{}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s from an inferred start: %v", kind, err)
+		}
+	}
+	c := e.change(e.src, "")
+	c.Kind = block.KindInterface
+	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c)
+	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+	ok := e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{block.KindInterface}})
+	if _, err := (canonicalPlanner{importPlanner{e.svc, block.KindInterface}}).Publish(ok, block.Plan{Change: c, IntentDigest: "sha256:stale"}, block.Approval{}); err == nil || !strings.Contains(err.Error(), "is a offering block") {
+		t.Fatalf("an offering imported as an interface: %v", err)
+	}
+}

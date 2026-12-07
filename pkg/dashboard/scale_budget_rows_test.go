@@ -125,6 +125,7 @@ var notPageReads = map[string]string{
 	"agent-tools":                "the fixed list of MCP tool names this version registers, no fleet volume",
 	"delivery-adoptions":         "the GitOps objects that declare a step, read from the cluster: sized by declared objects, never by services",
 	"delivery-day2-facts":        "one Stage's workload, pod quota and backups (at most 20), no fleet volume",
+	"block-drafts":               "one cursor page of the pending agent drafts in the drafts repository, sized by drafts, never by services",
 }
 
 // TestEveryDashboardReadHasABudgetRow: every GET operation of the dashboard

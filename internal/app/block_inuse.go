@@ -8,13 +8,15 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
 // blockUses is who uses the block r names in the caller's fleet view (the
 // declare request's fleet, else the fleet the block's registry publishes),
 // as fleet.BlockUses answers it for an offering, a service and a golden
 // path; a source's uses come from sourceUses and a cluster member's from
-// memberUses (the environments placed on it).
+// memberUses (the environments placed on it and the placements that
+// target it).
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	switch kind {
 	case block.KindSource:
@@ -22,8 +24,12 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 	case block.KindPlacement:
 		return s.placementUses(ctx, r)
 	case block.KindClusterMember:
+		placements, err := s.memberPlacements(ctx, r)
+		if err != nil {
+			return nil, err
+		}
 		members, read := s.producerMembers(ctx)
-		return memberUses(members, read, r)
+		return memberUses(members, read, r, placements)
 	}
 	return s.fleetBlockUses(ctx, kind, r)
 }
@@ -50,14 +56,37 @@ func (s *Service) placementUses(ctx context.Context, r block.Ref) ([]block.Use, 
 }
 
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,
-// a service and a golden path.
+// a service and a golden path. Read in part, the uses the view shows come
+// with the gap (fleet.BlockUses).
 func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
-	snap := BlockCallerOf(ctx).Declare.Fleet
-	if snap == nil {
-		var err error
-		if snap, err = s.Fleet(ctx, FleetOptions{Discover: []string{path.Dir(r.Repo)}}); err != nil {
-			return nil, err
-		}
+	snap, err := s.useView(ctx, r.Repo)
+	if err != nil {
+		return nil, err
 	}
 	return fleet.BlockUses(snap, kind, r)
+}
+
+// useSnapshot is the caller's fleet view the uses of a block in repo are
+// read from (useView); a view read in part is an error, never fewer uses.
+func (s *Service) useSnapshot(ctx context.Context, repo string) (*fleet.FleetSnapshot, error) {
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if gap := fleet.ReadGap(snap); gap != "" {
+		return nil, errors.New("the fleet was read in part (" + gap + ")")
+	}
+	return snap, nil
+}
+
+// useView is the caller's own fleet view, else the fleet of repo's registry
+// path: the registry's services, from its organization index, are who
+// consumes an offering or a service; its listing alone holds only
+// offerings and golden paths.
+func (s *Service) useView(ctx context.Context, repo string) (*fleet.FleetSnapshot, error) {
+	if snap := BlockCallerOf(ctx).Declare.Fleet; snap != nil {
+		return snap, nil
+	}
+	dir := path.Dir(repo)
+	return s.Fleet(ctx, FleetOptions{ReadIndex: oci.InstallationRepository(dir, oci.IndexRepository), Discover: []string{dir}})
 }

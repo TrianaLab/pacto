@@ -53,7 +53,7 @@
       plan = await api.blockPlan(i.change);
       const r = plan.refusals?.[0];
       // a refused delete or retire lists every use the kernel counted (impact), as the error answer does
-      if (r) { refused = { code: r.code, message: r.message, cli: r.cli }; if (plan.impact?.length && x) x = { ...x, uses: plan.impact }; }
+      if (r) { refused = { code: r.code, message: r.message, cli: r.cli }; if (plan.impact?.length && x) x = { ...x, uses: plan.impact.map((a) => a.service) }; }
       counted = !r || !/InUse$/.test(r.code);
     } catch (e) { refused = why(e); } finally { busy = false; }
   }

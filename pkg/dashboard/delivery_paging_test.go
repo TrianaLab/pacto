@@ -374,7 +374,9 @@ func TestDeliveryHistoryWindow(t *testing.T) {
 	expect(t, page(first["entries"].([]any)[0])["operation"] == "flight" && page(first["entriesPage"])["total"] == float64(4),
 		"each Stage's newest change is the newest in the window: %v", first)
 	code, body := call(t, http.MethodGet, base+"/api/delivery/history?since=yesterday", nil)
-	expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(body), "since"), "a bad since is refused: %d %v", code, body)
+	expect(t, code == http.StatusBadRequest && body["code"] == "ArgumentInvalid" && body["path"] == "since", "a bad since is refused: %d %v", code, body)
+	code, _ = call(t, http.MethodGet, base+"/api/delivery/history?since=2h", nil)
+	expect(t, code == http.StatusOK, "a duration before now is a since, as on the CLI and MCP: %d", code)
 	code, body = call(t, http.MethodGet, base+"/api/delivery/history?until=soon", nil)
 	expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(body), "until"), "a bad until is refused: %d %v", code, body)
 	code, body = call(t, http.MethodGet, base+"/api/delivery/history?since=2026-11-03T00:00:00Z&until=2026-11-02T00:00:00Z", nil)

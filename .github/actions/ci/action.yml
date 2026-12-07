@@ -24,7 +24,7 @@ runs:
         # built-in cache so the two do not fight over the same paths.
         cache: false
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       if: inputs.node == 'true'
       with:
         node-version: '22'
@@ -81,5 +81,11 @@ runs:
         install-only: true
 
     - name: Run make ${{ inputs.target }}
-      run: make ${{ inputs.target }}
+      env:
+        TARGET: ${{ inputs.target }}
+      # A target may carry variables ("ci-engine ENGINE_SHARD=app"): read
+      # splits it into words as data, never as shell code or a glob.
+      run: |
+        read -ra words <<<"$TARGET"
+        make "${words[@]}"
       shell: bash

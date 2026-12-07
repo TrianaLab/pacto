@@ -15,7 +15,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
-	mmsemver "github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
@@ -62,6 +61,9 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, pl.offer)
+	if pl.req.Adapter != nil {
+		return pl.adapterSource(ctx, b)
+	}
 	src := fs.FS(b.FS)
 	if pl.req.Dir != "" {
 		src = os.DirFS(pl.req.Dir)
@@ -82,7 +84,7 @@ func (req DeclareRequest) checkOfferingVersion() error {
 	if req.Version == "" {
 		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: pass --version").WithCLI(req.command(""))
 	}
-	if v, err := mmsemver.StrictNewVersion(req.Version); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
+	if v, err := semver.Parse(req.Version, semver.Strict); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
 		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: pass --version MAJOR.MINOR.PATCH").WithCLI(req.command(""))
 	}
 	return nil
@@ -119,7 +121,7 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {
 		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
 	}
-	if o := b.Contract.Service.Offering; o != pl.offer {
+	if o := b.Contract.Service.Offering; o != pl.offer && pl.req.Adapter == nil {
 		return nil, refusal.New(refusal.OfferingMismatch, "--from", repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
 			": accept it as offering:"+cmp.Or(o, "<name>"))
 	}
@@ -132,19 +134,31 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 // verifyProducer is who signed repo@digest: the installation key the
 // detection at req.Detected advertises for that repository, or a key the
 // contribution trust config grants producer. Content no key verified is
-// refused, so no inferredFrom names a producer that did not sign it.
+// refused, so no inferredFrom names a producer that did not sign it. Under
+// the run's or the installation's requirePostQuantum rule (publisherRule)
+// only an ML-DSA key verifies.
 func (pl *declarePlanner) verifyProducer(ctx context.Context, repo, digest, producer string) (string, error) {
 	keys, why := pl.producerKeys(ctx, repo, producer)
+	caller := BlockCallerOf(ctx)
+	caller.Declare.RequirePostQuantum = caller.Declare.RequirePostQuantum || pl.req.RequirePostQuantum
+	rule := publisherRule(caller, nil)
 	var errs []error
+	var pq *refusal.Refusal
 	for _, k := range keys {
 		p, err := signing.PolicyOf(k)
 		if err == nil {
-			err = publish.VerifyDigest(ctx, pl.reg, publish.PolicyVerifier(p), repo, digest)
+			err = verifyDigest(ctx, pl.reg, pqVerifier(rule, delivery.KindPublisher, k, publish.PolicyVerifier(p)), repo, digest)
 		}
 		if err == nil {
 			return k.Name, nil
 		}
+		if r, ok := refusal.As(err); ok && pq == nil {
+			pq = r
+		}
 		errs = append(errs, fmt.Errorf("%s: %w", k.Name, err))
+	}
+	if pq != nil {
+		return "", pq
 	}
 	if len(keys) > 0 {
 		why = errors.Join(errs...).Error()
@@ -425,7 +439,7 @@ func (pl *declarePlanner) reoffer(base *contract.Bundle) {
 // checkOfferingBaseline refuses an acceptance whose repository holds a
 // service that offers another name, or none.
 func (pl *declarePlanner) checkOfferingBaseline(base *contract.Bundle) error {
-	if !pl.offering || base.Contract.Service.Offering == pl.offer {
+	if !pl.offering || base.Contract.Service.Offering == pl.offer || pl.req.Adapter != nil && base.Contract.Service.Implements != nil {
 		return nil
 	}
 	svc := base.Contract.Service

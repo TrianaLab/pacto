@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -259,5 +260,35 @@ func TestIdentityHelpers(t *testing.T) {
 	}
 	if ownerUIDs(map[string]any{"metadata": map[string]any{"ownerReferences": []any{map[string]any{"name": "x"}}}}) != nil {
 		t.Error("an owner with no uid")
+	}
+}
+
+func TestOfferingResource(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	xr := map[string]any{
+		"metadata": map[string]any{"namespace": "shop", "name": "orders-db"},
+		"spec": map[string]any{"crossplane": map[string]any{"resourceRefs": []any{
+			map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "orders-db-settings"},
+			map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "orders-db-conn"},
+		}}},
+		"status": map[string]any{"conditions": []any{map[string]any{"type": "Synced", "status": "False"}, map[string]any{"type": "Ready", "status": "True"}}},
+	}
+	r := OfferingResource("xpostgres", "platform.acme.io", "XPostgres", xr, now)
+	if r.Offering != "xpostgres" || r.Type != "platform.acme.io/XPostgres" || r.Namespace != "shop" || r.Name != "orders-db" || r.Ready != "True" ||
+		!slices.Equal(r.ConnectionSecrets, []string{"shop/orders-db-conn"}) || !r.ObservedAt.Equal(now) {
+		t.Fatalf("v2 XR = %+v", r)
+	}
+	// A cluster-scoped v1 XR: its ref's namespace; a composed Secret with none is left out.
+	v1 := map[string]any{"metadata": map[string]any{"name": "orders-db-x1"}, "spec": map[string]any{
+		"writeConnectionSecretToRef": map[string]any{"namespace": "crossplane-system", "name": "x1-conn"},
+		"resourceRefs":               []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "nowhere"}},
+	}}
+	if r := OfferingResource("xpostgres", "platform.acme.io", "XPostgres", v1, now); r.Ready != "" || !slices.Equal(r.ConnectionSecrets, []string{"crossplane-system/x1-conn"}) {
+		t.Fatalf("v1 XR = %+v", r)
+	}
+	claim := map[string]any{"metadata": map[string]any{"namespace": "shop", "name": "orders-db"}, "spec": map[string]any{
+		"writeConnectionSecretToRef": map[string]any{"name": "orders-db-conn"}}}
+	if r := OfferingResource("postgres", "platform.acme.io", "Postgres", claim, now); !slices.Equal(r.ConnectionSecrets, []string{"shop/orders-db-conn"}) {
+		t.Fatalf("claim = %+v", r)
 	}
 }

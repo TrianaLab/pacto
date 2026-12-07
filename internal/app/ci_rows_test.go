@@ -597,13 +597,6 @@ func TestCIExternalCatalogRefMalformed(t *testing.T) {
 	}
 }
 
-func TestShortDigest(t *testing.T) {
-	t.Parallel()
-	if shortDigest("") != "" || shortDigest("sha256:9a1f77") != "sha256:9a1f…" {
-		t.Fatal(shortDigest("sha256:9a1f77"))
-	}
-}
-
 func TestCIExternalCatalogLimitationNoted(t *testing.T) {
 	t.Parallel()
 	reg := provenanceTestRegistry(t)

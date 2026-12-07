@@ -17,9 +17,15 @@
 #
 # The catalog is built from catalog/starter with cmd/gencatalogpack and pushed
 # to <registry>/upstream signed with an upstream test key, as a publisher
-# would. pacto block plan --start catalog: plans the copy into <registry>/acme
-# and pacto block publish copies exactly that plan, signing the golden paths
-# it rewrites with the organization's key. The organization accepts the
+# would: the canonical interfaces, the adapters that implement them with
+# their conformance proofs and packages and one offering per interface
+# that binds its default adapter. The installation trusts the upstream key
+# for interfaces and adapters and as their attester (blocks.publishers);
+# the awsRds adapter's package, which installs a cloud provider, is left
+# out (IDP_SKIP_PACKAGES). pacto block plan --start catalog: plans the copy into <registry>/acme
+# and pacto block publish copies exactly that plan, signing what it rewrites
+# with the organization's key; a golden path that references only canonical
+# interfaces is copied with its publisher's signature. The organization accepts the
 # copied offerings by signing them in its own CI (keylesssign, a private
 # Sigstore) under the publisher rule delivery.publishers.registry derives.
 #
@@ -36,8 +42,10 @@
 #   5. create: invoices from http-postgres with postgresql small, an
 #      http-route, a certificate and an oidc-auth, holding the golden path's
 #      readiness section;
-#   6. provisioned: staging provisions the five resources, each Ready and
-#      reported by the adapter; HTTPS with the run's CA and an unauthenticated
+#   6. provisioned: staging provisions the five resources, each Ready,
+#      reported by the provider adapter and composed by the Composition of
+#      the interface adapter its offering binds (postgresql through
+#      cloudnativepg); HTTPS with the run's CA and an unauthenticated
 #      request sent (302) to Dex; the certificate's expiry is shown; a
 #      restore of the database over its namespace asks a person and one
 #      into another namespace is refused;
@@ -52,7 +60,7 @@
 #   9. sandbox: pacto block test --sandbox proposes a postgresql sandbox on
 #      the staging Stage, the adapter creates it labelled with its expiry and
 #      deletes it once that has passed;
-#  10. upgrade_origin: http-postgres 1.1.0, signed with the organization's
+#  10. upgrade_origin: http-postgres's next minor, signed with the organization's
 #      template key, changes a line invoices edited by hand, and pacto block
 #      plan --upgrade-origin lists it as OriginUpgradeConflict.
 set -euo pipefail
@@ -105,30 +113,31 @@ jq -e --arg v "$PACK_VERSION" '.exit.refusal.code == "ArgumentInvalid" and (.exi
 pass "the same pack tagged $NEXT_VERSION is refused: $(jq -r .exit.refusal.message "$WORK/mismatch.json")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
 OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model pacto)
-for e in "${OFFERINGS[@]}" http-postgres worker-queue agent-service; do
-  [ "$(repo_tags "acme/$e")" = '["1.0.0"]' ] || fail "the copy left acme/$e with tags $(repo_tags "acme/$e")"
-done
-for e in "${OFFERINGS[@]}"; do
-  [ "$(repo_tags "acme/crossplane/$e")" = '["1.0.0"]' ] || fail "the copy left acme/crossplane/$e with tags $(repo_tags "acme/crossplane/$e")"
-done
-pass "pacto block publish copied every row of the plan into $REG_HOST/acme"
+# Every entry lands at its own version: the interfaces, the adapters and
+# their packages, the offerings, the golden paths and the interface packages.
+while read -r repo v; do
+  [ "$(repo_tags "acme/$repo")" = "[\"$v\"]" ] || fail "the copy left acme/$repo with tags $(repo_tags "acme/$repo"), want [\"$v\"]"
+done < <(catalog_entries)
+pass "pacto block publish copied every row of the plan into $REG_HOST/acme: $(catalog_entries | wc -l | tr -d ' ') entries"
 idp_configurations "$PLAN" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed: $(idp_configurations "$PLAN")"
-cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 15 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
+CFGS="$(idp_configuration_count "$PLAN")"
+cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e --argjson n "$CFGS" '(.items | length) == $n and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 for k in postgresqls buckets routes tlscertificates oidcauths; do
   kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$k.$GROUP" --timeout=120s >/dev/null \
     || fail "the XRD $k.$GROUP never read Established"
 done
-pass "the eight Configurations the plan names are Healthy and their XRDs Established"
+pass "the $CFGS Configurations of the interface and adapter packages are Healthy and the interfaces' XRDs Established"
 
 section "STEP 4 (offerings_accepted): the copied offerings, their publisher and acceptance"
 TIMING_PHASE=offerings_accepted
 all_listed() {
   offerings | jq -e --argjson want "$(printf '%s\n' "${OFFERINGS[@]}" | jq -R . | jq -sc 'sort')" \
     '([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $got
-     | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; startswith("key:")))' >/dev/null
+     | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; test("^(claims )?key:")))' >/dev/null
 }
-# Fifteen offerings: the fleet reads each copied row before it lists it.
+# Fifteen offerings: the fleet reads each copied row before it lists it. A
+# key no signature this reader trusts verified reads "claims key:...".
 eventually 180 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
 pass "every starter offering is declared, publisher $(offerings | jq -r '[.offerings[] | select(.label == "postgresql") | .publishers[]][0]')"
 not_consumable() { offerings --consumable | jq -e '.count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")' >/dev/null; }
@@ -142,38 +151,39 @@ golden_path_trust
 cat > "$WORK/invoices-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
-  - {name: backups, ref: "$(ref bucket)", configuration: provisioning, required: true, values: {class: seaweedfs}}
-  - {name: route, ref: "$(ref http-route)", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
-  - {name: tls, ref: "$(ref certificate)", configuration: provisioning, required: true, values: {class: issued, host: $HOST, issuer: e2e-ca, durationDays: 10, renewBeforeDays: 2}}
-  - {name: login, ref: "$(ref oidc-auth)", configuration: provisioning, required: true, values: {class: oidc, identityProvider: dex, route: route}}
+  - {name: backups, ref: "$(ref bucket)", configuration: provisioning, required: true, values: {quotaGi: 10}}
+  - {name: route, ref: "$(ref http-route)", configuration: provisioning, required: true, values: {host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
+  - {name: tls, ref: "$(ref certificate)", configuration: provisioning, required: true, values: {host: $HOST, issuer: e2e-ca, durationDays: 10, renewBeforeDays: 2}}
+  - {name: login, ref: "$(ref oidc-auth)", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}
 YAML
 { cat "$WORK/invoices-values.yaml"
-  echo "  - {name: internal, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {class: gateway, host: $INTERNAL_HOST, visibility: internal}}"
+  echo "  - {name: internal, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $INTERNAL_HOST, visibility: internal}}"
 } > "$WORK/invoices-internal-values.yaml"
 # billing keeps the golden path's database and backups (its environment
 # files set their values) and claims invoices' host on an internal route.
 { head -3 "$WORK/invoices-values.yaml"
-  echo "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: internal}}"
+  echo "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $HOST, visibility: internal}}"
 } > "$WORK/billing-values.yaml"
 INVOICES="$(create invoices 0.1.0 "$WORK/invoices-values.yaml")"
-grep -q 'signed by acme-paths' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the organization's key: $(cat "$INVOICES/../init.log")"
+grep -q 'signed by starter-catalog' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the upstream publisher's key: $(cat "$INVOICES/../init.log")"
 claims="$(awk '/^readiness:/ { r = 1 } r && /- category:|- id:/ { n++ } END { print n + 0 }' "$INVOICES/pacto.yaml")"
 grep -q '^readiness:' "$INVOICES/pacto.yaml" && [ "$claims" -ge 4 ] || fail "the created contract holds no readiness section with the golden path's checks: $(cat "$INVOICES/pacto.yaml")"
-pass "pacto init invoices --from http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
+pass "pacto init invoices --from http-postgres wrote a contract signed by starter-catalog with $claims readiness checks"
 INTERNAL="$(create invoices 0.2.0 "$WORK/invoices-internal-values.yaml")"
 # The gate refusals: each version changes one value the installation's lists
 # or the profile refuse.
 create invoices 0.3.0 "$WORK/invoices-internal-values.yaml" --set "configurations[2].values.host=invoices.example.com" >/dev/null
 create invoices 0.4.0 "$WORK/invoices-internal-values.yaml" --set "configurations[3].values.issuer=letsencrypt" >/dev/null
 create invoices 0.5.0 "$WORK/invoices-internal-values.yaml" --set "configurations[4].values.identityProvider=okta" >/dev/null
-create invoices 0.6.0 "$WORK/invoices-internal-values.yaml" --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0" >/dev/null
+PG_VERSION="$(entry_version offering postgresql)"
+create invoices 0.6.0 "$WORK/invoices-internal-values.yaml" --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:$PG_VERSION" >/dev/null
 create invoices 0.7.0 "$WORK/invoices-internal-values.yaml" >/dev/null
 create billing 0.1.0 "$WORK/billing-values.yaml" >/dev/null
 cat > "$WORK/raw-claim.yaml" <<YAML
 apiVersion: $GROUP/v1
 kind: PostgreSQL
 metadata: {name: invoices-raw, namespace: $APP_NS}
-spec: {version: "17", crossplane: {compositionRef: {name: large}}}
+spec: {version: "17", crossplane: {compositionRef: {name: postgresql-cloudnativepg-large}}}
 YAML
 for sv in invoices:0.1.0 invoices:0.2.0 invoices:0.3.0 invoices:0.4.0 invoices:0.5.0 invoices:0.6.0 invoices:0.7.0 billing:0.1.0; do
   svc="${sv%%:*}" ver="${sv#*:}" extra=""
@@ -185,7 +195,9 @@ pass "published invoices 0.1.0 to 0.7.0 and billing 0.1.0 with their deploy arti
 
 section "STEP 4b (offerings_accepted): the organization's CI signs the copies and every deploy artifact"
 SIGNED=()
-for e in "${OFFERINGS[@]}"; do SIGNED+=("acme/$e@$(digest_at "acme/$e" 1.0.0)"); done
+for e in "${OFFERINGS[@]}"; do SIGNED+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
+# The interfaces and adapters the offerings bind, accepted the same way.
+mapfile -t -O "${#SIGNED[@]}" SIGNED < <(canonical_refs "${OFFERINGS[@]}")
 for sv in invoices:0.1.0 invoices:0.2.0 invoices:0.3.0 invoices:0.4.0 invoices:0.5.0 invoices:0.6.0 invoices:0.7.0 billing:0.1.0; do
   SIGNED+=("acme/apps/${sv%%:*}@$(d "${sv%%:*}" "${sv#*:}")")
 done
@@ -209,6 +221,15 @@ for kx in postgresqls:database buckets:backups tlscertificates:tls oidcauths:log
     || fail "the ${kx%%:*} XR invoices-${kx#*:}-staging never read Ready: $(xr "${kx%%:*}" "invoices-${kx#*:}-staging" | jq -c .status)"
 done
 pass "$P1 provisioned invoices-database-staging (postgresql small), backups, route, tls and login: all five read Ready"
+# Each offering implements a canonical interface and provisions through the
+# adapter it binds: every XR names that adapter's Composition.
+for kc in postgresqls:database:postgresql-cloudnativepg-small buckets:backups:bucket-seaweedfs routes:route:http-route-gateway-api \
+  tlscertificates:tls:certificate-cert-manager oidcauths:login:oidc-auth-envoy-gateway; do
+  IFS=: read -r k cfg comp <<<"$kc"
+  got="$(xr "$k" "invoices-$cfg-staging" | jq -r '.spec.crossplane.compositionRef.name // empty')"
+  [ "$got" = "$comp" ] || fail "the $k XR invoices-$cfg-staging names the Composition ${got:-none}, want the adapter's $comp"
+done
+pass "every XR names its adapter's Composition: postgresql through cloudnativepg, the route through gatewayApi"
 # Restore (KB-S8-5, A7): planned, never run. Into the namespace the backup
 # came from, which holds invoices' workloads, it asks a person and lists
 # them (DestructiveNeedsPerson); into another existing namespace it is
@@ -289,12 +310,12 @@ kubectl apply -f - >/dev/null <<YAML
 apiVersion: $GROUP/v1
 kind: Route
 metadata: {name: raw-route, namespace: $APP_NS, labels: {pacto.trianalab.io/service: invoices}}
-spec: {host: raw.example.com, visibility: internal, crossplane: {compositionRef: {name: gateway}}}
+spec: {host: raw.example.com, visibility: internal, crossplane: {compositionRef: {name: http-route-gateway-api}}}
 ---
 apiVersion: $GROUP/v1
 kind: OIDCAuth
 metadata: {name: raw-login, namespace: $OTHER_NS}
-spec: {identityProvider: dex, route: raw-route, crossplane: {compositionRef: {name: oidc}}}
+spec: {identityProvider: dex, route: raw-route, crossplane: {compositionRef: {name: oidc-auth-envoy-gateway}}}
 YAML
 # raw_refused KIND NS NAME REASON — the raw XR reads Ready False with the
 # composition's REASON on its Composed condition.
@@ -331,7 +352,7 @@ kubectl -n "$APP_NS" get "postgresqls.$GROUP" invoices-raw >/dev/null 2>&1 && fa
 pass "invoices 0.7.0: the promote refused RawInfraInArtifact, invoices-staging stays on 0.6.0 and the claim was never applied"
 check_refuses "$INVOICES" ClassNotOffered --set "configurations[0].values.class=huge"
 check_refuses "$INTERNAL" PublicRouteWithoutTLS --set "configurations[5].values.visibility=public"
-check_refuses "$INVOICES" OfferingRefNotPinned --profile platform --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0"
+check_refuses "$INVOICES" OfferingRefNotPinned --profile platform --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:$PG_VERSION"
 check_refuses "$INVOICES" ParameterSensitive --set "configurations[0].values.password=hunter2"
 check_refuses "$INVOICES" ParameterNotBelow --set "configurations[3].values.renewBeforeDays=10"
 cp -R "$INVOICES" "$WORK/tier"
@@ -345,7 +366,8 @@ reg "$PACTO" push "oci://$REG_HOST/acme/tier:0.1.0" -p "$WORK/tier" >/dev/null 2
 [ "$(repo_tags acme/tier)" = "$before_tags" ] || fail "the refused push wrote acme/tier"
 always 3 unchanged || fail "the cluster changed after the check-time refusals: $(xr_state)"
 pass "pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile platform), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published"
-UPSTREAM_PATH="$REG_HOST/upstream/catalog/http-postgres:1.0.0@$(digest_at upstream/catalog/http-postgres 1.0.0)"
+HP_VERSION="$(entry_version template http-postgres)"
+UPSTREAM_PATH="$REG_HOST/upstream/catalog/http-postgres:$HP_VERSION@$(digest_at upstream/catalog/http-postgres "$HP_VERSION")"
 held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --language go --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
 jq -e '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")' <<<"$held_plan" >/dev/null \
   || fail "a create from the golden path the organization never signed was not held BlockSignatureUnverified: $held_plan"
@@ -402,16 +424,17 @@ pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY
 
 section "STEP 10 (upgrade_origin): a golden path line invoices edited by hand conflicts on --upgrade-origin"
 TIMING_PHASE=upgrade_origin
-# The organization publishes http-postgres 1.1.0, signed with its template
-# key, changing the overview's title. invoices, created from 1.0.0, edited
-# that same line in a copy of its tree; the plan lists it as
-# OriginUpgradeConflict and writes nothing.
-GP="$WORK/http-postgres-1.1.0"
-reg "$PACTO" pull "oci://$REG_HOST/acme/http-postgres:1.0.0" -o "$GP" >/dev/null || fail "pacto pull acme/http-postgres:1.0.0 failed"
-awk '!d && /^  version: 1\.0\.0$/ { sub(/1\.0\.0/, "1.1.0"); d = 1 } 1' "$GP/pacto.yaml" > "$GP/pacto.yaml.new" && mv "$GP/pacto.yaml.new" "$GP/pacto.yaml"
+# The organization publishes the next minor of http-postgres, signed with
+# its template key, changing the overview's title. invoices, created from
+# the catalog's version, edited that same line in a copy of its tree; the
+# plan lists it as OriginUpgradeConflict and writes nothing.
+HP_NEXT="$(awk -F. '{ print $1 "." $2 + 1 ".0" }' <<<"$HP_VERSION")"
+GP="$WORK/http-postgres-$HP_NEXT"
+reg "$PACTO" pull "oci://$REG_HOST/acme/http-postgres:$HP_VERSION" -o "$GP" >/dev/null || fail "pacto pull acme/http-postgres:$HP_VERSION failed"
+awk -v from="$HP_VERSION" -v to="$HP_NEXT" '!d && $0 == "  version: " from { $0 = "  version: " to; d = 1 } 1' "$GP/pacto.yaml" > "$GP/pacto.yaml.new" && mv "$GP/pacto.yaml.new" "$GP/pacto.yaml"
 awk 'NR == 1 { $0 = "# http-postgres, the HTTP API golden path" } 1' "$GP/docs/overview.md" > "$GP/overview.new" && mv "$GP/overview.new" "$GP/docs/overview.md"
-reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:1.1.0" -p "$GP" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
-  || fail "pushing http-postgres 1.1.0 signed with the organization's template key failed"
+reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:$HP_NEXT" -p "$GP" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+  || fail "pushing http-postgres $HP_NEXT signed with the organization's template key failed"
 UPGRADE="$WORK/upgrade/invoices"
 mkdir -p "$WORK/upgrade" && cp -R "$INVOICES" "$UPGRADE"
 grep -q '^# http-postgres$' "$UPGRADE/docs/overview.md" || fail "invoices holds no overview from its golden path: $(head -1 "$UPGRADE/docs/overview.md" 2>&1)"
@@ -420,7 +443,7 @@ OURS="$(cat "$UPGRADE/docs/overview.md")"
 upgrade_plan="$(reg "$PACTO" block plan golden-path --upgrade-origin --dir "$UPGRADE" --trust-key "$WORK/paths-trust.yaml" -o json 2>"$WORK/upgrade.err")" \
   || fail "pacto block plan --upgrade-origin did not plan: $upgrade_plan $(cat "$WORK/upgrade.err")"
 jq -e '[.notes[]? | select(.code == "OriginUpgradeConflict") | .path] | index("docs/overview.md")' <<<"$upgrade_plan" >/dev/null \
-  || fail "the upgrade to 1.1.0 did not list docs/overview.md as OriginUpgradeConflict: $(jq -c '.notes // .' <<<"$upgrade_plan" 2>/dev/null || echo "$upgrade_plan")"
+  || fail "the upgrade to $HP_NEXT did not list docs/overview.md as OriginUpgradeConflict: $(jq -c '.notes // .' <<<"$upgrade_plan" 2>/dev/null || echo "$upgrade_plan")"
 [ "$(cat "$UPGRADE/docs/overview.md")" = "$OURS" ] || fail "planning the upgrade changed invoices' overview"
 pass "OriginUpgradeConflict on docs/overview.md: $(jq -r '[.notes[] | select(.code == "OriginUpgradeConflict") | .message][0]' <<<"$upgrade_plan")"
 

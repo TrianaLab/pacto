@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -23,6 +24,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/stream"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
@@ -33,24 +36,33 @@ const (
 	// carries, so a registry listing can tell a bundle from other artifacts.
 	BundleArtifactType = "application/vnd.pacto.bundle.v1"
 	// AnnotationKind is the manifest annotation that names the bundle's kind:
-	// KindService, KindTemplate or KindOffering.
+	// KindService, KindTemplate, KindOffering, KindInterface or KindAdapter.
 	AnnotationKind = "io.pacto.kind"
 
-	KindService  = "service"
-	KindTemplate = "template"
-	KindOffering = "offering"
+	KindService   = "service"
+	KindTemplate  = "template"
+	KindOffering  = "offering"
+	KindInterface = "interface"
+	KindAdapter   = "adapter"
 )
 
 // BundleKind is the kind a contract publishes as: a template when it declares
-// service.template, else an offering when it declares service.offering, else a
-// service. A golden path that declares an offering is a template, because
-// pacto init --from drops the path's offering.
+// service.template, else an offering when it declares service.offering, else
+// an interface when it declares interface, else an adapter when it implements
+// one as an adapter, else a service. A golden path that declares an offering
+// is a template, because pacto init --from drops the path's offering. An
+// interface or adapter runs no workload, so no installation reports it: a
+// registry listing finds it by this kind, as it finds an offering.
 func BundleKind(c *contract.Contract) string {
 	switch {
 	case c.Service.Template != nil:
 		return KindTemplate
 	case c.Service.Offering != "":
 		return KindOffering
+	case c.Interface != nil:
+		return KindInterface
+	case c.Service.Implements != nil && c.Service.Implements.Adapter != "":
+		return KindAdapter
 	default:
 		return KindService
 	}
@@ -126,7 +138,7 @@ func LegacyBundleImage(b *contract.Bundle) (v1.Image, error) {
 // labels and one tar+gzip layer.
 func legacyBundleImage(b *contract.Bundle) (v1.Image, error) {
 	if b == nil || b.Contract == nil || b.FS == nil {
-		return nil, fmt.Errorf("bundle, contract, and filesystem are required")
+		return nil, fmt.Errorf("bundle, contract and filesystem are required")
 	}
 
 	// Start with empty image, store metadata as labels.
@@ -397,12 +409,12 @@ func extractTar(r io.Reader) (fs.FS, error) {
 			return nil, fmt.Errorf("unsupported tar entry type %q for %s", string(header.Typeflag), name)
 		}
 
-		data, err := io.ReadAll(io.LimitReader(tr, MaxFileSize+1))
+		data, err := boundio.ReadAll(tr, MaxFileSize)
+		if errors.Is(err, boundio.ErrTooLarge) {
+			return nil, fmt.Errorf("file %s exceeds maximum size of %d bytes", name, MaxFileSize)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", name, err)
-		}
-		if int64(len(data)) > MaxFileSize {
-			return nil, fmt.Errorf("file %s exceeds maximum size of %d bytes", name, MaxFileSize)
 		}
 
 		totalSize += int64(len(data))

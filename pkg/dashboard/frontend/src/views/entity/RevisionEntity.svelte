@@ -149,6 +149,9 @@
   // The contract page (#600 P18): the header, its status strip and the figure of what
   // this contract offers and needs read the server's entityStatus and payload only.
   const P = 'ProductRevisionDetail';
+  // The fields of a canonical interface and of an adapter that the Source fold's pacto.yaml shows.
+  const SOURCE_FIELDS = ['service.implements.ref', 'service.implements.adapter', ...['apiVersion', 'kind', 'xrd', 'category', 'family', 'outputs.keys[]', 'outputs.status[].path',
+    'outputs.status[].required', 'outputs.status[].echoes', 'conditions[]', 'creates[].group', 'creates[].kind'].map((f) => `interface.${f}`)].join(' ');
   const key = $derived(detail.entity?.key ?? '');
   const asOf = $derived(detail.meta?.asOf ?? '');
   const es = $derived(detail.entityStatus ?? null);
@@ -550,7 +553,8 @@
   <div data-field={previewFields(P, 'limitations')}><LimitationsSection page={d.limitations} /></div>
 
   <Fold title="Source" id="sec-source" toc meta="pacto.yaml" open={sourceAsked} ontoggle={(e) => { if (e.currentTarget.open) sourceOpen = true; }} testid="fold-source">
-    {#if sourceOpen || sourceAsked}<ContractSource revisionKey={key} />{/if}
+    <!-- The interface block and service.implements read as the pacto.yaml declares them. -->
+    <div data-field={SOURCE_FIELDS}>{#if sourceOpen || sourceAsked}<ContractSource revisionKey={key} />{/if}</div>
   </Fold>
   {#if runningTotal > 0 || !d.current}
     <!-- Running here: the targets that run this revision, exact matches first, each a

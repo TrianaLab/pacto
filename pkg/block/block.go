@@ -36,6 +36,11 @@ const (
 	KindClusterMember       Kind = "cluster-member"
 	KindCatalog             Kind = "catalog"
 	KindPlacement           Kind = "placement"
+	// KindInterface is a canonical interface (pactoVersion 2.6): the core
+	// every adapter of it honours. KindAdapter is one implementation of
+	// one interface. Neither is consumed: consumers reference an offering.
+	KindInterface Kind = "interface"
+	KindAdapter   Kind = "adapter"
 )
 
 // SchemaSource is where a kind's schema of truth lives, read at the exact
@@ -200,6 +205,10 @@ type Trust struct {
 	// Sources is the installation's data source settings (the chart's
 	// sources values), read with the trust list from the same file.
 	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
+	// RequirePostQuantum (blocks.requirePostQuantum) accepts only ML-DSA
+	// signatures by a publisher or a catalog: a classical key or a keyless
+	// identity is refused with PostQuantumSignatureRequired.
+	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is

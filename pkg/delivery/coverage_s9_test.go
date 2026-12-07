@@ -48,7 +48,7 @@ func TestDay2ParametersRefuseEachMistake(t *testing.T) {
 // readiness gate over a contract that declares a score, a window with no
 // clock and the decoded shapes of numbers and instants.
 func TestDeclaredGateEdges(t *testing.T) {
-	if v := declaredVerdict(PlanInput{}, &Plan{}, DeclaredGate{Values: map[string]any{"type": "impact"}}); v.Result != Unknown || !strings.Contains(v.Message, "did not run") {
+	if v := declaredVerdict(t.Context(), PlanInput{}, &Plan{}, DeclaredGate{Values: map[string]any{"type": "impact"}}); v.Result != Unknown || !strings.Contains(v.Message, "did not run") {
 		t.Errorf("impact: %+v", v)
 	}
 	c := &contract.Contract{Readiness: &contract.Readiness{Claims: []contract.ReadinessClaim{{ID: "docs", Status: contract.StatusDone}}}}

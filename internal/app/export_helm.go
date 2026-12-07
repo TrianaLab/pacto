@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/chartexport"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -57,12 +58,9 @@ var pactoKinds = map[string]bool{"configmaps": true, "secrets": true, "services"
 var exportSkippedKinds = map[string]bool{"Event": true, "Lease": true, "Pod": true, "ReplicaSet": true, "ControllerRevision": true,
 	"EndpointSlice": true, "Endpoints": true, "NodeRuntimeObservation": true}
 
-// The annotations of the export's audit record: the shared action, actor
-// and object keys every audit reader classifies a referrer by.
+// The export's audit record type; it names its action, actor and object
+// with the registry index's shared keys (pkg/ociindex).
 const (
-	AnnAction        = "io.pacto.action"
-	AnnActor         = "io.pacto.actor"
-	AnnObject        = "io.pacto.object"
 	ExportRecordType = "application/vnd.pacto.export.v1+json"
 	exportedObject   = "installation chart"
 )
@@ -554,7 +552,7 @@ func (s *Service) PushExport(ctx context.Context, res *ExportHelmResult, opts Ex
 	body, _ := json.Marshal(exportRecord{Action: "exported", Actor: res.Actor, Object: exportedObject, Version: res.Version,
 		Clusters: res.Clusters, Missing: res.Missing, AsOf: res.AsOf, Completeness: res.Completeness})
 	record, err := publish.AttachRecord(ctx, reg, repo, subject, ExportRecordType, body,
-		map[string]string{AnnAction: "exported", AnnActor: res.Actor, AnnObject: exportedObject})
+		map[string]string{ociindex.AnnAction: "exported", ociindex.AnnActor: res.Actor, ociindex.AnnObject: exportedObject})
 	if err != nil {
 		return nil, fmt.Errorf("pushed and signed %s@%s, but recording the export failed: %w", repo, digest, err)
 	}
@@ -577,7 +575,7 @@ func exportActors(ctx context.Context, reg publish.Registry, repo, rec string) (
 		if err != nil {
 			return nil, err
 		}
-		if a := ann[AnnActor]; !slices.Contains(actors, a) {
+		if a := ann[ociindex.AnnActor]; !slices.Contains(actors, a) {
 			actors = append(actors, a)
 		}
 	}

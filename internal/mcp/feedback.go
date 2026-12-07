@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v4/pkg/secretshape"
 )
 
 // feedbackPerHour bounds one caller's reports in a fixed one-hour window.
@@ -152,7 +152,7 @@ func feedbackRecord(a FeedbackArgs, msg, digest, version string, sink *FeedbackS
 		ActorClass: ActorAgent, MessageBytes: len(msg), MessageDigest: digest, PactoVersion: version,
 		RecordedAt: time.Now().UTC().Truncate(time.Second)}
 	if sink.KeepMessage {
-		r.Message = scrubSecrets(msg)
+		r.Message = secretshape.Redact(msg)
 	}
 	r.ID = runrecord.ExpectedID(r)
 	return &r
@@ -170,29 +170,6 @@ func recordFeedback(ctx context.Context, sink *FeedbackSink, rec *runrecord.Reco
 		return audit + " only; the run record was not written: " + err.Error()
 	}
 	return audit + " and the run record at " + at
-}
-
-// secretPatterns match what a pasted message may hold that must never reach
-// a stats repository every reader can read: private keys, credentials in a
-// connection string, bearer tokens, JWTs, well-known token prefixes and
-// key=value secrets.
-var secretPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)`),
-	regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@]+:[^\s/@]+@\S*`),
-	regexp.MustCompile(`(?i)\bbearer\s+\S+`),
-	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`),
-	regexp.MustCompile(`\b(gh[pousr]_|github_pat_|glpat-|xox[abpr]-|sk-|pmcp_|AKIA)[A-Za-z0-9_-]{8,}`),
-	regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s*[=:]\s*\S+`),
-}
-
-// scrubSecrets replaces every secretPatterns match in s with [redacted].
-// ponytail: patterns, never a guarantee; the message is untrusted input and
-// kept only when a person asked for it.
-func scrubSecrets(s string) string {
-	for _, p := range secretPatterns {
-		s = p.ReplaceAllString(s, "[redacted]")
-	}
-	return s
 }
 
 // keyedDigest is HMAC-SHA256 of b under the process's audit key.

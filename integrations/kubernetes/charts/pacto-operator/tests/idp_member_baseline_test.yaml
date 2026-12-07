@@ -7,6 +7,7 @@ templates:
   - templates/deployment.yaml
   - templates/clusterrole.yaml
   - templates/delivery/rbac.yaml
+  - templates/role.yaml
 release:
   name: pacto-operator
   namespace: pacto-operator-system
@@ -46,6 +47,26 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --hub-member-evidence-trust-secret=member-evidence-trust
+
+  - it: the operator may read the member recorder's key Secret by name in pacto-environments, and no other
+    template: templates/role.yaml
+    set:
+      hub.memberRecorderKeySecret: member-recorder-key
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pacto-operator-member-recorder-key-reader
+      - equal:
+          path: metadata.namespace
+          value: pacto-environments
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get]
+              resourceNames: [member-recorder-key]
 
   - it: with neither Secret the operator names none
     template: templates/deployment.yaml

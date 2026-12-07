@@ -141,10 +141,10 @@ Check what ships with each release artifact before you rely on a signature:
 
 | Artifact | What ships with it |
 | --- | --- |
-| `ghcr.io/trianalab/pacto/operator` | Cosign signature (keyless) and SLSA build provenance |
+| `ghcr.io/trianalab/pacto/operator` | Cosign signature (keyless), SLSA build provenance and a signed SPDX SBOM |
 | `ghcr.io/trianalab/pacto/charts/pacto-operator` | Cosign signature (keyless) |
-| `ghcr.io/trianalab/pacto/delivery` | Cosign signature (keyless) and SLSA build provenance |
-| `ghcr.io/trianalab/pacto/dashboard` | Cosign signature (keyless) and SLSA build provenance |
+| `ghcr.io/trianalab/pacto/delivery` | Cosign signature (keyless), SLSA build provenance and a signed SPDX SBOM |
+| `ghcr.io/trianalab/pacto/dashboard` | Cosign signature (keyless), SLSA build provenance and a signed SPDX SBOM |
 | `ghcr.io/trianalab/pacto/external-catalog` | Cosign signature (keyless) |
 | `ghcr.io/trianalab/pacto/starter-catalog` | Cosign signature (keyless), and one on each entry under `ghcr.io/trianalab/pacto/catalog/` |
 | CLI binaries on the GitHub release | `checksums.txt` (SHA-256), an SPDX SBOM and SLSA build provenance. **No Cosign signature.** |
@@ -161,6 +161,17 @@ cosign verify \
 ```
 
 A successful run prints the certificate subject and the workflow ref it was issued to. Any other output, including `no signatures found`, means do not deploy it.
+
+### Image SBOMs
+
+The release workflow attaches an SPDX SBOM to each of the three images as a Cosign attestation, signed with the same keyless identity as the image. The SBOM lists the packages of the image's `linux/amd64` variant. Check it and read it with:
+
+```bash
+cosign verify-attestation --type spdxjson \
+  --certificate-identity-regexp '^https://github\.com/TrianaLab/pacto/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/trianalab/pacto/operator:<version> | jq -r '.payload | @base64d | fromjson | .predicate.name'
+```
 
 ### Build provenance
 

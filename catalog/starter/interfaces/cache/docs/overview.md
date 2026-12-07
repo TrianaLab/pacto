@@ -1,0 +1,46 @@
+# cache
+
+A [Valkey](https://valkey.io) cache for one service, served from its
+namespace. Valkey is a Linux Foundation project. The cache runs from the
+official Valkey Helm chart (`valkey-io/valkey-helm`), pinned by digest.
+
+## Before you use it
+
+The platform team runs Flux once per installation (the steps: `pacto block
+get offering/cache --setup generic`) and applies the `cache` and
+`cache-valkey` Configuration packages of this catalog. No cloud account is
+needed.
+
+## Core
+
+| Parameter | Tier | Values |
+|---|---|---|
+| `persistence` | contract | `true` or `false`, set once |
+| `memoryMiB` | tunable | 64 to 8192, default 256 |
+| `replicas` | tunable | 1 to 5, default 1 |
+| `evictionPolicy` | tunable | `allkeys-lru` (default), `allkeys-lfu`, `volatile-lru`, `volatile-ttl` or `noeviction` |
+
+## What the service reads
+
+The resource status names `host`, `port` and `passwordSecretName`, the
+Secret whose key `password` holds the password. Pacto shows the Secret name,
+never the password. Only pods in the same namespace reach the cache.
+
+## Outputs
+
+Every adapter writes the connection Secret keys `password` and the status
+`host`, `port` and `passwordSecretName`.
+
+## Guarantees
+
+Every adapter keeps the interface's state (`state`: stateful, shared,
+ephemeral, `dataCriticality: low`).
+
+## Adapters
+
+- **valkey** (the starter offering's binding): valkey caches from the
+  official chart, served from the service's namespace. No extensions.
+
+The starter `cache` offering binds valkey in every environment; an
+environment binds another adapter under `adapters.<environment>` in the
+offering's `producers.yaml`.

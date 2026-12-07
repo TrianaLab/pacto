@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -40,6 +41,8 @@ func TestSnapshotJoinCheck(t *testing.T) {
 	key, id := joinKey(t, pub)
 	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ecKey, ecID := joinKey(t, &ec.PublicKey)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	mlKey, mlID := joinKey(t, ml.PublicKey())
 	good := func() *delivery.SnapshotJoin {
 		return &delivery.SnapshotJoin{Name: "eu-prod", NameSource: fleet.ClusterNameFromNodeLabel, KeyID: id, PublicKey: key,
 			Environments: []delivery.AdvertisedEnvironment{{Name: "production", Source: "the cluster name eu-prod"}}}
@@ -59,7 +62,8 @@ func TestSnapshotJoinCheck(t *testing.T) {
 		{"good block", func(*delivery.SnapshotJoin) {}, ""},
 		{"no environments", func(j *delivery.SnapshotJoin) { j.Environments = nil }, ""},
 		{"key id mismatch", func(j *delivery.SnapshotJoin) { j.KeyID = strings.Repeat("0", 64) }, "key id"},
-		{"non-Ed25519 key", func(j *delivery.SnapshotJoin) { j.PublicKey, j.KeyID = ecKey, ecID }, "Ed25519"},
+		{"ECDSA key", func(j *delivery.SnapshotJoin) { j.PublicKey, j.KeyID = ecKey, ecID }, "want Ed25519 or ML-DSA"},
+		{"ML-DSA installation key", func(j *delivery.SnapshotJoin) { j.PublicKey, j.KeyID = mlKey, mlID }, ""},
 		{"bad base64", func(j *delivery.SnapshotJoin) { j.PublicKey = "%%%" }, "base64"},
 		{"not a PKIX key", func(j *delivery.SnapshotJoin) { j.PublicKey = base64.StdEncoding.EncodeToString([]byte("nope")) }, "public key"},
 		{"upper case name", func(j *delivery.SnapshotJoin) { j.Name = "Eu-Prod" }, "not a DNS label"},

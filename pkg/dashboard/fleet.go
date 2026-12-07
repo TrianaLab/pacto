@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // capabilitiesOutput reports which optional capabilities the running host has
@@ -335,6 +336,8 @@ func (s *Server) fleetSearch(ctx context.Context, in *fleetSearchInput) (*fleetS
 
 type fleetServiceDetailInput struct {
 	Key string `query:"key" required:"true" doc:"Domain-qualified ServiceKey (or a unique service name)"`
+	// ErrorBudget reads delivery as the caller; the answer is never cached.
+	ErrorBudget bool `query:"errorBudget" doc:"Also read, as you, the error budget the delivery promoter last read on each Stage of the service (errorBudgets)"`
 }
 
 type fleetServiceDetailOutput struct {
@@ -349,6 +352,10 @@ func (s *Server) fleetServiceDetail(ctx context.Context, in *fleetServiceDetailI
 	view, err := q.GetService(in.Key)
 	if err != nil {
 		return nil, fleetLookupError(err)
+	}
+	if in.ErrorBudget {
+		b := s.stageErrorBudgets(ctx, view.Service.Key)
+		view.ErrorBudgets = &b
 	}
 	return &fleetServiceDetailOutput{Body: view}, nil
 }
@@ -392,6 +399,21 @@ func fleetLookupError(err error) error {
 // reason and one "candidates" detail per target the caller may see (its key
 // and label), and
 // returns nil for any other error. Name ambiguity stays 422 in each caller.
+// fleetRefusal is a fleet query error as the refusal the CLI and MCP answer
+// for it (pkg/fleet errors unwrap to one): NotFound is 404, any other code
+// 400. An error that is no refusal is answered as it is.
+func fleetRefusal(err error) error {
+	r, ok := refusal.As(err)
+	if !ok {
+		return err
+	}
+	status := http.StatusBadRequest
+	if r.Code == refusal.NotFound {
+		status = http.StatusNotFound
+	}
+	return FromRefusal(status, r)
+}
+
 func ambiguousTargetKey(err error) error {
 	var amb *fleet.TargetKeyAmbiguousError
 	if !errors.As(err, &amb) {
@@ -527,7 +549,7 @@ func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsI
 	}
 	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
 	if err != nil {
-		return nil, huma.Error404NotFound(err.Error())
+		return nil, fleetRefusal(err)
 	}
 	return &fleetInstallationsOutput{Body: res}, nil
 }

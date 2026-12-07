@@ -52,12 +52,10 @@ var (
 const recordFinalizer = "delivery.pacto.trianalab.io/record"
 
 // DeliveryRegistry is the registry access a delivery client needs: the
-// promoter's read-only access, plus resolving a tag so a refusal can name the
-// digest it points at. *oci.Client implements it.
-type DeliveryRegistry interface {
-	delivery.Registry
-	Resolve(ctx context.Context, ref string) (string, error)
-}
+// promoter's read-only access, plus listing and resolving tags so a refusal
+// can name the digest a tag points at and an interface reference reads an
+// offering's newest release. *oci.Client implements it.
+type DeliveryRegistry = delivery.OfferingRegistry
 
 // Delivery is the client side of Pacto delivery: plan, propose, get, cancel and
 // approve against a cluster running the pacto-delivery promoter. It computes
@@ -104,10 +102,22 @@ type Delivery struct {
 	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
 	// none.
 	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
+	// PeerStages are the Stages of a service in an environment the hub's
+	// members record, read as the promoter reads them for pacto.waves
+	// (Service.PlanPeerStages); nil reads none.
+	PeerStages func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error)
 	// Offerings checks the signatures of the offerings a provision plan
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// AdapterProofs reads the conformance proofs of the adapters a
+	// provision plan binds, under the installation's trust; nil reads none,
+	// so every adapter's conformance is unknown and the plan asks a person.
+	AdapterProofs func(ctx context.Context, refs []string) []delivery.AdapterProofs
+	// Interfaces resolves the configurations a provision plan reads that
+	// reference a canonical interface, as the promoter does; nil reads no
+	// platform map, so each of them is unknown and the plan asks a person.
+	Interfaces func(ctx context.Context) delivery.InterfaceReader
 	// Vulnerabilities reads the evidence attached to the images of a
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
@@ -121,6 +131,12 @@ type Delivery struct {
 	// part; nil reads none, so the plan cannot tell who else uses a
 	// resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// ClusterID reads the uid of the cluster Dynamic reads with the server's
+	// own credentials, for a caller whose token may not read kube-system: the
+	// promoter names that cluster in every change it plans, so a client plan
+	// without it would never match the digest. nil, or not ok, reads it with
+	// the caller's token.
+	ClusterID func(ctx context.Context) (string, bool)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -470,10 +486,11 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	}
 	// An unreadable policy leaves whether the promoter inspects unknown: the
 	// plan says so, and never plans as if the inspector were off.
-	in, err := delivery.AssemblePlanInput(ctx, planSources{d}, spec, *stage, caller.Class, d.Now(), caller.Policy.ManifestInspector || caller.PolicyErr != "")
+	in, err := delivery.AssemblePlanInput(ctx, planSources{d: d, stage: stage}, spec, *stage, caller.Class, d.Now(), caller.Policy.ManifestInspector || caller.PolicyErr != "")
 	if err != nil {
 		return delivery.PlanAnswer{}, delivery.OperationSpec{}, nil, Caller{}, err
 	}
+	in.Managed = stage.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
 	if caller.PolicyErr != "" && in.Manifests != nil {
 		in.Manifests = func(context.Context) delivery.ManifestInspection {
 			return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace,
@@ -481,15 +498,18 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.VulnerabilityDefaults = caller.Policy.Vulnerabilities
 	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
-	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	// Production reads the declared ladder the promoter publishes (the
+	// platform map, or the chart seed until one is published), as the
+	// promoter does. A ladder the caller cannot read is unknown: the floor
+	// then asks a person, as the promoter does without one.
+	view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
+	in.ProductionEnvironments = slices.Concat(caller.Policy.ProductionEnvironments, view.Production())
 	if caller.PolicyErr != "" {
 		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
 	}
 	if spec.Type == delivery.TypeProvision {
-		// A ladder the caller cannot read is unknown: the floor then asks a
-		// person, as the promoter does without one.
-		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
 		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)
@@ -518,7 +538,7 @@ func (d *Delivery) Candidates(ctx context.Context, ns, name string) (*delivery.C
 }
 
 func (d *Delivery) candidates(ctx context.Context, stage *delivery.StageObject) (delivery.CandidateVersions, error) {
-	up, why, err := planSources{d}.Upstream(ctx, *stage)
+	up, why, err := planSources{d: d}.Upstream(ctx, *stage)
 	if err != nil {
 		return delivery.CandidateVersions{}, err
 	}
@@ -529,7 +549,12 @@ func (d *Delivery) candidates(ctx context.Context, stage *delivery.StageObject) 
 
 // planSources is delivery.PlanSources over the client's own reads, so a plan
 // gathers its input exactly as the promoter does.
-type planSources struct{ d *Delivery }
+// planSources reads a plan's input through d; stage, when set, is the Stage
+// the plan is for, whose status names the promoter's cluster.
+type planSources struct {
+	d     *Delivery
+	stage *delivery.StageObject
+}
 
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
@@ -577,6 +602,22 @@ func (p planSources) Vulnerabilities(ctx context.Context, _ delivery.StageObject
 	return p.d.Vulnerabilities(ctx, to)
 }
 
+// ErrorBudget is the budget the promoter last read for the Stage
+// (status.errorBudget) when it is from source, or source is "": a client
+// holds no SLO source credentials, so it reads none of its own, and any
+// other budget is unknown.
+func (p planSources) ErrorBudget(_ context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	if b := stage.Status.ErrorBudget; b != nil && (source == "" || source == b.Source) {
+		return *b
+	}
+	what := "the error budget"
+	if source != "" {
+		what += " from " + source
+	}
+	return delivery.ErrorBudget{Completeness: delivery.BudgetUnknown, Provenance: "observed", AsOf: p.d.Now().UTC().Format(time.RFC3339),
+		Why: "the promoter has not read " + what + " for this Stage, and this client reads no SLO source"}
+}
+
 // Namespace reads a restore's target namespace with the caller's own
 // credentials: what the caller may not read is unknown, never empty.
 func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
@@ -609,6 +650,53 @@ func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, r
 
 // noProvisioningReports is why a client plan reads no provisioning reports.
 const noProvisioningReports = "this client reads no provisioning reports"
+
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.d.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
+	}
+	return p.d.AdapterProofs(ctx, refs)
+}
+
+// DetectedInterfaces is Delivery.Interfaces for the installation the
+// operator's detection at ref advertises: its platform map and the
+// offerings published under its registry, read through reg with the
+// promoter's resolver (delivery.RegistryInterfaces); nil without ref.
+func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry, now func() time.Time) func(context.Context) delivery.InterfaceReader {
+	if ref == "" {
+		return nil
+	}
+	return func(ctx context.Context) delivery.InterfaceReader {
+		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
+		switch {
+		case err != nil:
+			return delivery.InterfaceReader{Why: err.Error()}
+		case registry == "":
+			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
+		}
+		// ponytail: the client reads the newest map without checking its
+		// approver signature, which the promoter checks: a forged map can
+		// skew a prediction, never a provision. Verify here if a client
+		// plan ever gates.
+		m, _, err := NewService(nil, nil).InstalledMap(ctx, registry)
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+		return delivery.RegistryInterfaces(m, why, registry, reg)
+	}
+}
+
+// Interfaces reads with Delivery.Interfaces; with none every interface
+// reference is unknown.
+func (p planSources) Interfaces(ctx context.Context, _ delivery.StageObject) delivery.InterfaceReader {
+	if p.d.Interfaces == nil {
+		return delivery.InterfaceReader{Why: "this client reads no platform map"}
+	}
+	return p.d.Interfaces(ctx)
+}
 
 // Offerings checks the offerings' signatures with Delivery.Offerings; with
 // none it checks nothing, which reads acceptance unknown.
@@ -695,10 +783,21 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
 }
 
-// Place is the cluster the client reads, by uid: a client cannot tell the
-// hub it joined nor read the producer inventory, so a control-plane change
-// and every producer's presence read unknown.
+// Place is the cluster the client reads, by uid: the one the Stage's
+// promoter publishes in its status (status.cluster.id), which a caller bound
+// in the Stage's namespace reads, else as the server reads it (ClusterID),
+// else with the caller's token. A client cannot tell the hub it joined nor
+// read the producer inventory, so a control-plane change and every
+// producer's presence read unknown.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.stage != nil && p.stage.Status.Cluster.ID != "" {
+		return delivery.RenderPlace{Cluster: p.stage.Status.Cluster.ID}
+	}
+	if p.d.ClusterID != nil {
+		if id, ok := p.d.ClusterID(ctx); ok {
+			return delivery.RenderPlace{Cluster: id}
+		}
+	}
 	if p.d.Dynamic == nil {
 		return delivery.RenderPlace{}
 	}
@@ -711,6 +810,17 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 		return delivery.Members{}
 	}
 	return p.d.Members(ctx, environment, known)
+}
+
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Delivery.PeerStages, through the promoter's
+// own reader, so a client never predicts a wave proceeds where the promoter
+// waits; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.d.PeerStages == nil {
+		return nil, nil
+	}
+	return p.d.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
@@ -774,13 +884,13 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	}
 	t, ok := delivery.TypeByID(typ)
 	if !ok {
-		return delivery.OperationSpec{}, fmt.Errorf("unknown operation type %q; see `pacto delivery types`", typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", typ))
 	}
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
 	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
-		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.ArgumentInvalid, "sandbox", fmt.Sprintf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ))
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		IdempotencyKey: req.IdempotencyKey, Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
@@ -870,7 +980,7 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 	}
 	p, err := d.runningParams(ctx, req, stage)
 	if err == nil && p.From == "" {
-		p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
+		p.From, err = planSources{d: d}.LastProvisioned(ctx, *stage)
 	}
 	return p, err
 }
@@ -881,7 +991,7 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 func (d *Delivery) runningParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
 	p := delivery.Params{From: req.From, To: req.To}
 	if p.To == "" {
-		src := planSources{d}
+		src := planSources{d: d}
 		var pointer delivery.Revision
 		if stage.Status.Pointer != "" {
 			_, pointer = src.Revisions(ctx, *stage, stage.Status.Pointer, stage.Status.Pointer)
@@ -908,7 +1018,7 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return to, nil
 	}
 	if to == "" {
-		return "", errors.New("to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; " + delivery.CandidatesHint)
+		return "", refusal.New(refusal.ParameterRequired, "to", "to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; "+delivery.CandidatesHint)
 	}
 	to = strings.TrimPrefix(to, ":")
 	c, err := d.candidates(ctx, stage)
@@ -916,8 +1026,9 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return "", err
 	}
 	resolved, err := c.Resolve(to, d.tagDigest(ctx, stage, to))
-	if err != nil {
-		return "", fmt.Errorf("%w; %s", err, delivery.CandidatesHint)
+	if r, ok := refusal.As(err); ok {
+		r.Message += "; " + delivery.CandidatesHint
+		return "", r
 	}
 	return resolved, nil
 }
@@ -1028,6 +1139,11 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
 		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	// Admission refuses an agent's type it may not raise; say so before
+	// creating an Operation the plan already predicts Rejected.
+	if caller.Class == delivery.ClassAgent && !delivery.MayRaise(spec.Type, caller.Class, spec.Witnessed) {
+		return nil, plan, refusal.New(refusal.NotPermitted, "--type", delivery.ClassPhrase(caller.Class)+" may not raise "+spec.Type+": ask a person to propose it")
 	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}

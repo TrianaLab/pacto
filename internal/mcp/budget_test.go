@@ -237,7 +237,8 @@ func TestDetailFullRaisesCapStillPages(t *testing.T) {
 
 // TestBudgetedKeepsWhatItCannotShrink: an answer budgeted cannot read again
 // at a smaller page keeps its page, says so and names the next; one item over
-// the cap is the smallest page and names no rest.
+// the cap is the smallest page and names detail full as its rest, which
+// names none once it is full.
 func TestBudgetedKeepsWhatItCannotShrink(t *testing.T) {
 	res := callHandler(t, synthTool("synth_list"), budgeted("synth_list", synthList(1000, true), pagedSpec[synthArgs]()), map[string]any{})
 	if m, c := cappedOf(t, res); c.Rest == nil || c.Rest.Arguments["cursor"] != "next-100" || !strings.Contains(string(m["items"]), "item-0099") {
@@ -252,8 +253,15 @@ func TestBudgetedKeepsWhatItCannotShrink(t *testing.T) {
 		return r, nil, err
 	}
 	res = callHandler(t, synthTool("synth_list"), budgeted("synth_list", one, pagedSpec[synthArgs]()), map[string]any{})
-	if _, c := cappedOf(t, res); c.Rest != nil || c.Bytes <= c.Cap {
+	if _, c := cappedOf(t, res); c.Rest == nil || c.Rest.Arguments["detail"] != detailFull || c.Bytes <= c.Cap {
 		t.Errorf("one item: %+v", c)
+	}
+	res = callHandler(t, synthTool("synth_list"), budgeted("synth_list", func(ctx context.Context, req *mcpsdk.CallToolRequest, a synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		r, err := jsonResult(map[string]any{"total": 1, "count": 1, "items": []string{strings.Repeat("z", 70000)}})
+		return r, nil, err
+	}, pagedSpec[synthArgs]()), map[string]any{"detail": detailFull})
+	if _, c := cappedOf(t, res); c.Rest != nil || c.Bytes <= c.Cap {
+		t.Errorf("one full item: %+v", c)
 	}
 }
 
@@ -376,5 +384,68 @@ func TestDeliveryReadCapped(t *testing.T) {
 	}
 	if res := callToolOn(t, server, "pacto_delivery_caller", map[string]any{"detail": "full"}); res.IsError {
 		t.Errorf("caller with detail: %s", resultText(t, res))
+	}
+}
+
+// TestSingleItemPageTrimmed: a list page whose one item is over the cap
+// leaves out fields inside it, itemFirst first and only as many as it must,
+// keeps its scalars and limitations, fits, and with no next page names the
+// detail tool in rest.
+func TestSingleItemPageTrimmed(t *testing.T) {
+	provider := func(i int) map[string]any {
+		return map[string]any{
+			"version":    fmt.Sprintf("1.%d.0", i),
+			"guarantees": []any{map[string]any{"text": strings.Repeat("g", 1500)}},
+			"parameters": []any{map[string]any{"path": "size", "allowed": []any{strings.Repeat("a", 900)}}},
+			"snippet":    map[string]any{"yaml": "configurations: []"},
+		}
+	}
+	h := func(context.Context, *mcpsdk.CallToolRequest, synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		r, err := jsonResult(map[string]any{
+			"meta":  map[string]any{"asOf": "2026-11-20T09:40:00Z", "completeness": "complete"},
+			"total": 1, "count": 1,
+			"entities": []any{map[string]any{"kind": "offering", "key": "postgresql", "limitations": []any{strings.Repeat("l", 200)},
+				"consumable": map[string]any{"providers": []any{provider(0), provider(1)}}}},
+		})
+		return r, nil, err
+	}
+	spec := pagedSpec[synthArgs]()
+	spec.detail = func(item map[string]any) *restCall {
+		return &restCall{Tool: "detail_tool", Arguments: map[string]any{"key": item["key"]}}
+	}
+	res, _, _ := budgeted("synth", h, spec)(context.Background(), nil, synthArgs{})
+	text := contentText(res)
+	var a struct {
+		Entities []struct {
+			Key         string `json:"key"`
+			Limitations []any  `json:"limitations"`
+			Consumable  struct {
+				Providers []struct {
+					Version    string           `json:"version"`
+					Guarantees []any            `json:"guarantees"`
+					Parameters []map[string]any `json:"parameters"`
+					Snippet    map[string]any   `json:"snippet"`
+				} `json:"providers"`
+			} `json:"consumable"`
+		} `json:"entities"`
+		Capped capped `json:"capped"`
+	}
+	if err := json.Unmarshal([]byte(text), &a); err != nil {
+		t.Fatal(err)
+	}
+	if size := answerBytes(res); size > fleet.Budgets().Defaults.AnswerBytes {
+		t.Fatalf("a one-item page answered %d bytes:\n%s", size, text)
+	}
+	e := a.Entities[0]
+	p := e.Consumable.Providers
+	if e.Key != "postgresql" || len(e.Limitations) != 1 || len(p) != 2 || p[1].Version != "1.1.0" || len(p[0].Guarantees) != 0 || p[0].Snippet["yaml"] == nil ||
+		len(p[0].Parameters) != 1 || p[0].Parameters[0]["allowed"] == nil {
+		t.Errorf("trimmed item %+v", e)
+	}
+	if a.Capped.Omitted["entities[].consumable.providers[].guarantees"] != 2 {
+		t.Errorf("omitted %v", a.Capped.Omitted)
+	}
+	if r := a.Capped.Rest; r == nil || r.Tool != "detail_tool" || r.Arguments["key"] != "postgresql" {
+		t.Errorf("rest %+v", r)
 	}
 }

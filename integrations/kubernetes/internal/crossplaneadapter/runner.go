@@ -11,11 +11,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
 	"slices"
@@ -29,7 +30,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/util/csaupgrade"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -41,7 +45,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // Defaults of a Runner's durations.
@@ -100,7 +106,7 @@ type Runner struct {
 	// HTTP posts reports; nil is a client with a 30s timeout.
 	HTTP *http.Client
 	// Key signs the reports as KeyID.
-	Key   ed25519.PrivateKey
+	Key   crypto.Signer
 	KeyID string
 	// Interval is how often Start ticks; ReadyBound how long a change is
 	// watched for Ready; ReadyPoll how often it is read meanwhile.
@@ -110,6 +116,7 @@ type Runner struct {
 
 	reader    deliveryrecord.Reader
 	offerings map[string]offeringSchema
+	adapters  map[string]adapterSchema
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
 	wraps     map[string]*wrapTrack
@@ -142,18 +149,14 @@ type outcome struct {
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one: nothing is skipped.
 func (r *Runner) Start(ctx context.Context) error {
-	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
-	defer t.Stop()
-	for {
+	once := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	once(ctx)
+	tick.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, once)
+	return nil
 }
 
 // Tick deletes the expired sandbox instances, posts the reports a previous
@@ -285,7 +288,11 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
-	gvr, kind, err := Resource(c.Offering, xrds)
+	ad, why, err := r.adapter(ctx, c)
+	if why != "" || err != nil {
+		return outcome{why: why}, err
+	}
+	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
 		return outcome{why: err.Error()}, nil
 	}
@@ -301,7 +308,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action == delivery.ProvisionDelete {
 		return r.delete(ctx, ri, existing, p, c, ref)
 	}
+	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+}
+
+// apply writes the object c asks for unless the intent already applied it,
+// with the adapter ad (nil for none) rendering it; with wait it then awaits
+// its phase.
+func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ad *adapterSchema,
+	xrds []unstructured.Unstructured, kind, ref string, wait bool) (outcome, error) {
 	sch, why, err := r.offering(ctx, c)
+	if why == "" && err == nil && ad != nil {
+		why = ad.implementsOf(sch.implements)
+	}
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
@@ -309,13 +328,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		return outcome{why: err.Error()}, nil
 	}
 	if existing == nil || !appliedBy(existing, p, c) {
-		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
+		if why, err := r.write(ctx, ri, existing, p, c, sch, ad, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
 	}
 	if !wait {
 		return outcome{}, nil
 	}
+	return r.await(ctx, ri, p, c, sch, ad, ref)
+}
+
+// await waits for the object of c to read Ready or Failed and reports it.
+func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string) (outcome, error) {
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {
 		return outcome{}, err
@@ -324,7 +349,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
 	if o.phase == evidence.PhaseReady {
-		if o = r.ready(o, c, obj, sch); o.why != "" {
+		if o = r.ready(o, c, obj, sch, ad); o.why != "" {
 			return o, nil
 		}
 	}
@@ -401,18 +426,26 @@ func (r *Runner) observeApplied(ctx context.Context) {
 }
 
 // ready is what the Ready object obj of c comes to: the paths where it
-// differs from the declared values, and each composed kind outside the
-// offering's allowlist as a resources. path; unknown when what it composed
-// cannot be read.
-func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema) outcome {
-	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
+// differs from the declared values, as the adapter ad lands them, and each
+// composed kind outside the allowlist (the adapter's creates when it
+// renders through one, and its connection Secret) as a resources. path; unknown when what it composed
+// cannot be read. A sensitive path of the offering or of the adapter's
+// extensions is never one.
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates, c.ConnectionSecret)
 	if !known {
 		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
 	}
 	if len(extra) > 0 {
 		r.Log.Info("composed resources outside the offering's allowlist", "resource", o.ref, "code", refusal.ProducerResourceNotAllowed, "kinds", extra)
 	}
-	o.mismatches = append(Mismatches(c.Values, obj, sch.sensitive), extra...)
+	sensitive := maps.Clone(sch.sensitive)
+	if ad != nil {
+		for _, p := range ad.sensitive {
+			sensitive[p] = true
+		}
+	}
+	o.mismatches = append(Mismatches(c.Values, ad.bind(), obj, sensitive), extra...)
 	slices.Sort(o.mismatches)
 	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
 	return o
@@ -434,21 +467,36 @@ func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
 // write creates or server-side applies the object c asks for, when Writable
 // allows it.
 func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
-	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
-	values, why := BindIdentity(c.Values, sch.identityField, c.ServiceAccount)
+	values, why := BindIdentity(c.Values, identityField(sch, ad), c.ServiceAccount)
 	if why != "" {
 		return why, nil
 	}
-	obj, err := Render(c.ProvisionChange, values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
+	obj, err := Render(c.ProvisionChange, values, sch.classes, ad.bind(), p.Service, p.Environment, p.Seq, p.Record, xrds)
 	if err != nil {
 		return err.Error(), nil
 	}
 	if why := cmp.Or(labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version), labelExpires(obj, c.ProvisionChange)); why != "" {
 		return why, nil
 	}
+	if why, err := r.annotate(ctx, obj, existing, p, c, sch, kind); why != "" || err != nil {
+		return why, err
+	}
+	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
+		// A later update keeps the restore it composed: an apply that left
+		// spec.restore out would delete the restored resource.
+		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
+	}
+	return send(ctx, ri, existing, obj, c)
+}
+
+// annotate sets the revision, offering and wrap annotations of obj; a
+// non-empty reason means a managed wrap may not take existing over.
+func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstructured, p delivery.ProvisionIntent,
+	c delivery.ProvisionIntentChange, sch offeringSchema, kind string) (string, error) {
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
@@ -464,13 +512,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		ann[block.AnnotationRelation] = string(block.RelationWrapped)
 	}
 	obj.SetAnnotations(ann)
-	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
-		// A later update keeps the restore it composed: an apply that left
-		// spec.restore out would delete the restored resource.
-		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
-	}
+	return "", nil
+}
+
+// send creates obj for a create, else server-side applies it.
+func send(ctx context.Context, ri dynamic.ResourceInterface, existing, obj *unstructured.Unstructured,
+	c delivery.ProvisionIntentChange) (string, error) {
 	if c.Action == delivery.ProvisionCreate {
-		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
+		_, err := ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
 		if apierrors.IsAlreadyExists(err) {
 			return notOurs, nil
 		}
@@ -478,8 +527,42 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	}
 	// ponytail: a replace is applied like an update (Crossplane recomposes on
 	// a new Composition); delete and create it if a provider ever needs that.
-	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	if err := upgradeManager(ctx, ri, existing); err != nil {
+		return "", err
+	}
+	_, err := ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	if apierrors.IsConflict(err) {
+		// Another field manager changed what the intent sets: it is not
+		// overwritten, and the API server's message names the manager and
+		// the fields.
+		return "another field manager owns what the intent changes, so it is not overwritten: " + err.Error(), nil
+	}
 	return "", err
+}
+
+// upgradeManager moves the fields the create recorded under FieldManager as
+// an Update manager to FieldManager's Apply manager, once: the API server
+// counts the two apart, so an apply would conflict with the adapter's own
+// create on every field it changes.
+func upgradeManager(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured) error {
+	patch, err := csaupgrade.UpgradeManagedFieldsPatch(existing, sets.New(FieldManager), FieldManager)
+	if err != nil || patch == nil {
+		return err
+	}
+	_, err = ri.Patch(ctx, existing.GetName(), types.JSONPatchType, patch, metav1.PatchOptions{})
+	return err
+}
+
+// identityField is the field the service account binds to: the adapter's
+// identity output when an adapter renders, else the offering's.
+func identityField(sch offeringSchema, ad *adapterSchema) string {
+	if ad == nil {
+		return sch.identityField
+	}
+	if id := ad.binding.Outputs.Identity; id != nil {
+		return id.ServiceAccountField
+	}
+	return ""
 }
 
 // existingObject is u's content, nil for no object.
@@ -531,7 +614,7 @@ func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c deliv
 // is why the adapter writes nothing. The plan names the repository as
 // oci://host/path; the registry client parses a bare reference.
 func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
-	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
+	ref := contract.TrimOCIScheme(c.OfferingRepository) + "@" + c.OfferingDigest
 	if s, ok := r.offerings[ref]; ok {
 		return s, "", nil
 	}
@@ -548,6 +631,45 @@ func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange)
 	}
 	r.offerings[ref] = s
 	return s, "", nil
+}
+
+// adapter reads the adapter bundle c renders through, once per digest, by
+// the digest the signed intent pins, as the offering is read: nil for a
+// change of a standalone offering. An unreadable bundle is an error (the
+// registry may answer next tick); one that is no adapter is why the
+// adapter writes nothing.
+func (r *Runner) adapter(ctx context.Context, c delivery.ProvisionIntentChange) (*adapterSchema, string, error) {
+	if c.Adapter == "" {
+		return nil, "", nil
+	}
+	if c.AdapterDigest == "" {
+		return nil, "the intent pins no digest of the adapter " + c.Adapter, nil
+	}
+	ref := contract.TrimOCIScheme(c.Adapter) + "@" + c.AdapterDigest
+	if s, ok := r.adapters[ref]; ok {
+		return &s, "", nil
+	}
+	b, err := r.Pull(ctx, ref)
+	if err != nil {
+		return nil, "", fmt.Errorf("read the adapter %s: %w", ref, err)
+	}
+	s, err := readAdapter(b)
+	if err != nil {
+		return nil, "the adapter " + ref + ": " + err.Error(), nil
+	}
+	if r.adapters == nil {
+		r.adapters = map[string]adapterSchema{}
+	}
+	r.adapters[ref] = s
+	return &s, "", nil
+}
+
+// bind is a's producers file, nil for no adapter.
+func (a *adapterSchema) bind() *producer.Binding {
+	if a == nil {
+		return nil
+	}
+	return &a.binding
 }
 
 // waitReady reads the object until it is Ready or Failed, or ReadyBound
@@ -603,7 +725,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 // the consumer revision p renders.
 func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
 	ref := contract.TrimOCIScheme(p.Revision)
-	repo, _, _ := strings.Cut(ref, "@")
+	repo := contract.OCIRepository(ref)
 	now := r.now().UTC()
 	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}
 	prov := evidence.Provenance{Collector: ProducerID, DetectedAt: now}

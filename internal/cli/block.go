@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -34,7 +35,7 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.`,
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
-		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d))
+		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d))
 	return cmd
 }
 
@@ -564,8 +565,8 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var a blockArgs
 	var planFile, stage, class string
 	var opts block.TestOptions
-	var attached, cluster string
-	var attach bool
+	var attached, cluster, binding string
+	var attach, live bool
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
@@ -598,7 +599,19 @@ exits 1.
 
 --attach signs the report of a published block with your signer and attaches
 it to the block's digest as a referrer. An installation that imports the
-block shows that verdict beside its own and never uses it.`,
+block shows that verdict beside its own and never uses it.
+
+--live runs a published adapter's live leg with your own kube credentials:
+for each class it serves it creates the target composite with the
+interface's core values and the platform values of --binding
+<offering>@<environment> (or --values <file>), in --namespace, waits for it
+to read Ready, checks the connection Secret's key names (never its values),
+the status paths and the composed kinds, and deletes it. For a brownfield
+adapter it records the hashes of the target XRD and of each class
+Composition and the cluster's identity. With --attach the conformance proof
+is signed with your signer and attached to the adapter's digest. The
+dashboard and the shared HTTP /mcp never run it
+(LiveTestNeedsLocalCredentials).`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
@@ -611,6 +624,9 @@ block shows that verdict beside its own and never uses it.`,
   # Check the policy attached to provider-aws's identity on eu-prod
   pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 
+
+  # Test a brownfield adapter on your cluster with the staging platform values and attach its conformance proof
+  pacto block test oci://ghcr.io/acme/adapters/acme-xpostgres:0.1.0@sha256:... --live --binding postgresql@staging --registry ghcr.io/acme/offerings --namespace team-shop --attach --sign-key cosign.key
 
   # Test it and publish the signed verdict for the installations that import it
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key`,
@@ -630,6 +646,9 @@ block shows that verdict beside its own and never uses it.`,
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
 				var err error
+				if opts.Live, err = a.liveTest(live, binding); err != nil {
+					return err
+				}
 				if rep, err = a.testRef(cmd, svc, d, block.ParseRef(args[0]), opts, attach, sb); err != nil {
 					return err
 				}
@@ -662,7 +681,29 @@ block shows that verdict beside its own and never uses it.`,
 	f.StringVar(&attached, "attached-policy", "", "a producer's cloud policy you exported from its identity, to check against the generated one")
 	f.StringVar(&cluster, "cluster", "", "with --attached-policy, the member whose identity the policy is attached to")
 	f.BoolVar(&attach, "attach", false, "sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict")
+	f.BoolVar(&live, "live", false, "run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof")
+	f.StringVar(&binding, "binding", "", "with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)")
 	return cmd
+}
+
+// liveTest is the live leg --live asks for: the platform values of
+// binding, or of --values, in --namespace; nil without --live.
+func (a *blockArgs) liveTest(live bool, binding string) (*block.LiveTest, error) {
+	switch {
+	case !live && binding != "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "--binding names the platform values of a live leg: add --live")
+	case !live:
+		return nil, nil
+	case binding != "" && a.values != "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "a live leg takes its platform values from --binding or --values, not both")
+	}
+	t := &block.LiveTest{Binding: binding, Namespace: a.req.Namespace}
+	if a.values != "" {
+		if err := readValues(a.values, &t.Values); err != nil {
+			return nil, refusal.New(refusal.ArgumentInvalid, "--values", "reading "+a.values+": "+err.Error())
+		}
+	}
+	return t, nil
 }
 
 // testAttachedPolicy checks the cloud policy in file, exported from the
@@ -717,10 +758,25 @@ func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r bloc
 	if err != nil {
 		return block.Report{}, err
 	}
-	ctx := app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d), Sandbox: sb})
+	bc := app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d), Sandbox: sb}
+	if opts.Live != nil {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return block.Report{}, fmt.Errorf("the live leg reads your cluster: %w", err)
+		}
+		bc.LiveCluster = app.NewKubeLive(dyn)
+	}
+	// One login signs both the conformance proof and the verdict.
+	ctx := app.WithLoginMemo(app.WithBlockCaller(cmd.Context(), bc))
 	rep := d.blockKernel(svc).Test(ctx, r, opts)
 	if !attach {
 		return rep, nil
+	}
+	if opts.Live != nil && rep.Live != nil && rep.Live.Result == adapterkit.ResultPassed {
+		if err := d.attachConformance(svc, ctx, rep); err != nil {
+			return rep, err
+		}
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "attached the signed conformance proof to %s\n", rep.Ref.String())
 	}
 	digest, err := d.attachBlockTest(svc, ctx, rep)
 	if err != nil {
@@ -733,16 +789,7 @@ func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r bloc
 // printBlockTest prints a test report: a failed check, or a refused
 // sandbox, exits 1 with its first refusal.
 func printBlockTest(cmd *cobra.Command, v *viper.Viper, output string, rep block.Report) error {
-	var failed error
-	for _, c := range rep.Checks {
-		if c.Verdict == block.VerdictFailed {
-			failed = &c.Refusals[0] // a failed check carries its refusals
-			break
-		}
-	}
-	if sb := rep.Sandbox; failed == nil && sb != nil && len(sb.Refusals) > 0 {
-		failed = &sb.Refusals[0]
-	}
+	failed := testFailure(rep)
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, rep, failed)
 	}
@@ -768,5 +815,41 @@ func printBlockTest(cmd *cobra.Command, v *viper.Viper, output string, rep block
 			_, _ = fmt.Fprintf(w, "sandbox: %s: %s\n", r.Code, r.Message)
 		}
 	}
+	printLive(w, rep.Live)
 	return failed
+}
+
+// testFailure is the first refusal of rep's failed check, refused sandbox
+// or failed live leg; nil when none failed.
+func testFailure(rep block.Report) error {
+	for _, c := range rep.Checks {
+		if c.Verdict == block.VerdictFailed {
+			return &c.Refusals[0] // a failed check carries its refusals
+		}
+	}
+	if sb := rep.Sandbox; sb != nil && len(sb.Refusals) > 0 {
+		return &sb.Refusals[0]
+	}
+	if lv := rep.Live; lv != nil && len(lv.Refusals) > 0 {
+		return &lv.Refusals[0]
+	}
+	return nil
+}
+
+// printLive prints an adapter's live leg: its result and what it verified,
+// a brownfield target's hashes, and each refusal.
+func printLive(w io.Writer, lv *adapterkit.LiveReport) {
+	if lv == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "live: %s\n", lv.Result)
+	if len(lv.Verified) > 0 {
+		_, _ = fmt.Fprintf(w, "  verified: %s\n", strings.Join(lv.Verified, ", "))
+	}
+	if bf := lv.Brownfield; bf != nil {
+		_, _ = fmt.Fprintf(w, "  brownfield: XRD %s, %d Compositions, cluster %s\n", bf.XRD, len(bf.Compositions), bf.Cluster)
+	}
+	for _, r := range lv.Refusals {
+		_, _ = fmt.Fprintf(w, "  %s %s: %s\n", r.Code, r.Path, r.Message)
+	}
 }

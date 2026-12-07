@@ -81,7 +81,7 @@ func TestUsageEvidence_Rejects(t *testing.T) {
 func TestTrustConfigScopeRequiresProviderKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", "", false); err != nil {
 		t.Fatal(err)
 	}
 	load := func(kinds string) error {

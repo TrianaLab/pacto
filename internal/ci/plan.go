@@ -469,11 +469,18 @@ func (p *Plan) SettlePublish(root string) {
 // summary can be public.
 func (p *Plan) redact() {
 	redactAll(p.Notes)
-	p.Registry.Value, p.Held = Redact(p.Registry.Value), Redact(p.Held)
+	redactAll(p.ConsumerSources)
+	p.Registry.Value, p.Index, p.Refused, p.Held = Redact(p.Registry.Value), Redact(p.Index), Redact(p.Refused), Redact(p.Held)
+	p.Environment = Redact(p.Environment)
+	for i := range p.Snapshot.Sources {
+		p.Snapshot.Sources[i].Name = Redact(p.Snapshot.Sources[i].Name)
+	}
 	for i := range p.Rows {
 		r := &p.Rows[i]
 		r.Impact.Text, r.Reason, r.Repository = Redact(r.Impact.Text), Redact(r.Reason), Redact(r.Repository)
 		r.Published, r.Identity = Redact(r.Published), Redact(r.Identity)
+		redactAll(r.Impact.Sources)
+		redactAll(r.Impact.Blocking)
 		redactAll(r.Notes)
 		redactAll(r.Errors)
 		for j := range r.Carried {

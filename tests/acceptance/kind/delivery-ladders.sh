@@ -21,6 +21,8 @@
 #   2. search (rule default) gets search-dev from the registry, search-qa from
 #      search-dev and search-production from search-qa, and no Stage in
 #      staging;
+#   2b. the environments view declares the map's steps alone, with no seed
+#      of the chart ladder beside it;
 #   3. reports (team-reports, ladder lab: dev > sandbox) runs sandbox where
 #      the placement sandbox alice published says, the namespace team-a of
 #      this cluster: under profile platform the promoter creates team-a with
@@ -184,11 +186,12 @@ assignments:
   - {ladder: data, default: true}
 YAML
 # The promoter names a cluster no node label names by its kube-system UID's
-# first 8 characters (pkg/kubecluster Identify).
+# first 8 characters (pkg/kubecluster Identify). Quoted in YAML: a hex prefix
+# such as 12345678 or 1234e567 would otherwise parse as a number.
 CNAME="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}' | cut -c1-8)"
 [ -n "$CNAME" ] || fail "the kube-system namespace has no UID"
 mkdir -p "$WORK/placements"
-printf 'environment: sandbox\ntarget: {cluster: %s, namespace: team-a}\n' "$CNAME" > "$WORK/placements/sandbox.yaml"
+printf 'environment: sandbox\ntarget: {cluster: "%s", namespace: team-a}\n' "$CNAME" > "$WORK/placements/sandbox.yaml"
 out="$(reg "$LADDER_BIN" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -placement "$WORK/placements/sandbox.yaml" \
   -registry "$REG_HOST/acme" -email alice@acme.test -issuer "$MAP_ISSUER" 2>&1)" \
   || { echo "$out" >&2; fail "laddersign could not publish the platform map and the placement"; }
@@ -249,6 +252,12 @@ section "STEP 2: search, on ladder data by default, promotes dev > qa > producti
 along search dev qa production
 always 5 no_stages search staging || fail "search got a Stage in staging, which ladder data does not step through"
 pass "search-dev (registry), search-qa (from search-dev), search-production (from search-qa); nothing in staging"
+
+section "STEP 2b: the published map is the one store: the chart ladder only seeded the installation"
+view | jq -e '.seed == null and (.declared | length > 0) and all(.declared[]; .source | startswith("the platform map"))
+  and ([.declared[].name] | index("qa") != null)' >/dev/null \
+  || fail "the view still declares the chart ladder or offers its seed beside the published map: $(view | jq -c '{seed, declared}')"
+pass "the declared ladder is the platform map's, and no seed draft is offered"
 section "STEP 3: sandbox runs on $CNAME/team-a: its quota and default deny under platform, its code under govern"
 eventually 80 kubectl get namespace team-a >/dev/null 2>&1 \
   || fail "the promoter did not create team-a: $(placements | jq -c '[.[] | select(.service == "reports")]') $(view | jq -c '{completeness, completenessReason}')"

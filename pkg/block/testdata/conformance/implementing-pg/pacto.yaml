@@ -1,0 +1,10 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.1.0
+  offering: postgresql
+  owner: {team: platform}
+  implements:
+    ref: oci://reg.example/catalog/interfaces/postgresql:1.0.0@sha256:5e1c000000000000000000000000000000000000000000000000000000000000
+configurations:
+  - {name: provisioning, schema: schema.json, required: false}

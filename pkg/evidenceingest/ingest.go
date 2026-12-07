@@ -108,7 +108,7 @@ func CheckContractRef(ref string) error { return validateContractRef(ref, nil) }
 // producer's contribution or anything else below its grant. None is ever a
 // compliance subject.
 func underInferred(ref string) bool {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	return len(segs) >= 3 && slices.Contains(segs[2:len(segs)-1], contract.InferredRepository)
 }
@@ -152,7 +152,7 @@ func providerRepo(ref string) (string, bool) {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return "", false
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo, repo != ""
 }
 
@@ -626,7 +626,8 @@ type ProducerContributor struct {
 }
 
 // ContributorKey is one key of a contributor: its key id and the base64
-// Ed25519 public key its .pub file holds.
+// public key its .pub file holds (evidenceenvelope.PublicKeyBytes: an Ed25519
+// key's 32 bytes or an ML-DSA key's PKIX DER).
 type ContributorKey struct {
 	KeyID     string `json:"keyId"`
 	PublicKey string `json:"publicKey"`
@@ -643,7 +644,7 @@ func ContributorsOf(ts evidenceenvelope.MapTrustStore) []ProducerContributor {
 			// here is a store built in code and grants nothing.
 			if repo, ok, _ := contract.ContributionGrant(prefix, e.ProducerID); ok {
 				k := [2]string{e.ProducerID, repo}
-				byRepo[k] = append(byRepo[k], ContributorKey{KeyID: id, PublicKey: base64.StdEncoding.EncodeToString(e.PublicKey)})
+				byRepo[k] = append(byRepo[k], ContributorKey{KeyID: id, PublicKey: base64.StdEncoding.EncodeToString(evidenceenvelope.PublicKeyBytes(e.PublicKey))})
 			}
 		}
 	}

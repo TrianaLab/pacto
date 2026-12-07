@@ -206,6 +206,9 @@ func instructionsFor(a Authoring, m Modes) string {
 	}
 	if m.Delivery != nil {
 		parts = append(parts, deliveryInstructions)
+		if m.Delivery.Writes {
+			parts = append(parts, deliveryWritesInstructions)
+		}
 		if m.Delivery.Reads != nil {
 			parts = append(parts, deliveryReadsInstructions)
 		}

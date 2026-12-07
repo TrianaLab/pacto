@@ -24,12 +24,13 @@ const wrapSchemaFile = "configuration/provisioning.schema.json"
 // runs wrapped as a draft offering (start wrap), a signed catalog copied
 // into the registry (start catalog) and a block another installation
 // published, imported by digest (start import). With no start, the next
-// version of a published offering sets its summary or owner (Edit).
+// version of a published offering sets its summary or owner (Edit), and a
+// set path changes the binding of an offering (bindingPlanner).
 type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if editsContract(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
+	if editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
 		return planLifecycle(ctx, pl.s, c)
 	}
 	switch c.Start.Name() {
@@ -45,6 +46,10 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return catalogPlanner(pl).Plan(ctx, c)
 	case "import":
 		return importPlanner{pl.s, block.KindOffering}.Plan(ctx, c)
+	case "":
+		if c.Edit != nil && len(c.Edit.Set) > 0 {
+			return bindingPlanner(pl).Plan(ctx, c)
+		}
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -52,7 +57,7 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does. A wrapped
 // draft is published from its folder: nothing here writes it.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if editsContract(p.Change) || p.Change.Start == nil && p.Change.Action == block.ActionRetire {
+	if editsOfferingContract(p.Change) || p.Change.Start == nil && p.Change.Action == block.ActionRetire {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}
 	switch p.Change.Start.Name() {
@@ -62,8 +67,27 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 		return catalogPlanner(pl).Publish(ctx, p, a)
 	case "import":
 		return importPlanner{pl.s, block.KindOffering}.Publish(ctx, p, a)
+	case "":
+		if p.Change.Edit != nil && len(p.Change.Edit.Set) > 0 {
+			return bindingPlanner(pl).Publish(ctx, p, a)
+		}
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+}
+
+// editsOfferingContract says c sets only the paths every published
+// contract's next version takes (its summary and owner); any other set path
+// changes the offering's binding.
+func editsOfferingContract(c block.Change) bool {
+	if !editsContract(c) {
+		return false
+	}
+	for p := range c.Edit.Set {
+		if !slices.Contains(block.ContractEditPaths, p) {
+			return false
+		}
+	}
+	return true
 }
 
 // observedProducer is the producers file of an offering accepted from an

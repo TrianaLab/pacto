@@ -20,7 +20,7 @@ test.describe('imported offering provenance', () => {
       await expect(line).toBeVisible({ timeout: T });
       await settle(page);
       // A long publisher wraps or clips with its full value in a title.
-      await expect(line.locator('.cell-clip')).toHaveAttribute('title', /^key:/);
+      await expect(line.locator('.cell-clip')).toHaveAttribute('title', /^claims key:/);
       await line.getByRole('button', { name: /^Publisher: / }).focus();
       const tip = line.locator('.prov-tip');
       await expect(tip).toContainText('Imported from acme-platform.');

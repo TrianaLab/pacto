@@ -262,86 +262,187 @@ func callerNamespace(c UncontractedCaller) (ClusterNamespace, bool) {
 // workload it replaced are both visible. Restrict returns q when nothing is
 // hidden.
 func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadVisible func(cluster, namespace, kind string) bool) *Query {
-	s := q.base
-	// Read from the unrestricted snapshot: a cluster whose targets are all
-	// hidden still owns its sources' namespaces.
-	clusters := clusterOfSource(s)
-	hiddenNS, readable := q.hiddenPairs(visible)
-	hideUnreadable(s, visible, clusters, hiddenNS)
-	restricted := !visible("", "")
-	hiddenTargets := unreadableClusterTargets(s, readable, visible)
-	extensionRecords := readableExtensionRecords(s, readable, visible)
-	linkedNames := linkedKindHidden(s, workloadHidden(hiddenNS, workloadVisible), clusters, hiddenTargets)
-	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible, stageTied(s, clusters, hiddenNS))
-	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
-	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
-		if !providersNarrowed(s, visible, workloadVisible, clusters) {
+	r := newRestrictor(q, visible, workloadVisible)
+	if r.hidesNothing() {
+		if !providersNarrowed(r.s, visible, workloadVisible, r.clusters) {
 			return q
 		}
-		// Only provider rows narrow: they feed no answer's completeness, so
-		// the view stays as complete as q.
-		out := *s
-		out.Providers = restrictProviders(s.Providers, nil, nil, visible, workloadVisible, s.Clusters, clusters)
-		out.SnapshotID = computeSnapshotID(&out)
-		return NewQuery(&out)
+		return r.providersOnly()
 	}
+	r.targets()
+	r.revisions()
+	r.edges()
+	r.services()
+	r.clusterData()
+	r.indexes()
+	r.limitations()
+	return q.carried(&r.out)
+}
 
-	out := *s
-	hiddenNames := linkedNames
-	out.Targets = make(map[TargetKey]*TargetRecord, len(s.Targets))
+// restrictor is one Restrict call: what the caller may read, decided once
+// from the unrestricted snapshot s, and the view out its stages build in
+// order. A stage reads what the stages before it wrote, so the order in
+// Restrict is part of the permission boundary.
+type restrictor struct {
+	s               *FleetSnapshot
+	visible         func(cluster, namespace string) bool
+	workloadVisible func(cluster, namespace, kind string) bool
+	// wlHidden says no to a workload the caller may not list (see workloadHidden).
+	wlHidden func(cluster, namespace, kind string) bool
+	// clusters maps each source to its cluster, read from s: a cluster whose
+	// targets are all hidden still owns its sources' namespaces.
+	clusters         map[string]string
+	hiddenNS         map[ClusterNamespace]bool
+	readable         map[string]bool
+	restricted       bool
+	hiddenTargets    map[TargetKey]bool
+	extensionRecords []extensionRecord
+	linkedNames      []string
+	hiddenSvc        map[ServiceKey]bool
+	offeringOnly     map[ServiceKey]bool
+
+	out         FleetSnapshot
+	hiddenNames []string
+	// dropped is the revisions out leaves out: nothing visible may resolve to
+	// or name them.
+	dropped map[RevisionKey]bool
+	hidden  hiddenCounts
+}
+
+// newRestrictor decides, from q's unrestricted snapshot, every namespace,
+// target, extension record and service the caller may not read.
+func newRestrictor(q *Query, visible func(cluster, namespace string) bool, workloadVisible func(cluster, namespace, kind string) bool) *restrictor {
+	s := q.base
+	r := &restrictor{s: s, visible: visible, workloadVisible: workloadVisible, clusters: clusterOfSource(s)}
+	r.hiddenNS, r.readable = q.hiddenPairs(visible)
+	hideUnreadable(s, visible, r.clusters, r.hiddenNS)
+	r.wlHidden = workloadHidden(r.hiddenNS, workloadVisible)
+	r.restricted = !visible("", "")
+	r.hiddenTargets = unreadableClusterTargets(s, r.readable, visible)
+	r.extensionRecords = readableExtensionRecords(s, r.readable, visible)
+	r.linkedNames = linkedKindHidden(s, r.wlHidden, r.clusters, r.hiddenTargets)
+	r.hiddenSvc, r.offeringOnly = hiddenServices(s, r.hiddenNS, r.hiddenTargets, r.restricted, workloadVisible, stageTied(s, r.clusters, r.hiddenNS))
+	hideClusterContributions(s, visible, r.hiddenSvc, r.offeringOnly)
+	return r
+}
+
+// hidesNothing reports whether the caller may read every service, target,
+// name, source row, provider config and extension record of s.
+func (r *restrictor) hidesNothing() bool {
+	s := r.s
+	return len(r.hiddenNS)+len(r.hiddenSvc)+len(r.offeringOnly)+len(r.hiddenTargets)+len(r.linkedNames)+len(s.extensionRecords)-len(r.extensionRecords) == 0 &&
+		keepsEveryName(s, r.restricted, r.wlHidden) && !hidesSourceRows(s, r.visible, r.restricted) && !providerConfigsUnreadable(s, r.readable, r.visible) &&
+		!hidesOfferingResources(s, r.visible)
+}
+
+// providersOnly is s with only its provider rows narrowed: they feed no
+// answer's completeness, so the view stays as complete as s.
+func (r *restrictor) providersOnly() *Query {
+	out := *r.s
+	out.Providers = restrictProviders(r.s.Providers, nil, nil, r.visible, r.workloadVisible, r.s.Clusters, r.clusters)
+	out.SnapshotID = computeSnapshotID(&out)
+	return NewQuery(&out)
+}
+
+// targets keeps the targets the caller may read, and the clusters they and
+// readable name.
+func (r *restrictor) targets() {
+	s := r.s
+	r.out = *s
+	r.hiddenNames = r.linkedNames
+	r.out.Targets = make(map[TargetKey]*TargetRecord, len(s.Targets))
 	for k, t := range s.Targets {
-		if (kubeTarget(t) && hiddenNS[ClusterNamespace{t.Cluster, t.Scope}]) || hiddenTargets[k] || hiddenSvc[t.ServiceKey] || offeringOnly[t.ServiceKey] {
-			hiddenNames = append(hiddenNames, t.Name, string(k))
+		if (kubeTarget(t) && r.hiddenNS[ClusterNamespace{t.Cluster, t.Scope}]) || r.hiddenTargets[k] || r.hiddenSvc[t.ServiceKey] || r.offeringOnly[t.ServiceKey] {
+			r.hiddenNames = append(r.hiddenNames, t.Name, string(k))
 			continue
 		}
-		out.Targets[k] = t
+		r.out.Targets[k] = t
 	}
-	out.Clusters = restrictClusters(s.Clusters, out.Targets, readable, visible)
-	out.Revisions = restrictRevisions(s, hiddenSvc, offeringOnly, workloadHidden(hiddenNS, workloadVisible))
-	// The older revisions a golden path visible only as one drops are hidden
-	// like a hidden service's: nothing visible may resolve to or name them.
-	dropped := map[RevisionKey]bool{}
+	r.out.Clusters = restrictClusters(s.Clusters, r.out.Targets, r.readable, r.visible)
+	r.out.Brownfield = restrictBrownfield(s.Brownfield, r.out.Clusters)
+}
+
+// restrictBrownfield is the composite kinds read on a cluster the view
+// keeps, or on no named cluster: one read on a hidden cluster would name it.
+func restrictBrownfield(bs []BrownfieldTarget, kept []ClusterRecord) []BrownfieldTarget {
+	return slices.DeleteFunc(slices.Clone(bs), func(b BrownfieldTarget) bool {
+		return b.Cluster != "" && !slices.ContainsFunc(kept, func(c ClusterRecord) bool { return c.ID == b.Cluster })
+	})
+}
+
+// revisions keeps the revisions of the services the caller may read. The
+// older revisions a golden path visible only as one drops are hidden like a
+// hidden service's.
+func (r *restrictor) revisions() {
+	s := r.s
+	r.out.Revisions = restrictRevisions(s, r.hiddenSvc, r.offeringOnly, r.wlHidden)
+	r.dropped = map[RevisionKey]bool{}
 	for k := range s.Revisions {
-		if out.Revisions[k] == nil {
-			dropped[k] = true
-			hiddenNames = append(hiddenNames, string(k))
+		if r.out.Revisions[k] == nil {
+			r.dropped[k] = true
+			r.hiddenNames = append(r.hiddenNames, string(k))
 		}
 	}
-	restrictRevalidation(&out, append(slices.Clone(s.Relationships), s.templateEdges...), hiddenSvc, dropped)
+	restrictRevalidation(&r.out, append(slices.Clone(s.Relationships), s.templateEdges...), r.hiddenSvc, r.dropped)
 	// A check is derived evidence: read again without the records of clusters
 	// the caller may not read, so they neither show nor move a status.
-	out.extensionRecords = extensionRecords
-	deriveExtensionChecks(&out, false)
-	hiddenDeps, hiddenDependents, hiddenConsumers, hiddenReferrers := restrictRelationships(&out, s.Relationships, hiddenSvc, dropped)
-	dropHiddenDeclarationEdges(&out)
-	restrictInferredEvidence(&out)
-	out.hiddenConsumers = hiddenConsumers
-	out.hiddenServices = hiddenSvc
-	out.templateEdges = restrictTemplateEdges(&out, s.templateEdges, hiddenSvc, dropped)
-	out.UncontractedCallers = restrictCallers(s, hiddenSvc, hiddenNS, restricted, hiddenDeps, hiddenDependents)
-	out.InferredRelationships = restrictInferredEdges(s.InferredRelationships, hiddenSvc, hiddenDeps, hiddenDependents)
-	restrictReplacements(&out, s, hiddenSvc, workloadHidden(hiddenNS, workloadVisible))
-	out.hiddenDependents = hiddenDependents
-	out.hiddenReferrers = hiddenReferrers
-	origins, hiddenCreated := restrictOrigins(s, hiddenSvc)
-	hiddenNames = append(hiddenNames, restrictServices(&out, s.Services, hiddenSvc, hiddenCounts{hiddenDeps, hiddenDependents, hiddenReferrers}, origins, hiddenCreated, workloadVisible)...)
+	r.out.extensionRecords = r.extensionRecords
+	deriveExtensionChecks(&r.out, false)
+}
+
+// edges keeps the declared, template, observed and inferred edges between
+// services the caller may read, and counts the hidden ends of the rest.
+func (r *restrictor) edges() {
+	s, out := r.s, &r.out
+	deps, dependents, consumers, referrers := restrictRelationships(out, s.Relationships, r.hiddenSvc, r.dropped)
+	r.hidden = hiddenCounts{deps, dependents, referrers}
+	dropHiddenDeclarationEdges(out)
+	restrictInferredEvidence(out)
+	out.hiddenConsumers = consumers
+	out.hiddenServices = r.hiddenSvc
+	out.templateEdges = restrictTemplateEdges(out, s.templateEdges, r.hiddenSvc, r.dropped)
+	out.UncontractedCallers = restrictCallers(s, r.hiddenSvc, r.hiddenNS, r.restricted, deps, dependents)
+	out.InferredRelationships = restrictInferredEdges(s.InferredRelationships, r.hiddenSvc, deps, dependents)
+	restrictReplacements(out, s, r.hiddenSvc, r.wlHidden)
+	out.hiddenDependents = dependents
+	out.hiddenReferrers = referrers
+}
+
+// services keeps the services the caller may read, with their hidden
+// counts and origins, and marks the templates they hold.
+func (r *restrictor) services() {
+	s, out := r.s, &r.out
+	origins, hiddenCreated := restrictOrigins(s, r.hiddenSvc)
+	r.hiddenNames = append(r.hiddenNames, restrictServices(out, s.Services, r.hiddenSvc, r.hidden, origins, hiddenCreated, r.workloadVisible)...)
 	// A template's marks come from the services the view keeps: a hidden
 	// service never shows as the holder of a name.
-	markTemplates(&out)
-	restrictExternals(&out, s, visible)
-	out.hiddenRepositoryServices, out.hiddenRepositoryCount = hiddenRepositories(s, &out, hiddenSvc)
-	restrictOfferingDrift(&out, s, hiddenSvc, visible)
-	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
-	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
-	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
-	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(&out, s)
-	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)
-	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, hiddenSvc)
-	restrictReports(&out, s)
-	placeReports(&out, s)
+	markTemplates(out)
+}
 
-	keep := func(k ServiceKey) bool { return !hiddenSvc[k] }
+// clusterData narrows what clusters reported about the services: managed
+// resources, repositories, offering drift, provider configs, environments,
+// providers and reports.
+func (r *restrictor) clusterData() {
+	s, out := r.s, &r.out
+	restrictExternals(out, s, r.visible)
+	out.hiddenRepositoryServices, out.hiddenRepositoryCount = hiddenRepositories(s, out, r.hiddenSvc)
+	restrictOfferingDrift(out, s, r.hiddenSvc, r.visible)
+	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, r.readable, r.visible) })
+	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
+	restrictOfferingResources(out, s, r.visible)
+	out.targetsHidden = targetsHidden(out, s.Services, r.offeringOnly)
+	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(out, s)
+	out.hiddenProviders = hiddenProviders(out, s.Services, r.hiddenSvc)
+	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, r.hiddenSvc)
+	restrictReports(out, s)
+	placeReports(out, s)
+}
+
+// indexes keeps the dependency indexes between services the caller may read
+// and recounts the sources.
+func (r *restrictor) indexes() {
+	s, out := r.s, &r.out
+	keep := func(k ServiceKey) bool { return !r.hiddenSvc[k] }
 	out.reverseDeps = restrictIndex(s.reverseDeps, keep, keep)
 	out.forwardDeps = restrictIndex(s.forwardDeps, keep, keep)
 	out.observedReverse = restrictIndex(s.observedReverse, keep, keep)
@@ -349,20 +450,24 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	out.inferredReverse = restrictIndex(s.inferredReverse, keep, keep)
 	out.inferredForward = restrictIndex(s.inferredForward, keep, keep)
 	out.forwardDepsByRevision = restrictIndex(s.forwardDepsByRevision, func(k RevisionKey) bool { return out.Revisions[k] != nil }, keep)
+	recountSources(out)
+}
 
-	recountSources(&out)
-
-	hiddenNames = appendNamespaces(hiddenNames, hiddenNS)
-	hiddenNames = append(hiddenNames, hiddenKindlessNames(s, hiddenSvc, workloadHidden(hiddenNS, workloadVisible))...)
-	restrictLimitations(&out, s.Limitations, hiddenNames, restricted)
-	restrictScope(&out, visible, clusters)
-	out.Providers = restrictedProviders(&out, s.Providers, hiddenSvc, hiddenNames, visible, workloadVisible, clusters)
-	out.Limitations = append(out.Limitations, Limitation{Code: LimitationHiddenByPermissions, Message: hiddenMessage + kindHiddenNote(s, hiddenSvc, hiddenNS)})
-	sortSnapshotLimitations(&out)
+// limitations drops every limitation that names what was hidden, adds
+// HIDDEN_BY_PERMISSIONS, narrows the scope and provider rows, and marks the
+// view partial with a fresh snapshot id.
+func (r *restrictor) limitations() {
+	s, out := r.s, &r.out
+	r.hiddenNames = appendNamespaces(r.hiddenNames, r.hiddenNS)
+	r.hiddenNames = append(r.hiddenNames, hiddenKindlessNames(s, r.hiddenSvc, r.wlHidden)...)
+	restrictLimitations(out, s.Limitations, r.hiddenNames, r.restricted)
+	restrictScope(out, r.visible, r.clusters)
+	out.Providers = restrictedProviders(out, s.Providers, r.hiddenSvc, r.hiddenNames, r.visible, r.workloadVisible, r.clusters)
+	out.Limitations = append(out.Limitations, Limitation{Code: LimitationHiddenByPermissions, Message: hiddenMessage + kindHiddenNote(s, r.hiddenSvc, r.hiddenNS)})
+	sortSnapshotLimitations(out)
 	out.Completeness = CompletenessPartial
 	out.workloadOnlyPartial = false
-	out.SnapshotID = computeSnapshotID(&out)
-	return q.carried(&out)
+	out.SnapshotID = computeSnapshotID(out)
 }
 
 // hiddenPairs is the pairs of q.Namespaces visible refuses, and the clusters

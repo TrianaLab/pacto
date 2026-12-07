@@ -162,3 +162,27 @@ rules:
   {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-manager" (include "pacto-operator.fullname" .)) "namespace" .Release.Namespace "labels" (include "pacto-operator.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- with dig "memberRecorderKeySecret" "" (.Values.hub | default dict) }}
+---
+# The member recorder's key the organization provisions in
+# pacto-environments: the operator reads it by name to publish its public
+# half in the member baseline, so a produced member advertises the key its
+# intent records verify under. get by that one name, through the uncached
+# API reader; the private key never leaves the Secret.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.fullname" $ }}-member-recorder-key-reader
+  namespace: pacto-environments
+  labels:
+    {{- include "pacto-operator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+    resourceNames: [{{ . | quote }}]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-member-recorder-key-reader" (include "pacto-operator.fullname" $)) "namespace" "pacto-environments" "labels" (include "pacto-operator.labels" $) "serviceAccount" (include "pacto-operator.serviceAccountName" $) "serviceAccountNamespace" $.Release.Namespace) }}
+{{- end }}
+{{- end }}

@@ -8,16 +8,12 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -51,7 +47,24 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if got[3].Signature != nil || !strings.Contains(got[3].Err, "pins no digest") {
 		t.Errorf("no digest: %+v", got[3])
 	}
+}
 
+// TestPublishersOfferingsListSigners: who signed an offering is listed
+// with the verdict, classified, so the provision gate reads a binding a
+// person signed (bindingByPerson) as the client does.
+func TestPublishersOfferingsListSigners(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	ci := w.push("1.0.0", "", w.ci(acmeSubject, acmeRepo))
+	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
+	ref := func(d string) string { return "oci://" + w.host + "/payments@" + d }
+	got := w.p.Offerings(t.Context(), []string{ref(ci), ref(person)})
+	dana := fleet.VerifiedSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: "human"}
+	if s := got[1].Signature.Signers; len(s) != 1 || s[0] != dana {
+		t.Errorf("person signers: %+v", s)
+	}
+	if s := got[0].Signature.Signers; len(s) != 1 || s[0].Subject != acmeSubject || s[0].Class != "ci" {
+		t.Errorf("rule signers: %+v", s)
+	}
 }
 
 // TestPublishersOfferingsUnknownWhenUnread: a signature or a trusted root
@@ -69,59 +82,5 @@ func TestPublishersOfferingsUnknownWhenUnread(t *testing.T) {
 	if o := w.p.Offerings(t.Context(), []string{ref(accepted)})[0]; o.Digest != accepted || o.Signature.Signature.Status != fleet.SignatureUnknown ||
 		!strings.Contains(o.Signature.Signature.Reason, "tuf unreachable") {
 		t.Errorf("no root: %+v", o)
-	}
-}
-
-// TestEvidenceProvisionedReadsTheTargets: the reports come from the
-// Evidence Server's targets projection; a server that reads in part says
-// why.
-func TestEvidenceProvisionedReadsTheTargets(t *testing.T) {
-	body := evidenceingest.TargetsResponse{SchemaVersion: evidenceingest.TargetsSchemaVersionExtensions, Targets: []evidenceingest.TargetDTO{},
-		Health:       evidenceingest.SourceHealth{Status: evidenceingest.HealthReady},
-		Provisioning: []evidenceingest.ProvisioningDTO{{Subject: "s", Service: "invoices", ContractRef: "oci://r/invoices@" + c1, Producer: "crossplane-adapter", Kind: "dependency", Name: "xpostgresql"}}}
-	status, raw := http.StatusOK, []byte(nil)
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != evidenceingest.TargetsPath {
-			http.NotFound(rw, r)
-			return
-		}
-		rw.WriteHeader(status)
-		_, _ = rw.Write(raw)
-	}))
-	defer srv.Close()
-	read := EvidenceProvisioned(srv.URL+"/", srv.Client())
-	raw, _ = json.Marshal(body)
-	if raws, why := read(t.Context()); len(raws) != 1 || raws[0].Service != "invoices" || !raws[0].Verified || why != "" {
-		t.Fatalf("complete: %+v %q", raws, why)
-	}
-	body.Truncated = true
-	raw, _ = json.Marshal(body)
-	if raws, why := read(t.Context()); len(raws) != 1 || !strings.Contains(why, "truncated") {
-		t.Fatalf("partial: %+v %q", raws, why)
-	}
-}
-
-// TestEvidenceProvisionedUnreadable: a server that cannot be read or
-// answers garbage reads nothing, with why.
-func TestEvidenceProvisionedUnreadable(t *testing.T) {
-	status, raw := http.StatusOK, []byte("{")
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
-		rw.WriteHeader(status)
-		_, _ = rw.Write(raw)
-	}))
-	defer srv.Close()
-	read := EvidenceProvisioned(srv.URL, srv.Client())
-	if raws, why := read(t.Context()); raws != nil || !strings.Contains(why, "cannot read") {
-		t.Fatalf("garbage: %+v %q", raws, why)
-	}
-	status = http.StatusServiceUnavailable
-	if raws, why := read(t.Context()); raws != nil || !strings.Contains(why, "status 503") {
-		t.Fatalf("unavailable: %+v %q", raws, why)
-	}
-	if raws, why := EvidenceProvisioned("http://127.0.0.1:0", srv.Client())(t.Context()); raws != nil || !strings.Contains(why, "could not be read") {
-		t.Fatalf("unreachable: %+v %q", raws, why)
-	}
-	if raws, why := EvidenceProvisioned("::", srv.Client())(t.Context()); raws != nil || why == "" {
-		t.Fatalf("bad url: %+v %q", raws, why)
 	}
 }

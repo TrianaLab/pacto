@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -144,7 +146,10 @@ type Change struct {
 }
 
 // Affected is one consumer a change reaches and why.
-type Affected struct{ Service, Why string }
+type Affected struct {
+	Service string `json:"service" doc:"The consumer the change reaches"`
+	Why     string `json:"why" doc:"Why it reaches it and what happens to it"`
+}
 
 // GateResult is one gate's verdict on a plan and the code it cites.
 type GateResult struct {
@@ -259,6 +264,9 @@ type Options struct {
 	// Sandbox starts a test's sandbox instance; internal/app proposes it as
 	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
+	// Live runs an adapter's live leg with the caller's kube credentials;
+	// nil runs none, so a live test is LiveTestNeedsLocalCredentials.
+	Live func(ctx context.Context, b Block, t LiveTest) (*adapterkit.LiveReport, error)
 	// Inventory lists the objects Pacto touches; nil answers a partial
 	// empty page (unknown, never "touches nothing").
 	Inventory Inventory
@@ -274,6 +282,11 @@ type Options struct {
 	// Catalogs reads the catalogs the installation lists (blocks.catalogs);
 	// nil reads none, so a catalog listing is partial.
 	Catalogs Catalogs
+	// AdapterProofs reads the conformance proofs attached to the adapter
+	// ref names under the installation's trust (D14); nil reads none, so
+	// an implementing offering's plan leaves each adapter's conformance to
+	// a person.
+	AdapterProofs func(ctx context.Context, ref string) adapterkit.Proofs
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -282,9 +295,7 @@ type Options struct {
 // blocks are listed from: this installation's organization index ("" or
 // SourceInstallation) or the catalogs the installation reads
 // (SourceCatalogs). Touched asks instead for the objects Pacto touches
-// (Kernel.Touched), only those of Relation when set. Visible, when set, is
-// whether the caller's view holds a catalog's repository: a catalog it
-// hides is named in the page's limitations, never listed.
+// (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
 	Kind       Kind
 	Registry   string
@@ -295,7 +306,13 @@ type ListQuery struct {
 	Limit      int
 	Touched    bool
 	Relation   Relation
-	Visible    func(repo string) bool
+	// Visible is the bundle repositories a caller with a view may see (nil:
+	// a caller with no view, which sees every block). Such a caller lists
+	// only a registry that holds one of them, and a registry reads no entry
+	// outside them, so a shared host never reads an index or a bundle
+	// elsewhere for it. A catalog listing lists only the catalogs whose
+	// repository it holds, and names the others in its limitations.
+	Visible map[string]bool
 	// Q keeps the blocks, or touched objects, whose name holds it, ignoring
 	// case.
 	Q string
@@ -321,6 +338,9 @@ func touchedOnly(q ListQuery) *refusal.Refusal {
 func (q ListQuery) named(name string) bool {
 	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
+
+// Sees reports whether q's caller may see a block of repo.
+func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
 // State is how far a listed block got: built (a published version), draft
 // (written for a person to accept) or inferred (read from what runs).
@@ -354,6 +374,9 @@ type ListPage struct {
 	Partial     string
 	AsOf        string
 	Limitations []string
+	// Hidden counts the blocks of the page the caller's view hides, never
+	// naming them.
+	Hidden int
 }
 
 // SetupIndex names the providers a block has setup steps for
@@ -377,10 +400,15 @@ type Kernel struct {
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
 
 // planner is kind's planner and row; a kind with no row or no planner is
-// ArgumentInvalid, naming the kinds that have both.
+// ArgumentInvalid, naming the kinds that have both. A pending row is
+// ArgumentInvalid too, naming the story that fills it: no planner plans it,
+// even one registered for it.
 func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	var names []string
 	for _, s := range Kinds() {
+		if s.Kind == kind && s.Pending != "" {
+			return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "kind "+string(kind)+" is not available yet: story "+s.Pending+" fills it")
+		}
 		p, ok := k.o.Planners[s.Kind]
 		if ok && s.Kind == kind {
 			return p, s, nil
@@ -443,12 +471,12 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
-		p.NeedsPerson = uniqueCodes(p.NeedsPerson)
+		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = uniqueCodes(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
+	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
 		return planned, err
@@ -543,7 +571,9 @@ func draftsOffering(c Change) bool {
 // registry; nothing that grants access in creates; and every object kind
 // the draft's hosted files and the named producers' files can create, at
 // any depth, inside creates. An offering naming no producer and hosting
-// none is OfferingWithoutProducer.
+// none is OfferingWithoutProducer. An implementing offering binds adapters
+// instead: an adapter per class in every environment, each pinned, read
+// and judged with its platform values (adaptersOf).
 func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
@@ -552,19 +582,31 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	available, unread := k.availability(ctx, p.Name)
 	if unread != nil {
 		p.Gates = append(p.Gates, GateResult{Gate: "producers", Verdict: availabilityUnread})
-		if len(b.Producers) > 0 { // keyed by environment over a map not read: a person decides
+		if len(b.Producers) > 0 || len(b.Adapters) > 0 { // keyed by environment over a map not read: a person decides
 			n := availabilityNote(ProducersFile, unread)
 			p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
 		}
 	}
 	reqs := requirements(b)
-	out := producer.CheckBinding(b, available)
+	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
+	if b.Implementing() {
+		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
+		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
+		for _, n := range notes {
+			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
+				p.NeedsPerson = append(p.NeedsPerson, n.Code)
+			}
+		}
+	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
 			" and hosts none, so nothing would make what a consumer asks for"))
 	}
 	files := maps.Clone(p.Files)
 	for _, q := range reqs {
+		if q.Kind != RequirementProducer {
+			continue // an adapter: adaptersOf read it
+		}
 		got, refused := k.producerRule(ctx, q)
 		out = append(out, refused...)
 		for name, data := range got.Files {
@@ -590,6 +632,9 @@ func (k *Kernel) availability(ctx context.Context, name string) ([]string, error
 	av, err := k.platformMap(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if env := av.unlisted(); env != "" {
+		return nil, errors.New("the platform map lists no offerings for " + env)
 	}
 	var out []string
 	for _, ladder := range sortedLadders(av) {
@@ -632,6 +677,9 @@ func (k *Kernel) chartFiles(ctx context.Context) producer.ChartReader {
 // parameter checks, bindings included; it adds ParameterPrivileged to the
 // codes that need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
+	if p.Change.Start != nil && p.Change.Start.Catalog != nil {
+		return nil // a catalog copies signed blocks, each judged by its import (importEntries)
+	}
 	draft := draftOf(*p)
 	var out []refusal.Refusal
 	for _, c := range spec.Suite {
@@ -737,6 +785,36 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	return nil
 }
 
+// keepVisible is page with the blocks q's caller may not see counted
+// hidden, whatever the registry returned.
+func keepVisible(q ListQuery, page ListPage) ListPage {
+	blocks := page.Blocks[:0:0]
+	for _, b := range page.Blocks {
+		if q.Sees(b.Ref.Repo) {
+			blocks = append(blocks, b)
+		} else {
+			page.Hidden++
+		}
+	}
+	page.Blocks = blocks
+	return page
+}
+
+// holdsVisible reports whether q's registry ("" is the host's own) holds a
+// repository q's caller may see; always for a caller with no view.
+func holdsVisible(q ListQuery) bool {
+	reg := strings.TrimSuffix(contract.TrimOCIScheme(q.Registry), "/")
+	if q.Visible == nil || reg == "" {
+		return true
+	}
+	for repo := range q.Visible {
+		if repo == reg || strings.HasPrefix(repo, reg+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // Get is the block r pins and the providers it has setup steps for.
 func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 	b, err := k.resolve(ctx, r)
@@ -808,15 +886,4 @@ func NoStart(c Change) error {
 		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
 	}
 	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
-}
-
-// uniqueCodes is codes with each code once, in first-seen order.
-func uniqueCodes(codes []refusal.Code) []refusal.Code {
-	var out []refusal.Code
-	for _, c := range codes {
-		if !slices.Contains(out, c) {
-			out = append(out, c)
-		}
-	}
-	return out
 }

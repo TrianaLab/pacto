@@ -9,6 +9,9 @@ the chart renders what it runs as:
   configurations and deploymentruntimeconfigs of pkg.crossplane.io, and
   compositeresourcedefinitions and compositions of apiextensions.crossplane.io.
   No Secret, no RBAC, no ProviderConfig, no other group;
+- read of the composite resources, aggregated from Crossplane's per-XRD
+  aggregate-to-browse roles, so a Configuration update that drops a
+  Composition a composite resource still names is held (D21);
 - get by name on the accepted ConfigMap the operator writes; it never writes
   it. The operator writes it empty while Crossplane is not yet served, so
   the installer-accepted binding finds its params before Crossplane's own
@@ -40,6 +43,19 @@ rules:
     verbs: [get, list, watch, create, update, patch, delete]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" $name "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-composites
+  labels:
+    {{- $labels | nindent 4 }}
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels: {rbac.crossplane.io/aggregate-to-browse: "true"}
+# No rules field: the clusterrole-aggregation-controller owns .rules.
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-composites" $name) "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

@@ -30,15 +30,18 @@ const (
 	LevelObserve = "observe"
 )
 
-// LevelOf is the level the installation facts f describe: platform under
-// profile platform (idp until the rename lands), observe when the facts
-// were read whole under profile hardened (no delivery, no write path) and
-// govern otherwise.
+// LevelOf is the level the installation facts f describe: platform when
+// the profile names platform, observe when the facts were read whole under
+// profile observe (no delivery, no write path) and govern otherwise. The
+// profile is the chart's comma-separated list; idp and hardened, the
+// spellings before 511-S9 an older member may still report, read as
+// platform and observe.
 func LevelOf(f Facts) string {
+	p := strings.Split(f.Profile, ",")
 	switch {
-	case f.Profile == "platform" || f.Profile == "idp":
+	case slices.Contains(p, LevelPlatform) || slices.Contains(p, "idp"):
 		return LevelPlatform
-	case f.Read && f.Profile == "hardened":
+	case f.Read && (slices.Contains(p, LevelObserve) || slices.Contains(p, "hardened")):
 		return LevelObserve
 	}
 	return LevelGovern
@@ -71,7 +74,7 @@ type InstallDetail struct {
 // ClusterInstall is what installing a producer takes on one member.
 type ClusterInstall struct {
 	Member    string         `json:"member"`
-	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing, or unread when the member's inventory was not read"`
+	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing or unread when the member's inventory was not read"`
 	Code      string         `json:"code,omitempty" doc:"ProducerNotInstalled when the member's inventory was read and lacks the producer"`
 	Next      string         `json:"next" doc:"The command that reads this member's install detail"`
 	Manifests string         `json:"manifests,omitempty" doc:"At the govern level, the objects to apply on this member, as YAML"`
@@ -153,7 +156,7 @@ func installDetail(d producer.Doc, files map[string][]byte, r Ref, installed map
 		if cluster != "" && in.Member != cluster {
 			continue
 		}
-		c := ClusterInstall{Member: in.Member, State: memberState(d, installed, in.Member), Manifests: manifests,
+		c := ClusterInstall{Member: in.Member, State: memberState(d, r.Repo+"@"+r.Digest, installed, in.Member), Manifests: manifests,
 			Next: fmt.Sprintf("pacto block get %s --detail install --cluster %s", r, in.Member)}
 		switch c.State {
 		case InstallMissing:
@@ -207,16 +210,19 @@ func identityOn(d producer.Doc, member string, offerings []Block, listErr error)
 }
 
 // memberState is whether member holds d's package: unread when its
-// inventory was not read, installed when it lists the package's digest (a
-// hosted producer, which has none, by name).
-func memberState(d producer.Doc, installed map[string][]InstalledProducer, member string) string {
+// inventory was not read, installed when it lists the package's digest. A
+// hosted producer, which has none, is installed only when the inventory
+// lists it with src, the artifact r pins, as its Source: its XRDs and
+// Compositions hold that artifact's content (HostedInstalled), the rule
+// the promoter applies, never by name.
+func memberState(d producer.Doc, src string, installed map[string][]InstalledProducer, member string) string {
 	held, read := installed[member]
 	if !read {
 		return InstallUnread
 	}
 	_, digest, _ := strings.Cut(d.Spec.Package, "@")
 	if slices.ContainsFunc(held, func(p InstalledProducer) bool {
-		return digest != "" && p.Digest == digest || digest == "" && p.Name == d.Name
+		return digest != "" && p.Digest == digest || digest == "" && p.Source == src
 	}) {
 		return InstallInstalled
 	}

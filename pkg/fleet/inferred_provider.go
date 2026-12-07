@@ -128,7 +128,7 @@ func externalProvider(revs []*ContractRevision) *ExternalProvider {
 	change := newestChange(revs)
 	unsigned := slices.DeleteFunc(slices.Clone(revs), operatorSigned)
 	revs = append(slices.DeleteFunc(revs, func(r *ContractRevision) bool { return !operatorSigned(r) }), unsigned...)
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(revs[0].ResolvedRef))
+	repo := contract.OCIRepository(revs[0].ResolvedRef)
 	p := &ExternalProvider{Repository: repo, RevisionsTotal: len(revs), RangeStatus: RangeUnknown, RangeReason: RangeReasonInferredProvider, Change: change}
 	kept, _, _ := boundSlice(revs, MaxExternalSources)
 	for i, r := range kept {

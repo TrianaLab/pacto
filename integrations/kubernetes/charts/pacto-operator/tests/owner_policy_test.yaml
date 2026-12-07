@@ -223,6 +223,21 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --owner-policy=/etc/pacto/owner-policy/policy.json
 
+  # Without a declare block the publisher rule still reads the private root:
+  # the member baseline names member-trusted-root only when the operator has it.
+  - it: TestPublisherRuleWithoutDeclare reads the publishers root
+    template: templates/deployment.yaml
+    set:
+      delivery.publishers.registry: ghcr.io/acme
+      delivery.publishers.trustedRoot: '{"mediaType":"publishers"}'
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --trusted-root=/etc/pacto/owner-policy/trusted_root.json
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --owner-policy=/etc/pacto/owner-policy/policy.json
+
   - it: TestDeliveryPolicySignersMountedForOwnerCheck
     set:
       delivery.publishers.policy: ghcr.io/acme/delivery-policy:latest

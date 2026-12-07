@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -123,7 +124,7 @@ func agentDetails(o CommentOptions, r Row, fix []fixItem) string {
 		b.WriteString("pacto check " + r.Dir + "\n")
 	}
 	text := b.String()
-	fc := fence(text)
+	fc := mdsafe.Fence(text)
 	return "\n<details>\n<summary><b>Fix it with an agent</b></summary>\n\n" + fc + "text\n" + text + fc + "\n\n</details>\n"
 }
 

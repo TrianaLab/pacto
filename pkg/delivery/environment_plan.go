@@ -371,12 +371,16 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 // environmentParametersGate refuses values outside the offering's closed
 // parameters through block.Check, and a target whose ProviderConfig is
 // missing or holds keys the installation refuses; a target Pacto could not
-// judge is unknown.
+// judge is unknown. A plan Pacto could not make renders nothing, so its
+// values and targets were never judged: unknown, never a pass.
 func environmentParametersGate(env EnvironmentInput, plan ProvisionPlan) Verdict {
 	var notes []note
-	if rendering(plan) {
+	switch {
+	case rendering(plan):
 		notes = append(notes, environmentValueNotes(env)...)
 		notes = append(notes, environmentTargetNotes(env)...)
+	case len(plan.Unknown) > 0:
+		notes = append(notes, note{result: Unknown, msg: "the values and targets of environment " + env.Name + " were not checked: " + plan.Unknown[0]})
 	}
 	return gateVerdict(GateParameters, "every value is inside the offering's parameters and every target is available", notes)
 }

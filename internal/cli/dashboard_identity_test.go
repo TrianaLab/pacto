@@ -102,6 +102,15 @@ func TestAllowAnonymousServesOpen(t *testing.T) {
 	v.Set("dashboard.allow-anonymous", true)
 	open := identityFor(t, v, "0.0.0.0", nil)
 	expect(t, !open.auth.Local() && !open.auth.SignsIn(), "the flag serves open mode: %+v", open.auth)
+	// It answers on the names it was told it serves on (the env form is one
+	// comma-separated string), never on a name a rebinding page owns.
+	v.Set("dashboard.allowed-hosts", "dash.example, pacto.corp.example")
+	h := identityFor(t, v, "0.0.0.0", nil).auth.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for host, want := range map[string]int{"dash.example": http.StatusTeapot, "pacto.corp.example:443": http.StatusTeapot, "evil.example": http.StatusForbidden} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://"+host+"/api/fleet/snapshot", nil))
+		expect(t, rec.Code == want, "open dashboard on %s: %d, want %d", host, rec.Code, want)
+	}
 }
 
 func TestLoopbackNeedsNoFlag(t *testing.T) {
@@ -545,4 +554,28 @@ func TestDashboardOwnerPolicy(t *testing.T) {
 	}
 	p, why := dashboardOwnerPolicy(path)(context.Background())
 	expect(t, p != nil && why == "" && len(p.Teams["payments"]) == 1, "the mounted policy: %+v, %q", p, why)
+}
+
+// TestDashboardIdentityReadsProvisioningReports: with the operator-wired
+// Evidence Server the dashboard's plans read the provisioning reports the
+// promoter reads, so a wrap switching to managed plans alike; without one
+// they read none.
+func TestDashboardIdentityReadsProvisioningReports(t *testing.T) {
+	if id := identityFor(t, viper.New(), "127.0.0.1", nil); id.provisioned != nil {
+		t.Fatal("no Evidence Server, yet the dashboard reads provisioning reports")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"schemaVersion":"pacto.dev/evidence-source/v6","health":{"status":"ready"},` +
+			`"targets":[],"truncated":false}`))
+	}))
+	defer srv.Close()
+	v := viper.New()
+	v.Set("evidence-source-url", srv.URL)
+	id := identityFor(t, v, "127.0.0.1", nil)
+	if id.provisioned == nil {
+		t.Fatal("the Evidence Server is wired, yet the dashboard reads no provisioning reports")
+	}
+	if raws, why := id.provisioned(t.Context()); raws != nil || why != "" {
+		t.Fatalf("read %+v %q", raws, why)
+	}
 }

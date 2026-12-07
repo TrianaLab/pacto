@@ -81,7 +81,7 @@ func (s *Service) externalCatalog(ctx context.Context, opts FleetOptions) (*exte
 		Origin: externalcatalog.OriginOrganization, Repository: repo, Digest: digest,
 		Copy: externalcatalog.CopyRegistry, Signature: fleet.SignatureUnknown, Reason: reasonOrgCatalogSigner,
 	}
-	data, err := s.orgCatalog(ctx, ref)
+	data, err := s.catalogs.orgCatalog(ctx, ref, s.env().now())
 	what := "could not be read"
 	var cat *externalcatalog.Catalog
 	if err == nil {
@@ -150,9 +150,7 @@ func (l *catalogLoader) checkDefault(p *ProvenanceChecker, now func() time.Time)
 // orgCatalog returns the bytes of the organization catalog ref, pulled once
 // per TTL (a failure is remembered for the shorter one). Pulling by digest
 // makes the registry client refuse a manifest with any other digest.
-func (s *Service) orgCatalog(ctx context.Context, ref string) ([]byte, error) {
-	now := s.env().now()
-	l := &s.catalogs
+func (l *catalogLoader) orgCatalog(ctx context.Context, ref string, now time.Time) ([]byte, error) {
 	l.mu.Lock()
 	e, ok := l.org[ref]
 	l.mu.Unlock()

@@ -68,12 +68,13 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 # (release/mirror) are pushed byte for byte to $LREG/mirror, and the tree is
 # built from a copy whose Compositions read them from $REG_HOST/mirror at the
 # same digest: the release mirror under ghcr.io exists only once released.
+# IDP_CATALOG_DIR builds the pack from another copy of the tree instead.
 idp_catalog_push() {
-  local out dir="$_PACTO_ROOT/catalog/starter"
+  local out dir="${IDP_CATALOG_DIR:-$_PACTO_ROOT/catalog/starter}"
   if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
     bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    rm -rf "$WORK/starter-mirrored" && cp -R "$dir" "$WORK/starter-mirrored"
     dir="$WORK/starter-mirrored"
-    rm -rf "$dir" && cp -R "$_PACTO_ROOT/catalog/starter" "$dir"
     grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
       perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$|$1url: oci://'"$REG_HOST"'/mirror/$2\n$1insecure: true|' "$f"
     done
@@ -81,6 +82,15 @@ idp_catalog_push() {
   out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --dir "$dir" --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
     || { echo "$out" >&2; fail "gencatalogpack push to $1 failed"; }
   echo "$1/starter-catalog:$2"
+}
+
+# pack_push REPO NAME ENTRY_NAME ENTRY_REF — push a catalog pack named NAME
+# listing one offering to REPO:1.0.0 in the forwarded registry; prints its
+# digest.
+pack_push() {
+  jq -n --arg n "$2" --arg e "$3" --arg r "$4" '{name: $n, version: "1.0.0", entries: [{name: $e, kind: "offering", ref: $r, version: "1.0.0"}]}' > "$WORK/$2-pack.json"
+  oras push --plain-http --disable-path-validation --artifact-type application/vnd.pacto.catalog.v1+json --format go-template='{{.digest}}' \
+    "$LREG/$1:1.0.0" "$WORK/$2-pack.json:application/vnd.pacto.catalog.v1+json"
 }
 
 # idp_catalog_plan PACK REGISTRY TRUST OUT — plan copying the catalog PACK
@@ -93,8 +103,9 @@ idp_catalog_plan() {
 
 # idp_catalog_up PACK REGISTRY TRUST SIGN_KEY — copy PACK into REGISTRY: plan
 # it, then publish exactly that plan (the publish verifies the pack again, so
-# it takes the same TRUST), signing the golden paths it rewrites with
-# SIGN_KEY (the organization's). Leaves the plan in $WORK/catalog-plan.json.
+# it takes the same TRUST), signing what it rewrites with SIGN_KEY (the
+# organization's); a copied entry keeps its publisher's signature. Leaves
+# the plan in $WORK/catalog-plan.json.
 idp_catalog_up() {
   local plan="$WORK/catalog-plan.json" out
   idp_catalog_plan "$1" "$2" "$3" "$plan" || fail "pacto block plan --start catalog:oci://$1 did not plan: $(cat "$plan")"
@@ -105,16 +116,77 @@ idp_catalog_up() {
 # idp_trust_ci REF... — the organization's CI signs every REF once
 # (sign_as_ci, agent-lib.sh) and the installation is upgraded to trust that
 # private Sigstore's root as its publishers' trusted root.
+# helm --wait covers the operator, not the dashboard it manages: the new
+# operator mounts the root into the dashboard only once it leads, and that
+# re-roll used to land after a scenario had forwarded the old pod.
 idp_trust_ci() {
+  local cm
   KEYDIR="$KEYS" sign_as_ci "$@"
   helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
     --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+  deploy_exists pacto-dashboard || return 0
+  cm="$(dashboard_root_configmap)"
+  [ -n "$cm" ] || fail "the upgraded operator passes the dashboard no --dashboard-trusted-root-configmap"
+  eventually 40 dashboard_trusts "$cm" || fail "the operator never mounted the trusted root $cm into the dashboard"
+  wait_ready pacto-dashboard >/dev/null || fail "the dashboard did not roll out with the trusted root $cm"
+}
+
+# dashboard_root_configmap — the ConfigMap the operator's
+# --dashboard-trusted-root-configmap names, or nothing.
+dashboard_root_configmap() {
+  local flag=--dashboard-trusted-root-configmap=
+  kubectl -n "$NS" get deploy -o json | jq -r --arg f "$flag" \
+    '[.items[].spec.template.spec.containers[].args[]? | select(startswith($f)) | ltrimstr($f)][0] // empty'
+}
+
+# dashboard_trusts CM — the dashboard's pod template mounts CM as its trusted
+# root.
+dashboard_trusts() {
+  [ "$(kubectl -n "$NS" get deploy pacto-dashboard \
+    -o jsonpath='{.spec.template.spec.volumes[?(@.name=="trusted-root")].configMap.name}')" = "$1" ]
 }
 
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
-# for the packages it copies: every document after its first, the rows.
-idp_configurations() { jq -r .declarations "$1" | awk 'seen; /^---$/ { seen = 1 }'; }
+# for the packages it copies: every document after its first, the rows,
+# but the packages of IDP_SKIP_PACKAGES. The awsRds adapter's package
+# installs the Crossplane AWS RDS provider, which no starter offering binds
+# by default and a kind cluster has no cloud for.
+IDP_SKIP_PACKAGES=" postgresql-aws-rds "
+idp_configurations() {
+  jq -r .declarations "$1" | awk -v skip="$IDP_SKIP_PACKAGES" '
+    function flush() { if (doc != "" && !drop) printf "%s", doc; doc = ""; drop = 0 }
+    /^---$/ { flush(); seen = 1; doc = $0 "\n"; next }
+    !seen { next }
+    { doc = doc $0 "\n" }
+    /^  name: / && index(skip, " " $2 " ") { drop = 1 }
+    END { flush() }'
+}
+# idp_configuration_count PLAN — how many Configurations idp_configurations
+# applies.
+idp_configuration_count() { idp_configurations "$1" | grep -c '^kind: Configuration$' || true; }
+
+# entry_version KIND NAME — the version catalog/starter/catalog.yaml lists
+# for its entry NAME of KIND: the tag its copy carries in the organization's
+# registry.
+entry_version() {
+  sed -n "s/^  - {name: $2, kind: $1, .*version: \([0-9.]*\).*/\1/p" "$_PACTO_ROOT/catalog/starter/catalog.yaml"
+}
+# catalog_entries — "REPO VERSION" for every entry of the starter catalog:
+# where its copy lands under the organization's registry (Entry.Path) and
+# its version.
+catalog_entries() {
+  local n k p v
+  sed -n 's/^  - {name: \([^,]*\), kind: \([a-z]*\), path: \([^,]*\), version: \([0-9.]*\).*/\1 \2 \3 \4/p' "$_PACTO_ROOT/catalog/starter/catalog.yaml" |
+    while read -r n k p v; do
+      case "$k" in
+        package) echo "crossplane/$n $v" ;;
+        interface) echo "interfaces/$n $v" ;;
+        adapter) echo "$p $v" ;;
+        *) echo "$n $v" ;;
+      esac
+    done
+}
 
 # port_open PORT — 127.0.0.1:PORT accepts a connection.
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -250,7 +322,7 @@ GWNS=envoy-gateway-system
 dump_starter() {
   echo "--- XRs, Configurations and Functions ---"
   kubectl get "$XR_KINDS" -A -o yaml || true
-  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io -o wide || true
+  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io,compositions.apiextensions.crossplane.io -o wide || true
   echo "--- stages + operations ($APP_NS) ---"
   kubectl -n "$APP_NS" get stages,operations -o yaml || true
   echo "--- gateways, routes, certificates, security policies ---"
@@ -268,6 +340,10 @@ dump_starter() {
 # one helm install of $IDP_CHART (default $PACTO_CHART) with profile platform, its
 # Flux, Crossplane, Envoy Gateway and cert-manager, Dex and the allowed lists.
 # Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID.
+#
+# In a CI group that shares its cluster, a scenario after the first that keys
+# the same install (idp_install_key) reuses the one the first made, brought
+# back by shared_reset, and idp_starter_platform only waits for it.
 idp_starter_install() {
   for t in oras jq helm curl openssl crossplane go docker; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
@@ -279,6 +355,21 @@ idp_starter_install() {
   DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
   FLUX_DIR="$PACTO_CHART/files/flux"
   image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
+  FLUX_IMAGES=()
+  for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
+  _IDP_KEY= _IDP_REUSED=
+  [ -z "${PACTO_KIND_SHARED:-}" ] || _IDP_KEY="$(idp_install_key)"
+  if [ -n "$_IDP_KEY" ] && shared_install "$_IDP_KEY"; then
+    _IDP_REUSED=1
+    KEYS="$WORK/keys"
+    SIGN_BIN="$WORK/keylesssign"
+    PACTO="$(build_pacto)"
+    REG_HOST="$(kubectl -n "$NS" get svc pacto-registry -o jsonpath='{.spec.clusterIP}'):5000"
+    REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
+    LREG="127.0.0.1:${LOCAL_REG_PORT}"
+    pass "the install of $IDP_RELEASE the group's last scenario made, brought back, serves this one"
+    return 0
+  fi
   WORK="$(mktemp -d)"
   KEYS="$WORK/keys"
   mkdir -p "$KEYS"
@@ -286,8 +377,6 @@ idp_starter_install() {
   load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
   pull_pinned "$PAUSE_IMG"
   pull_pinned "$PACTO_CROSSPLANE_IMAGE"
-  FLUX_IMAGES=()
-  for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
   for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
   PACTO="$(build_pacto)"
   SIGN_BIN="$WORK/keylesssign"
@@ -375,6 +464,15 @@ dashboard:
       clientID: pacto-dashboard
       clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
       redirectURL: http://localhost:3000/auth/callback
+# The upstream key publishes the catalog's interfaces and adapters and signs
+# each adapter's conformance proof: the installation trusts it for both
+# kinds and as the attester of adapters.
+blocks:
+  publishers:
+    - key: |
+$(sed 's/^/        /' "$KEYS/upstream.pub")
+      kinds: [interface, adapter]
+      attests: [adapter]
 platform:
   flux: {install: true}
   crossplane: {install: true}
@@ -390,7 +488,17 @@ platform:
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS]
 YAML
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" \
+  # IDP_DASHBOARD_PUSH set: the dashboard gets a push credential of its own
+  # for the registry, so its /mcp stores the drafts agents plan as pending
+  # in <registry>/pacto-drafts. The run's registry takes any credential.
+  local push=()
+  if [ -n "${IDP_DASHBOARD_PUSH:-}" ]; then
+    jq -n --arg h "$REG_HOST" '{auths: {($h): {auth: ("e2e:e2e" | @base64)}}}' > "$WORK/dashboard-push.json"
+    kubectl -n "$NS" create secret generic pacto-dashboard-push --type=kubernetes.io/dockerconfigjson \
+      --from-file=.dockerconfigjson="$WORK/dashboard-push.json" >/dev/null
+    push=(--set dashboard.declare.registryCredentials.secretName=pacto-dashboard-push)
+  fi
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" \
     --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
     --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
     --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
@@ -447,11 +555,34 @@ rules:
 YAML
 }
 
+# idp_install_key — what idp_starter_install installs, as one number: the
+# chart's packaged content (a directory and its package key the same), this
+# build's version, the names and options the install reads and the scripts
+# that make it.
+idp_install_key() {
+  local chart="${IDP_CHART:-$PACTO_CHART}" lib
+  lib="$(dirname "${BASH_SOURCE[0]}")"
+  [ ! -d "$chart" ] || chart="$(package_chart "$chart")"
+  { tar -xzOf "$chart"; cat "$lib/idp-catalog-lib.sh" "$lib/lib.sh"
+    echo "$VER $IDP_RELEASE $NS $DNS $APP_NS $OTHER_NS $DOMAIN $DEX_ISSUER ${IDP_GUARD_APP_NS:-}"; } | cksum | cut -d' ' -f1
+}
+
 # idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the
 # GatewayClasses; restarts the operator so it runs the Evidence Server and the
 # adapter; Envoy Gateway trusts the run's CA; ClusterIssuer e2e-ca; and the
 # kinds the starter Compositions compose granted to Crossplane.
 idp_starter_platform() {
+  if [ -n "${_IDP_REUSED:-}" ]; then
+    local d
+    for d in crossplane pacto-operator pacto-evidence "$ADAPTER" pacto-dex; do
+      eventually 220 deploy_exists "$d" || fail "the reused install runs no $d"
+      wait_ready "$d" 180s >/dev/null || fail "$d of the reused install is not Ready"
+    done
+    wait_evidence_trusts_adapter
+    eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca of the reused install is not Ready"
+    pass "the reused install runs Crossplane, pacto-evidence, $ADAPTER and Dex; the ClusterIssuer e2e-ca is Ready"
+    return 0
+  fi
   wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
   for c in "${CONTROLLERS[@]}"; do
     kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"
@@ -490,6 +621,7 @@ YAML
   # Crossplane v2 composes any Kubernetes kind once its core may manage it: the
   # platform team grants the kinds the starter Compositions compose.
   starter_compose_rbac | kubectl apply -f - >/dev/null
+  shared_install_record "${_IDP_KEY:-}" "$IDP_RELEASE" "$NS" "$NS" "$DNS"
   pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
 }
 
@@ -502,8 +634,25 @@ offerings() {
   [ ! -f "$KEYS/trusted_root.json" ] || root=(--trusted-root "$KEYS/trusted_root.json")
   reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" "${root[@]}" --output-format json "$@" 2>/dev/null
 }
-# ref NAME — the copied offering NAME, pinned by digest.
-ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
+# canonical_refs NAME... — the copied interface NAME and every adapter that
+# implements it, each REPO@DIGEST, for the organization's CI to sign with the
+# offerings that bind them.
+canonical_refs() {
+  local n repo v
+  for n in "$@"; do
+    while read -r repo v; do
+      case "$repo" in interfaces/"$n" | adapters/"$n"/*) echo "acme/$repo@$(digest_at "acme/$repo" "$v")" ;; esac
+    done < <(catalog_entries)
+  done
+}
+# ref NAME — the copied offering or golden path NAME at the version the
+# starter catalog lists, pinned by digest.
+ref() {
+  local v
+  v="$(entry_version offering "$1")"
+  [ -n "$v" ] || v="$(entry_version template "$1")"
+  echo "oci://$REG_HOST/acme/$1:$v@$(digest_at "acme/$1" "$v")"
+}
 # bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
 bundle() {
   local out digest
@@ -517,14 +666,18 @@ bundle() {
 # tarball; prints its path. The harness owns the Kustomization, so Pacto
 # patches no envFrom in: the Deployment reads each connection Secret itself
 # (optional, so a missing one never stops the pod), or the fleet
-# reads the resource wired: no and raises an attention item.
-# ponytail: one fixed list of the configuration names these scenarios use;
-# an unused name references a Secret that never exists.
+# reads the resource wired: no and raises an attention item. Each Secret is
+# the one its starter offering's producers.yaml declares (outputs.secret):
+# postgresql {name}-app, cache {name}-valkey-auth, oidc-auth
+# {name}-oidc-client, bucket {name}-s3; the others these scenarios use
+# declare none, so they give no connection.
+# ponytail: one fixed configuration-to-offering list these scenarios use;
+# an unused one references a Secret that never exists.
 manifests() {
-  local tree tgz cfg env_from=""
+  local tree tgz out env_from=""
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
-  for cfg in database backups cache tls route login; do
-    env_from+="{secretRef: {name: $1-$cfg-staging, optional: true}}, "
+  for out in database-staging-app cache-staging-valkey-auth login-staging-oidc-client backups-staging-s3; do
+    env_from+="{secretRef: {name: $1-$out, optional: true}}, "
   done
   cat > "$tree/deployment.yaml" <<YAML
 apiVersion: apps/v1
@@ -563,10 +716,15 @@ artifact() {
   [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
   echo "$digest"
 }
-# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks the
-# golden path's signature with: the organization's key as acme-paths.
+# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks a
+# golden path's signature with: the upstream publisher's key as
+# starter-catalog (the golden path references only canonical interfaces, so
+# the catalog copy moves no reference in it and keeps its publisher's
+# signature) and the organization's key as acme-paths (a version the
+# organization publishes itself).
 golden_path_trust() {
-  printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+  printf 'keys:\n  - name: starter-catalog\n    role: template\n    publicKey: |\n%s\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' \
+    "$(sed 's/^/      /' "$KEYS/upstream.pub")" "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
 }
 # create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
 # path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature

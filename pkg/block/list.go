@@ -20,7 +20,7 @@ const TrustTrusted = "trusted"
 
 // MaxCatalogEntries is the most entries one catalog lists
 // (catalogpack.MaxEntries), charged before any entry is judged.
-const MaxCatalogEntries = 64
+const MaxCatalogEntries = 128
 
 // Catalogs reads the catalogs an installation lists. Entries are c's
 // entries, each with its kind, name and pinned reference, origin catalog
@@ -58,12 +58,21 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 	if q.Source == SourceCatalogs {
 		return k.listCatalogs(ctx, q)
 	}
+	return k.listRegistry(ctx, q)
+}
+
+// listRegistry is one page of the registry's organization index, within
+// the caller's view.
+func (k *Kernel) listRegistry(ctx context.Context, q ListQuery) (ListPage, error) {
 	if k.o.Registry == nil {
 		return ListPage{}, noRegistry()
 	}
+	if !holdsVisible(q) {
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+	}
 	page, err := k.o.Registry.List(ctx, q)
 	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
-	return page, err
+	return keepVisible(q, page), err
 }
 
 // listCatalogs is one page of the entries of every catalog the
@@ -134,7 +143,7 @@ func (k *Kernel) catalogsUnread(f Facts) string {
 // read, does not verify or lists more than MaxCatalogEntries.
 func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]Block, string, bool) {
 	at := "catalog " + c.Name + ": "
-	if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.Ref)); q.Visible != nil && !q.Visible(repo) {
+	if repo := contract.OCIRepository(c.Ref); !q.Sees(repo) {
 		return nil, at + "outside your view, so its entries are not listed", true
 	}
 	entries, err := k.o.Catalogs.Entries(ctx, c)

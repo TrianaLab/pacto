@@ -314,6 +314,30 @@ func TestAffectedMaxScanAge(t *testing.T) {
 	if got := secLine(secItem(t, a, "payments", "1.0.0")); got != "payments@1.0.0:unknown:scanTooOld" {
 		t.Errorf("payments = %s", got)
 	}
+	if a.MaxScanAge != "1m" {
+		t.Errorf("the answer names scan age %q, want the query's 1m", a.MaxScanAge)
+	}
+	if a := secAffected(t, securityFleet(t), AffectedQuery{Query: "CVE-2026-0001"}); a.MaxScanAge != "168h" {
+		t.Errorf("the answer names scan age %q, want the default 168h", a.MaxScanAge)
+	}
+}
+
+// InstallationScanMaxAge is the advertised scan age, zero with no reader
+// or none declared.
+func TestInstallationScanMaxAge(t *testing.T) {
+	read := func(d *InstallationDeclared) func(context.Context) (*InstallationDeclared, SourceState) {
+		return func(context.Context) (*InstallationDeclared, SourceState) { return d, SourceState{} }
+	}
+	for want, cfg := range map[time.Duration]func(context.Context) (*InstallationDeclared, SourceState){
+		0: nil, 72 * time.Hour: read(&InstallationDeclared{ScanMaxAge: 72 * time.Hour}),
+	} {
+		if got := InstallationScanMaxAge(t.Context(), cfg); got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	}
+	if got := InstallationScanMaxAge(t.Context(), read(nil)); got != 0 {
+		t.Errorf("an unread detection gives %v", got)
+	}
 }
 
 // A VEX under_investigation keeps the revision in the blast radius, and a
@@ -356,5 +380,21 @@ func TestAffectedPaged(t *testing.T) {
 	}
 	if past := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Offset: 99}); len(past.Items) != 0 || past.Items == nil {
 		t.Errorf("past the end = %#v", past.Items)
+	}
+}
+
+// TestAffectedPagesOneJudgment: the pages of one question read the items it
+// judged once, and the same answer as one large page; another question is
+// judged anew.
+func TestAffectedPagesOneJudgment(t *testing.T) {
+	q := securityFleet(t)
+	all := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001"})
+	first := q.affected.Load()
+	page := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Offset: 1, Limit: 2})
+	if q.affected.Load() != first || page.Total != all.Total || !reflect.DeepEqual(page.Items, all.Items[1:3]) {
+		t.Fatalf("page %+v of %+v", page.Items, all.Items)
+	}
+	if secAffected(t, q, AffectedQuery{Query: "openssl@<3.0.8"}); q.affected.Load() == first {
+		t.Error("another question read the last one's items")
 	}
 }

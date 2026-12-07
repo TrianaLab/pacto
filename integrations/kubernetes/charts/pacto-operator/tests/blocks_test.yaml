@@ -43,6 +43,20 @@ tests:
         - {name: platform, ref: 'ghcr.io/acme/catalogs/platform:1.0.0', identity: ana@acme.com, issuer: 'https://accounts.google.com'}
     asserts:
       - notMatchRegex: {path: 'data["blocks.yaml"]', pattern: publishers}
+  - it: blocks.requirePostQuantum renders into the trust list the operator advertises
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.requirePostQuantum: true
+      blocks.publishers:
+        - {key: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n"}
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'requirePostQuantum: true'}
+  - it: blocks.requirePostQuantum is a boolean
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.requirePostQuantum: "yes"
+    asserts:
+      - failedTemplate: {errorPattern: "requirePostQuantum"}
   - it: blocks schema is closed
     template: templates/blocks-configmap.yaml
     set:

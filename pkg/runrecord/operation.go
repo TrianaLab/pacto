@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // The legal values of an operation record, from the delivery types.
@@ -63,7 +64,7 @@ func FromOperation(in OperationInput) (Record, bool) {
 // digest. It reads the type's facet, never a type id.
 func pointerDigest(spec delivery.OperationSpec, v string) string {
 	t, ok := delivery.TypeByID(spec.Type)
-	if !ok || t.Facet != delivery.FacetPointer || !digestPattern.MatchString(v) {
+	if !ok || t.Facet != delivery.FacetPointer || !digest.Valid(v) {
 		return ""
 	}
 	return v
@@ -94,7 +95,7 @@ func contractDigest(st delivery.OperationStatus) string {
 		vs = append(slices.Clone(vs), st.Plan.Verdicts...)
 	}
 	for _, v := range vs {
-		if d := delivery.ContractDigest(v.Citation["contract"]); digestPattern.MatchString(d) {
+		if d := delivery.ContractDigest(v.Citation["contract"]); digest.Valid(d) {
 			return d
 		}
 	}
@@ -156,7 +157,7 @@ func validateStage(r Record) error {
 
 func validateOperationValues(r Record) error {
 	for _, f := range []struct{ name, v string }{{"to", r.To}, {"from", r.From}, {"contract", r.Contract}} {
-		if f.v != "" && !digestPattern.MatchString(f.v) {
+		if f.v != "" && !digest.Valid(f.v) {
 			return fmt.Errorf("%s %q is not sha256:<64 hex>", f.name, f.v)
 		}
 	}

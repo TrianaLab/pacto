@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
@@ -194,7 +195,10 @@ type ProvisionedObservation struct {
 	// Wrap is set on a report about a wrapped workload the provider adopted
 	// read-only: WrapObserve while its render differs from what runs
 	// (Mismatches holds the paths) or has matched fewer times than the
-	// provider needs, WrapReadyToManage once it matched every time.
+	// provider needs, WrapReadyToManage once it matched every time, and
+	// WrapValuesUnobservable for a Helm release whose values its provider
+	// does not report (Mismatches then holds where the render differs from
+	// the values captured at draft).
 	Wrap string `json:"wrap,omitempty"`
 	// ConnectionSecret is the name of the Secret the provider writes the
 	// resource's connection keys to in the consumer's namespace, set only when
@@ -246,16 +250,21 @@ func (c ProducedCluster) Validate() error {
 			return fmt.Errorf("cluster.%s must not carry URL credentials", f.name)
 		}
 	}
-	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !validSlug(ns) || name == "" || strings.Contains(name, "/") {
+	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !k8sname.Label(ns) || name == "" || strings.Contains(name, "/") {
 		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
 	}
 	return nil
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
+// WrapValuesUnobservable is a wrapped Helm release, whose provider reports
+// no values while it is observe-only: it never reads ready-to-manage, and
+// its mismatches are where the values the wrap renders differ from the
+// ones captured when the draft was made, evidence only.
 const (
-	WrapObserve       = "observe"
-	WrapReadyToManage = "ready-to-manage"
+	WrapObserve            = "observe"
+	WrapReadyToManage      = "ready-to-manage"
+	WrapValuesUnobservable = "values-unobservable"
 )
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
@@ -294,16 +303,11 @@ var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]+$`)
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
 
-// slugPattern is the DNS-label rule a provider slug and an environment name follow.
-var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
 // Bounds on a ResourceProvisioned payload.
 const (
-	maxSlugBytes        = 63
+	maxSlugBytes        = k8sname.MaxLabel
 	maxExternalRefBytes = 253
 )
-
-func validSlug(s string) bool { return len(s) <= maxSlugBytes && slugPattern.MatchString(s) }
 
 // secretNamePattern is the DNS subdomain rule a Kubernetes Secret name follows.
 var secretNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
@@ -313,7 +317,7 @@ func validSecretName(s string) bool {
 }
 
 // ValidEnvironment reports whether s is a valid environment name in a provisioning report.
-func ValidEnvironment(s string) bool { return validSlug(s) }
+func ValidEnvironment(s string) bool { return k8sname.Label(s) }
 
 // ProvisionedEnvironment is the consumer environment a ResourceProvisioned observation is about: the
 // payload's for an Observed one, the subject's otherwise.
@@ -337,13 +341,13 @@ func (o Observation) UsageEnvironment() string {
 // fleet applies it again to every provisioning record it ingests.
 func ValidateProvisioned(p ProvisionedObservation) error {
 	switch {
-	case !validSlug(p.Provider):
+	case !k8sname.Label(p.Provider):
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
 	case len(p.Mismatches) > MaxProvisionMismatches:
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
-	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
+	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage && p.Wrap != WrapValuesUnobservable:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
@@ -388,7 +392,7 @@ func validResourceRef(externalRef, environment string) error {
 		return errors.New("externalRef must be printable text")
 	case credentialURL.MatchString(externalRef):
 		return errors.New("externalRef must not carry URL credentials")
-	case environment != "" && !validSlug(environment):
+	case environment != "" && !k8sname.Label(environment):
 		return fmt.Errorf("environment %q must be a lowercase slug of at most %d bytes", environment, maxSlugBytes)
 	}
 	return nil
@@ -443,7 +447,7 @@ var periodDays = map[string]int{"D": 1, "W": 7, "M": 30, "Y": 365}
 // applies it again to every usage record it ingests.
 func ValidateUsage(p UsageObservation) error {
 	switch {
-	case !validSlug(p.Provider):
+	case !k8sname.Label(p.Provider):
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case len(p.Metrics) == 0 && p.Cost == nil:
 		return errors.New("a usage report carries at least one metric or a cost")
@@ -471,7 +475,7 @@ func ValidateUsage(p UsageObservation) error {
 
 func validateMetric(m UsageMetric) error {
 	switch {
-	case !validSlug(m.Name):
+	case !k8sname.Label(m.Name):
 		return fmt.Errorf("metric name %q must be a lowercase slug of at most %d bytes", m.Name, maxSlugBytes)
 	case m.Unit != "" && !unitPattern.MatchString(m.Unit):
 		return fmt.Errorf("metric %q unit must be at most 16 printable ASCII bytes", m.Name)

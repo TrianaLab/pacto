@@ -18,9 +18,13 @@
 # member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
 #
-# The XR's connection Secret, <environment>-kubeconfig with the key
-# kubeconfig, is composed from vcluster's export; <environment> is the XR's
-# label pacto.trianalab.io/environment, else its name. Under a Pacto hub the
+# The XR's connection Secret, with the key kubeconfig, is composed from
+# vcluster's export and is the only Secret it composes: <name>-kubeconfig,
+# as the adapter's outputs.secret declares, except for an environment's XR
+# (in Pacto's namespace pacto-environments), whose Secret is
+# <environment>-kubeconfig, the name Pacto reads an environment's
+# kubeconfig by; <environment> is the XR's label
+# pacto.trianalab.io/environment, else its name. Under a Pacto hub the
 # composition also reads the hub's EnvironmentConfig pacto-member-baseline:
 # the member then dials the hub, publishes to its registry, trusts its
 # publishers, runs Crossplane for its own offerings and takes member
@@ -29,14 +33,19 @@
 # when the baseline names one (trustedRootRef.secret), the Sigstore trusted
 # root read from that Secret (key trusted_root.json) in the XR's namespace,
 # which the organization provisions there; the member's Pacto-created
-# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef).
+# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef)
+# once the namespace a service lands in lets the promoter copy it there.
 # When the baseline also names the recorder key (recorderKeyRef.secret, key
 # key.pem) and the Evidence Server trust (evidenceTrustRef.secret) Secrets the
 # organization provisions in the XR's namespace, vcluster syncs both into the
 # member by name (pacto-delivery/pacto-recorder-key and
 # pacto-operator-system/pacto-operator-evidence-trust; the composition never
 # reads them), so the member's recorder, Evidence Server and provider adapter
-# run and it provisions its own offerings. The vcluster creates
+# run and it provisions its own offerings. The baseline's
+# recorderKeyRef.publicKey, the public half the hub derived from that key,
+# becomes the member's delivery.recorder.signing.publicKey, so the member
+# advertises its recorder key and the hub verifies its intent records.
+# The vcluster creates
 # pacto-delivery, so the synced key and the member chart never race for it.
 # A named trusted root that cannot be read composes nothing, condition
 # Composed False with reason TrustedRootUnread, so the member never trusts
@@ -56,7 +65,7 @@
 # MemberChartUnread and the XR reads Ready False; without a sha256 digest the
 # same with MemberChartUnpinned.
 #
-# The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
+# The admin kubeconfig vcluster exports and its copy, the connection Secret,
 # both live in the XR's namespace, the namespace Pacto writes composites to
 # and reads no Secret in; the composition composes no binding there, and the
 # installer ServiceAccount the chart binds there installs the vcluster and
@@ -88,7 +97,8 @@ spec:
             {{- /* the chart renders this account, its Role and RoleBinding (templates/idp/composition-installer.yaml) */}}
             {{- $installer := "pacto-composition-installer" }}
             {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
-            {{- $kubeconfig := printf "%s-kubeconfig" (default $name $env) }}
+            {{- $kubeconfig := printf "%s-kubeconfig"
+                  (ternary (default $name $env) $name (eq $ns "pacto-environments")) }}
             {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
             {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is the mirrored 0.38.0 archive below. */}}
@@ -103,6 +113,8 @@ spec:
             {{- with getExtraResources . "baseline" }}{{ $hub = dig "resource" "data" (dict) (index . 0) }}{{ end }}
             {{- $rootSecret := dig "trustedRootRef" "secret" "" $hub }}
             {{- $recorderKey := dig "recorderKeyRef" "secret" "" $hub }}
+            {{- /* The public half the hub derived from that key: the member advertises it, so the hub verifies the member's intent records. */}}
+            {{- $recorderPublicKey := dig "recorderKeyRef" "publicKey" "" $hub }}
             {{- $evidenceTrust := dig "evidenceTrustRef" "secret" "" $hub }}
             {{- $provisions := and $env $recorderKey $evidenceTrust }}
             ---
@@ -169,12 +181,15 @@ spec:
             {{- end }}
             {{- if $env }}
             {{- $_ := set $idp "crossplane" (dict "install" true) }}
-            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env)))) }}
+            {{- /* The hub provisions this environment: the member it produced never raises a provision of its own (delivery.environments.provision). */}}
+            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env))) "environments" (dict "provision" false)) }}
             {{- end }}
             {{- if $provisions }}
             {{- $_ := set (get $baseline "delivery") "namespace" "pacto-delivery" }}
             {{- $_ := set (get $baseline "delivery") "createNamespace" false }}
-            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" (dict "ed25519" (dict "secretName" "pacto-recorder-key"))) }}
+            {{- $signing := dict "ed25519" (dict "secretName" "pacto-recorder-key") }}
+            {{- if $recorderPublicKey }}{{ $_ := set $signing "publicKey" $recorderPublicKey }}{{ end }}
+            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" $signing) }}
             {{- $_ := set $baseline "evidence" (dict "trust" (dict "existingSecret" "pacto-operator-evidence-trust")) }}
             {{- end }}
             {{- $uid := "" }}
@@ -324,11 +339,16 @@ spec:
               storageNamespace: pacto-operator-system
               interval: 10m
               chartRef: {kind: OCIRepository, name: {{ $name }}-member}
+              # The member's API server can drop requests while its control
+              # plane settles; a failed install or upgrade retries instead of
+              # stalling until the release's values change.
               install:
                 createNamespace: true
                 crds: CreateReplace
+                remediation: {retries: 5}
               upgrade:
                 crds: CreateReplace
+                remediation: {retries: 5}
               values:
                 {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---

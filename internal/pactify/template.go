@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -222,17 +223,14 @@ func (p *planner) copyTemplate() error {
 }
 
 // addFile plans a file a golden path or a plugin gives, add-only. A name
-// that is not relative or climbs out is refused, and so is one under .git,
-// since git runs the commands a .git/config names. A sensitive file is
+// that is not relative, climbs out or lies under .git is refused
+// (block.CheckTemplatePath). A sensitive file is
 // listed apart, for a person to confirm. With
 // --delivery a file under delivery/ is left out, so the Pacto resource and
 // Stages planned are the ones Pacto writes.
 func (p *planner) addFile(from, name string, data []byte) (string, error) {
 	if err := block.CheckTemplatePath(path.Clean(name)); err != nil {
 		return "", fmt.Errorf("%s gives a file the creation cannot write: %w", from, err)
-	}
-	if slices.ContainsFunc(strings.Split(name, "/"), func(c string) bool { return strings.EqualFold(c, ".git") }) {
-		return "", fmt.Errorf("%s gives %s, a file under .git: git runs the commands a .git folder names, so the creation is refused", from, name)
 	}
 	if p.opts.Delivery && strings.HasPrefix(strings.ToLower(name), "delivery/") {
 		p.unknown("%s: %s gives this file, which was left out because --delivery writes the delivery files", name, from)
@@ -274,7 +272,15 @@ func (p *planner) validateTemplate(ctx context.Context) error {
 	for i, e := range r.Errors {
 		lines[i] = e.Code + " " + e.Path + ": " + e.Message
 	}
-	return fmt.Errorf("the contract created from %s is not valid:\n%s", t.Ref, strings.Join(lines, "\n"))
+	// The refusal is the first error's catalog code, else ContractInvalid,
+	// so pacto init --from codes it as pacto_block_plan and the dashboard do.
+	code, path := refusal.ContractInvalid, "pacto.yaml"
+	if c, ok := refusal.Parse(r.Errors[0].Code); ok {
+		if e, _ := refusal.Lookup(c); e.Family != refusal.FamilyInfo {
+			code, path = c, r.Errors[0].Path
+		}
+	}
+	return refusal.New(code, path, fmt.Sprintf("the contract created from %s is not valid:\n%s", t.Ref, strings.Join(lines, "\n")))
 }
 
 // localStages validates with no resolver: references stay unchecked.
@@ -654,7 +660,7 @@ func bundlesOf(c *contract.Contract) []string {
 		if !strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
 			continue
 		}
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+		repo := contract.OCIRepository(cfg.Ref)
 		out = append(out, path.Base(repo))
 	}
 	slices.Sort(out)

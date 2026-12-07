@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 143 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 166 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -55,6 +55,9 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `service.origin.digest` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.origin.skeleton` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.external` | `not-applicable` | - | - | - | SCHEMA_VIOLATION, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
+| `service.implements` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6 |
+| `service.implements.ref` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.implements.adapter` | `static-only` | - | - | - | SCHEMA_VIOLATION, ExtensionRequired, OfferingSchemaOpen |
 | `service.owner` | `static-only` | - | - | - | SCHEMA_VIOLATION when empty |
 | `service.owner.team` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.owner.dri` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -63,6 +66,26 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `service.owner.contacts[].type` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.owner.contacts[].value` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.owner.contacts[].purpose` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid, NEEDS_PACTO_2_6 before 2.6 |
+| `interface.apiVersion` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.kind` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.xrd` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.category` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| `interface.family` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| `interface.outputs` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.outputs.keys` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.outputs.keys[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.outputs.status` | `static-only` | - | - | - | InterfaceInvalid |
+| `interface.outputs.status[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.outputs.status[].path` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.outputs.status[].required` | `static-only` | - | - | - | PARSE_ERROR |
+| `interface.outputs.status[].echoes` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.conditions` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.conditions[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.creates` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
+| `interface.creates[].group` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.creates[].kind` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interfaces` | `not-applicable` | - | - | - | PARSE_ERROR when not a list |
 | `interfaces[]` | `verified` | `verified` | `verified` | `verified` | Compliant when present; INTERFACE_ABSENT (error) when absent; OBSERVATION_UNSUPPORTED when unbound; EVIDENCE_STALE or COLLECTION_FAILED when the node agent is stale or failed; DUPLICATE_INTERFACE_NAME statically |
 | `interfaces[].name` | `not-applicable` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_INTERFACE_NAME |
@@ -133,7 +156,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `dependencies[].requires[].idempotent` | `static-only` | - | - | - | SCHEMA_VIOLATION when not a boolean; GUARANTEE_UNMET when the provider offers less |
 | `dependencies[].requires[].timeout` | `static-only` | - | - | - | SCHEMA_VIOLATION when not a duration; GUARANTEE_UNMET when the provider offers less |
 | `dependencies[].version` | `static-only` | - | - | - | EXTERNAL_VERSION_REQUIRED, VERSION_WITH_REF, COMPATIBILITY_WITHOUT_REF |
-| `dependencies[].identity` | `static-only` | - | - | - | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
+| `dependencies[].identity` | `static-only` | - | - | - | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
 | `breaks` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_5 |
 | `breaks[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, PARSE_ERROR |
 | `breaks[].consumers` | `static-only` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_BREAK_CONSUMER, BREAK_NAMES_SELF |
@@ -548,6 +571,42 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Limitations | Pacto never observes the external system here; the identity only names the node the contract joins |
 | Tests | unit: `pkg/validation/serviceexternal_test.go:TestServiceExternalValid`, `pkg/validation/serviceexternal_test.go:TestServiceExternalNeeds25`, `pkg/validation/serviceexternal_test.go:TestServiceExternalPattern`, `pkg/validation/serviceexternal_test.go:TestServiceExternalReservedRefused`, `pkg/diff/inferredsurface_test.go:TestDiffServiceExternalNonBreaking`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.external/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.external/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.external/needs-2.5` |
 
+### `service.implements`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The canonical interface the contract implements; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: ref required, never beside interface, pactoVersion 2.6; lock: the ref is pinned like a configuration reference; diff: added non-breaking, removed potentially breaking |
+| Outcomes | SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6 |
+| Limitations | the vendored core equality (AdapterInterfaceMismatch) is judged where the interface is pulled, at plan |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/diff/canonical_test.go:TestDiffImplements`, `pkg/contract/contract_test.go:TestContract_ReferenceRefs_Implements`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements/needs-2.6` |
+
+### `service.implements.ref`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The oci:// reference of the interface. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: 1 to 512 characters with no control characters; diff: a new digest is graded by the vendored core diff |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | an unpinned reference is pinned by pacto lock |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffImplements`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.ref/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.ref/invalid` |
+
+### `service.implements.adapter`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The adapter key, lowerCamelCase; only an adapter carries it. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: lowerCamelCase, no service.offering beside it; check: the adapter extensions schema rules (ExtensionRequired, OfferingSchemaOpen); diff: any change is breaking |
+| Outcomes | SCHEMA_VIOLATION, ExtensionRequired, OfferingSchemaOpen |
+| Limitations | shadowing of a core field is judged by the conformance kit, which reads the interface |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/diff/canonical_test.go:TestDiffImplements`, `pkg/validation/offering_interface_test.go:TestAdapterExtensionsChecked`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/offering-beside` |
+
 ### `service.owner`
 
 | Key | Value |
@@ -660,6 +719,260 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `escalation` | `static-only` | when support does not answer | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.owner.contacts[].purpose=escalation` |
 | `oncall` | `static-only` | operational incidents | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.owner.contacts[].purpose=oncall` |
 | `notifications` | `static-only` | announcements and change notices | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.owner.contacts[].purpose=notifications` |
+
+### `interface`
+
+| Key | Value |
+| --- | --- |
+| Meaning | Marks the contract as a canonical interface, the common core every adapter honours; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: apiVersion, kind, xrd, outputs, conditions and creates required, no service.offering or service.implements beside it, pactoVersion 2.6; check: the provisioning core is closed, reserves extensions, tiers and defaults every field and is a subset of the embedded XRD (InterfaceInvalid); diff: removed is breaking |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid, NEEDS_PACTO_2_6 before 2.6 |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface/offering-beside`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface/needs-2.6` |
+
+### `interface.apiVersion`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The group and version of the embedded XRD. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: &lt;group&gt;/v&lt;major&gt;; check: equals the XRD group and a version it serves (InterfaceInvalid); diff: modified is breaking |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.apiVersion/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.apiVersion/invalid` |
+
+### `interface.kind`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The composite kind the embedded XRD defines. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: an upper-case kind; check: equals the XRD kind (InterfaceInvalid); diff: modified is breaking |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/invalid` |
+
+### `interface.xrd`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The path of the embedded XRD in the bundle. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | check: the file reads as an XRD (InterfaceInvalid); diff: modified is non-breaking |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/invalid` |
+
+### `interface.category`
+
+| Key | Value |
+| --- | --- |
+| Meaning | What the interface is, from the closed category table. |
+| Runtime | `static-only` |
+| Evidence | none: a classification Pacto reads for catalog filters, policy selectors and fleet search |
+| Rule | schema: one of the closed categories (InterfaceTaxonomyUnknown) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| Limitations | the catalog filters, policy selectors and fleet facets read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid` |
+
+| Value | Runtime | Meaning | Rule | Outcomes | Limitations | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `database` | `static-only` | a database: relational, document, keyValue, wideColumn, graph or timeSeries | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=database` |
+| `cache` | `static-only` | a cache: keyValue | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache` |
+| `messaging` | `static-only` | messaging: queue or stream | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging` |
+| `storage` | `static-only` | storage: object, block, file or backup | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage` |
+| `network` | `static-only` | network: route, dns or gateway | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network` |
+| `identity` | `static-only` | identity: authentication, oidc or workloadIdentity | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity` |
+| `security` | `static-only` | security: certificate, secrets or policy | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security` |
+| `observability` | `static-only` | observability: telemetry | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability` |
+| `compute` | `static-only` | compute: cluster or sandbox | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute` |
+| `ai` | `static-only` | ai: model or agent | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai` |
+| `platform` | `static-only` | a platform: controlPlane | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform` |
+
+### `interface.family`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The family within the category, from the closed list of the category. |
+| Runtime | `static-only` |
+| Evidence | none: a classification Pacto reads for catalog filters, policy selectors and fleet search |
+| Rule | schema: one of the families of its category (InterfaceTaxonomyUnknown) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| Limitations | the catalog filters, policy selectors and fleet facets read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid` |
+
+### `interface.outputs`
+
+| Key | Value |
+| --- | --- |
+| Meaning | What a consumer reads from every adapter. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: at least one of keys and status |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs/invalid` |
+
+### `interface.outputs.keys`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The connection Secret keys every adapter writes. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: unique Secret key names; diff: a key removed is breaking, added non-breaking |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys/invalid` |
+
+### `interface.outputs.keys[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One connection Secret key. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: a Secret key name |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.keys[]/invalid` |
+
+### `interface.outputs.status`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The status paths every adapter reports. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | check: each path is in the XRD status (InterfaceInvalid); diff: a required path removed or added is breaking, an optional one added non-breaking |
+| Outcomes | InterfaceInvalid |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status/invalid` |
+
+### `interface.outputs.status[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One status output. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: path and required required |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[]/invalid` |
+
+### `interface.outputs.status[].path`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The dotted path under the composite status. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: dotted property names, at most 8 segments |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].path/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].path/invalid` |
+
+### `interface.outputs.status[].required`
+
+| Key | Value |
+| --- | --- |
+| Meaning | Whether every adapter writes the path. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: boolean; diff: turning required is breaking, optional potentially breaking |
+| Outcomes | PARSE_ERROR |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].required/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].required/invalid` |
+
+### `interface.outputs.status[].echoes`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The core input the path echoes. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | check: names a core field (InterfaceInvalid) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].echoes/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.outputs.status[].echoes/invalid` |
+
+### `interface.conditions`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The conditions every adapter reports. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: unique, contains Ready; diff: a condition removed is breaking |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions/invalid` |
+
+### `interface.conditions[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One condition type. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: an upper-case condition type |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/invalid` |
+
+### `interface.creates`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The ceiling of kinds any adapter may compose. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: at least one entry; diff: an entry removed is breaking, added non-breaking |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates/invalid` |
+
+### `interface.creates[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One group, and optionally kind, an adapter may compose. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: group required; a core Secret is refused, since a Secret comes through outputs.keys |
+| Outcomes | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/core-secret` |
+
+### `interface.creates[].group`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The API group, empty for the core group. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: a DNS subdomain or empty |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].group/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].group/invalid` |
+
+### `interface.creates[].kind`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The kind; absent allows every kind of the group. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
+| Rule | schema: an upper-case kind |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the provider adapter and the conformance kit read it from later phases of release C |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].kind/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[].kind/invalid` |
 
 ### `interfaces`
 
@@ -1637,13 +1950,13 @@ A runtime check never turns "could not look" into a violation. A check with no u
 
 | Key | Value |
 | --- | --- |
-| Meaning | Canonical identity of the external system a dependency with no ref calls, when its name is not a catalog alias. |
+| Meaning | Canonical identity of the external system a dependency with no ref calls, when its name is not a catalog alias; on a dependency with a ref, the SPIFFE ID the provider's workload presents (pactoVersion 2.6). |
 | Runtime | `static-only` |
-| Evidence | identity only; joins the fleet External node |
-| Rule | schema: identity pattern, pactoVersion 2.5; cross-field: only on an external dependency with no ref, and it must parse as an identity (other-egress is reserved); diff: any change is non-breaking |
-| Outcomes | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
+| Evidence | identity only; joins the fleet External node, and the dashboard shows a SPIFFE ID on the dependency |
+| Rule | schema: identity pattern or a spiffe:// URI, pactoVersion 2.5 (spiffe:// 2.6); cross-field: an identity only on an external dependency with no ref, and it must parse as an identity (other-egress is reserved); a SPIFFE ID only on a dependency with a ref, as spiffe://<trust domain>/&lt;path&gt;; diff: any change is non-breaking |
+| Outcomes | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
 | Limitations | Pacto never observes the external system here; the identity only names the node consumers join |
-| Tests | unit: `pkg/validation/crossfield_test.go:TestIdentityWithoutExternal`, `pkg/validation/crossfield_test.go:TestIdentityWithRef`, `pkg/validation/crossfield_test.go:TestIdentityInvalid`, `pkg/validation/crossfield_test.go:TestIdentityReserved`, `pkg/validation/crossfield_test.go:TestIdentityValid`, `pkg/validation/structural_test.go:TestIdentityNeeds25`, `pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking`, `pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5` |
+| Tests | unit: `pkg/validation/crossfield_test.go:TestIdentityWithoutExternal`, `pkg/validation/crossfield_test.go:TestIdentityWithRef`, `pkg/validation/crossfield_test.go:TestIdentityInvalid`, `pkg/validation/crossfield_test.go:TestIdentityReserved`, `pkg/validation/crossfield_test.go:TestIdentityValid`, `pkg/validation/crossfield_test.go:TestWorkloadIdentity`, `pkg/validation/structural_test.go:TestIdentityNeeds25`, `pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking`, `pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload-without-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5` |
 
 ### `breaks`
 

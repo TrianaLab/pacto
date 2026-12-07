@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"gopkg.in/yaml.v3"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // producerPlanner plans the producer kind from the values a person sets
@@ -140,7 +140,7 @@ func producerRemoval(c block.Change, head producer.Doc, headFiles map[string][]b
 		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", repo+" holds no producer to "+string(c.Action))
 	}
 	if c.Version == "" {
-		v, err := semver.StrictNewVersion(head.Version)
+		v, err := semver.Parse(head.Version, semver.Strict)
 		if err != nil {
 			return producer.Doc{}, nil, refusal.New(refusal.ArgumentInvalid, "version", "the head of "+repo+" is at "+head.Version+", no semver to follow: set the version")
 		}
@@ -297,7 +297,11 @@ func (s *Service) installation(ctx context.Context) block.Facts {
 	if err != nil {
 		return block.Facts{}
 	}
-	inv, err := producerpkg.Installed(ctx, dyn)
+	files := func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
+		_, f, err := s.store(BlockCallerOf(ctx).Declare).Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
+		return f, err
+	}
+	inv, err := producerpkg.Installed(ctx, dyn, files)
 	if err != nil {
 		return block.Facts{}
 	}

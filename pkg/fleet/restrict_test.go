@@ -1056,3 +1056,15 @@ func TestRestrictStageTiesRegistryOnly(t *testing.T) {
 		t.Errorf("revisions %d, want invoices' one", len(s.Revisions))
 	}
 }
+
+// TestRestrictBrownfield: a restricted view keeps the composite kinds read
+// on a cluster it keeps or on no named cluster, never one a hidden cluster
+// would be named by.
+func TestRestrictBrownfield(t *testing.T) {
+	bs := []BrownfieldTarget{{Target: "a"}, {Target: "b"}, {Target: "c"}}
+	bs[0].Cluster, bs[1].Cluster = "kept", "hidden"
+	got := restrictBrownfield(bs, []ClusterRecord{{Cluster: Cluster{ID: "kept"}}})
+	if len(got) != 2 || got[0].Target != "a" || got[1].Target != "c" {
+		t.Fatalf("got %+v", got)
+	}
+}

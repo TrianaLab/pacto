@@ -82,8 +82,23 @@ func TestOwnPlaceReadsTheProducerInventory(t *testing.T) {
 	if p.Cluster != "h" || p.Hub != "h" || len(p.Producers["h"]) != 1 || p.Producers["h"][0].Name != "provider-aws" {
 		t.Fatalf("place %+v", p)
 	}
-	if p := OwnPlace("m", true, packagesClient(nil, "", errors.New("down")), nil)(context.Background()); p.Producers != nil || p.Hub != "" {
+	if p := OwnPlace("m", true, packagesClient(nil, "", errors.New("down")), nil)(context.Background()); p.Producers != nil || p.Hub != "" || p.Package != nil {
 		t.Fatalf("place %+v", p)
+	}
+	// With producer artifacts readable, the place reads the package digest a
+	// producer artifact declares, which the offering gate matches.
+	files := func(_ context.Context, repo, digest string) (map[string][]byte, error) {
+		if repo != "reg.io/producers/provider-aws" || digest != "sha256:p" {
+			return nil, errors.New("no such artifact")
+		}
+		return map[string][]byte{producer.File: []byte("kind: Producer\nname: provider-aws\nversion: 1.0.0\nspec: {type: provider, package: \"xpkg.io/aws@sha256:aa\", install: [{member: h}]}\n")}, nil
+	}
+	p = OwnPlace("h", false, c, files)(context.Background())
+	if d, err := p.Package("oci://reg.io/producers/provider-aws:1.0.0@sha256:p"); err != nil || d != "sha256:aa" {
+		t.Fatalf("package: %q %v", d, err)
+	}
+	if _, err := p.Package("oci://reg.io/producers/other@sha256:x"); err == nil {
+		t.Fatal("an unreadable producer artifact read a package")
 	}
 }
 
@@ -103,15 +118,15 @@ func hostedArtifact() map[string][]byte {
 // them (defaults added), each labelled and annotated as Pacto's with src;
 // a step other than pt sets the Composition's content apart.
 func hostedObjects(src, step string) map[string][]map[string]any {
-	meta := func(name string) map[string]any {
+	md := func(name string) map[string]any {
 		return map[string]any{"name": name, "labels": map[string]any{"app.kubernetes.io/managed-by": "pacto", "pacto.trianalab.io/block": "team-queue"},
 			"annotations": map[string]any{producer.AnnotationSource: src}}
 	}
 	return map[string][]map[string]any{
-		"CompositeResourceDefinition": {{"metadata": meta("xqueues.e2e.pacto.run"), "spec": map[string]any{"group": "e2e.pacto.run", "scope": "Namespaced",
+		"CompositeResourceDefinition": {{"metadata": md("xqueues.e2e.pacto.run"), "spec": map[string]any{"group": "e2e.pacto.run", "scope": "Namespaced",
 			"names":    map[string]any{"kind": "XQueue", "plural": "xqueues", "singular": "xqueue"},
 			"versions": []any{map[string]any{"name": "v1", "served": true, "referenceable": true}}}}},
-		"Composition": {{"metadata": meta("queue"), "spec": map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "e2e.pacto.run/v1", "kind": "XQueue"},
+		"Composition": {{"metadata": md("queue"), "spec": map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "e2e.pacto.run/v1", "kind": "XQueue"},
 			"mode": "Pipeline", "writeConnectionSecretsToNamespace": "crossplane-system",
 			"pipeline": []any{map[string]any{"step": step, "functionRef": map[string]any{"name": "function-patch-and-transform"}}}}}},
 	}
@@ -145,5 +160,13 @@ func TestInstalledProducersHostedByContentDigest(t *testing.T) {
 	}
 	if _, err := InstalledProducers(context.Background(), packagesClient(hostedObjects(src, "pt"), "", nil), down); err == nil {
 		t.Fatal("an unreadable producer artifact read as an inventory")
+	}
+	// Crossplane not served holds no hosted producer; a list that fails
+	// leaves the inventory unread.
+	if got, err := InstalledProducers(context.Background(), packagesClient(hostedObjects(src, "pt"), "CompositeResourceDefinition", nil), down); err != nil || len(got) != 0 {
+		t.Fatalf("no Crossplane read as %+v %v", got, err)
+	}
+	if _, err := InstalledProducers(context.Background(), packagesClient(nil, "", errors.New("down")), files); err == nil {
+		t.Fatal("a failed XRD list read as an inventory")
 	}
 }

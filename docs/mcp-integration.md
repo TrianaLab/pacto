@@ -142,11 +142,14 @@ issuer are exchanged and must name the MCP URL as their audience.
 Nobody gets an approve tool.
 
 **Agents that propose.** Give the agent its own ServiceAccount, bind it to
-`pacto-operator-delivery-agent` and mint its token for both audiences:
+`pacto-operator-delivery-agent` and the read-only
+`pacto-operator-delivery-planner`, and mint its token for both audiences:
 
 ```bash
 kubectl create clusterrolebinding my-agent-delivery \
   --clusterrole=pacto-operator-delivery-agent --serviceaccount=agents:my-agent
+kubectl create clusterrolebinding my-agent-planner \
+  --clusterrole=pacto-operator-delivery-planner --serviceaccount=agents:my-agent
 AUD=$(kubectl -n agents create token my-agent |
   jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')
 export PACTO_TOKEN=$(kubectl -n agents create token my-agent \
@@ -263,7 +266,10 @@ delete that is not a declared expiry. See
   `./my-service` argument) are read
   once when the server starts. Restart it to see newer services or versions.
   `--fleet` rebuilds its snapshot when a call arrives 30 seconds or more
-  after the last rebuild attempt.
+  after the last rebuild attempt, and cuts a rebuild after 5 minutes. A
+  snapshot over a minute old, or read while a rebuild runs past that
+  deadline, answers `partial` with a `SOURCE_STALE` limitation that gives
+  its age and says whether the last rebuild failed or timed out.
 - **Over the network, callers must sign in.** By default the server talks
   over standard input and output. With `-t http` it serves HTTP on this
   machine only, and every request carries the bearer it prints at launch.
@@ -287,7 +293,7 @@ delete that is not a declared expiry. See
 | Tools | Mode | Read or write |
 |---|---|---|
 | `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
-| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` answers every kind as a draft that waits for a person and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |

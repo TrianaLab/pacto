@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"testing/fstest"
 
-	mmsemver "github.com/Masterminds/semver/v3"
-
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // upgradeCheck (7): pkg/diff grades the change from the newest version of
@@ -22,7 +21,7 @@ func upgradeCheck(ctx context.Context, k *Kernel, b Block) (string, string, []re
 	if k.o.Registry == nil {
 		return VerdictNotRun, "no registry is configured to read the version before", nil
 	}
-	cur, err := mmsemver.StrictNewVersion(b.Version)
+	cur, err := semver.Parse(b.Version, semver.Strict)
 	if err != nil {
 		return VerdictNotRun, fmt.Sprintf("%s declares version %q, which is no semver version", b.Ref, b.Version), nil
 	}
@@ -45,7 +44,7 @@ func upgradeCheck(ctx context.Context, k *Kernel, b Block) (string, string, []re
 	if diff.Compare(ctx, oc, nc, filesFS(old.Files), filesFS(b.Files)).Classification != diff.Breaking {
 		return "", "", nil
 	}
-	was, err := mmsemver.StrictNewVersion(old.Version)
+	was, err := semver.Parse(old.Version, semver.Strict)
 	if err != nil {
 		return VerdictNotRun, fmt.Sprintf("the version before, %s, declares version %q, which is no semver version", prev, old.Version), nil
 	}

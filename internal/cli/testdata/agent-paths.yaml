@@ -11,6 +11,10 @@
 agent-prompt: {tool: fix_problem} # with fix_all_in_scope and prepare_decision: the MCP prompts give the same text
 agent-tools: {tool: pacto_capabilities} # an agent reads the tools it may call from tools/list and pacto_capabilities
 block-check: {tool: pacto_block_check}
+block-draft-plan: {person-only: AgentsMayNotApprove} # a person plans an agent's draft again before signing it
+block-draft-publish: {person-only: AgentsMayNotApprove} # a person publishes an agent's draft with their own signature
+block-draft-withdraw: {tool: pacto_block_withdraw}
+block-drafts: {tool: pacto_block_drafts}
 block-get: {tool: pacto_block_get}
 block-list: {tool: pacto_block_list}
 block-plan: {tool: pacto_block_plan}

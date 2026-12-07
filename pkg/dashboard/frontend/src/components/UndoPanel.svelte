@@ -65,7 +65,7 @@
             </dl>
             <!-- Mounted once opened: the live plan is the only propose panel a closed fold holds. -->
             {#if moreOpen}
-              <div data-field="{df(U, 'people')} {P('predicted', 'question', 'floor', 'provision', 'conflicts', 'next', 'order', 'precedent', 'verdicts')}">
+              <div data-field="{df(U, 'people')} {P('predicted', 'question', 'floor', 'provision', 'conflicts', 'next', 'order', 'precedent', 'verdicts', 'waves', 'errorBudget')}">
                 <ProposePanel preview={pl} {request} toVersion={pl.toVersion ?? ''} {miraURL} />
               </div>
             {/if}

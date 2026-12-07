@@ -57,6 +57,33 @@ func AdmitDay2(spec OperationSpec, namespace string, now time.Time, breakGlassMi
 	return ""
 }
 
+// rotateRefusal is why a rotate-secret names no secret of the claim's
+// producers, or "": a claim whose producers give the workload a cloud
+// identity (each cluster's own) and no keys has nothing to rotate, and a key
+// the producers do not output is not one of its keys. Only what the running
+// revision's producers file says refuses: an unread revision, a claim that
+// names no offering and an offering with no producers file leave the
+// rotation to the secrets-store adapter.
+func rotateRefusal(in PlanInput) string {
+	p := in.Spec.Params
+	if in.Spec.Type != TypeRotateSecret || in.Rotated.Bundle == nil {
+		return ""
+	}
+	reqs, _ := provisionRequests(in.Rotated, in.Stage.Environment)
+	r := reqs[p.Claim]
+	if r == nil || r.binding == nil {
+		return ""
+	}
+	keys := r.binding.Outputs.Keys
+	switch {
+	case len(keys) == 0 && r.binding.Outputs.Identity != nil:
+		return fmt.Sprintf("%s: claim %s gives the workload a cloud identity, not keys: there is no secret to rotate", refusal.ParameterOutOfRange, p.Claim)
+	case len(keys) > 0 && !slices.Contains(keys, p.Key):
+		return fmt.Sprintf("%s: key must be one of the keys claim %s outputs, %s, not %s", refusal.ParameterOutOfRange, p.Claim, strings.Join(keys, ", "), p.Key)
+	}
+	return ""
+}
+
 func admitScale(p Params, reason string, now time.Time) string {
 	exp, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	switch {

@@ -111,7 +111,7 @@ func TestAcceptPrintsUX(t *testing.T) {
 		Signer: app.SignerView{Subject: "ana@acme.com", Issuer: "https://accounts.google.com", Class: "human", Source: "login"}}
 	out, _, err := runRoot(t, acceptedDeps(&got, res, nil), nil, "block", "publish", "service/oci://ghcr.io/acme/reports", "--proposed", "--intent", declareIntent,
 		"--sign-key", "", "--device", "--trusted-root", "root.json")
-	if err != nil || !strings.HasSuffix(out, "accepted 3 ranges for reports 1.6.0, signed by ana@acme.com (https://accounts.google.com)\nrecord ghcr.io/acme/reports@sha256:c41e01234567...\n") {
+	if err != nil || !strings.HasSuffix(out, "accepted 3 ranges for reports 1.6.0, signed by ana@acme.com (https://accounts.google.com)\nrecord ghcr.io/acme/reports@sha256:c41e01234567…\n") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if got.Intent != declareIntent || !got.Signing.Device || got.Signing.TrustedRoot != "root.json" || got.Signing.Prompt == nil {
@@ -139,7 +139,7 @@ func TestAcceptRoutedPrintsRoute(t *testing.T) {
 	res := &app.AcceptResult{Plan: acceptPlanFixture(), Executed: true, State: impact.AcceptRouted, Record: "r@sha256:ab",
 		Reason: "waiting for the owner of reports: bob@acme.com", Signer: app.SignerView{Subject: "ana@acme.com"}}
 	out, _, err := runRoot(t, acceptedDeps(&got, res, nil), nil, "block", "publish", "service/r", "--proposed")
-	if err != nil || !strings.Contains(out, "routed: ana@acme.com is not the declared owner of reports; the acceptance is kept and waiting for the owner of reports: bob@acme.com\nrecord r@sha256:ab...\n") {
+	if err != nil || !strings.Contains(out, "routed: ana@acme.com is not the declared owner of reports; the acceptance is kept and waiting for the owner of reports: bob@acme.com\nrecord r@sha256:ab\n") {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }

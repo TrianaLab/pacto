@@ -5,9 +5,11 @@ hack/vendor-flux.sh. The render adds Pacto's labels (upstream labels win, so
 Flux's own selectors keep matching), helm.sh/resource-policy keep on every
 object (uninstalling Pacto or turning the value off leaves Flux and what it
 applied), the multi-tenancy lockdown on the kustomize and helm controllers, no
---events-addr (no notification-controller runs) and, on a binding, only the
-subjects among the vendored ServiceAccounts (upstream's crd-controller binding
-also names the controllers Pacto leaves out).
+--events-addr (no notification-controller runs), each controller image pinned
+by the digest VERSION records for its tag (no digest refuses to render: a
+controller never installs by tag) and, on a binding, only the subjects among
+the vendored ServiceAccounts (upstream's crd-controller binding also names the
+controllers Pacto leaves out).
 ponytail: the args edit assumes upstream keeps one container per controller
 Deployment; flux-vendor-check fails the bump if that changes.
 */}}
@@ -16,6 +18,7 @@ Deployment; flux-vendor-check fails the bump if that changes.
 {{- $lockdown := dict
   "kustomize-controller" (list "--no-cross-namespace-refs=true" "--default-service-account=default" "--no-remote-bases=true")
   "helm-controller" (list "--no-cross-namespace-refs=true" "--default-service-account=default") }}
+{{- $version := .Files.Get "files/flux/VERSION" }}
 {{- $accounts := list }}
 {{- range $path, $_ := .Files.Glob "files/flux/serviceaccount-*.yaml" }}
 {{- $accounts = append $accounts ($.Files.Get $path | fromYaml).metadata.name }}
@@ -38,6 +41,14 @@ Deployment; flux-vendor-check fails the bump if that changes.
 {{- if not (hasPrefix "--events-addr=" .) }}{{ $args = append $args . }}{{ end }}
 {{- end }}
 {{- $_ := set $c "args" (concat $args (get $lockdown $obj.metadata.name | default list)) }}
+{{- $pinned := "" }}
+{{- range regexFindAll "(?m)^image: \\S+$" $version -1 }}
+{{- if hasPrefix (printf "image: %s@" $c.image) . }}{{ $pinned = trimPrefix "image: " . }}{{ end }}
+{{- end }}
+{{- if not (regexMatch "@sha256:[0-9a-f]{64}$" $pinned) }}
+{{- fail (printf "files/flux/VERSION pins %s by no digest: rerun hack/vendor-flux.sh; Pacto never installs a Flux controller by tag" $c.image) }}
+{{- end }}
+{{- $_ := set $c "image" $pinned }}
 {{- end }}
 ---
 {{ toYaml $obj }}

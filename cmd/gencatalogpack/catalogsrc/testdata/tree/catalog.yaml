@@ -1,0 +1,14 @@
+# A two-interface catalog: postgresql (with classes) and queue (class-less),
+# one adapter each, the offering that binds it and every package.
+name: fixture-catalog
+entries:
+  - {name: postgresql, kind: interface, path: interfaces/postgresql, version: 1.0.0}
+  - {name: queue, kind: interface, path: interfaces/queue, version: 1.0.0}
+  - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.0.0, interface: postgresql, adapter: cloudnativepg}
+  - {name: queue-nats-jetstream, kind: adapter, path: adapters/queue/nats-jetstream, version: 1.0.0, interface: queue, adapter: natsJetstream}
+  - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.1.0}
+  - {name: queue, kind: offering, path: offerings/queue, version: 2.0.0}
+  - {name: postgresql, kind: package, path: interfaces/postgresql/crossplane, version: 2.0.0}
+  - {name: queue, kind: package, path: interfaces/queue/crossplane, version: 2.0.0}
+  - {name: postgresql-cloudnativepg, kind: package, path: adapters/postgresql/cloudnativepg/crossplane, version: 1.0.0}
+  - {name: queue-nats-jetstream, kind: package, path: adapters/queue/nats-jetstream/crossplane, version: 1.0.0}

@@ -112,7 +112,7 @@ func TestFleetReadMinterRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan error)
-	go func() { done <- m.run(ctx, tick) }()
+	go func() { done <- m.run(ctx, func(time.Duration) <-chan time.Time { return tick }) }()
 	tick <- time.Now()
 	cancel()
 	if err := <-done; err != nil || calls < 2 {

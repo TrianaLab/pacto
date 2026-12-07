@@ -1,17 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OIDC login",
-  "description": "The parameters of an OpenID Connect login in front of one route.",
+  "description": "The common core of an OpenID Connect login in front of one route: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["class", "identityProvider", "route"],
+  "required": ["identityProvider", "route"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the login is enforced: oidc puts the gateway's OpenID Connect login in front of the route.",
-      "enum": ["oidc"],
-      "x-pacto-tier": "contract"
-    },
     "identityProvider": {
       "type": "string",
       "description": "The identity provider users sign in with, one of the installation's allowed identity providers.",
@@ -32,6 +26,7 @@
       "type": "array",
       "description": "The claims a user's ID token must carry, each with the values it may take.",
       "maxItems": 8,
+      "default": [],
       "x-pacto-tier": "contract",
       "items": {
         "type": "object",
@@ -49,10 +44,16 @@
             "description": "The values the claim may take.",
             "minItems": 1,
             "maxItems": 16,
-            "items": {"type": "string", "maxLength": 128}
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
           }
         }
       }
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

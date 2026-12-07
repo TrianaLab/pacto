@@ -48,8 +48,8 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Start.Name() == "scratch" {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+	if err := FolderOnly(p.Change.Start); err != nil {
+		return block.Ref{}, err
 	}
 	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
@@ -66,6 +66,18 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 		return block.Ref{}, err
 	}
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
+}
+
+// FolderOnly refuses a service start whose plan only a folder publishes:
+// a new contract from scratch, whose files a person writes, reviews and
+// publishes with pacto publish. A draft server answers it at plan time in
+// place of a draft, so it never stores one no person can publish.
+func FolderOnly(s *block.Start) error {
+	if s.Name() != "scratch" {
+		return nil
+	}
+	return refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: "+
+		"write the plan's files, review them, then run pacto publish in that folder")
 }
 
 // accepts says c is an accept edit: its ranges are set, even empty when

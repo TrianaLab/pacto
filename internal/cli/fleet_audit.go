@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
@@ -87,8 +88,8 @@ func provenanceVerdict(p *app.ProvenanceChecker) func(ctx context.Context, path,
 func auditPaths(refs []string) []string {
 	var out []string
 	for _, r := range refs {
-		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, repoOf(r)) {
-			out = append(out, repoOf(r))
+		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, contract.OCIRepository(r)) {
+			out = append(out, contract.OCIRepository(r))
 		}
 	}
 	return out
@@ -257,7 +258,7 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdict func(ctx context.Context, path, digest string) string, store ociindex.CheckpointStore) (*auditlog.Reader, auditlog.Checker) {
 	paths := auditPaths(refs)
 	if statsRepo != "" {
-		paths = append(paths, repoOf(statsRepo))
+		paths = append(paths, contract.OCIRepository(statsRepo))
 	}
 	if len(paths) == 0 {
 		return nil, nil
@@ -273,7 +274,7 @@ func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdic
 // pacto evidence keygen seed) and loaded only when that key's signature
 // verifies. Nil when neither is set; one without the other is refused.
 func auditCheckpoints(v *viper.Viper) (ociindex.CheckpointStore, error) {
-	repo, keyPath := repoOf(strings.TrimSpace(v.GetString("dashboard.audit-checkpoints"))), v.GetString("dashboard.audit-checkpoint-key")
+	repo, keyPath := contract.OCIRepository(strings.TrimSpace(v.GetString("dashboard.audit-checkpoints"))), v.GetString("dashboard.audit-checkpoint-key")
 	switch {
 	case repo == "" && keyPath == "":
 		return nil, nil

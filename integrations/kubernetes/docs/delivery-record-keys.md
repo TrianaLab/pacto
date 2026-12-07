@@ -30,6 +30,11 @@ namespace that `dashboard.delivery.trust` names, as in
 `{configMap: delivery-trust, key: trust.yaml}`. Without it, records are read
 unchecked and every answer says it is partial.
 
+A key can be an ML-DSA public key from `pacto key generate --algorithm
+mlDsa65`. `requirePostQuantum: [record]` at the top of the file makes every
+record need an ML-DSA signature; see
+[Post-quantum readiness](../../post-quantum.md).
+
 The recorder also signs a record of each promote the manifest inspector
 refused, on the stream `apply-refusals/<domain or ->/<service>`. A key that
 names `streams` must also match those, for example with `apply-refusals/*/*`,

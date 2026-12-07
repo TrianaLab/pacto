@@ -25,7 +25,12 @@ before whenever the statement cannot be verified as complete and fresh. A
 plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and keeps
 gating every Application; `declared` needs this release's plugin image. On
 Flux, `adoption.flux.gate` holds a declared object with `spec.suspend` and the
-`pacto.trianalab.io/held` annotation while its impact reads blocked.
+`pacto.trianalab.io/held` annotation while its impact reads blocked. On Argo
+CD, when an Application's gate changes, the operator sets
+`argocd.argoproj.io/refresh: hard` on the live object once per gate value;
+with `registry` set its ClusterRole gains `patch` on Applications, narrowed by
+an admission policy to that annotation and its own
+`pacto.trianalab.io/gate-refreshed` mark.
 
 `pacto.trianalab.io/delivery: oci` raises an `adopt` Operation that switches
 the application's source to its signed deploy bundle after one person

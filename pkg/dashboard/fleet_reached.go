@@ -49,6 +49,40 @@ func (s *Server) attachReached(ctx context.Context, q *fleet.Query, svc fleet.Se
 	q.AttachReached(h, byContract, times, reason, unreadable)
 }
 
+// stageErrorBudgets reads, as the caller (deliveryFor), the error budget the
+// promoter last read on each Stage of service svc: what the caller may not
+// list makes it hidden or partial, never an empty answer.
+func (s *Server) stageErrorBudgets(ctx context.Context, svc fleet.ServiceKey) fleet.ServiceErrorBudgets {
+	out := fleet.ServiceErrorBudgets{Items: []fleet.StageErrorBudget{}}
+	if s.opts.Delivery == nil {
+		out.Read, out.Reason = fleet.BudgetsNotRead, "this host has no cluster to read delivery from"
+		return out
+	}
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		out.Read, out.Reason = fleet.BudgetsNotRead, err.Error()
+		return out
+	}
+	stages, _, l, err := s.lists(ctx, api, false)
+	switch {
+	case forbidden(err):
+		out.Read, out.Reason = fleet.BudgetsHidden, err.Error()
+		return out
+	case err != nil:
+		out.Read, out.Reason = fleet.BudgetsNotRead, "delivery could not be read: "+err.Error()
+		return out
+	case !l.everywhere && len(l.listed) == 0:
+		out.Read, out.Reason = fleet.BudgetsHidden, "you may not list Stages in any namespace"
+		return out
+	}
+	domain, name := fleet.ParseServiceKey(svc)
+	out.Read, out.Items, out.Unreadable = fleet.BudgetsRead, delivery.StageBudgets(stages, name, domain), l.Unreadable
+	if len(l.Unreadable) > 0 {
+		out.Read, out.Reason = fleet.BudgetsPartial, "some namespaces could not be read"
+	}
+	return out
+}
+
 // readHistories reads each of stages' histories and the digests each names
 // on its Stage; a Stage whose history cannot be read is named in unreadable.
 func readHistories(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject) (out []delivery.StageHistory, on []digestsOn, unreadable []string) {

@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -108,7 +108,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # pushes the built site to gh-pages
     # Serialises publishes from this workflow. Condition 2 keeps this job off the
     # release commit. A docs fix that merges while a release is still running can
     # still meet the release docs job on gh-pages, so `make docs-deploy` rebuilds on
@@ -143,7 +143,7 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: bash release/scripts/retry.sh go mod download
       - if: steps.gate.outputs.publish == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'npm'

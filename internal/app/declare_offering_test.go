@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
@@ -642,5 +643,25 @@ func TestDeclareClusterOfferingAccepted(t *testing.T) {
 	_, d := w.plan(t, w.offerReq(from))
 	if !envoffering.Produces(d.bundle.Contract) || len(envoffering.CheckBundle(d.bundle.FS)) != 0 {
 		t.Fatalf("%s %v", d.raw, d.files)
+	}
+}
+
+// TestAcceptOfferingRequiresPostQuantumProducer: under the one
+// requirePostQuantum rule (--require-post-quantum, or the installation's
+// blocks.requirePostQuantum) a contribution the classical installation key
+// signed is refused with PostQuantumSignatureRequired (sec-c P13b).
+func TestAcceptOfferingRequiresPostQuantumProducer(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	from, _ := w.xbucket(t, 2)
+	req := w.offerReq(from)
+	req.RequirePostQuantum = true
+	if de := w.planRefusal(t, req); de.Code != refusal.PostQuantumSignatureRequired || !strings.Contains(de.Message, "ML-DSA signatures on publisher") {
+		t.Fatalf("flag: %+v", de)
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{RequirePostQuantum: true}}})
+	_, err := w.svc.Declare(ctx, w.offerReq(from))
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.PostQuantumSignatureRequired {
+		t.Fatalf("installation: %v", err)
 	}
 }

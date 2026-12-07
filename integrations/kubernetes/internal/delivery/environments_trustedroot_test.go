@@ -231,6 +231,11 @@ func TestSyncTrustedRootRotatesSecretForKustomizationManagedPointer(t *testing.T
 	if ref := rootRefOf(pe.flux(t, "OCIRepository", "staging", "payments-staging")); ref != delivery.TrustedRootSecretName {
 		t.Fatalf("ref %q", ref)
 	}
+	// The Pacto in staging is tied to the staging rung, so production's
+	// placement adds no note for it and its Stage needs no patch.
+	if a := pe.stage(t, "production", "payments-production").Annotations; a["delivery.pacto.trianalab.io/placement-evidence"] != "each environment is a namespace of the same name" {
+		t.Fatalf("production placement annotations %v", a)
+	}
 }
 
 // failPatchOf is c failing every patch of an object named name.
@@ -396,7 +401,7 @@ func TestRetireDeletesTheRootWithTheLastPointer(t *testing.T) {
 	pe.pass(t)
 	for _, o := range pe.state(t).Objects {
 		if o.Kind == kindSecret && o.Namespace == "staging" {
-			if err := pe.r.deleteOwned(t.Context(), o); err != nil {
+			if err := pe.r.store().deleteOwned(t.Context(), o); err != nil {
 				t.Fatal(err)
 			}
 		}

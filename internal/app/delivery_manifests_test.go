@@ -132,7 +132,7 @@ func TestPlanSourcesAgreeOnInspection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := (planSources{d}).Manifests(ctx, *stage, dlB).Verdict()
+	got := (planSources{d: d}).Manifests(ctx, *stage, dlB).Verdict()
 	// The promoter-shaped source.
 	repo, _ := c.Resource(gvrOCIRepository).Namespace("prod").Get(ctx, "payments", metav1.GetOptions{})
 	kss, _ := d.kustomizations(ctx)
@@ -143,7 +143,7 @@ func TestPlanSourcesAgreeOnInspection(t *testing.T) {
 	}
 	// An applier the client cannot read is Unknown, and says why.
 	stage.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: "gone"}
-	if in := (planSources{d}).Manifests(ctx, *stage, dlB); in.Verdict().Result != delivery.Unknown || !strings.Contains(in.Unread[0], "the applier: ") {
+	if in := (planSources{d: d}).Manifests(ctx, *stage, dlB); in.Verdict().Result != delivery.Unknown || !strings.Contains(in.Unread[0], "the applier: ") {
 		t.Fatalf("unreadable applier: %+v", in)
 	}
 	// The applier object is read by its kind.

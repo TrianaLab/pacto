@@ -121,7 +121,7 @@ func TestCandidatesResolve(t *testing.T) {
 		}
 	}
 	l.Versions = append(l.Versions, CandidateVersion{Digest: cand3, Unreadable: "manifest unknown"})
-	if _, err := l.Resolve("3.0.0", ""); err == nil || !strings.Contains(err.Error(), "could not read every candidate (sha256:333333333333: manifest unknown)") {
+	if _, err := l.Resolve("3.0.0", ""); err == nil || !strings.Contains(err.Error(), "could not read every candidate (sha256:333333333333…: manifest unknown)") {
 		t.Fatalf("an unread candidate may be the same version: %v", err)
 	}
 	empty := CandidateVersions{Namespace: "prod", Stage: "payments", Versions: []CandidateVersion{}, Note: "nothing yet"}

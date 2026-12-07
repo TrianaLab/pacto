@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -23,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -33,14 +35,19 @@ func (o *Observer) observeConfigurationsDim(ctx context.Context, input CollectIn
 	var observations []evidence.Observation
 	var windowUpdates []ObservationWindowUpdate
 
+	var provisioned []string
 	for _, cfg := range input.Contract.Configurations {
 		subj := evidence.SubjectRef{Kind: kindConfiguration, Name: cfg.Name}
 
 		// Find binding for this configuration.
 		binding := findConfigBinding(input.ConfigBindings, cfg.Name)
 		if binding == nil {
-			// No binding -> Unsupported (Unknown) for required; optional configs emit nothing per spec.
-			if cfg.Required {
+			// No binding: a required configuration whose ref resolved is observed through its provisioning
+			// report, any other required one is Unsupported (Unknown); optional configs emit nothing per spec.
+			switch {
+			case cfg.Required && input.Provisioned != nil && cfg.Ref != "" && input.ConfigRefs[cfg.Name].Provider != nil:
+				provisioned = append(provisioned, cfg.Name)
+			case cfg.Required:
 				obs, _ := evidence.NewUnobserved(evidence.ConfigurationPresent, subj, evidence.Unsupported, prov)
 				observations = append(observations, obs)
 			}
@@ -60,7 +67,34 @@ func (o *Observer) observeConfigurationsDim(ctx context.Context, input CollectIn
 		}
 	}
 
-	return observations, windowUpdates
+	return append(observations, observeProvisioned(ctx, input, provisioned, prov, now)...), windowUpdates
+}
+
+// observeProvisioned observes the required configurations names, which no binding gives the workload (an
+// offering that gives it no keys, such as a route or a certificate), through the signed provisioning reports
+// the Evidence Server serves, read and matched to this revision, configuration and environment as every
+// fleet client reads them (fleet.ConfigurationsProvisioned). Reports read in part leave a configuration none
+// speaks for Failed (Unknown), with why.
+func observeProvisioned(ctx context.Context, input CollectInput, names []string, prov evidence.Provenance,
+	now time.Time) []evidence.Observation {
+	if len(names) == 0 {
+		return nil
+	}
+	raws, why := input.Provisioned(ctx)
+	out := fleet.ConfigurationsProvisioned(contract.OCIDomain(input.ContractRef), input.Contract, input.BundleDigest,
+		input.Environment, names, raws, now)
+	if why == "" {
+		return out
+	}
+	if len(why) > evidence.MaxObservationDetail {
+		why = strings.ToValidUTF8(why[:evidence.MaxObservationDetail], "")
+	}
+	for i, obs := range out {
+		if obs.Outcome != evidence.Observed {
+			out[i], _ = evidence.NewUnobservedDetail(evidence.ResourceProvisioned, obs.Subject, evidence.Failed, prov, why)
+		}
+	}
+	return out
 }
 
 // findConfigBinding locates the binding for a given configuration name.
@@ -84,7 +118,8 @@ func (o *Observer) observeSecretConfiguration(
 	prov evidence.Provenance,
 	now time.Time,
 ) (evidence.Observation, []ObservationWindowUpdate) {
-	// Metadata-only GET (INV-5 — Secret VALUES never enter operator memory), uncached: no Secret
+	// Metadata-only GET (INV-5: Secret data is never requested; the metadata, kubectl's last-applied
+	// annotation included, is dropped unread), uncached: no Secret
 	// informer starts, so a namespaced or name-scoped get grant is enough.
 	partial := &metav1.PartialObjectMetadata{}
 	partial.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Secret"))

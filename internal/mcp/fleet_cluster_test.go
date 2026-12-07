@@ -37,7 +37,7 @@ func twoClusterFleet(t *testing.T) *fleet.Query {
 
 func TestMCPFleetGetAmbiguousTargetKeyListsCandidates(t *testing.T) {
 	legacy := string(fleet.NewTargetKey("payments", "kubernetes", "payments"))
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(twoClusterFleet(t)), map[string]any{"target": legacy})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(twoClusterFleet(t), nil), map[string]any{"target": legacy})
 	if !res.IsError {
 		t.Fatal("an ambiguous target key is an error result, never a guess")
 	}

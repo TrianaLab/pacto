@@ -79,7 +79,7 @@ func main() {
 	flag.StringVar(&c.goldenPath, "golden-path", "", "The golden path the agent creates invoices from, oci://repo:version@digest")
 	flag.StringVar(&c.deployable, "deployable", "", "The digest of the deploy artifact CI published for invoices")
 	flag.StringVar(&c.contract, "contract", "", "The contract reference that deploy artifact runs")
-	flag.StringVar(&c.xr, "xr", "postgresqls.catalog.pacto.trianalab.io", "The XR resource when the plan names no kind yet")
+	flag.StringVar(&c.xr, "xr", "postgresqls.catalog.pacto.trianalab.io", "The XR resource when the plan names no kind yet: the postgresql interface's composite, whatever adapter its offering binds")
 	flag.StringVar(&c.conformance, "conformance", "pkg/block/testdata/conformance.yaml", "The cross-layer conformance table the refusal battery runs")
 	flag.StringVar(&c.fixtures, "fixtures", "", "The folder the battery's fixtures were rendered into and published from (published.json)")
 	flag.StringVar(&c.render, "render", "", "Render the battery's fixtures into this folder and exit")
@@ -356,7 +356,9 @@ func maxBytes(calls []agentmcp.Call) int {
 }
 
 // metricRow is one case in agent-infra-metrics.json, the file the evaluation
-// (#625) reads.
+// (#625) reads. CI keeps it per scenario as metrics/agent-infra.json and
+// metrics/agent-infra-refusals.json (scripts/ci/kind-scenario.sh), uploaded
+// as kind-agent-infra-metrics and kind-agent-infra-refusals-metrics.
 type metricRow struct {
 	Case    string          `json:"case"`
 	Outcome string          `json:"outcome"`

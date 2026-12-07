@@ -19,12 +19,13 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // fluxGateKinds are the Flux kinds the gate holds, by list kind.
@@ -47,10 +48,9 @@ var fluxGateKinds = []struct {
 // It writes with a merge patch and no field owner.
 type FluxGateReconciler struct {
 	Client client.Client
-	// GateSelector and GateNamespaceSelector declare the gate by object label
-	// or namespace label, as the adoptions statement reads them; nil declares
-	// none.
-	GateSelector, GateNamespaceSelector labels.Selector
+	// Scope declares the gate by object label or namespace label, as the
+	// adoptions statement reads it.
+	Scope declscope.Scope
 	// AllowUnverified lifts the hold on an unverified verdict
 	// (adoption.flux.allowUnverified).
 	AllowUnverified bool
@@ -58,7 +58,7 @@ type FluxGateReconciler struct {
 	Now             func() time.Time
 	Log             logr.Logger
 	// Tick, when set, replaces the ticker (tests).
-	Tick func(time.Duration) <-chan time.Time
+	Tick tick.Ticker
 
 	mu   sync.Mutex
 	last map[delivery.DeclaredObject]delivery.Adoption
@@ -67,21 +67,9 @@ type FluxGateReconciler struct {
 // Start resyncs at once, then on every tick until ctx ends. The manager runs a
 // plain Runnable only on the elected leader.
 func (g *FluxGateReconciler) Start(ctx context.Context) error {
-	tick := g.Tick
-	if tick == nil {
-		t := time.NewTicker(g.Interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(g.Interval)
-	for {
-		g.Resync(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	g.Resync(ctx)
+	tick.Every(ctx, g.Interval, g.Tick, nil, g.Resync)
+	return nil
 }
 
 // Last is what the latest resync read and did for o; false when it did not
@@ -128,16 +116,12 @@ func (g *FluxGateReconciler) Resync(ctx context.Context) {
 // selectedNamespaces is the set of namespaces the namespace selector matches,
 // empty without one.
 func (g *FluxGateReconciler) selectedNamespaces(ctx context.Context) (map[string]bool, error) {
-	out := map[string]bool{}
-	if g.GateNamespaceSelector == nil {
-		return out, nil
-	}
-	list := &unstructured.UnstructuredList{}
-	list.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "NamespaceList"})
-	if err := g.Client.List(ctx, list, client.MatchingLabelsSelector{Selector: g.GateNamespaceSelector}); err != nil {
+	items, err := g.Scope.Namespaces(ctx, g.Client)
+	if err != nil {
 		return nil, err
 	}
-	for _, ns := range list.Items {
+	out := map[string]bool{}
+	for _, ns := range items {
 		out[ns.GetName()] = true
 	}
 	return out, nil
@@ -151,7 +135,7 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 		return delivery.Adoption{}, false
 	}
 	o := delivery.DeclaredObject{Kind: kind, Namespace: u.GetNamespace(), Name: u.GetName()}
-	selected := g.GateSelector != nil && g.GateSelector.Matches(labels.Set(u.GetLabels()))
+	selected := g.Scope.Selected(u.GetLabels())
 	step, by, r := delivery.ParseDeclaration(o, u.GetAnnotations(), selected, selectedNS[o.Namespace])
 	held := u.GetAnnotations()[delivery.AnnotationHeld]
 	if step == delivery.AdoptionObserve {
@@ -169,16 +153,7 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 		a.GateReason += ": " + string(refusal.GateFailed)
 	}
 	suspended, _, _ := unstructured.NestedBool(u.Object, "spec", "suspend")
-	hold := a.Gate == delivery.GateVerdictBlocked || a.Gate == delivery.GateVerdictUnverified && !g.AllowUnverified
-	var patch map[string]any
-	switch {
-	case hold && suspended && held == "":
-		// A person suspended it: it is held already, and the hold stays theirs.
-	case hold && (!suspended || held != a.GateReason):
-		patch = holdPatch(a.GateReason)
-	case !hold && held != "":
-		patch = lift
-	}
+	patch := g.gatePatch(a, suspended, held)
 	if patch == nil {
 		return a, true
 	}
@@ -189,6 +164,21 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 	}
 	g.write(ctx, u, o, patch)
 	return a, true
+}
+
+// gatePatch is the write that holds or lifts an object judged a, suspended
+// or not and carrying Pacto's hold held, nil when it needs none.
+func (g *FluxGateReconciler) gatePatch(a delivery.Adoption, suspended bool, held string) map[string]any {
+	hold := a.Gate == delivery.GateVerdictBlocked || a.Gate == delivery.GateVerdictUnverified && !g.AllowUnverified
+	switch {
+	case hold && suspended && held == "":
+		// A person suspended it: it is held already, and the hold stays theirs.
+	case hold && (!suspended || held != a.GateReason):
+		return holdPatch(a.GateReason)
+	case !hold && held != "":
+		return lift
+	}
+	return nil
 }
 
 // lift removes Pacto's hold: spec.suspend back to its default and the

@@ -187,6 +187,25 @@ predicate:
   `status.publisher.policyAt`, keeps the last verified policy. A configured
   policy that never verified accepts only pinned signers.
 
+### The placement policy
+
+For explicit placement, a security owner signs a placement policy: an
+in-toto statement of predicate type `delivery.pacto.trianalab.io/placement/v1`
+signed by a `role: policy` key of `delivery.publishers.policySigners` and
+pushed as tag `placement` to the repository of the
+[signed delivery policy](#the-signed-delivery-policy).
+An older promoter keeps reading the delivery policy.
+
+```yaml
+predicate:
+  at: "2026-11-22T09:00:00Z"   # signed time; an older policy is ignored
+  rules:                       # first match wins
+    - name: payments-team
+      services: ["pay*"]       # empty places every service
+      environments: ["*"]
+      namespace: "{service}-{environment}"
+```
+
 ### Signer classes
 
 Every verified keyless signer carries a class and `classifiedBy`. The first

@@ -351,15 +351,12 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 		specialOf: map[ServiceKey]string{}, previewSubs: map[string]bool{}}
 	b.audience = q.audienceServices(mq.Audience)
 	for _, s := range q.snap.Services {
-		if !s.Template && b.audience.has(s.Key) {
+		if !s.Template && s.listed() && b.audience.has(s.Key) {
 			b.services = append(b.services, s)
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool {
-		s := q.snap.Services[k]
-		return s != nil && !s.Template && b.audience.has(k)
-	})
+	b.edges = q.dependencyEdges(func(k ServiceKey) bool { return q.populationService(k) && b.audience.has(k) })
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++

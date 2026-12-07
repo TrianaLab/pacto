@@ -41,6 +41,10 @@ func (cliRegistry) Annotations(context.Context, string) (map[string]string, erro
 	return map[string]string{delivery.ContractAnnotation: "oci://reg/pactos/payments@" + cliC}, nil
 }
 
+func (cliRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (cliRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	return "", nil, errors.New("no layer")
 }
@@ -167,7 +171,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", "", nil, d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -184,7 +188,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", "", nil, retry)(nil)
+	again := deliveryClientsFor(nil, "", "", nil, nil, nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -198,6 +202,22 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 	expect(t, servedVersions(none)() == nil, "discovery failed")
 	none.served = func(*rest.Config, string) (bool, error) { return false, nil }
 	expect(t, servedVersions(none)() == nil, "served at neither")
+}
+
+// TestDeliveryClientReadsTheClusterIDAsTheServer: the MCP delivery clients
+// read the cluster's id with the server's credentials, so a caller whose
+// token may not read kube-system plans the cluster the promoter binds.
+func TestDeliveryClientReadsTheClusterIDAsTheServer(t *testing.T) {
+	d := deliveryDeps("agent", nil)
+	d.clusterConfig = func() (*rest.Config, error) { return &rest.Config{Host: "https://k8s"}, nil }
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace",
+		"metadata": map[string]any{"name": "kube-system", "uid": "uid-server"}}}
+	d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) {
+		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns), nil
+	}
+	c := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	id, ok := c.ClusterID(t.Context())
+	expect(t, ok && id == "uid-server", "cluster id %q %v", id, ok)
 }
 
 func runDelivery(t *testing.T, d deps, format string, args ...string) (string, error) {
@@ -975,7 +995,7 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		Unknown: []string{"ProvisionTooLarge: 22 changes"},
 	}}})
 	for _, want := range []string{
-		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive\n",
 		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
 		"provision: unknown: ProvisionTooLarge: 22 changes\n",
 	} {
@@ -986,18 +1006,23 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 }
 
 // TestSnippetOutsidePlatform: the plan prints what the workload adds to
-// read the connection Secret of a resource it creates on the workload's
-// cluster, and nothing for a control-plane one or another action.
+// read the connection a resource it creates gives (the Secret its offering's
+// outputs declare, key by key when a keyMap renames keys), and nothing for
+// one whose offering declares none or another action.
 func TestSnippetOutsidePlatform(t *testing.T) {
 	var b strings.Builder
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
-		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql"},
-		{Action: "create", Namespace: "team-billing", Name: "invoices-queue-staging", Offering: "queue", RendersOn: "control-plane"},
-		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
+			Connection: &delivery.Connection{Secret: "invoices-database-staging-app"}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-auth-staging", Offering: "oidc-auth",
+			Connection: &delivery.Connection{Secret: "a", Keys: []delivery.ConnectionKey{{Name: "secret", Key: "client-secret"}}}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-route-staging", Offering: "http-route"},
+		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Connection: &delivery.Connection{Secret: "c"}},
 	}}}})
 	out := b.String()
-	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
-		strings.Count(out, "provision: wire:") != 1 {
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging-app}}] on the workload's container in team-billing") ||
+		!strings.Contains(out, "provision: wire: env: [{name: secret, valueFrom: {secretKeyRef: {name: a, key: client-secret}}}] on the workload's container") ||
+		strings.Count(out, "provision: wire:") != 2 {
 		t.Fatalf("got:\n%s", out)
 	}
 }

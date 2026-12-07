@@ -91,6 +91,9 @@ const (
 	needs24         = "NEEDS_PACTO_2_4" // a 2.4-only part in an older contract
 	needs25         = "NEEDS_PACTO_2_5" // a 2.5-only part in an older contract
 	unmet           = "GUARANTEE_UNMET" // a requirement the provider bundle does not meet
+	needs26         = "NEEDS_PACTO_2_6" // a 2.6-only part in an older contract
+	invalidIface    = "InterfaceInvalid"
+	taxonomy        = "InterfaceTaxonomyUnknown"
 )
 
 var fieldCoverageCases = []fcCase{
@@ -620,6 +623,90 @@ var fieldCoverageCases = []fcCase{
 	invalid("metadata/invalid", parseError, set("metadata", "gold")),
 	valid("extensions/valid", set("extensions.acme", map[string]any{"nested": []any{1, "two"}})),
 	invalid("extensions/invalid", parseError, set("extensions", "acme")),
+
+	valid("interface/valid", iface()...),
+	invalid("interface/invalid", invalidIface, iface(set("configurations.1.schema", "interface/open-core.json"))...),
+	invalid("interface/offering-beside", schemaViolation, iface(set("service.offering", "postgresql"))...),
+	invalid("interface/needs-2.6", needs26, iface(v25()...)...),
+	valid("interface.apiVersion/valid", iface(set("interface.apiVersion", "catalog.pacto.trianalab.io/v1"))...),
+	invalid("interface.apiVersion/invalid", schemaViolation, iface(set("interface.apiVersion", "v1"))...),
+	valid("interface.kind/valid", iface(set("interface.kind", "PostgreSQL"))...),
+	invalid("interface.kind/invalid", schemaViolation, iface(set("interface.kind", "postgres"))...),
+	valid("interface.xrd/valid", iface(set("interface.xrd", "interface/xrd.yaml"))...),
+	invalid("interface.xrd/invalid", invalidIface, iface(set("interface.xrd", "interface/missing.yaml"))...),
+	valid("interface.category/valid", iface(set("interface.category", "database"))...),
+	invalid("interface.category/invalid", taxonomy, iface(set("interface.category", "datastore"))...),
+	valid("interface.category=database", iface(set("interface.category", "database"), set("interface.family", "relational"))...),
+	valid("interface.category=cache", iface(set("interface.category", "cache"), set("interface.family", "keyValue"))...),
+	valid("interface.category=messaging", iface(set("interface.category", "messaging"), set("interface.family", "queue"))...),
+	valid("interface.category=storage", iface(set("interface.category", "storage"), set("interface.family", "object"))...),
+	valid("interface.category=network", iface(set("interface.category", "network"), set("interface.family", "route"))...),
+	valid("interface.category=identity", iface(set("interface.category", "identity"), set("interface.family", "authentication"))...),
+	valid("interface.category=security", iface(set("interface.category", "security"), set("interface.family", "secrets"))...),
+	valid("interface.category=observability", iface(set("interface.category", "observability"), set("interface.family", "telemetry"))...),
+	valid("interface.category=compute", iface(set("interface.category", "compute"), set("interface.family", "cluster"))...),
+	valid("interface.category=ai", iface(set("interface.category", "ai"), set("interface.family", "model"))...),
+	valid("interface.category=platform", iface(set("interface.category", "platform"), set("interface.family", "controlPlane"))...),
+	valid("interface.family/valid", iface(set("interface.family", "document"))...),
+	invalid("interface.family/invalid", taxonomy, iface(set("interface.family", "stream"))...),
+	valid("interface.outputs/valid", iface(del("interface.outputs.keys"))...),
+	invalid("interface.outputs/invalid", schemaViolation, iface(set("interface.outputs", map[string]any{}))...),
+	valid("interface.outputs.keys/valid", iface(set("interface.outputs.keys", []any{"uri", "tls.crt"}))...),
+	invalid("interface.outputs.keys/invalid", schemaViolation, iface(set("interface.outputs.keys", []any{"uri", "uri"}))...),
+	valid("interface.outputs.keys[]/valid", iface(set("interface.outputs.keys.0", "host"))...),
+	invalid("interface.outputs.keys[]/invalid", schemaViolation, iface(set("interface.outputs.keys.0", "a b"))...),
+	valid("interface.outputs.status/valid", iface(del("interface.outputs.status"))...),
+	invalid("interface.outputs.status/invalid", invalidIface, iface(set("interface.outputs.status.1", map[string]any{"path": "restored", "required": false}))...),
+	valid("interface.outputs.status[]/valid", iface(set("interface.outputs.status.0", map[string]any{"path": "secretName", "required": false}))...),
+	invalid("interface.outputs.status[]/invalid", schemaViolation, iface(set("interface.outputs.status.0", map[string]any{"path": "secretName"}))...),
+	valid("interface.outputs.status[].path/valid", iface(set("interface.outputs.status.0.path", "secretName"))...),
+	invalid("interface.outputs.status[].path/invalid", schemaViolation, iface(set("interface.outputs.status.0.path", "secret name"))...),
+	valid("interface.outputs.status[].required/valid", iface(set("interface.outputs.status.0.required", false))...),
+	invalid("interface.outputs.status[].required/invalid", parseError, iface(set("interface.outputs.status.0.required", "always"))...),
+	valid("interface.outputs.status[].echoes/valid", iface(set("interface.outputs.status.0.echoes", "storageGi"))...),
+	invalid("interface.outputs.status[].echoes/invalid", invalidIface, iface(set("interface.outputs.status.0.echoes", "restore"))...),
+	valid("interface.conditions/valid", iface(set("interface.conditions", []any{"Ready", "Synced"}))...),
+	invalid("interface.conditions/invalid", schemaViolation, iface(set("interface.conditions", []any{"Synced"}))...),
+	valid("interface.conditions[]/valid", iface(set("interface.conditions.0", "Ready"))...),
+	invalid("interface.conditions[]/invalid", schemaViolation, iface(set("interface.conditions", []any{"Ready", "synced"}))...),
+	valid("interface.creates/valid", iface(set("interface.creates", []any{map[string]any{"group": "rds.aws.upbound.io"}}))...),
+	invalid("interface.creates/invalid", schemaViolation, iface(set("interface.creates", []any{}))...),
+	valid("interface.creates[]/valid", iface(set("interface.creates.0", map[string]any{"group": "postgresql.cnpg.io", "kind": "Cluster"}))...),
+	invalid("interface.creates[]/invalid", schemaViolation, iface(set("interface.creates.0", map[string]any{"kind": "Cluster"}))...),
+	invalid("interface.creates[]/core-secret", "ProducerResourceNotAllowed", iface(set("interface.creates.0", map[string]any{"group": "", "kind": "Secret"}))...),
+	valid("interface.creates[].group/valid", iface(set("interface.creates.0.group", ""))...),
+	invalid("interface.creates[].group/invalid", schemaViolation, iface(set("interface.creates.0.group", "Bad_Group"))...),
+	valid("interface.creates[].kind/valid", iface(set("interface.creates.0.kind", "Cluster"))...),
+	invalid("interface.creates[].kind/invalid", schemaViolation, iface(set("interface.creates.0.kind", "cluster"))...),
+	valid("service.implements/valid", set("service.implements", map[string]any{"ref": interfaceRef})),
+	invalid("service.implements/invalid", schemaViolation, iface(set("service.implements", map[string]any{"ref": interfaceRef}))...),
+	invalid("service.implements/needs-2.6", needs26, append(v25(), set("service.implements", map[string]any{"ref": interfaceRef}))...),
+	valid("service.implements.ref/valid", set("service.implements", map[string]any{"ref": "oci://registry.acme.io/catalog/interfaces/postgresql:1.0.0"})),
+	invalid("service.implements.ref/invalid", schemaViolation, set("service.implements", map[string]any{"ref": ""})),
+	valid("service.implements.adapter/valid", del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
+	invalid("service.implements.adapter/invalid", schemaViolation, del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "aws-rds"})),
+	invalid("service.implements.adapter/offering-beside", schemaViolation, set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
+}
+
+// interfaceRef is a canonical interface pinned by digest.
+const interfaceRef = "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// iface turns the base contract into a canonical interface: no offering, a
+// provisioning core and the interface block over the embedded XRD, then
+// applies more.
+func iface(more ...fcOp) []fcOp {
+	return append([]fcOp{del("service.offering"),
+		set("configurations.1", map[string]any{"name": "provisioning", "schema": "interface/core.json", "required": false}),
+		set("interface", map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL", "xrd": "interface/xrd.yaml",
+			"category": "database", "family": "relational",
+			"outputs":    map[string]any{"keys": []any{"uri"}, "status": []any{map[string]any{"path": "secretName", "required": true}}},
+			"conditions": []any{"Ready"}, "creates": []any{map[string]any{"group": "postgresql.cnpg.io"}}})}, more...)
+}
+
+// v25 turns the base contract into 2.5, removing the 2.6-only fields it
+// declares.
+func v25() []fcOp {
+	return []fcOp{set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("publish.artifacts.3.scan")}
 }
 
 // envOffering is an environment offering the bundle's env-offering folder
@@ -849,6 +936,15 @@ var fieldCoverageFiles = map[string]string{
 	"plain-offering/configuration/schema.json": `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string"},"size":{"type":"integer"}}}`,
 	"ledger/pacto.yaml": "pactoVersion: \"2.2\"\nservice:\n  name: ledger\n  version: 1.0.0\ninterfaces:\n  - name: events\n    type: asyncapi\n    ref: events.yaml\n" +
 		"    guarantees: {delivery: at-least-once, ordering: per-key, dedupeWindow: 10m, retention: 168h, idempotent: true, timeout: 2s}\n",
+	"interface/core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
+		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},` +
+		`"storageGi":{"type":"integer","default":10,"x-pacto-tier":"tunable"},"extensions":{"type":"object"}}}`,
+	"interface/open-core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
+		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"}}}`,
+	"interface/xrd.yaml": "apiVersion: apiextensions.crossplane.io/v2\nkind: CompositeResourceDefinition\nmetadata: {name: postgresqls.catalog.pacto.trianalab.io}\n" +
+		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: PostgreSQL, plural: postgresqls}\n  versions:\n    - name: v1\n      schema:\n        openAPIV3Schema:\n" +
+		"          type: object\n          properties:\n            spec: {type: object, properties: {storageGi: {type: integer}}}\n" +
+		"            status: {type: object, properties: {secretName: {type: string}}}\n",
 	"policy/strict.json": `{"type":"object","required":["service"],"properties":{"service":{"required":["owner"],"properties":{"owner":{"required":["oncall"]}}}}}`,
 }
 

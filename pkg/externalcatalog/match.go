@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/externalid"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -67,8 +68,6 @@ func (h HostPort) String() string {
 	return net.JoinHostPort(h.Host, h.Port)
 }
 
-var labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 // NormalizeHost reads the hosts a configuration value names: a URL, a JDBC
 // URL, a host:port or a comma-separated seed list. It keeps the lower-cased
 // host and port and drops everything else. A value that does not parse, an IP
@@ -107,7 +106,7 @@ func externalHost(host string) bool {
 		return false
 	}
 	for _, l := range labels {
-		if l == "svc" || !labelRE.MatchString(l) {
+		if l == "svc" || !k8sname.Label(l) {
 			return false
 		}
 	}

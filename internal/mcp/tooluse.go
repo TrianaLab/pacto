@@ -15,6 +15,10 @@ var toolUse = map[string]string{
 		"Use pacto_block_check instead when you only need whether the values fit.",
 	"pacto_block_publish": "Use it when a person reviewed the plan pacto_block_plan answered and you write its draft. " +
 		"Use pacto_block_plan instead when you have no intent digest yet.",
+	"pacto_block_drafts": "Use it when you follow up the drafts you planned and need which still wait for a person. " +
+		"Use pacto_block_plan instead when you need a new draft.",
+	"pacto_block_withdraw": "Use it when a draft you planned is wrong or no longer needed, so no person publishes it. " +
+		"Use pacto_block_plan instead when you need a corrected draft.",
 	"pacto_block_test": "Use it when a block is about to be consumed or accepted and its conformance must be judged. " +
 		"Use pacto_block_check instead when you judge one consumer's values.",
 	"pacto_capabilities": "Use it when you need the tools and modes this server serves before you plan a call. Use pacto_schema instead when you need the contract format.",

@@ -276,6 +276,7 @@ func (s *RecordStore) write(ctx context.Context, bundle []byte, st delivery.Stat
 		deliveryrecord.AnnStream:        chain.Stream,
 		deliveryrecord.AnnSeq:           strconv.FormatInt(chain.Seq, 10),
 	}
+	maps.Copy(ann, deliveryrecord.IndexAnnotations(st))
 	build := func(p *place) ocireferrer.Artifact {
 		subject, a := p.desc, maps.Clone(ann)
 		a[deliveryrecord.AnnRegistryMode] = string(p.mode)

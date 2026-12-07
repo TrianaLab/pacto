@@ -224,15 +224,6 @@ func TestViewerCacheKeyHoldsCluster(t *testing.T) {
 	if _, err := v.Query(context.Background(), alice, q); err != nil || eu.count() != 2 || us.count() != 2 {
 		t.Errorf("a second request asked again: eu %v, us %v, %v", eu.asked, us.asked, err)
 	}
-	keys := 0
-	for k := range v.answers {
-		if strings.HasSuffix(k, "\x01prod") && (strings.HasPrefix(k, "uid-eu\x01") || strings.HasPrefix(k, "uid-us\x01")) {
-			keys++
-		}
-	}
-	if keys != 2 {
-		t.Errorf("verdicts %v", v.answers)
-	}
 }
 
 func TestViewerShortcutNeedsEveryCluster(t *testing.T) {

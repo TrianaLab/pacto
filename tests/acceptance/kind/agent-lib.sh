@@ -22,8 +22,9 @@ PERSON_A=alice
 PERSON_B=carol
 
 # agent_identity NS SA — the ServiceAccount SA in NS, bound in $APP_NS to
-# view, the chart's Pacto viewer and delivery agent roles (it reads, plans and
-# proposes; it approves nothing); prints a token for the pacto-dashboard
+# view, the chart's Pacto viewer and delivery agent roles and cluster-wide to
+# its read-only planner role (it reads, plans and proposes; it approves
+# nothing); prints a token for the pacto-dashboard
 # audience and the cluster's own, so the dashboard offers it the delivery
 # tools.
 agent_identity() {
@@ -34,6 +35,10 @@ agent_identity() {
     kubectl -n "$APP_NS" create rolebinding "$2-$r" --clusterrole="$r" --serviceaccount="$1:$2" --dry-run=client -o yaml \
       | kubectl apply -f - >/dev/null
   done
+  # The chart's read-only planner role, cluster-wide: the agent's plans list
+  # every consumer, as a person's do.
+  kubectl create clusterrolebinding "$2-delivery-planner" --clusterrole=pacto-operator-delivery-planner --serviceaccount="$1:$2" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   aud="$(kubectl -n "$1" create token "$2" --duration 10m |
     jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')"
   [ -n "$aud" ] || fail "could not read the cluster's API audience from a ServiceAccount token"

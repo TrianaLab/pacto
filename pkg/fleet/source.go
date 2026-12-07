@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -171,6 +172,13 @@ type Collection struct {
 	// Installation is what a child installation answered a federated read
 	// (a pacto-installation source), nil when it was not read.
 	Installation *FederationAnswer
+	// PlatformMap is the platform map the installation publishes, nil when
+	// the source read none: fleet resolves interface references through it.
+	PlatformMap *block.PlatformMap
+	// Brownfield are the composite kinds the cluster defines, each with the
+	// hashes of its XRD and Compositions as the cluster holds them now: what
+	// a brownfield conformance proof is judged against for drift.
+	Brownfield []BrownfieldTarget
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external
@@ -186,6 +194,11 @@ type Collection struct {
 	// workloads reference, names only, never a value. [Build] joins a
 	// managed resource's connection Secret to the workloads that use it.
 	SecretRefs []RawSecretRef
+	// OfferingResources are the instances of a platform API a source read
+	// (a Crossplane XR or claim), names only. [Build] lists each under the
+	// offering its API backs and joins its connection Secrets to the
+	// workloads that reference them.
+	OfferingResources []RawOfferingResource
 	// InferredServices are workloads no contract describes. [Build] makes each
 	// an inferred service and never a target, so it never counts in
 	// compliance, link or target tallies. Their cluster is [Collection.Cluster].
@@ -403,7 +416,8 @@ type RawManagedResource struct {
 }
 
 // RawSecretRef is one Secret name the pod template of a workload (Kind,
-// Name) in Namespace references, read on Cluster: a name only, never a value.
+// Name) in Namespace references, read on Cluster, and the key it reads
+// when it reads one by name: names only, never a value.
 type RawSecretRef struct {
 	Cluster     string `json:"cluster,omitempty"`
 	ClusterName string `json:"clusterName,omitempty"`
@@ -411,6 +425,28 @@ type RawSecretRef struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Secret      string `json:"secret"`
+	// Key is one adapter-prefixed key of Secret the workload reads by name
+	// (an env secretKeyRef or a volume item), or "*" when it reads every key
+	// (envFrom, or a volume with no items): a name only, never a value. Empty
+	// on the ref that says the workload references the Secret at all.
+	Key string `json:"key,omitempty"`
+}
+
+// RawOfferingResource is one instance of a platform API a source read: a
+// Crossplane XR or claim of the XRD that backs Offering (its slug), names
+// only. Type is its <group>/<Kind>; Ready the status of its Ready
+// condition, True or False, empty when it reports none; ConnectionSecrets
+// the <namespace>/<name> of the Secrets it writes its connection to.
+type RawOfferingResource struct {
+	Offering          string     `json:"offering"`
+	Type              string     `json:"type"`
+	Cluster           string     `json:"cluster,omitempty"`
+	ClusterName       string     `json:"clusterName,omitempty"`
+	Namespace         string     `json:"namespace,omitempty"`
+	Name              string     `json:"name"`
+	Ready             string     `json:"ready,omitempty"`
+	ConnectionSecrets []string   `json:"connectionSecrets,omitempty"`
+	ObservedAt        *time.Time `json:"observedAt,omitempty"`
 }
 
 // RawProvisioning is one provider report about the resource a consumer

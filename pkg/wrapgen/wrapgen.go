@@ -10,6 +10,7 @@ package wrapgen
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -384,7 +386,7 @@ func (w *wrap) scrubAll() {
 	for _, r := range w.res {
 		o := w.tree[r.name].(map[string]any)
 		kind, _ := o["kind"].(string)
-		for _, k := range sortedKeys(o) {
+		for _, k := range slices.Sorted(maps.Keys(o)) {
 			secret := kind == "Secret" && (k == "data" || k == "stringData")
 			heuristic := kind == "ConfigMap" && k == "data"
 			w.visit(r, o, k, []string{r.name}, 1, secret, heuristic)
@@ -397,7 +399,7 @@ func (w *wrap) scrubAll() {
 func (w *wrap) scrub(r *resource, node any, path []string, rel int, forced, heuristic bool) {
 	switch n := node.(type) {
 	case map[string]any:
-		for _, k := range sortedKeys(n) {
+		for _, k := range slices.Sorted(maps.Keys(n)) {
 			w.visit(r, n, k, path, rel, forced, heuristic)
 		}
 	case []any:
@@ -473,9 +475,9 @@ func (w *wrap) secret(r *resource, path []string, rel int) {
 	id := w.secretID(path)
 	name, key, to := w.name+"-wrap-secrets", id, path[rel:]
 	if own := w.src.Kind == KindObjects && len(path) == 3 && (path[1] == "data" || path[1] == "stringData"); own &&
-		lookupString(w.tree, r.name, "kind") == "Secret" {
+		anypath.String(w.tree, r.name, "kind") == "Secret" {
 		// the Secret's own value, read back from that Secret
-		name, key, to = lookupString(w.tree, r.name, "metadata", "name"), path[2], []string{"data", path[2]}
+		name, key, to = anypath.String(w.tree, r.name, "metadata", "name"), path[2], []string{"data", path[2]}
 	}
 	w.secrets[id] = map[string]any{"type": "object", "writeOnly": true, "additionalProperties": false,
 		"properties": map[string]any{"secretKeyRef": map[string]any{"type": "object", "additionalProperties": false,
@@ -485,25 +487,23 @@ func (w *wrap) secret(r *resource, path []string, rel int) {
 	from := "spec." + secretsProperty + "." + id + ".secretKeyRef."
 	i := strconv.Itoa(len(r.refs))
 	if w.src.Kind == KindHelm {
+		// A namespaced Release (helm.m.crossplane.io) reads the Secret from its
+		// own namespace: its secretKeyRef declares no namespace field.
 		r.refs = append(r.refs, map[string]any{"name": helmPath(to),
-			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "namespace": r.ns, "key": key}}})
+			"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": name, "key": key}}})
 		r.secrets = append(r.secrets, patch(from+"name", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.name"),
 			patch(from+"key", "spec.forProvider.set["+i+"].valueFrom.secretKeyRef.key"))
 		return
 	}
 	// ponytail: a value outside a Secret arrives as the Secret's base64 data;
 	// the render-versus-running compare reports it before anything is managed.
+	// Unlike the Release's secretKeyRef, a namespaced Object's patchesFrom
+	// declares namespace (provider-kubernetes v1.4.1, see testdata/crds).
 	r.refs = append(r.refs, map[string]any{"toFieldPath": fieldPath(to),
 		"patchesFrom": map[string]any{"apiVersion": "v1", "kind": "Secret", "name": name, "namespace": r.ns, "fieldPath": fieldPath([]string{"data", key})}})
 	keyPatch := patch(from+"key", "spec.references["+i+"].patchesFrom.fieldPath")
 	keyPatch["transforms"] = []any{map[string]any{"type": "string", "string": map[string]any{"type": "Format", "fmt": "data.%s"}}}
 	r.secrets = append(r.secrets, patch(from+"name", "spec.references["+i+"].patchesFrom.name"), keyPatch)
-}
-
-func lookupString(tree map[string]any, segs ...string) string {
-	v, _ := lookup(tree, segs)
-	s, _ := v.(string)
-	return s
 }
 
 var nonLabel = regexp.MustCompile(`[^a-z0-9]+`)
@@ -671,15 +671,6 @@ func insert(props map[string]any, segs []string, node map[string]any) {
 	props[segs[len(segs)-1]] = node
 }
 
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 var plainSegment = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // fieldPath joins segments as a field path: [n] for an index, [key] for a
@@ -768,7 +759,7 @@ func (w *wrap) files() map[string][]byte {
 // A kind no offering may create is left out, so the kernel refuses it once.
 func (w *wrap) producers(files map[string][]byte) []byte {
 	found, _ := producer.Inventory(files, nil) // a wrap's Release names no chart URL, so none is read
-	var b producer.Binding
+	b := producer.Binding{Adopts: true}        // a wrap adopts what already runs
 	for _, f := range found {
 		g := producer.GVK{Group: f.Group, Kind: f.Kind}
 		if producer.Denied(g) == "" && !slices.Contains(b.Creates, g) {

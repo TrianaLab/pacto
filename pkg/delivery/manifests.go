@@ -6,8 +6,6 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,11 +16,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // GateManifests refuses a promote whose deploy artifact reaches outside the
@@ -194,7 +194,7 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 	switch refKind(ref) {
 	case ApplierHelmRelease:
 		t.HelmRelease = ref.Name
-		t.judgeApplier("HelmRelease "+ref.Name, str(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
+		t.judgeApplier("HelmRelease "+ref.Name, anypath.String(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
 	case ApplierArgoCD:
 		transforms := present(applier, []string{"spec", "source", "helm"}, []string{"spec", "source", "kustomize"}, []string{"spec", "source", "plugin"},
 			[]string{"spec", "source", "directory", "jsonnet"})
@@ -203,8 +203,8 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 			// values the inspector reads; it transforms nothing else.
 			transforms, t.valuesChart = slices.DeleteFunc(transforms, func(f string) bool { return f == "spec.source.helm" }), true
 		}
-		t.judgeApplier("Application "+ref.Name, str(applier, "spec", "destination", "namespace"), transforms)
-		t.Path = cleanPath(str(applier, "spec", "source", "path"))
+		t.judgeApplier("Application "+ref.Name, anypath.String(applier, "spec", "destination", "namespace"), transforms)
+		t.Path = cleanPath(anypath.String(applier, "spec", "source", "path"))
 	default:
 		t.judgeKustomizations(ref.Name, ks, ksErr)
 	}
@@ -262,27 +262,11 @@ func (t *ManifestTarget) judgeApplier(what, targetNS string, transforms []string
 	}
 }
 
-// field is the value at path in obj, nil when absent.
-func field(obj map[string]any, path ...string) any {
-	var cur any = obj
-	for _, p := range path {
-		m, _ := cur.(map[string]any)
-		cur = m[p]
-	}
-	return cur
-}
-
-// str is the string at path in obj, "" when absent.
-func str(obj map[string]any, path ...string) string {
-	s, _ := field(obj, path...).(string)
-	return s
-}
-
 // present lists, dotted, the paths set in obj.
 func present(obj map[string]any, paths ...[]string) []string {
 	var out []string
 	for _, p := range paths {
-		if field(obj, p...) != nil {
+		if anypath.Get(obj, p...) != nil {
 			out = append(out, strings.Join(p, "."))
 		}
 	}
@@ -362,8 +346,7 @@ func (in *ManifestInspection) readChartValues(files []tarFile, target ManifestTa
 			in.Unread = append(in.Unread, target.ValuesFile+" in this version is not valid YAML")
 			return
 		}
-		sum := sha256.Sum256(f.data)
-		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, "sha256:"+hex.EncodeToString(sum[:]), values
+		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, digest.Of(f.data), values
 	case target.HelmRelease != "" && target.Environment != "":
 		if _, ok := file(envFile); ok {
 			in.Unread = append(in.Unread, "the chart carries "+envFile+", and HelmRelease "+target.HelmRelease+
@@ -1041,6 +1024,20 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 	return InspectArtifact(mediaType, layer, target, scope)
 }
 
+// connectionRefusal is why the connection patch Pacto writes on a managed
+// Stage's Kustomization cannot name a container of the workload the version
+// renders (ConnectionPatchOf): ambiguous, or its containers or Secrets
+// unread. Nil when it can, gives
+// no Secret, or Pacto writes none: a chart is applied by a HelmRelease,
+// which takes no patch.
+func connectionRefusal(in PlanInput, ins ManifestInspection) *refusal.Refusal {
+	if !in.Managed || ins.Artifact == "chart" {
+		return nil
+	}
+	_, r := ConnectionPatchOf(in.Stage.Service, in.Stage.WorkloadOf(), in.To, in.Stage.Environment, func() ManifestInspection { return ins })
+	return r
+}
+
 // manifestsGate judges pacto.manifests with in.Manifests, which it calls only
 // here, after pacto.published did not fail and pacto.applier passed. A Fail
 // rejects. An Unknown with an unknown publication asks one question naming
@@ -1052,7 +1049,21 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 func manifestsGate(ctx context.Context, in PlanInput, p *Plan, pub Verdict) (ManifestInspection, bool, string) {
 	ins := in.Manifests(ctx)
 	ins.RefuseInfra = in.RefuseRawInfra
+	// Containers Pacto cannot read are unread like any other part of the
+	// version: the verdict is Unknown, for a person, never a patch left out.
+	r := connectionRefusal(in, ins)
+	if r != nil && r.Code == refusal.ConnectionContainersUnread {
+		ins.Unread = append(ins.Unread, r.Message)
+	}
 	v := ins.Verdict()
+	switch {
+	case r == nil || v.Result == Fail:
+	case r.Code == refusal.ConnectionContainerAmbiguous:
+		v.Result, v.Message = Fail, r.Message
+		v.Citation["refused"], v.Citation["code"], v.Citation["next"] = r.Message, string(r.Code), r.CLI
+	case v.Citation["code"] == "":
+		v.Citation["code"], v.Citation["next"] = string(r.Code), r.CLI
+	}
 	p.Verdicts = append(p.Verdicts, v)
 	switch v.Result {
 	case Fail:

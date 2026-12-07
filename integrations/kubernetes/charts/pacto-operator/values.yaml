@@ -41,6 +41,14 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
+# -- Algorithm of the installation key the operator creates, which signs the
+# target snapshot, the provider adapter's reports and the member link hello:
+# `ed25519` or a post-quantum ML-DSA key (FIPS 204), `mlDsa44`, `mlDsa65`
+# or `mlDsa87`. ML-DSA keys and signatures are larger. A key Secret that
+# already holds another algorithm stops the operator: delete the Secret to
+# rotate, then give readers the new trust entry.
+installationKeyAlgorithm: ed25519
+
 # -- What Pacto may write, one ordered level: observe (reads only: nothing is
 # written outside the release namespace, and every value that would write is
 # refused), govern (contracts, gates and approvals over the GitOps tool you run;
@@ -79,8 +87,8 @@ platform:
     # writing. The apiserver evaluates the ValidatingAdmissionPolicy; the operator gains
     # only get by name on the policy and its binding, for the Namespace guard row (a
     # ClusterRole, even under controller.watchNamespaces). Needs crossplane.adapter.enabled and the delivery
-    # recorder (without it there is no adapter ServiceAccount); never renders
-    # under profile default or hardened. Turning it off removes the policy and its
+    # recorder (without it there is no adapter ServiceAccount); renders only
+    # under profile platform with scope cluster. Turning it off removes the policy and its
     # binding and leaves every resource in place.
     enabled: true
     # -- The namespace Crossplane runs in when this release does not install it
@@ -237,16 +245,22 @@ blocks:
   # -- Publishers whose building blocks this installation accepts on import:
   # `{identity, issuer}` for a keyless signer (the certificate identity and its
   # OIDC issuer) or `{key}` for a PEM public key, each with optional `kinds`,
-  # the block kinds it is trusted for (empty: every kind but `producer`, which
-  # a publisher of producer packages lists). Empty trusts no publisher: every
-  # import waits for a person. Rendered into the ConfigMap `<fullname>-blocks`
-  # the operator advertises. At most 32.
+  # the block kinds it is trusted for (empty: every kind but `producer`,
+  # `interface` and `adapter`, which a publisher of them lists), and optional
+  # `attests: [adapter]`, the one role that signs adapter conformance proofs.
+  # Empty trusts no publisher: every import waits for a person. Rendered into
+  # the ConfigMap `<fullname>-blocks` the operator advertises. At most 32.
   publishers: []
   # -- Catalogs this installation reads blocks from: `{name, ref, identity,
   # issuer}`, a DNS-label name, the catalog's OCI reference and the keyless
   # identity and issuer its signature must carry. A catalog lists blocks; each
   # one is still judged by `blocks.publishers`. At most 16.
   catalogs: []
+  # -- Accept only post-quantum (ML-DSA) signatures by a publisher, a catalog
+  # or an offering's producer: a classical key or a keyless identity, which
+  # stays classical until Sigstore issues post-quantum certificates, is
+  # refused with `PostQuantumSignatureRequired`. See "Post-quantum readiness".
+  requirePostQuantum: false
 
 sources:
   # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
@@ -267,7 +281,7 @@ hub:
   # member: the operator dials out to the hub, proves its installation key and
   # answers the hub's per-person reviews with this cluster's own
   # SubjectAccessReview. Nothing listens for the hub: no inbound port, Service
-  # or Ingress. Needs `registry`; profile hardened runs no review channel.
+  # or Ingress. Needs `registry`; scope namespace runs no review channel.
   url: ""
   # -- ConfigMap in the release namespace holding `ca.crt`, the PEM CAs the
   # hub's certificate may chain to beside the system pool.
@@ -607,7 +621,7 @@ dashboard:
     # -- Serve the dashboard without sign-in, only with tokenSignIn.enabled=false and no issuer. Everyone who reaches it reads every service the dashboard's ServiceAccount reads. With `false` and no sign-in the dashboard refuses to start
     allowAnonymous: false
   mcp:
-    # -- Serve MCP to AI agents at /mcp on the dashboard, in the same process and with the same sign-in. A ServiceAccount token minted with `--audience pacto-dashboard` reads the fleet; one also minted for the cluster's own audience proposes and cancels delivery operations as that ServiceAccount. Nobody approves over MCP. Off with the managed dashboard under `profile: hardened`
+    # -- Serve MCP to AI agents at /mcp on the dashboard, in the same process and with the same sign-in. A ServiceAccount token minted with `--audience pacto-dashboard` reads the fleet; one also minted for the cluster's own audience proposes and cancels delivery operations as that ServiceAccount. Nobody approves over MCP. Off with the managed dashboard under `scope: namespace`
     enabled: true
     # -- The /mcp URL as agents reach it, an absolute http(s) URL whose path is exactly `/mcp` (a path prefix is not supported; empty: derived from the Ingress or HTTPRoute host, else the address the agent used)
     url: ""
@@ -640,6 +654,8 @@ dashboard:
     registryCredentials:
       # -- A `kubernetes.io/dockerconfigjson` Secret in the operator namespace with push access to the bundle repositories under `registry`. Only the dashboard's Declare writer uses it; `dashboard.ociSecrets` stays read-only. Empty: the dashboard plans declarations and shows the CLI command
       secretName: ""
+    # -- How long a draft an agent plans over the dashboard's `/mcp` stays pending in `<registry>/pacto-drafts` before it expires, as a Go duration of at most 744h (31 days), such as `72h`. Empty: 168h (7 days). Drafts are stored only with `registryCredentials`
+    draftsTTL: ""
   # -- The organization index the dashboard reads every published service from: `auto` reads `<registry>/pacto-index` when `registry` is set, `none` reads none. The dashboard reads it with `dashboard.ociSecrets`
   index: auto
   # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers
@@ -958,7 +974,10 @@ delivery:
     # promoter publishes the ladder and the environments it proposes from the cluster in the
     # ConfigMap `pacto-delivery-environments`, which every authenticated user may read
     enabled: true
-    # -- The installation ladder, in promotion order: each rung takes what the one before verified
+    # -- A seed of the platform map, in promotion order: each rung takes what the one before verified.
+    # Until a person publishes a platform map the promoter follows it and offers it, in the `seed` of
+    # `pacto-delivery-environments`, as the first map to sign with `pacto block plan ladder --values`.
+    # Once a map is published, the promoter, the readiness gate and production read only the map
     ladder:
       - staging
       - production
@@ -966,7 +985,7 @@ delivery:
     # placement gets it at once; any other once a person runs
     # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and keeps it unless
     # delivery.uninstall.deleteNamespaces is set.
-    # Refused with `profile: hardened`
+    # Refused with `profile: observe` or `scope: namespace`
     createNamespaces: false
     # -- How long a Stage Pacto created is kept after its environment leaves the installation ladder
     # or the contract, or a temporary environment expires, before Pacto deletes it with the Flux
@@ -978,6 +997,10 @@ delivery:
     # the promoter plans each one as a provision operation, and a person approves it, since a rung is
     # persistent. Empty builds none
     offerings: {}
+    # -- Under profile platform, raise the provision operation of each environment an accepted
+    # revision or a rung declares on an offering. Off in a member an environment offering produced:
+    # the hub that produced it provisions its environment, so the member never provisions it again
+    provision: true
 
   uninstall:
     # -- How long helm uninstall waits for the recorder to record concluded operations before it
@@ -1017,8 +1040,12 @@ delivery:
     trustedRootNamespaces: []
 
   metrics:
-    # -- Expose the promoter's metrics (plain HTTP, port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring`
+    # -- Expose the promoter's metrics (port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring`
     enabled: true
+    # -- Serve the promoter's and the recorder's metrics over HTTPS (HTTP/2 off), each scrape authenticated and authorized
+    # with a TokenReview and a SubjectAccessReview: the scraper's ServiceAccount needs `get` on the `/metrics` URL, which the
+    # `<fullname>-<namespace>-metrics-reader` ClusterRole grants (bind it to your Prometheus). Off serves plain HTTP
+    secure: false
     serviceMonitor:
       # -- Create a Prometheus Operator ServiceMonitor for that Service
       enabled: false
@@ -1050,6 +1077,10 @@ delivery:
     # agent names nothing. `pacto.contract` and `pacto.runtime` are built in. The URL must be
     # https: a verdict ends up in a signed record, so an answer forged in transit could get a
     # Pass signed. Plain http works only on loopback, or with `allowPlainHTTP: true` on a test cluster.
+    # The promoter dials a loopback, private or link-local address (a provider inside the cluster)
+    # only for a provider that sets `allowPrivate: true`; it checks the address after name resolution,
+    # and a refused provider's checks are Unknown. It sends a provider through an HTTP(S) proxy
+    # (HTTPS_PROXY) only with `allowPrivate: true`, since the proxy picks the address; list the host in NO_PROXY instead.
     # An `eval` provider also needs `signers`: the runners whose signed answers it trusts, each
     # `{name, publicKey}` or `{name, identity, issuer, trustedRoot}`. An answer no signer signed is
     # Unknown, and the verdict names the runner that signed it. Each provider's name and type (never its
@@ -1057,7 +1088,11 @@ delivery:
     # the dashboard predict an eval check's hold as the promoter does. A provider that needs a credential
     # names it as `credential: {secretKeyRef: {name, key}}`, a Secret in `delivery.namespace` sent as a
     # bearer token; a literal is refused. A `mira` or `http` verdict is advisory: it never clears a
-    # production Stage, which holds for a person.
+    # production Stage, which holds for a person. The error budget sources `pacto.errorbudget` reads are
+    # providers too: `prometheus` (`query`, PromQL answering the share of the budget left),
+    # `grafana` (`query` and `datasource`, a Prometheus data source uid) and `openslo` (`slos`, OpenSLO
+    # YAML whose Prometheus queries run on `url`); a `mira` provider with an `objective` (and `window`)
+    # answers one too, only when none of the others is configured.
     providers: []
     caBundle:
       # -- A ConfigMap in `delivery.namespace` holding the PEM certificates of the CAs that sign
@@ -1146,7 +1181,8 @@ delivery:
       secretName: ""
     signing:
       ed25519:
-        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests)
+        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one
+        # (`pacto key generate --algorithm mlDsa65`) under a `requirePostQuantum` trust
         secretName: ""
         # -- The key in that Secret
         key: key.pem
@@ -1243,7 +1279,7 @@ delivery:
   # Every refusal and conclusion is a record signed with the installation key.
   remote:
     # -- (bool or `auto`) Take member requests. `auto` and `true` take them wherever delivery renders
-    # with a `registry` and a profile other than hardened; `false` turns them off
+    # with a `registry` under scope cluster; `false` turns them off
     enabled: auto
     allow:
       # -- Service name patterns (globs) member requests are taken for. Empty takes every service;
@@ -1305,6 +1341,16 @@ delivery:
   tolerations: []
   # -- Affinity for the promoter pod
   affinity: {}
+
+# The installation's vulnerability settings: the limits of the
+# `pacto.vulnerabilities` gate on every Stage that opts in with
+# `spec.gates.vulnerabilities`. A Stage's `minSeverity` and `maxScanAge` may only
+# tighten them; a looser value is ignored and named in the verdict.
+vulnerabilities:
+  # -- The lowest severity that refuses a promote: `critical`, `high`, `medium` or `low`
+  severityThreshold: critical
+  # -- How old a scan may be before it reads `ScanTooOld`, a Go duration such as `168h`
+  scanMaxAge: 168h
 
 # Who may set a service owner with `pacto block publish`, beside the owner's own
 # members. The chart renders it into an immutable, content-named ConfigMap the

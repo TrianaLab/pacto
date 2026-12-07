@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/xpkg"
 )
 
 // chartLayer is the media type of an OCI Helm chart's content layer.
@@ -38,7 +39,7 @@ func (r *Reader) chartSchema(ctx context.Context, ref name.Digest, version strin
 		if err != nil {
 			return producer.Schema{}, fmt.Errorf("%s: %w", ref, err)
 		}
-		b, err := tarEntry(zr, func(p string) bool { _, rest, _ := strings.Cut(p, "/"); return rest == "values.schema.json" })
+		b, err := xpkg.TarEntry(zr, func(p string) bool { _, rest, _ := strings.Cut(p, "/"); return rest == "values.schema.json" })
 		if err != nil {
 			return producer.Schema{}, fmt.Errorf("%s values.schema.json: %w", ref, err)
 		}

@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 const (
@@ -97,26 +98,19 @@ type Installer struct {
 	GatewayClass string
 	Log          logr.Logger
 
-	tick <-chan time.Time
+	tick tick.Ticker
 }
 
 // Start converges at once, then every Interval until ctx ends.
 func (i *Installer) Start(ctx context.Context) error {
-	if i.tick == nil {
-		t := time.NewTicker(Interval)
-		defer t.Stop()
-		i.tick = t.C
-	}
-	for {
+	converge := func(ctx context.Context) {
 		if err := i.run(ctx); err != nil {
 			i.Log.Error(err, "platform installs: will retry")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-i.tick:
-		}
 	}
+	converge(ctx)
+	tick.Every(ctx, Interval, i.tick, nil, converge)
+	return nil
 }
 
 // run applies or removes each product's Flux objects once Flux is served,

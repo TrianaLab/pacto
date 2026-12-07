@@ -284,6 +284,18 @@ func TestEntities_OwnersOfADomainAndDomainsOfAnOwner(t *testing.T) {
 	if got := keys(EntityFilter{Kinds: []EntityKind{KindDomain}, OwnerKey: "team:beta", Sort: SortName}); got != "[pay risk]" {
 		t.Errorf("domains of beta = %s, want no row for the service with no domain", got)
 	}
+	// The free-text owner filter walks the same estate as the identity filter
+	// (D7): "alph" finds alpha's domains, "a" finds both teams' domains, and a
+	// golden path still relates its owner to no domain.
+	if got := keys(EntityFilter{Kinds: []EntityKind{KindDomain}, Owner: "alph", Sort: SortName}); got != "[ops pay]" {
+		t.Errorf("domains of owner search alph = %s", got)
+	}
+	if got := keys(EntityFilter{Kinds: []EntityKind{KindDomain}, Owner: "a", Sort: SortName}); got != "[ops pay risk]" {
+		t.Errorf("domains of owner search a = %s", got)
+	}
+	if got := keys(EntityFilter{Kinds: []EntityKind{KindDomain}, Owner: "alpha", OwnerKey: "team:beta", Sort: SortName}); got != "[pay]" {
+		t.Errorf("domains of owner search alpha and key beta = %s, want both to hold", got)
+	}
 	if got := keys(EntityFilter{Kinds: []EntityKind{KindOwner}, BusinessDomain: "risk"}); got != "[team:beta]" {
 		t.Errorf("owners in risk = %s, want no row for the golden path's owner", got)
 	}
@@ -298,14 +310,14 @@ func TestEntities_OwnersOfADomainAndDomainsOfAnOwner(t *testing.T) {
 // domain rows.
 func checkEveryKindKeepsCrossKindOff(t *testing.T, q *Query) {
 	t.Helper()
-	for _, f := range []EntityFilter{{BusinessDomain: "pay"}, {OwnerKey: "team:alpha"}} {
+	for _, f := range []EntityFilter{{BusinessDomain: "pay"}, {OwnerKey: "team:alpha"}, {Owner: "alpha"}} {
 		f.Kinds, f.Sort = productKinds(), SortName
 		l, err := q.Entities(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, e := range l.Entities {
-			if f.BusinessDomain != "" && e.Kind == KindOwner || f.OwnerKey != "" && e.Kind == KindDomain {
+			if f.BusinessDomain != "" && e.Kind == KindOwner || (f.OwnerKey != "" || f.Owner != "") && e.Kind == KindDomain {
 				t.Errorf("%+v listed %s %s", f, e.Kind, e.Key)
 			}
 		}

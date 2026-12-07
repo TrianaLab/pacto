@@ -56,11 +56,8 @@ func namespaceAC(cfg Config) *corev1ac.NamespaceApplyConfiguration {
 
 // serviceAccountAC returns the agent's ServiceAccount.
 func serviceAccountAC(cfg Config) *corev1ac.ServiceAccountApplyConfiguration {
-	sa := corev1ac.ServiceAccount(Name, cfg.Namespace).WithLabels(Labels())
-	for _, name := range cfg.ImagePullSecrets {
-		sa.WithImagePullSecrets(corev1ac.LocalObjectReference().WithName(name))
-	}
-	return sa
+	return corev1ac.ServiceAccount(Name, cfg.Namespace).WithLabels(Labels()).
+		WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...)
 }
 
 // roleAC returns the agent's Role: its only permissions are its own transport

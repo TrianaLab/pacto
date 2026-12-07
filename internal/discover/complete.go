@@ -2,8 +2,6 @@ package discover
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -15,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -151,8 +150,7 @@ func citeSources(dir, repoDir string, cited map[string]bool) ([]contract.Inferre
 		if err != nil {
 			return nil, fmt.Errorf("reading %s: %w", f, err)
 		}
-		sum := sha256.Sum256(data)
-		out = append(out, contract.InferredSourceFile{Path: f, Digest: "sha256:" + hex.EncodeToString(sum[:])})
+		out = append(out, contract.InferredSourceFile{Path: f, Digest: digest.Of(data)})
 	}
 	return out, nil
 }
