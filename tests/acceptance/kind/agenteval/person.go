@@ -186,7 +186,7 @@ func (g *grader) joined(ctx context.Context, cluster string) TaskResult {
 // evaluated revision want of service; the revision it last read ("" for
 // none) when none does within envSettle.
 func (g *grader) memberRevision(ctx context.Context, xr *unstructured.Unstructured, service, want string) (string, error) {
-	dyn, err := g.member.client(ctx, xr)
+	dyn, err := g.member.client(ctx, xr, "")
 	if err != nil {
 		return "", err
 	}

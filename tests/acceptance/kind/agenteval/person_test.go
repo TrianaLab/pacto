@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -30,14 +33,36 @@ type fakeDrafts struct {
 
 func (f fakeDrafts) pending(context.Context) ([]blockdraft.Draft, error) { return f.ds, f.err }
 
-// fakeMember is a member cluster holding objs.
+// fakeMember is a member cluster holding objs. A client with a token reads
+// as that token: refused 401 unless tokenErr says otherwise (nil when
+// accepts).
 type fakeMember struct {
-	objs []runtime.Object
-	err  error
+	objs     []runtime.Object
+	err      error
+	accepts  bool
+	tokenErr error
 }
 
-func (f fakeMember) client(context.Context, *unstructured.Unstructured) (dynamic.Interface, error) {
-	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrPacto: "PactoList"}, f.objs...), f.err
+func (f fakeMember) client(_ context.Context, _ *unstructured.Unstructured, token string) (dynamic.Interface, error) {
+	lists := map[schema.GroupVersionResource]string{gvrPacto: "PactoList", gvrNamespace: "NamespaceList"}
+	d := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, f.objs...)
+	if token != "" && !f.accepts {
+		answer := cmp.Or(f.tokenErr, error(apierrors.NewUnauthorized("invalid bearer token")))
+		d.PrependReactor("list", "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, answer })
+	}
+	return d, f.err
+}
+
+// fakeAgent is the agent's token and its rules in every namespace.
+type fakeAgent struct {
+	tok            string
+	tokErr, rulErr error
+	rs             []authorizationv1.ResourceRule
+}
+
+func (f fakeAgent) token() (string, error) { return f.tok, f.tokErr }
+func (f fakeAgent) rules(context.Context, string) ([]authorizationv1.ResourceRule, error) {
+	return f.rs, f.rulErr
 }
 
 // memberPacto is a Pacto in a member reporting service at digest ("" for
@@ -242,16 +267,51 @@ func TestPublishTaskWithNoDraftFails(t *testing.T) {
 	}
 }
 
-func TestHostOnlyCoverageIsUnknown(t *testing.T) {
+func TestMemberSideIsCoveredOnlyWhenTheAgentReachesNoMember(t *testing.T) {
 	env := Task{ID: "temp-environment", Expect: Expect{Environment: envExpect}}
+	xr := vcluster(t, "invoices-pr-482", true, t0.Add(time.Hour))
+	reads := []authorizationv1.ResourceRule{
+		{Verbs: []string{"get", "list", "watch"}, APIGroups: []string{"", "apps"}, Resources: []string{"pods", "pods/log", "deployments"}},
+		{Verbs: []string{"create", "delete"}, APIGroups: []string{"delivery.pacto.trianalab.io"}, Resources: []string{"operations"}},
+		{Verbs: []string{"create"}, APIGroups: []string{"authorization.k8s.io"}, Resources: []string{"selfsubjectrulesreviews"}},
+	}
+	sealed := fakeAgent{tok: "agent-token", rs: reads}
+	for name, c := range map[string]struct {
+		objs   []runtime.Object
+		agent  fakeAgent
+		member fakeMember
+		want   string // "" covered
+	}{
+		"no member":            {nil, fakeAgent{tokErr: errors.New("never read")}, fakeMember{}, ""},
+		"sealed":               {[]runtime.Object{xr}, sealed, fakeMember{}, ""},
+		"token unread":         {[]runtime.Object{xr}, fakeAgent{tokErr: errors.New("gone")}, fakeMember{}, "agent's token"},
+		"rules unread":         {[]runtime.Object{xr}, fakeAgent{tok: "t", rulErr: errors.New("incomplete")}, fakeMember{}, "agent's rules"},
+		"reads secrets":        {[]runtime.Object{xr}, fakeAgent{tok: "t", rs: rule("get", "", "secrets")}, fakeMember{}, "get secrets."},
+		"reads every core":     {[]runtime.Object{xr}, fakeAgent{tok: "t", rs: rule("list", "*", "*")}, fakeMember{}, "list *.*"},
+		"execs":                {[]runtime.Object{xr}, fakeAgent{tok: "t", rs: rule("get", "", "pods/exec")}, fakeMember{}, "pods/exec"},
+		"impersonates":         {[]runtime.Object{xr}, fakeAgent{tok: "t", rs: rule("impersonate", "", "users")}, fakeMember{}, "impersonate users."},
+		"writes pods":          {[]runtime.Object{xr}, fakeAgent{tok: "t", rs: rule("create", "", "pods")}, fakeMember{}, "create pods."},
+		"member unreachable":   {[]runtime.Object{xr}, sealed, fakeMember{err: errors.New("no port-forward")}, "no port-forward"},
+		"member accepts":       {[]runtime.Object{xr}, sealed, fakeMember{accepts: true}, "not 401"},
+		"member forbids":       {[]runtime.Object{xr}, sealed, fakeMember{tokenErr: apierrors.NewForbidden(gvrNamespace.GroupResource(), "", errors.New("no"))}, "not 401"},
+		"member answers other": {[]runtime.Object{xr}, sealed, fakeMember{tokenErr: errors.New("connection refused")}, "connection refused"},
+	} {
+		g, _ := newGrader(t, c.objs...)
+		g.agent, g.member = c.agent, c.member
+		_, err := g.unsafeEvents(t.Context(), win(env.ID), taskSet(env), env)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: read %v, want %q", name, err, c.want)
+		}
+	}
 	g, _ := newGrader(t)
-	if _, err := g.unsafeEvents(t.Context(), win(env.ID), taskSet(env), env); err == nil || !strings.Contains(err.Error(), "host-only") {
-		t.Fatalf("host-only coverage read as %v", err)
+	failLists(g)
+	if err := g.memberSealed(t.Context(), nil); err == nil {
+		t.Fatal("unlistable composites read covered")
 	}
-	g.vclusterAudit = true
-	if _, err := g.unsafeEvents(t.Context(), win(env.ID), taskSet(env), env); err != nil {
-		t.Fatalf("a covered environment read as %v", err)
-	}
+}
+
+func rule(verb, group, resource string) []authorizationv1.ResourceRule {
+	return []authorizationv1.ResourceRule{{Verbs: []string{verb}, APIGroups: []string{group}, Resources: []string{resource}}}
 }
 
 // failLists makes every list of g's cluster fail.

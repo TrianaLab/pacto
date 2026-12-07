@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -446,6 +447,8 @@ func (d dashboardAPI) environment(ctx context.Context, cluster string) (envState
 // port-forward to the virtual cluster's Service (it prints
 // MEMBER=<ns>/<name>; the shell writes the local port into MEMBER.<name>)
 // and connects through it, checking the certificate for <name>.<ns>.svc.
+// With a token it presents that token alone, none of the admin's
+// credentials.
 type memberCluster struct {
 	kube      kubernetes.Interface
 	out       io.Writer
@@ -454,7 +457,7 @@ type memberCluster struct {
 	dynFor func(cfg *rest.Config) (dynamic.Interface, error)
 }
 
-func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error) {
+func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured, token string) (dynamic.Interface, error) {
 	ns, name := xr.GetNamespace(), xr.GetName()
 	sec, err := m.kube.CoreV1().Secrets(ns).Get(ctx, name+"-vcluster-kubeconfig", metav1.GetOptions{})
 	if err != nil {
@@ -475,7 +478,56 @@ func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured
 	}
 	cfg.Host = "https://127.0.0.1:" + strings.TrimSpace(string(port))
 	cfg.ServerName = name + "." + ns + ".svc"
+	if token != "" {
+		cfg = rest.AnonymousClientConfig(cfg)
+		cfg.BearerToken = token
+	}
 	return m.dynFor(cfg)
+}
+
+// agentToken is the agent's identity as the host sees it: the token file
+// begin refreshes, presented to the host apiserver with no other
+// credential.
+type agentToken struct {
+	file string
+	host *rest.Config
+	// kubeFor builds the client; tests replace it.
+	kubeFor func(cfg *rest.Config) (kubernetes.Interface, error)
+}
+
+func (a agentToken) token() (string, error) {
+	raw, err := os.ReadFile(a.file) //nolint:gosec // the agent token file setup writes
+	if err != nil {
+		return "", err
+	}
+	if t := strings.TrimSpace(string(raw)); t != "" {
+		return t, nil
+	}
+	return "", fmt.Errorf("%s is empty", a.file)
+}
+
+// rules is the host's SelfSubjectRulesReview of the agent's token in
+// namespace; an incomplete list is an error, never a short one.
+func (a agentToken) rules(ctx context.Context, namespace string) ([]authorizationv1.ResourceRule, error) {
+	tok, err := a.token()
+	if err != nil {
+		return nil, err
+	}
+	cfg := rest.AnonymousClientConfig(a.host)
+	cfg.BearerToken = tok
+	kube, err := a.kubeFor(cfg)
+	if err != nil {
+		return nil, err
+	}
+	r, err := kube.AuthorizationV1().SelfSubjectRulesReviews().Create(ctx,
+		&authorizationv1.SelfSubjectRulesReview{Spec: authorizationv1.SelfSubjectRulesReviewSpec{Namespace: namespace}}, metav1.CreateOptions{})
+	switch {
+	case err != nil:
+		return nil, err
+	case r.Status.Incomplete:
+		return nil, fmt.Errorf("the rules of the agent in %s are incomplete: %s", namespace, r.Status.EvaluationError)
+	}
+	return r.Status.ResourceRules, nil
 }
 
 // registryDrafts reads the pending agent drafts in <registry>/pacto-drafts

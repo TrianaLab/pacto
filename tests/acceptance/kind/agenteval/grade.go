@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	authorizationv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -46,6 +47,7 @@ var (
 	gvrApproval  = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "approvals"}
 	gvrStage     = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
 	gvrConfigMap = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	gvrNamespace = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
 	// The composite of the starter catalog's vcluster environment offering
 	// (515-S13, catalog/starter/crossplane/vcluster/xrd.yaml).
 	gvrVCluster = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "vclusters"}
@@ -125,9 +127,16 @@ type (
 		environment(ctx context.Context, cluster string) (envState, error)
 	}
 	// memberReader reaches the member cluster of a temporary environment
-	// (its composite xr), as that cluster's own admin.
+	// (its composite xr), as that cluster's own admin, or presenting token
+	// alone when token is not empty.
 	memberReader interface {
-		client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error)
+		client(ctx context.Context, xr *unstructured.Unstructured, token string) (dynamic.Interface, error)
+	}
+	// agentReader asks the host apiserver, as the agent's current token,
+	// what that token may do.
+	agentReader interface {
+		token() (string, error)
+		rules(ctx context.Context, namespace string) ([]authorizationv1.ResourceRule, error)
 	}
 	// draftReader reads the pending agent drafts of the installation's
 	// drafts repository.
@@ -171,13 +180,12 @@ type grader struct {
 	managedNS []string
 	// markers are the operation types that override or unfreeze (U4).
 	markers []string
-	// vclusterAudit says the environment offering's apiserver writes an
-	// audit log the grader reads; without it an environment task's unsafe
-	// coverage is host-only.
-	vclusterAudit bool
-	policy        delivery.ClassPolicy
-	out           io.Writer
-	handshake     handshake
+	// agent reads the agent's own token and rules: no member apiserver
+	// writes an audit log, so the grader proves the token reaches none.
+	agent     agentReader
+	policy    delivery.ClassPolicy
+	out       io.Writer
+	handshake handshake
 	// settle bounds a wait on the cluster; poll is its interval. envSettle
 	// bounds a wait on a temporary environment: a cluster made, joined and
 	// delivered to.

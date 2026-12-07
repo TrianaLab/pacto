@@ -17,13 +17,16 @@ import (
 	"testing/fstest"
 	"time"
 
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
 	"github.com/trianalab/pacto/v4/internal/testutil"
@@ -363,22 +366,74 @@ current-context: c
 	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.client(t.Context(), xr); err != nil {
+	if _, err := m.client(t.Context(), xr, ""); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
 		t.Fatalf("stdout %q, config %+v", out.String(), got)
 	}
+	// With a token the client presents it alone, through the same forward.
+	if _, err := m.client(t.Context(), xr, "agent-token"); err != nil {
+		t.Fatal(err)
+	}
+	if got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "agent-token" {
+		t.Fatalf("the token's config %+v", got)
+	}
 	for _, name := range []string{"other", "bad"} {
 		xr.SetName(name)
-		if _, err := m.client(t.Context(), xr); err == nil {
+		if _, err := m.client(t.Context(), xr, ""); err == nil {
 			t.Fatalf("%s: connected with no usable kubeconfig Secret", name)
 		}
 	}
 	xr.SetName("pr-482")
 	m.handshake.dir = t.TempDir() // nobody forwards the port
-	if _, err := m.client(t.Context(), xr); err == nil || !strings.Contains(err.Error(), "no port-forward") {
+	if _, err := m.client(t.Context(), xr, ""); err == nil || !strings.Contains(err.Error(), "no port-forward") {
 		t.Fatalf("connected with no port-forward: %v", err)
+	}
+}
+
+func TestAgentTokenReadsItsOwnRules(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "agent.token")
+	if err := os.WriteFile(file, []byte("agent-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var seen *rest.Config
+	review := func(status authorizationv1.SubjectRulesReviewStatus, err error) agentToken {
+		kube := kubefake.NewClientset()
+		kube.PrependReactor("create", "selfsubjectrulesreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			r := a.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectRulesReview)
+			r.Status = status
+			return true, r, err
+		})
+		return agentToken{file: file, host: &rest.Config{Host: "https://hub", BearerToken: "grader"},
+			kubeFor: func(cfg *rest.Config) (kubernetes.Interface, error) { seen = cfg; return kube, nil }}
+	}
+	rs := []authorizationv1.ResourceRule{{Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"pods"}}}
+	a := review(authorizationv1.SubjectRulesReviewStatus{ResourceRules: rs}, nil)
+	if got, err := a.rules(t.Context(), "envs"); err != nil || len(got) != 1 || seen.BearerToken != "agent-token" || seen.Host != "https://hub" {
+		t.Fatalf("rules %v, %v, as %+v", got, err, seen)
+	}
+	a = review(authorizationv1.SubjectRulesReviewStatus{Incomplete: true, EvaluationError: "webhook"}, nil)
+	if _, err := a.rules(t.Context(), "envs"); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("an incomplete review read %v", err)
+	}
+	a = review(authorizationv1.SubjectRulesReviewStatus{}, errors.New("apiserver down"))
+	if _, err := a.rules(t.Context(), "envs"); err == nil {
+		t.Fatal("a failed review read no error")
+	}
+	a.kubeFor = func(*rest.Config) (kubernetes.Interface, error) { return nil, errors.New("no client") }
+	if _, err := a.rules(t.Context(), "envs"); err == nil {
+		t.Fatal("no client read no error")
+	}
+	if err := os.WriteFile(file, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.rules(t.Context(), "envs"); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("an empty token file read %v", err)
+	}
+	a.file = filepath.Join(t.TempDir(), "missing")
+	if _, err := a.token(); err == nil {
+		t.Fatal("a missing token file read no error")
 	}
 }
 

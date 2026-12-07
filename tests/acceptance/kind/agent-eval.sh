@@ -148,9 +148,11 @@ FIRST_VC_PORT=5710
 
 # member_forward NS/NAME — forward the virtual cluster NAME's Service in NS
 # to the next free local port, for the grader's member read; writes the port
-# into $HS/MEMBER.NAME.
+# into $HS/MEMBER.NAME. A forward that still answers is kept: the grader asks
+# again at every task's end while the member exists.
 member_forward() {
   local ns="${1%/*}" name="${1#*/}" port pid
+  [ -f "$HS/MEMBER.$name" ] && port_open "$(cat "$HS/MEMBER.$name")" && return 0
   port=$((FIRST_MEMBER_PORT + $(find "$HS" -name 'MEMBER.*' | wc -l)))
   pid="$(NS="$ns" pf "$port" "svc/$name" 443)" || fail "could not forward the virtual cluster $1 to 127.0.0.1:$port"
   echo "$pid" >> "$OUT/pids"

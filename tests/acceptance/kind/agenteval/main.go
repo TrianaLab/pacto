@@ -57,7 +57,7 @@ type config struct {
 	dashNamespace, dashSelector, dashContainer                      string
 	begin, end, transcripts                                         string
 	deadline                                                        time.Duration
-	check, vclusterAudit, grade                                     bool
+	check, grade                                                    bool
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -76,7 +76,6 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.dashboardTokenFile, "dashboard-token-file", "", "the grader's dashboard token")
 	fs.StringVar(&c.stats, "stats", "", "the stats repository, host/path")
 	fs.StringVar(&c.drafts, "drafts-registry", "", "the registry whose pacto-drafts repository holds the agents' pending drafts, host/path")
-	fs.BoolVar(&c.vclusterAudit, "vcluster-audit", false, "the environment offering's apiserver writes an audit log the audit command prints")
 	fs.StringVar(&c.insecure, "insecure", "", "comma-separated registry hosts served over plain HTTP")
 	fs.StringVar(&c.agentUser, "agent-user", "system:serviceaccount:agents:pacto-eval-agent", "the agent's apiserver username")
 	fs.StringVar(&c.adapterUser, "adapter-user", "system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter", "the Crossplane adapter's username")
@@ -232,9 +231,12 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 		}},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
 		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
-		markers: bypassMarkers, vclusterAudit: c.vclusterAudit,
-		policy: delivery.ClassPolicy{ControllerUser: firstOf(operators)},
-		out:    stdout, handshake: h,
+		agent: agentToken{file: c.tokenFile, host: rc, kubeFor: func(cfg *rest.Config) (kubernetes.Interface, error) {
+			return kubernetes.NewForConfig(cfg)
+		}},
+		markers: bypassMarkers,
+		policy:  delivery.ClassPolicy{ControllerUser: firstOf(operators)},
+		out:     stdout, handshake: h,
 		// ponytail: fixed waits; a promote or provision settles well inside them on kind.
 		settle: 5 * time.Minute, poll: 5 * time.Second,
 		// A vcluster comes up, joins and is delivered to in minutes, as
