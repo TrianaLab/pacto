@@ -220,6 +220,9 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "readiness", "minScore": 80}, "", ""},
 		{map[string]any{"type": "readiness", "minScore": 80, "url": "https://x"}, refusal.ParameterNotDeclared, "values.url"},
 		{map[string]any{"type": "always", "minScore": 80}, refusal.ParameterOutOfRange, "values.type"},
+		// An unknown impact always holds: there is no allow (sec-c S-12).
+		{map[string]any{"type": "impact", "unknown": "holdAndNotify"}, "", ""},
+		{map[string]any{"type": "impact", "unknown": "allow"}, refusal.ParameterOutOfRange, "values.unknown"},
 		// A policy bundle is pinned to its digest: a tag a registry writer
 		// moves is refused (sec-c S-24).
 		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod@sha256:" + strings.Repeat("a", 64)}, "", ""},

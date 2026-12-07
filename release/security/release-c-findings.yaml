@@ -428,12 +428,14 @@
   scenario: An impact gate set to allow on unknown, or a fleet source that is down, let a change ship whose consumers Pacto cannot see -> an unseen consumer broken without a person.
   owner: 511-S9
   files: [pkg/delivery/plan.go:1199, pkg/delivery/model.go:264]
-  status: open
+  status: fixed
+  fix: a13afbed3
   tests:
     - pkg/delivery.TestImpactGateUnresolvedConfigRef
     - pkg/delivery.TestPlanUnreconciledConsumerMakesTheGraphPartial
     - pkg/delivery.TestMembersNeverLowerTheFloor
-  mutation: the partial-graph case in unseenConsumersOf disabled turns TestImpactGateUnresolvedConfigRef, TestPlanUnreconciledConsumerMakesTheGraphPartial, TestMembersNeverLowerTheFloor and TestOrderOnAFirstVersionAndAPartialGraph red.
+    - pkg/block.TestCheckDocumentJudgesAGateByItsType
+  mutation: "fixE: allow added to the impact gate's unknown enum in policy.schema.json turns TestCheckDocumentJudgesAGateByItsType red; the partial-graph case in unseenConsumersOf disabled turns TestImpactGateUnresolvedConfigRef, TestPlanUnreconciledConsumerMakesTheGraphPartial and TestMembersNeverLowerTheFloor red."
   # Present on the branch: the Stage's impact gate has one setting,
   # declaredConsumersOnly (pkg/delivery/model.go:264), and no value lets an
   # unknown pass; a partial graph (a source down or unread) is Unknown with
