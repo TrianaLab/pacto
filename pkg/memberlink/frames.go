@@ -7,14 +7,18 @@
 package memberlink
 
 import (
+	"crypto"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
 	"golang.org/x/net/websocket"
 
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
@@ -170,6 +174,34 @@ func (w *writer) bounded(write func() error) error {
 	_ = w.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
 	defer func() { _ = w.ws.SetWriteDeadline(time.Time{}) }()
 	return write()
+}
+
+// ProofHeader carries a member's key proof on its upgrade request:
+// "<cluster> <keyID> <unix seconds> <signature>", the signature (raw URL
+// base64) over SignedMessage with proofNonce of the time as the nonce.
+const ProofHeader = "Pacto-Member-Proof"
+
+// maxProofBytes bounds ProofHeader (an ML-DSA-87 signature is 6170 base64
+// bytes); proofSkew is how far its time may be from the hub's clock.
+const (
+	maxProofBytes = 8 << 10
+	proofSkew     = time.Minute
+)
+
+// proofNonce is the nonce a key proof signs for its time: never one the
+// hub's challenge sends (raw URL base64 holds no ':'), so a proof is never a
+// hello and a hello never a proof.
+func proofNonce(unix string) string { return "proof:" + unix }
+
+// Proof is the ProofHeader value for cluster, signed by key (ID keyID)
+// for host at now.
+func Proof(key crypto.Signer, host, cluster, keyID string, now time.Time) (string, error) {
+	unix := strconv.FormatInt(now.Unix(), 10)
+	sig, err := evidenceenvelope.SignMessage(key, SignedMessage(host, proofNonce(unix), cluster))
+	if err != nil {
+		return "", err
+	}
+	return cluster + " " + keyID + " " + unix + " " + base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
 // SignedMessage is what a member signs: the hub host it dialled, the hub's

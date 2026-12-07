@@ -190,11 +190,7 @@ func TestPendingHandshakesCappedPerSource(t *testing.T) {
 		}
 		held = append(held, ws)
 	}
-	resp, err := f.srv.Client().Get(f.srv.URL + Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
+	resp := f.get(t)
 	if resp.StatusCode != http.StatusServiceUnavailable || f.hub.pending.Load() != int32(maxPendingPerSource) {
 		t.Fatalf("handshake %d from one source answered %d", maxPendingPerSource+1, resp.StatusCode)
 	}
@@ -209,6 +205,47 @@ func TestPendingHandshakesCappedPerSource(t *testing.T) {
 	f.link(t)
 }
 
+// A connection takes a handshake slot only once its upgrade request
+// carries a fresh key proof by an approved cluster: no proof, a bad
+// signature, an unapproved cluster, an old proof or an overlong one is
+// refused with 401 and holds nothing, so anonymous sockets never crowd out
+// a member, whatever their source (sec-c p12 F16).
+func TestUnprovenHandshakeTakesNoSlot(t *testing.T) {
+	shorten(t, &maxPendingPerSource, 1)
+	f := newFixture(t)
+	held, err := f.dial(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, stranger, _ := ed25519.GenerateKey(rand.Reader)
+	forged, _ := Proof(stranger, f.host, "c1", "kid-1", time.Now())
+	unapproved, _ := Proof(f.key, f.host, "c9", "kid-1", time.Now())
+	old, _ := Proof(f.key, f.host, "c1", "kid-1", time.Now().Add(-2*time.Minute))
+	otherHost, _ := Proof(f.key, "evil.example", "c1", "kid-1", time.Now())
+	for name, proof := range map[string]string{"none": "", "forged": forged, "unapproved": unapproved, "old": old,
+		"another host": otherHost, "overlong": f.proof(t) + strings.Repeat("A", maxProofBytes), "garbled": "c1 kid-1 now sig"} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL+Path, nil)
+		if proof != "" {
+			req.Header.Set(ProofHeader, proof)
+		}
+		resp, err := f.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized || f.hub.pending.Load() != 1 {
+			t.Fatalf("%s: answered %d with %d slots held", name, resp.StatusCode, f.hub.pending.Load())
+		}
+	}
+	// The per-source cap still bounds proven connections.
+	if resp := f.get(t); resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("a second proven handshake from one source answered %d", resp.StatusCode)
+	}
+	_ = held.Close()
+	waitFor(t, func() bool { return f.hub.pending.Load() == 0 })
+	f.link(t)
+}
+
 func TestPendingHandshakesCapped(t *testing.T) {
 	shorten(t, &maxPendingPerSource, maxPendingHandshakes)
 	f := newFixture(t)
@@ -220,11 +257,7 @@ func TestPendingHandshakesCapped(t *testing.T) {
 		}
 		held = append(held, ws)
 	}
-	resp, err := f.srv.Client().Get(f.srv.URL + Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
+	resp := f.get(t)
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("handshake %d answered %d", maxPendingHandshakes+1, resp.StatusCode)
 	}

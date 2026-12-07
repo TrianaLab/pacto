@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -108,9 +110,14 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	return &Hub{opts: opts, perSource: map[string]int{}, links: map[string]*link{}, states: map[string]*LinkState{}, refusals: map[[2]string]*issuerRefusal{}}, nil
 }
 
-// ServeHTTP upgrades a member's connection. Authentication is the signed
-// nonce: cookies and Origin are ignored.
+// ServeHTTP upgrades a member's connection. Authentication is the key
+// proof on the upgrade request, checked before the connection takes a
+// handshake slot, then the signed nonce: cookies and Origin are ignored.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if err := h.admit(r); err != nil {
+		http.Error(w, "member key proof refused: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
 	src, _, _ := net.SplitHostPort(r.RemoteAddr) // net/http always sets host:port
 	if !h.take(src) {
 		http.Error(w, "too many member handshakes", http.StatusServiceUnavailable)
@@ -122,6 +129,29 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Handshake: requireSubprotocol,
 		Handler:   func(ws *websocket.Conn) { h.serve(ws, release) },
 	}.ServeHTTP(w, r)
+}
+
+// admit checks the key proof r carries in ProofHeader: a signature by the
+// approved key of the cluster it names over the hub's host and a time
+// within proofSkew of now, so an anonymous connection never takes a
+// handshake slot (sec-c p12 F16). The nonce handshake still runs after it.
+// ponytail: a proof replays within proofSkew; only someone inside the TLS
+// session sees one, and the nonce hello still gates the link.
+func (h *Hub) admit(r *http.Request) error {
+	v := r.Header.Get(ProofHeader)
+	if len(v) > maxProofBytes {
+		return errors.New("the proof is too long")
+	}
+	f := strings.Fields(v)
+	if len(f) != 4 {
+		return errors.New("the request carries no " + ProofHeader)
+	}
+	ts, err := strconv.ParseInt(f[2], 10, 64)
+	if err != nil || time.Since(time.Unix(ts, 0)).Abs() > proofSkew {
+		return errors.New("the proof is not from the last minute")
+	}
+	pub, keyID, ok := h.opts.Approved(r.Context(), f[0])
+	return verifyHello(h.opts.Host, proofNonce(f[2]), Hello{Cluster: f[0], KeyID: f[1], Signature: f[3]}, pub, keyID, ok)
 }
 
 // take holds one handshake slot for src, within both the global and the
