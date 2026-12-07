@@ -59,8 +59,11 @@ type EnvironmentDeclaration struct {
 	Issuer               string
 	Lifetime, Expires    string
 	Owner                string
-	Offering             contract.EnvironmentOffering
-	Accepted             time.Time
+	// ServiceOwner is the declaring service's own owner: the bucket of the
+	// owner cap, which the environment entry cannot pick.
+	ServiceOwner string
+	Offering     contract.EnvironmentOffering
+	Accepted     time.Time
 }
 
 // Declarations are the declarations of environment name: the rung first,
@@ -99,7 +102,7 @@ func declarationOf(a AcceptedRevision, e contract.Environment) EnvironmentDeclar
 	svc := a.Service
 	return EnvironmentDeclaration{Name: e.Name, Source: DeclaredByContract, Service: &svc, Revision: a.Revision, Digest: a.Digest, Version: a.Contract.Service.Version,
 		Publisher: a.Publisher, ActorKind: a.ActorKind, Issuer: a.Issuer, Lifetime: e.Lifetime, Expires: e.Expires, Owner: owner,
-		Offering: *e.Offering, Accepted: a.Accepted}
+		ServiceOwner: a.Contract.Service.Owner.DisplayString(), Offering: *e.Offering, Accepted: a.Accepted}
 }
 
 // shares reports whether b declares the same environment as a: the same
@@ -511,7 +514,8 @@ func environmentDestructiveGate(env EnvironmentInput, plan ProvisionPlan) Verdic
 
 // environmentFloor is when an environment change needs a person, with why:
 // a target with a ProviderConfig outside the unattended list (decided
-// first, whatever the name), an owner at the cap, a gate Pacto cannot
+// first, whatever the name), a service owner at the cap, a contract's create
+// that is not temporary, a gate Pacto cannot
 // answer, production, a rung, a destructive change and a lifetime that
 // changes from persistent to temporary. No autonomy level is read.
 func environmentFloor(env EnvironmentInput, plan ProvisionPlan, verdicts []Verdict) (Floor, []string) {
@@ -522,7 +526,10 @@ func environmentFloor(env EnvironmentInput, plan ProvisionPlan, verdicts []Verdi
 	}
 	reasons := targetReasons(env, plan)
 	if owner != nil && rendering(plan) && plan.Changes[0].Action == ProvisionCreate {
-		reasons = append(reasons, capReasons(env.Floor, owner.Owner)...)
+		reasons = append(reasons, capReasons(env.Floor, owner.ServiceOwner)...)
+		if owner.Source == DeclaredByContract && owner.Lifetime != contract.EnvironmentTemporary {
+			reasons = append(reasons, "a contract declares "+env.Name+" with no temporary lifetime, and only a temporary one is created with no person")
+		}
 	}
 	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
 		f.Decision = AcceptUnknown
@@ -595,12 +602,15 @@ func environmentQuestion(env EnvironmentInput, plan ProvisionPlan, reasons []str
 	return "Provision Environment " + env.Name + ": " + change + ". " + strings.Join(reasons, "; ") + ". Approve?"
 }
 
-// OpenUnattended counts, per owner, the temporary environments with an
-// offering the accepted revisions declare, environment except excluded:
-// what the owner cap of the floor reads.
-// ponytail: every declared temporary environment counts, whatever its
-// target; count only those on unattended targets, and open operations
-// rather than declarations, when an owner declares more than it runs.
+// OpenUnattended counts, per service owner, the environments with an
+// offering the accepted revisions declare, whatever their lifetime,
+// environment except excluded: what the owner cap of the floor reads. The
+// bucket is the declaring service's owner, never the owner an environment
+// entry names, so a contract cannot spread its environments over owners it
+// picks (p12-independent F13).
+// ponytail: every declared environment counts, whatever its target; count
+// only those on unattended targets, and open operations rather than
+// declarations, when an owner declares more than it runs.
 func OpenUnattended(accepted []AcceptedRevision, except string) map[string]int {
 	out := map[string]int{}
 	seen := map[string]bool{}
@@ -609,11 +619,11 @@ func OpenUnattended(accepted []AcceptedRevision, except string) map[string]int {
 			continue
 		}
 		for _, e := range a.Contract.Environments {
-			if e.Offering == nil || e.Lifetime != contract.EnvironmentTemporary || e.Name == except || seen[e.Name] {
+			if e.Offering == nil || e.Name == except || seen[e.Name] {
 				continue
 			}
 			seen[e.Name] = true
-			out[declarationOf(a, e).Owner]++
+			out[declarationOf(a, e).ServiceOwner]++
 		}
 	}
 	return out

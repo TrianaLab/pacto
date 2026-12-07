@@ -186,8 +186,9 @@ platform:
     # Empty means only targets with no ProviderConfig (such as a vcluster
     # in-cluster target); every other target waits for a person.
     unattendedTargets: []
-    # -- How many temporary environments one owner may hold with no person;
-    # past it, a new one waits for a person. 0 sets no cap.
+    # -- How many environments the accepted contracts of one service owner may declare with no
+    # person, whatever their lifetime or the owner an entry names; past it, a new one waits for a
+    # person. A contract's environment that is not temporary always waits. 0 sets no cap.
     maxUnattendedPerOwner: 3
   compositionInstaller:
     # -- Namespaces, besides pacto-environments, where the chart renders the
