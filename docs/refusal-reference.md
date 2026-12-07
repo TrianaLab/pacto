@@ -326,7 +326,7 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 |---|---|---|---|
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
-| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto block plan service --start workload:&lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | a read wrote nothing: run it again; after a write, read back what it may have written (pacto delivery get &lt;operation&gt;, pacto block get &lt;kind&gt; &lt;name&gt;) before you retry | the same tool again when it only reads; after a write, pacto_delivery_get or pacto_block_get before you retry |
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |

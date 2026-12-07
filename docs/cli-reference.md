@@ -3351,7 +3351,7 @@ The **default** server exposes the three contract-file tools below, the building
 |------|-------------|
 | `pacto_edit` | Edit an existing contract: add or remove interfaces, dependencies and configuration references, add environments and set their values, set the service lifecycle or the golden path template, change runtime, update metadata. Checks values against a referenced contract's schema before writing. Supports dry run. |
 | `pacto_check` | Validate a contract and return errors, warnings and actionable improvement suggestions. |
-| `pacto_schema` | Return the Pacto format explanation and full JSON Schema reference. |
+| `pacto_schema` | Return the Pacto format explanation and the JSON Schema's parts; `path`, a JSON pointer, returns one part. |
 
 These three contract-file tools operate on local contract directories (they read and write `pacto.yaml` on disk) and accept no `oci://` refs. Over HTTP the server serves only `pacto_schema` of the three, and `pacto_block_plan` answers every plan as a draft that waits for a person.
 

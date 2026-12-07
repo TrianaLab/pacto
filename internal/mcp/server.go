@@ -22,7 +22,8 @@ const contractIntro = "Pacto tells you which services a change breaks before it 
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
-const schemaSentence = "Call pacto_schema for the full JSON Schema and for how to describe an AI agent as a service. "
+const schemaSentence = "Call pacto_schema for the JSON Schema, one part at a time by path, " +
+	"and for how to describe an AI agent as a service. "
 
 // stdioInstructions describe the contract-file and building-block tools a
 // stdio server offers.
@@ -131,7 +132,7 @@ func registerTools(server *mcpsdk.Server, a Authoring, opts EditOptions) {
 		addTool(server, editTool(), editHandler(a.Validate, opts))
 		addTool(server, checkTool(), checkHandler(a.Validate))
 	}
-	addTool(server, schemaTool(), schemaHandler(a.Remote))
+	addTool(server, schemaTool(), budgeted("pacto_schema", schemaHandler(a.Remote), budgetSpec[schemaArgs]{}))
 }
 
 // jsonResult marshals v to JSON and returns it as a CallToolResult with text

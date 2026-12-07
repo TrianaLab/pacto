@@ -167,20 +167,26 @@ defaults.
 
 ## Tool-call log
 
-With `--verbose`, the server logs one `mcp tool call` line per call to stderr
-for the people who run it. A call to a tool the server does not serve, or with
+The server and the dashboard's `/mcp` write one `mcp tool call` audit line per
+call to stderr: JSON with `"level":"AUDIT"`, at every log level. A call to a tool the server does not serve, or with
 arguments its input schema refuses, runs nothing and logs no line. The line
 holds:
 
 - `tool`, `caller`, `callerSource`, `readOnly` and `durationMs`, with
   `snapshotId` for fleet answers;
-- `outcome`: `ok`, `error` or `failed`;
+- `session`: the MCP session id, empty over stdio and on the stateless protocol;
+- `outcome`: `ok`, `error` or `failed`, and `code`, the refusal code, when the
+  call refused; `failed` means `CallFailed`: whether the call wrote anything is
+  unknown;
 - `argsDigest`: an HMAC-SHA256 of the arguments under a per-process key, so the
   log holds no value an agent passed;
 - `actorKind`: `agent` when the client named itself (`clientInfo`) or the HTTP
   request carries `User-Agent: agent-<tool>`, else `unknown`;
 - `client` and `clientVersion`: the names the client sent, at most 64 bytes
   each with control characters removed.
+
+A `pacto_feedback` report and a write from the dashboard (`declaration
+written`, `acceptance written`) log an audit line the same way.
 
 `actorKind`, `client` and `clientVersion` label the line and grant or narrow
 nothing.
@@ -309,7 +315,7 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 |------|-------------|
 | `pacto_edit` | Edit an existing contract, including its configuration references, environments and their values and the service lifecycle. Supports dry run. |
 | `pacto_check` | Validate a contract and return errors, warnings and suggestions. A contract with an older `pactoVersion` gets the info warning `CONTRACT_BEHIND` and a suggestion that says whether raising it keeps the contract's meaning. Like `pacto validate`, it returns `contractCompleteness`: each of the eight [sections](operational-graph-tallies.md#contract-completeness) as declared, inferred, missing, unknown or not applicable, with `percentComplete`. |
-| `pacto_schema` | Return the full JSON Schema reference. |
+| `pacto_schema` | Return the JSON Schema's parts, each with its path; `path`, a JSON pointer such as `/properties/service`, returns that part, capped like any read with `detail: full` as its rest. |
 
 **Structured inputs are JSON-encoded strings.** Every input that carries structure has the MCP wire type `string`, and the value is JSON serialised into a string:
 
@@ -361,6 +367,10 @@ path or any other kind the installation registers.
 
 - `pacto_block_list`, `pacto_block_get`, `pacto_block_check` and
   `pacto_block_test` read, check and test published blocks.
+  `pacto_block_list` defaults to the installation's registry. Over HTTP it
+  lists the blocks of the services in your view and every offering, golden
+  path, environment offering, interface and adapter of the registry, as
+  `pacto_fleet_entities` does. `hidden` counts the rest; `hiddenReason` says why.
 - `pacto_block_plan` plans one change and writes nothing. It returns the
   exact `declarations` it would publish, the `files` of a new draft, the codes
   that need a person and the `intentDigest`. `start` says where a new draft
@@ -548,6 +558,10 @@ where `pacto_edit` is not served, it is how an agent changes a service.
   version `start: {revision: {digest}}` pins, with `pacto_edit`'s engine and
   checks. `detail` holds the edit's changes, warnings and impact, and
   `impactUnknown` says why who it affects is unknown.
+- An edit that deletes, replaces or shrinks a stateful offering's resource
+  needs a person: the plan lists `DestructiveNeedsPerson`, with a note per
+  change, by the provision gate's rule. A value set below the offering's
+  default shrinks too.
 - `version` defaults to the smallest version the change's grade needs above
   the newest. A version below it is `VersionBumpRequired`.
 - A contract the edit references is `oci://`. A local reference is

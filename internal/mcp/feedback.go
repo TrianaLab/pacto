@@ -112,9 +112,9 @@ func registerFeedback(server *mcpsdk.Server, version string, limiter *feedbackLi
 			return nil, nil, err
 		}
 		digest := keyedDigest([]byte(msg))
-		logging.LoggerFromContext(ctx).Info("mcp feedback", "tool", a.Tool, "outcome", a.Outcome, "code", a.Code,
+		logging.Audit(ctx, "mcp feedback", "tool", a.Tool, "outcome", a.Outcome, "code", a.Code,
 			"messageBytes", len(msg), "messageDigest", digest, "correlationId", actorLabel(a.CorrelationID),
-			"caller", caller, "actorKind", ActorKindFrom(ctx))
+			"caller", logging.Identity(caller), "actorKind", ActorKindFrom(ctx))
 		r, err := jsonResult(map[string]any{"recorded": recordFeedback(ctx, sink, feedbackRecord(a, msg, digest, version, sink)),
 			"messageKept": sink != nil && sink.KeepMessage})
 		return r, nil, err

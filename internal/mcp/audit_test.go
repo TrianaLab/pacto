@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -30,8 +29,10 @@ func auditLines(t *testing.T, buf *strings.Builder) []map[string]any {
 	return lines
 }
 
+// jsonLogger carries the logger the CLI builds, at its default (not
+// verbose) level: the audit line must reach a real install's log.
 func jsonLogger(buf *strings.Builder) context.Context {
-	return logging.WithLogger(context.Background(), slog.New(slog.NewJSONHandler(buf, nil)))
+	return logging.WithLogger(context.Background(), logging.New(buf, false))
 }
 
 // loggedSession connects a client to server with ctx (carrying the logger) as
@@ -63,12 +64,12 @@ func TestAuditLineFields(t *testing.T) {
 		t.Fatalf("want one audit line, got %d:\n%s", len(lines), buf)
 	}
 	l := lines[0]
-	for _, k := range []string{"tool", "caller", "callerSource", "readOnly", "outcome", "durationMs", "snapshotId", "argsDigest"} {
+	for _, k := range []string{"tool", "caller", "callerSource", "readOnly", "outcome", "durationMs", "snapshotId", "argsDigest", "session", "client"} {
 		if _, ok := l[k]; !ok {
 			t.Errorf("audit line lacks %q: %v", k, l)
 		}
 	}
-	if l["tool"] != "pacto_fleet_status" || l["caller"] != "local" || l["callerSource"] != "local" || l["outcome"] != "ok" ||
+	if l["tool"] != "pacto_fleet_status" || l["caller"] != "local" || l["level"] != "AUDIT" || l["callerSource"] != "local" || l["outcome"] != "ok" ||
 		l["readOnly"] != true || l["snapshotId"] != q.SnapshotID() {
 		t.Errorf("audit line: %v", l)
 	}
@@ -78,7 +79,7 @@ func TestAuditLineHasNoArguments(t *testing.T) {
 	buf := &strings.Builder{}
 	ctx := jsonLogger(buf)
 	server := mustNew("test", Authoring{}, Modes{})
-	_, _ = loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_schema", Arguments: map[string]any{"text": "s3cr3t"}})
+	_, _ = loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_schema", Arguments: map[string]any{"path": "/s3cr3t"}})
 	if strings.Contains(buf.String(), "s3cr3t") {
 		t.Fatalf("the audit line carries an argument:\n%s", buf)
 	}
@@ -132,14 +133,28 @@ func TestAuditOutcomeError(t *testing.T) {
 	l := call(t, jsonLogger(buf), buf, rawReq(`{}`), func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return refusalResult(refusal.New(refusal.ArgumentInvalid, "a", "no"), nil), nil, nil
 	})
-	if l["outcome"] != "error" || l["readOnly"] != false {
+	if l["outcome"] != "error" || l["readOnly"] != false || l["code"] != "ArgumentInvalid" {
 		t.Errorf("tool error: %v", l)
+	}
+	buf.Reset()
+	l = call(t, jsonLogger(buf), buf, rawReq(`{}`), func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+		return nil, nil, refusal.New(refusal.NotFound, "a", "gone")
+	})
+	if l["outcome"] != "error" || l["code"] != "NotFound" {
+		t.Errorf("refusal error: %v", l)
+	}
+	buf.Reset()
+	l = call(t, jsonLogger(buf), buf, rawReq(`{}`), func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+		return &mcpsdk.CallToolResult{IsError: true, StructuredContent: map[string]any{"refusal": "not one"}}, nil, nil
+	})
+	if _, has := l["code"]; l["outcome"] != "error" || has {
+		t.Errorf("uncoded refusal: %v", l)
 	}
 	buf.Reset()
 	l = call(t, jsonLogger(buf), buf, rawReq(`{}`), func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, errors.New("broken")
 	})
-	if l["outcome"] != "failed" {
+	if l["outcome"] != "failed" || l["code"] != "CallFailed" {
 		t.Errorf("Go error: %v", l)
 	}
 }

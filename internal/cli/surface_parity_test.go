@@ -112,7 +112,8 @@ func detailRows() []surfaceRow {
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
 		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
-		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust", "pacto_block_plan"} {
+		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust", "pacto_block_plan",
+		"pacto_schema"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
 	}
 	return out
@@ -498,6 +499,7 @@ func authoringRows() []surfaceRow {
 			{"migrate --dry-run", "", "", whyMigrateLocal},
 			{"explain --environments", "pacto_check.environments", "", "pacto explain compares environments; pacto_check adds the comparison to its validation"},
 			{"", "pacto_schema", "", "the CLI has no schema command; the JSON Schema is published with the docs"},
+			{"", "pacto_schema.path", "", "the CLI has no schema command; the JSON Schema is published with the docs, whole"},
 			{"", "pacto_capabilities", "GET /api/capabilities", "the CLI is the local user with every command; MCP and the dashboard report what they serve"},
 		},
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),

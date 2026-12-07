@@ -202,7 +202,7 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 
 // auditBlock logs one block publish: who, the kind and what was written.
 func auditBlock(ctx context.Context, who string, c block.Change, ref block.Ref) {
-	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
+	logging.Audit(ctx, "declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
 		slog.String("kind", string(c.Kind)), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("published", ref.String()))
 }
 

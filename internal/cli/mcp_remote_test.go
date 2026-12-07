@@ -266,11 +266,11 @@ func TestAuditRemoteDeliveryCallerIsReviewedUser(t *testing.T) {
 	rec := postLogged(t, w.h, "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"service":"payments"}}}`, logs)
 	line := ""
 	for _, l := range strings.Split(logs.String(), "\n") {
-		if strings.Contains(l, `msg="mcp tool call"`) {
+		if strings.Contains(l, `"msg":"mcp tool call"`) {
 			line = l
 		}
 	}
-	expect(t, strings.Contains(line, "caller=dave") && strings.Contains(line, "callerSource=reviewed") &&
+	expect(t, strings.Contains(line, `"caller":"dave"`) && strings.Contains(line, `"callerSource":"reviewed"`) &&
 		!strings.Contains(line, "platform#agent"), "audit line: %q\n%s\n%s", line, logs, rec.Body)
 }
 
@@ -422,11 +422,11 @@ func TestRemoteCallerLogsUser(t *testing.T) {
 		!strings.Contains(line, "agent@example.com"), "remote request line: %q", line)
 	var audit string
 	for _, l := range strings.Split(logs.String(), "\n") {
-		if strings.Contains(l, `msg="mcp tool call"`) {
+		if strings.Contains(l, `"msg":"mcp tool call"`) {
 			audit = l
 		}
 	}
-	expect(t, strings.Contains(audit, "caller=alice") && strings.Contains(audit, "callerSource=reviewed"), "audit line: %q", audit)
+	expect(t, strings.Contains(audit, `"caller":"alice"`) && strings.Contains(audit, `"callerSource":"reviewed"`), "audit line: %q", audit)
 }
 
 func TestRemoteDeliveryPassesAssertedOnBehalfOf(t *testing.T) {
