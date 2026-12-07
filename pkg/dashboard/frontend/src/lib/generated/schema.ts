@@ -11237,7 +11237,7 @@ export interface components {
         };
         LadderSegment: {
             from: string;
-            /** @description At most one gate per type, in the order check, impact, readiness, person, verify, soak */
+            /** @description At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak */
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
@@ -13729,10 +13729,10 @@ export interface components {
              */
             state: "clear" | "holding" | "unknown";
             /**
-             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
+             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
              * @enum {string}
              */
-            type: "check" | "impact" | "readiness" | "vuln" | "person" | "verify" | "soak";
+            type: "check" | "impact" | "readiness" | "vuln" | "budget" | "waves" | "person" | "verify" | "soak";
         };
         ServiceDetails: {
             breaks?: components["schemas"]["BreakInfo"][] | null;

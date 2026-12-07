@@ -101,6 +101,7 @@ type CreateServiceBody = operations['fleet-create-service']['requestBody']['cont
 export type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
 type BlockPublishBody = operations['block-publish']['requestBody']['content']['application/json'];
 export type BlockPlan = components['schemas']['BlockPlan'];
+export type ServiceErrorBudgets = components['schemas']['Fleet.ServiceErrorBudgets'];
 export type BlockPublished = components['schemas']['BlockPublished'];
 export type BlockList = components['schemas']['BlockList'];
 /** One page of the pending agent drafts the viewer sees, and how many their view hides. */
@@ -642,6 +643,9 @@ export const api = {
   },
   // reached: also read, as the caller, when each change of a service reached a Stage
   // (a delivery read the shared fleet answer never waits for).
+  /** Each Stage's error budget of one service as the delivery promoter last read it, read as the caller (fleet-service-detail errorBudget). */
+  fleetServiceBudgets: (key: string): Promise<ServiceErrorBudgets | undefined> =>
+    unwrap(client.GET('/api/fleet/service', { params: { query: { key, errorBudget: true } } })).then((v) => v.errorBudgets),
   fleetEntityDetail: async (kind: EntityKind, key: string, opts: { reached?: boolean } = {}): Promise<NarrowedEntityDetail> => {
     const query = opts.reached ? { key, reached: true } : { key };
     const raw = await productGet(client.GET('/api/fleet/entities/{kind}', { params: { path: { kind }, query } }));

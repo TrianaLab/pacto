@@ -142,7 +142,8 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	for _, g := range seg.Gates {
 		types, got[g.Type] = append(types, g.Type), g
 	}
-	expect(t, slices.Equal(types, gateTypeOrder), "one gate per type, in order: %v", types)
+	drawn := slices.DeleteFunc(slices.Clone(gateTypeOrder), func(t string) bool { return t == GateTypeBudget || t == GateTypeWaves })
+	expect(t, slices.Equal(types, drawn), "one gate per type, in order: %v", types)
 	expect(t, got[GateTypeImpact].State == GateHolding && got[GateTypeImpact].Rule == "No declared consumer breaks (other Stages differ)", "impact: %+v", got[GateTypeImpact])
 	expect(t, got[GateTypeCheck].State == GateClear && got[GateTypeCheck].Stages == 3, "check: %+v", got[GateTypeCheck])
 	expect(t, got[GateTypeVerify].State == GateUnknown && got[GateTypeVerify].Rule == "Verified after release by errors, runtime (on 1 of 3 Stages)", "verify: %+v", got[GateTypeVerify])
@@ -297,4 +298,24 @@ func TestReadinessMinimums(t *testing.T) {
 	f.readiness = &contract.Readiness{}
 	got = readinessMinimums(context.Background(), f, []delivery.StageObject{prod}, []string{"prod"})
 	expect(t, got[key(prod)] == 100, "no minScore is 100: %v", got)
+}
+
+// TestSegmentWavesAndBudget: a Stage's waves and error budget gates are on
+// its step, each judged from the open operations' verdicts: a pending wave
+// holds, an unread budget is unknown, never clear.
+func TestSegmentWavesAndBudget(t *testing.T) {
+	st := delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments"}}
+	st.Spec.Environment = "prod"
+	st.Spec.Gates.Waves = &delivery.WavesGate{Waves: 3}
+	st.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: 25}
+	ops := []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Stage: "payments"},
+		Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateWaves, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}}}}
+	got := map[string]SegmentGate{}
+	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+		got[g.Type] = g
+	}
+	expect(t, got[GateTypeWaves].State == GateHolding && got[GateTypeWaves].Rule == "Moves in 3 waves, each verified before the next", "waves: %+v", got[GateTypeWaves])
+	expect(t, got[GateTypeBudget].State == GateUnknown && got[GateTypeBudget].Rule == "At least 25% of the error budget remains", "budget: %+v", got[GateTypeBudget])
+	_, person := got[GateTypePerson]
+	expect(t, person, "a held change the gates explain still shows the person gate of an observing Stage: %+v", got)
 }

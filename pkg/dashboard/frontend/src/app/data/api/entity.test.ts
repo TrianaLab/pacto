@@ -234,6 +234,21 @@ describe('the entity pages', () => {
     expect(winsOf(null, { origin: m.origin })[0].t).toBe('Created from the golden path go-api 1.2.0');
   });
 
+  it('service: Where it runs shows each Stage\'s error budget as observed, an unread one Unknown with why, never a pass (D-82.4)', () => {
+    const budgets = { read: 'partial', reason: 'namespace shop: forbidden', items: [
+      { stage: 'shop/pay-prod', environment: 'production', completeness: 'complete', provenance: 'observed', remaining: -4, source: 'prometheus', asOf: '2026-12-07T09:00:00Z' },
+      { stage: 'shop/pay-staging', environment: 'staging', completeness: 'unknown', provenance: 'observed', why: 'the query returned no series' },
+    ] };
+    const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], budgets: budgets as never });
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    const rows = [...document.querySelectorAll('.svc-budget li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows[0]).toContain('production✕overspent by 4%');
+    expect(rows[1]).toContain('staging?Unknown');
+    expect(rows[1]).toContain('the query returned no series');
+    expect(text('#s-where')).toContain('partial: namespace shop: forbidden, so a missing Stage is unknown');
+  });
+
   it('service: Operations never pretend to run; an operation without a write path says when it arrives', () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     app = mount(ViewService, { target: document.body, props: { m } });

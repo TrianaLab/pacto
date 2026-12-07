@@ -68,6 +68,8 @@ export function gateLabel(type: string, full: string): string {
   // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
   if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
+  if (type === 'budget') { const m = rule.match(/(\d+)%/); return m ? `budget ${m[1]}%` : 'error budget'; }
+  if (type === 'waves') { const m = rule.match(/(\d+) waves/); return m ? `${m[1]} waves` : 'waves'; }
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
   return type;
 }

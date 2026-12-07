@@ -8,7 +8,7 @@
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { AUD_CHAIN } from './ops.ts';
 import { stageFile } from './delivery.ts';
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
@@ -198,6 +198,8 @@ export type ServiceModel = {
   ladders: Pick<components['schemas']['DeliveryLadder'], 'id' | 'name' | 'provenance' | 'source'>[] | null;
   // the newest CI gate records of the service (clear, blocked or unverified); null when Pacto read no run records
   runs: Run[] | null;
+  // each Stage's error budget the promoter last read; null when Pacto could not ask (unknown, never a pass)
+  budgets: ServiceErrorBudgets | null;
   // where runtime details live: the contract's own observability readiness claim (a URL it declares), never a provider Pacto reads
   obsUrl: string;
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
@@ -221,7 +223,7 @@ export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
     ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';
 export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
-export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
+export type ServiceExtras = { budgets?: ServiceErrorBudgets | null; claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
 // recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
 export async function recentRuns(name: string): Promise<Run[] | null> {
   const reads = await Promise.all(['clear', 'blocked', 'unverified'].map((metric) => cached(`runs:${name}:${metric}`, () => api.statsRecords({ metric: metric as 'clear', service: name, limit: 5 })).catch(() => null)));
@@ -257,7 +259,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
   };
 }
@@ -354,14 +356,16 @@ export async function loadService(name: string) {
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
-  const [t0, dlv, runs] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), recentRuns(name)]);
+  // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
+  const [t0, dlv, runs, budgets] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), recentRuns(name),
+    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null)]);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, ladders, runs });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, ladders, runs, budgets });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: { ...sm } };
 }

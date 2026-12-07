@@ -42,7 +42,8 @@
     closeDialog(); location.hash = blk.href;
   }
   const fixed = $derived(g.type === 'check' ? 'Every promotion runs the contract check; no gate block sets it, so there is nothing to edit or remove.'
-    : g.type === 'verify' || g.type === 'soak' ? 'Each Stage sets its own verify gates and the window they judge: change them in the service\'s delivery declaration.' : '');
+    : g.type === 'verify' || g.type === 'soak' ? 'Each Stage sets its own verify gates and the window they judge: change them in the service\'s delivery declaration.'
+    : g.type === 'waves' || g.type === 'budget' ? 'Each Stage sets its own waves and error budget: change them in the service\'s delivery declaration.' : '');
   const per = $derived(from ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 
