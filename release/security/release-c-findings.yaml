@@ -1445,15 +1445,17 @@
   actor: A11
   scenario: A forged, foreign or stale index checkpoint, or a registry webhook payload, entered the OCI index -> a referrer (signature, approval) hidden or invented in what every reader sees.
   owner: 515-S14
-  files: [pkg/ociindex]
-  status: open
+  files: [pkg/ociindex, tests/acceptance/kind/delivery.sh]
+  status: fixed
+  fix: 659d3d84f
   tests:
+    - kind:delivery#referrer_deleted_holds
     - pkg/ociindex/registry.TestCheckpointsThatDoNotVerify
     - pkg/ociindex.TestAForgedCheckpointIsSkippedAndLogged
     - pkg/ociindex.TestACheckpointRestartsWithADelta
     - pkg/ociindex.TestReconcileRereadsAndForgets
     - pkg/ociindex.TestWebhookDistributionPush
-  mutation: a checkpoint whose signature does not verify loaded by registry.Checkpoints (VerifyDigest skipped) turns TestCheckpointsThatDoNotVerify red, which also refuses one signed with another installation's key; a forged or garbage checkpoint is skipped and logged (TestAForgedCheckpointIsSkippedAndLogged); a restart from a checkpoint reads the delta (TestACheckpointRestartsWithADelta) and reconcile forgets what was deleted (TestReconcileRereadsAndForgets); a webhook only marks a digest pending for the next registry read (TestWebhookDistributionPush).
+  mutation: a checkpoint whose signature does not verify loaded by registry.Checkpoints (VerifyDigest skipped) turns TestCheckpointsThatDoNotVerify red, which also refuses one signed with another installation's key; a forged or garbage checkpoint is skipped and logged (TestAForgedCheckpointIsSkippedAndLogged); a restart from a checkpoint reads the delta (TestACheckpointRestartsWithADelta) and reconcile forgets what was deleted (TestReconcileRereadsAndForgets); a webhook only marks a digest pending for the next registry read (TestWebhookDistributionPush). The live case runs inline in delivery.sh as section case_referrer_deleted_holds (Flux, signed publishes, a zot that allows deletes). R1 is shipped in test and replaced by R2, every signature of R1 (referrers and the legacy .sig tag) is deleted and a person promotes R1 again; Flux's spec.verify on the apply OCIRepository refuses it, the Deployment keeps R2 and the operation concludes Errored at its execution deadline with the Stage frozen. The Stage's published gate still admits R1 (status.published remembers a digest Flux verified once), so the hold is Flux re-verifying the pointer; spec.verify dropped from apply_env, or the deletion skipped, lets R1 run and turns still_r2 red (validated statically, the case runs on kind in CI).
   # Absent on the branch: no pkg/ociindex and no registry webhook receiver.
   # Re-check after 515-S14 (27j) merges: write
   # TestUnverifiedCheckpointIsIgnored, TestCheckpointFromAnotherInstallationIsIgnored
@@ -1465,8 +1467,6 @@
   # skip the check, the test goes red.
   # P10 live case: delete the signature referrer of a promoted digest and
   # the next promotion of it holds.
-  live:
-    - kind:security-attacks#referrer_deleted_holds
 - id: SEC-C-048
   source: threat-model:A4
   severity: high
