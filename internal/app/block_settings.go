@@ -619,6 +619,9 @@ func (s *Service) readDeclaration(ctx context.Context, st declStore, ref string)
 		return nil, "", err
 	}
 	d, err := delivery.OpenDeclaration(bundle, st.kind, func([]byte) error { return nil })
+	if err == nil && !strings.HasPrefix(ref, "sha256:") {
+		err = delivery.CheckDeclarationTag(bundle, ref)
+	}
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)

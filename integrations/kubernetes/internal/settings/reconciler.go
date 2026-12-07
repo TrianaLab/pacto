@@ -54,6 +54,10 @@ const (
 	// StateAnnotation says what the newest declaration did: applied, or
 	// why it was not and which one stays.
 	StateAnnotation = "pacto.trianalab.io/settings-state"
+	// TagAnnotation names the settings-<n> tag the applied declaration was
+	// signed for: a declaration of a lower n is never applied after it, so
+	// deleting the newer tags rolls nothing back (sec-c p12 F1).
+	TagAnnotation = "pacto.trianalab.io/settings-tag"
 	// FieldManager owns the ConfigMap.
 	FieldManager = "pacto-settings"
 	interval     = time.Minute
@@ -117,7 +121,10 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	}
 	var was map[string]any
 	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
-	values, changed, why := r.open(ctx, bundle, was)
+	values, tag, changed, why := r.open(ctx, bundle, was)
+	if appliedTag := cm.Annotations[TagAnnotation]; why == "" && core.TagSeq(tag) <= core.TagSeq(appliedTag) && appliedTag != "" {
+		why = string(refusal.DeclarationReplayed) + ": " + tag + " is not newer than the applied " + appliedTag + ": a rollback publishes the old values again at a higher number"
+	}
 	if why == "" {
 		why = gitopsOwned(deploy)
 	}
@@ -127,7 +134,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	}
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	cm.Data = map[string]string{ValuesKey: string(doc)}
-	cm.Annotations = map[string]string{DigestAnnotation: digest}
+	cm.Annotations = map[string]string{DigestAnnotation: digest, TagAnnotation: tag}
 	if !r.write(ctx, deploy, cm, "applied "+digest+r.levelPending(deploy, values)) {
 		return nil
 	}
@@ -141,10 +148,10 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 }
 
 // open verifies bundle under the approver signers, as an approver the
-// policy names, and decodes its values: the keys they change against was,
-// or why the declaration is not applied. An agent's declaration (signed by
+// policy names, and decodes its values: the tag it was signed for, the keys
+// they change against was, or why the declaration is not applied. An agent's declaration (signed by
 // the approver it acts for) never changes a sensitive key.
-func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any) (map[string]any, []string, string) {
+func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any) (map[string]any, string, []string, string) {
 	var policy core.ClassPolicy
 	var err error
 	if r.Policy != nil {
@@ -154,7 +161,7 @@ func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any
 		err = errors.New("no approver signer is configured")
 	}
 	if err != nil {
-		return nil, nil, "the approver signers could not be read: " + err.Error()
+		return nil, "", nil, "the approver signers could not be read: " + err.Error()
 	}
 	d, err := Verified(bundle, "", policy)
 	var values map[string]any
@@ -162,13 +169,13 @@ func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any
 		err = yaml.Unmarshal([]byte(d.Values), &values)
 	}
 	if err != nil {
-		return nil, nil, "it does not verify: " + err.Error()
+		return nil, "", nil, "it does not verify: " + err.Error()
 	}
 	changed := block.ChangedKeys(was, values)
 	if needs := block.Covered(block.SensitiveKeys(block.DocumentOf(block.KindSettings)), changed); len(needs) > 0 && d.Agent {
-		return nil, nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
+		return nil, "", nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
 	}
-	return values, changed, ""
+	return values, d.Tag, changed, ""
 }
 
 // Verified opens bundle as the declaration of kind ("" for the settings)
@@ -251,8 +258,10 @@ func (r *Reconciler) write(ctx context.Context, deploy *appsv1.Deployment, cm *c
 		return true
 	}
 	ann := map[string]string{StateAnnotation: state}
-	if d := cm.Annotations[DigestAnnotation]; d != "" {
-		ann[DigestAnnotation] = d
+	for _, k := range []string{DigestAnnotation, TagAnnotation} {
+		if v := cm.Annotations[k]; v != "" {
+			ann[k] = v
+		}
 	}
 	owner := metav1ac.OwnerReference().WithAPIVersion("apps/v1").WithKind("Deployment").WithName(deploy.Name).WithUID(deploy.UID)
 	err := r.Writer.Apply(ctx, corev1ac.ConfigMap(r.configMap(), r.Namespace).
@@ -283,7 +292,21 @@ func NewestOf(repo *remote.Repository, prefix string) func(context.Context) ([]b
 		if err != nil || tag == "" {
 			return nil, "", err
 		}
-		bundle, desc, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
-		return bundle, desc.Digest.String(), err
+		return FetchDeclaration(ctx, repo, tag)
 	}
+}
+
+// FetchDeclaration reads the declaration tag names in repo: its bundle and
+// manifest digest. A declaration signed for another tag (an older one, or
+// another document's, re-tagged) is refused: the signature the reader
+// checks next covers the tag it was published under.
+func FetchDeclaration(ctx context.Context, repo *remote.Repository, tag string) ([]byte, string, error) {
+	bundle, desc, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+	if err == nil {
+		err = core.CheckDeclarationTag(bundle, tag)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return bundle, desc.Digest.String(), nil
 }

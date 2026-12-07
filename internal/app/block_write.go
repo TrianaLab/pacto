@@ -234,10 +234,6 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 // meanwhile, is VersionConflict: the plan it diffed against moved.
 func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, st declStore, base string, d delivery.SettingsDeclaration) (string, string, error) {
 	d.Kind = st.kind
-	bundle, err := delivery.SignSettings(ctx, signer, d)
-	if err != nil {
-		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
-	}
 	r, err := s.writeRepo(BlockCallerOf(ctx).Declare.Open, st.repo)
 	var tags []string
 	if err == nil {
@@ -258,7 +254,14 @@ func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, 
 	if now != base {
 		return "", "", refusal.New(refusal.VersionConflict, st.repo, "the newest "+st.what()+" declaration in "+st.repo+" is no longer the one the plan read: plan the change again")
 	}
+	// The tag is signed with the values, so the declaration reads under no
+	// other tag (delivery.CheckDeclarationTag).
 	tag := st.prefix + strconv.Itoa(n+1)
+	d.Tag = tag
+	bundle, err := delivery.SignSettings(ctx, signer, d)
+	if err != nil {
+		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
+	}
 	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
 	err = ocireferrer.PushWriteOnce(ctx, r, art, tag)
 	if errors.Is(err, ocireferrer.ErrTagTaken) {

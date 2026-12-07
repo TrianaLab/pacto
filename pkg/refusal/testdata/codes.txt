@@ -227,6 +227,7 @@ WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
 PostQuantumSignatureRequired
+DeclarationReplayed
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent

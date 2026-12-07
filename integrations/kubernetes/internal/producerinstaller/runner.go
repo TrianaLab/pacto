@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -119,8 +121,15 @@ func (r *Runner) one(ctx context.Context, repo, id string) error {
 		return nil
 	case !Names(d.Doc, id):
 		return nil
+	}
+	installed, err := r.installed(ctx, d.Doc.Name)
+	switch {
+	case err != nil:
+		return err
+	case r.older(d, installed):
+		return nil
 	case d.Removal != "":
-		return r.remove(ctx, d.Doc.Name)
+		return r.remove(ctx, installed)
 	}
 	objs, err := Render(d)
 	if err != nil {
@@ -181,14 +190,19 @@ func (r *Runner) Read(ctx context.Context, repo string) (Declaration, *refusal.R
 		return Declaration{}, nil, fmt.Errorf("read %s@%s: %w", repo, head.Digest, err)
 	}
 	d := Declaration{Repo: repo, Digest: head.Digest, Files: files, Removal: producer.Removal(files)}
-	if held := r.check(ctx, &d, mt); held != nil {
+	if held := r.check(ctx, &d, mt, versions[0]); held != nil {
 		return Declaration{}, held, nil
 	}
 	return d, nil, nil
 }
 
-// check parses and checks d's declaration and verifies who signed it.
-func (r *Runner) check(ctx context.Context, d *Declaration, mt string) *refusal.Refusal {
+// check parses and checks d's declaration, read under the version tag,
+// and verifies who signed it. The signature covers the digest, so a
+// declaration is held unless it names the producer of its repository and
+// the version it was read under: an older signed declaration re-tagged as
+// the newest, or one copied from another producer's repository, is a
+// replay (sec-c p12 F6, F17).
+func (r *Runner) check(ctx context.Context, d *Declaration, mt, tag string) *refusal.Refusal {
 	doc, err := producer.Parse(d.Files[producer.File])
 	if err == nil && mt != producer.MediaType {
 		err = errors.New("it is a " + mt + " artifact")
@@ -198,6 +212,9 @@ func (r *Runner) check(ctx context.Context, d *Declaration, mt string) *refusal.
 	}
 	if refs := producer.Check(doc); len(refs) > 0 {
 		return &refs[0]
+	}
+	if doc.Name != path.Base(d.Repo) || doc.Version != tag {
+		return refusal.New(refusal.DeclarationReplayed, d.Source(), fmt.Sprintf("%s:%s holds the declaration of %s %s: a producer is read only under its own repository and version", d.Repo, tag, doc.Name, doc.Version))
 	}
 	d.Doc = doc
 	return r.verify(ctx, *d)
@@ -272,6 +289,51 @@ func (r *Runner) dropsInUse(ctx context.Context, u *unstructured.Unstructured) (
 	return false, nil
 }
 
+// older holds d, logged with DeclarationReplayed, when its version is
+// below the highest block version installed for its producer, or when it
+// removes the producer at a version not above it: a removal or an older
+// version signed earlier, read as the newest once the newer tags are
+// deleted, changes nothing installed.
+func (r *Runner) older(d Declaration, installed []installedObject) bool {
+	high := ""
+	for _, o := range installed {
+		if v := o.u.GetLabels()[block.LabelBlockVersion]; high == "" || semver.Compare(v, high) > 0 {
+			high = v
+		}
+	}
+	c := semver.Compare(d.Doc.Version, high)
+	if high == "" || c > 0 || c == 0 && d.Removal == "" {
+		return false
+	}
+	r.Log.Info("producer held", "repository", d.Repo, "code", refusal.DeclarationReplayed,
+		"why", d.Doc.Version+" is not newer than the installed "+high+": publish a new version to change it")
+	return true
+}
+
+// installedObject is one object the installer wrote, and its resource.
+type installedObject struct {
+	gvr schema.GroupVersionResource
+	u   *unstructured.Unstructured
+}
+
+// installed is every object the installer wrote for the producer name.
+func (r *Runner) installed(ctx context.Context, name string) ([]installedObject, error) {
+	sel := labels.SelectorFromSet(labels.Set{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: name}).String()
+	var out []installedObject
+	for _, gvr := range Resources() {
+		l, err := r.Dynamic.Resource(gvr).List(ctx, metav1.ListOptions{LabelSelector: sel})
+		if err != nil {
+			return nil, fmt.Errorf("list the %s of %s: %w", gvr.Resource, name, err)
+		}
+		for i := range l.Items {
+			if Ours(&l.Items[i], name) {
+				out = append(out, installedObject{gvr, &l.Items[i]})
+			}
+		}
+	}
+	return out, nil
+}
+
 // Ours reports whether the installer wrote u for the producer name: it
 // carries Pacto's labels for name and a managedFields entry of
 // FieldManager.
@@ -283,22 +345,11 @@ func Ours(u *unstructured.Unstructured, name string) bool {
 	return slices.ContainsFunc(u.GetManagedFields(), func(f metav1.ManagedFieldsEntry) bool { return f.Manager == FieldManager })
 }
 
-// remove deletes every object the installer wrote for the producer name.
-func (r *Runner) remove(ctx context.Context, name string) error {
-	sel := labels.SelectorFromSet(labels.Set{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: name}).String()
-	for _, gvr := range Resources() {
-		l, err := r.Dynamic.Resource(gvr).List(ctx, metav1.ListOptions{LabelSelector: sel})
-		if err != nil {
-			return fmt.Errorf("list the %s of %s: %w", gvr.Resource, name, err)
-		}
-		for i := range l.Items {
-			u := &l.Items[i]
-			if !Ours(u, name) {
-				continue
-			}
-			if err := r.Dynamic.Resource(gvr).Delete(ctx, u.GetName(), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
-				return fmt.Errorf("remove %s %s: %w", u.GetKind(), u.GetName(), err)
-			}
+// remove deletes the objects the installer wrote for a producer.
+func (r *Runner) remove(ctx context.Context, installed []installedObject) error {
+	for _, o := range installed {
+		if err := r.Dynamic.Resource(o.gvr).Delete(ctx, o.u.GetName(), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+			return fmt.Errorf("remove %s %s: %w", o.u.GetKind(), o.u.GetName(), err)
 		}
 	}
 	return nil

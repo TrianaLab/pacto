@@ -329,6 +329,7 @@ func TestMiraPagesAreBoundedOnTheWire(t *testing.T) {
 		`{"rows":[]` + "\x00":  "not the expected JSON",
 		`{"x":[}`:              "not the expected JSON",
 		`{`:                    "not the expected JSON",
+		`{"rows":[]]`:          "not the expected JSON",
 	} {
 		s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(rw, body) }))
 		_, err := (Mira{URL: s.URL, Client: s.Client()}).count(context.Background(), miraQuery{})

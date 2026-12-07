@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // keptDeclarations is the newest verified platform map and, by gate block
@@ -24,6 +25,28 @@ type keptDeclarations struct {
 	platform  *block.PlatformMap
 	mapDigest string
 	gates     map[string]string
+	// tags is, by document (ladder, gate/<name>, placement/<name>), the
+	// tag of the newest declaration that verified.
+	tags map[string]string
+}
+
+// older is why a verified declaration of doc, signed for tag, is not used:
+// a lower sequence than one verified before (the newer tags deleted, so an
+// older declaration reads as the newest); "" when it is the newest, which
+// it then remembers (sec-c p12 F1, F5).
+// ponytail: remembered in memory, so a promoter restart forgets it; the
+// approver signature and the signed tag still hold.
+func (k *keptDeclarations) older(doc, tag string) string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if last := k.tags[doc]; delivery.TagSeq(tag) < delivery.TagSeq(last) {
+		return string(refusal.DeclarationReplayed) + ": it is " + tag + ", older than " + last + " read before: a rollback publishes the old declaration again at a higher number"
+	}
+	if k.tags == nil {
+		k.tags = map[string]string{}
+	}
+	k.tags[doc] = tag
+	return ""
 }
 
 // keepMap remembers m, the map of declaration dgst, as the last verified.
@@ -138,6 +161,9 @@ func (r platformReader) readNewestPlatform(ctx context.Context) (m *block.Platfo
 	}
 	if rs := pm.Check(); len(rs) > 0 {
 		return nil, dgst, "the platform map " + dgst + " does not check: " + string(rs[0].Code) + ": " + rs[0].Message
+	}
+	if why := r.kept.older("ladder", d.Tag); why != "" {
+		return nil, dgst, "the platform map " + dgst + " is not used: " + why
 	}
 	return &pm, dgst, ""
 }
@@ -308,7 +334,7 @@ func (r platformReader) placementRules(ctx context.Context) ([]delivery.Placemen
 	var rules []delivery.PlacementRule
 	var why []string
 	for _, name := range slices.Sorted(maps.Keys(bundles)) {
-		p, err := r.verifiedPlacement(bundles[name])
+		p, err := r.verifiedPlacement(name, bundles[name])
 		switch {
 		case err != nil:
 			why = append(why, "placement "+name+" is not used: "+err.Error())
@@ -319,10 +345,15 @@ func (r platformReader) placementRules(ctx context.Context) ([]delivery.Placemen
 	return rules, strings.Join(why, "; ")
 }
 
-// verifiedPlacement is the placement bundle declares, signed by a person
-// the approver signers name.
-func (r platformReader) verifiedPlacement(bundle []byte) (block.Placement, error) {
+// verifiedPlacement is the placement name's bundle declares, signed by a
+// person the approver signers name, no older than one read before.
+func (r platformReader) verifiedPlacement(name string, bundle []byte) (block.Placement, error) {
 	d, err := settings.Verified(bundle, string(block.KindPlacement), r.policy)
+	if err == nil && !d.Agent {
+		if why := r.kept.older("placement/"+name, d.Tag); why != "" {
+			err = errors.New(why)
+		}
+	}
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)

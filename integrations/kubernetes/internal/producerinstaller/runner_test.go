@@ -114,12 +114,18 @@ type env struct {
 
 func newEnv(t *testing.T, decl string, objs ...runtime.Object) *env {
 	t.Helper()
-	e := &env{t: t, reg: &fakeRegistry{tags: map[string][]string{repoAWS: {"1.13.0", "1.14.0", "latest"}}, mt: producer.MediaType,
+	// The repository and version tag a declaration is read under are its
+	// own: provider-aws's at 1.14.0, any other producer's at its version.
+	repo, tags := repoAWS, []string{"1.13.0", "1.14.0", "latest"}
+	if d, err := producer.Parse([]byte(decl)); err == nil && d.Name != "provider-aws" {
+		repo, tags = "zot.local/acme/platform/producers/"+d.Name, []string{d.Version, "latest"}
+	}
+	e := &env{t: t, reg: &fakeRegistry{tags: map[string][]string{repo: tags}, mt: producer.MediaType,
 		files: map[string][]byte{producer.File: []byte(decl)}}}
 	e.dyn = fakeCluster(t, objs...)
 	kube := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: accepted},
 		Data: map[string]string{IdentityKey: ourID}}).Build()
-	e.r = &Runner{Registry: e.reg, List: func(context.Context) ([]string, error) { return []string{repoAWS}, nil },
+	e.r = &Runner{Registry: e.reg, List: func(context.Context) ([]string, error) { return []string{repo}, nil },
 		Signers: func(context.Context, string, string) ([]delivery.PublisherIdentity, error) {
 			return []delivery.PublisherIdentity{person}, nil
 		},
@@ -477,8 +483,14 @@ func TestInstallerWriteErrors(t *testing.T) {
 	}
 }
 
+// removalOf is provider-aws's action published at 1.15.0, the version
+// after the installed 1.14.0, as pacto block publish does, tagged in e.
+func removalOf(e *env, action string) map[string][]byte {
+	e.reg.tags[repoAWS] = append(e.reg.tags[repoAWS], "1.15.0")
+	return map[string][]byte{producer.File: []byte(strings.Replace(providerYAML, "version: 1.14.0", "version: 1.15.0", 1)), producer.RemovalFile: producer.RemovalYAML(action)}
+}
+
 func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
-	removal := map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("delete")}
 	foreign := ours("Provider", "provider-family-aws", "provider-aws", "x")
 	foreign.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl"}})
 	e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"), ours("DeploymentRuntimeConfig", "pacto-provider-aws", "provider-aws", "x"),
@@ -486,7 +498,7 @@ func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
 	if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil {
 		t.Fatalf("a declaration with no removal removed the producer (%v)", err)
 	}
-	e.reg.files = removal
+	e.reg.files = removalOf(e, "delete")
 	if err := e.r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -499,17 +511,16 @@ func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
 }
 
 func TestInstallerUninstallErrors(t *testing.T) {
-	removal := map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("retire")}
 	for verb, err := range map[string]error{"list": errors.New("boom"), "delete": errors.New("boom")} {
 		e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"))
-		e.reg.files = removal
+		e.reg.files = removalOf(e, "retire")
 		e.dyn.PrependReactor(verb, "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, err })
 		if got := e.r.Tick(t.Context()); got == nil {
 			t.Fatalf("a failed %s read as removed", verb)
 		}
 	}
 	e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"))
-	e.reg.files = removal
+	e.reg.files = removalOf(e, "retire")
 	e.dyn.PrependReactor("delete", "*", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewNotFound(schema.GroupResource{}, "gone")
 	})
@@ -703,4 +714,55 @@ func object(kind, name string, spec map[string]any) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": gvr.GroupVersion().String(), "kind": kind,
 		"metadata": map[string]any{"name": name}, "spec": spec}}
+}
+
+// TestInstallerRefusesReplayedDeclarations: the signature covers the digest
+// only, so a signed declaration re-tagged as a higher version, copied from
+// another producer's repository, older than the installed version, or a
+// removal no newer than it, is held with DeclarationReplayed and changes
+// nothing installed (sec-c p12 F6, F17).
+func TestInstallerRefusesReplayedDeclarations(t *testing.T) {
+	// An older signed 1.13.0 declaration re-tagged 9.9.9.
+	e := newEnv(t, strings.Replace(providerYAML, "version: 1.14.0", "version: 1.13.0", 1))
+	e.reg.tags[repoAWS] = []string{"1.14.0", "9.9.9"}
+	if _, held, err := e.r.Read(t.Context(), repoAWS); err != nil || held == nil || held.Code != refusal.DeclarationReplayed {
+		t.Fatalf("a re-tagged declaration: %v %+v", err, held)
+	}
+	if pkgs, err := e.r.Packages(t.Context(), ourID); err != nil || len(pkgs) != 0 {
+		t.Fatalf("a re-tagged declaration's packages were accepted: %v %v", pkgs, err)
+	}
+	// Another producer's declaration copied into this repository.
+	e = newEnv(t, strings.Replace(providerYAML, "name: provider-aws", "name: provider-gcp", 1))
+	e.reg.tags = map[string][]string{repoAWS: {"1.14.0"}}
+	e.r.List = func(context.Context) ([]string, error) { return []string{repoAWS}, nil }
+	if _, held, _ := e.r.Read(t.Context(), repoAWS); held == nil || held.Code != refusal.DeclarationReplayed {
+		t.Fatalf("a copied declaration: %+v", held)
+	}
+	// 1.14.0 is installed; the newer tags are deleted so 1.13.0 reads as
+	// the newest, and a removal published at 1.14.0 is no newer.
+	installed := func() *env {
+		e := newEnv(t, providerYAML)
+		if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	e = installed()
+	e.reg.tags[repoAWS] = []string{"1.13.0"}
+	e.reg.files = map[string][]byte{producer.File: []byte(strings.Replace(providerYAML, "version: 1.14.0", "version: 1.13.0", 1))}
+	before := e.writes()
+	if err := e.r.Tick(t.Context()); err != nil || e.writes() != before || !e.logged(string(refusal.DeclarationReplayed)) {
+		t.Fatalf("a downgrade: tick %v, %d writes", err, e.writes()-before)
+	}
+	e = installed()
+	e.reg.files = map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("delete")}
+	if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil || !e.logged(string(refusal.DeclarationReplayed)) {
+		t.Fatalf("a removal at the installed version: %v", err)
+	}
+	// The installed version that cannot be read is an error, read again.
+	e = installed()
+	e.dyn.PrependReactor("list", "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("boom") })
+	if err := e.r.Tick(t.Context()); err == nil {
+		t.Fatal("an unread installation read as none")
+	}
 }

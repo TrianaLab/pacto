@@ -433,7 +433,7 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 			if tag == "" {
 				continue
 			}
-			b, _, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+			b, _, err := settings.FetchDeclaration(ctx, repo, tag)
 			if err != nil {
 				return nil, err
 			}

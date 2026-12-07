@@ -216,10 +216,6 @@ func readDoc(file string) ([]byte, map[string]any, error) {
 // push signs raw as a kind declaration and pushes it as the next
 // <prefix><n> of <r.registry>/<repository>, as pacto block publish does.
 func push(ctx context.Context, s delivery.Signer, r request, repository, prefix string, kind block.Kind, raw []byte, out io.Writer) error {
-	bundle, err := delivery.SignSettings(ctx, s, delivery.SettingsDeclaration{Values: string(raw), Kind: string(kind)})
-	if err != nil {
-		return err
-	}
 	path := oci.InstallationRepository(r.registry, repository)
 	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
 	if err != nil {
@@ -231,6 +227,10 @@ func push(ctx context.Context, s delivery.Signer, r request, repository, prefix 
 	}
 	_, n := delivery.NewestTag(tags, prefix)
 	tag := prefix + strconv.Itoa(n+1)
+	bundle, err := delivery.SignSettings(ctx, s, delivery.SettingsDeclaration{Values: string(raw), Kind: string(kind), Tag: tag})
+	if err != nil {
+		return err
+	}
 	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
 	if err := ocireferrer.PushWriteOnce(ctx, repo, art, tag); err != nil {
 		return err
