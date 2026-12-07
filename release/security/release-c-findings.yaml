@@ -142,14 +142,14 @@
   scenario: An offering exposed a field that grants access through a path the classes missed (hostPID, hostIPC, automountServiceAccountToken, labels, annotations such as eks.amazonaws.com/role-arn, a wrapped manifest's kind or namespace) or through a free object or list parameter set on a parent of one -> a team that may request the offering set any of them with a schema-valid value.
   owner: 512-S7
   files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/building-blocks.md]
-  status: open
+  status: fixed
   fix: 1cb017ff0
   tests:
     - pkg/block.TestPrivilegedTunableIsTierNotTunable
     - pkg/block.TestOpenObjectOverPrivilegedIsTierNotTunable
     - pkg/block.TestPrivilegedEnumNeedsPerson
     - pkg/schemax.TestPrivilegedPaths
-  mutation: the grantsBelow call removed from checkBindings turns TestOpenObjectOverPrivilegedIsTierNotTunable red (4 cases); "*.hostPID" removed from the classes turns TestPrivilegedPaths red.
+  mutation: "fixE re-run: the grantsBelow call removed from checkBindings turns TestOpenObjectOverPrivilegedIsTierNotTunable red; \"*.hostPID\" removed from the classes turns TestPrivilegedPaths red; the producer's privileged list replaced by none at bindings.go turns TestPrivilegedTunableIsTierNotTunable red (spec.forProvider.assumeRolePolicy). The live case privileged_field_exposed ran its CLI flow against a local registry: pacto block test refuses parameters.v and parameters.sa with TierNotTunable."
   # Open only for the per-producer privileged list (schemax.Privileged's
   # extra argument is nil at both call sites: pkg/block/bindings.go:59 and
   # pkg/block/render.go privilegedOutside). Re-check after 515-S5b merges:
@@ -306,14 +306,17 @@
   scenario: A gate provider got the promoter's gate input on an internal address, or answered without bound -> requests into the cluster network, or a padded 64 MiB answer read in full (and passed) by the promoter.
   owner: 511-S9
   files: [pkg/delivery/gate.go:342, pkg/delivery/gate.go:389, pkg/delivery/mira.go:27, pkg/delivery/model.go:228, pkg/netguard/netguard.go]
-  status: open
+  status: fixed
   fix: d213ef057
   tests:
     - pkg/delivery.TestGatesReadAnAnswerOverOneMiBAsUnknown
     - pkg/delivery.TestRunChecks
     - pkg/delivery.TestGatesRefuseInternalAddresses
     - pkg/netguard.TestControlRefusesInternalAddresses
-  mutation: TestGatesReadAnAnswerOverOneMiBAsUnknown run on the code before d213ef057 (maxAnswer 64 MiB, no over-bound refusal) went red (a 1 MiB padded Pass read as Pass); the dial-time leg's mutation is SEC-C-001's.
+    - pkg/block.TestCheckDocumentJudgesAGateByItsType
+    - internal/app.TestGuardedSourceClient
+    - internal/app.TestHelmFetchDialsAListedPrivateRepository
+  mutation: "fixE re-run: the over-limit refusal in postJSON disabled turns TestGatesReadAnAnswerOverOneMiBAsUnknown red; netguard.Transport dropped from the gate client turns TestGatesRefuseInternalAddresses red; every additionalProperties false of policy.schema.json made true turns TestCheckDocumentJudgesAGateByItsType red (a url in a gate block); the netguard transport dropped from guardedSourceClient and from helmClientFor turns TestGuardedSourceClient and TestHelmFetchDialsAListedPrivateRepository red."
   # Gate leg present: a Stage check names a provider, never a URL (a URL is a
   # name nobody configured: Unknown, TestRunChecks); providers are refused on
   # internal addresses at dial time (SEC-C-001, SEC-C-006, SEC-C-007); a

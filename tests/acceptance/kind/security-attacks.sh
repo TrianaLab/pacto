@@ -47,6 +47,10 @@
 #     hub's registry (HandoffRepositoryNotAllowed). Both are refused, the seq
 #     is still recorded and nothing is written in either namespace (sec-c
 #     p12 F14).
+#   privileged_field_exposed: an offering pushed to the cluster's registry
+#     whose free tunable parameters set hostPID and serviceAccountName
+#     through its Composition patches fails pacto block test with
+#     TierNotTunable for each (ledger S-02).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -435,6 +439,57 @@ YAML
   ok member_handoff_outside_placement_refused "HandoffOutOfScope HandoffRepositoryNotAllowed"
 }
 
+case_privileged_field_exposed() {
+  section "privileged_field_exposed"
+  local work reg out ref digest p
+  work="$(mktemp -d)"
+  reg="127.0.0.1:${LOCAL_REG_PORT}"
+  ref="oci://$reg/sec/offerings/sec-hostpid:1.0.0"
+  mkdir -p "$work/offering" "$work/keys"
+  # An offering whose free tunable parameters set hostPID and the pod's
+  # ServiceAccount through its Composition patches.
+  cat >"$work/offering/pacto.yaml" <<'YAML'
+pactoVersion: "2.5"
+service:
+  name: sec-hostpid
+  version: 1.0.0
+  offering: sec-hostpid
+  owner: {team: platform}
+configurations:
+  - {name: default, schema: schema.json, required: false}
+YAML
+  cat >"$work/offering/schema.json" <<'JSON'
+{"type":"object","additionalProperties":false,"properties":{
+  "v":{"type":"string","x-pacto-tier":"tunable"},
+  "sa":{"type":"string","x-pacto-tier":"tunable"}}}
+JSON
+  cat >"$work/offering/composition.yaml" <<'YAML'
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: sec-hostpid}
+spec:
+  resources:
+    - name: pod
+      patches:
+        - {fromFieldPath: spec.v, toFieldPath: spec.forProvider.hostPID}
+        - {fromFieldPath: spec.sa, toFieldPath: spec.forProvider.serviceAccountName}
+YAML
+  "$PACTO" key generate sec --out "$work/keys" >/dev/null || fail "pacto key generate failed"
+  out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" push "$ref" -p "$work/offering" --sign-key "$work/keys/sec.key" 2>&1)" \
+    || fail "pushing the offering failed: $out"
+  digest="$(sed -n 's/^Digest: //p' <<<"$out")"
+  [[ "$digest" == sha256:* ]] || fail "the push named no digest: $out"
+  # The conformance suite reads the published offering, pinned, and refuses
+  # each privileged field a free tunable sets: closed and bounded fails.
+  out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" block test "$ref@$digest" --output-format json 2>&1)" \
+    && fail "the suite passed an offering whose free tunables set hostPID and serviceAccountName: $out"
+  refused "$out" TierNotTunable || fail "the privileged fields were refused for another reason: $out"
+  for p in parameters.v parameters.sa; do
+    grep -qF "\"path\": \"$p\"" <<<"$out" || fail "the free tunable $p was not refused: $out"
+  done
+  ok privileged_field_exposed TierNotTunable
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
@@ -443,6 +498,7 @@ case_no_canary_in_logs
 case_post_quantum_trust_rule
 case_operator_post_quantum_records
 case_member_handoff_outside_placement_refused
+case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo
