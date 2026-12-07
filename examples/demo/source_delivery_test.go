@@ -1431,3 +1431,19 @@ func TestDemoStampsVerifiedAt(t *testing.T) {
 		t.Fatal("no Stage the replay verified on carries verifiedAt")
 	}
 }
+
+// TestDemoBreakingPaymentsHeldForItsConsumers: payments 3.0.0 proposed into
+// prod is held for the two teams whose ranges it breaks, however many of the
+// organization's generated services run beside it there: the story plans only
+// the services it has contracts for.
+func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
+	d, _ := demoServer(t)
+	d.orgDelivery(time.Now())
+	o, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: "payments", To: digest("payments", "3.0.0"), OnBehalfOf: story.Dana.User})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Status.Phase != delivery.PhaseHeld || !strings.Contains(o.Status.Question, "Asked of: checkout, orders") {
+		t.Fatalf("%s %q", o.Status.Phase, o.Status.Question)
+	}
+}

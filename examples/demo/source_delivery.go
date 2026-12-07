@@ -232,14 +232,24 @@ func (d *demoDelivery) op(ns, name string) *delivery.OperationObject {
 	return nil
 }
 
-// versionOf is the story version a digest carries, "" when none does.
+// versionOf is the version a digest carries, the story's or the
+// organization's, "" when none does.
 func versionOf(service, digest string) string {
+	if v := storyVersionOf(service, digest); v != "" {
+		return v
+	}
+	return orgVersionOf(service, digest)
+}
+
+// storyVersionOf is the story version a digest carries, "" when none does:
+// only the story has contracts a story beat can plan with.
+func storyVersionOf(service, digest string) string {
 	for _, v := range storyVersions[service] {
 		if story.ArtifactDigest(service, v) == digest {
 			return v
 		}
 	}
-	return orgVersionOf(service, digest)
+	return ""
 }
 
 var storyVersions = map[string][]string{
@@ -1011,20 +1021,22 @@ func inspectedWorkload(s *delivery.StageObject) delivery.ManifestInspection {
 	return in
 }
 
-// surroundings fills b with what else runs in the Stage's environment and,
-// for prod, what each consumer's test Stage verified.
+// surroundings fills b with which story versions else run in the Stage's
+// environment and, for prod, what each consumer's test Stage verified. The
+// organization's generated services run beside them but have no story
+// contract, so a story beat leaves them out.
 func (d *demoDelivery) surroundings(b *story.Beat, req delivery.Request) {
 	for _, o := range d.stages {
 		svc := o.Metadata.Name
-		if svc == req.Stage || o.Status.Pointer == "" {
+		if _, told := storyVersions[svc]; !told || svc == req.Stage || o.Status.Pointer == "" {
 			continue
 		}
 		if o.Metadata.Namespace == req.Namespace {
-			b.Running[svc] = versionOf(svc, o.Status.Pointer)
+			b.Running[svc] = storyVersionOf(svc, o.Status.Pointer)
 		}
 		if req.Namespace == story.Prod && o.Metadata.Namespace == story.Test {
 			for _, v := range o.Status.Verified {
-				b.Verified[svc] = append(b.Verified[svc], versionOf(svc, v))
+				b.Verified[svc] = append(b.Verified[svc], storyVersionOf(svc, v))
 			}
 		}
 	}
