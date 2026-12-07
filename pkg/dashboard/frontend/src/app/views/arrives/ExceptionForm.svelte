@@ -49,8 +49,8 @@
 <h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change until on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-excsvc="1" bind:value={svc} onchange={reset}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
-  {#if mode !== 'withdraw'}<label class="fld"><span>Last day it covers (at most 30 days ahead)</span><input type="date" data-excuntil="1" bind:value={until} min={day(1)} max={day(30)} oninput={reset}></label>{/if}
-  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-excreason="1" bind:value={reason} oninput={reset} maxlength="500" rows="2"></textarea></label>
+  {#if mode !== 'withdraw'}<label class="fld"><span>Last day it covers (at most 30 days ahead)</span><input type="date" data-excuntil="1" bind:value={until} oninput={reset}></label>{/if}
+  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
 </div>
 {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}
 {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person who owns ${target} accepts it with their own signature.` : `Published ${done.ref}.`}</p>
