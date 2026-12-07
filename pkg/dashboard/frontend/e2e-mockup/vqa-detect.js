@@ -270,6 +270,30 @@ window.__vqa = function () {
       const anchor = g.nodeType === 1 ? g : items[0][0];
       for (const [t, n] of by) if (n >= 3) add('degenerate-labels', anchor, `${n} items all read '${t.slice(0, 40)}'`);
       const shortL = !CHOICE.has(g) ? [] : items.filter(([, t]) => t.length === 1 && !/^\d$/.test(t)); if (shortL.length) add('degenerate-labels', anchor, `${shortL.length} choice label(s) of one character: '${[...new Set(shortL.map(([, t]) => t))].join("', '")}'`); } }
+  // Ported from the retired layoutGate.ts (#600 M12, SPEC 22 r2 and 23), the rules this suite lacked:
+  // squeezed: a word of 4+ characters broken down to under 3 characters per line (a column squeezed to a sliver);
+  // lone-surrogate: half an emoji, cut by a truncation that counts UTF-16 units instead of characters.
+  { let lone = null; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const pe = n.parentElement, t = n.textContent || ''; if (!pe || !t.trim() || pe.closest('script, style, noscript, template, textarea, [aria-hidden=true], [data-vqa-overlay]') || !vis(pe) || srOnly(pe)) continue;
+      if (!lone && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(t)) lone = pe;
+      let best = { at: 0, len: 0 }; for (const m of t.matchAll(/\S+/g)) if (m[0].length > best.len) best = { at: m.index, len: m[0].length }; if (best.len < 4) continue;
+      const wr = document.createRange(); wr.setStart(n, best.at); wr.setEnd(n, best.at + best.len); const rs = [...wr.getClientRects()].filter((r) => r.width > 0.5); if (rs.length < 2) continue;
+      const lines = new Set(rs.map((r) => Math.round(r.top))).size; if (lines > 1 && best.len / lines < 3) add('squeezed', pe, `${lines} lines for a ${best.len}-character word`); }
+    if (lone) add('lone-surrogate', lone, 'a lone surrogate (a cut emoji)'); }
+  // table-column: no table column holding words is narrower than 6ch.
+  for (const cell of document.querySelectorAll('th, td')) { if (!vis(cell) || srOnly(cell) || cell.closest('[aria-hidden=true]') || (cell.textContent || '').trim().length < 3) continue; const st = cs(cell);
+    const ctx = (window.__vqaCtx ||= document.createElement('canvas').getContext('2d')); ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const ch = ctx.measureText('0').width;
+    const w = cell.getBoundingClientRect().width - (parseFloat(st.paddingLeft) || 0) - (parseFloat(st.paddingRight) || 0); if (w < 6 * ch - 0.5) add('table-column', cell, `column ${Math.round(w)}px wide, under 6ch (${Math.round(6 * ch)}px)`); }
+  // mark-covers-text: in a drawing, a node's problem mark never sits on a label (an edge's own mark, .eg, rides its label).
+  for (const svg of document.querySelectorAll('figure svg')) { if (!vis(svg)) continue; const marks = [...svg.querySelectorAll('.fn-g:not(.eg)')].filter((m) => m.getClientRects().length);
+    if (!marks.length) continue; const words = [...svg.querySelectorAll('text')].filter((t) => (t.textContent || '').trim() && !t.closest('.fn-g') && t.getClientRects().length);
+    for (const m of marks) { const r = m.getBoundingClientRect(); if (r.width < 1) continue; const hit = words.find((t) => { const q = t.getBoundingClientRect(); return Math.min(q.right, r.right) - Math.max(q.left, r.left) > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 1; });
+      if (hit) add('mark-covers-text', hit, `a mark covers "${hit.textContent.trim().slice(0, 30)}" in a drawing (${desc(m)})`); } }
+  // figure-number: a bare count in a figure's lane or station is a filter link, or says it has none (data-nofilter).
+  for (const n of document.querySelectorAll('figure .lane, figure .station, figure .fig-aside')) { if (!vis(n)) continue; const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) if (/^\s*\+?\d[\d,]*\s*$/.test(t.textContent || '') && t.parentElement && vis(t.parentElement) && !t.parentElement.closest('a, button, [data-nofilter], [aria-hidden=true]')) add('figure-number', t.parentElement, 'a figure number is neither a link nor data-nofilter'); }
+  // shell-reach: the sidebar runs to the window bottom; on a phone, the open navigation drawer does.
+  { const side = document.getElementById('side'); if (side && vis(side)) { const r = side.getBoundingClientRect(); if (r.height > 0 && r.top < innerHeight && Math.abs(Math.min(r.bottom, innerHeight + 2) - innerHeight) > 1 && r.bottom < innerHeight - 1) add('shell-reach', side, `the sidebar ends at ${Math.round(r.bottom)}px, short of the window bottom (${innerHeight}px)`); } }
   return F;
 };
 // worst-case values injected into the rendered DOM

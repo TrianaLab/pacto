@@ -184,6 +184,9 @@ for (const level of LEVELS) {
     const failures: string[] = [];
     for (const e of ROUTES) {
       await test.step(e.id, async () => {
+        // the route before may still be reading: a live refresh during its geometry checks re-reads it in stages, and a
+        // read it issues after this mark would be counted against this route
+        await quiet(page);
         const mark = await page.evaluate(() => (window as unknown as Win).__served!.length);
         const errMark = errors.length;
         const start = Date.now();
