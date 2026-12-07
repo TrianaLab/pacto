@@ -63,14 +63,16 @@
 #      outside the core's bounds are refused with ParameterOutOfRange, a
 #      medium consumer with ClassNotOffered and an unknown extension key with
 #      ParameterNotDeclared; the provision Operation of billing 0.1.0, which
-#      the platform's GitOps applies at its tag through the labelled Argo CD
-#      Application before any promote, creates billing-database-staging
+#      reaches the labelled Argo CD Application through the Stage's first
+#      promote (the Application names no version until the promoter writes
+#      one, so Pacto owns the pointer from the start), creates
+#      billing-database-staging
 #      through acme-xpostgres and the platform's pg-small with the offering
 #      gate passing, it reads Ready, billing's pod reads user from the
 #      platform's username key (secretKeyRef, as the keyMap names it) and
-#      pacto fleet entity reads the resource Ready and signed. billing 0.2.0
-#      and 0.3.0, each asking for more storage, move the version the
-#      documented way: acme's release workflow signs each deploy artifact,
+#      pacto fleet entity reads the resource Ready and signed. billing 0.1.0,
+#      then 0.2.0 and 0.3.0, each asking for more storage, move the version
+#      the documented way: acme's release workflow signs each deploy artifact,
 #      the Stage's registry watch publishes it, the promoter promotes it at
 #      auto-nonbreaking and writes its digest on the Application's
 #      spec.source.targetRevision (admission refuses any direct edit of that
@@ -557,20 +559,20 @@ YAML
     || fail "pushing billing's deploy artifact $1 failed"
   [ -n "$BILLING_D" ] || fail "pushing billing's deploy artifact $1 resolved no digest"
 }
-# billing 0.1.0 runs as Argo CD applies it: the platform's GitOps creates the
-# labelled Application (admission lets a GitOps user create the delivery
-# pointer) at the tag 0.1.0, and the Stage takes its candidates from the
-# Application's registry. 0.1.0 is not signed, so no promote picks it up.
+# The platform's GitOps creates the labelled Application (admission lets a
+# GitOps user create the delivery pointer) with no targetRevision: the
+# promoter writes only over a value it wrote, so a version set here would
+# freeze the Stage's first promote with ForeignWriter. The Stage takes its
+# candidates from the Application's registry, and billing 0.1.0 reaches
+# staging through its first promote, as every later version does.
 approver carol
-billing_artifact 0.1.0 20
-BILLING_REF="$BILLING_C"
 kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: billing, labels: {delivery.pacto.trianalab.io/apply-ref: billing-staging}}
 spec:
   project: default
-  source: {repoURL: "oci://${REG_HOST}/acme/apps/billing", targetRevision: "0.1.0", path: .}
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/billing", path: .}
   destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
   syncPolicy: {automated: {}}
 ---
@@ -612,6 +614,8 @@ ship_billing() {
   target="$(kubectl -n "$APP_NS" get application billing -o jsonpath='{.spec.source.targetRevision}')"
   [ "$target" = "$BILLING_D" ] || fail "the promote $op of billing $1 left spec.source.targetRevision at $target"
 }
+ship_billing 0.1.0 20
+BILLING_REF="$BILLING_C"
 evaluated() { [ "$(kubectl -n "$APP_NS" get pacto billing -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "${BILLING_REF##*@}" ]; }
 eventually 120 evaluated || fail "the billing Pacto Argo CD applied never evaluated billing 0.1.0: $(kubectl -n "$APP_NS" get pacto billing -o jsonpath='{.status}' 2>&1)"
 P1="$(wait_prov billing-staging "$BILLING_REF")"
