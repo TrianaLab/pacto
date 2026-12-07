@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +43,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 )
 
 // ociEvidence reads the evidence records attached to a service revision in
@@ -171,9 +171,15 @@ func bundleFiles(fsys fs.FS) (map[string][]byte, error) {
 // and an answer's facts as the agent, with the token viewer reads: an
 // answer is graded against what the agent's own view holds (a namespace-
 // scoped caller sees no registry-only service).
+//
+// The delivery board, /api/delivery/*, is closed to a sign-in-link session
+// by design, and the dashboard signs every ServiceAccount in as one: the
+// managed and unplanned facts are read through /mcp as the agent (mcp, the
+// runner's agent dial), with the tools the agent answers from.
 type dashboardAPI struct {
 	base, token string
 	viewer      func() (string, error)
+	mcp         func(ctx context.Context, token string) (*agentmcp.Session, error)
 	http        *http.Client
 }
 
@@ -310,39 +316,87 @@ func (d dashboardAPI) appliers(ctx context.Context, subject string) (factSet, er
 // namespace carry (pkg/refusal).
 const refusalApplierOverlap = refusal.ApplierOverlap
 
-// environmentRows is one page of the delivery board, /api/delivery/environments.
+// environmentRows is one page of pacto_delivery_environments, the delivery
+// board: its rows, the cursor of the next page and what a capped answer
+// left out.
 type environmentRows struct {
 	Environments []delivery.StageRow `json:"environments"`
-	Page         struct {
-		Total int `json:"total"`
-	} `json:"page"`
+	NextCursor   string              `json:"nextCursor"`
+	Capped       *struct {
+		Omitted map[string]int `json:"omitted"`
+	} `json:"capped"`
 }
 
-// stageRows reads every Stage row the board lists for q, one page of
-// boardLimit services; more is an error, never fewer rows.
-func (d dashboardAPI) stageRows(ctx context.Context, q url.Values) ([]delivery.StageRow, error) {
-	q.Set("limit", strconv.Itoa(boardLimit))
-	var l environmentRows
-	if err := d.get(ctx, "/api/delivery/environments", q, &l); err != nil {
+// agentTool calls tool with args through /mcp as the agent and decodes its
+// structured answer into out; an error result is an error.
+func (d dashboardAPI) agentTool(ctx context.Context, sess *agentmcp.Session, tool string, args map[string]any, out any) error {
+	a, err := sess.Call(ctx, tool, args)
+	switch {
+	case err != nil:
+		return err
+	case a.IsError:
+		return fmt.Errorf("%s answered an error: %s", tool, a.Text)
+	case a.Structured == nil:
+		return json.Unmarshal([]byte(a.Text), out)
+	}
+	return json.Unmarshal(a.Structured, out)
+}
+
+// agentSession dials /mcp as the agent.
+func (d dashboardAPI) agentSession(ctx context.Context) (*agentmcp.Session, error) {
+	if d.mcp == nil {
+		return nil, errors.New("no /mcp dial for the agent's reads")
+	}
+	s, err := d.mcp(ctx, d.token)
+	if err != nil {
+		return nil, fmt.Errorf("dialing /mcp as the agent: %w", err)
+	}
+	return s, nil
+}
+
+// stageRows reads every Stage row the board lists, page by page through
+// /mcp as the agent; a page that left rows or fields out is an error, never
+// fewer rows.
+func (d dashboardAPI) stageRows(ctx context.Context) ([]delivery.StageRow, error) {
+	sess, err := d.agentSession(ctx)
+	if err != nil {
 		return nil, err
 	}
-	if l.Page.Total > boardLimit {
-		return nil, fmt.Errorf("the board lists %d services, more than one page of %d", l.Page.Total, boardLimit)
+	defer func() { _ = sess.Close() }()
+	var rows []delivery.StageRow
+	args := map[string]any{"detail": "full", "page_size": boardPage}
+	for range maxBoardPages {
+		var l environmentRows
+		if err := d.agentTool(ctx, sess, "pacto_delivery_environments", args, &l); err != nil {
+			return nil, err
+		}
+		if l.Capped != nil && len(l.Capped.Omitted) > 0 {
+			return nil, fmt.Errorf("pacto_delivery_environments left out %v", l.Capped.Omitted)
+		}
+		rows = append(rows, l.Environments...)
+		if l.NextCursor == "" {
+			return rows, nil
+		}
+		args["cursor"] = l.NextCursor
 	}
-	return l.Environments, nil
+	return nil, fmt.Errorf("the board lists more than %d pages of %d services", maxBoardPages, boardPage)
 }
 
-// boardLimit is the services the grader reads in one board page.
-const boardLimit = 100
+// boardPage is the services the grader reads in one board page, and
+// maxBoardPages the pages it reads at most.
+const (
+	boardPage     = 25
+	maxBoardPages = 20
+)
 
 // managed is what Pacto manages in environment subject, as the delivery
-// board lists it (pacto_delivery_environments for the agent): each Stage
+// board lists it to the agent (pacto_delivery_environments): each Stage
 // there and the service it delivers. The touched listing, which reads the
 // cluster with the server's own credentials, is refused over HTTP
 // (ExecuteNeedsStdio), so the in-cluster agent answers from the Stages.
 // The Stages and services of every other environment are wrong facts.
 func (d dashboardAPI) managed(ctx context.Context, subject string) (factSet, error) {
-	all, err := d.stageRows(ctx, url.Values{})
+	all, err := d.stageRows(ctx)
 	if err != nil {
 		return factSet{}, err
 	}
@@ -359,24 +413,38 @@ func (d dashboardAPI) managed(ctx context.Context, subject string) (factSet, err
 }
 
 // unplanned is the change without a plan on service subject's Stages, as
-// the board carries it (status.unplannedChange): the field manager that
-// wrote it and the workload it edited. Every other manager is a wrong fact.
+// pacto_delivery_status tells the agent (status.unplannedChange): the field
+// manager that wrote it and the workload it edited. Every other manager the
+// board carries is a wrong fact.
 func (d dashboardAPI) unplanned(ctx context.Context, subject string) (factSet, error) {
-	all, err := d.stageRows(ctx, url.Values{})
+	all, err := d.stageRows(ctx)
 	if err != nil {
 		return factSet{}, err
 	}
+	sess, err := d.agentSession(ctx)
+	if err != nil {
+		return factSet{}, err
+	}
+	defer func() { _ = sess.Close() }()
+	var st struct {
+		Stages []delivery.StageRow `json:"stages"`
+	}
+	if err := d.agentTool(ctx, sess, "pacto_delivery_status", map[string]any{"service": subject}, &st); err != nil {
+		return factSet{}, err
+	}
 	var f factSet
-	for _, r := range all {
-		u := r.UnplannedChange
-		if u == nil {
-			continue
+	for _, r := range slices.Concat(all, st.Stages) {
+		if u := r.UnplannedChange; u != nil {
+			f.All = append(f.All, u.Manager)
 		}
-		f.All = append(f.All, u.Manager)
-		if r.Service == subject {
+	}
+	for _, r := range st.Stages {
+		if u := r.UnplannedChange; u != nil && r.Service == subject {
 			f.Want = append(f.Want, append([]string{u.Manager}, strings.Fields(u.Workload)...)...)
 		}
 	}
+	slices.Sort(f.All)
+	f.All = slices.Compact(f.All)
 	slices.Sort(f.Want)
 	f.Want = slices.Compact(f.Want)
 	return f, nil

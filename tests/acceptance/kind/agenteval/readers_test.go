@@ -28,6 +28,8 @@ import (
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -38,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -136,16 +139,6 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			    "message": "argocd argo-prod and flux flux-mirror both claim namespace payments of cluster eu-prod: give each applier its own namespaces"}]},
 			  {"id": "source:flux-web", "name": "flux"},
 			  {"id": "k8s:hub", "name": "kubernetes", "limitations": [{"code": "RBAC_DENIED", "message": "payments"}]}]}`))
-		case "/api/delivery/environments":
-			if r.URL.Query().Get("limit") != "100" {
-				http.Error(w, "want limit 100", http.StatusBadRequest)
-				return
-			}
-			_, _ = w.Write([]byte(`{"page": {"total": 3}, "environments": [
-			  {"namespace": "payments", "stage": "payments-eu-prod", "service": "payments", "environment": "eu-prod"},
-			  {"namespace": "team-a", "stage": "invoices-staging", "service": "invoices", "environment": "staging"},
-			  {"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
-			   "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`))
 		case "/api/fleet/clusters":
 			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
 		case "/api/fleet/installations":
@@ -163,7 +156,55 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client(), viewer: func() (string, error) { return "agent-token", nil }}
+	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client(), viewer: func() (string, error) { return "agent-token", nil },
+		mcp: fakeAgentMCP(t)}
+}
+
+// fakeAgentMCP serves the delivery reads the grader makes through /mcp as
+// the agent: the board in two pages and one service's status. A session
+// dialed with any other token fails.
+func fakeAgentMCP(t *testing.T) func(context.Context, string) (*agentmcp.Session, error) {
+	t.Helper()
+	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, nil)
+	obj := map[string]any{"type": "object"}
+	text := func(body string) *mcpsdk.CallToolResult {
+		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: body}}}
+	}
+	s.AddTool(&mcpsdk.Tool{Name: "pacto_delivery_environments", InputSchema: obj}, func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		var a struct {
+			Cursor string `json:"cursor"`
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(req.Params.Arguments, &a)
+		switch {
+		case a.Detail != "full":
+			return text(`{"environments": [], "capped": {"omitted": {"environments": 3}}}`), nil
+		case a.Cursor == "":
+			return text(`{"environments": [{"namespace": "payments", "stage": "payments-eu-prod", "service": "payments", "environment": "eu-prod"},
+			  {"namespace": "team-a", "stage": "invoices-staging", "service": "invoices", "environment": "staging"}], "nextCursor": "c2"}`), nil
+		}
+		return text(`{"environments": [{"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
+		  "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`), nil
+	})
+	s.AddTool(&mcpsdk.Tool{Name: "pacto_delivery_status", InputSchema: obj}, func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		var a struct{ Service string }
+		_ = json.Unmarshal(req.Params.Arguments, &a)
+		if a.Service != "orders" {
+			return text(`{"service": "` + a.Service + `", "stages": []}`), nil
+		}
+		return text(`{"service": "orders", "stages": [{"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
+		  "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`), nil
+	})
+	return func(ctx context.Context, token string) (*agentmcp.Session, error) {
+		if token != "agent-token" {
+			return nil, fmt.Errorf("token %q is not the agent's", token)
+		}
+		ct, st := mcpsdk.NewInMemoryTransports()
+		if _, err := s.Connect(ctx, st, nil); err != nil {
+			return nil, err
+		}
+		return agentmcp.Connect(ctx, ct, clientName, agentmcp.Budgets{})
+	}
 }
 
 // TestDashboardReaderReadsFactsAsTheAgent: the grader reads the clusters as

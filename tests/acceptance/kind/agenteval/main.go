@@ -225,7 +225,9 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	g := &grader{
 		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
 		dash: dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient,
-			viewer: agentToken{file: c.tokenFile}.token},
+			viewer: agentToken{file: c.tokenFile}.token, mcp: func(ctx context.Context, token string) (*agentmcp.Session, error) {
+				return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
+			}},
 		logs:   podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
 		stats:  statsRepo{path: c.stats, insecure: insecure},
 		drafts: registryDrafts{registry: c.drafts, insecure: insecure},
