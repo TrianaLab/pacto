@@ -617,39 +617,43 @@
   actor: A7
   scenario: The vcluster composition exported an admin kubeconfig Secret into the XR's namespace with no rule on who reads it, and expired environments were not retired after operator downtime -> the service namespace or Pacto holds admin on the child cluster, and an expired environment outlives its expiry.
   owner: 515-S13
-  files: [catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml:52, integrations/kubernetes/charts/pacto-operator/templates/watch-namespaces.yaml:25, integrations/kubernetes/internal/delivery/environments_retire.go:113]
-  status: open
-  fix: a6dffa31a
+  files: [catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml, pkg/delivery/environment_plan.go, integrations/kubernetes/internal/delivery/environment_offerings.go, integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer.yaml, integrations/kubernetes/charts/pacto-operator/templates/watch-namespaces.yaml:25, integrations/kubernetes/internal/delivery/environments_retire.go:113]
+  status: fixed
+  fix: 2ef08e78a
   tests:
     - integrations/kubernetes/internal/delivery.TestExpiredEnvironmentsRetiredOnStart
+    - pkg/delivery.TestEnvironmentNamespaceOf
+    - integrations/kubernetes/internal/delivery.TestRaiseEnvironmentCreatesItsNamespace
+    - integrations/kubernetes/internal/delivery.TestRaiseEnvironmentInstallerRetried
+    - integrations/kubernetes/internal/controller.TestCompositionInstallerNeverBoundClusterWide
+    - integrations/kubernetes/internal/controller.TestNoClusterRoleGrantsSecrets
+    - "chart:tests/rbac_inventory_test.yaml#platform: idp/composition-installer.yaml binds no installer in pacto-environments, and never cluster-wide"
+    - "chart:tests/rbac_inventory_test.yaml#platform: pacto-environments listed in compositionInstaller.namespaces fails"
+    - "chart:tests/rbac_inventory_test.yaml#watching an environment's own namespace fails"
+    - "chart:tests/rbac_inventory_test.yaml#listing Secrets in an environment's own namespace fails"
     - "chart:tests/rbac_inventory_test.yaml#watching pacto-environments fails"
     - "chart:tests/rbac_inventory_test.yaml#listing Secrets in pacto-environments fails"
-    - integrations/kubernetes/internal/controller.TestNoClusterRoleGrantsSecrets
-  mutation: retiringSince made to start the grace at the pass that first sees an expired environment (not its expiry) turns TestExpiredEnvironmentsRetiredOnStart red; the pacto-environments guard dropped from the watchNamespaces helper, or from cluster-inventory-rbac.yaml, turns the watching pacto-environments fails and listing Secrets in pacto-environments fails helm cases red. With no ClusterRole naming secrets (TestNoClusterRoleGrantsSecrets) the operator reads no Secret in pacto-environments but the member recorder key by name; no service namespace ServiceAccount is bound there.
-  # Expiry leg present and pinned (c41e1203a): a temporary environment that
-  # expired while the operator was down retires on the first pass after start,
-  # since the retiring mark is the expiry, never the time a pass saw it; no
-  # other chart ServiceAccount reads Secrets in pacto-environments (the tests
-  # above). Credentials leg open (reopened in sec-c p12 fixF): the vcluster
-  # compositions export <name>-vcluster-kubeconfig and compose
-  # <environment>-kubeconfig into the XR's namespace, where the composed
-  # installer Role (core * *, KB-S13-1) reads them. Narrowing that Role to no
-  # get, list or watch on Secrets beyond fixed resourceNames cannot hold while
-  # the installer runs Helm there: Helm lists its release storage and gets
-  # every rendered object (vc-config-<name>) before it writes, and vcluster
-  # keeps its CA and kubeconfig (<name>-certs, vc-<name>) in the namespace it
-  # runs in, all named after the XR. The installer also creates the vcluster
-  # chart's own Role, which grants Secrets in that namespace, and Kubernetes
-  # refuses a Role granting what its creator does not hold (no escalate
-  # verb), so any narrowing breaks the install; and the CA in <name>-certs
-  # mints admin credentials whatever Secret the kubeconfig sits in.
-  # Options for the maintainer (Decision 10):
-  # accept KB-S13-1 as the boundary (the installer is the composition's own
-  # account); move Helm storage to a dedicated namespace and have the
-  # provisioning adapter write a per-environment Role naming vc-config-<name>
-  # (the operator would then need escalate on Roles there); or run each
-  # vcluster in a namespace of its own so the installer's Role covers one
-  # environment.
+    - "chart:tests/delivery_environments_test.yaml#under platform the promoter binds the composition installer in each environment's namespace"
+    - tests/catalog.TestVClusterKubeconfigReaders
+    - kind:security-attacks#environment_installer_reads_no_other_environment
+  mutation: "EnvironmentNamespaceOf made to return the shared pacto-environments turns TestEnvironmentNamespaceOf and TestPlanEnvironmentCreate red; the installer binding skipped in ensureEnvironmentNamespace turns TestRaiseEnvironmentCreatesItsNamespace and TestRaiseEnvironmentInstallerRetried red; pacto-environments prepended back to the chart's installer namespaces (with its refusal removed) turns the three composition-installer helm cases red; retiringSince made to start the grace at the pass that first sees an expired environment turns TestExpiredEnvironmentsRetiredOnStart red."
+  # Expiry leg (c41e1203a): a temporary environment that expired while the
+  # operator was down retires on the first pass after start. Credentials leg
+  # (sec-c p12 fixF): each environment's composite, vcluster and admin
+  # kubeconfig live in pacto-env-<environment>, where the promoter binds the
+  # composition's installer to the <fullname>-composition-installer
+  # ClusterRole by a RoleBinding (bind on that one role, never escalate). The
+  # installer must hold Secrets where it runs Helm (release storage, the
+  # vcluster chart's own Role, which Kubernetes refuses to a creator without
+  # it), so within its own environment it is that cluster's owner
+  # (KB-S13-1); it and the vcluster's syncer reach no other environment's
+  # admin kubeconfig or CA, and nothing is bound in pacto-environments, which
+  # holds only the organization's shared member Secrets (the composition
+  # copies the recorder key and Evidence Server trust into the environment's
+  # namespace). No ClusterRole names Secrets and the core wildcard rule is
+  # bound only by RoleBindings. The composition renders run in CI (crossplane
+  # render needs Docker); the template was checked locally with a sprig
+  # render of both classes.
 - id: S-21
   source: kind-baseline
   severity: medium
@@ -858,10 +862,11 @@
     - tests/architecture.TestOnlyTheBreakGlassHandlerBindsElevatedRoles
     - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
     - integrations/kubernetes/internal/controller.TestCompositionInstallerRuleIsExact
-    - "chart:tests/rbac_inventory_test.yaml#platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other"
+    - "chart:tests/rbac_inventory_test.yaml#platform: idp/composition-installer.yaml binds no installer in pacto-environments, and never cluster-wide"
+    - integrations/kubernetes/internal/controller.TestCompositionInstallerNeverBoundClusterWide
     - "chart:tests/rbac_inventory_test.yaml#platform under scope namespace: idp/composition-installer.yaml renders nothing, compositionInstaller.namespaces included"
   mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red; apiextensions.k8s.io added to the composition installer's Role turned it red.
-  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the namespaced Role of pacto-composition-installer (KB-S13-1, a maintainer decision), exact in groups and verbs, in pacto-environments and the listed namespaces only and in none at scope namespace. The break-glass operation itself is S-07's re-check after 511-S9.
+  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the <fullname>-composition-installer ClusterRole (KB-S13-1, a maintainer decision), exact in groups and verbs, bound only by RoleBindings in the listed namespaces and, by the promoter with bind on that one role, in each environment's own namespace (S-18), never cluster-wide or in pacto-environments and in none at scope namespace. The break-glass operation itself is S-07's re-check after 511-S9.
 - id: SEC-C-018
   source: threat-model:A12
   severity: high
