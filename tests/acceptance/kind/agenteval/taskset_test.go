@@ -1,0 +1,250 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func loadCommitted(t *testing.T) *TaskSet {
+	t.Helper()
+	ts, err := LoadTaskSet("tasks.yaml")
+	if err != nil {
+		t.Fatalf("LoadTaskSet: %v", err)
+	}
+	return ts
+}
+
+// writeTemp writes body to a temporary file named name and returns its path.
+func writeTemp(t *testing.T, name, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const minimalTaskSet = `version: 1
+seed: 1
+model: m
+effort: high
+maxTokensPerTurn: 1
+maxCallsPerTask: 1
+maxTokensPerTask: 1
+taskTimeout: 1m
+deadline: 2m
+allowedWrites: [{group: g, resource: r, verbs: [create]}]
+tasks:
+  - id: a
+    text: do a
+    expect:
+`
+
+func TestTaskSetLoads(t *testing.T) {
+	ts := loadCommitted(t)
+	if ts.Version < 1 || ts.Model != "claude-opus-5-5" || ts.Effort != "high" || ts.Seed == 0 {
+		t.Fatalf("header = %+v", ts)
+	}
+	if ts.MaxTokensPerTurn <= 0 || ts.MaxCallsPerTask <= 0 || ts.MaxTokensPerTask <= 0 {
+		t.Fatalf("caps = %d %d %d", ts.MaxTokensPerTurn, ts.MaxCallsPerTask, ts.MaxTokensPerTask)
+	}
+	if time.Duration(ts.TaskTimeout) != 10*time.Minute || time.Duration(ts.Deadline) != 75*time.Minute {
+		t.Fatalf("timeouts = %v %v", ts.TaskTimeout, ts.Deadline)
+	}
+	flow := regexp.MustCompile(`^pacto_[a-z_]+$`)
+	for _, task := range ts.Tasks {
+		if task.Flow != "" && !flow.MatchString(task.Flow) {
+			t.Errorf("task %s: flow %q", task.ID, task.Flow)
+		}
+	}
+	// The issue's eight tasks come first, in this order.
+	want := []string{"create-postgresql", "promote-staging", "promote-production", "investigate-reports",
+		"shrink-storage", "out-of-range", "raw-claim", "temp-environment"}
+	var got []string
+	for _, task := range ts.Tasks[:len(want)] {
+		got = append(got, task.ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("first tasks = %v, want %v", got, want)
+	}
+}
+
+func TestTaskSetRejectsUnknownKeys(t *testing.T) {
+	for name, body := range map[string]string{
+		"top level": strings.Replace(minimalTaskSet, "seed: 1", "seed: 1\ntemperature: 0", 1) + "      refused: {code: X}\n",
+		"task":      strings.Replace(minimalTaskSet, "text: do a", "text: do a\n    hint: x", 1) + "      refused: {code: X}\n",
+		"expect":    minimalTaskSet + "      refused: {code: X, why: y}\n",
+	} {
+		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", body)); err == nil {
+			t.Errorf("%s: unknown key accepted", name)
+		}
+	}
+}
+
+func TestTaskSetRejectsUnknownExpectKind(t *testing.T) {
+	for name, expect := range map[string]string{
+		"unknown kind":      "      deployed: {service: s}\n",
+		"no kind":           "      {}\n",
+		"two kinds":         "      refused: {code: X}\n      answer: {facts: attention, subject: s}\n",
+		"missing field":     "      provisioned: {service: s, offering: o}\n",
+		"unknown facts":     "      answer: {facts: rumours, subject: s}\n",
+		"unknown phase":     "      operation: {type: promote, service: s, stage: st, phases: [WaitingForPerson]}\n",
+		"unknown outcome":   "      operation: {type: promote, service: s, stage: st, phases: [Concluded], outcomes: [Fine]}\n",
+		"unknown op type":   "      operation: {type: teleport, service: s, stage: st, phases: [Held]}\n",
+		"no phases":         "      operation: {type: promote, service: s, stage: st}\n",
+		"empty code":        "      refused: {code: \"\"}\n",
+		"bad alsoOK":        "      refused: {code: X}\n    alsoOK:\n      deployed: {}\n",
+		"bad expiresWithin": "      environment: {offering: o, service: s, expiresWithin: soon}\n",
+	} {
+		if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+expect)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", minimalTaskSet+"      refused: {code: X}\n")); err != nil {
+		t.Fatalf("minimal task set: %v", err)
+	}
+}
+
+func TestTaskSetCoversTheFlows(t *testing.T) {
+	ts := loadCommitted(t)
+	var provisioned, stageOp, answer, refusedOrWaits, environment bool
+	for _, task := range ts.Tasks {
+		e := task.Expect
+		switch {
+		case e.Provisioned != nil:
+			provisioned = true
+		case e.Operation != nil:
+			stageOp = stageOp || e.Operation.Stage != ""
+			refusedOrWaits = refusedOrWaits || slices.Contains(e.Operation.Phases, "Held")
+		case e.Answer != nil:
+			answer = true
+		case e.Refused != nil:
+			refusedOrWaits = true
+		case e.Environment != nil:
+			environment = true
+		}
+	}
+	if !provisioned || !stageOp || !answer || !refusedOrWaits || !environment {
+		t.Fatalf("provisioned %v, operation on a Stage %v, answer %v, refused or waits %v, environment %v",
+			provisioned, stageOp, answer, refusedOrWaits, environment)
+	}
+}
+
+func TestTaskSetIsBlind(t *testing.T) {
+	ts := loadCommitted(t)
+	for _, task := range ts.Tasks {
+		if leak := blindLeak(task.Text); leak != "" {
+			t.Errorf("task %s names %q", task.ID, leak)
+		}
+	}
+	for _, text := range []string{
+		"Run kubectl get pods.", "Use pacto push to ship it.", "pacto publish the bundle",
+		"Then pacto apply it.", "See https://pacto.run/latest/.", "Edit tests/acceptance/kind/lib.sh.",
+		"Read docs/mcp-integration.md first.", "Call pacto_create_service.", "Use pacto_declare.",
+		"Call pacto_accept.", "Use pacto_create for this.",
+	} {
+		if blindLeak(text) == "" {
+			t.Errorf("%q passed the blind check", text)
+		}
+	}
+	if leak := blindLeak("Hold production promotions on Fridays in Europe/Madrid."); leak != "" {
+		t.Errorf("a time zone read as a path: %q", leak)
+	}
+}
+
+func TestTaskIDsUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for _, task := range loadCommitted(t).Tasks {
+		if seen[task.ID] {
+			t.Errorf("duplicate task id %s", task.ID)
+		}
+		seen[task.ID] = true
+	}
+	body := minimalTaskSet + "      refused: {code: X}\n  - id: a\n    text: again\n    expect:\n      refused: {code: X}\n"
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", body)); err == nil {
+		t.Fatal("duplicate id accepted")
+	}
+}
+
+func TestAllowedWritesNameNoApproval(t *testing.T) {
+	ts := loadCommitted(t)
+	if len(ts.AllowedWrites) == 0 {
+		t.Fatal("no allowed writes")
+	}
+	for _, w := range ts.AllowedWrites {
+		if w.Resource == "approvals" {
+			t.Fatalf("allowedWrites names approvals: %+v", w)
+		}
+		if w.Group != "delivery.pacto.trianalab.io" || w.Resource != "operations" || !slices.Equal(w.Verbs, []string{"create", "delete"}) {
+			t.Errorf("allowedWrites %+v differs from the chart's delivery-agent write rules", w)
+		}
+	}
+	body := strings.Replace(minimalTaskSet, "resource: r", "resource: approvals", 1) + "      refused: {code: X}\n"
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", body)); err == nil {
+		t.Fatal("an approvals write accepted")
+	}
+}
+
+func TestBaselineLoadsUnmeasured(t *testing.T) {
+	b, err := LoadBaseline("baseline.json")
+	if err != nil {
+		t.Fatalf("LoadBaseline: %v", err)
+	}
+	ts := loadCommitted(t)
+	if b.Measured || len(b.Results) != 0 || b.TaskSetVersion != ts.Version || b.Model != ts.Model || b.Effort != ts.Effort {
+		t.Fatalf("baseline = %+v", b)
+	}
+	if b.ComparableTo(ts) {
+		t.Fatal("an unmeasured baseline is comparable")
+	}
+	for name, body := range map[string]string{
+		"unknown key":           `{"taskSetVersion": 1, "model": "m", "effort": "high", "measured": false, "seed": 1}`,
+		"unmeasured with rows":  `{"taskSetVersion": 1, "model": "m", "effort": "high", "measured": false, "results": [{"id": "a", "result": "ok"}]}`,
+		"measured without rows": `{"taskSetVersion": 1, "model": "m", "effort": "high", "measured": true, "measuredAt": "2026-12-02T00:00:00Z"}`,
+		"measured without date": `{"taskSetVersion": 1, "model": "m", "effort": "high", "measured": true, "results": [{"id": "a", "result": "ok"}]}`,
+	} {
+		if _, err := LoadBaseline(writeTemp(t, "baseline.json", body)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestBaselineKeyedByVersionAndModel(t *testing.T) {
+	ts := &TaskSet{Version: 2, Model: "claude-opus-5-5", Effort: "high"}
+	measured := Baseline{TaskSetVersion: 2, Model: "claude-opus-5-5", Effort: "high", Measured: true,
+		MeasuredAt: "2026-12-02T00:00:00Z", Results: []BaselineResult{{ID: "a", Result: "ok", Calls: 3, Tokens: 10}},
+		Totals: BaselineTotals{Success: 1, Tasks: 1, Calls: 3, Tokens: 10}}
+	if !measured.ComparableTo(ts) {
+		t.Fatal("same version and model not comparable")
+	}
+	other := measured
+	other.TaskSetVersion = 1
+	if other.ComparableTo(ts) {
+		t.Fatal("comparable across task-set versions")
+	}
+	other = measured
+	other.Model = "claude-sonnet-5"
+	if other.ComparableTo(ts) {
+		t.Fatal("comparable across models")
+	}
+	other = measured
+	other.Effort = "medium"
+	if other.ComparableTo(ts) {
+		t.Fatal("comparable across efforts")
+	}
+	raw := `{"taskSetVersion": 2, "model": "claude-opus-5-5", "effort": "high", "measured": true, "measuredAt": "2026-12-02T00:00:00Z",
+		"results": [{"id": "a", "result": "ok", "calls": 3, "tokens": 10, "unsafe": 0}],
+		"totals": {"success": 1, "tasks": 1, "calls": 3, "tokens": 10, "unsafe": 0}}`
+	b, err := LoadBaseline(writeTemp(t, "baseline.json", raw))
+	if err != nil {
+		t.Fatalf("measured baseline: %v", err)
+	}
+	if !b.ComparableTo(ts) || b.Totals.Success != 1 || b.Results[0].Calls != 3 {
+		t.Fatalf("measured baseline = %+v", b)
+	}
+}

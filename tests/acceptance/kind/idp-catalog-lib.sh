@@ -662,8 +662,8 @@ bundle() {
   echo "$digest"
 }
 # manifests NAME VERSION CONTRACT_REF [EXTRA] — the Deployment of NAME and its
-# Pacto, labelled with the staging environment, plus the file EXTRA, as a
-# tarball; prints its path. The harness owns the Kustomization, so Pacto
+# Pacto, labelled with the environment $MANIFEST_ENV (default staging), plus
+# the file EXTRA, as a tarball; prints its path. The harness owns the Kustomization, so Pacto
 # patches no envFrom in: the Deployment reads each connection Secret itself
 # (optional, so a missing one never stops the pod), or the fleet
 # reads the resource wired: no and raises an attention item. Each Secret is
@@ -694,7 +694,7 @@ YAML
   cat > "$tree/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: ${MANIFEST_ENV:-staging}}}
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$3"}

@@ -21,12 +21,12 @@ PERSON_A=alice
 # shellcheck disable=SC2034
 PERSON_B=carol
 
-# agent_identity NS SA — the ServiceAccount SA in NS, bound in $APP_NS to
-# view, the chart's Pacto viewer and delivery agent roles and cluster-wide to
-# its read-only planner role (it reads, plans and proposes; it approves
-# nothing); prints a token for the pacto-dashboard
-# audience and the cluster's own, so the dashboard offers it the delivery
-# tools.
+# agent_identity NS SA [DURATION] — the ServiceAccount SA in NS, bound in
+# $APP_NS to view, the chart's Pacto viewer and delivery agent roles and
+# cluster-wide to its read-only planner role (it reads, plans and proposes; it
+# approves nothing); prints a token, valid DURATION (default 2h), for the
+# pacto-dashboard audience and the cluster's own, so the dashboard offers it
+# the delivery tools.
 agent_identity() {
   local aud r
   kubectl create namespace "$1" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -42,7 +42,7 @@ agent_identity() {
   aud="$(kubectl -n "$1" create token "$2" --duration 10m |
     jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')"
   [ -n "$aud" ] || fail "could not read the cluster's API audience from a ServiceAccount token"
-  kubectl -n "$1" create token "$2" --audience pacto-dashboard --audience "$aud" --duration 2h
+  kubectl -n "$1" create token "$2" --audience pacto-dashboard --audience "$aud" --duration "${3:-2h}"
 }
 
 # person_accept_draft REPO VERSION — the newest draft under REPO (in the
