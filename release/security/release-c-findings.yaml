@@ -3222,3 +3222,103 @@
     - tests/release.TestReleaseCSecurityLedgerSelfTest
     - tests/release.TestReleaseCSecurityLedgerIsClosed
   mutation: 'Dropped the squashCarried clause from statusProblems: the self-test case "branch commit a squash merge carried" went red, and the squash simulation onto origin/main failed TestReleaseCSecurityLedgerIsClosed again on the branch SHAs. Made squashCarriedFixes ignore the subject: TestSquashCarriedFixes went red on ccc333. Restored green.'
+- id: SEC-C-264
+  source: p12-independent
+  severity: high
+  actor: A12
+  scenario: 'fixG to fixI guarded the composition installer one reference at a time (composed sources, valuesFrom, one kubeconfig, a paramKind policy per HelmRelease), and each round found the next path: an object a person created in pacto-env-<environment> before the HelmRelease that names it, Kustomization kubeConfig and substituteFrom, chart.spec.sourceRef HelmCharts, ExternalArtifact sources -> a person who could write in an environment namespace made a release that runs as the installer read their chart, values or kubeconfig.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/refusal/catalog.go, docs/environment-compositions.md, integrations/kubernetes/docs/troubleshooting.md]
+  status: fixed
+  fix: 810407825
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+    - kind:security-attacks#installer_namespace_writers
+    - tests/architecture.TestInstallerPreCreatedObjectIsDocumented
+  mutation: 'Against the parent commit''s template TestCompositionInstallerNamespaceWriters was red (alice created an unlabelled OCIRepository in pacto-env-sec, the pre-created-object race). Dropping "&& !variables.composed" from the vcluster variable turned it red (vc-env updated a composed ConfigMap). Restored green.'
+  # Decision: one writer allowlist replaces the -sources and -references
+  # policies. In pacto-env-* only Crossplane core, the adapter, the
+  # promoter, <ns>:pacto-composition-installer, a vc-* account (not
+  # vc-workload-*) on non-composed Secrets and ConfigMaps, and
+  # kube-system:root-ca-cert-publisher on ConfigMaps write Flux sources
+  # (all six kinds, ExternalArtifact included), HelmReleases,
+  # Kustomizations, ConfigMaps and Secrets; the namespace controller and GC
+  # delete; a metadata-only update passes. Nobody adopts another writer's
+  # object. Supersedes the per-reference evidence of SEC-C-254 and
+  # SEC-C-256 to SEC-C-258, whose test references now point here.
+- id: SEC-C-265
+  source: p12-independent
+  severity: high
+  actor: A2
+  scenario: 'In a namespace platform.compositionInstaller.namespaces lists, a person may write Secrets and ConfigMaps, and a release that runs as the installer read valuesFrom, substituteFrom or a source a person could create ahead of it -> a team member with service rights there made the installer install their chart or values.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: 810407825
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerListedNamespaceReads
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in a listed namespace a release that runs as the installer reads no values from a Secret or ConfigMap people write"
+    - kind:security-attacks#installer_listed_namespace_reads
+  mutation: 'Replacing the namespace and installs guard of the reads validation with true turned TestCompositionInstallerListedNamespaceReads red (Crossplane core composed an installer release with valuesFrom). Against the parent commit''s template it was red too (alice created an OCIRepository in team-cache). Restored green.'
+  # Decision: remove the case rather than guard it. In listed namespaces the
+  # writer allowlist covers every Flux source and release kind, so nobody
+  # else creates what a release names; a release that runs as the installer,
+  # Crossplane's included, names no valuesFrom or postBuild.substituteFrom
+  # (no starter composition does). Its kubeConfig stays: it names the
+  # person's own target cluster (PactoInstallation cluster.kubeconfigRef),
+  # where helm-controller acts as the kubeconfig's identity, not as the
+  # local installer. Moving the installer into a pacto-owned namespace was
+  # rejected: a namespaced XR composes only in its own namespace.
+- id: SEC-C-266
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'The -references policy had paramKind helm.toolkit.fluxcd.io/v2 HelmRelease and matched every ConfigMap and Secret write in installer namespaces -> on a cluster that does not serve the HelmRelease kind the binding could not resolve its params and, with failurePolicy Fail, denied every such write.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: 810407825
+  tests:
+    - "chart:tests/idp_composition_installer_admission_test.yaml#no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces"
+    - "chart:tests/idp_composition_installer_admission_test.yaml#without the chart's Flux no installer policy reads a param either"
+  mutation: 'Against the parent commit''s template both cases were red (document 4 carried spec.paramKind and document 5 spec.paramRef). Restored green.'
+  # Deleted rather than gated: the writer rule needs no param, so neither
+  # policy can deny an unrelated write when the Flux CRDs are absent.
+- id: SEC-C-267
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'Plan pre-gates ran on the caller''s context, so on the promoter (refusal.LogCauses) a pre-gate verdict whose read failed persisted "the server''s log says why" with an empty cause, and locally the raw error sat in the message -> the person reading the promoter''s plan never read why, and the cause was not kept apart for HideCauses.'
+  owner: '#600'
+  files: [pkg/delivery/plan.go, pkg/delivery/order.go]
+  status: fixed
+  fix: f9c86f4b2
+  tests:
+    - pkg/delivery.TestPlanPreGateKeepsItsCause
+    - pkg/delivery.TestOrderSaysWhatItCannotRead
+  mutation: 'Before the fix TestPlanPreGateKeepsItsCause was red on every context (local: raw error in the message, promoter: empty cause, remote: empty cause). Calling errorBudgetGate directly instead of through ownCause turned it red again. Restored green.'
+  # ownCause runs each pre-gate (manifests, readiness, vulnerabilities,
+  # diff, impact, error budget, declared gates, rollback impact, ramp) on
+  # its own refusal.CollectCauses and writes the collected cause into the
+  # verdicts that gate added. An order line judging a consumer's contract
+  # (a range Pacto cannot read) is no call: it keeps its own words for the
+  # person and stays fixed words for a remote caller.
+- id: SEC-C-268
+  source: p12-independent
+  severity: medium
+  actor: A12
+  scenario: 'The vcluster writer identity was derived from the Secret name <release>-vcluster-kubeconfig -> a third-party vcluster composition that exports its kubeconfig under another name broke, and the identity followed a name, not the release the composition installed.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: 810407825
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - kind:security-attacks#installer_namespace_writers
+  mutation: 'Restricting the vcluster variable to no resource kinds turned TestCompositionInstallerNamespaceWriters red (vc-<release> could not write the kubeconfig it exports under a name of its own). Restored green.'
+  # The vcluster is the account vc-<release> of a release the installer
+  # installed in pacto-env-*, whatever the release is named and wherever
+  # it exports: vcluster names its ServiceAccount after the release, and
+  # only the namespace's writers create what installs it. vc-workload-*
+  # is no writer.
