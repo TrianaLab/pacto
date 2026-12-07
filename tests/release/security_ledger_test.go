@@ -49,10 +49,6 @@ type ledgerRow struct {
 type ledgerRepo struct {
 	tree       fs.FS
 	isAncestor func(sha string) bool
-	// squashCarried: every ledger line citing the SHA arrived in a
-	// squash-merged PR commit, so the branch commit it names is orphaned on
-	// purpose and the PR number in that commit's subject is the reference.
-	squashCarried func(sha string) bool
 }
 
 var (
@@ -152,9 +148,8 @@ func statusProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
 		}
 	case "fixed":
 		// The evidence is the cited test in the tree; the fix reference is a
-		// merged PR, a commit reachable from HEAD or a branch commit whose
-		// row a squash-merged PR carried (no rewrite when the PR opens).
-		if !ledgerPR.MatchString(r.Fix) && (r.Fix == "" || !repo.isAncestor(r.Fix) && !repo.squashCarried(r.Fix)) {
+		// merged PR (#NNN) or a commit reachable from HEAD, nothing else.
+		if !ledgerPR.MatchString(r.Fix) && (r.Fix == "" || !repo.isAncestor(r.Fix)) {
 			p = append(p, fmt.Sprintf("fix %q is neither a commit reachable from HEAD nor a merged PR (#NNN)", r.Fix))
 		}
 	case "refuted":
@@ -243,45 +238,10 @@ func TestReleaseCSecurityLedgerIsClosed(t *testing.T) {
 		isAncestor: func(sha string) bool {
 			return exec.Command("git", "-C", root, "merge-base", "--is-ancestor", sha, "HEAD").Run() == nil
 		},
-		squashCarried: squashCarriedFixes(t, root),
 	}
 	for _, p := range ledgerProblems(rows, repo, os.Getenv("SEC_C_FINAL") == "1") {
 		t.Error(p)
 	}
-}
-
-// squashPR is the subject GitHub gives a squash merge: the PR title ending in
-// "(#NNN)".
-var squashPR = regexp.MustCompile(`\(#[1-9][0-9]*\)$`)
-
-// squashCarriedFixes blames the ledger at HEAD: a fix SHA is carried when
-// every "fix:" line citing it was last written by a squash-merge commit.
-// ponytail: trusts the "(#NNN)" subject suffix; the cited tests stay the
-// evidence, this only keeps squash merges from orphaning the reference.
-func squashCarriedFixes(t *testing.T, root string) func(string) bool {
-	t.Helper()
-	out, err := exec.Command("git", "-C", root, "blame", "--line-porcelain", "HEAD", "--", ledgerPath).Output()
-	if err != nil {
-		t.Fatalf("git blame %s: %v", ledgerPath, err)
-	}
-	carried := map[string]bool{}
-	var summary string
-	for _, line := range strings.Split(string(out), "\n") {
-		if s, ok := strings.CutPrefix(line, "summary "); ok {
-			summary = s
-			continue
-		}
-		content, ok := strings.CutPrefix(line, "\t")
-		if !ok {
-			continue
-		}
-		if fix, ok := strings.CutPrefix(strings.TrimSpace(content), "fix: "); ok {
-			fix = strings.Trim(fix, `"'`)
-			prev, seen := carried[fix]
-			carried[fix] = squashPR.MatchString(summary) && (prev || !seen)
-		}
-	}
-	return func(sha string) bool { return carried[sha] }
 }
 
 // TestReleaseCSecurityLedgerSelfTest feeds the checker in-memory ledgers, one
@@ -295,9 +255,8 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		"pkg/dashboard/frontend/src/x.test.ts":                               {Data: []byte("it('renders child names as text', () => {})\n")},
 	}
 	repo := ledgerRepo{
-		tree:          tree,
-		isAncestor:    func(sha string) bool { return sha == "abc123" },
-		squashCarried: func(sha string) bool { return sha == "f00d" },
+		tree:       tree,
+		isAncestor: func(sha string) bool { return sha == "abc123" },
 	}
 	fixed := ledgerRow{
 		ID: "SEC-C-001", Source: "threat-model:A2", Severity: "high", Actor: "A2",
@@ -346,7 +305,7 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"missing test file", []ledgerRow{with(func(r *ledgerRow) { r.Tests[3] = "frontend:src/y.test.ts#a" })}, false, "y.test.ts"},
 		{"fix neither reachable nor a PR", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
 		{"squash-merged row cites its PR", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "#646" })}, false, ""},
-		{"branch commit a squash merge carried", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "f00d" })}, false, ""},
+		{"orphaned branch commit", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "f00d" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
 		{"malformed PR reference", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "#64a" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
 		{"refuted without refuter", []ledgerRow{with(func(r *ledgerRow) { r.Status = "refuted"; r.Fix = "" })}, false, "without a refuter"},
 		{"missing owner", []ledgerRow{with(func(r *ledgerRow) { r.Owner = "" })}, false, "owner and files are required"},
@@ -372,40 +331,6 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 				t.Fatalf("want exactly one problem containing %q, got %q", tc.want, got)
 			}
 		})
-	}
-}
-
-// TestSquashCarriedFixes: a row a squash-merge commit wrote carries its branch
-// SHA; one a plain branch commit wrote, or one cited also by a plain commit,
-// does not.
-func TestSquashCarriedFixes(t *testing.T) {
-	root := t.TempDir()
-	git := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	commit := func(ledger, subject string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(ledgerPath)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, ledgerPath), []byte(ledger), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		git("add", ".")
-		git("commit", "-q", "-m", subject)
-	}
-	git("init", "-q")
-	commit("  fix: aaa111\n  fix: \"bbb222\"\n", "feat: wave (#452) (#700)")
-	commit("  fix: aaa111\n  fix: \"bbb222\"\n  fix: ccc333\n  fix: bbb222\n", "fix: on a branch")
-	carried := squashCarriedFixes(t, root)
-	for sha, want := range map[string]bool{"aaa111": true, "bbb222": false, "ccc333": false} {
-		if got := carried(sha); got != want {
-			t.Errorf("carried(%s) = %v, want %v", sha, got, want)
-		}
 	}
 }
 
