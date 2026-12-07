@@ -3627,6 +3627,7 @@ export interface components {
             source?: string;
         };
         "Delivery.ExplainedVerdict": {
+            cause?: string;
             citation?: {
                 [key: string]: string;
             };
@@ -4640,6 +4641,7 @@ export interface components {
             trust?: "trusted" | "untrusted" | "unreadable" | "unknown";
         };
         "Delivery.Verdict": {
+            cause?: string;
             citation?: {
                 [key: string]: string;
             };
