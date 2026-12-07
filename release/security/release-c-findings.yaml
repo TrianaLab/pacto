@@ -3045,7 +3045,8 @@
   # pre-created source leaves the composition unready instead of adopted.
   # The kubeconfig Secret a member HelmRelease names in kubeConfig.secretRef
   # is written by the vcluster chart, not composed, so this policy does not
-  # cover it; it lives in the environment's own namespace (S-18).
+  # cover it: the references policy does (SEC-C-256). Bucket, HelmChart and
+  # deletion joined this policy in SEC-C-257.
 - id: SEC-C-255
   source: p12-independent
   severity: low
@@ -3078,3 +3079,118 @@
   # findings) and installedNote, whose package reader exists only in the
   # promoter (integrations/kubernetes/internal/delivery/planning.go), never
   # in a remote caller's request.
+- id: SEC-C-256
+  source: p12-independent
+  severity: high
+  actor: A12
+  scenario: 'A member HelmRelease installs into its vcluster through the Secret <release>-vcluster-kubeconfig, which vcluster writes rather than Crossplane, so the composed-label sources policy missed it: anyone who could write Secrets in pacto-env-<environment> could repoint the member install, which runs as the composition installer with the hub''s member baseline values, to another cluster.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, pkg/refusal/catalog.go]
+  status: fixed
+  fix: 0120672e1
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerReferencesChangeOnlyThroughCrossplane
+    - "chart:tests/idp_composition_installer_admission_test.yaml#a Secret, ConfigMap or source a HelmRelease that runs as the installer names changes only through Crossplane core, Pacto and the vcluster exporting its kubeconfig"
+    - kind:security-attacks#installer_references_only_through_crossplane
+  mutation: 'Dropping the kubeConfig.secretRef entry from the references policy''s refs variable turned TestCompositionInstallerReferencesChangeOnlyThroughCrossplane red (alice''s kubeconfig Secret was admitted, the policy never started refusing). Restored green.'
+  # The third policy (<release>-composition-installer-references) reads
+  # every HelmRelease in the namespace (paramKind, selector {},
+  # parameterNotFoundAction Allow). For one that runs as the installer, the
+  # Secret its kubeConfig.secretRef names changes only through Crossplane
+  # core, Pacto, the lifecycle deleters and vc-<release>, the vcluster's own
+  # ServiceAccount, derived from the <release>-vcluster-kubeconfig name the
+  # vcluster compositions export it under.
+- id: SEC-C-257
+  source: p12-independent
+  severity: medium
+  actor: A12
+  scenario: 'The composition installer sources policy covered OCIRepository, HelmRepository and GitRepository on create and update only: a composed Bucket or HelmChart was unguarded, and anyone who could delete Flux sources, ConfigMaps or Secrets where the installer is bound could delete a composed one, or hand it to the garbage collector through an owner reference -> the composition breaks.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: 0120672e1
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerSourcesChangeOnlyThroughCrossplane
+    - "chart:tests/idp_composition_installer_admission_test.yaml#only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound"
+    - kind:security-attacks#installer_sources_only_through_crossplane
+  mutation: 'Removing DELETE from the sources policy''s operations turned TestCompositionInstallerSourcesChangeOnlyThroughCrossplane red (alice deleted a composed Bucket). Restored green.'
+  # Deleting a composed object is Crossplane core's, Pacto's, the namespace
+  # controller's and the garbage collector's; an owner reference counts as a
+  # change, so nobody else points the collector at one.
+- id: SEC-C-258
+  source: p12-independent
+  severity: medium
+  actor: A12
+  scenario: 'A ConfigMap or Secret a HelmRelease that runs as the composition installer names in valuesFrom, but that Crossplane never composed, carried no composed label and so no guard -> anyone who could write ConfigMaps or Secrets in that namespace chose the values the owner of every cluster the installer installs runs with.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: 0120672e1
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerReferencesChangeOnlyThroughCrossplane
+    - "chart:tests/idp_composition_installer_admission_test.yaml#a Secret, ConfigMap or source a HelmRelease that runs as the installer names changes only through Crossplane core, Pacto and the vcluster exporting its kubeconfig"
+    - kind:security-attacks#installer_references_only_through_crossplane
+  mutation: 'Dropping the valuesFrom entries from the references policy''s refs variable turned TestCompositionInstallerReferencesChangeOnlyThroughCrossplane red (alice created the uncomposed values ConfigMap). Restored green.'
+  # Guarded by reference, the simpler of the two complete options: the
+  # policy reads the referencing HelmRelease, so no composition has to stamp
+  # anything. The source a chartRef names in the same namespace is guarded
+  # the same way.
+- id: SEC-C-259
+  source: p12-independent
+  severity: medium
+  actor: A8
+  scenario: 'The promoter persisted gate verdicts in Stage and Operation status with a failed call''s raw error in Message, since refusal.Cause hides it only on a remote request''s context and the promoter''s is not one -> a viewer of a shared dashboard or an HTTP MCP caller read what answered at an address the promoter dialed.'
+  owner: '#600'
+  files: [pkg/delivery/model.go, pkg/delivery/gate.go, pkg/refusal/refusal.go, pkg/dashboard/delivery.go, internal/mcp/server.go, internal/cli/delivery.go, integrations/kubernetes/cmd/delivery/main.go, integrations/kubernetes/internal/delivery/gates.go, pkg/dashboard/frontend/src/components/VerdictList.svelte]
+  status: fixed
+  fix: 7f10fc6d7
+  tests:
+    - pkg/refusal.TestCollectCausesKeepsTheCauseApart
+    - pkg/refusal.TestLogCausesKeepsNoCauseInTheText
+    - pkg/refusal.TestHideCausesReplacesEveryVerdictCause
+    - pkg/delivery.TestWebhook
+    - integrations/kubernetes/internal/delivery.TestVerdictUnknownReasons
+    - integrations/kubernetes/cmd/delivery.TestPromoterLogsCauses
+    - pkg/dashboard.TestRestrictedCallersReadNoVerdictCause
+    - internal/mcp.TestServedRefusalsMiddleware
+    - internal/cli.TestPrintVerdictShowsTheCause
+    - "frontend:src/components/VerdictList.svelte.test.ts#folds the cause of a verdict that could not complete a call into its proof"
+  mutation: 'Before the fix each test was red: TestWebhook and TestVerdictUnknownReasons read the raw error in the message RunChecks returned, TestPromoterLogsCauses read the raw error on the promoter''s context, TestRestrictedCallersReadNoVerdictCause and TestServedRefusalsMiddleware served the persisted cause to a remote caller, and TestPrintVerdictShowsTheCause and the VerdictList case found no cause. Restored green.'
+  # Verdict.Cause (CRDs regenerated) holds the error checkWithin collects
+  # (refusal.CollectCauses); the promoter starts its manager on
+  # refusal.LogCauses, so a note, reason or plan verdict it persists reads
+  # fixed words and the error goes to its log. The dashboard's answer
+  # transformer and the HTTP MCP middleware hide every verdict cause for a
+  # remote caller on a JSON copy (refusal.HideCauses). Left as they are: the
+  # promoter's Operation status.message for an apiserver write or read it
+  # makes in its own cluster (operation.go, source_switch.go), which names
+  # the cluster the dashboard reads too and carries admission refusals a
+  # person acts on.
+- id: SEC-C-260
+  source: p12-independent
+  severity: low
+  actor: A8
+  scenario: 'The dashboard''s and the promoter''s manifest inspection sources passed the Kustomization listing error and the applier read error to the inspection as they were, and Eval.Check, verifiedCandidate, provisionBase and a restore''s listing had no remote-caller test -> a remote caller read what the cluster answered in a manifest verdict''s unread list, and a regression in the others would go unseen.'
+  owner: '#600'
+  files: [internal/app/delivery.go, integrations/kubernetes/internal/delivery/planning.go]
+  status: fixed
+  fix: 333d39b03
+  tests:
+    - internal/app.TestPlanSourcesAgreeOnInspection
+    - pkg/delivery.TestEvalUnknown
+    - pkg/delivery.TestOrderSaysWhatItCannotRead
+    - pkg/delivery.TestProvisionBase
+    - pkg/delivery.TestAssemblePlanInputRestore
+  mutation: 'TestPlanSourcesAgreeOnInspection was red before the fix (the raw applier error in Unread). Reverting refusal.Cause to err.Error() in provisionBase, assembleRestore, Eval.Check (both sites) and verifiedCandidate turned TestProvisionBase, TestAssemblePlanInputRestore, TestEvalUnknown and TestOrderSaysWhatItCannotRead red. Restored green.'
+- id: SEC-C-261
+  source: p12-independent
+  severity: low
+  actor: A12
+  scenario: 'The fail-closed behaviour of the composition installer policies (an object created ahead of a composition keeps it unready with InstallerAccountRefused until it is removed) was in no user doc -> a platform team met an unready composite with no way out documented.'
+  owner: 515-S13
+  files: [docs/environment-compositions.md, integrations/kubernetes/docs/troubleshooting.md]
+  status: fixed
+  fix: 12704ac3c
+  tests:
+    - tests/architecture.TestInstallerPreCreatedObjectIsDocumented
+  mutation: 'Against the parent commit''s docs TestInstallerPreCreatedObjectIsDocumented was red (environment-compositions.md did not say it nor link the entry). Restored green.'
