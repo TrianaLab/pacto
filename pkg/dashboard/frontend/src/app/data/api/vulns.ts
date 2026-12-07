@@ -7,6 +7,19 @@ import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../
 import { cached } from '../core.ts';
 import { plural } from '../../kit/kit.ts';
 
+// A scan age as a gate or the installation names it (a Go duration such as 168h or 72h30m), read in hours: 168 hours.
+// Anything else stays as written.
+export function ageWords(d: string): string {
+  const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:0s)?$/);
+  if (!m || (!m[1] && !m[2])) return d;
+  return [+(m[1] ?? 0) ? plural(+m[1], 'hour') : '', +(m[2] ?? 0) ? plural(+m[2], 'minute') : ''].filter(Boolean).join(' ') || d;
+}
+// How old a scan was at the snapshot's time, in hours ("30 hours old"); '' when either time is unknown or the scan is newer.
+export function scanAge(last: string, asOf: string): string {
+  const h = Math.floor((Date.parse(asOf) - Date.parse(last)) / 36e5);
+  return Number.isFinite(h) && h >= 0 ? `${plural(h, 'hour')} old` : '';
+}
+
 export type { AffectedItem };
 // One vulnerability gate on a ladder step: the environment it guards, its threshold and scan age, as the Stages declare it.
 export type VGate = { into: string; min: string; age: string; rule: string };

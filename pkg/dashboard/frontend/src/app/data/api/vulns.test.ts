@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, type AffectedItem } from './vulns.ts';
+import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, ageWords, scanAge, type AffectedItem } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
 const G = { into: 'prod', min: 'critical', age: '168h', rule: '' };
 
 describe('vulns', () => {
+  it('reads a scan age in hours, and how old a scan was at the snapshot', () => {
+    expect([ageWords('168h'), ageWords('72h30m'), ageWords('1h0m0s'), ageWords('7d')]).toEqual(['168 hours', '72 hours 30 minutes', '1 hour', '7d']);
+    expect(scanAge('2026-12-06T10:00:00Z', '2026-12-07T16:30:00Z')).toBe('30 hours old');
+    expect([scanAge('2026-12-08T10:00:00Z', '2026-12-07T16:30:00Z'), scanAge('2026-12-06T10:00:00Z', '')]).toEqual(['', '']);
+  });
   it('reads each environment whose Stages declare a vulnerability gate once, from the server rule', () => {
     const env = { ladders: [{ segments: [{ from: 'a', to: 'prod', gates: [{ type: 'check', rule: 'x' }, { type: 'vuln', rule: 'No open vulnerability at or above high in a signed scan no older than 72h (on 1 of 2 Stages)' }] }] }, { segments: [{ from: 'b', to: 'prod', gates: [{ type: 'vuln', rule: 'at or above low' }] }] }] } as unknown as DeliveryEnvironments;
     expect(vGatesOf(env)).toEqual([{ into: 'prod', min: 'high', age: '72h', rule: 'No open vulnerability at or above high in a signed scan no older than 72h (on 1 of 2 Stages)' }]);
