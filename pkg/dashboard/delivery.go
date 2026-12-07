@@ -162,9 +162,16 @@ func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, erro
 
 // remoteCaller reports whether the caller is anyone but the person running a
 // local dashboard: a signed-in viewer of a shared dashboard is remote too, so
-// a call's error reaches them in fixed words only (sec-c p12 fixE).
+// a call's error reaches them in fixed words only (sec-c p12 fixE). A server
+// with no identity layer (mode none: the in-browser demo, an embedder without
+// Auth) answers the person in front of it, unless the request comes from a
+// remote caller such as an HTTP MCP session (refusal.Remote, sec-c p12 fixF).
 func (s *Server) remoteCaller(ctx context.Context) bool {
-	return s.authSummary(ctx).Mode != "local"
+	switch s.authSummary(ctx).Mode {
+	case "local", "none":
+		return refusal.IsRemote(ctx)
+	}
+	return true
 }
 
 func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {

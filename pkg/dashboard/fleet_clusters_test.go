@@ -13,7 +13,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // memberList is a hub's list: one approved member and one pending cluster.
@@ -54,11 +53,11 @@ func TestClusterRouteServesList(t *testing.T) {
 func TestClusterRouteErrorIsProblem(t *testing.T) {
 	srv := statsServer(t, Options{ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401 from ghcr.io"))})
 	code, body := fetch(t, srv, "/api/fleet/clusters")
-	if code != http.StatusBadGateway || strings.Contains(body, "401 from ghcr.io") || strings.Contains(body, `"clusters"`) {
+	if code != http.StatusBadGateway || !strings.Contains(body, "401 from ghcr.io") || strings.Contains(body, `"clusters"`) {
 		t.Errorf("status %d: %s", code, body)
 	}
 	_, caps := fetch(t, srv, "/api/capabilities")
-	if !strings.Contains(caps, `"pending":null`) || !strings.Contains(caps, "the member clusters could not be read: "+refusal.CauseHidden) {
+	if !strings.Contains(caps, `"pending":null`) || !strings.Contains(caps, "the member clusters could not be read: 401 from ghcr.io") {
 		t.Errorf("capabilities = %s", caps)
 	}
 }
@@ -138,7 +137,7 @@ func TestInstallRouteForbiddenWithoutApprove(t *testing.T) {
 		t.Errorf("status %d, asked %q: %s", code, asked, body)
 	}
 	code, body = fetch(t, installServer(t, l, errors.New("401 from ghcr.io"), &asked, nil), "/api/fleet/clusters/install?from=argocd")
-	if code != http.StatusBadGateway || asked != "" || strings.Contains(body, "401 from ghcr.io") {
+	if code != http.StatusBadGateway || asked != "" || !strings.Contains(body, "401 from ghcr.io") {
 		t.Errorf("unread list: status %d, asked %q: %s", code, asked, body)
 	}
 }
@@ -175,7 +174,7 @@ func TestInstallRouteHubReadIs502(t *testing.T) {
 		t.Error("HubReadError hides the error it wraps")
 	}
 	code, body := fetch(t, installServer(t, memberList(), nil, &asked, fmt.Errorf("wrapped: %w", err)), "/api/fleet/clusters/install?from=flux")
-	if code != http.StatusBadGateway || !strings.Contains(body, "the hub could not be read for the member install") || strings.Contains(body, "Forbidden") {
+	if code != http.StatusBadGateway || !strings.Contains(body, "the hub could not be read for the member install") || !strings.Contains(body, "Forbidden") {
 		t.Errorf("status %d: %s", code, body)
 	}
 }

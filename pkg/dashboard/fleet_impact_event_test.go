@@ -230,11 +230,11 @@ func TestImpactEventRegressionReadsCallerDelivery(t *testing.T) {
 	}
 	// A listing that fails outright is the reason, never "no failure".
 	f.forbidAll, f.listErr = false, Refuse(http.StatusBadGateway, refusal.ClusterUnreachable, "apiserver timed out")
-	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); strings.Contains(m, "apiserver timed out") {
+	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "apiserver timed out") {
 		t.Errorf("failed listing limitation = %q", m)
 	}
 	f.listErr = errors.New("connection reset")
-	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, refusal.CauseHidden) {
+	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "connection reset") {
 		t.Errorf("failed listing limitation = %q", m)
 	}
 }

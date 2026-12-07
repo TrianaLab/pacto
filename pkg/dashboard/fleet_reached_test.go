@@ -138,7 +138,7 @@ func TestEntityReachedDeliveryForErrorNotRead(t *testing.T) {
 		DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New("connection refused") },
 		Delivery:          func(*http.Request) (DeliveryAPI, error) { return reachedFake(), nil }}))
 	h := entityChanges(t, base, "&reached=true")
-	expect(t, h.Times == fleet.TimesNotRead && !strings.Contains(h.TimesReason, "connection refused") && h.TimesReason != "", "changes %+v", h)
+	expect(t, h.Times == fleet.TimesNotRead && strings.Contains(h.TimesReason, "connection refused"), "changes %+v", h)
 	// Any other list error reads nothing either.
 	f := reachedFake()
 	f.listErr = errors.New("apiserver down")
@@ -196,7 +196,7 @@ func TestServiceErrorBudgetsReadAsCaller(t *testing.T) {
 		DeliveryInstalled: func(context.Context) (bool, error) { return false, errors.New("connection refused") },
 		Delivery:          func(*http.Request) (DeliveryAPI, error) { return reachedFake(), nil }}))
 	b = serviceBudgets(t, base)
-	expect(t, b.Read == fleet.BudgetsNotRead && b.Reason != "" && !strings.Contains(b.Reason, "connection refused"), "deliveryFor %+v", b)
+	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "connection refused"), "deliveryFor %+v", b)
 	base = startServer(t, NewServer(Options{UI: testUI(), Fleet: revisionFleet(t, contractRev("payments", dContract))}))
 	b = serviceBudgets(t, base)
 	expect(t, b.Read == fleet.BudgetsNotRead && strings.Contains(b.Reason, "no cluster"), "no host %+v", b)

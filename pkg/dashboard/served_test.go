@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -128,5 +129,28 @@ func TestImpactErrorsHideTheCauseFromARestrictedCaller(t *testing.T) {
 				t.Errorf("%T (remote %v): %s", err, remote, b)
 			}
 		}
+	}
+}
+
+// TestNoAuthCallerIsLocalUnlessRemote: a dashboard with no identity layer
+// (mode none: the in-browser demo, an embedder without Auth) answers the
+// person in front of it, so a call's error reads its cause; the same server
+// answering a request a remote MCP session made (refusal.Remote) reads fixed
+// words (sec-c p12 fixF item 4).
+func TestNoAuthCallerIsLocalUnlessRemote(t *testing.T) {
+	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+	f := &fakeDelivery{caller: person(), callerErr: Refuse(http.StatusBadGateway, refusal.RegistryUnreadable, cause)}
+	srv := NewServer(Options{UI: testUI(), Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	expect(t, srv.authSummary(t.Context()).Mode == "none", "no Auth is mode none")
+	for remote, leaks := range map[bool]bool{false: true, true: false} {
+		ctx := t.Context()
+		if remote {
+			ctx = refusal.Remote(ctx)
+		}
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/delivery/caller", nil)
+		w := httptest.NewRecorder()
+		srv.APIHandler().ServeHTTP(w, r)
+		expect(t, strings.Contains(w.Body.String(), "RegistryUnreadable") && strings.Contains(w.Body.String(), "10.0.0.1") == leaks,
+			"remote %v: %d %s", remote, w.Code, w.Body.String())
 	}
 }
