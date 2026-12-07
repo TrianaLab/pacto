@@ -133,6 +133,9 @@ tests:
       - equal:
           path: spec.matchConditions[0].expression
           value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer'"
+      - equal:
+          path: spec.validations[0].expression
+          value: "has(object.metadata.labels) && 'pacto.trianalab.io/block' in object.metadata.labels"
       - matchRegex:
           path: spec.validations[1].expression
           pattern: skipDependencyResolution == true

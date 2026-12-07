@@ -287,7 +287,13 @@
   scenario: A provider downgrade strands CRD storage versions in use -> stored objects the target version cannot serve.
   owner: 515-S5
   files: [pkg/block/kinds.go:97]
-  status: open
+  status: fixed
+  fix: fd183a6b2
+  tests:
+    - pkg/producer.TestProducerDowngradeRefusesStrandedStorageVersion
+    - pkg/block.TestProducerUpgradePlanRefusesRemovedFieldAndStrandedVersion
+    - pkg/block.TestProducerUpgradeUnreadIsRefused
+  mutation: "fixE: the StrandedVersions call dropped from Kernel.stranded turns TestProducerUpgradePlanRefusesRemovedFieldAndStrandedVersion red; the served-version check in StrandedVersions disabled turns TestProducerDowngradeRefusesStrandedStorageVersion red."
   # Producers are pending (pkg/block/kinds.go:97, 515-S5b); Pacto plans no
   # provider downgrade on this branch. Re-check after 515-S5b merges: a
   # downgrade plan lists the CRD storage versions in use and refuses
@@ -486,7 +492,12 @@
   scenario: A gate's policy bundle referenced by tag -> a registry writer swaps the policy a gate evaluates.
   owner: 511-S9
   files: [pkg/block/kinds.go:92]
-  status: open
+  status: fixed
+  fix: f476c469f
+  tests:
+    - pkg/block.TestCheckDocumentJudgesAGateByItsType
+    - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
+  mutation: "fixE: the policy.schema.json bundle pattern loosened to ^oci:// turns TestCheckDocumentJudgesAGateByItsType red (a tagged bundle passes); the settings planner (internal/app/block_settings.go) judges every policy plan with the same CheckDocument."
   # Absent on the branch: there are no gate policy bundles (the policy kind
   # is pending, pkg/block/kinds.go:92). The delivery publishers policy is
   # referenced by tag but signed, verified and kept against an older one
@@ -900,7 +911,17 @@
   scenario: An identity other than a named, bounded installer could install packages, or core could impersonate it -> code installed through Pacto core.
   owner: 515-S5
   files: [integrations/kubernetes/charts/pacto-operator/templates/idp/installer.yaml]
-  status: open
+  status: fixed
+  fix: 4df05acb4
+  tests:
+    - "chart:tests/producer_installer_test.yaml#installer only at platform"
+    - "chart:tests/producer_installer_test.yaml#no installer under govern"
+    - "chart:tests/producer_installer_test.yaml#installer verbs are exactly the listed set"
+    - "chart:tests/producer_installer_test.yaml#the accepted policy holds the installer to pinned, labelled packages"
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+    - "kind:producer-install#producer_unsigned_refused"
+    - "kind:producer-install#installer_cannot_write_other_verbs"
+  mutation: "fixE: the platform condition dropped from pacto-operator.producerInstaller turns the helm case no installer under govern red; secrets added to the installer ClusterRole turns installer verbs are exactly the listed set red; the label rule or the accepted-package rule of the installer-accepted policy made true turns the accepted policy holds the installer to pinned, labelled packages red; an impersonate rule added to the installer ClusterRole turns TestNoRenderGrantsImpersonate red."
   # pacto-producer-installer is not on this branch. Re-check after 515-S5b
   # merges: it renders only at platform; its ClusterRole holds exactly the
   # KB-S5-2 resources (helm-unittest equal on rules); its admission policy

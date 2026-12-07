@@ -220,6 +220,10 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "readiness", "minScore": 80}, "", ""},
 		{map[string]any{"type": "readiness", "minScore": 80, "url": "https://x"}, refusal.ParameterNotDeclared, "values.url"},
 		{map[string]any{"type": "always", "minScore": 80}, refusal.ParameterOutOfRange, "values.type"},
+		// A policy bundle is pinned to its digest: a tag a registry writer
+		// moves is refused (sec-c S-24).
+		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod@sha256:" + strings.Repeat("a", 64)}, "", ""},
+		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, refusal.ParameterOutOfRange, "values.bundle"},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"1", "25%"}, "wait": "30m"}, "", ""},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"0"}}, refusal.ParameterOutOfRange, "values.sizes.0"},
 	} {
