@@ -119,7 +119,22 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
+	if err := validBinding(d.files); err != nil {
+		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	}
 	return d, nil
+}
+
+// validBinding refuses a drafted offering whose contract does not
+// validate: published, it would read invalid and drop out of every
+// offering list.
+func validBinding(files map[string][]byte) error {
+	raw := files[DefaultContractPath]
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	return validDeclaration(&contract.Bundle{Contract: c, RawYAML: raw, FS: mapFS(files)})
 }
 
 // current reads into d the newest published version of the offering:
@@ -188,7 +203,8 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	}
 	if d.files[DefaultContractPath] == nil {
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+
-			"configurations:\n  - name: %s\n    schema: %s\n", contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
+			"configurations:\n  - name: %s\n    schema: %s\n    required: true\n",
+			contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
 	}
 	pinned := contract.OCIScheme + r.String() // repo[:version]@digest
 	raw, err := setYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})

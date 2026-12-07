@@ -63,6 +63,59 @@ func TestBindingPlansANewImplementingOffering(t *testing.T) {
 	}
 }
 
+// TestNewImplementingOfferingListsInTheFleet: the new implementing
+// offering a binding publishes is a valid contract, so a fleet read of it
+// lists the offering with the interface it implements (a draft whose
+// configuration left out required read invalid and dropped out of every
+// offering list).
+func TestNewImplementingOfferingListsInTheFleet(t *testing.T) {
+	e := newCanonEnv(t)
+	ctx := e.bindingCtx(t, nil)
+	pl := offeringPlanner{e.svc}
+	set := map[string]any{implementsPath: ociPinned(e.iface), "adapters.staging.ref": ociPinned(e.adapter)}
+	c := bindingChange("pg", set)
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := e.svc.Fleet(t.Context(), FleetOptions{OCIRefs: []string{ociPinned(ref)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := fleet.NewQuery(snap).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}})
+	if err != nil || len(res.Entities) != 1 || res.Entities[0].Key != "pg" || res.Entities[0].Implementation == nil {
+		t.Fatalf("%v %+v %+v\n%s", err, res.Entities, res.Meta.Limitations, p.Declarations)
+	}
+}
+
+// TestBindingRefusesAnInvalidOffering: a binding of a published offering
+// whose contract does not validate (its configuration leaves out required)
+// is refused CONTRACT_INVALID at plan instead of publishing an offering no
+// fleet read lists; a draft that does not parse is refused too.
+func TestBindingRefusesAnInvalidOffering(t *testing.T) {
+	e := newCanonEnv(t)
+	files := map[string][]byte{
+		DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: legacy\n  version: 1.0.0\n" +
+			"  owner: {team: platform}\n  offering: legacy\n" +
+			"configurations:\n  - name: provisioning\n    schema: configuration/provisioning.schema.json\n"),
+		"configuration/provisioning.schema.json": []byte(`{"type": "object"}`),
+	}
+	e.pushFiles(t, e.registry+"/legacy", "1.0.0", files, e.vendor)
+	c := bindingChange("legacy", map[string]any{"adapter": ociPinned(e.adapter)})
+	_, err := offeringPlanner{e.svc}.Plan(e.bindingCtx(t, nil), c)
+	if !isRefusal(err, refusal.ContractInvalid) || !strings.Contains(err.Error(), "required") {
+		t.Fatalf("an invalid offering: %v", err)
+	}
+	if err := validBinding(map[string][]byte{DefaultContractPath: []byte("service: [")}); err == nil {
+		t.Fatal("a contract that does not parse validated")
+	}
+}
+
 // TestBindingPublishRefusals: a binding publish with no signer, over a
 // version the repository holds or whose registry cannot be read writes
 // nothing.
