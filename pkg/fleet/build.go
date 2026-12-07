@@ -2602,12 +2602,18 @@ func ownerDisputed(snap *FleetSnapshot, s *ServiceRecord) bool {
 
 // ownerConflict is the OWNER_CONFLICT limitation for a service whose current
 // owner claims disagree (see [serviceOwnerClaims]), nil when they agree. Its
-// message is [conflictReason], so it names why.
+// message is [conflictReason], so it names why, followed by the owners that
+// disagree, so a reader sees whom to ask without opening the service.
 func ownerConflict(snap *FleetSnapshot, s *ServiceRecord) []Limitation {
-	if ownerDisputed(snap, s) {
-		return []Limitation{{Code: LimitationOwnerConflict, Source: "fleet", Message: conflictReason(snap, s)}}
+	if !ownerDisputed(snap, s) {
+		return nil
 	}
-	return nil
+	msg := conflictReason(snap, s)
+	claims := serviceOwnerClaims(snap, s)
+	if names := claims.names(); len(names) > 1 {
+		msg += ": " + strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	return []Limitation{{Code: LimitationOwnerConflict, Source: "fleet", Message: msg}}
 }
 
 // conflictReason says why the current claims of a service disagree: two
@@ -2783,6 +2789,24 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 // len is the number of distinct claims; soleKey is the one canonical key when the
 // single claim has one, and empty when the sole claim is keyless.
 func (c *ownerClaimSet) len() int { return len(c.keys) + len(c.keyless) }
+
+// names are the claims as a reader names them, sorted: a team by its name, any
+// other key whole (a DRI may share a team's name) and a keyless claim by
+// [contract.Owner.DisplayString].
+func (c *ownerClaimSet) names() []string {
+	out := make([]string, 0, c.len())
+	for _, k := range c.keys {
+		if ok, err := contract.ParseOwnerKey(k); err == nil && ok.Kind == contract.OwnerKindTeam {
+			k = ok.Value
+		}
+		out = append(out, k)
+	}
+	for _, o := range c.keyless {
+		out = append(out, o.DisplayString())
+	}
+	slices.Sort(out)
+	return out
+}
 
 func (c *ownerClaimSet) soleKey() string {
 	if len(c.keys) == 1 && len(c.keyless) == 0 {

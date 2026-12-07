@@ -183,7 +183,7 @@ func TestOwnerClaimsAttestedTier(t *testing.T) {
 func TestAttestedConflict(t *testing.T) {
 	q := attestedFleet(t, []attRev{{version: "1.0.0", attested: "payments", repo: attRepo}, {version: "2.0.0", attested: "billing", repo: attRepo}},
 		map[string]string{"eu": "1.0.0", "us": "2.0.0"})
-	if m := ownerConflictMessages(q); len(m) != 1 || m[0] != "targets of invoices run revisions that declare different owners" {
+	if m := ownerConflictMessages(q); len(m) != 1 || m[0] != "targets of invoices run revisions that declare different owners: billing and payments" {
 		t.Errorf("conflicts = %q", m)
 	}
 	sentence := "attested revisions of invoices were signed from different repositories"
