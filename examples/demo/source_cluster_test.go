@@ -299,11 +299,11 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 	if snap.UnreadClusters != 1 {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
-	// 18, the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
+	// 19 (the catalog registry among them, source_catalog.go), the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
 	// sources, two child installations (labs did not answer), acme/billing's CODEOWNERS (source_backstage.go) and the five readers eu-prod
 	// answers through its live channel (demoMemberLiveSources).
-	if len(snap.Sources) != 30 {
-		t.Errorf("sources %d, want 30: the carrier is never listed", len(snap.Sources))
+	if len(snap.Sources) != 31 {
+		t.Errorf("sources %d, want 31: the carrier is never listed", len(snap.Sources))
 	}
 }
 

@@ -159,11 +159,13 @@ test:
 ## valid; the live `pacto validate` against ghcr.io only passes once the release
 ## republishes the demo bundles as v2 (a production publish, out of scope here).
 ## The payments story contracts (../story/contracts) are validated as their own set,
-## and so is the pactoVersion 2.6 contract with a file-less environment (testdata).
+## and so are the pactoVersion 2.6 contract with a file-less environment (testdata)
+## and the catalog interface and adapters the postgresql offering implements.
 validate:
 	go run ./validatebundles
 	go run ./validatebundles ../story/contracts
 	go run ./validatebundles testdata/contract-2.6
+	go run ./validatebundles catalog
 
 ## Exercise the built wasm engine end-to-end in Node (needs `make build` first).
 smoke:

@@ -33,7 +33,7 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   platform-http-policy         NotEvaluated owner=platform-foundations domain=platform     offering=shared-policy revs=3 targets=0
   platform-security            NotEvaluated owner=platform-security domain=platform     offering=security-scanning revs=2 targets=0
   platform-worker-config       NotEvaluated owner=platform-foundations domain=platform     offering=shared-config revs=3 targets=0
-  postgresql                   Compliant    owner=infra-data     domain=platform     offering=postgresql   revs=5 targets=2
+  postgresql                   Compliant    owner=infra-data     domain=platform     offering=postgresql   revs=6 targets=2
   postgresql-ha                Compliant    owner=platform-data  domain=platform     offering=postgresql   revs=2 targets=1
   pricing-service              NotEvaluated owner=catalog-team   domain=pricing      offering=-            revs=3 targets=0
   recommendations              NotEvaluated owner=growth-team    domain=search       offering=-            revs=3 targets=0

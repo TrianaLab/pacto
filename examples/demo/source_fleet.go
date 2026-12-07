@@ -195,6 +195,16 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	maps.Copy(byRef, storyRefs)
 	storySource := fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs})
 
+	// The Pacto catalog the platform builds on, in its own domain: the
+	// postgresql interface the postgresql offering implements and the
+	// adapters its producers.yaml binds (source_catalog.go).
+	catalogRevs, catalogRefs, err := demoCatalogRevisions()
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(byRef, catalogRefs)
+	catalogRegistrySource := fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs})
+
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
 	// settlement-service that reads it.
@@ -337,7 +347,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, catalogRegistrySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
 		append(traceSources, append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
@@ -553,6 +563,11 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			Findings: []finding.Finding{
 				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
 			}},
+		// 17.1.0, which implements the catalog's postgresql interface, rolls
+		// out in test first, on the adapter its producers.yaml binds there.
+		{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
+			ResolvedRef: demoRegistry + "postgresql:17.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}},
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql-ha", fleet.TargetEnvironmentLabel: "production"})},

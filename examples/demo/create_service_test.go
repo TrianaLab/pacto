@@ -37,7 +37,7 @@ func createInput(values map[string]any) dashboard.CreateServiceInput {
 
 // TestDemoCreatorPlansHTTPService: the demo plans invoice-runs from http-service
 // 1.1.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
-// postgresql 17.0.1 leads the offerings.
+// postgresql 17.1.0 leads the offerings.
 func TestDemoCreatorPlansHTTPService(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
 	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"storageGi": 50}), &ans)
@@ -60,7 +60,7 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 		"revision":     strings.HasPrefix(p.Revision, "pacto-create:alice:"),
 		"init":         strings.Contains(p.InitCLI, "pacto init invoice-runs --from "),
 		"contract":     strings.Contains(p.Contract.Text, `"storageGi":50`),
-		"offering":     o.Offering == "postgresql" && o.Version == "17.0.1" && o.Requested,
+		"offering":     o.Offering == "postgresql" && o.Version == "17.1.0" && o.Requested,
 		"completeness": p.ConsumableCompleteness == string(fleet.CompletenessPartial),
 	} {
 		if !ok {
@@ -115,12 +115,12 @@ func checkDemoSignDraft(t *testing.T, h http.Handler, from dashboard.CreateServi
 	}
 }
 
-// TestDemoCreatorEnumRefusalMatchesServer: a size outside postgresql's enum
+// TestDemoCreatorEnumRefusalMatchesServer: a class outside postgresql's enum
 // answers as the real dashboard does: the closest value and no allowed list,
 // which the server never fills.
 func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
-	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"size": "smal"}), &ans)
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"class": "smal"}), &ans)
 	if len(ans.Refusals) != 1 || ans.Refusals[0].Closest == "" || ans.Refusals[0].Allowed != nil {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
@@ -133,7 +133,7 @@ func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 }
 
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql
-// 17.0.1's closed schema, refused at its field with the closest value 1000
+// 17.1.0's closed schema, refused at its field with the closest value 500
 // and both fixes, and nothing can be saved from it.
 func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 	h := createDemo(t)
@@ -143,10 +143,10 @@ func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 		t.Fatalf("answer = %+v", ans)
 	}
 	r := ans.Refusals[0]
-	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "1000" {
+	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "500" {
 		t.Fatalf("refusal = %+v", r)
 	}
-	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=1000'") || r.MCP != `{"values":{"postgresql":{"storageGi":1000}}}` {
+	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=500'") || r.MCP != `{"values":{"postgresql":{"storageGi":500}}}` {
 		t.Fatalf("fixes = %q %q", r.CLI, r.MCP)
 	}
 	var out dashboard.CreateServiceAcceptAnswer
