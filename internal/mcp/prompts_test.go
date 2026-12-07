@@ -333,3 +333,84 @@ func TestServedOver(t *testing.T) {
 		t.Error("the http agent context names pacto_edit")
 	}
 }
+
+// promptSteps is the _meta steps of the prompt name on server.
+func promptSteps(t *testing.T, server *mcpsdk.Server, name string, args map[string]string) ([]stepCall, string) {
+	t.Helper()
+	res, err := catalogSession(t, server).GetPrompt(context.Background(), &mcpsdk.GetPromptParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("GetPrompt(%s): %v", name, err)
+	}
+	b, _ := json.Marshal(res.Meta[stepsMetaKey])
+	var calls []stepCall
+	if err := json.Unmarshal(b, &calls); err != nil {
+		t.Fatalf("%s: %s", name, b)
+	}
+	return calls, res.Messages[0].Content.(*mcpsdk.TextContent).Text
+}
+
+// stepsMatchText fails for a call of the prompt name on server that is
+// numbered outside its text or required with a condition, and for a name
+// its text holds that no call lists.
+func stepsMatchText(t *testing.T, server *mcpsdk.Server, name string) {
+	t.Helper()
+	calls, text := promptSteps(t, server, name, map[string]string{"service": "payments", "stage": "prod"})
+	var named []string
+	for _, c := range calls {
+		named = append(named, c.Tool+c.Resource)
+		if c.Step < 1 || !strings.Contains(text, strconv.Itoa(c.Step)+". ") || c.Required == (c.When != "") {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	for _, n := range pactoNames.FindAllString(text, -1) {
+		if !slices.Contains(named, n) {
+			t.Errorf("%s names %s in its text and not in its steps %v", name, n, named)
+		}
+	}
+}
+
+// TestFlowPromptsCarrySteps: the three flow prompts list every call their
+// text names in _meta, in order, as {tool or resource, required}; a call
+// made only on a condition or on another server is not required and says
+// why, and the agent prompts carry none.
+func TestFlowPromptsCarrySteps(t *testing.T) {
+	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
+	for _, server := range []*mcpsdk.Server{live, mustNew("test", Authoring{}, fleetOnlyModes(t))} {
+		for _, name := range promptNames[:3] {
+			stepsMatchText(t, server, name)
+		}
+	}
+	if calls, _ := promptSteps(t, live, "fix_problem", map[string]string{"code": "X"}); calls != nil {
+		t.Errorf("fix_problem: %+v", calls)
+	}
+}
+
+// provisionStepsHold says the provision plan is required and ends a
+// refused flow, the refusals after it are read only then, and the
+// delivery changes are subscribed to.
+func provisionStepsHold(calls []stepCall) bool {
+	plan := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" })
+	return plan >= 0 && calls[plan].Required && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
+		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && c.Required })
+}
+
+// TestFlowPromptStepConditions: the operation of an investigation, the
+// refusals of a refused provision and a tool another server serves are not
+// required; the provision plan ends the flow when it refuses.
+func TestFlowPromptStepConditions(t *testing.T) {
+	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
+	calls, _ := promptSteps(t, live, "pacto_investigate", nil)
+	if len(calls) != 4 || calls[0] != (stepCall{Step: 1, Tool: "pacto_fleet_attention", Required: true}) ||
+		calls[3].Tool != "pacto_delivery_operation_plan" || calls[3].Required || !strings.Contains(calls[3].When, "the fix is an operation") {
+		t.Errorf("investigate: %+v", calls)
+	}
+	calls, _ = promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
+	if !provisionStepsHold(calls) {
+		t.Errorf("create: %+v", calls)
+	}
+	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
+	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
+		!strings.Contains(calls[i].When, "does not serve") {
+		t.Errorf("promote on a fleet server: %+v", calls)
+	}
+}

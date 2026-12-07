@@ -140,7 +140,7 @@ func TestServiceEditPathsArePactoEditArguments(t *testing.T) {
 // service, then plans the provision.
 func TestCreatePromptOnADraftServer(t *testing.T) {
 	served := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
-	text := strings.Join(createInfrastructureSteps(map[string]string{"service": "orders"}, served), "\n")
+	text := strings.Join(flowPrompts[0].text(map[string]string{"service": "orders"}, served), "\n")
 	if !strings.Contains(text, "pacto_block_plan with kind service, name orders and edit {add_configuration_refs") || strings.Contains(text, "pacto_edit") ||
 		!strings.Contains(text, "Plan the provision") {
 		t.Fatalf("%s", text)
