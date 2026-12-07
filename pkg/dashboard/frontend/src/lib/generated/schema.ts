@@ -3062,6 +3062,8 @@ export interface components {
             /** @description pacto.inferred.yaml as it would be published */
             record: components["schemas"]["DeclareText"];
             revision: string;
+            /** @description The files only a person approves (CI, a file a tool runs on clone, code owners, a Dockerfile or a secret reference), listed first among files */
+            sensitive?: string[] | null;
             service: string;
             /** @description The golden path's signature step, checked against the installation's template keys */
             signature: components["schemas"]["Fleet.CreationStep"];
