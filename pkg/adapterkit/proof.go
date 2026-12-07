@@ -216,7 +216,8 @@ func (a Proofs) whyNot(p SignedProof, rep Report, byPerson bool) (why string, un
 	case !p.Attests:
 		return p.Signer + " is not trusted to attest adapters", false
 	case a.Publisher != "" && p.Signer == a.Publisher && !byPerson:
-		return "its publisher " + p.Signer + " attests it and no person signed the offering's binding", false
+		return "its publisher " + p.Signer + " attests it and no person signed the offering's binding" +
+			" (a person publishes the offering with their own login, or another attester signs a proof)", false
 	case p.Proof.Stale(rep) != "":
 		return p.Proof.Stale(rep), false
 	case p.Proof.Brownfield != nil && a.Cluster == nil:
