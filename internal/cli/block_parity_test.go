@@ -188,7 +188,7 @@ func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registr
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: revs})
 	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
 		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
-	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, nil)})
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, "", nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,9 +344,10 @@ func TestBlockStartParity(t *testing.T) {
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)
 		}
-		// A folder on this server, or another registry read with its
-		// credentials, is never read over HTTP.
-		if path, stdioOnly := map[string]string{"Scratch": "start.scratch.dir", "Import": "start", "Catalog": "start"}[name]; stdioOnly {
+		// A folder on this server (an upgrade merges over the service's
+		// folder), or another registry read with its credentials, is never
+		// read over HTTP.
+		if path, stdioOnly := map[string]string{"Scratch": "start.scratch.dir", "Import": "start", "Catalog": "start", "UpgradeOrigin": "start.upgrade_origin"}[name]; stdioOnly {
 			if r := s.httpMCP(t, args).Refusal; r == nil || r.Code != refusal.ExecuteNeedsStdio || r.Path != path || r.CLI == "" {
 				t.Errorf("%s over HTTP: %+v", name, r)
 			}

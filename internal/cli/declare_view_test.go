@@ -83,11 +83,14 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 // never what only this server holds (a placement's target cluster, the
 // objects Pacto manages).
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "")
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
 	pg := block.ParseRef("reg.io/other/pg:1.0.0@sha256:i")
+	_, err = plan(t.Context(), block.Change{Kind: block.KindGoldenPath, Name: "invoices", Start: &block.Start{UpgradeOrigin: &block.Ref{}}}, block.Approval{})
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.upgrade_origin", "upgrade-origin: %v", err)
 	for _, st := range []*block.Start{{Import: &pg}, {Catalog: &pg}} {
 		_, err := plan(t.Context(), block.Change{Kind: block.KindOffering, Name: "pg", Start: st}, block.Approval{})
 		r, ok := refusal.As(err)
@@ -116,4 +119,17 @@ func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
 	expect(t, cmd.Flags().Set("external-catalog", "oci://r/c@sha256:"+strings.Repeat("a", 64)) == nil, "flag")
 	a := mcpAuthoring(cmd, svc)
 	expect(t, !a.Remote && svc.ExternalCatalogRef == "oci://r/c@sha256:"+strings.Repeat("a", 64), "%+v %q", a, svc.ExternalCatalogRef)
+}
+
+// TestRemoteBlockCallerPlansAgainstTheInstallationRegistry: an HTTP caller's
+// change that names no registry plans against the dashboard's own, and one
+// that names a registry keeps it.
+func TestRemoteBlockCallerPlansAgainstTheInstallationRegistry(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme")
+	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/other": "reg.io/other"} {
+		ctx, err := plan(t.Context(), block.Change{Kind: block.KindSource, Name: "argo-prod", Registry: named}, block.Approval{})
+		expect(t, err == nil, "%q: %v", named, err)
+		got := app.BlockCallerOf(ctx).Declare.Registry
+		expect(t, got == want, "a change naming %q planned against %q, want %q", named, got, want)
+	}
 }

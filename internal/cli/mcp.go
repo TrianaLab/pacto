@@ -250,7 +250,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), drafts), errors.Join(err, derr)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -298,10 +298,11 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // remoteBlocks serves the block tools over HTTP: the reads, narrowed by
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
-// publish, no approve.
-func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected string, drafts *draftstore.Store) *pactomcp.BlockMode {
+// publish, no approve. registry is the installation's own, which a change
+// that names none plans against ("" for none).
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected), drafts
+	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected, registry), drafts
 	return b
 }
 
@@ -330,12 +331,16 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // kubeconfig or cluster credentials. So a start that reads a folder or
 // another registry is ExecuteNeedsStdio (remoteStart), and what only this
 // server's credentials read (a placement's target cluster, the objects
-// Pacto manages) stays unread.
-func remoteBlockCaller(svc *app.Service, detected string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+// Pacto manages) stays unread. A change that names no registry plans
+// against registry, the installation's own: an agent on the dashboard's
+// /mcp knows no registry host, and the platform map, gates and sources it
+// plans against live there.
+func remoteBlockCaller(svc *app.Service, detected, registry string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		if rf := remoteStart(c.Start); rf != nil {
 			return ctx, rf
 		}
+		c.Registry = cmp.Or(c.Registry, registry)
 		who := reviewedFrom(ctx)
 		var dyn dynamic.Interface
 		if who.own != nil {
@@ -362,6 +367,11 @@ func remoteStart(s *block.Start) *refusal.Refusal {
 		return nil
 	case s.Scratch != nil && s.Scratch.Dir != "":
 		return refusal.New(refusal.ExecuteNeedsStdio, "start.scratch.dir", "over HTTP a plan never reads this server's folders"+next)
+	case s.UpgradeOrigin != nil:
+		// The merge reads the service's working tree, with the team's own
+		// edits, which only the folder holds.
+		return refusal.New(refusal.ExecuteNeedsStdio, "start.upgrade_origin", "over HTTP a plan never reads this server's folders, "+
+			"and an upgrade merges the golden path's change over the service's own files in its folder"+next)
 	case s.Import != nil || s.Catalog != nil:
 		return refusal.New(refusal.ExecuteNeedsStdio, "start", "over HTTP an import or a catalog entry would be read with this server's registry credentials, which you would borrow"+next)
 	}

@@ -92,7 +92,9 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs}}}
-	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), id.drafts)
+	// dashboard.registry was checked when the dashboard started.
+	registry, _ := dashboardRegistry(v.GetString("dashboard.registry"))
+	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), registry, id.drafts)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.
