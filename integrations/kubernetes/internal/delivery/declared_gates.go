@@ -73,7 +73,7 @@ func (r *EnvironmentReconciler) gateBlock(ctx context.Context, name string) deli
 	case d.Agent:
 		g.Unread = "the gate block " + ref + " was published by an agent, and only a person changes it"
 	default:
-		if why := r.kept.older("gate/"+name, d.Tag); why != "" {
+		if why := r.kept.older(ctx, r.loadTags, "gate/"+name, d.Tag); why != "" {
 			g.Unread = "the gate block " + ref + " is not used: " + why
 		}
 	}

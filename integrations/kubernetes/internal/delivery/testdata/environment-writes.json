@@ -634,6 +634,9 @@
   "TestNamespaceListForbiddenIsPartial": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
   ],
+  "TestNewestDeclarationTagsSurviveARestart": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
   "TestNoAppliersOutsideIdp": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"

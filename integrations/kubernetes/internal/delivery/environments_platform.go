@@ -26,19 +26,28 @@ type keptDeclarations struct {
 	mapDigest string
 	gates     map[string]string
 	// tags is, by document (ladder, gate/<name>, placement/<name>), the
-	// tag of the newest declaration that verified.
-	tags map[string]string
+	// tag of the newest declaration that verified. The pass keeps them in
+	// the private state (managedState.DeclarationTags), and loaded says they
+	// were read back from it, so a restart forgets none (sec-c p12 F1, F5).
+	tags   map[string]string
+	loaded bool
 }
 
 // older is why a verified declaration of doc, signed for tag, is not used:
-// a lower sequence than one verified before (the newer tags deleted, so an
-// older declaration reads as the newest); "" when it is the newest, which
-// it then remembers (sec-c p12 F1, F5).
-// ponytail: remembered in memory, so a promoter restart forgets it; the
-// approver signature and the signed tag still hold.
-func (k *keptDeclarations) older(doc, tag string) string {
+// a lower sequence than one verified before, by this promoter or one before
+// a restart (the newer tags deleted, so an older declaration reads as the
+// newest), or the kept tags could not be read back from the private state;
+// "" when it is the newest, which it then remembers (sec-c p12 F1, F5).
+func (k *keptDeclarations) older(ctx context.Context, load func(context.Context) (map[string]string, error), doc, tag string) string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if !k.loaded {
+		stored, err := load(ctx)
+		if err != nil {
+			return string(refusal.DeclarationReplayed) + ": the newest declaration tags kept in " + delivery.PlacementsConfigMap + " could not be read (" + err.Error() + "), so no declaration is taken as newer"
+		}
+		k.tags, k.loaded = newestTags(k.tags, stored), true
+	}
 	if last := k.tags[doc]; delivery.TagSeq(tag) < delivery.TagSeq(last) {
 		return string(refusal.DeclarationReplayed) + ": it is " + tag + ", older than " + last + " read before: a rollback publishes the old declaration again at a higher number"
 	}
@@ -47,6 +56,38 @@ func (k *keptDeclarations) older(doc, tag string) string {
 	}
 	k.tags[doc] = tag
 	return ""
+}
+
+// keptTags is the newest tag of each document k verified merged with
+// stored, the ones the private state kept.
+func (k *keptDeclarations) keptTags(stored map[string]string) map[string]string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return newestTags(stored, k.tags)
+}
+
+// newestTags is, by document, the tag of the higher sequence of a and b.
+func newestTags(a, b map[string]string) map[string]string {
+	out := maps.Clone(a)
+	for doc, tag := range b {
+		if out == nil {
+			out = map[string]string{}
+		}
+		if delivery.TagSeq(tag) >= delivery.TagSeq(out[doc]) {
+			out[doc] = tag
+		}
+	}
+	return out
+}
+
+// loadTags reads the declaration tags the private state kept; none with no
+// API reader (a reconciler that keeps no state).
+func (r *EnvironmentReconciler) loadTags(ctx context.Context) (map[string]string, error) {
+	if r.APIReader == nil {
+		return nil, nil
+	}
+	s, err := r.store().readState(ctx)
+	return s.DeclarationTags, err
 }
 
 // keepMap remembers m, the map of declaration dgst, as the last verified.
@@ -93,12 +134,13 @@ type platformReader struct {
 	policy      delivery.ClassPolicy
 	clusterName string
 	kept        *keptDeclarations
+	loadTags    func(context.Context) (map[string]string, error)
 }
 
 // platformReader is the reconciler's platform map and placements reader, keeping what verified in r.kept.
 func (r *EnvironmentReconciler) platformReader() platformReader {
 	return platformReader{platform: r.Platform, placements: r.Placements, policy: r.Policy, clusterName: r.ClusterName,
-		kept: &r.kept}
+		kept: &r.kept, loadTags: r.loadTags}
 }
 
 // readPlatform is the newest platform map a person published, verified
@@ -162,7 +204,7 @@ func (r platformReader) readNewestPlatform(ctx context.Context) (m *block.Platfo
 	if rs := pm.Check(); len(rs) > 0 {
 		return nil, dgst, "the platform map " + dgst + " does not check: " + string(rs[0].Code) + ": " + rs[0].Message
 	}
-	if why := r.kept.older("ladder", d.Tag); why != "" {
+	if why := r.kept.older(ctx, r.loadTags, "ladder", d.Tag); why != "" {
 		return nil, dgst, "the platform map " + dgst + " is not used: " + why
 	}
 	return &pm, dgst, ""
@@ -334,7 +376,7 @@ func (r platformReader) placementRules(ctx context.Context) ([]delivery.Placemen
 	var rules []delivery.PlacementRule
 	var why []string
 	for _, name := range slices.Sorted(maps.Keys(bundles)) {
-		p, err := r.verifiedPlacement(name, bundles[name])
+		p, err := r.verifiedPlacement(ctx, name, bundles[name])
 		switch {
 		case err != nil:
 			why = append(why, "placement "+name+" is not used: "+err.Error())
@@ -347,10 +389,10 @@ func (r platformReader) placementRules(ctx context.Context) ([]delivery.Placemen
 
 // verifiedPlacement is the placement name's bundle declares, signed by a
 // person the approver signers name, no older than one read before.
-func (r platformReader) verifiedPlacement(name string, bundle []byte) (block.Placement, error) {
+func (r platformReader) verifiedPlacement(ctx context.Context, name string, bundle []byte) (block.Placement, error) {
 	d, err := settings.Verified(bundle, string(block.KindPlacement), r.policy)
 	if err == nil && !d.Agent {
-		if why := r.kept.older("placement/"+name, d.Tag); why != "" {
+		if why := r.kept.older(ctx, r.loadTags, "placement/"+name, d.Tag); why != "" {
 			err = errors.New(why)
 		}
 	}
