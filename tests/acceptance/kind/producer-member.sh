@@ -88,6 +88,12 @@ dump_member() {
   kubectl --context "kind-$MEMBER" -n "$APP_NS" get stages,operations,kustomizations -o yaml || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs "deploy/$INSTALLER" --tail=200 || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/pacto-operator-crossplane-adapter --tail=200 || true
+  # A Provider with no status means the member's Crossplane never reconciled
+  # it: its revisions, events and logs say why.
+  echo "--- member: Crossplane provider revisions, events and logs ---"
+  kubectl --context "kind-$MEMBER" get providerrevisions.pkg.crossplane.io -o yaml || true
+  kubectl --context "kind-$MEMBER" -n "$NS" get events --sort-by=.lastTimestamp || true
+  kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/crossplane --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_member; }; [ -z "$SIGSTORE_PID" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
