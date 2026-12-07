@@ -199,9 +199,15 @@ CFGS="$(idp_configuration_count "$WORK/catalog-plan.json")"
 cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e --argjson n "$CFGS" '(.items | length) == $n and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 eventually 60 declared_has postgresql || fail "the copied postgresql is not listed: $(offerings | jq -c '[.offerings[] | {label, declaration}]')"
-UPSTREAM_LABEL="$(declared_label postgresql)"
-[ -n "$UPSTREAM_LABEL" ] || fail "the copied postgresql is listed with no publisher: $(offerings | jq -c '[.offerings[] | {label, publishers}]')"
-pass "the catalog is copied and its eight Configurations are Healthy; the copies read publisher $UPSTREAM_LABEL"
+# The organization's key as the fleet names a publisher: key: and the first
+# 12 hex of the SHA-256 of its public key. The copy rewrites every starter
+# offering to bind the copied interfaces and adapters, so each copy is
+# signed by the organization, as ledger-db is below.
+ORG_KEY="key:$(openssl pkey -in "$KEYS/org.key" -pubout -outform DER | openssl dgst -sha256 -r | cut -c1-12)"
+COPY_LABEL="$(declared_label postgresql)"
+[[ "$COPY_LABEL" == *"$ORG_KEY"* ]] \
+  || fail "the copied postgresql is not listed with the organization's key $ORG_KEY as publisher: $(offerings | jq -c '[.offerings[] | {label, publishers}]')"
+pass "the catalog is copied and its $CFGS Configurations are Healthy; the rewritten copies read publisher $COPY_LABEL"
 cp -R "$FIX/ledger-db" "$WORK/ledger-open"
 jq '.additionalProperties = true' "$FIX/ledger-db/configuration/provisioning.schema.json" > "$WORK/ledger-open/configuration/provisioning.schema.json"
 check_refuses "$WORK/ledger-open" OfferingSchemaOpen
@@ -302,8 +308,7 @@ done
   "acme/offerings/redis-cache@$(digest_at acme/offerings/redis-cache 1.0.0)" "acme/apps/orders@$(d orders 0.1.0)" "acme/apps/invoices@$(d invoices 0.1.0)" \
   || fail "signing redis-cache and the deploy artifacts as $CI_SUBJECT failed"
 both_listed() {
-  [[ ",$(declared_label redis-cache)," == *",acme,"* ]] && [ -n "$(declared_label ledger-db)" ] \
-    && [ "$(declared_label ledger-db)" != "$UPSTREAM_LABEL" ] && declared_has postgresql
+  [[ ",$(declared_label redis-cache)," == *",acme,"* ]] && [[ "$(declared_label ledger-db)" == *"$ORG_KEY"* ]] && declared_has postgresql
 }
 eventually 60 both_listed || fail "redis-cache and ledger-db are not listed beside the starter offerings with the organization as publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
 ORG_KEY_LABEL="$(declared_label ledger-db)"
