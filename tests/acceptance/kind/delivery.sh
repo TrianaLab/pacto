@@ -1290,7 +1290,13 @@ fi
 [ "$DELETED" -gt 0 ] || fail "R1 has no signature in the registry to delete"
 [ -z "$(r1_signatures)" ] && ! oras manifest fetch --plain-http "$RCPT_REPO:$R1_SIG_TAG" >/dev/null 2>&1 \
   || fail "R1 still has a signature after its deletion"
-receipts_propose receipts-r1-again "$R1"
+# R1 was published and verified before, so its plan proceeds without a person
+# (pacto.published reads the Stage's record of it): the operation runs and
+# waits for Flux, which is the check under test.
+as_person alice team-receipts propose -n test --stage receipts --to "$R1" --name receipts-r1-again --reason "the kind run ships $R1" >/dev/null
+r1_planned() { held_or_concluded test receipts-r1-again || [ "$(field test receipts-r1-again phase)" = Running ]; }
+eventually 30 r1_planned || fail "test/receipts-r1-again was never planned: $(field test receipts-r1-again message)"
+! held test receipts-r1-again || decide test receipts-r1-again carol team-receipts "$(field test receipts-r1-again plan.floor.decision)" "the kind run ships it"
 flux_refuses_r1() {
   kubectl -n test get ocirepository receipts -o json | jq -e --arg d "$R1" '.spec.ref.digest == $d and
     ([.status.conditions[]? | select(.status == "False") | .message] | any(test("verif"; "i")))' >/dev/null
@@ -1687,10 +1693,12 @@ control_reached() {
 eventually 60 control_reached || fail "the control check never reached the sink: $(field "$H" "$OPX" phase) $(verdict "$OPX" control .)"
 SINK_LOG="$(kubectl -n "$HOSTILE_NS" logs deploy/hostile)"
 # case_external_check_refused CASE CHECK PATH — CHECK read Unknown because its
-# dial was refused, and the sink never received a request on PATH.
+# dial was refused (the verdict's cause), and the sink never received a request
+# on PATH.
 case_external_check_refused() {
   [ "$(verdict "$OPX" "$2" .result)" = '"Unknown"' ] || fail "$2 did not read Unknown: $(verdict "$OPX" "$2" .)"
-  verdict "$OPX" "$2" .message | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .message)"
+  # The refused dial is the verdict's cause; its message says so in fixed words.
+  verdict "$OPX" "$2" '.cause // ""' | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .)"
   ! grep -qF " $3" <<<"$SINK_LOG" || fail "the sink received a request on $3: $SINK_LOG"
   echo "ok $1 Unknown"
 }
