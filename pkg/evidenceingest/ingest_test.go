@@ -394,6 +394,16 @@ func TestHandler_Ready(t *testing.T) {
 	expectGET(t, srv.URL+"/api/evidence/v1/health", http.StatusOK)
 	expectGET(t, srv.URL+"/api/evidence/v1/ready", http.StatusServiceUnavailable)
 	post(t, srv.URL+"/api/evidence/v1/envelopes", signedEnvelopeBytes(t, priv, 1, "e1", testEvidenceSet()), http.StatusServiceUnavailable)
+	// A body no trusted key signed is refused before the store is asked, so an
+	// anonymous POST never makes the server read the registry (sec-c p12 F26).
+	probes := 0
+	h.ready = func(context.Context) bool { probes++; return ready }
+	_, other := testKeypair2()
+	post(t, srv.URL+"/api/evidence/v1/envelopes", signedEnvelopeBytes(t, other, 1, "e1", testEvidenceSet()), http.StatusUnauthorized)
+	post(t, srv.URL+"/api/evidence/v1/envelopes", []byte("not an envelope"), http.StatusBadRequest)
+	if probes != 0 {
+		t.Fatalf("an unverified POST probed the store %d times", probes)
+	}
 
 	// Once ready: readiness and ingestion both succeed.
 	ready = true

@@ -8,10 +8,12 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/errdef"
+	"golang.org/x/sync/singleflight"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -65,6 +67,63 @@ type Store struct {
 	// cluster is the id of the cluster this server runs in, stamped on every
 	// record it accepts.
 	cluster string
+
+	// reads serves List and Ready answers for readTTL.
+	reads readCache
+}
+
+// readTTL is how long one List or Ready answer serves every later reader.
+// The Evidence Server answers them unauthenticated, so each would otherwise
+// scan the registry; concurrent readers share one scan and a Commit drops
+// the answers (sec-c p12 F26).
+var readTTL = 5 * time.Second
+
+// readCache is the List and Ready answers, each with when it was read.
+type readCache struct {
+	group singleflight.Group
+	mu    sync.Mutex
+	at    map[string]time.Time
+	val   map[string]any
+}
+
+// cachedRead is the answer to key younger than readTTL, or read's, shared
+// with every concurrent caller. An answer read under a cancelled context is
+// handed to those callers but kept for nobody.
+func cachedRead[T any](ctx context.Context, c *readCache, key string, read func(context.Context) T) T {
+	c.mu.Lock()
+	if at, ok := c.at[key]; ok && time.Since(at) < readTTL {
+		v := c.val[key].(T)
+		c.mu.Unlock()
+		return v
+	}
+	c.mu.Unlock()
+	v, _, _ := c.group.Do(key, func() (any, error) {
+		v := read(ctx)
+		if ctx.Err() == nil {
+			c.mu.Lock()
+			if c.at == nil {
+				c.at, c.val = map[string]time.Time{}, map[string]any{}
+			}
+			c.at[key], c.val[key] = time.Now(), v
+			c.mu.Unlock()
+		}
+		return v, nil
+	})
+	return v.(T)
+}
+
+// forget drops the answer to key.
+func (c *readCache) forget(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.at, key)
+}
+
+// drop forgets every answer.
+func (c *readCache) drop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at, c.val = nil, nil
 }
 
 // WithCluster stamps id, the cluster this server runs in, on every record the
@@ -216,6 +275,17 @@ func (s *Store) lookup(ref string) (Subject, *Prefix, error) {
 // transient registry failure makes the server not-ready; it never makes it
 // unhealthy, so a registry outage cannot restart the process.
 func (s *Store) Ready(ctx context.Context) error {
+	err := cachedRead(ctx, &s.reads, "ready", func(ctx context.Context) readyAnswer { return readyAnswer{s.ready(ctx)} }).err
+	if err != nil {
+		s.reads.forget("list") // an outage makes the list read before it suspect
+	}
+	return err
+}
+
+// readyAnswer is one Ready answer; a nil error is an answer too.
+type readyAnswer struct{ err error }
+
+func (s *Store) ready(ctx context.Context) error {
 	for _, subj := range s.subjects {
 		sr := s.parsedRepo(subj)
 		// A live request, never the memoized descriptor: readiness must see
@@ -292,8 +362,10 @@ func notFound(err error) bool {
 // health, because a read error rendered as an empty list would claim an
 // environment has no evidence when the truth is that nobody could look.
 func (s *Store) List(ctx context.Context) evidenceingest.ListResult {
-	sc := s.scan(ctx)
-	return evidenceingest.ListResult{Records: latestPerTarget(sc.records), Health: sc.health()}
+	return cachedRead(ctx, &s.reads, "list", func(ctx context.Context) evidenceingest.ListResult {
+		sc := s.scan(ctx)
+		return evidenceingest.ListResult{Records: latestPerTarget(sc.records), Health: sc.health()}
+	})
 }
 
 // latestPerTarget projects an unordered history onto the current report for each
@@ -347,6 +419,7 @@ func (s *Store) Commit(ctx context.Context, rec evidenceingest.Record) error {
 
 	s.commit.Lock()
 	defer s.commit.Unlock()
+	defer s.reads.drop()
 
 	if _, err := sr.resolve(ctx); err != nil {
 		return fmt.Errorf("%w: %w", evidenceingest.ErrRegistryUnavailable, err)

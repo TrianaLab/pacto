@@ -998,10 +998,12 @@ func TestServeEvidence_ReadinessIsBounded(t *testing.T) {
 	t.Parallel()
 	budget := 500 * time.Millisecond
 
-	// Two concurrent probes — a kubelet's and a producer's, say. Each must be
-	// bounded on its own, which is only true if nothing serializes them behind a
-	// lock no deadline can interrupt.
+	// Two concurrent probes — a kubelet's and a producer's, say. Both must be
+	// bounded, which is only true if nothing serializes them behind a lock no
+	// deadline can interrupt. They share one registry read (sec-c p12 F26),
+	// bounded by the budget of the probe that started it.
 	const probes = 2
+	const reads = 1
 	reg := &stalledRegistry{
 		inner:     testutil.NewReferrersRegistry(testutil.ReferrersOptions{}),
 		arrived:   make(chan struct{}, probes),
@@ -1037,7 +1039,7 @@ func TestServeEvidence_ReadinessIsBounded(t *testing.T) {
 
 	// Both probes reached the registry and it is HOLDING them, so everything below
 	// happens while the store is genuinely unanswerable rather than merely slow.
-	await(t, reg.arrived, probes, 20*budget, "reach the registry")
+	await(t, reg.arrived, reads, 20*budget, "reach the registry")
 	if code := getStatus(t, base+"/api/evidence/v1/health"); code != http.StatusOK {
 		t.Errorf("health while the registry is stuck = %d, want 200: liveness is about the process", code)
 	}
@@ -1054,7 +1056,7 @@ func TestServeEvidence_ReadinessIsBounded(t *testing.T) {
 			t.Errorf("ready took %v, want it bounded by the %v budget", p.elapsed, budget)
 		}
 	}
-	await(t, reg.cancelled, probes, 20*budget, "be cancelled once abandoned")
+	await(t, reg.cancelled, reads, 20*budget, "be cancelled once abandoned")
 }
 
 // await waits for n signals on ch, failing with what they were waiting for.

@@ -263,13 +263,25 @@ func NewAcceptor(trust evidenceenvelope.TrustStore, resolver ContractResolver, s
 // with the durable write), so it is the last step and never leaves a phantom
 // reservation on failure. Every error is safe to surface (no secrets).
 func (a *Acceptor) Accept(ctx context.Context, data []byte) (Record, error) {
-	env, err := evidenceenvelope.Decode(data)
+	env, err := a.verified(data)
 	if err != nil {
-		return Record{}, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
-	}
-	if err := evidenceenvelope.Verify(env, a.trust, a.now()); err != nil {
 		return Record{}, err
 	}
+	return a.accept(ctx, env)
+}
+
+// verified decodes data and checks its signature against the trust store,
+// with no I/O: an unsigned body never reaches the registry.
+func (a *Acceptor) verified(data []byte) (evidenceenvelope.Envelope, error) {
+	env, err := evidenceenvelope.Decode(data)
+	if err != nil {
+		return env, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
+	}
+	return env, evidenceenvelope.Verify(env, a.trust, a.now())
+}
+
+// accept is Accept for an envelope verified already.
+func (a *Acceptor) accept(ctx context.Context, env evidenceenvelope.Envelope) (Record, error) {
 	if errs := evidence.ValidateEvidenceSet(env.EvidenceSet); len(errs) > 0 {
 		// The detail is for the server log (the handler logs err and answers
 		// with classifyAcceptError's generic message), so a producer can be told
@@ -730,18 +742,25 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 }
 
 func (h *Handler) handleEnvelope(w http.ResponseWriter, r *http.Request) {
-	// Refuse ingestion until the durable store is reachable: a write cannot be
-	// replay-protected against a history nobody can read.
-	if h.ready != nil && !h.ready(r.Context()) {
-		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
-		return
-	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, evidenceenvelope.MaxEnvelopeBytes+1))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_envelope", "the request body could not be read")
 		return
 	}
-	rec, err := h.acceptor.Accept(r.Context(), data)
+	// The signature is checked first, with no I/O, so an unsigned body never
+	// makes the server read the registry (sec-c p12 F26). Then ingestion
+	// waits for the durable store: a write cannot be replay-protected against
+	// a history nobody can read.
+	env, err := h.acceptor.verified(data)
+	var rec Record
+	switch {
+	case err != nil:
+	case h.ready != nil && !h.ready(r.Context()):
+		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
+		return
+	default:
+		rec, err = h.acceptor.accept(r.Context(), env)
+	}
 	if err != nil {
 		status, code, msg := classifyAcceptError(err)
 		// The DETAILED error is logged server-side only; the client gets a stable
