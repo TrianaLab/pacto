@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -907,5 +909,31 @@ func TestSubagentCarriesTheStartingStateFromBeginToEnd(t *testing.T) {
 	if err != nil || res.Result != resUnknown ||
 		!strings.Contains(res.Reason, "starts from the end state of create-postgresql") {
 		t.Fatalf("end: %+v, %v", res, err)
+	}
+}
+
+// TestEventuallyWaitsOutTransportErrors: a request that got no answer (the
+// dashboard's forward reopening) is "not yet"; any other error ends the
+// wait at once, and a wait that never got an answer names the last one.
+func TestEventuallyWaitsOutTransportErrors(t *testing.T) {
+	g, _ := newGrader(t)
+	eof := &url.Error{Op: "Post", URL: "http://127.0.0.1:5683/auth/token", Err: io.EOF}
+	n := 0
+	if err := g.eventually(t.Context(), func() (bool, error) {
+		n++
+		if n < 3 {
+			return false, eof
+		}
+		return true, nil
+	}); err != nil {
+		t.Fatalf("a wait past two transport errors: %v", err)
+	}
+	err := g.eventually(t.Context(), func() (bool, error) { return false, eof })
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "auth/token") {
+		t.Fatalf("a wait that never got an answer: %v", err)
+	}
+	boom := errors.New("403 Forbidden")
+	if err := g.eventually(t.Context(), func() (bool, error) { return false, boom }); !errors.Is(err, boom) {
+		t.Fatalf("an answer that refused: %v", err)
 	}
 }

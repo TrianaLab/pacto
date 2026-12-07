@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -334,13 +336,18 @@ func (g *grader) eventually(ctx context.Context, cond func() (bool, error)) erro
 	return g.eventuallyFor(ctx, g.settle, cond)
 }
 
-// eventuallyFor runs cond every poll until it holds, fails or d passes.
+// eventuallyFor runs cond every poll until it holds, fails or d passes. A
+// transport error (the dashboard's forward reopening while its pod rolls)
+// is "not yet", named when d passes; any other error ends the wait.
 func (g *grader) eventuallyFor(ctx context.Context, d time.Duration, cond func() (bool, error)) error {
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
+	var last error
 	for {
 		ok, err := cond()
 		switch {
+		case err != nil && transportError(err):
+			last = err
 		case err != nil:
 			return err
 		case ok:
@@ -348,10 +355,21 @@ func (g *grader) eventuallyFor(ctx context.Context, d time.Duration, cond func()
 		}
 		select {
 		case <-ctx.Done():
+			if last != nil {
+				return fmt.Errorf("%w (last transport error: %w)", ctx.Err(), last)
+			}
 			return ctx.Err()
 		case <-time.After(g.poll):
 		}
 	}
+}
+
+// transportError says err is a request that never got an answer: a
+// refused, reset or cut connection, never an answer that refused.
+func transportError(err error) bool {
+	var ue *url.Error
+	return errors.As(err, &ue) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET)
 }
 
 // startCanary writes task's canary ConfigMap; call it when the task starts.

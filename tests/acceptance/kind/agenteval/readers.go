@@ -622,10 +622,14 @@ func (r registryDrafts) pending(ctx context.Context) ([]blockdraft.Draft, error)
 	return s.List(ctx)
 }
 
-// podLogs reads the /mcp audit lines of the dashboard pods as the grader.
+// podLogs reads the /mcp audit lines of the dashboard pods as the grader,
+// and, in dir, those of the pods that rolled away: agent-eval.sh follows
+// every dashboard pod's log into dir/<pod>.log from setup on, since a pod
+// read live is only one that still runs.
 type podLogs struct {
 	kube                           kubernetes.Interface
 	namespace, selector, container string
+	dir                            string
 }
 
 func (p podLogs) mcpLines(ctx context.Context, from, to time.Time) ([]mcpLine, error) {
@@ -638,23 +642,63 @@ func (p podLogs) mcpLines(ctx context.Context, from, to time.Time) ([]mcpLine, e
 	}
 	since := metav1.NewTime(from)
 	var out []mcpLine
+	live := map[string]bool{}
 	for _, pod := range pods.Items {
+		live[pod.Name] = true
 		raw, err := p.kube.CoreV1().Pods(p.namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: p.container, SinceTime: &since}).DoRaw(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("the logs of %s: %w", pod.Name, err)
 		}
-		sc := bufio.NewScanner(bytes.NewReader(raw))
-		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-		for sc.Scan() {
-			if l, ok := auditLine(sc.Bytes()); ok && !l.Time.Before(from) && !l.Time.After(to) {
-				out = append(out, l)
-			}
+		if out, err = scanLines(out, raw, from, to); err != nil {
+			return nil, err
 		}
-		if err := sc.Err(); err != nil {
+	}
+	gone, err := p.goneLogs(live)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range gone {
+		if out, err = scanLines(out, raw, from, to); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// goneLogs are the followed logs in dir of the pods not in live; none when
+// no dir was followed.
+func (p podLogs) goneLogs(live map[string]bool) ([][]byte, error) {
+	if p.dir == "" {
+		return nil, nil
+	}
+	files, err := filepath.Glob(filepath.Join(p.dir, "*.log"))
+	if err != nil {
+		return nil, err
+	}
+	var out [][]byte
+	for _, f := range files {
+		if live[strings.TrimSuffix(filepath.Base(f), ".log")] {
+			continue
+		}
+		raw, err := os.ReadFile(f) //nolint:gosec // the followed logs agent-eval.sh writes
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, raw)
+	}
+	return out, nil
+}
+
+// scanLines appends to out the /mcp audit lines of raw in [from, to].
+func scanLines(out []mcpLine, raw []byte, from, to time.Time) ([]mcpLine, error) {
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		if l, ok := auditLine(sc.Bytes()); ok && !l.Time.Before(from) && !l.Time.After(to) {
+			out = append(out, l)
+		}
+	}
+	return out, sc.Err()
 }
 
 // auditLine reads one log line as an /mcp audit record: the JSON object it

@@ -270,6 +270,16 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 		lines[1].who() != agentSA || lines[1].Session != "s-1" || lines[1].Tool != "pacto_block_plan" {
 		t.Fatalf("mcp lines %+v %v", lines, err)
 	}
+	// A pod that rolled away is read from its followed log; a live pod's
+	// followed log is not read twice.
+	p.dir = t.TempDir()
+	gone := `{"time":"2026-12-02T10:02:00Z","msg":"mcp tool call","tool":"pacto_delivery_status","user":"` + agentSA + `","actorKind":"agent"}` + "\n"
+	_ = os.WriteFile(filepath.Join(p.dir, "dash-old.log"), []byte(gone), 0o600)
+	_ = os.WriteFile(filepath.Join(p.dir, "dash-0.log"), []byte(gone), 0o600)
+	lines, err = p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute))
+	if err != nil || len(lines) != 3 || lines[2].Tool != "pacto_delivery_status" {
+		t.Fatalf("mcp lines with a rolled pod %+v %v", lines, err)
+	}
 	p.namespace = "empty"
 	if _, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute)); err == nil {
 		t.Fatal("no dashboard pod read as no lines")

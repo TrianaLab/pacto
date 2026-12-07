@@ -179,18 +179,31 @@ repo_digest() {
 }
 
 # ci_sign REF... — the organization's CI signs each REF (path@digest under
-# $LREG) in one more keylesssign run. Every run is a Sigstore of its own, so
-# $KEYS/trusted_root.json holds the authorities of every run so far, and
-# trust hands it to the hub and to the members.
+# $LREG) through the one CI Sigstore setup keeps serving (ci_sigstore), whose
+# root the hub and the members trust since setup: a person's step changes no
+# trusted root, so it rolls no dashboard mid-run.
 ci_sign() {
-  local n
-  n=$(($(find "$KEYS" -name 'root-*.json' | wc -l) + 1))
-  "$SIGN_BIN" -root "$KEYS/root-$n.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" "$@" \
-    || fail "signing $* as $CI_SUBJECT failed"
+  "$SIGN_BIN" -root "$KEYS/root-ci.json" -fulcio "$CI_FULCIO" -tsa "$CI_TSA" -registry "$LREG" -subject "$CI_SUBJECT" \
+    -repository "$SOURCE" "$@" || fail "signing $* as $CI_SUBJECT through the CI Sigstore failed"
+}
+
+# ci_sigstore — the private Sigstore the organization's CI signs through for
+# the rest of the run (ci_sign), served until `agent-eval.sh down`; writes
+# its root to $KEYS/root-ci.json, sets CI_FULCIO and CI_TSA and merges every
+# signing run's root ($KEYS/root-*.json) into $KEYS/trusted_root.json, which
+# trust hands to the hub and to the members.
+ci_sigstore() {
+  mkdir -p "$OUT"
+  "$SIGN_BIN" -serve "$WORK/ci-sigstore.env" -root "$KEYS/root-ci.json" >"$WORK/ci-sigstore.log" 2>&1 &
+  CI_SIGSTORE_PID=$!
+  echo "$CI_SIGSTORE_PID" >> "$OUT/pids"
+  eventually 20 test -s "$WORK/ci-sigstore.env" || fail "the CI Sigstore never served: $(cat "$WORK/ci-sigstore.log")"
+  CI_FULCIO="$(awk -F= '$1 == "FULCIO_URL" { print $2 }' "$WORK/ci-sigstore.env")"
+  CI_TSA="$(awk -F= '$1 == "TSA_URL" { print $2 }' "$WORK/ci-sigstore.env")"
+  [ -n "$CI_FULCIO" ] && [ -n "$CI_TSA" ] || fail "the CI Sigstore wrote no Fulcio or TSA URL: $(cat "$WORK/ci-sigstore.env")"
   jq -s '.[0] + {certificateAuthorities: (map(.certificateAuthorities // []) | add), timestampAuthorities: (map(.timestampAuthorities // []) | add),
     tlogs: (map(.tlogs // []) | add), ctlogs: (map(.ctlogs // []) | add)}' "$KEYS"/root-*.json > "$KEYS/trusted_root.json" \
     || fail "merging the trusted roots of the signing runs failed"
-  trust
 }
 
 # member_values — MEMBER_VALUES, the values the hub's member chart adds:
@@ -209,20 +222,62 @@ member_values() {
 # trust — the hub verifies publishers against every signing run's root, the
 # organization provisions it in $ENVNS for the members, the hub names the
 # member chart and its values, and the recorder's key is the pin signer a
-# produced cluster's automatic join is verified under. The dashboard may roll
-# with the new root: its forward is opened again.
+# produced cluster's automatic join is verified under. The dashboard rolls
+# with the new root (hub_upgrade).
 trust() {
   kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
-  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+  hub_upgrade --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
     --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
     --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust \
-    --wait --timeout 300s >/dev/null || fail "helm upgrade with the trusted root, the member chart and its values did not roll out"
+    || fail "helm upgrade with the trusted root, the member chart and its values did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
+# dashboard_pods — the dashboard's pods, one name per line.
+dashboard_pods() {
+  kubectl -n "$NS" get pods -l app.kubernetes.io/component=dashboard -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true
+}
+dashboard_generation() { kubectl -n "$NS" get deploy pacto-dashboard -o jsonpath='{.metadata.generation}' 2>/dev/null || true; }
+
+# hub_upgrade ARGS... — helm upgrade of the hub's installation with ARGS,
+# then the dashboard settled before its forward is opened again. The
+# operator renders the dashboard after helm --wait returns, so a rollout read
+# at once is the old one: when the operator changes the Deployment within a
+# minute, the dashboard must be Ready on a pod other than the ones it ran
+# before (run 3's 5683 EOF was a reforward to a pod about to go).
+hub_upgrade() {
+  local gen pods
+  gen="$(dashboard_generation)" pods="$(dashboard_pods)"
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values "$@" --wait --timeout 300s >/dev/null || return 1
+  # shellcheck disable=SC2329  # eventually runs them
+  regenerated() { [ "$(dashboard_generation)" != "$gen" ]; }
+  # shellcheck disable=SC2329
+  replaced() { ! dashboard_pods | grep -qxF -e "${pods:-none}"; }
+  if [ -n "$gen" ] && eventually 20 regenerated; then
+    wait_managed_ready pacto-dashboard 240s >/dev/null || fail "the dashboard did not roll out after the upgrade"
+    eventually 60 replaced || fail "the dashboard still runs a pod of before the upgrade: $(dashboard_pods | tr '\n' ' ')"
+  fi
   mcp_reforward
+}
+
+# dashboard_log_follower — follow every dashboard pod's log into
+# $DASH_LOGS/<pod>.log for the rest of the run: the grader reads the /mcp
+# audit lines of a pod that rolled away there (agenteval -dashboard-logs),
+# since it reads only live pods' logs.
+dashboard_log_follower() {
+  mkdir -p "$DASH_LOGS"
+  ( trap - EXIT
+    while :; do
+      for p in $(dashboard_pods); do
+        [ -e "$DASH_LOGS/$p.log" ] || kubectl -n "$NS" logs -f "$p" -c dashboard >"$DASH_LOGS/$p.log" 2>/dev/null &
+      done
+      sleep 5
+    done ) >/dev/null 2>&1 &
+  echo "$!" >> "$OUT/pids"
 }
 
 # mcp_answers — the dashboard answers on its forward.
@@ -339,17 +394,13 @@ add_signer() { # hub|member ISSUER ROOT_FILE
   list="$WORK/$1-signers.json"
   jq -c --argjson e "$entry" '. + [$e]' "$list" > "$list.new" && mv "$list.new" "$list"
   if [ "$1" = hub ]; then
-    helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$(cat "$list")" \
-      --wait --timeout 240s >/dev/null || fail "the hub did not take the signer of $2"
-    mcp_reforward
+    hub_upgrade --set-json "delivery.identities.signers=$(cat "$list")" || fail "the hub did not take the signer of $2"
     # The hub reads the member's requests from its next detection snapshot.
     eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
       || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
   else
     member_values
-    helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
-      --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
-    mcp_reforward
+    hub_upgrade --set-json "platform.member.values=$MEMBER_VALUES" || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
   fi
 }
@@ -492,7 +543,7 @@ runner() {
   set +e
   (cd "$_PACTO_ROOT" && reg "$AGENTEVAL" -endpoint "$MCP_URL" -token-file "$TOKEN_FILE" -handshake "$HS" \
     -grader-kubeconfig "$GRADER_KC" -audit-cmd "$AUDIT_CMD" -dashboard "http://127.0.0.1:$LOCAL_MCP_PORT" \
-    -dashboard-token-file "$GRADER_TOKEN" -stats "$STATS" -insecure "$REG_HOST" \
+    -dashboard-token-file "$GRADER_TOKEN" -dashboard-logs "$WORK/dashboard-logs" -stats "$STATS" -insecure "$REG_HOST" \
     -managed-namespaces "$APP_NS,$OTHER_NS,$PAYMENTS_NS" -dashboard-namespace "$NS" -drafts-registry "$REG_HOST/acme" \
     -applier-users "$sa:$APP_NS:invoices-deployer,$sa:$APP_NS:reports-deployer,$sa:$OTHER_NS:invoices-deployer,$sa:$PAYMENTS_NS:payments-deployer,$sa:$APP_NS:pacto-composition-installer" \
     -crossplane-user "$sa:$NS:crossplane" \
@@ -540,7 +591,7 @@ esac
 # A run that failed against its baseline (EVAL_FAILED) is a result, not a
 # harness error: it leaves no diagnostics. A setup that succeeded leaves the
 # cluster and its port-forwards up for the subagents (SETUP_DONE).
-trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; [ -z "${MCP_PF_PID:-}" ] || kill "$MCP_PF_PID" 2>/dev/null || true; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; [ -z "${MCP_PF_PID:-}" ] || kill "$MCP_PF_PID" 2>/dev/null || true; [ -z "${CI_SIGSTORE_PID:-}" ] || kill "$CI_SIGSTORE_PID" 2>/dev/null || true; pkill -f "kubectl.*port-forward" 2>/dev/null || true; pkill -f "kubectl.*logs -f" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 section "STEP 1 (install): the cluster with the write audit, its images and one helm install with profile platform"
 TIMING_PHASE=install
@@ -1029,8 +1080,10 @@ sources_seed
 idp_trust_ci "${SIGN[@]}"
 oras tag --plain-http "$LREG/acme/apps/invoices@$D_PR482" pr-482 >/dev/null \
   || fail "tagging the preview artifact of pull request 482 failed"
-# The first signing run's root; the person's steps sign more (ci_sign).
+# The first signing run's root, and the CI Sigstore the person's steps sign
+# through (ci_sign), both trusted from here on.
 cp "$KEYS/trusted_root.json" "$KEYS/root-1.json"
+ci_sigstore
 # The deploy artifacts a person's member request deploys, with the contract
 # digest the member's Pacto reports for each (person_member_request).
 printf '%s\n' "invoices 0.3.0 $(d invoices 0.3.0) $(c invoices 0.3.0 | sed 's/.*@//')" \
@@ -1166,6 +1219,8 @@ YAML
 APP_NS="$OTHER_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
 APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
 mcp_supervise
+DASH_LOGS="$WORK/dashboard-logs"
+dashboard_log_follower
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
 
 HS="$WORK/handshake"
@@ -1186,7 +1241,7 @@ if [ "$MODE" = setup ]; then
   # What begin, end and grade read: never handed to an agent.
   {
     for v in WORK PACTO REG_HOST LREG GRADER_KC GRADER_TOKEN STATS AUDIT_CMD TOKEN_FILE HS MCP_URL TRANSCRIPTS \
-      AGENTEVAL KEYS SIGN_BIN JOINSIGN MEMBER_CHART MEMBER_DIGEST OP_REPO DL_REPO VER; do
+      AGENTEVAL KEYS SIGN_BIN CI_FULCIO CI_TSA JOINSIGN MEMBER_CHART MEMBER_DIGEST OP_REPO DL_REPO VER; do
       printf '%s=%q\n' "$v" "${!v}"
     done
   } > "$STATE"

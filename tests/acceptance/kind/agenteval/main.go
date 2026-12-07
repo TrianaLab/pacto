@@ -54,7 +54,7 @@ type config struct {
 	kubeconfig, auditCmd, dashboard, dashboardTokenFile, stats, out string
 	agentUser, adapterUser, crossplaneUser, reconcilerUsers         string
 	applierUsers, operatorUsers, managedNS, insecure, drafts        string
-	dashNamespace, dashSelector, dashContainer                      string
+	dashNamespace, dashSelector, dashContainer, dashLogs            string
 	begin, end, transcripts                                         string
 	deadline                                                        time.Duration
 	check, grade                                                    bool
@@ -88,6 +88,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.dashNamespace, "dashboard-namespace", "pacto-operator-system", "the dashboard pods' namespace")
 	fs.StringVar(&c.dashSelector, "dashboard-selector", "app.kubernetes.io/component=dashboard", "the dashboard pods' label selector")
 	fs.StringVar(&c.dashContainer, "dashboard-container", "", "the dashboard container, empty for the only one")
+	fs.StringVar(&c.dashLogs, "dashboard-logs", "", "the directory the shell follows each dashboard pod's log into, <pod>.log, for the pods that rolled away")
 	fs.DurationVar(&c.deadline, "deadline", 0, "the run deadline, overriding the task set's")
 	fs.StringVar(&c.out, "out", "/tmp/agent-eval", "where results.json, summary.md and transcripts/ are written")
 	fs.BoolVar(&c.check, "check", false, "validate the task set and the baseline, then exit")
@@ -228,7 +229,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 			viewer: agentToken{file: c.tokenFile}.token, mcp: func(ctx context.Context, token string) (*agentmcp.Session, error) {
 				return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
 			}},
-		logs:   podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
+		logs:   podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer, dir: c.dashLogs},
 		stats:  statsRepo{path: c.stats, insecure: insecure},
 		drafts: registryDrafts{registry: c.drafts, insecure: insecure},
 		member: memberCluster{kube: kube, out: stdout, handshake: h, dynFor: func(cfg *rest.Config) (dynamic.Interface, error) {
