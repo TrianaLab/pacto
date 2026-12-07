@@ -11,7 +11,7 @@ This page runs the Pacto dashboard, Pacto's web page, in your browser. Pacto
 and a set of demo contracts are compiled to WebAssembly, a format browsers run
 directly. The demo needs no server, and all its data stays in the tab.
 
-<a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+<a href="../../demo/#/" class="md-button md-button--primary">Open the live dashboard demo →</a>
 
 The first visit downloads about 4.7 MB (19.3 MB unpacked). On a slow
 connection give it a moment: the loading strip counts the seconds, and the

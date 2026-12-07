@@ -415,11 +415,8 @@ func TestEmbeddedUI(t *testing.T) {
 // and the diagram renderers load with the views that need them.
 const firstLoadBudget = 350_000
 
-// TestFirstLoadBudget keeps cytoscape, d3 and mermaid out of the first download.
+// TestFirstLoadBudget holds the dashboard to its first-load budget: its areas load lazily.
 func TestFirstLoadBudget(t *testing.T) { firstLoadWithin(t, "index.html") }
-
-// TestFirstLoadBudgetNext holds the ported dashboard (#600) to the same first-load budget: its areas load lazily.
-func TestFirstLoadBudgetNext(t *testing.T) { firstLoadWithin(t, "next.html") }
 
 func firstLoadWithin(t *testing.T, page string) {
 	t.Helper()

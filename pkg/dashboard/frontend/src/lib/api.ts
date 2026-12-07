@@ -607,7 +607,6 @@ export const api = {
     unwrap(client.GET('/api/diff', {
       params: { query: { from_name: fromName, from_version: fromVersion || '', to_name: toName, to_version: toVersion || '' } },
     })),
-  refresh: (): Promise<PostResponse<'/api/refresh'>> => unwrap(client.POST('/api/refresh', {})),
 
   // ── Product-oriented operational-graph APIs ──
   fleetOverview: (): Promise<ProductOverview> =>

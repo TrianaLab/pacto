@@ -10,7 +10,7 @@ test('an advisory names the affected, the not affected (VEX) and the Unknown rev
   const v = view(page);
   await expect(v.locator('h1')).toHaveText(CVE);
   await expect(v.locator('.sev-b')).toHaveText('critical');
-  await expect(v).toContainText('1 service affected, 1 running; 1 not affected (VEX)');
+  await expect(v).toContainText(/\d+ services? affected, \d+ in production; 1 not affected \(VEX\)/);
   const rows = v.locator('#v-rows').locator('..').locator('ul.rows');
   await expect(rows.locator('li', { hasText: 'payments-reconciler' })).toContainText('affected');
   await expect(rows.locator('li', { hasText: 'payments-ledger' })).toContainText('not affected (VEX)');

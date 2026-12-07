@@ -1,31 +1,26 @@
 // engine.js — runs the Pacto engine (app.wasm) in a Web Worker.
 //
 // The engine's boot and its heavier answers take whole seconds of CPU. On the
-// page's main thread that froze every animation and the loading counter until
-// it finished, so the engine runs here and boot.js talks to it by message:
+// page's main thread that froze every animation until it finished, so the engine runs here and boot.js talks to it by message:
 //
 //   page -> worker  { id, op: "serve" | "persona", args }
 //   worker -> page  { id, result } or { id, error }
-//                   { type: "size", bytes }    the download's Content-Length
 //                   { type: "ready", ... }     the values main_wasm.go publishes
 //                   { type: "refresh" }        the engine's pacto:refresh event
 //                   { type: "failed" }
 //
 // Sibling assets carry the same cache-busting query this script was loaded with.
-// A fleet=N in it (boot.js passes the page's ?fleet=N) is handed to the engine
-// as __pactoFleet, which then builds a generated fleet of N services, and is
-// left out of the sibling URLs so the cached engine is the same for every size.
-// A cluster=observe rides along the same way as __pactoCluster: the second demo
-// cluster, which runs profile observe.
+// A cluster=observe in it (boot.js passes the page's ?cluster=) is handed to
+// the engine as __pactoCluster, the second demo cluster, which runs profile
+// observe, and is left out of the sibling URLs so the cached engine is the same
+// for every profile; org= and scale= ride along the same way.
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
-self.__pactoFleet = query.get("fleet") || "";
 self.__pactoCluster = query.get("cluster") || "";
 self.__pactoOrg = query.get("org") || ""; // ?org=large or flat: the delivery profile (source_delivery_org.go)
 self.__pactoScale = query.get("scale") || ""; // ?scale=: the cardinality multiplier (source_scale.go)
 query.delete("scale");
-query.delete("fleet");
 query.delete("cluster");
 query.delete("org");
 var v = query.toString() ? "?" + query.toString() : "";
@@ -54,21 +49,14 @@ self.onmessage = function (e) {
 };
 
 function instantiate(url, importObject) {
-  // Fetch first and hand the Response to instantiateStreaming, only so the page
-  // can show the real transfer size from Content-Length.
-  function announce(r) {
-    postMessage({ type: "size", bytes: r.headers.get("content-length") });
-    return r;
-  }
   function viaBuffer() {
     return fetch(url)
-      .then(announce)
       .then(function (r) { return r.arrayBuffer(); })
       .then(function (buf) { return WebAssembly.instantiate(buf, importObject); });
   }
   if (typeof WebAssembly.instantiateStreaming === "function") {
     // Falls back when the host serves app.wasm with the wrong MIME type.
-    return WebAssembly.instantiateStreaming(fetch(url).then(announce), importObject).catch(viaBuffer);
+    return WebAssembly.instantiateStreaming(fetch(url), importObject).catch(viaBuffer);
   }
   return viaBuffer();
 }

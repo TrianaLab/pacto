@@ -287,9 +287,9 @@ describe('fleet map render', () => {
     }
   });
 
-  /** The colour tokens of one theme block of tokens.css. */
+  /** The colour tokens of one theme block of the dashboard stylesheet. */
   function themeTokens(light: boolean): Palette {
-    const css = readFileSync(`${process.cwd()}/src/styles/tokens.css`, 'utf8');
+    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
     const at = css.indexOf('[data-theme="light"]');
     const block = light ? css.slice(at) : css.slice(0, at);
     const t = (n: string) => new RegExp(`--c-${n}:\\s*(#[0-9a-fA-F]+)`).exec(block)![1];

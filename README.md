@@ -9,7 +9,7 @@ A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
 the OCI registry you already run.
 
-**[Documentation](https://pacto.run)** · **[Quickstart](https://pacto.run/latest/quickstart)** · **[Specification](https://pacto.run/latest/contract-reference)** · **[Examples](https://pacto.run/latest/examples)** · **[Live demo](https://pacto.run/latest/demo/#/fleet)**
+**[Documentation](https://pacto.run)** · **[Quickstart](https://pacto.run/latest/quickstart)** · **[Specification](https://pacto.run/latest/contract-reference)** · **[Examples](https://pacto.run/latest/examples)** · **[Live demo](https://pacto.run/latest/demo/#/)**
 
 > **Why Pacto exists:** [MANIFEST.md](MANIFEST.md)
 
@@ -49,7 +49,7 @@ folder, so it cannot know who else consumes the service.
 job.
 
 The dashboard's Change analysis shows both answers on one page. Here it compares two
-versions of `payments-service` in the [live demo](https://pacto.run/latest/demo/#/fleet):
+versions of `payments-service` in the [live demo](https://pacto.run/latest/demo/#/):
 
 ![Change analysis in the dashboard for payments-service 1.2.1 to 2.0.1: breaking and blocked, with four affected consumers, two of them incompatible](docs/assets/screenshots/dashboard-change-analysis-light.png#gh-light-mode-only)
 ![Change analysis in the dashboard for payments-service 1.2.1 to 2.0.1: breaking and blocked, with four affected consumers, two of them incompatible](docs/assets/screenshots/dashboard-change-analysis-dark.png#gh-dark-mode-only)

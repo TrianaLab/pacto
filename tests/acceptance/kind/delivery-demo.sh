@@ -1209,7 +1209,7 @@ rich_fleet_beat() {
 crud_beat() {
   echo; echo "== in Chromium: a service's owner and contact routes plan its next version"
   browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && BASE_URL="$DASH_URL/next.html" PW_LOGIN=alice \
+  ( cd "$ROOT/pkg/dashboard/frontend" && BASE_URL="$DASH_URL/index.html" PW_LOGIN=alice \
     timeout 600 npx playwright test --config playwright.functional.config.ts crud.spec.ts --grep '\[UC-OWNERS\]' ) \
     || fail "the CRUD journeys failed on the live dashboard"
   pass "editing a service's owner and its contact routes plans its next version on the live dashboard"

@@ -17,9 +17,9 @@ describe('RenderView', () => {
     document.body.innerHTML = '';
   });
 
-  it('shows the not-yet state, linking to the same place on the current dashboard', () => {
+  it('says there is nothing at an address no page serves, with the way Home', () => {
     app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
-    expect(document.body.innerHTML).toContain('<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href="./#/fleet/nowhere/acme">Open it on the current dashboard</a></div>');
+    expect(document.body.innerHTML).toContain('<div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>');
   });
 
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {

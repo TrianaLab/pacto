@@ -107,7 +107,7 @@ func (c *dashboardCreator) request(r *http.Request, p dashboard.CreateServicePat
 	consumable, partial, asOf := consumableOfferings(p.View, p.Installations)
 	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language,
 		Caller: c.caller(r), Offerings: picksOf(in.Offerings), Consumable: consumable, ConsumablePartial: partial, ConsumableAsOf: asOf,
-		Trust: c.id.trust, ReviewURL: "#/fleet/services/" + url.PathEscape(string(p.Key)), AllowedFor: allowedFor(p.View, p.Installations)}
+		Trust: c.id.trust, ReviewURL: "#/golden-paths/" + url.PathEscape(p.Name) + "/create", AllowedFor: allowedFor(p.View, p.Installations)}
 	if c.push != nil {
 		req.Create.OpenIndex = pushRepo(c.push, oci.InstallationRepository(strings.TrimSuffix(c.registry, "/"), oci.IndexRepository))
 	}

@@ -64,9 +64,10 @@ function tsStrings(name: string, source: string): string[] {
 
 describe('copy', () => {
   const svelte = walkFiles(SRC, (n) => n.endsWith('.svelte'));
-  const lib = walkFiles(join(SRC, 'lib'), (n) => n.endsWith('.ts') && !/\.(test|typetest)\.ts$/.test(n));
+  // every TypeScript module, the app's data layer as well as lib/
+  const lib = walkFiles(SRC, (n) => n.endsWith('.ts') && !/\.(test|typetest)\.ts$/.test(n));
 
-  it('scans the components and the lib modules', () => {
+  it('scans the components and the modules', () => {
     expect(svelte.length).toBeGreaterThan(100);
     expect(lib.length).toBeGreaterThan(50);
   });

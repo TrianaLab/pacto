@@ -17,7 +17,7 @@ const maxUsageNames = 3
 func behindLine(o CommentOptions, b Behind) string {
 	s := "ⓘ Behind its golden path " + mdsafe.Code(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdsafe.Code(b.Upgrade)
 	if d := linkURL(o.DashboardURL); d != "" {
-		s += " · [Plan the upgrade](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ")"
+		s += " · [Plan the upgrade](" + linkURL(strings.TrimSuffix(d, "/")+"/#/offerings?tab=golden-paths") + ")"
 	}
 	return s
 }
@@ -256,7 +256,7 @@ func upgradeDetails(o CommentOptions, g GoldenPathChange) string {
 // a dashboard URL.
 func goldenLink(o CommentOptions) string {
 	if d := linkURL(o.DashboardURL); d != "" {
-		return "[Open the golden paths](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ") · "
+		return "[Open the golden paths](" + linkURL(strings.TrimSuffix(d, "/")+"/#/offerings?tab=golden-paths") + ") · "
 	}
 	return ""
 }

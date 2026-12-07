@@ -1,8 +1,6 @@
-// The port's router (#600, phase M3): the mockup's hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>,
-// …). route() resolves an address to a redirect, a page of a ported area or the not-yet state. Each area is its own
-// chunk: phases M4-M10 add one line each to AREAS, and the page's data loads before it renders (load), so a page never
-// draws half its answer. Until every area is ported (M12) an unported address links to the same place on the current
-// dashboard (index.html).
+// The dashboard's router (#600): the mockup's hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>, …).
+// route() resolves an address to a redirect, a page of an area or the mockup's "Nothing at this address". Each area is
+// its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 
@@ -35,7 +33,8 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
   [/^\/(fleet\/)?golden-paths\/?$/, '/offerings?tab=golden-paths'], [/^\/fleet\/golden-paths\/(.+)/, '/golden-paths/$1'], [/^\/fleet\/externals/, '/services?tab=externals'],
   [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
-  [/^\/fleet\/(services|owners|domains|offerings|sources|changes)(.*)/, '/$1$2'],
+  [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed)(.*)/, '/$1$2'],
+  [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
   [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
 ];
 
@@ -50,13 +49,6 @@ export const viewKey = (hash = location.hash) => {
   return pathOf(hash) + '?' + p.toString();
 };
 
-// The same place on the current dashboard: its entity pages live under #/fleet, its other pages at the same address.
-const LEGACY_SAME = new Set(['build', 'delivery', 'audit', 'settings', 'glossary', 'me']);
-export function legacyHref(path: string): string {
-  const seg = path.split('/').filter(Boolean)[0] ?? '';
-  return './#' + (LEGACY_SAME.has(seg) ? path : '/fleet' + (path === '/' ? '' : path));
-}
-
 // A redirect keeps the address's own query beside the target's (the target's wins), as the mockup's list redirects do.
 function keepQuery(to: string, q: URLSearchParams): string {
   const i = to.indexOf('?');
@@ -69,7 +61,7 @@ function keepQuery(to: string, q: URLSearchParams): string {
 export type Resolved =
   | { kind: 'redirect'; to: string }
   | { kind: 'area'; key: string; route: Route; load: () => Promise<Area> }
-  | { kind: 'notyet'; route: Route; legacy: string };
+  | { kind: 'missing'; route: Route };
 
 // The service a `pacto doc` export was written for, when the page is an export.
 export const staticService = (): string => (globalThis as { __PACTO_STATIC__?: { service?: string } }).__PACTO_STATIC__?.service ?? '';
@@ -78,14 +70,14 @@ export const isOffline = () => frame.caps?.fleet === false || !!staticService();
 const OFFLINE = () => import('./views/entity/offline.ts');
 
 // An offline host serves only the service and contract pages (data/api/offline.ts); every other address lands on the
-// export's service, or, on a host with no export, on the same place on the current dashboard.
+// export's service, or, on a host with no export, says there is nothing at it.
 function offlineRoute(hash: string): Resolved {
   const path = pathOf(hash);
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
   const [a, n, sub, ver] = r.seg;
   if (a === 'services' && n && (!sub || sub === 'contract' || (sub === 'v' && ver))) return { kind: 'area', key: pageKey(path), route: r, load: OFFLINE };
   const s = staticService();
-  return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
+  return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'missing', route: r };
 }
 
 export function route(hash = location.hash): Resolved {
@@ -104,5 +96,5 @@ export function route(hash = location.hash): Resolved {
   for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + keepQuery(path.replace(re, to), queryOf(hash)) };
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
   const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
-  return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
+  return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'missing', route: r };
 }

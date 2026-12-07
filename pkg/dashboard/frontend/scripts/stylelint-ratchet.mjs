@@ -1,9 +1,10 @@
-// The stylelint ratchet (#600 P22b). Runs stylelint.config.mjs over src and compares
+// The stylelint ratchet (#600). Runs stylelint.config.mjs over src and compares
 // each file's count per rule with stylelint-allowlist.json:
 //   - more than listed (or a file not listed): a new violation, printed, exit 1;
 //   - fewer than listed: the list is stale, exit 1 until `--write` lowers it.
 // `--write` only lowers counts and drops entries, so the list can never grow by hand
-// through this script. Every page phase deletes its files; P38 asserts it is empty.
+// through this script. The baseline is the approved mockup's stylesheet and markup at the
+// cutover (#600 M12).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import stylelint from 'stylelint';

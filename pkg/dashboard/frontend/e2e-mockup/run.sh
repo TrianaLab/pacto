@@ -1,9 +1,10 @@
 #!/bin/bash
 # The mockup detector suite as the dashboard's browser gate (#600). A port of the mockup workspace's runall-par.sh: the
 # same jobs, sharding, summary table and exit code, with every path relative to this directory.
-# Usage: BASE=http://127.0.0.1:4611/next.html?live=0 SERVE=<dir> bash e2e-mockup/run.sh   full suite (P=2 jobs at a time)
+# Usage: BASE=http://127.0.0.1:4611/index.html?live=0 SERVE=<dir> bash e2e-mockup/run.sh   full suite (P=2 jobs at a time)
 #        FAST=1 ...                     same jobs, vqa matrix at 390 and 1440 only (iteration tier)
 #        ONLY="prod-vqa src-test" ...   just those jobs (a name also selects its shards: ONLY=open-states)
+#        JOB_SHARD=i/n ...              every n-th job from the i-th (1-based): the CI shards split the jobs between them
 #        SUMMARY_DIR=<ART>/ra.XXXX ...  re-print the summary of a finished (or interrupted) run without running anything
 # Environment (read by env.mjs in every job):
 #   BASE   the page under test with its query; its host and port must be SERVE's server (PW_MOCK_PORT, default 4611)
@@ -23,7 +24,7 @@ main() {
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 2
 export ART=${ART:-$HERE/.out}; mkdir -p "$ART"
 export PW_MOCK_PORT=${PW_MOCK_PORT:-4611}
-export BASE=${BASE:-http://127.0.0.1:$PW_MOCK_PORT/next.html?live=0}
+export BASE=${BASE:-http://127.0.0.1:$PW_MOCK_PORT/index.html?live=0}
 export SERVE
 if [ -z "$SRC" ] && [ -n "$SERVE" ]; then p=${BASE#*://}; p=${p#*/}; p=${p%%\?*}; p=${p%%#*}; SRC=$SERVE/$p; fi
 export SRC ORG REAL
@@ -36,7 +37,9 @@ if [ -n "$SERVE" ]; then
   trap 'kill $SRV 2>/dev/null' EXIT
   for _ in $(seq 50); do curl -sf -o /dev/null "http://127.0.0.1:$PW_MOCK_PORT/" && break; sleep 0.2; done
 fi
-[ -z "$ONLY" ] && c=$(node code-btn.mjs | tail -1); [ -z "$ONLY" ] && { echo "code: $c"; case "$c" in *"ALL PASS"*) ;; *) echo "FAIL FAST: code-btn"; echo ALLDONE; exit 1;; esac; }
+# the code-button fast fail runs once: in a full run, or in the first of the CI shards
+CB=; JS=${JOB_SHARD:-1/1}; [ -z "$ONLY" ] && [ "${JS%/*}" = 1 ] && CB=1
+[ -n "$CB" ] && c=$(node code-btn.mjs | tail -1); [ -n "$CB" ] && { echo "code: $c"; case "$c" in *"ALL PASS"*) ;; *) echo "FAIL FAST: code-btn"; echo ALLDONE; exit 1;; esac; }
 J=()
 # t NAME CMD...: run a test, keep its full output for the summary, print its last line, pass its exit code through
 for o in large flat; do for r in delivery environments ladder; do J+=("vqa-$o-$r|ORG=$o R=$r OUT=\$ART/vqa-$o-$r.json t 'vqa $o $r' node vqa.mjs"); done; done
@@ -67,8 +70,9 @@ J+=("ovm|echo '== ovm'; node ovm-test.mjs")
 J+=("taint|t taint node taint.mjs") # API strings never become markup (real build only: the approved HTML reads no API)
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
 J+=("bench|t bench node bench.mjs") # the fleet map draws within the approved mockup's p95 (window.__mock.bench)
-i=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
+i=0; ji=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
+  if [ -n "$JOB_SHARD" ]; then ji=$((ji+1)); [ $(( (ji - ${JOB_SHARD%/*}) % ${JOB_SHARD#*/} )) -ne 0 ] && continue; fi
   printf -v k '%03d' $i
   cat > "$D/$k.$n.sh" <<EOF
 cd "$HERE"; unset P; export FULL=$D/$k.$n.full; s=\$(date +%s) # P is the runner's job count; a job's own page parallelism keeps its default

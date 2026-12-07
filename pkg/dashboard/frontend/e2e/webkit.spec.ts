@@ -1,6 +1,5 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { loaded, touchProblems } from './layoutGate';
-import { settle } from './ready';
+import { loaded, settle, touchProblems } from './page';
 
 // The WASM demo must load in WebKit (Safari, every iOS browser), not only in
 // Chromium: runs on the webkit (iPhone 13) and webkit-tablet (iPad, portrait and
@@ -52,31 +51,31 @@ async function walk(page: Page, info: TestInfo) {
   const h1 = (text: string | RegExp) => expect(page.locator('.view.on h1').first()).toContainText(text, { timeout: T });
 
   await test.step('the engine boots and Home renders', async () => {
-    await page.goto('/next.html#/');
+    await page.goto('/index.html#/');
     await h1('Home');
     await fits(page, at('Home'));
   });
 
   await test.step('Home showing a team', async () => {
-    await page.goto(`/next.html#/?show=${encodeURIComponent('payments')}`);
+    await page.goto(`/index.html#/?show=${encodeURIComponent('payments')}`);
     await h1('Home');
     await fits(page, at('Home showing a team'));
   });
 
   await test.step('a service page', async () => {
-    await page.goto('/next.html#/services/payments-service');
+    await page.goto('/index.html#/services/payments-service');
     await h1('payments-service');
     await fits(page, at('service page'));
   });
 
   await test.step('a contract page with its version history', async () => {
-    await page.goto('/next.html#/services/payments-service/contract');
+    await page.goto('/index.html#/services/payments-service/contract');
     await h1('payments-service');
     await fits(page, at('contract page'));
   });
 
   await test.step('the palette opens by tap and opens what it finds', async () => {
-    await page.goto('/next.html#/');
+    await page.goto('/index.html#/');
     await h1('Home');
     await page.locator('#top-search').tap();
     const dialog = page.getByRole('dialog', { name: 'Search and commands' });
@@ -109,7 +108,7 @@ test('the main pages work by touch on a tablet in landscape', async ({ page }, i
 test('Delivery works by touch', async ({ page }, info) => {
   test.setTimeout(300_000);
   const errors = await watch(page);
-  await page.goto('/next.html#/delivery');
+  await page.goto('/index.html#/delivery');
   await expect(page.locator('.view.on h1').first()).toContainText('Delivery', { timeout: T });
   await fits(page, `${info.project.name} Delivery`);
   // the page still answers after the indexer has moved several times (it stopped about 8 s in before the fix)
@@ -125,7 +124,7 @@ test('the demo engine boots at a desktop viewport in WebKit', async ({ browser }
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const errors = await watch(page);
-  await page.goto('/next.html#/');
+  await page.goto('/index.html#/');
   await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
   expect(engineFailures(errors)).toEqual([]);
   await ctx.close();

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
-import { loaded } from './layoutGate';
+import { loaded } from './page';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-mockup/parity-map.yaml address, the story's own names) at 1440 and
@@ -176,7 +176,7 @@ for (const level of LEVELS) {
     await page.addInitScript(recordServed);
     await page.addInitScript(DETECT);
     const t0 = Date.now();
-    await page.goto(`/next.html?live=0&scale=${level}#/`);
+    await page.goto(`/index.html?live=0&scale=${level}#/`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const boot = Date.now() - t0;
     await loaded(page);
@@ -235,7 +235,7 @@ for (const n of MAP_SIZES) {
     test.setTimeout(900_000);
     await page.addInitScript(recordServed);
     const t0 = Date.now();
-    await page.goto(`/next.html?scale=services:${n}#/graph`);
+    await page.goto(`/index.html?scale=services:${n}#/graph`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const ready = Date.now();
     await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });

@@ -8,7 +8,6 @@
   import ViewAddCluster from './ViewAddCluster.svelte';
   import ViewSource from './ViewSource.svelte';
   import ViewConnect from './ViewConnect.svelte';
-  import { legacyHref } from '../../router.ts';
   import type { Route } from '../../router.ts';
   let props: Record<string, any> & { route: Route } = $props();
   const seg = $derived(props.route.seg);
@@ -21,5 +20,5 @@
 {:else if seg[0] === 'sources' && seg[1] === 'add-cluster'}<ViewAddCluster src={props.src} install={props.install} installErr={props.installErr} route={props.route} />
 {:else if seg[0] === 'sources' && seg[1] === 'connect'}<ViewConnect src={props.src} route={props.route} />
 {:else if seg[0] === 'sources'}<ViewSource src={props.src} id={props.id} aud={props.aud} route={props.route} />
-{:else}<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href={legacyHref(props.route.path)}>Open it on the current dashboard</a></div>
+{:else}<div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>
 {/if}

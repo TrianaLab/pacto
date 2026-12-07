@@ -767,7 +767,7 @@ func (e *createEnv) agentDraft(t *testing.T, who string, picks ...OfferingPick) 
 	return e.declare(t, req)
 }
 
-const reviewURL = "https://dash.example/#/fleet/services/go-http"
+const reviewURL = "https://dash.example/#/golden-paths/go-http/create"
 
 // accept is who's request accepting the created draft tag.
 func (e *createEnv) accept(t *testing.T, who, tag string) DeclareRequest {

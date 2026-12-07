@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { route, pageKey, viewKey, legacyHref, AREAS, type Area } from './router.ts';
+import { route, pageKey, viewKey, AREAS, type Area } from './router.ts';
 
 const PORTED = { ...AREAS };
 
@@ -31,16 +31,19 @@ describe('the port router', () => {
     expect(route('#/?scope=other').kind).not.toBe('redirect');
   });
 
-  it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {
+  it('says nothing is at an address no area serves', () => {
     const r = route('#/nowhere/acme?tab=x');
-    expect(r.kind).toBe('notyet');
-    if (r.kind === 'notyet') {
-      expect(r.legacy).toBe('./#/fleet/nowhere/acme');
+    expect(r.kind).toBe('missing');
+    if (r.kind === 'missing') {
       expect(r.route.seg).toEqual(['nowhere', 'acme']);
       expect(r.route.query.get('tab')).toBe('x');
     }
-    expect(legacyHref('/delivery/history')).toBe('./#/delivery/history');
-    expect(legacyHref('/')).toBe('./#/fleet');
+  });
+
+  it('lands every old #/fleet address on the page that serves it now', () => {
+    for (const [from, to] of [['#/fleet/targets/t1', '#/targets/t1'], ['#/fleet/people/alice', '#/people/alice'], ['#/fleet/clusters/eu', '#/clusters/eu'],
+      ['#/fleet/repositories/r', '#/repositories/r'], ['#/fleet/feed', '#/feed'], ['#/fleet/impact?old=a', '#/changes?old=a'], ['#/fleet/revisions/x', '#/'], ['#/fleet/environments/e', '#/']])
+      expect(route(from), from).toEqual({ kind: 'redirect', to });
   });
 
   it('resolves a ported area to its chunk, keyed by page', () => {

@@ -289,7 +289,7 @@ func TestCreateServiceDraftMode(t *testing.T) {
 	p := h.plan(t, createIn)
 	first := h.accept(t, createIn, "draft", p.Plan.IntentDigest)
 	expect(t, first.Refusal == nil && first.Tag == "draft-1" && first.Draft && !first.Signed &&
-		strings.HasPrefix(first.AcceptURL, "#/fleet/services/") && strings.Contains(first.AcceptURL, "draft=draft-1"), "%+v", first)
+		strings.HasPrefix(first.AcceptURL, "#/golden-paths/") && strings.Contains(first.AcceptURL, "draft=draft-1"), "%+v", first)
 	second := h.accept(t, createIn, "draft", p.Plan.IntentDigest)
 	expect(t, second.Tag == "draft-1" && second.Published == "" && second.AcceptURL == first.AcceptURL, "deduped %+v", second)
 	expect(t, slices.Equal(h.repoTags(t, "invoices"), []string{"draft-1"}), "tags %v", h.repoTags(t, "invoices"))

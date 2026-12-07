@@ -9,7 +9,7 @@ import path from 'path';
 // e2e-functional/login.ts signs that Dex user in first and every journey runs in the session it leaves.
 const PORT = +(process.env.PW_FUNCTIONAL_PORT || 8026);
 const LIVE = !!process.env.BASE_URL;
-const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}/next.html`;
+const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}/index.html`;
 const LOGIN = LIVE && !!process.env.PW_LOGIN;
 
 export default defineConfig({
@@ -32,7 +32,7 @@ export default defineConfig({
   },
   webServer: LIVE || process.env.PW_FUNCTIONAL_LIST ? undefined : {
     command: `python3 e2e/serve.py ${PORT} ../../../examples/demo/dist`,
-    url: `http://127.0.0.1:${PORT}/next.html`,
+    url: `http://127.0.0.1:${PORT}/index.html`,
     reuseExistingServer: true,
     timeout: 30_000,
   },

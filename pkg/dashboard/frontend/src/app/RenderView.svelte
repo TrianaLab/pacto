@@ -66,7 +66,7 @@
   // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
   let top = '';
   $effect(() => {
-    const k = res.kind === 'area' ? shown : res.kind === 'notyet' ? res.route.path : '';
+    const k = res.kind === 'area' ? shown : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
     if (k !== top) scrollTo(0, 0);
     top = k;
@@ -74,8 +74,8 @@
   });
 </script>
 
-{#if res.kind === 'notyet'}
-  <div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href={res.legacy}>Open it on the current dashboard</a></div>
+{#if res.kind === 'missing'}
+  <div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>

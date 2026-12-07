@@ -19,9 +19,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@mermaid-js/mermaid-cli": "^12.2.0",
     "@playwright/test": "^1.65.2",
-    "@projectwallace/css-analyzer": "10.1.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "@types/d3": "^7.4.3",
     "@types/node": "26.6.11",
     "js-yaml": "^4.3.2",
     "jsdom": "^31.0.1",
@@ -36,12 +34,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "cytoscape": "^3.35.0",
-    "cytoscape-dagre": "^4.1.0",
-    "cytoscape-fcose": "^2.2.0",
-    "d3": "^7.9.2",
-    "dompurify": "^3.5.1",
-    "marked": "^18.4.0",
     "mermaid": "^12.4.1",
     "openapi-fetch": "0.17.0"
   },

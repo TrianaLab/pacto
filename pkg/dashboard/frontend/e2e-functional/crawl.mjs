@@ -15,7 +15,7 @@
 // the mockup edits or that suggests there must edit and suggest on the real build too.
 //
 // Usage (from pkg/dashboard/frontend):
-//   BASE=http://127.0.0.1:8026/next.html?live=0 node e2e-functional/crawl.mjs           check the real build
+//   BASE=http://127.0.0.1:8026/index.html?live=0 node e2e-functional/crawl.mjs           check the real build
 //   MODE=record MOCK_BASE=http://127.0.0.1:8011/452-post-C-dashboard.html?live=0 node e2e-functional/crawl.mjs
 //   SHARD=0/4 P=4 ONLY="offerings offering-create" W=1440 ...                             a slice
 //   BASE_URL + PACTO_TOKEN (the live kind dashboard) are read as BASE and a bearer token
@@ -34,7 +34,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
 const MODE = process.env.MODE || 'check';
 const RECORD = MODE === 'record';
-const BASE = RECORD ? (process.env.MOCK_BASE || 'http://127.0.0.1:8011/452-post-C-dashboard.html?live=0') : (process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/next.html?live=0');
+const BASE = RECORD ? (process.env.MOCK_BASE || 'http://127.0.0.1:8011/452-post-C-dashboard.html?live=0') : (process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/index.html?live=0');
 const TOKEN = process.env.PACTO_TOKEN || '';
 const MAP = yaml.load(fs.readFileSync(path.join(HERE, '..', 'e2e-mockup', 'parity-map.yaml'), 'utf8'));
 // the flow, focus, lens and second-entity URLs the parity map does not carry (blind audit 2026-12-03, suite change 6)

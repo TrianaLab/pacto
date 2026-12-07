@@ -471,7 +471,7 @@ usecases:
     kind: read
     routes: [home]
     sections: ['Calm live updates']
-    ops: [refresh, get-stats]
+    ops: [get-stats]
     stories: [460]
   - id: UC-LEGACY-READS
     title: The service list, sources and stats reads the offline export and older clients use still answer

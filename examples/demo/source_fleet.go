@@ -5,12 +5,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
-	"slices"
-	"strconv"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/internal/fleetgen"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -58,31 +55,6 @@ var demoDetected []byte
 
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
-
-// demoFleetSizes are the generated fleets ?fleet=N opens in place of the
-// story. ?scale=services:N (source_scale.go) is the one multiplier; ?fleet=
-// stays only for the legacy index.html specs, and the M12 cutover deletes it
-// with them.
-var demoFleetSizes = []int{40, 400, 3000, 10000}
-
-// demoFleetSize reads the boot parameter (?fleet=N): one of demoFleetSizes, or
-// 0 for the narrative demo, which stays the default.
-func demoFleetSize(param string) int {
-	n, err := strconv.Atoi(param)
-	if err != nil || !slices.Contains(demoFleetSizes, n) {
-		return 0
-	}
-	return n
-}
-
-// buildGeneratedFleet builds a fleet of n generated services, read as one
-// Kubernetes source. Its contracts live in memory and are never published, so
-// it changes no demo bundle; the narrative's sources, delivery and impact
-// revisions are not in it.
-func buildGeneratedFleet(n int) (*fleet.FleetSnapshot, error) {
-	return fleet.Build(context.Background(), fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour},
-		fleet.NewMemorySource("fleetgen", fleet.SourceKindKubernetes, fleetgen.Collection(n, 1, demoNow())))
-}
 
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"

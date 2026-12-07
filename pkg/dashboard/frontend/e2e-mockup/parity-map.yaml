@@ -4,8 +4,7 @@
 #
 # This file is the master: parity-mock.mjs proves every entry describes the approved
 # mockup and, with REAL=1, that the real build draws the same landmarks on the
-# `dashboard:` hash. e2e/parity-map.yaml is the retiring Svelte-side copy (pinned by
-# src/lib/parity.test.ts) and is no longer kept equal to this one.
+# `dashboard:` hash.
 #
 # Keys:
 #   mockup     the approved snapshot the map describes

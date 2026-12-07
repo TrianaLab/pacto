@@ -159,15 +159,6 @@ describe('legacy endpoint serialization (generated client owns the URL)', () => 
     expect(await req.clone().json()).toEqual({ snapshotId: 's1', fromRevisionKey: 'a', toRevisionKey: 'b' });
   });
 
-  it('POSTs refresh and returns the generated status body', async () => {
-    // The Huma refresh operation returns 200 with a JSON body {"status":"ok"}, and
-    // the generated SDK types the response as { status: string }. Exercise the real
-    // server/SDK contract, not a 204/null the endpoint never emits.
-    mockFetch.mockImplementation(() => Promise.resolve(jsonResponse({ status: 'ok' })));
-    expect(await api.refresh()).toEqual({ status: 'ok' });
-    expect(requestFor(last()).method).toBe('POST');
-    expect(urlFor(last()).pathname).toBe('/api/refresh');
-  });
 });
 
 describe('product endpoint serialization + schema validation', () => {
@@ -555,15 +546,14 @@ describe('delivery endpoints', () => {
     await api.deliveryCancel('prod', 'op1');
     // The fleet's own mutating calls too: the server asks for the token on any
     // POST that carries the session cookie.
-    await api.refresh();
     await api.fleetImpactByIdentity({ snapshotId: 's1', fromRevisionKey: 'a', toRevisionKey: 'b' }).catch(() => {});
     const calls = mockFetch.mock.calls.map((c) => c[0] as Request);
     expect(calls.filter((r) => new URL(r.url).pathname === '/api/session')).toHaveLength(1);
     const mutating = calls.filter((r) => r.method !== 'GET');
-    expect(mutating.map((r) => r.headers.get('X-Pacto-CSRF'))).toEqual(['tok', 'tok', 'tok', 'tok', 'tok', 'tok', 'tok']);
+    expect(mutating.map((r) => r.headers.get('X-Pacto-CSRF'))).toEqual(['tok', 'tok', 'tok', 'tok', 'tok', 'tok']);
     expect(mutating.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
       'POST /api/delivery/plan', 'POST /api/delivery/operations', 'POST /api/delivery/operations/prod/op1/decision',
-      'POST /api/delivery/operations/prod/op1/decision', 'DELETE /api/delivery/operations/prod/op1', 'POST /api/refresh',
+      'POST /api/delivery/operations/prod/op1/decision', 'DELETE /api/delivery/operations/prod/op1',
       'POST /api/fleet/impact']);
     expect(await mutating[2].json()).toEqual({ decision: 'approve', note: 'ok' });
     expect(await mutating[3].json()).toEqual({ decision: 'reject' });
@@ -574,10 +564,10 @@ describe('delivery endpoints', () => {
       ? jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: 'shared' }) : jsonResponse({ status: 'ok' })));
     await api.signOut().catch(() => {}); // forget any token an earlier test left
     mockFetch.mockClear();
-    await Promise.all([api.session(), api.refresh()]);
+    await Promise.all([api.session(), api.deliveryCancel('prod', 'op1')]);
     const calls = mockFetch.mock.calls.map((c) => c[0] as Request);
     expect(calls.filter((r) => new URL(r.url).pathname === '/api/session')).toHaveLength(1);
-    expect(calls.find((r) => r.method === 'POST')?.headers.get('X-Pacto-CSRF')).toBe('shared');
+    expect(calls.find((r) => r.method === 'DELETE')?.headers.get('X-Pacto-CSRF')).toBe('shared');
   });
 
   it('reads the session again and retries once when a new sign-in replaced the token', async () => {
@@ -608,7 +598,7 @@ describe('delivery endpoints', () => {
     mockFetch.mockReset();
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
       new URL(req.url).pathname === '/api/session' ? new Response('', { status: 501 }) : jsonResponse({ status: 'ok' })));
-    expect(await api.refresh()).toEqual({ status: 'ok' });
+    await api.deliveryCancel('prod', 'op1');
     expect(requestFor(last()).headers.get('X-Pacto-CSRF')).toBeNull();
   });
 

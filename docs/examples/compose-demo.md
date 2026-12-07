@@ -50,7 +50,7 @@ how you operate the stack afterwards: `docker compose -p pacto-demo ps`, `logs`,
 registry: it lists the variables the artifact declares (the three ports below)
 and waits for a yes.
 
-Then open <http://localhost:8080/#/fleet>.
+Then open <http://localhost:8080/#/>.
 
 ## What you get
 

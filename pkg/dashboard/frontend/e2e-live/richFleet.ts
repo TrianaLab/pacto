@@ -44,7 +44,7 @@ export const RICH_TITLE = 'the demo fleet is as full as the mockup: services, do
 
 // checkRichFleet asserts every count not in skip, then that Home draws them.
 // at is the dashboard page, login a Dex user to sign in as first.
-export async function checkRichFleet(page: Page, { at = 'next.html', login = '', skip = new Set<string>() }: { at?: string; login?: string; skip?: Set<string> } = {}): Promise<void> {
+export async function checkRichFleet(page: Page, { at = 'index.html', login = '', skip = new Set<string>() }: { at?: string; login?: string; skip?: Set<string> } = {}): Promise<void> {
   if (login) await dexLogin(page, login);
   await openHome(page, at);
   const got: string[] = [];

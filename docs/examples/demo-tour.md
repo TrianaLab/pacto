@@ -221,7 +221,7 @@ pacto dashboard examples/demo/bundles --port 8899
 pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899 --allow-self-api
 ```
 
-Then open <http://127.0.0.1:8899/#/fleet>, and connect your MCP client to the
+Then open <http://127.0.0.1:8899/#/>, and connect your MCP client to the
 second command. The dashboard is itself a Pacto bundle with a real OpenAPI
 contract, so the agent's tools come from the server the human sees.
 `--allow-self-api` opts in: Pacto otherwise serves its own API as curated

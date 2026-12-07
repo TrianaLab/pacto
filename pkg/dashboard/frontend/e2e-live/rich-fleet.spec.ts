@@ -11,7 +11,7 @@ import { checkRichFleet, RICH_TITLE } from './richFleet';
 //   PW_RICH           set to run this check: the suite's other callers run
 //                     every spec here against fixtures that hold no organization
 //   PW_BASE_URL       the runtime's documented URL
-//   PW_RICH_PAGE      the dashboard page under it (default next.html)
+//   PW_RICH_PAGE      the dashboard page under it (default index.html)
 //   PW_RICH_LOGIN     a Dex user to sign in as first (the Kubernetes demo)
 //   PW_RICH_SKIP      counts the runtime cannot produce, comma-separated, each
 //                     reported on the test rather than quietly absent

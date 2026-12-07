@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // taint (#600, M3): API data never becomes markup. An init script traps the page's window.fetch (the demo's engine shim
-// assigns it, as e2e/layoutGate.ts's installScaleFixture relies on) and rewrites every string value of every API JSON
+// assigns it) and rewrites every string value of every API JSON
 // answer (/api/*, /health) to `<img src=x data-taint>'"&` + value; enum values of the OpenAPI document and the schema
 // version stay as they are, so the answers still parse. The job opens every route (REAL_ROUTES) and the frame's overlays and
 // fails on any [data-taint] element or img[src="x"]. Self-check: the tainted text must show as text on some route, or the

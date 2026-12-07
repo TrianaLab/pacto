@@ -11,8 +11,7 @@ import (
 )
 
 // BuildStaticExport returns the embedded dashboard UI tree (path -> bytes) with
-// index.html replaced by the ported dashboard (next.html) embedding the snapshot
-// as window.__PACTO_STATIC__, so its service and contract pages render offline
+// index.html embedding the snapshot as window.__PACTO_STATIC__, so its service and contract pages render offline
 // with no backend.
 //
 // [dashboard.EmbeddedUI] is the ONE thing this package still takes from the
@@ -47,11 +46,9 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 		return nil, fmt.Errorf("reading embedded ui: %w", err)
 	}
 
-	// The export opens on the ported dashboard: next.html is the page, written as
-	// the export's index.html so the site opens on it.
-	idx, ok := out["next.html"]
+	idx, ok := out["index.html"]
 	if !ok {
-		return nil, fmt.Errorf("embedded ui missing next.html")
+		return nil, fmt.Errorf("embedded ui missing index.html")
 	}
 
 	// Request-semantic static fixtures (ADR-6): each fixture
@@ -90,12 +87,6 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 	payload, _ := json.Marshal(map[string]any{"service": d.Name, "routes": routes})
 
 	script := "<script>window.__PACTO_STATIC__ = " + string(payload) + ";</script>"
-	inject := func(page []byte) []byte { return []byte(strings.Replace(string(page), "</head>", script+"</head>", 1)) }
-	// ponytail: the legacy views stay reachable as legacy.html, with the same
-	// snapshot, until the Svelte views they are retire (#600 M12).
-	if legacy, ok := out["index.html"]; ok {
-		out["legacy.html"] = inject(legacy)
-	}
-	out["index.html"] = inject(idx)
+	out["index.html"] = []byte(strings.Replace(string(idx), "</head>", script+"</head>", 1))
 	return out, nil
 }

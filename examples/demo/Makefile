@@ -94,34 +94,29 @@ wasmexec:
 	@chmod 0644 $(DIST)/wasm_exec.js
 	@echo "==> Copied wasm_exec.js"
 
-## Inject the wasm loader before the app's module script of both pages (index.html and
-## the ported dashboard, next.html), add the no-JavaScript
+## Inject the wasm loader before the app's module script of index.html, add the no-JavaScript
 ## fallback and the SPA 404 fallback, and stamp the build. The engine assets
 ## (app.wasm, tour.js, tours.js, boot.js, engine.js, wasm_exec.js) have stable names, so without a cache-bust
 ## query a browser would serve a stale cached engine against a freshly-hashed UI
 ## after a redeploy (new UI calling an old wasm). A content token derived from the
-## built wasm busts them together: the three page scripts (tour.js, tours.js and
-## boot.js, in that order) get it in their URL, boot.js hands its own query
+## built wasm busts them together: boot.js gets it in its URL and hands its own query
 ## to the engine worker (engine.js), and the worker hands it to wasm_exec.js and
 ## app.wasm, so a new engine is picked up immediately.
 ##
 ## The <noscript> block goes in at build time rather than in the frontend's
 ## index.html, because it is specific to this demo: the real dashboard is served
-## by a Go backend, this one IS the engine. Its link matches boot.js's DOCS_HREF —
-## the demo deploys at /<version>/demo/ inside every mike version, so ../ reaches
+## by a Go backend, this one IS the engine. Its link reaches the docs: the demo deploys at /<version>/demo/ inside every mike version, so ../ reaches
 ## the docs for the same version. Idempotent.
 inject:
 	@bust=$$(git hash-object $(DIST)/app.wasm | cut -c1-12); \
 	  cp tour.js tours.js boot.js engine.js $(DIST)/; cp ../../docs/llms.txt $(DIST)/llms.txt; \
-	  for page in index next; do f=$(DIST)/$$page.html; [ -f $$f ] || continue; \
-	  grep -q 'boot.js' $$f || { awk -v page="$$page" -v base="$(BASE)" -v bust="$$bust" -v csp="$(DEMO_CSP)" '\
+	  f=$(DIST)/index.html; \
+	  grep -q 'boot.js' $$f || { awk -v base="$(BASE)" -v bust="$$bust" -v csp="$(DEMO_CSP)" '\
 	    /<meta name="viewport"/ && !csp_done { \
 	      print "  <meta http-equiv=\"Content-Security-Policy\" content=\"" csp "\" />"; \
 	      csp_done=1 \
 	    } \
 	    /<script type="module"/ && !done { \
-	      if (page == "index") print "  <script src=\"" base "tour.js?v=" bust "\"></script>"; \
-	      if (page == "index") print "  <script src=\"" base "tours.js?v=" bust "\"></script>"; \
 	      print "  <script src=\"" base "boot.js?v=" bust "\"></script>"; \
 	      done=1 \
 	    } \
@@ -134,7 +129,7 @@ inject:
 	      print "    </div>"; \
 	      print "  </noscript>"; \
 	      ns=1 \
-	    } { print }' $$f > $$f.tmp && mv -f $$f.tmp $$f; }; done; \
+	    } { print }' $$f > $$f.tmp && mv -f $$f.tmp $$f; }; \
 	  cp $(DIST)/index.html $(DIST)/404.html; \
 	  printf '{"base":"%s","version":"%s","build":"%s"}\n' "$(BASE)" "$(VERSION)" "$$bust" > $(DIST)/version.json
 	@echo "==> Injected loader (version $(VERSION)), 404.html, cache-busted engine, version.json"

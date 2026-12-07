@@ -17,7 +17,7 @@ const only = process.argv[2] ? process.argv[2].split(',') : null;
 const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 
 // REAL=1 opens each route's `dashboard:` hash (the mockup scheme with demo names) instead of its `mock:` hash.
-// This file is the master now; e2e/parity-map.yaml is the retiring Svelte-side copy and is no longer compared.
+// This file is the master.
 const HASH = ENV.REAL ? 'dashboard' : 'mock';
 // a landmark names the mockup's entities in its heading (h2:Who does invoices break, ...) and an action in its name (Details
 // of bucket): with REAL=1 each word or path segment that is a mockup name reads as its demo name (names.mjs), so both are
