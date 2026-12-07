@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -176,5 +177,28 @@ func TestRotateSecretFollowsTheClaimsProducer(t *testing.T) {
 		if got != tc.code {
 			t.Errorf("%s: %s %v, want code %q", tc.name, p.Predicted, p.Conflicts, tc.code)
 		}
+	}
+}
+
+// TestRotateSecretRecordHasNoValue pins S-26: a rotate-secret names a claim
+// and a key, never a value. A caller that sends a value along has it dropped
+// at decode, so the signed operation record never carries it.
+func TestRotateSecretRecordHasNoValue(t *testing.T) {
+	const canary = "rotated-canary-9f2c"
+	var spec OperationSpec
+	raw := `{"type":"rotate-secret","stage":"invoices-staging","params":{"claim":"database","key":"password","value":"` + canary + `","newValue":"` + canary + `"}}`
+	if err := json.Unmarshal([]byte(raw), &spec); err != nil {
+		t.Fatal(err)
+	}
+	rec := NewOperationRecord(RecordInput{Operation: OperationObject{Spec: spec}})
+	b, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), canary) {
+		t.Fatalf("the rotate-secret record carries the value: %s", b)
+	}
+	if spec.Params.Key != "password" {
+		t.Fatalf("the claim and key travel: %+v", spec.Params)
 	}
 }
