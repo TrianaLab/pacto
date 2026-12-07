@@ -400,3 +400,40 @@ func TestSettingsReconcilerReconcilesTheDeclaredLevel(t *testing.T) {
 		}
 	}
 }
+
+// TestAgentNeverWidensTrust: a settings declaration an agent signs that
+// changes any list deciding who or what the installation trusts (block
+// publishers and catalogs, source hosts, trust stores, recorder keys, the
+// private and insecure allow lists) is refused SettingNeedsPerson; the same
+// change a person signs is applied (sec-c p12 fixD).
+func TestAgentNeverWidensTrust(t *testing.T) {
+	s := newSigstore(t)
+	r := &Reconciler{Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
+	for _, key := range []string{
+		"blocks.publishers", "blocks.catalogs", "blocks.helmRepositories", "sources.allowedHosts",
+		"producers.installer.publishers", "crossplane.adapter.providerRepositories",
+		"hub.caConfigMap", "hub.memberRecorderKeySecret", "hub.memberEvidenceTrustSecret",
+		"delivery.recorder.trust", "evidence.trust", "dashboard.delivery.trust", "delivery.promoter.upstreamTrust",
+		"delivery.gates.caBundle", "insecureRegistries", "delivery.insecureRegistries", "platform.allowed",
+	} {
+		values := "widened: true\n"
+		parts := strings.Split(key, ".")
+		for i := len(parts) - 1; i >= 0; i-- {
+			values = parts[i] + ":\n" + indent(values)
+		}
+		for _, who := range []struct {
+			agent bool
+			want  string
+		}{{true, "SettingNeedsPerson: only a person changes " + key}, {false, ""}} {
+			bundle := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: values, Agent: who.agent, OnBehalfOf: "ana"})
+			got, _, _, why := r.open(t.Context(), bundle, map[string]any{})
+			if (who.want == "") != (why == "") || !strings.HasPrefix(why, who.want) || (why == "") != (got != nil) {
+				t.Errorf("%s agent=%v: why %q values %v", key, who.agent, why, got)
+			}
+		}
+	}
+}
+
+func indent(s string) string {
+	return "  " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n  ") + "\n"
+}

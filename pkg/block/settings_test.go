@@ -298,3 +298,48 @@ func TestSettingsCredentialsAreWriteOnly(t *testing.T) {
 		t.Fatal("the settings copy carries no writeOnly key")
 	}
 }
+
+// trustLists are the settings that widen who or what the installation
+// trusts: publishers, catalogs, hosts, trust stores, recorder keys, the
+// private and insecure allow lists. Only a person changes each one, so a
+// settings declaration an agent signs never widens trust (sec-c p12 fixD).
+var trustLists = []string{
+	"adoption.flux.allowUnverified",
+	"blocks.catalogs",
+	"blocks.helmRepositories",
+	"blocks.publishers",
+	"blocks.requirePostQuantum",
+	"crossplane.adapter.providerRepositories",
+	"dashboard.auth",
+	"dashboard.delivery.trust",
+	"dashboard.externalCatalog",
+	"declare.emailIssuers",
+	"declare.trustedRoot",
+	"delivery.gates.caBundle",
+	"delivery.gates.providers",
+	"delivery.insecureRegistries",
+	"delivery.promoter.upstreamTrust",
+	"delivery.publishers",
+	"delivery.recorder.trust",
+	"delivery.remote.allow",
+	"evidence.trust",
+	"hub.caConfigMap",
+	"hub.memberEvidenceTrustSecret",
+	"hub.memberRecorderKeySecret",
+	"hub.publicCAConfigMap",
+	"insecureRegistries",
+	"platform.allowed",
+	"platform.environments.allowStaticCredentials",
+	"producers.installer.publishers",
+	"registry",
+	"sources.allowedHosts",
+}
+
+func TestSettingsTrustListsNeedAPerson(t *testing.T) {
+	keys := SensitiveKeys(settingsDocument)
+	for _, k := range trustLists {
+		if len(Covered(keys, []string{k})) == 0 {
+			t.Errorf("%s widens trust and is not x-pacto-tier: sensitive-person", k)
+		}
+	}
+}
