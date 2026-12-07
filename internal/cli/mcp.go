@@ -452,7 +452,7 @@ func mcpFleetOptions(cmd *cobra.Command) app.FleetOptions {
 // interval, never per call. A failed rebuild keeps the last good snapshot.
 // ponytail: lazy, not a ticker, so an idle stdio session never polls a cluster.
 func mcpFleetSource(life context.Context, build fleet.Builder, interval time.Duration, now func() time.Time) (pactomcp.FleetQuerySource, error) {
-	mgr := fleet.NewManager(build)
+	mgr := fleet.NewManager(build, fleet.ManagerOptions{Now: now, RefreshInterval: interval})
 	if err := mgr.Refresh(life); err != nil {
 		return nil, err
 	}

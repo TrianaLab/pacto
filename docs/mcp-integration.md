@@ -266,7 +266,10 @@ delete that is not a declared expiry. See
   `./my-service` argument) are read
   once when the server starts. Restart it to see newer services or versions.
   `--fleet` rebuilds its snapshot when a call arrives 30 seconds or more
-  after the last rebuild attempt.
+  after the last rebuild attempt, and cuts a rebuild after 5 minutes. A
+  snapshot over a minute old, or read while a rebuild runs past that
+  deadline, answers `partial` with a `SOURCE_STALE` limitation that gives
+  its age and says whether the last rebuild failed or timed out.
 - **Over the network, callers must sign in.** By default the server talks
   over standard input and output. With `-t http` it serves HTTP on this
   machine only, and every request carries the bearer it prints at launch.

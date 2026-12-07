@@ -97,6 +97,12 @@ bindings are:
 - **`k8s`**: a kubeconfig is mounted, or the container runs in-cluster. Supplies runtime state from the [Pacto operator](integrations/kubernetes/overview.md).
 - **`local`**: a `pacto.yaml` is found in the working directory (mount via volume).
 
+The dashboard rebuilds its view of these sources every 30 seconds and cuts a
+rebuild after 5 minutes. When its view is more than a minute old, or a rebuild
+runs past that deadline, every answer is `partial` with a `SOURCE_STALE`
+limitation that gives the view's age and says whether the last rebuild failed
+or timed out.
+
 ### Kubernetes + OCI hybrid mode
 
 When the Kubernetes source is on and the operator fills
