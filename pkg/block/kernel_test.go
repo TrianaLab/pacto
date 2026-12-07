@@ -334,11 +334,56 @@ func TestStartNameAndRefs(t *testing.T) {
 func TestNoStart(t *testing.T) {
 	w := "x"
 	for c, want := range map[*Change]string{
-		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering",
+		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering; " +
+			"kind service takes it: plan kind service with start workload",
+		{Kind: KindService, Start: &Start{Workload: &w}}: "no workload start is registered for kind service",
 		{Kind: KindService}: "a change of kind service names where its draft starts",
 	} {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
+		}
+	}
+}
+
+// TestNoStartNamesTheKindThatTakesIt: a golden_path start on kind service
+// (the agent-service run) names golden-path in closest and its plan as
+// both next steps.
+func TestNoStartNamesTheKindThatTakesIt(t *testing.T) {
+	r, _ := refusal.As(NoStart(Change{Kind: KindService, Name: "triage-agent", Start: &Start{GoldenPath: &Ref{Repo: "r"}}}))
+	if r == nil || r.Closest != "golden-path" || !strings.Contains(r.Message, "plan kind golden-path with start golden_path") ||
+		r.CLI != "pacto block plan golden-path/triage-agent --start golden-path:<value>" ||
+		r.MCP != `pacto_block_plan {"kind":"golden-path","name":"triage-agent","start":{"golden_path":<value>}}` {
+		t.Fatalf("%+v", r)
+	}
+	r, _ = refusal.As(NoStart(Change{Kind: KindPolicy, Start: &Start{Scratch: &Scratch{}}}))
+	if r == nil || r.Closest != "service, producer" || !strings.Contains(r.Message, "kind service or kind producer takes it") ||
+		!strings.Contains(r.CLI, "service/<name>") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// TestPlannableKinds: a kind with a planner and no pending story is
+// plannable, in Kinds' order; one with no planner or a pending row is not.
+func TestPlannableKinds(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindPolicy: nil, KindService: nil, KindCatalog: nil}})
+	var got []Kind
+	for _, s := range k.PlannableKinds() {
+		if s.Purpose == "" {
+			t.Errorf("%s has no purpose", s.Kind)
+		}
+		got = append(got, s.Kind)
+	}
+	if !slices.Equal(got, []Kind{KindService, KindPolicy}) {
+		t.Fatalf("%v", got)
+	}
+}
+
+// TestEveryFilledKindHasAPurpose: the plan tool lists each kind with its
+// purpose, so no filled row leaves it empty.
+func TestEveryFilledKindHasAPurpose(t *testing.T) {
+	for _, s := range Kinds() {
+		if s.Pending == "" && s.Purpose == "" {
+			t.Errorf("%s has no purpose", s.Kind)
 		}
 	}
 }

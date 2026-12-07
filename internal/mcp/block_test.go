@@ -731,8 +731,16 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
 	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
-	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio {
+	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio ||
+		r.MCP != `pacto_delivery_environments {"environment":"<environment>"}` {
 		t.Errorf("touched over HTTP: %+v", r)
+	}
+	// The managed-objects run: the refusal points at the delivery board for
+	// the environment named, never at a workload service plan.
+	r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true, "environment": "eu-prod", "relation": "managed"}))
+	if r == nil || r.MCP != `pacto_delivery_environments {"environment":"eu-prod"}` || r.CLI != "pacto delivery environments --environment eu-prod" ||
+		!strings.Contains(r.Message, "pacto_delivery_status") {
+		t.Errorf("touched in eu-prod over HTTP: %+v", r)
 	}
 }
 
@@ -974,5 +982,31 @@ func TestDraftsOffWithoutAView(t *testing.T) {
 	}
 	if draftsNote(&BlockMode{}) != "" {
 		t.Error("a server that answers no drafts names them")
+	}
+}
+
+// TestBlockKindsListedWithPurposes: pacto_block_plan's kind names every
+// kind the kernel plans with its purpose (friday-hold planned no policy
+// since "such as service, offering or golden-path" hid it), and a first
+// page of pacto_block_list says the same; a later page and a server that
+// plans nothing say none.
+func TestBlockKindsListedWithPurposes(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindPolicy: pl}, Registry: &fakeBlocks{}})
+	tools := listTools(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}}))
+	kind := fmt.Sprint(schemaProps(tools["pacto_block_plan"])["kind"])
+	if !strings.Contains(kind, "policy (a delivery gate") || !strings.Contains(kind, "service (a service's contract") || strings.Contains(kind, "ladder (") {
+		t.Errorf("plan kind: %s", kind)
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}))
+	kinds, _ := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))["plannableKinds"].([]any)
+	if len(kinds) != 2 || kinds[1].(map[string]any)["kind"] != "policy" || kinds[1].(map[string]any)["purpose"] == "" {
+		t.Errorf("plannableKinds: %v", kinds)
+	}
+	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{pageArgs: pageArgs{Cursor: "c"}}); got != nil {
+		t.Errorf("later page: %v", got)
+	}
+	if got := plannableKinds(&BlockMode{Kernel: k}, blockListArgs{}); got != nil {
+		t.Errorf("read-only server: %v", got)
 	}
 }

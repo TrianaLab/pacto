@@ -898,10 +898,38 @@ func ParseRef(s string) Ref {
 }
 
 // NoStart refuses a change whose start its kind's planner does not
-// register.
+// register, naming the kinds whose planners take it (KindSpec.Starts) as
+// the closest values and the plan of the first as the next step.
 func NoStart(c Change) error {
-	if name := c.Start.Name(); name != "" {
-		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
+	name := c.Start.Name()
+	if name == "" {
+		return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
 	}
-	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
+	r := refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
+	var takers []string
+	for _, s := range Kinds() {
+		if s.Kind != c.Kind && slices.Contains(s.Starts, name) {
+			takers = append(takers, string(s.Kind))
+		}
+	}
+	if len(takers) == 0 {
+		return r
+	}
+	key := strings.ReplaceAll(name, "-", "_")
+	r.Message += "; kind " + strings.Join(takers, " or kind ") + " takes it: plan kind " + takers[0] + " with start " + key
+	return r.WithClosest(strings.Join(takers, ", ")).
+		WithCLI("pacto block plan " + takers[0] + "/" + cmp.Or(c.Name, "<name>") + " --start " + name + ":<value>").
+		WithMCP(`pacto_block_plan {"kind":"` + takers[0] + `","name":"` + cmp.Or(c.Name, "<name>") + `","start":{"` + key + `":<value>}}`)
+}
+
+// PlannableKinds are the kinds a change plans on k: a row with a planner,
+// not pending, in Kinds' order.
+func (k *Kernel) PlannableKinds() []KindSpec {
+	var out []KindSpec
+	for _, s := range Kinds() {
+		if _, ok := k.o.Planners[s.Kind]; ok && s.Pending == "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

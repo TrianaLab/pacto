@@ -426,7 +426,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
 			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
-			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
+			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
 			"name":         {Type: "string", Description: "The block's name"},
 			"action":       {Type: "string", Enum: []string{string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)}, Description: "What the change does to the block"},
 			"registry":     {Type: "string", Description: "The registry the block is published to, as host/path"},
@@ -455,6 +455,35 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
+}
+
+// kindsDoc is the kinds b's kernel plans, each with its purpose.
+func kindsDoc(b *BlockMode) string {
+	specs := b.Kernel.PlannableKinds()
+	parts := make([]string, len(specs))
+	for i, s := range specs {
+		parts[i] = string(s.Kind) + " (" + s.Purpose + ")"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// kindView is one kind pacto_block_plan plans and what a block of it is.
+type kindView struct {
+	Kind    block.Kind `json:"kind"`
+	Purpose string     `json:"purpose"`
+}
+
+// plannableKinds is what a first page of pacto_block_list says the server
+// plans: every kind with its purpose, none on a server that plans nothing.
+func plannableKinds(b *BlockMode, a blockListArgs) []kindView {
+	if a.Cursor != "" || !b.Writes && !b.Plans {
+		return nil
+	}
+	var out []kindView
+	for _, s := range b.Kernel.PlannableKinds() {
+		out = append(out, kindView{s.Kind, s.Purpose})
+	}
+	return out
 }
 
 // planAnnotations are pacto_block_plan's hints: a write on a server that
@@ -543,10 +572,14 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// never naming them; HiddenReason says why.
 		Hidden       int    `json:"hidden,omitempty"`
 		HiddenReason string `json:"hiddenReason,omitempty"`
+		// PlannableKinds, on a first page, are the kinds pacto_block_plan
+		// plans here, each with its purpose.
+		PlannableKinds []kindView `json:"plannableKinds,omitempty"`
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden,
+		PlannableKinds: plannableKinds(bm, a)}
 	for _, b := range page.Blocks {
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
@@ -592,8 +625,7 @@ func livePage(a pageArgs, digest string) (block.Page, error) {
 // borrow.
 func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed bool, digest string) (*mcpsdk.CallToolResult, any, error) {
 	if viewed {
-		return nil, nil, refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
-			"this server's cluster credentials: list them with pacto mcp --transport stdio beside you, or with pacto block list --touched on your machine")
+		return nil, nil, touchedOverHTTP(q.Environment)
 	}
 	page, err := bm.Kernel.Touched(ctx, q)
 	if err != nil {
@@ -612,6 +644,20 @@ func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed 
 	}
 	r, err := jsonResult(out)
 	return r, nil, err
+}
+
+// touchedOverHTTP refuses listing the objects Pacto touches over HTTP and
+// points at what this server answers with the caller's own credentials:
+// the delivery board, which lists what Pacto manages through each
+// environment's Stages, narrowed to environment when the call names one.
+func touchedOverHTTP(environment string) *refusal.Refusal {
+	env := cmp.Or(environment, "<environment>")
+	return refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
+		"this server's cluster credentials. What Pacto manages through delivery is on the delivery board, read with yours: "+
+		"pacto_delivery_environments lists each Stage in "+env+" and what it runs, and pacto_delivery_status a service's Stages with the applier "+
+		"that applies each; every object Pacto touches is listed by pacto mcp --transport stdio beside you, or pacto block list --touched on your machine").
+		WithMCP(`pacto_delivery_environments {"environment":"` + env + `"}`).
+		WithCLI("pacto delivery environments --environment " + env)
 }
 
 // blockGet is the block a.ref pins, as its summary or the one view detail
