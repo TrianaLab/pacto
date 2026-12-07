@@ -20,7 +20,7 @@ var demoExceptionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 // planException plans the vulnerability exception c accepts or withdraws on
 // the service it names, as the app's accept engine plans it: the record its
 // newest revision would carry, refused on the same rules (an id, an until
-// after today and at most delivery.MaxExceptionDays ahead, a reason, and for
+// after today and at most delivery.MaxExceptionDays ahead, a reason and, for
 // a withdrawal an exception in force). A publish answers what a local
 // dashboard answers: a draft the service's owner accepts with their own
 // signature.
