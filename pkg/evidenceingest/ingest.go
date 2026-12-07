@@ -573,12 +573,29 @@ func (a *Acceptor) List(ctx context.Context) ListResult {
 }
 
 // TargetKey identifies the operational target a record reports on: the producer
-// environment plus the subject service. Exported so a store can fold records
-// into the latest-per-target projection under the same key the handler and the
-// fleet source use.
+// environment plus the subject service, in the contract repository it reports
+// on, so a record attached in one repository never stands for another's target
+// (sec-c p12 F25). Exported so a store can fold records into the
+// latest-per-target projection under the same key.
 func TargetKey(rec Record) string {
 	env := rec.Envelope
-	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name))
+	repo, _, _ := strings.Cut(contract.TrimOCIScheme(env.EvidenceSet.ContractRef), "@")
+	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name)) + "\x00" + repo
+}
+
+// Admitted says a record read back from the registry could be accepted
+// under trust now: its key is trusted, names its producer and may report
+// on its contract repository, and it is no contribution. A store reads
+// records signed once at ingestion without verifying them again, so a
+// writer to one repository under a subject prefix could otherwise plant a
+// trusted producer's record for another repository's target, or poison the
+// producer's sequence everywhere (sec-c p12 F25). A record of a key the
+// trust store no longer lists is not read.
+func Admitted(trust evidenceenvelope.TrustStore, rec Record) bool {
+	env := rec.Envelope
+	entry, ok := trust.Entry(env.Producer.KeyID)
+	return ok && (entry.ProducerID == "" || entry.ProducerID == env.Producer.ID) &&
+		!underInferred(env.EvidenceSet.ContractRef) && validateContractRef(env.EvidenceSet.ContractRef, entry.ContractRepos) == nil
 }
 
 // maxSourceTargets bounds the number of targets GET /targets returns so a large

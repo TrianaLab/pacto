@@ -1158,3 +1158,39 @@ func TestClassifyAcceptErrorExtensionNotAllowed(t *testing.T) {
 		t.Errorf("classify = %d %s, want 401 unauthorized_producer", status, code)
 	}
 }
+
+// TestAdmittedRecordsOnRead: a record read back is used only when its key
+// is trusted now, names its producer and may report on its contract
+// repository, and it is no contribution; its target is kept apart per
+// contract repository (sec-c p12 F25).
+func TestAdmittedRecordsOnRead(t *testing.T) {
+	ref := "oci://ghcr.io/acme/team-a/orders@sha256:" + strings.Repeat("a", 64)
+	rec := func(keyID, producer, contractRef string) Record {
+		return Record{Envelope: evidenceenvelope.Envelope{Producer: evidenceenvelope.Producer{ID: producer, KeyID: keyID},
+			EvidenceSet: evidence.EvidenceSet{ContractRef: contractRef, Subject: evidence.SubjectRef{Name: "orders"}}}}
+	}
+	trust := evidenceenvelope.MapTrustStore{
+		"k-a":   {ProducerID: "ci-a", ContractRepos: []string{"ghcr.io/acme/team-a"}},
+		"k-b":   {ProducerID: "ci-b", ContractRepos: []string{"ghcr.io/acme/team-b"}},
+		"k-any": {},
+	}
+	for name, c := range map[string]struct {
+		r  Record
+		ok bool
+	}{
+		"in scope":         {rec("k-a", "ci-a", ref), true},
+		"unbound key":      {rec("k-any", "whoever", ref), true},
+		"another repo":     {rec("k-b", "ci-b", ref), false},
+		"another producer": {rec("k-a", "ci-b", ref), false},
+		"untrusted key":    {rec("k-gone", "ci-a", ref), false},
+		"a contribution":   {rec("k-any", "x", "oci://ghcr.io/acme/" + contract.InferredRepository + "/orders@sha256:" + strings.Repeat("a", 64)), false},
+	} {
+		if Admitted(trust, c.r) != c.ok {
+			t.Errorf("%s: admitted %v", name, !c.ok)
+		}
+	}
+	other := rec("k-a", "ci-a", "oci://ghcr.io/acme/team-b/orders@sha256:"+strings.Repeat("a", 64))
+	if TargetKey(rec("k-a", "ci-a", ref)) == TargetKey(other) {
+		t.Fatal("one target name in two repositories shares a key")
+	}
+}

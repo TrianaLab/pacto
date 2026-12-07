@@ -727,6 +727,7 @@ func (s *Service) buildEvidenceHost(opts ServeOptions) (*http.ServeMux, evidence
 	if opts.Cluster != nil {
 		store.WithCluster(opts.Cluster.ID)
 	}
+	store.WithAdmit(func(r evidenceingest.Record) bool { return evidenceingest.Admitted(trust, r) })
 	acceptor := evidenceingest.NewAcceptor(trust, s.EvidenceResolver(), store, nil)
 	timeout := s.env().readinessTimeout
 	handler := evidenceingest.NewHandler(acceptor, opts.Producers, func(ctx context.Context) bool {

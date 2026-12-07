@@ -264,9 +264,9 @@ records share one bound, and a response cut by it sets `truncated`.
 | **Writer concurrency** | Single active writer: one replica, `Recreate` rollout strategy. Registry offers no compare-and-set. Commit: verify, mutex, read every subject's records, rebuild replay state, check replay globally, probe, record the subject in the ledger, publish, confirm, return `202`. State re-derived from registry. |
 | **Retention and GC** | Pacto never deletes evidence. Retention, backup and GC are registry responsibilities. Exclude referrers of contract manifests from GC policies that prune untagged manifests. A deleted revision never blocks writes. Its referrers go with it, while its tagged records outlive it. A ledger reads at most 100,000 tags; past that it is unreadable and every write is `503`. Retention may delete old `evidence-<hash>-<12 hex>` record tags as long as it keeps the newest per producer and per target; keep every anchor tag and every `-native` marker tag. |
 
-**Registry write access is evidence write access.** The signature is checked once at ingestion; the read path does not re-verify it.
+**Registry write access is evidence write access.** The signature is checked once at ingestion; the read path does not re-verify it. It reads a stored record only when the trust store admits it now: its key is listed, names the record's producer and may report on the record's contract repository (`allowedContractRepos`). A record dated in the future is skipped, and a target is kept apart per contract repository. A writer to one repository under a subject prefix therefore controls only the evidence a trusted key may report there; a record of a key you remove from the trust store stops being read. A malformed artifact on a revision only a ledger names blocks writes to that revision alone.
 
-**Readiness and partial state.** Writes fail closed when reads are incomplete.
+**Readiness and partial state.** Writes fail closed when reads are incomplete, except for a malformed artifact on another ledger-named revision.
 
 | State | Meaning | `/ready` | `/targets` |
 |-------|---------|----------|------------|

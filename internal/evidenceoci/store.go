@@ -70,7 +70,22 @@ type Store struct {
 
 	// reads serves List and Ready answers for readTTL.
 	reads readCache
+
+	// admit says a record read back may be used (evidenceingest.Admitted
+	// under the server's trust store); nil admits every valid record.
+	admit func(evidenceingest.Record) bool
 }
+
+// WithAdmit reads back only the records admit takes: the history List
+// projects and Commit's replay check reads.
+func (s *Store) WithAdmit(admit func(evidenceingest.Record) bool) *Store {
+	s.admit = admit
+	return s
+}
+
+// maxClockSkew is how far in the future a stored acceptance may be: the
+// server stamps it, so a later one was written by someone else.
+const maxClockSkew = 5 * time.Minute
 
 // readTTL is how long one List or Ready answer serves every later reader.
 // The Evidence Server answers them unauthenticated, so each would otherwise
@@ -432,9 +447,9 @@ func (s *Store) Commit(ctx context.Context, rec evidenceingest.Record) error {
 	case sc.failed > 0:
 		return fmt.Errorf("%w: %d evidence subject(s) or ledger(s) could not be read: %w",
 			evidenceingest.ErrRegistryUnavailable, sc.failed, sc.firstErr)
-	case sc.invalid > 0:
+	case sc.blocking(subj) > 0:
 		return fmt.Errorf("%w: %d published evidence artifact(s) could not be read",
-			evidenceingest.ErrRegistryIncomplete, sc.invalid)
+			evidenceingest.ErrRegistryIncomplete, sc.blocking(subj))
 	}
 	if err := checkReplay(rec, sc.records); err != nil {
 		return err
@@ -486,6 +501,36 @@ type registryScan struct {
 	pruned int
 	// firstErr is why the first failed unit failed.
 	firstErr error
+	// unadmitted counts valid records the trust store does not admit now
+	// (WithAdmit) or dated in the future: they are skipped, not invalid.
+	unadmitted int
+	// localInvalid counts, of invalid, the artifacts of each subject only a
+	// ledger names: a writer to one repository under a prefix plants them,
+	// so they block commits to that subject alone (sec-c p12 F25).
+	localInvalid map[Subject]int
+}
+
+// bad counts n invalid artifacts of subj, local when only a ledger names it.
+func (r *registryScan) bad(subj Subject, local bool, n int) {
+	r.invalid += n
+	if local && n > 0 {
+		if r.localInvalid == nil {
+			r.localInvalid = map[Subject]int{}
+		}
+		r.localInvalid[subj] += n
+	}
+}
+
+// blocking is the invalid artifacts a commit to subj cannot leave unread:
+// every one but those of another ledger-named subject.
+func (r registryScan) blocking(subj Subject) int {
+	n := r.invalid
+	for s, k := range r.localInvalid {
+		if s != subj {
+			n -= k
+		}
+	}
+	return n
 }
 
 // fail counts one failed read unit.
@@ -525,7 +570,23 @@ func (s *Store) scan(ctx context.Context) registryScan {
 		tag := anchorTag(subj.Ref())
 		s.scanOne(ctx, subj, fromLedger[subj], native[tag], records[tag], &out)
 	}
+	s.admitted(&out)
 	return out
+}
+
+// admitted drops from out the records admit refuses and those accepted
+// after now (past maxClockSkew), which no server wrote: neither is history.
+func (s *Store) admitted(out *registryScan) {
+	late := time.Now().Add(maxClockSkew)
+	kept := out.records[:0]
+	for _, r := range out.records {
+		if r.AcceptedAt.After(late) || s.admit != nil && !s.admit(r) {
+			out.unadmitted++
+			continue
+		}
+		kept = append(kept, r)
+	}
+	out.records = kept
 }
 
 // scanOne reads subj's records into out: its referrers where the registry
@@ -541,7 +602,7 @@ func (s *Store) scanOne(ctx context.Context, subj Subject, fromLedger, native bo
 	desc, err := sr.resolve(ctx)
 	if err != nil && fromLedger && notFound(err) {
 		out.pruned++
-		s.readTagRecords(ctx, subj, ocispec.Descriptor{}, tags, nil, out)
+		s.readTagRecords(ctx, subj, ocispec.Descriptor{}, tags, nil, true, out)
 		return
 	}
 	out.subjects++
@@ -565,17 +626,17 @@ func (s *Store) scanOne(ctx context.Context, subj Subject, fromLedger, native bo
 			out.fail(err)
 			return
 		}
-		out.invalid += found.Invalid
+		out.bad(subj, fromLedger, found.Invalid)
 		out.records = append(out.records, found.Found...)
 		seen = found.seen
 	}
-	s.readTagRecords(ctx, subj, desc, tags, seen, out)
+	s.readTagRecords(ctx, subj, desc, tags, seen, fromLedger, out)
 }
 
 // readTagRecords reads subj's write-once record tags from its ledger, skipping
 // records already read as referrers. A tag that does not resolve, is not named
 // after its manifest or is not a valid record on subj is invalid.
-func (s *Store) readTagRecords(ctx context.Context, subj Subject, subjectDesc ocispec.Descriptor, tags []string, seen map[digest.Digest]bool, out *registryScan) {
+func (s *Store) readTagRecords(ctx context.Context, subj Subject, subjectDesc ocispec.Descriptor, tags []string, seen map[digest.Digest]bool, local bool, out *registryScan) {
 	if len(tags) == 0 {
 		return
 	}
@@ -585,14 +646,14 @@ func (s *Store) readTagRecords(ctx context.Context, subj Subject, subjectDesc oc
 		desc, err := repo.Resolve(ctx, tag)
 		switch {
 		case err != nil || recordTag(subj.Ref(), desc.Digest) != tag:
-			out.invalid++
+			out.bad(subj, local, 1)
 			continue
 		case seen[desc.Digest]:
 			continue
 		}
 		rec, state := readReferrer(ctx, repo, subj, subjectDesc, desc)
 		if state != referrerRecord {
-			out.invalid++
+			out.bad(subj, local, 1)
 			continue
 		}
 		out.records = append(out.records, rec)
