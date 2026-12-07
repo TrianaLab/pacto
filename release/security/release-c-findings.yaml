@@ -3323,3 +3323,73 @@
   # marks composed, whatever it is named. It does not check that a release
   # the installer installed created the account; RBAC decides who creates a
   # vc-* ServiceAccount or its token there.
+- id: SEC-C-269
+  source: p12-independent
+  severity: low
+  actor: n/a
+  scenario: 'SEC-C-263 accepted a branch SHA when git blame showed a squash-merge commit last wrote every ledger line citing it, a second acceptance path that trusted a commit subject ending "(#NNN)" -> a row could cite an orphaned commit no reader can open, and the checker grew a heuristic beside the rule.'
+  owner: 515-S13
+  files: [tests/release/security_ledger_test.go, release/security/release-c-findings.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - tests/release.TestReleaseCSecurityLedgerSelfTest
+    - tests/release.TestReleaseCSecurityLedgerIsClosed
+  mutation: 'Restored the squashCarried clause accepting "f00d" in statusProblems: the self-test case "orphaned branch commit" went red. Restored green.'
+  # One acceptance path: a commit reachable from HEAD or a merged PR number
+  # (#NNN). Every fixed row whose SHA was a commit of this PR's branch now
+  # cites #648; the #641 and #646 rows were each checked against the head of
+  # the PR that carried them (git merge-base --is-ancestor against the PR
+  # head, first commit wins). S-07 and S-08 cite commits on main.
+- id: SEC-C-270
+  source: p12-independent
+  severity: medium
+  actor: A9
+  scenario: 'The one writer rule (SEC-C-264) admitted no break-glass group in pacto-env-* or a listed namespace -> in an outage an operator holding break-glass could not repair a Flux source, release, ConfigMap or Secret there, so the emergency path the threat model relies on did not exist for the composition installer.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerBreakGlassWrites
+    - chart:tests/idp_composition_installer_admission_test.yaml#the break-glass groups are exempt from the one writer rule, and a person in no break-glass group is still refused
+    - chart:tests/idp_composition_installer_admission_test.yaml#with no break-glass group nobody is exempt from the one writer rule
+  mutation: 'Before the fix TestCompositionInstallerBreakGlassWrites was red (a pacto:break-glass member''s OCIRepository in pacto-env-sec refused with InstallerAccountRefused); dropping variables.breakGlass from validations[0] turns it and the helm case red. Restored green.'
+  # Break-glass writes stay in the apiserver audit log; the exemption is
+  # the delivery.identities.breakGlassGroups list, the same groups every
+  # other delivery policy treats as break-glass.
+- id: SEC-C-271
+  source: p12-independent
+  severity: low
+  actor: A12
+  scenario: 'The one writer rule''s prose and SEC-C-268 said the vcluster writer is "the account vc-<release> of a release the installer installed", but the CEL matches any vc-* ServiceAccount of the namespace but vc-workload-* by name and reads no HelmRelease -> the trust claim was stronger than the code.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, release/security/release-c-findings.yaml, .changeset/release-c-security-audit.md]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+  mutation: 'Restricting the vcluster variable to accounts named vc-env turned TestCompositionInstallerNamespaceWriters red (vc-<any release> writes an uncomposed Secret under any name, which the prose now states). Restored green.'
+  # Decision (fixL item 3): softened, not tied. A tie to a release the
+  # installer installed needs a param or a lookup; without one a label on
+  # the Secret is written by the vcluster itself, so it ties nothing.
+- id: SEC-C-272
+  source: p12-independent
+  severity: medium
+  actor: A8
+  scenario: 'RunningWhy, ProvisionBaseWhy and ProvisionedWhy embedded the failed call through refusal.Cause on the assembly context, and the Evidence Server reader embedded err.Error() raw -> on the promoter (LogCauses) the plan read "the server''s log says why" and lost the cause, and a remote caller of a client plan read the provisioning reader''s dial error.'
+  owner: 511-S9
+  files: [pkg/delivery/plan.go, pkg/delivery/planinput.go, pkg/delivery/restore.go, pkg/evidenceingest/provisioned.go]
+  status: fixed
+  fix: "#648"
+  tests:
+    - pkg/delivery.TestPlanInputCausesReachTheVerdicts
+    - pkg/delivery.TestAssemblePlanInputRestore
+    - pkg/delivery.TestPromotePreviewPlansFromTheLastProvision
+    - pkg/delivery.TestProvisionBase
+  mutation: 'Dropping the inputCauses call in PlanFor turned TestPlanInputCausesReachTheVerdicts, TestAssemblePlanInputRestore and TestPromotePreviewPlansFromTheLastProvision red. Restored green.'
+  # Each why is collected on its own refusal.CollectCauses context, so its
+  # text is fixed words and its cause sits beside it on PlanInput
+  # (RunningCause, ProvisionBaseCause, ProvisionedCause); PlanFor puts each
+  # cause on the verdicts whose message carries its why, and the provision
+  # base's on the promote's impact verdict (or its last one).
