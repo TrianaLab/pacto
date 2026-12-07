@@ -3393,3 +3393,17 @@
   # (RunningCause, ProvisionBaseCause, ProvisionedCause); PlanFor puts each
   # cause on the verdicts whose message carries its why, and the provision
   # base's on the promote's impact verdict (or its last one).
+- id: SEC-C-273
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'Two earlier fixes of this audit broke what they guarded (found by PR #648 CI): the composed-access guard exempting the release''s ServiceAccounts by exact name (F20) left out the idp installer, so Envoy Gateway and cert-manager never installed under profile platform; and moving each environment''s composite to pacto-env-<environment> (fixF) left the vcluster compositions naming its connection Secret <name>-kubeconfig, since they tested for pacto-environments only.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml, catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml, catalog/starter/crossplane/vcluster/composition-vcluster-standard.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - chart:tests/producer_installer_test.yaml#composed objects and guarded providers never write access kinds, the release's own ServiceAccounts may
+    - tests/catalog.TestVClusterProducesCluster
+    - tests/catalog.TestVClusterKubeconfigReaders
+  mutation: 'Before the fixes the helm case was red (no idp installer in the exemption) and CI''s tests/catalog read kubeconfigSecret env-pr-482-kubeconfig where pr-482-kubeconfig is expected; the kind idp-share-blocks-federation leg failed on ProducerResourceNotAllowed for the cert-manager Namespace.'

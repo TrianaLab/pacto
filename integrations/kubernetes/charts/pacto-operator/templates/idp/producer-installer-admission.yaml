@@ -13,7 +13,8 @@ or one a provider Pacto installed writes (its ServiceAccount pacto-<provider>
 in the Crossplane namespace), is never an RBAC, admission, CRD, certificate
 signing, Namespace or ServiceAccount object: a ClusterRole inside an Object
 composes nothing. The release's own ServiceAccounts (the operator's, the
-installer's and the adapter's, by exact name) are no provider: with
+producer installer's, the adapter's and the idp installer's, which installs
+Envoy Gateway and cert-manager, by exact name) are no provider: with
 platform.crossplane.install the Crossplane namespace is the release
 namespace, where the operator writes the dashboard's ServiceAccount and RBAC.
 A provider whose name shares their prefix stays guarded (sec-c p12 F20).
@@ -25,7 +26,7 @@ guarded.
 {{- $labels := include "pacto-operator.labels" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
 {{- $own := list }}
-{{- range (list (include "pacto-operator.serviceAccountName" .) $name (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) }}
+{{- range (list (include "pacto-operator.serviceAccountName" .) $name (include "pacto-operator.crossplaneAdapter.serviceAccountName" .) (printf "%s-idp-installer" (include "pacto-operator.fullname" .))) }}
 {{- $own = append $own (printf "'system:serviceaccount:%s:%s'" $.Release.Namespace .) }}
 {{- end }}
 apiVersion: admissionregistration.k8s.io/v1
