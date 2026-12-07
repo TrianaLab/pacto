@@ -197,7 +197,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// command context (per-invocation, never a process global). Every app
 		// and pkg call site logs through it via logging.LoggerFromContext, so
 		// concurrent in-process Execute calls never race on a shared logger.
-		lg := logging.New(cmd.OutOrStderr(), v.GetBool("verbose"))
+		lg := logging.New(cmd.ErrOrStderr(), v.GetBool("verbose"))
 		cmd.SetContext(logging.WithLogger(cmd.Context(), lg))
 
 		cfgFile := v.GetString("config")
@@ -273,7 +273,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		select {
 		case result := <-updateResultCh:
 			if result != nil && cmd.Name() != "update" && v.GetString(outputFormatKey) == "text" {
-				_, _ = fmt.Fprintf(cmd.OutOrStderr(), "\nA new version of pacto is available: %s -> %s\nRun 'pacto update' to update.\n", result.CurrentVersion, result.LatestVersion)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nA new version of pacto is available: %s -> %s\nRun 'pacto update' to update.\n", result.CurrentVersion, result.LatestVersion)
 			}
 		case <-time.After(d.updateWait):
 			// Check took too long (likely a network fetch) — don't delay the user

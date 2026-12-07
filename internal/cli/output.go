@@ -836,7 +836,7 @@ func printDocResult(cmd *cobra.Command, result *app.DocResult, format string) er
 	return formatResult(cmd, format, result, func() error {
 		_, _ = fmt.Fprint(cmd.OutOrStdout(), result.Markdown)
 		if result.Path != "" {
-			_, _ = fmt.Fprintf(cmd.OutOrStderr(), "Wrote %s\n", result.Path)
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s\n", result.Path)
 		}
 		return nil
 	}, nil)

@@ -634,8 +634,11 @@ func TestDashboardMCPAuditLineAtDefaultLevel(t *testing.T) {
 		return nil
 	}})
 	root.SetArgs([]string{"probe"})
-	// The root logs to OutOrStderr: stderr in a real install.
-	root.SetOut(stderr)
+	// The root logs to the error stream, never stdout: cli.Execute always sets
+	// Out, so OutOrStderr would put the audit line on a protocol channel.
+	stdout := &strings.Builder{}
+	root.SetOut(stdout)
+	root.SetErr(stderr)
 	expect(t, root.Execute() == nil && lg != nil, "probe: %s", stderr)
 	// The dashboard server carries this logger on every request (server.go).
 	r := httptest.NewRequest(http.MethodPost, "http://mcp.example/mcp", strings.NewReader(
@@ -658,4 +661,5 @@ func TestDashboardMCPAuditLineAtDefaultLevel(t *testing.T) {
 	_, hasSession := line["session"]
 	expect(t, line["tool"] == "pacto_fleet_get" && line["caller"] == viewerSA && line["client"] == "eval" && hasSession &&
 		line["outcome"] == "error" && line["code"] != nil, "audit line at the default level: %v\n%q\n%s", line, stderr.String(), rec.Body)
+	expect(t, stdout.Len() == 0, "the logger wrote to stdout: %q", stdout.String())
 }
