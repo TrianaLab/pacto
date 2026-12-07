@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 )
 
@@ -255,5 +258,36 @@ func TestGuardedSourceClient(t *testing.T) {
 		if (err == nil) != ok || !ok && !errors.Is(err, errInternalSource) {
 			t.Errorf("allowed %q: %v", hosts, err)
 		}
+	}
+	// A redirect is never followed: the first answer is the answer.
+	if err := guardedSourceClient(srv.URL, block.Facts{}).CheckRedirect(nil, nil); !errors.Is(err, http.ErrUseLastResponse) {
+		t.Errorf("redirect: %v", err)
+	}
+}
+
+// TestSourceVerifierPersonSigned: with no publisher trusted for kind
+// source, a data source instance a person the installation signer policy
+// allows signed is trusted; an unsigned one, or any one when the trusted
+// root cannot be read, is not.
+func TestSourceVerifierPersonSigned(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.svc.BundleStore = oci.NewClient(anonymous, oci.WithInsecureRegistries(e.host))
+	repo := e.host + "/acme/pacto-sources"
+	files := map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: eu\n  version: 1.0.0\n"}
+	person := e.signer(t, personToken("ana@acme.com"))
+	signed := e.publishBundle(t, repo, "signed", files, &person)
+	files["pacto.yaml"] += "  summary: unsigned\n"
+	unsigned := e.publishBundle(t, repo, "unsigned", files, nil)
+	verifier := func(root string) func(string) bool {
+		pc := &ProvenanceChecker{now: time.Now, TrustedRoot: root, Trust: func(context.Context) (Installation, error) {
+			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}, nil
+		}}
+		return e.svc.sourceVerifier(t.Context(), FleetOptions{Provenance: pc, Discover: []string{e.host + "/acme"}}, block.Facts{}, repo)
+	}
+	if v := verifier(e.root); !v(signed) || v(unsigned) {
+		t.Fatalf("signed %v, unsigned %v", v(signed), v(unsigned))
+	}
+	if verifier(filepath.Join(t.TempDir(), "missing.json"))(signed) {
+		t.Fatal("trusted with no trusted root read")
 	}
 }

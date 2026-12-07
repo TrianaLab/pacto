@@ -634,7 +634,7 @@ func (e *importEnv) failing(f importReg) {
 func TestImportUnreadRecordsAreUnknown(t *testing.T) {
 	e := newImportEnv(t)
 	r := e.imported(t, `{"properties":{"storageGi":{"maximum":100}}}`, block.Approval{})
-	for _, f := range []importReg{{referrers: blockAcceptanceType}, {layer: true}} {
+	for _, f := range []importReg{{referrers: blockAcceptanceType}, {referrers: blockOverlayType}, {layer: true}} {
 		e.failing(f)
 		b, _, err := e.svc.BlockKernel().Get(e.ctx(t), r)
 		if err != nil || b.ParamsUnread == "" || b.Overlay != nil {

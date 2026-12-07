@@ -433,4 +433,7 @@ func TestHelmClientRedirectPolicy(t *testing.T) {
 	if err := helmClient.CheckRedirect(to("https://example.invalid/c.tgz"), nil); err != nil {
 		t.Fatalf("https redirect refused: %v", err)
 	}
+	if err := helmClientFor(nil, nil).CheckRedirect(to("https://example.invalid/c.tgz"), make([]*http.Request, 10)); err == nil || !strings.Contains(err.Error(), "10 redirects") {
+		t.Fatalf("eleventh hop: err = %v, want the redirect bound", err)
+	}
 }
