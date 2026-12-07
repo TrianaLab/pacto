@@ -46,6 +46,11 @@ asymmetry:
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
   # so asym folds it into <data rows>; it is this fold, not a record row the page lacks)
+  # the Retire dialog counts the consumers only when the kernel read what uses the version: the demo's fleet is read in part
+  # (a cluster publishes to the hub's repository without joining), so it says Consumers unknown where the mockup's fleet counts
+  - { spec: UC-CONTRACT, asserts: 'an unread list claims no count', match: '^service missing button:Retire version # > opens-heading:Consumers #$' }
+  # a run row links to its record in Metrics as the mockup's does; the external CI run is its secondary link
+  - { spec: UC-REPO-BADGE, asserts: 'CI run', match: '^repository extra link:CI run$' }
   - { spec: UC-REPO-BADGE, asserts: 'pacto ci init', match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
   - { defect: D-184, finding: build-13 build-19, match: '^(build-envs missing button:<env> > button:Gate into <env>: waves|build-envs missing button:<env> > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:Gate into <env>: budget > button:Close|build-envs missing button:Why <env>\? > button:Why is <env> \(<env>-<env>\) here\?|build-envs missing button:\* > button:Why is <env> \(<env>-<env>\) here\?)$' }

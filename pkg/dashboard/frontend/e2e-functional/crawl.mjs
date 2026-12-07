@@ -381,7 +381,9 @@ for (const x of results) {
 }
 // a field the mockup edits on this route must exist and edit on the real build; "the N consumer(s)" counts the fleet's
 // data, so the plural follows the count (asym.mjs counts)
-const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1');
+// a ladder's step select and an environment's find box are named by the ladder or the environment ("Add an environment to
+// edge" on the mockup, "Add an environment to test → prod" on the demo): the fleet's names, one field (asym.mjs folds them to <env>)
+const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1').replace(/^(select:Add an environment to |text:Find a target or environment in ).+$/, '$1<env>');
 // both labels were cut at 48 characters, so the plural the fold removed lets one more character in: compare the shorter
 const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
 // an offering request's values form names each field by the offering's parameter, the fleet's data (asym.mjs PARAMS): the

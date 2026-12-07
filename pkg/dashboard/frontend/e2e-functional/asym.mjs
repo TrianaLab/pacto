@@ -67,7 +67,7 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // is one name: how many clusters a placement spans is the fleet's data
 // a folded gate chip on a Delivery step adds ", N changes waiting" only when changes wait at that step (MetroCore's fold,
 // as the working mockup's): whether any wait is the fleet's state, so the chip is one control with or without it
-const counts = (k) => k.replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+const counts = (k) => k.replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -82,7 +82,11 @@ const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstag
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
+  if (ENV_MAP && k === 'button' && (l === '*' || l === 'Why *?')) return key.replace(/^button:(Why )?\*/, 'button:$1<env>');
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  // the map toolbar's #only-problems reads "Only problems" on both; the mockup's page links an address with problems= in it,
+  // so the crawler took the word for an entity name and recorded "Only *": product copy, never a row of the fleet
+  if (k === 'button' && !key.includes(' > ') && l === 'Only *') return 'button:Only problems';
   // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   // a Data sources map node reads its kind, then the state, counts and age of what it read: the fleet's data, so one
@@ -136,7 +140,11 @@ const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'ex
 // member that stands for the class is matched whichever demo row the page's order puts first (the mockup's order of its
 // fleet's rows is not the demo's)
 const union = (a, b) => (!a ? b : !b ? a : { title: a.title, titles: [...new Set([...(a.titles || [a.title]), ...(b.titles || [b.title])])], buttons: [...new Set([...a.buttons, ...b.buttons])], headings: [...new Set([...a.headings, ...b.headings])] });
-const merge = (d, all) => { const o = {}, op = {}; for (const [k, v] of Object.entries(d).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) { const f = fold(k); if (f === k) { o[k] = v; continue; } if (!k.includes(' > ')) op[f] = union(op[f], v.opens); const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } if (all) for (const f of Object.keys(op)) if (op[f] && o[f]) o[f].opens = op[f]; return o; };
+// on an environment map (each node has its "Why <env>?" button) a node named by a word the crawler took for the fleet's data
+// ("*": the mockup's production, the demo's edge-cluster/staging, both linked elsewhere on the page) is an environment
+// node like the others, one <env> class with them, never a row of a list
+let ENV_MAP = false;
+const merge = (d, all) => { ENV_MAP = Object.keys(d).some((k) => /^button:Why \S+\?$/.test(k)); const o = {}, op = {}; for (const [k, v] of Object.entries(d).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) { const f = fold(k); if (f === k) { o[k] = v; continue; } if (!k.includes(' > ')) op[f] = union(op[f], v.opens); const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } if (all) for (const f of Object.keys(op)) if (op[f] && o[f]) o[f].opens = op[f]; return o; };
 
 // what a control does, in classes that differ in kind rather than in detail
 const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
@@ -170,7 +178,8 @@ const same = (a, b) => {
   if (a === b) return true;
   // a fold whose list is empty says "none" where one that lists says how many ("What Pacto cannot see# limitation"): the
   // count is the fleet's data
-  const n = (x) => x.replace(/readiness #–#/g, 'readiness #').replace(ENV, '*').replace(/(?<=[a-z])none$/, '# *');
+  // a target's label may carry where it runs in parentheses (the mockup's "production (eu-prod-dev)"): the fleet's names
+  const n = (x) => x.replace(/^(Why is \S+) \([^)]*\) here\?$/, '$1 here?').replace(/readiness #–#/g, 'readiness #').replace(ENV, '*').replace(/(?<=[a-z])none$/, '# *');
   const re = (x) => { const cut = x.length >= 36 && cutOk(x), c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
   const A = n(a), B = n(b);
   if (re(A).test(B) || re(B).test(A)) return true;
@@ -252,7 +261,7 @@ for (const rk of Object.keys(REAL).sort()) {
   const pager = (e) => /^button:(Next page|Previous page|Page #)$/.test(e);
   // only on a route where the mockup draws gates too: a gate on a page whose mockup draws none is a real extra
   const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
-  const fleetGate = (e) => gated && /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
+  const fleetGate = (e) => gated && /^(button:.+? > )?button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
   // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
   // (the mockup's key may name with * what the real one folds to <env>: "*/*", "<env>/<env>")
   const star = (x) => x.replace(/<env>/g, '*');
