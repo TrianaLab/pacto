@@ -66,7 +66,9 @@ type StatsEvent struct {
 // new artifacts, notification-worker's prod Stage fed by another cluster's
 // records, receipts, whose Stages Pacto created, on test then prod, and
 // search-indexer, which climbs test, prod-eu then prod-us while the tab is
-// open (the demo's source_delivery_rollout.go).
+// open (the demo's source_delivery_rollout.go), shipping-rates, whose two
+// production Stages move in waves, and carrier-gateway, whose production Stage
+// reads its error budget (the demo's source_delivery_waves.go).
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -106,7 +108,12 @@ func StatsServices() []StatsService {
 			{Namespace: Test, Name: "search-indexer", Environment: Test, Upstream: "artifact"},
 			{Namespace: "prod-eu", Name: "search-indexer", Environment: "prod-eu", Upstream: "stage:" + Test + "/search-indexer"},
 			{Namespace: "prod-us", Name: "search-indexer", Environment: "prod-us", Upstream: "stage:prod-eu/search-indexer"},
-		}})
+		}},
+		StatsService{Name: "shipping-rates", Stages: []StatsStage{
+			{Namespace: "shipping-eu", Name: "shipping-rates", Environment: Prod, Upstream: "artifact"},
+			{Namespace: "shipping-us", Name: "shipping-rates", Environment: Prod, Upstream: "artifact"},
+		}},
+		StatsService{Name: "carrier-gateway", Stages: []StatsStage{{Namespace: Prod, Name: "carrier-gateway", Environment: Prod, Upstream: "artifact"}}})
 }
 
 // promoteRefused are the published story versions no Stage ever runs: a gate
@@ -505,6 +512,11 @@ func storyEvents() []StatsEvent {
 		promote(ago(9, 5), "search-indexer", Test, -1, -1),
 		promote(ago(9, 4), "search-indexer", "prod-eu", -1, -1),
 		promote(ago(9, 3), "search-indexer", "prod-us", -1, -1),
+		// shipping-rates moves through its two production Stages in waves, and carrier-gateway's
+		// production Stage, which reads its error budget, asks alice once.
+		promote(ago(9, 2), "shipping-rates", "shipping-eu", -1, -1),
+		promote(ago(9, 1), "shipping-rates", "shipping-us", -1, -1),
+		held(promote(ago(8, 20), "carrier-gateway", Prod, -1, -1), 30*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),

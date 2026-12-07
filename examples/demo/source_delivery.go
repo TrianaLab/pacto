@@ -320,6 +320,7 @@ func (d *demoDelivery) ownPaths() {
 	notify.Status.Conditions = []delivery.Condition{ready}
 	d.stages = append(d.stages, audit, notify)
 	d.rolloutStages()
+	d.wavesStages()
 }
 
 // detectAppliers writes every Stage's status.applier, as the stage reconciler
@@ -854,7 +855,7 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		}
 		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
 	case t.Facet == delivery.FacetPointer:
-		if versionOf(req.Stage, req.To) == "" {
+		if versionOf(req.Stage, req.To) == "" && simVersions[req.To][0] != req.Stage {
 			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, req.To+" is not a version of "+req.Stage+" in this demo")
 		}
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
@@ -897,6 +898,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	// A promote or a level change of a generated service of the organization: its contracts are generated, not the
 	// story's, so the promoter's plan judges it from the revisions Describe reads (its readiness gate among the rest)
 	_, org := orgByName(req.Stage)
+	org = org || req.Stage == wavesService || req.Stage == budgetService // their revisions are synthetic too (source_delivery_waves.go)
 	if org && (spec.Type == delivery.TypePromote || spec.Type == delivery.TypeAutonomy) {
 		ctx := context.Background()
 		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer}
@@ -1581,6 +1583,9 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 	}
 	if !ok {
 		r, ok = rolloutRevision(st.Spec.Service.Name, digest)
+	}
+	if !ok {
+		r, ok = simRevision(st.Spec.Service.Name, digest)
 	}
 	if !ok {
 		var err error
