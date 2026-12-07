@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -164,11 +165,30 @@ func TestMCPImpactRunningHTTPNeedsRefInView(t *testing.T) {
 	if err != nil || req.NewRef != "oci://reg.example/orders@sha256:"+strings.Repeat("b", 64) || req.OldRef != "" {
 		t.Fatalf("visible ref: %+v %v", req, err)
 	}
-	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "oci://reg.example/ledger:2"}, false, viewSnapshot()); err == nil || err.Error() != "new_ref "+outsideView {
+	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "oci://reg.example/ledger:2"}, false, viewSnapshot()); err == nil || !strings.HasSuffix(err.Error(), "new_ref "+outsideView) {
 		t.Fatalf("hidden ref: %v", err)
 	}
 	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "./payments"}, false, viewSnapshot()); err == nil || !strings.Contains(err.Error(), "pass an oci:// reference") {
 		t.Fatalf("local ref: %v", err)
+	}
+}
+
+// TestUntrustedImpactRefusalsAreTyped: every reason an HTTP caller's
+// impact request is refused is the caller's to fix, so it is an
+// ArgumentInvalid refusal a remote caller reads as it is, never a plain
+// error that reads fixed words over HTTP (sec-c p12 fixF item 3).
+func TestUntrustedImpactRefusalsAreTyped(t *testing.T) {
+	for name, req := range map[string]pactomcp.ImpactRequest{
+		"traces":      {TracesPath: "/etc/passwd"},
+		"running":     {Running: true, NewRef: "oci://reg.example/ledger:2"},
+		"local run":   {Running: true, NewRef: "./payments"},
+		"local refs":  {OldRef: "./a", NewRef: "./b"},
+		"hidden refs": {OldRef: "oci://reg.example/ledger:1", NewRef: "oci://reg.example/ledger:2"},
+	} {
+		_, err := refuseUntrustedImpact(req, false, viewSnapshot())
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Served().Message != r.Message {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

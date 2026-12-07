@@ -759,9 +759,7 @@ func mcpImpactProvider(cmd *cobra.Command, svc *app.Service, d deps, addMissing,
 		}
 		req, err := refuseUntrustedImpact(req, trusted, snap)
 		if err != nil {
-			// A refusal, so a remote caller reads it as it is: only a call's
-			// plain error reads fixed words over HTTP (refusal.Cause).
-			return nil, refusal.New(refusal.ArgumentInvalid, "", err.Error())
+			return nil, err
 		}
 		var traces []byte
 		if req.TracesPath != "" {
@@ -801,31 +799,36 @@ var errRunningRestricted error = refusal.New(refusal.ArgumentInvalid, "running",
 // refuseUntrustedImpact keeps an HTTP caller from naming a file path, a
 // local ref or a revision outside their fleet view: the server would read
 // them with its own access. Over HTTP the returned request carries each
-// revision's pinned ResolvedRef in place of the caller's string.
+// revision's pinned ResolvedRef in place of the caller's string. Each
+// refusal is ArgumentInvalid, so a remote caller reads it as it is: only a
+// call's plain error reads fixed words over HTTP (sec-c p12 fixF).
 func refuseUntrustedImpact(req pactomcp.ImpactRequest, trusted bool, snap *fleet.FleetSnapshot) (pactomcp.ImpactRequest, error) {
 	switch {
 	case trusted:
 		return req, nil
 	case req.TracesPath != "":
-		return req, errors.New("this server answers over HTTP: it reads no file path a caller names")
+		return req, refusal.New(refusal.ArgumentInvalid, "traces", "this server answers over HTTP: it reads no file path a caller names")
 	case req.Event != nil:
 		return req, nil
 	case req.Running:
 		if graph.ParseDependencyRef(req.NewRef).IsLocal() {
-			return req, errors.New("this server answers over HTTP: pass an oci:// reference")
+			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "this server answers over HTTP: pass an oci:// reference")
 		}
 		pinned, err := pinVisibleRef(snap, req.NewRef)
 		if err != nil {
-			return req, fmt.Errorf("new_ref %w", err)
+			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "new_ref "+err.Error())
 		}
 		req.NewRef = pinned
 		return req, nil
 	case graph.ParseDependencyRef(req.OldRef).IsLocal() || graph.ParseDependencyRef(req.NewRef).IsLocal():
-		return req, errors.New("this server answers over HTTP: pass oci:// references")
+		return req, refusal.New(refusal.ArgumentInvalid, "", "this server answers over HTTP: pass oci:// references")
 	}
 	var err error
 	req.OldRef, req.NewRef, err = pinVisibleRefs(snap, req.OldRef, req.NewRef, "old_ref", "new_ref")
-	return req, err
+	if err != nil {
+		return req, refusal.New(refusal.ArgumentInvalid, "", err.Error())
+	}
+	return req, nil
 }
 
 // mcpNoDelivery says why an HTTP server reads no delivery for its callers.

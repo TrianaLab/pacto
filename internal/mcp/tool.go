@@ -95,6 +95,10 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
+			if r.Path == "" {
+				c := *r
+				c.Path, r = t.Name, &c
+			}
 			return refusalResult(forTool(r, t.Name), nil), nil, nil
 		case err != nil:
 			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
@@ -123,9 +127,11 @@ func structuredOf(text string) any {
 	return map[string]any{"result": data}
 }
 
-// asRefusal is the refusal err is or wraps; a fleet query error unwraps to
-// the refusal every surface answers for it (pkg/fleet).
-func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.As(err) }
+// asRefusal is the refusal err is, wraps or names with a "Code: why"
+// prefix (refusal.Of): a caller's mistake a remote caller reads as that
+// typed refusal, never the hidden cause of a failed call (sec-c p12 fixF).
+// One with no path is about the call, so its path is the tool (as failed).
+func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 
 // forTool is r with its MCP next step naming tool where the catalog says
 // "the same tool" (an argument or cursor refusal), so the agent reads the
