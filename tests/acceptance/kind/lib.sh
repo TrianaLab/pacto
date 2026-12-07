@@ -697,7 +697,8 @@ package_chart() {
 
 build_pacto() { # prints the path to a freshly built pacto binary
   local bin; bin="$(mktemp)"
-  go build -o "$bin" "$_PACTO_ROOT/cmd/pacto" >&2
+  # A failed build must stop the caller, never leave it an empty mktemp file.
+  go build -o "$bin" "$_PACTO_ROOT/cmd/pacto" >&2 || fail "building pacto failed"
   echo "$bin"
 }
 
