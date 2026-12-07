@@ -164,7 +164,7 @@ func TestHelloTimeoutIs10s(t *testing.T) {
 }
 
 func TestHelloTimeoutClosed(t *testing.T) {
-	shorten(t, &helloTimeout, 50*time.Millisecond)
+	shorten(t, &hubHelloTimeout, 50*time.Millisecond)
 	f := newFixture(t)
 	ws, _ := f.dial(t)
 	var c Challenge
@@ -174,7 +174,43 @@ func TestHelloTimeoutClosed(t *testing.T) {
 	}
 }
 
+// An unproven connection holds its slot for 2 s at most, and one remote
+// address holds at most maxPendingPerSource slots, so one anonymous client
+// cannot hide every member (sec-c p12 F16).
+func TestPendingHandshakesCappedPerSource(t *testing.T) {
+	if hubHelloTimeout != 2*time.Second || maxPendingPerSource != 8 {
+		t.Fatalf("hubHelloTimeout = %v, maxPendingPerSource = %d", hubHelloTimeout, maxPendingPerSource)
+	}
+	f := newFixture(t)
+	var held []*websocket.Conn
+	for range maxPendingPerSource {
+		ws, err := f.dial(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, ws)
+	}
+	resp, err := f.srv.Client().Get(f.srv.URL + Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable || f.hub.pending.Load() != int32(maxPendingPerSource) {
+		t.Fatalf("handshake %d from one source answered %d", maxPendingPerSource+1, resp.StatusCode)
+	}
+	if !f.hub.take("192.0.2.1") {
+		t.Fatal("another source found no slot")
+	}
+	f.hub.give("192.0.2.1")
+	for _, ws := range held {
+		_ = ws.Close()
+	}
+	waitFor(t, func() bool { return f.hub.pending.Load() == 0 && len(f.hub.perSource) == 0 })
+	f.link(t)
+}
+
 func TestPendingHandshakesCapped(t *testing.T) {
+	shorten(t, &maxPendingPerSource, maxPendingHandshakes)
 	f := newFixture(t)
 	var held []*websocket.Conn
 	for range maxPendingHandshakes {
