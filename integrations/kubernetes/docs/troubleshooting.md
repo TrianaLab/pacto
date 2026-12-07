@@ -363,8 +363,8 @@ kubectl get events -n <namespace> --field-selector involvedObject.name=<composit
 The event names the object. Remove it and the composition creates its own.
 Only the writers above delete in `pacto-env-<environment>`, so a person's
 deletion is refused with `InstallerAccountRefused` too: delete the composite
-first, then the object as Crossplane core (`kubectl delete --as
-system:serviceaccount:<crossplane-namespace>:crossplane`, which needs
-impersonation rights), and create the composite again. For a release that
+first, then the object as Crossplane core, which needs impersonation rights:
+`kubectl delete --as system:serviceaccount:<crossplane-namespace>:crossplane`.
+Then create the composite again. For a release that
 reads values from a Secret or ConfigMap, set the values in the release's own
 spec in the composition.
