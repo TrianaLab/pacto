@@ -481,7 +481,8 @@ no_pacto_crossplane || fail "profile platform with platform.crossplane.install f
 eventually 60 found_row || fail "under profile platform the crossplane row does not read the platform's Crossplane as found: $(crossplane_row)"
 pass "profile platform runs pacto-evidence and $ADAPTER over the platform's Crossplane, still found, not installed"
 # billing VERSION CLASS STORAGE_GI [EXTRA] — the contract of billing VERSION
-# in $WORK/billing-VERSION consuming the organization's postgresql offering.
+# in $WORK/billing-VERSION consuming the organization's postgresql offering,
+# with the PostgreSQL major the interface requires (set once, contract tier).
 billing() {
   local d="$WORK/billing-$1"
   mkdir -p "$d"
@@ -495,7 +496,7 @@ configurations:
     ref: $PG_REF
     configuration: provisioning
     required: true
-    values: {class: $2, storageGi: $3${4:+, $4}}
+    values: {class: $2, version: "17", storageGi: $3${4:+, $4}}
 YAML
   echo "$d"
 }
