@@ -109,24 +109,10 @@ func (o auditDemoObject) version(r int) string {
 // second is o's second revision, or its only one.
 func (o auditDemoObject) second() string { return o.version(min(1, o.revisions-1)) }
 
-// demoAudit is the Audit log of the browser demo: a deterministic history of
-// the services and offerings it shows over the last 30 days, in three
-// registries (one unreachable, so its part reads unknown), with exactly one
-// referrer whose subject is gone, one invalid signature, one signer the
-// installation does not trust and one unsigned revision. A service publishes
-// the newest of the versions the fleet holds for it (versions), so every
-// version the Audit log names opens its revision.
-func demoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
-	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
-	verdicts := map[string]string{}
-	objects := auditDemoObjects(services, versions, extra)
-	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
-	ci := "repo:acme/payments:ref:refs/heads/main"
-	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
-	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
-	at := func(object, revision int, step time.Duration) time.Time {
-		return now.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
-	}
+// auditDemoPublish publishes every revision of every object, each verified,
+// with its signature, approval and evidence referrers; the newest revision of
+// a contract is promoted too.
+func auditDemoPublish(reg demoAuditRegistry, verdicts map[string]string, objects []auditDemoObject, actors []string, ci string, at func(object, revision int, step time.Duration) time.Time) {
 	for oi, o := range objects {
 		if reg.tags[o.path] == nil {
 			reg.tags[o.path] = map[string]ociindex.Descriptor{}
@@ -154,6 +140,27 @@ func demoAudit(now time.Time, services []string, versions map[string][]string, e
 			}
 		}
 	}
+}
+
+// demoAudit is the Audit log of the browser demo: a deterministic history of
+// the services and offerings it shows over the last 30 days, in three
+// registries (one unreachable, so its part reads unknown), with exactly one
+// referrer whose subject is gone, one invalid signature, one signer the
+// installation does not trust and one unsigned revision. A service publishes
+// the newest of the versions the fleet holds for it (versions), so every
+// version the Audit log names opens its revision.
+func demoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
+	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
+	verdicts := map[string]string{}
+	objects := auditDemoObjects(services, versions, extra)
+	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
+	ci := "repo:acme/payments:ref:refs/heads/main"
+	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
+	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
+	at := func(object, revision int, step time.Duration) time.Time {
+		return now.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
+	}
+	auditDemoPublish(reg, verdicts, objects, actors, ci, at)
 	// The mesh data source, as the installation publishes each source
 	// declaration it connects: two signed revisions, so a source page has
 	// Audit log events about that source.

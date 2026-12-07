@@ -463,17 +463,14 @@ func validatePolicyFields(c *contract.Contract, bundleFS fs.FS, result *Validati
 // wrong, so the ref and range checks do not pile on.
 func validateDependencyForm(c *contract.Contract, i int, dep contract.Dependency, result *ValidationResult) bool {
 	base := fmt.Sprintf("dependencies[%d]", i)
-	switch {
-	case dep.Name == "":
+	if dep.Name == "" {
 		result.AddError(base+".name", string(finding.CodeDependencyNameRequired), "a dependency needs a name, or a ref Pacto derives the name from: set name, or set ref to its contract")
-	case isWorkloadIdentity(dep.Identity) && (dep.Ref == "" || dep.External):
-		result.AddError(base+".identity", "INVALID_WORKLOAD_IDENTITY", fmt.Sprintf("dependency %q: a spiffe:// identity names the workload of a service with a contract: set ref to its contract, or drop identity", dep.Name))
-	case isWorkloadIdentity(dep.Identity) && workloadIdentityErr(dep.Identity) != nil:
-		result.AddError(base+".identity", "INVALID_WORKLOAD_IDENTITY", fmt.Sprintf("dependency %q: %v", dep.Name, workloadIdentityErr(dep.Identity)))
-	case dep.Identity != "" && !isWorkloadIdentity(dep.Identity) && (!dep.External || dep.Ref != ""):
-		result.AddError(base+".identity", "IDENTITY_WITHOUT_EXTERNAL", fmt.Sprintf("dependency %q: identity names an external system with no contract: set external: true and drop ref, or drop identity", dep.Name))
-	case dep.Identity != "" && !isWorkloadIdentity(dep.Identity) && identityErr(dep.Identity) != nil:
-		result.AddError(base+".identity", "INVALID_EXTERNAL_IDENTITY", fmt.Sprintf("dependency %q: %v", dep.Name, identityErr(dep.Identity)))
+		return false
+	}
+	if !validateDependencyIdentity(base, dep, result) {
+		return false
+	}
+	switch {
 	case dep.Ref == "" && !dep.External:
 		return byNameForm(c, base, dep, result)
 	case dep.Ref == "" && dep.Version == "":
@@ -482,6 +479,30 @@ func validateDependencyForm(c *contract.Contract, i int, dep contract.Dependency
 		result.AddError(base+".compatibility", "COMPATIBILITY_WITHOUT_REF", fmt.Sprintf("dependency %q has a compatibility range but no ref to compare it with: add the ref of its contract, or drop compatibility and keep version", dep.Name))
 	case dep.Ref != "" && dep.Version != "":
 		result.AddError(base+".version", "VERSION_WITH_REF", fmt.Sprintf("dependency %q has a ref, so Pacto reads its version from its contract: drop version and say which versions work in compatibility", dep.Name))
+	default:
+		return true
+	}
+	return false
+}
+
+// validateDependencyIdentity checks a dependency's identity: a spiffe:// one
+// names the workload of a service with a contract, any other one an external
+// system with no contract. It reports false when it is wrong.
+func validateDependencyIdentity(base string, dep contract.Dependency, result *ValidationResult) bool {
+	workload := isWorkloadIdentity(dep.Identity)
+	switch {
+	case dep.Identity == "":
+		return true
+	case workload && (dep.Ref == "" || dep.External):
+		result.AddError(base+".identity", "INVALID_WORKLOAD_IDENTITY", fmt.Sprintf("dependency %q: a spiffe:// identity names the workload of a service with a contract: set ref to its contract, or drop identity", dep.Name))
+	case workload && workloadIdentityErr(dep.Identity) != nil:
+		result.AddError(base+".identity", "INVALID_WORKLOAD_IDENTITY", fmt.Sprintf("dependency %q: %v", dep.Name, workloadIdentityErr(dep.Identity)))
+	case workload:
+		return true
+	case !dep.External || dep.Ref != "":
+		result.AddError(base+".identity", "IDENTITY_WITHOUT_EXTERNAL", fmt.Sprintf("dependency %q: identity names an external system with no contract: set external: true and drop ref, or drop identity", dep.Name))
+	case identityErr(dep.Identity) != nil:
+		result.AddError(base+".identity", "INVALID_EXTERNAL_IDENTITY", fmt.Sprintf("dependency %q: %v", dep.Name, identityErr(dep.Identity)))
 	default:
 		return true
 	}

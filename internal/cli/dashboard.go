@@ -36,6 +36,15 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
+// dashboardCacheDir is the --cache-dir, else the BundleStore's own, so the
+// disk cache the store actually writes is the one detection looks at.
+func dashboardCacheDir(flag string, store any) string {
+	if cs, ok := store.(oci.CacheLocator); ok && flag == "" {
+		return cs.CacheDir()
+	}
+	return flag
+}
+
 func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dashboard [sources...]",
@@ -130,14 +139,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				return err
 			}
 
-			cacheDir := v.GetString("cache-dir")
-			// Resolve cacheDir from the BundleStore when not explicitly set, so the
-			// disk cache the store actually writes is the one detection looks at.
-			if cacheDir == "" {
-				if cs, ok := svc.BundleStore.(oci.CacheLocator); ok {
-					cacheDir = cs.CacheDir()
-				}
-			}
+			cacheDir := dashboardCacheDir(v.GetString("cache-dir"), svc.BundleStore)
 
 			// A cluster the ambient configuration cannot even build a client for is
 			// not a source. Reachability is NOT probed here: an unreachable cluster

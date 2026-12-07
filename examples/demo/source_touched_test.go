@@ -38,7 +38,12 @@ func TestDemoTouchedAdoptionAndPlacement(t *testing.T) {
 	if _, err = (demoAdoptionPlanner{}).Publish(ctx, p, block.Approval{}); !errors.As(err, &r) || r.Code != refusal.AdoptionDeclarationInvalid {
 		t.Fatalf("publish: %v, want AdoptionDeclarationInvalid", err)
 	}
-	l, err := k.List(ctx, block.ListQuery{Kind: block.KindPlacement})
+}
+
+// TestDemoTouchedPlacement: the test environment's placement is listed on its
+// environment offering.
+func TestDemoTouchedPlacement(t *testing.T) {
+	l, err := demoBlockKernel(nil, nil).List(context.Background(), block.ListQuery{Kind: block.KindPlacement})
 	if err != nil || len(l.Blocks) != 1 || !strings.Contains(string(l.Blocks[0].Files["placement.yaml"]), demoVclusterOffering) {
 		t.Fatalf("placements: %+v %v", l.Blocks, err)
 	}

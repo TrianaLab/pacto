@@ -135,13 +135,7 @@ func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*
 			m = &l.Clusters[i]
 		}
 	}
-	cmd := "pacto cluster approve " + in.UID + " --key " + in.Body.KeyID
-	if in.Body.Name != "" {
-		cmd += " --name " + in.Body.Name
-	}
-	if l.Repository != "" {
-		cmd += " --registry " + strings.TrimSuffix(l.Repository, "/"+delivery.TargetSnapshotRepository)
-	}
+	cmd := clusterApproveCommand(in, l.Repository)
 	if err := s.decisionSession(ctx, cmd); err != nil {
 		return nil, err
 	}
@@ -177,6 +171,19 @@ func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*
 	out := &clusterApproveOutput{}
 	out.Body.Record = rec
 	return out, nil
+}
+
+// clusterApproveCommand is the pacto cluster approve command that signs the
+// same approval from a terminal.
+func clusterApproveCommand(in *clusterApproveInput, repository string) string {
+	cmd := "pacto cluster approve " + in.UID + " --key " + in.Body.KeyID
+	if in.Body.Name != "" {
+		cmd += " --name " + in.Body.Name
+	}
+	if repository != "" {
+		cmd += " --registry " + strings.TrimSuffix(repository, "/"+delivery.TargetSnapshotRepository)
+	}
+	return cmd
 }
 
 type clustersOutput struct {

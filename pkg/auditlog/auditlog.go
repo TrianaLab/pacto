@@ -315,7 +315,7 @@ func (f Filter) sets() [nFilters]map[string]bool {
 // fails is the bit set of the filters e does not pass. Match, the
 // repository list and the environment list are not facets: an event they refuse fails every bit.
 func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, dangling bool) int {
-	if !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) {
+	if f.refuses(e) {
 		return 1<<nFilters - 1
 	}
 	mask := 0
@@ -328,6 +328,12 @@ func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, danglin
 		mask |= 1 << fTime
 	}
 	return mask
+}
+
+// refuses reports whether Match, the repository list or the environment list
+// refuses e.
+func (f Filter) refuses(e *ociindex.Entry) bool {
+	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment))
 }
 
 func (f Filter) matches(e *ociindex.Entry) bool {

@@ -351,7 +351,10 @@ func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 }
 
 func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
-	into := func(d ociindex.Descriptor, env string) ociindex.Descriptor { d.Annotations[ociindex.AnnEnvironment] = env; return d }
+	into := func(d ociindex.Descriptor, env string) ociindex.Descriptor {
+		d.Annotations[ociindex.AnnEnvironment] = env
+		return d
+	}
 	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {
 		"1.0.0": desc("a1", "contract", "published", "ci", "payments", "", now.Add(-3*time.Hour)),
 		"r1":    into(desc("r1", "decision", "approved", "alice", "payments", dig("a1"), now.Add(-2*time.Hour)), "test"),

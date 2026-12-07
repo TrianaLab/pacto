@@ -179,13 +179,9 @@ type CostResult struct {
 // Cost answers actual spend by q.By (service when empty) over q.Window,
 // most expensive first in the first currency, paged.
 func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
-	by := cmp.Or(cq.By, CostByService)
-	if !slices.Contains(CostDimensions, by) {
-		return nil, fmt.Errorf("no cost dimension %q: use one of %v", by, CostDimensions)
-	}
-	window := cmp.Or(cq.Window, CostWindows[0])
-	if !slices.Contains(CostWindows, window) {
-		return nil, fmt.Errorf("no cost window %q: use one of %v", window, CostWindows)
+	by, window, err := cq.dimensionAndWindow()
+	if err != nil {
+		return nil, err
 	}
 	rows := map[string]map[string]float64{}
 	unknown := map[string]bool{}
@@ -199,7 +195,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	srcs, completeness := q.costSources()
 	for _, r := range q.snap.Spend {
-		if r.Window != window || len(cq.Owners) > 0 && (r.ServiceKey == "" || !slices.Contains(cq.Owners, ownerInfo(q.snap.Services[r.ServiceKey].Owner).Owner)) {
+		if r.Window != window || !q.costOwned(cq.Owners, r) {
 			continue
 		}
 		if s := srcs[r.Source]; s != nil {
@@ -236,6 +232,26 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 		out.Sources = append(out.Sources, *srcs[id])
 	}
 	return out, nil
+}
+
+// dimensionAndWindow is the query's dimension and window, their defaults when
+// empty, or an error naming the valid ones.
+func (cq CostQuery) dimensionAndWindow() (by, window string, err error) {
+	by = cmp.Or(cq.By, CostByService)
+	if !slices.Contains(CostDimensions, by) {
+		return "", "", fmt.Errorf("no cost dimension %q: use one of %v", by, CostDimensions)
+	}
+	window = cmp.Or(cq.Window, CostWindows[0])
+	if !slices.Contains(CostWindows, window) {
+		return "", "", fmt.Errorf("no cost window %q: use one of %v", window, CostWindows)
+	}
+	return by, window, nil
+}
+
+// costOwned reports whether r falls in the owners filter: every record with
+// no filter, else only a service's whose owner is one of owners.
+func (q *Query) costOwned(owners []string, r SpendRecord) bool {
+	return len(owners) == 0 || r.ServiceKey != "" && slices.Contains(owners, ownerInfo(q.snap.Services[r.ServiceKey].Owner).Owner)
 }
 
 // note records that the source answered r: its window and currency.

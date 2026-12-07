@@ -900,23 +900,16 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	_, org := orgByName(req.Stage)
 	org = org || req.Stage == wavesService || req.Stage == budgetService // their revisions are synthetic too (source_delivery_waves.go)
 	if org && (spec.Type == delivery.TypePromote || spec.Type == delivery.TypeAutonomy) {
-		ctx := context.Background()
-		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer}
-		in.Status.Proposal = d.proposal(st)
-		if spec.Type == delivery.TypeAutonomy { // a level change judges the revision that runs
-			in.From = d.Describe(ctx, st, st.Status.Pointer)
-			in.To = in.From
-		} else {
-			in.From, in.To = d.Describe(ctx, st, spec.Params.From), d.Describe(ctx, st, spec.Params.To)
-		}
-		in.Snapshot, _ = delivery.Snapshot(ctx, nil, nil, []delivery.Revision{in.From, in.To}, d.clock(), delivery.Members{})
-		if up := st.Spec.Candidates.UpstreamStage; up != nil {
-			if u := d.stage(cmpOr(up.Namespace, req.Namespace), up.Name); u != nil {
-				in.Upstream = &u.Status
-			}
-		}
-		return delivery.PlanFor(ctx, in), spec, nil
+		return d.orgPlan(req, spec, st, actor), spec, nil
 	}
+	pl, err := d.beatPlan(req, spec, st, actor, org)
+	return pl, spec, err
+}
+
+// beatPlan plans a story service's operation as a live story beat over the
+// Stage as it is now; a rollback or a restore that names no story version is
+// the promoter's own plan.
+func (d *demoDelivery) beatPlan(req delivery.Request, spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona, org bool) (delivery.Plan, error) {
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
 		Running: map[string]string{}, Verified: map[string][]string{}, Uncontracted: uncontracted[stageKey(req.Namespace, req.Stage)]}
@@ -924,13 +917,13 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	// over the Stage as it is now, as a day-2 operation's.
 	if t, _ := delivery.TypeByID(spec.Type); (spec.Type == delivery.TypeRollback || t.Facet == delivery.FacetRestore) && (b.To == "" || org) {
 		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Running: st.Status.Pointer,
-			Class: actor.Class(), Now: d.clock()}), spec, nil
+			Class: actor.Class(), Now: d.clock()}), nil
 	}
 	beatOf(&b, spec, st)
 	d.surroundings(&b, req)
 	in, err := b.PlanInput(context.Background())
 	if err != nil {
-		return delivery.Plan{}, spec, dashboard.Refuse(http.StatusBadRequest, refusal.Unplannable, err.Error())
+		return delivery.Plan{}, dashboard.Refuse(http.StatusBadRequest, refusal.Unplannable, err.Error())
 	}
 	in.Spec, in.Stage, in.Status = spec, st.Spec, st.Status
 	in.Status.Proposal = d.proposal(st)
@@ -940,7 +933,28 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	if inspectedStages[stageKey(req.Namespace, req.Stage)] {
 		in.InspectManifests, in.Manifests = true, func(context.Context) delivery.ManifestInspection { return inspectedWorkload(st) }
 	}
-	return delivery.PlanFor(context.Background(), in), spec, nil
+	return delivery.PlanFor(context.Background(), in), nil
+}
+
+// orgPlan is the promoter's plan of a promote or a level change of a
+// generated service, judged from the revisions Describe reads.
+func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
+	ctx := context.Background()
+	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer}
+	in.Status.Proposal = d.proposal(st)
+	if spec.Type == delivery.TypeAutonomy { // a level change judges the revision that runs
+		in.From = d.Describe(ctx, st, st.Status.Pointer)
+		in.To = in.From
+	} else {
+		in.From, in.To = d.Describe(ctx, st, spec.Params.From), d.Describe(ctx, st, spec.Params.To)
+	}
+	in.Snapshot, _ = delivery.Snapshot(ctx, nil, nil, []delivery.Revision{in.From, in.To}, d.clock(), delivery.Members{})
+	if up := st.Spec.Candidates.UpstreamStage; up != nil {
+		if u := d.stage(cmpOr(up.Namespace, req.Namespace), up.Name); u != nil {
+			in.Upstream = &u.Status
+		}
+	}
+	return delivery.PlanFor(ctx, in)
 }
 
 // promoterPlan is the promoter's own plan of a day-2 operation, a pause or a

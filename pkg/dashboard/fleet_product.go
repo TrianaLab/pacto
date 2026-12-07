@@ -152,7 +152,7 @@ func (in *fleetEntitiesInput) kinds() []string {
 		return in.Kinds
 	case in.Consumable:
 		return []string{string(fleet.KindOffering)}
-	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked:
+	case in.serviceOnly():
 		return []string{string(fleet.KindService)}
 	case in.Class != "" || in.OutsideContract:
 		// class and outsideContract apply only to external systems, as on the CLI and MCP.
@@ -169,6 +169,11 @@ func (in *fleetEntitiesInput) kinds() []string {
 		return out
 	}
 	return nil
+}
+
+// serviceOnly reports whether in sets a filter that applies only to services.
+func (in *fleetEntitiesInput) serviceOnly() bool {
+	return in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked
 }
 
 func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fleetEntitiesOutput, error) {

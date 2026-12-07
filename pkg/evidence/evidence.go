@@ -345,8 +345,6 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
-	case len(p.Mismatches) > MaxProvisionMismatches:
-		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage && p.Wrap != WrapValuesUnobservable:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
@@ -355,10 +353,8 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err
 	}
-	for _, m := range p.Mismatches {
-		if len(m) > 253 || !mismatchPath.MatchString(m) {
-			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
-		}
+	if err := validProvisionMismatches(p.Mismatches); err != nil {
+		return err
 	}
 	if p.Cluster != nil {
 		if err := p.Cluster.Validate(); err != nil {
@@ -366,6 +362,20 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionMismatches bounds a provisioning report's mismatches: at most
+// MaxProvisionMismatches dot paths, with no value.
+func validProvisionMismatches(ms []string) error {
+	if len(ms) > MaxProvisionMismatches {
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(ms), MaxProvisionMismatches)
+	}
+	for _, m := range ms {
+		if len(m) > 253 || !mismatchPath.MatchString(m) {
+			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
+	}
+	return nil
 }
 
 // validProvisionReason bounds a provisioning report's reason: printable text

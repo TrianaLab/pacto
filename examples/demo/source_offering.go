@@ -302,12 +302,7 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	}
 	declared := demoDeclaredOfferings[c.Name]
 	v, verr := semver.StrictNewVersion(c.Version)
-	// A start other than an inferred offering (a starter, a catalog of
-	// your own, a running release) names no source this tab read.
-	from := ""
-	if c.Start != nil && c.Start.Inferred != nil {
-		from = c.Start.Inferred.String()
-	}
+	from := inferredStart(c)
 	x, ok := demoOfferingSources()[from]
 	var doc any
 	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
@@ -343,6 +338,16 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	producers := fmt.Appendf(nil, "observed:\n  name: %q\n  detection: %q\n", c.Name, c.Start.Inferred.String())
 	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf(text + string(record)),
 		Files: map[string][]byte{block.ProducersFile: producers}}, nil
+}
+
+// inferredStart is the inferred offering c starts from, or "": a start other
+// than an inferred offering (a starter, a catalog of your own, a running
+// release) names no source this tab read.
+func inferredStart(c block.Change) string {
+	if c.Start != nil && c.Start.Inferred != nil {
+		return c.Start.Inferred.String()
+	}
+	return ""
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published
