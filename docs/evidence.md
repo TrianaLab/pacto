@@ -224,11 +224,9 @@ The ingestion host mounts five endpoints under `/api/evidence/v1`.
 |---------------|---------|---------|
 | `POST /api/evidence/v1/envelopes` | Accept, verify, de-duplicate, evaluate and store one envelope. | `202 Accepted` with `{ id, compliance, findings, acceptedAt }` |
 | `GET /api/evidence/v1/health` | Liveness. Independent of the registry. | `200 OK` with `{ "status": "ok" }` |
-| `GET /api/evidence/v1/ready` | Readiness. `503` until every exact subject resolves (a live manifest check, shared by the calls of the same 5 seconds), every subject prefix's ledger can be listed and each registry holding a subject has been probed once. A prefix whose ledger is empty is probed at its first commit. | `200 OK` with `{ "status": "ready" }` |
+| `GET /api/evidence/v1/ready` | Readiness. `503` until every exact subject resolves (a live manifest check, shared for 5 seconds), every subject prefix's ledger can be listed and each registry holding a subject has been probed once. A prefix whose ledger is empty is probed at its first commit. | `200 OK` with `{ "status": "ready" }` |
 | `GET /api/evidence/v1/producers` | List the trusted producer ids the host advertises, the reporting adapters and the producers granted a contribution repository, each with its public keys. | `200 OK` with `{ "producers": [ … ], "adapters": [ … ], "contributors": [ { "producer", "repository", "keys": [ { "keyId", "publicKey" } ] } ] }`; `adapters` and `contributors` are left out when empty |
 | `GET /api/evidence/v1/targets` | The latest accepted report per target for a read-only HTTP evidence source, plus the latest provisioning reports. | `200 OK` with the versioned targets DTO: schema `pacto.dev/evidence-source/v6` when it carries `extensions` (extension capability reports), `pacto.dev/evidence-source/v5` when it carries a cluster, `pacto.dev/evidence-source/v4` when it carries `usage` records, `pacto.dev/evidence-source/v3` when it carries `provisioning` records, `pacto.dev/evidence-source/v2` otherwise |
-
-`/ready` and `/targets` read the registry at most once every 5 seconds and share that read between concurrent callers; an accepted envelope starts a new read. The server checks a posted envelope's signature before it reads the registry, so an unsigned body costs no registry request.
 
 The targets endpoint takes no authentication and lists contract references,
 producers and the external references of provisioned resources. Keep it behind
@@ -264,9 +262,9 @@ records share one bound, and a response cut by it sets `truncated`.
 | **Writer concurrency** | Single active writer: one replica, `Recreate` rollout strategy. Registry offers no compare-and-set. Commit: verify, mutex, read every subject's records, rebuild replay state, check replay globally, probe, record the subject in the ledger, publish, confirm, return `202`. State re-derived from registry. |
 | **Retention and GC** | Pacto never deletes evidence. Retention, backup and GC are registry responsibilities. Exclude referrers of contract manifests from GC policies that prune untagged manifests. A deleted revision never blocks writes. Its referrers go with it, while its tagged records outlive it. A ledger reads at most 100,000 tags; past that it is unreadable and every write is `503`. Retention may delete old `evidence-<hash>-<12 hex>` record tags as long as it keeps the newest per producer and per target; keep every anchor tag and every `-native` marker tag. |
 
-**Registry write access is evidence write access.** The signature is checked once at ingestion; the read path does not re-verify it. It reads a stored record only when the trust store admits it now: its key is listed, names the record's producer and may report on the record's contract repository (`allowedContractRepos`). A record dated in the future is skipped, and a target is kept apart per contract repository. A writer to one repository under a subject prefix therefore controls only the evidence a trusted key may report there; a record of a key you remove from the trust store stops being read. A malformed artifact on a revision only a ledger names blocks writes to that revision alone.
+**Registry write access is evidence write access.** The signature is checked once at ingestion; reads admit a record only while the trust store allows it ([Reading evidence back](evidence-storage.md#reading-evidence-back)).
 
-**Readiness and partial state.** Writes fail closed when reads are incomplete, except for a malformed artifact on another ledger-named revision.
+**Readiness and partial state.** Writes fail closed when reads are incomplete.
 
 | State | Meaning | `/ready` | `/targets` |
 |-------|---------|----------|------------|
