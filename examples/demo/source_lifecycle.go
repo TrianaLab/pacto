@@ -7,9 +7,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
+
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -38,15 +43,84 @@ func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan,
 // current is the contract text of the current revision of the service c
 // names, nil when the tab holds none.
 func (p demoServicePlanner) current(c block.Change) []byte {
+	if b := p.bundle(c); b != nil {
+		return b.RawYAML
+	}
+	return nil
+}
+
+// bundle is the bundle of the current revision of the service c names,
+// nil when the tab holds none.
+func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if p.q == nil {
 		return nil
 	}
 	key, ok := demoServiceKey(p.q(), c.Name)
 	rev := p.q().ProviderCurrentRevision(key)
-	if !ok || rev == nil || p.byRef[rev.ResolvedRef] == nil {
+	if !ok || rev == nil {
 		return nil
 	}
-	return p.byRef[rev.ResolvedRef].RawYAML
+	return p.byRef[rev.ResolvedRef]
+}
+
+// bindingDraft is the next patch of the offering c names with the binding
+// paths c sets (block.OfferingEditPaths) written on its producers.yaml,
+// drafted from the fleet's current revision as the app's binding planner
+// drafts it from the newest published one.
+func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
+	b := p.bundle(c)
+	if b == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to bind")
+	}
+	files := adapterkit.FilesOf(b.FS)
+	v, err := semver.NewVersion(b.Contract.Service.Version)
+	if err == nil {
+		files[contractFile], err = producer.SetYAML(b.RawYAML, []string{"service", "version"}, v.IncPatch().String())
+	}
+	if err == nil {
+		files[producer.OfferingFile], err = producer.EditBinding(files[producer.OfferingFile], c.Edit.Set)
+	}
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
+	}
+	// ponytail: only the pin of each adapter is judged; the app also judges coverage and conformance, add both if the demo binds more
+	b2, err := producer.ParseBinding(files[producer.OfferingFile])
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
+	}
+	refs := b2.AdapterRefs()
+	if _, ok := refs["adapter"]; !ok {
+		refs["adapter"] = ""
+	}
+	for _, at := range slices.Sorted(maps.Keys(refs)) {
+		if !strings.Contains(refs[at], "@sha256:") {
+			return block.Plan{}, refusal.New(refusal.BlockRefNotPinned, "edit."+at, "the adapter at "+at+" names no digest: bind an adapter reference pinned to its digest")
+		}
+	}
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// editsBinding says c sets a path of an offering's binding rather than
+// its contract (a summary, an owner or a dropped dependency).
+func editsBinding(c block.Change) bool {
+	if c.Kind != block.KindOffering || !editsContract(c) {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if !slices.Contains(block.ContractEditPaths, k) && !strings.HasPrefix(k, "dependencies.") {
+			return true
+		}
+	}
+	return false
+}
+
+// filesDigest names a plan by every file it writes, in path order.
+func filesDigest(files map[string][]byte) string {
+	var all strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(files)) {
+		all.WriteString(k + "\n" + string(files[k]) + "\n")
+	}
+	return digestOf(all.String())
 }
 
 func (demoServicePlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
@@ -71,11 +145,12 @@ func demoUses(q func() *fleet.Query) func(context.Context, block.Kind, block.Ref
 // demoServiceKey is the key of the contracted service the fleet q names
 // name, the first by key when two domains share it: the tab's services sit
 // in the default domain and one story domain, never under the registry a
-// change names.
+// change names. A catalog interface or adapter is no service: postgresql
+// names the offering, never the interface it implements.
 func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
 	var keys []fleet.ServiceKey
 	for k, s := range q.SnapshotForSerialization().Services {
-		if s.Name == name && !s.Inferred() {
+		if s.Name == name && !s.Inferred() && s.Canonical == "" {
 			keys = append(keys, k)
 		}
 	}
@@ -104,23 +179,28 @@ func editsContract(c block.Change) bool {
 }
 
 func (p demoContractEdits) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if !editsContract(c) {
+	switch {
+	case editsBinding(c):
+		return p.edits.bindingDraft(c)
+	case !editsContract(c):
 		return p.Planner.Plan(ctx, c)
 	}
 	pl, err := p.edits.Plan(ctx, c)
 	if i := slices.IndexFunc(p.held, func(b block.Block) bool { return b.Kind == c.Kind && b.Name == c.Name }); err == nil && i >= 0 {
 		files := maps.Clone(p.held[i].Files)
 		maps.Copy(files, pl.Files)
-		var all strings.Builder
-		for _, k := range slices.Sorted(maps.Keys(files)) {
-			all.WriteString(k + "\n" + string(files[k]) + "\n")
-		}
-		pl.Files, pl.IntentDigest = files, digestOf(all.String())
+		pl.Files, pl.IntentDigest = files, filesDigest(files)
 	}
 	return pl, err
 }
 
+// demoBindingNoPublish is why the tab publishes no binding it planned.
+const demoBindingNoPublish = "the demo publishes an offering binding only with a person's signature, and nobody signs in the demo"
+
 func (p demoContractEdits) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	if editsBinding(pl.Change) {
+		return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoBindingNoPublish)
+	}
 	if editsContract(pl.Change) {
 		return p.edits.Publish(ctx, pl, a)
 	}
