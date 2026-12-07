@@ -38,6 +38,15 @@
 #     a delivery.recorder.trust whose requirePostQuantum lists record, refuses
 #     to start with an Ed25519 key and runs once its key Secret holds an
 #     ML-DSA-65 key from pacto key generate (sec-c P13b).
+#   member_handoff_outside_placement_refused: the hub's Crossplane adapter
+#     (the crossplane-adapter binary built from the working tree, run against
+#     this cluster) reads two hand-off intents, each signed by the member
+#     recorder key the hub trusts for that member's stream: one creates a
+#     claim in a namespace the hub's verified placement does not give the
+#     member (HandoffOutOfScope), the other names an offering outside the
+#     hub's registry (HandoffRepositoryNotAllowed). Both are refused, the seq
+#     is still recorded and nothing is written in either namespace (sec-c
+#     p12 F14).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -369,6 +378,63 @@ case_operator_post_quantum_records() {
   ok operator_post_quantum_records requirePostQuantum
 }
 
+case_member_handoff_outside_placement_refused() {
+  section "member_handoff_outside_placement_refused"
+  local work hub out log key=sec-handoff-adapter-key state=sec-handoff-adapter-state pid
+  work="$(mktemp -d)"
+  log="$work/adapter.log"
+  hub="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
+  for n in sec-handoff sec-handoff-other; do
+    kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+  # The adapter lists the XRDs before it reads an intent: serve the kind
+  # (no Crossplane, no XRD), so the run reaches the hand-off checks.
+  kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: compositeresourcedefinitions.apiextensions.crossplane.io}
+spec:
+  group: apiextensions.crossplane.io
+  scope: Cluster
+  names: {kind: CompositeResourceDefinition, plural: compositeresourcedefinitions, listKind: CompositeResourceDefinitionList}
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+YAML
+  kubectl wait --for=condition=Established --timeout=60s crd/compositeresourcedefinitions.apiextensions.crossplane.io >/dev/null \
+    || fail "the XRD kind is not served"
+  ( cd "$_PACTO_ROOT" && CGO_ENABLED=0 go build -o "$work/hostile" ./tests/acceptance/kind/hostile ) || fail "building the hostile helper failed"
+  ( cd "$_PACTO_ROOT/integrations/kubernetes" && CGO_ENABLED=0 go build -o "$work/crossplane-adapter" ./cmd/crossplane-adapter ) \
+    || fail "building the crossplane-adapter failed"
+  mkdir -p "$work/trust"
+  out="$("$work/hostile" handoff "$work/trust" "127.0.0.1:${LOCAL_REG_PORT}/acme/provision-records" "$hub" "127.0.0.1:${LOCAL_REG_PORT}/acme" 2>&1)" \
+    || fail "pushing the members' hand-off intents failed: $out"
+  kubectl -n "$NS" create secret generic "$key" --from-file=key.pem="$work/trust/key.pem" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$NS" create configmap "$state" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  "$work/crossplane-adapter" --records-repository "127.0.0.1:${LOCAL_REG_PORT}/acme/provision-records" --records-trust "$work/trust" \
+    --registry "127.0.0.1:${LOCAL_REG_PORT}/acme" --key-secret "$key" --state-configmap "$state" --namespace "$NS" --interval 3s >"$log" 2>&1 &
+  pid=$!
+  handoffs_judged() { grep -qF HandoffOutOfScope "$log" && grep -qF HandoffRepositoryNotAllowed "$log"; }
+  eventually 40 handoffs_judged || { kill "$pid" 2>/dev/null; fail "the adapter did not refuse both hand-offs: $(tail -n 40 "$log")"; }
+  # Each refused intent still moves its member's seq, so it is never retried.
+  eventually 20 sh -c "[ \"\$(kubectl -n $NS get configmap $state -o json | jq '.data // {} | length')\" -ge 2 ]" \
+    || { kill "$pid" 2>/dev/null; fail "the refused hand-offs left no seq: $(kubectl -n "$NS" get configmap "$state" -o yaml)"; }
+  kill "$pid" 2>/dev/null || true
+  grep -F 'sec-handoff-other' "$log" | grep -qF HandoffOutOfScope || fail "the out-of-placement refusal does not name the namespace: $(tail -n 40 "$log")"
+  grep -F 'evil.example.com' "$log" | grep -qF HandoffRepositoryNotAllowed || fail "the foreign-offering refusal does not name the repository: $(tail -n 40 "$log")"
+  # The refusal is the only line that names the foreign registry: no pull, dial or lookup of it.
+  out="$(grep -F evil.example.com "$log" | grep -vF HandoffRepositoryNotAllowed || true)"
+  [ -z "$out" ] || fail "the adapter reached the foreign registry: $out"
+  out="$(kubectl get all,configmaps,secrets -n sec-handoff -o name 2>/dev/null | grep -vE '^(configmap/kube-root-ca.crt)$' || true)"
+  [ -z "$out" ] || fail "a refused hand-off wrote in sec-handoff: $out"
+  out="$(kubectl get all,configmaps,secrets -n sec-handoff-other -o name 2>/dev/null | grep -vE '^(configmap/kube-root-ca.crt)$' || true)"
+  [ -z "$out" ] || fail "a refused hand-off wrote in sec-handoff-other: $out"
+  kubectl delete crd compositeresourcedefinitions.apiextensions.crossplane.io --wait=false >/dev/null
+  ok member_handoff_outside_placement_refused "HandoffOutOfScope HandoffRepositoryNotAllowed"
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
@@ -376,6 +442,7 @@ case_spec_verify_edit_refused
 case_no_canary_in_logs
 case_post_quantum_trust_rule
 case_operator_post_quantum_records
+case_member_handoff_outside_placement_refused
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo

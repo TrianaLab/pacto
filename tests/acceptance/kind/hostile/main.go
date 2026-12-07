@@ -6,6 +6,10 @@
 //	                       which paths reached it.
 //	hostile resolve NAME   print the addresses NAME resolves to, one per line,
 //	                       so the scenario can wait on the cluster DNS answer.
+//	hostile handoff DIR RECORDS HUB REGISTRY
+//	                       write a hub adapter's trust and key under DIR and
+//	                       push two member hand-off intents to RECORDS that
+//	                       the hub's placement and registry refuse (handoff).
 //
 // ponytail: only the roles a live case uses; the slow, huge and redirecting
 // provider and the federation child come with the cases that need them.
@@ -29,8 +33,11 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) == 5 && args[0] == "handoff" {
+		return handoff(context.Background(), args[1], args[2], args[3], args[4])
+	}
 	if len(args) != 2 {
-		return fmt.Errorf("usage: hostile sink ADDR | hostile resolve NAME")
+		return fmt.Errorf("usage: hostile sink ADDR | hostile resolve NAME | hostile handoff DIR RECORDS HUB REGISTRY")
 	}
 	switch args[0] {
 	case "sink":
