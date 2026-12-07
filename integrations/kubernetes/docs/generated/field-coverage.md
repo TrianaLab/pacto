@@ -83,7 +83,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `interface.conditions` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.conditions[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates` | `static-only` | - | - | - | SCHEMA_VIOLATION |
-| `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
 | `interface.creates[].group` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates[].kind` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interfaces` | `not-applicable` | - | - | - | PARSE_ERROR when not a list |
@@ -945,10 +945,10 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Meaning | One group, and optionally kind, an adapter may compose. |
 | Runtime | `static-only` |
 | Evidence | none: Pacto reads it from the bundle; the conformance kit and the provider adapter read it from release C on |
-| Rule | schema: group required |
-| Outcomes | SCHEMA_VIOLATION |
+| Rule | schema: group required; a core Secret is refused, since a Secret comes through outputs.keys |
+| Outcomes | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
 | Limitations | the provider adapter and the conformance kit read it from later phases of release C |
-| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/invalid` |
+| Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.creates[]/core-secret` |
 
 ### `interface.creates[].group`
 
