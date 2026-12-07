@@ -436,3 +436,12 @@ type AdoptionList struct {
 	Unlisted     []string      `json:"unlisted,omitempty" doc:"The kinds and namespaces you may not list; their objects are left out"`
 	Reason       string        `json:"reason,omitempty" doc:"Why the list is empty or unknown"`
 }
+
+// GateRemovedReason is the gate reason of an object whose gate annotation
+// was removed while Pacto gated it: the removal is a finding, never a pass,
+// attributed to who, the manager that last wrote the object's annotations
+// (SEC-C-019).
+func GateRemovedReason(who string) string {
+	return "GateRemoved: the " + AnnotationGate + " annotation was removed, last written by " + cmp.Or(who, "an unknown manager") +
+		"; the object no longer waits on the impact gate"
+}

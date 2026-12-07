@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -462,8 +463,18 @@ func TestAdoptionsRefreshArgoOncePerGateValue(t *testing.T) {
 		t.Fatalf("refreshed twice for the same gate value: %v", patches)
 	}
 	edit(func(anns map[string]string) { delete(anns, core.AnnotationGate) })
+	// SEC-C-019: the removal is recorded in the signed statement, never a
+	// silent pass, then the object reads observe as any other.
+	removed := e.p.adoptions(context.Background(), at("10:00")).Adoptions
+	if !slices.ContainsFunc(removed, func(a core.Adoption) bool {
+		return a.Object.Name == "payments" && a.Step == core.AdoptionObserve && strings.HasPrefix(a.GateReason, "GateRemoved:")
+	}) {
+		t.Fatalf("the gate's removal is not recorded: %+v", removed)
+	}
 	cycle()
-	cycle()
+	if again := e.p.adoptions(context.Background(), at("10:00")).Adoptions; slices.ContainsFunc(again, func(a core.Adoption) bool { return a.Object.Name == "payments" }) {
+		t.Fatalf("the removal is recorded once: %+v", again)
+	}
 	if len(patches) != 2 || patches[1] != `payments {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}` {
 		t.Fatalf("patches %v", patches)
 	}

@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	opdelivery "github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -143,7 +144,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	nsAt, nsSelected := selectedNS[o.Namespace]
 	step, by, r := core.ParseDeclaration(o, u.GetAnnotations(), selected, nsSelected)
 	if step == core.AdoptionObserve {
-		return core.Adoption{}, false
+		return p.gateRemoved(kind, o, u, asOf)
 	}
 	a := core.Adoption{Object: o, Step: step, DeclaredBy: by, Refusal: r, AsOf: asOf,
 		Gate: core.GateVerdictUnverified, GateReason: string(core.GateVerdictUnverified)}
@@ -163,6 +164,26 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	}
 	p.argoVerdict(ctx, &a, u, declaredAt)
 	return a, true
+}
+
+// gateRemoved is the record of u, which declares no step any more, when it
+// left the gate since the operator last saw it (SEC-C-019): an Application
+// still carrying the refresh mark the operator wrote for its gate value, or
+// a Flux object whose hold the Flux gate just lifted. The removal is a
+// finding in the signed statement, attributed to the manager that last
+// wrote the annotations; false when u never held a gate.
+// ponytail: listed in the cycle that sees the removal only; a durable
+// history is the signed statements themselves.
+func (p *TargetPublisher) gateRemoved(kind string, o core.DeclaredObject, u unstructured.Unstructured, asOf string) (core.Adoption, bool) {
+	if kind != core.KindApplication {
+		a, ok := p.fluxGate(o)
+		return a, ok && a.Step == core.AdoptionObserve
+	}
+	if u.GetAnnotations()[core.AnnotationGateRefreshed] == "" {
+		return core.Adoption{}, false
+	}
+	return core.Adoption{Object: o, Step: core.AdoptionObserve, AsOf: asOf, Gate: core.GateVerdictUnverified,
+		GateReason: core.GateRemovedReason(opdelivery.AnnotationsWriter(u.GetManagedFields()))}, true
 }
 
 // refreshOnGateChange asks Argo CD for a hard refresh of the live

@@ -141,10 +141,14 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 	if step == delivery.AdoptionObserve {
 		// The declaration was removed: removing it reverts, so Pacto's own
 		// hold is lifted and nothing else is touched.
-		if held != "" {
-			g.write(ctx, u, o, lift)
+		if held == "" {
+			return delivery.Adoption{}, false
 		}
-		return delivery.Adoption{}, false
+		g.write(ctx, u, o, lift)
+		// The removal lifted a hold: it is recorded, attributed to whoever
+		// last wrote the object's annotations (SEC-C-019).
+		return delivery.Adoption{Object: o, Step: step, AsOf: now.Format(time.RFC3339), Gate: delivery.GateVerdictUnverified,
+			GateReason: delivery.GateRemovedReason(AnnotationsWriter(u.GetManagedFields()))}, true
 	}
 	a := delivery.Adoption{Object: o, Step: step, DeclaredBy: by, Refusal: r, AsOf: now.Format(time.RFC3339)}
 	a.Gate = judge.Verdict(ctx, o)
@@ -242,4 +246,16 @@ func ReadJudge(ctx context.Context, r client.Reader, now time.Time) *delivery.Ga
 		}
 	}
 	return delivery.NewGateJudge(ctx, pactos, tracking, err, now)
+}
+
+// AnnotationsWriter is the manager whose managedFields entry last wrote the
+// object's metadata.annotations, "" when no entry says.
+func AnnotationsWriter(entries []metav1.ManagedFieldsEntry) string {
+	who, at := "", time.Time{}
+	for _, e := range entries {
+		if e.Time != nil && e.FieldsV1 != nil && e.Time.After(at) && strings.Contains(string(e.FieldsV1.GetRawBytes()), `"f:annotations"`) {
+			who, at = e.Manager, e.Time.Time
+		}
+	}
+	return who
 }
