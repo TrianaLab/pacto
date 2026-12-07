@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -216,5 +217,88 @@ func TestInstallationsFindsChildServices(t *testing.T) {
 	}
 	if _, err := q.InstallationDetail(InstallationQuery{Installation: "eu", Service: "nope"}); err == nil {
 		t.Fatal("detail of an absent service")
+	}
+}
+
+// TestFederationAnswerBoundedAtIngest: a compromised child's answer is
+// bounded across its whole subtree when it is read: services together at
+// MaxFederatedServices, children per answer, answers per subtree, depth, and
+// every string, and the re-served answer stays within the same bounds
+// (sec-c p12 F3).
+func TestFederationAnswerBoundedAtIngest(t *testing.T) {
+	long := strings.Repeat("x", maxFederationString+1)
+	svc := func(n int) []FederatedService {
+		out := make([]FederatedService, n)
+		for i := range out {
+			out[i] = FederatedService{Name: fmt.Sprintf("s%d", i), Status: "Compliant"}
+		}
+		return out
+	}
+	// A chain deeper than the bound, each level with services.
+	deep := FederationAnswer{Installation: "d9", Services: svc(1)}
+	for i := 8; i >= 1; i-- {
+		deep = FederationAnswer{Installation: fmt.Sprintf("d%d", i), Services: svc(1), Children: []FederationAnswer{deep}}
+	}
+	wide := make([]FederationAnswer, maxFederationChildren+10)
+	for i := range wide {
+		wide[i] = FederationAnswer{Installation: fmt.Sprintf("w%d", i), Completeness: CompletenessComplete, Services: svc(MaxFederatedServices / 50)}
+	}
+	child := FederationAnswer{Installation: long, Version: long, Completeness: "hostile", Refused: "Whatever",
+		Services: append(svc(3), FederatedService{Name: long}, FederatedService{Domain: long, Name: "d"}, FederatedService{Name: "st", Status: long}),
+		Children: append([]FederationAnswer{deep}, wide...)}
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:c", SourceKindInstallation, &Collection{Installation: &child})))
+	got := q.snap.Installations[0].FederationAnswer
+	var services, nodes, depth int
+	var walk func(a FederationAnswer, d int)
+	walk = func(a FederationAnswer, d int) {
+		nodes++
+		services += len(a.Services)
+		depth = max(depth, d)
+		if len(a.Children) > maxFederationChildren {
+			t.Errorf("%s has %d children", a.Installation, len(a.Children))
+		}
+		for _, s := range a.Services {
+			if len(s.Name) > maxFederationString || len(s.Domain) > maxFederationString || len(s.Status) > maxFederationString {
+				t.Errorf("a long string survived: %q", s.Name)
+			}
+		}
+		for _, c := range a.Children {
+			walk(c, d+1)
+		}
+	}
+	walk(got, 1)
+	if services > MaxFederatedServices || nodes > maxFederationNodes || depth > MaxFederationDepth+1 {
+		t.Fatalf("services %d, nodes %d, depth %d", services, nodes, depth)
+	}
+	if got.Installation != "" || got.Version != "" || got.Completeness != CompletenessPartial || got.Refused != "" || !got.Truncated || len(got.Services) != 4 || got.Services[3].Status != "" {
+		t.Fatalf("%+v", got.Services)
+	}
+	stub := got.Children[0]
+	for range MaxFederationDepth - 1 {
+		stub = stub.Children[0]
+	}
+	if stub.Refused != refusal.FederationDepthExceeded || stub.Services != nil || stub.Children != nil {
+		t.Fatalf("past the depth bound: %+v", stub)
+	}
+	// The answer this installation re-serves to its own parent is bounded too.
+	a := q.Federation("self", "5.0.0", nil)
+	nodes, services, depth = 0, 0, 0
+	walk(FederationAnswer{Services: a.Services, Children: a.Children}, 0)
+	if services > MaxFederatedServices || nodes > maxFederationNodes+1 {
+		t.Fatalf("re-served: services %d, nodes %d", services, nodes)
+	}
+	// Many children each at the bound still share one budget when re-served.
+	many := make([]Source, 3)
+	for i := range many {
+		c := FederationAnswer{Installation: fmt.Sprintf("c%d", i), Completeness: CompletenessComplete, Services: svc(MaxFederatedServices)}
+		many[i] = NewMemorySource(fmt.Sprintf("pacto-installation:c%d", i), SourceKindInstallation, &Collection{Installation: &c})
+	}
+	a = NewQuery(buildProviders(t, many...)).Federation("self", "5.0.0", nil)
+	services = 0
+	for _, c := range a.Children {
+		services += len(c.Services)
+	}
+	if services > MaxFederatedServices {
+		t.Fatalf("re-served children carry %d services", services)
 	}
 }

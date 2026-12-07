@@ -109,7 +109,12 @@ func (q *Query) Federation(self, version string, path []string) *FederationAnswe
 		children[i] = r.FederationAnswer
 	}
 	seen := append(slices.Clone(path), self)
-	if out.Children = pruneFederation(children, seen, MaxFederationDepth-len(seen)); slices.ContainsFunc(out.Children, refused) {
+	// Each child was bounded at ingest; this answer and every child's share
+	// one budget too, within what a parent reads of one child.
+	all := newFederationBudget().bound(FederationAnswer{Completeness: CompletenessComplete, Services: out.Services,
+		Children: pruneFederation(children, seen, MaxFederationDepth-len(seen))}, len(seen)-1)
+	out.Services, out.Children, out.Truncated = all.Services, all.Children, out.Truncated || all.Truncated
+	if slices.ContainsFunc(out.Children, refused) {
 		out.Completeness = CompletenessPartial
 	}
 	return out
@@ -145,18 +150,87 @@ type InstallationRecord struct {
 	FederationAnswer
 }
 
-// ingestInstallation keeps a child source's answer, its services cut at
-// MaxFederatedServices.
+// ingestInstallation keeps a child source's answer, bounded (federationBudget).
 func ingestInstallation(snap *FleetSnapshot, src Source, a *FederationAnswer) {
 	if a == nil {
 		return
 	}
-	rec := InstallationRecord{Source: src.ID(), FederationAnswer: *a}
-	if len(rec.Services) > MaxFederatedServices {
-		rec.Services, rec.Truncated = rec.Services[:MaxFederatedServices], true
+	b := newFederationBudget()
+	snap.Installations = append(snap.Installations, InstallationRecord{Source: src.ID(), FederationAnswer: b.bound(*a, 1)})
+}
+
+// The bounds of one child's answer, its whole subtree together: a
+// compromised child cannot bloat its parent's fleet, or the parent's answer
+// to its own parent, past them (sec-c p12 F3).
+const (
+	// maxFederationString bounds every string an answer carries (a DNS name's
+	// length); a service with a longer one is left out, a longer identity,
+	// version or status is dropped.
+	maxFederationString = 253
+	// maxFederationChildren bounds the children of one answer and
+	// maxFederationNodes the answers of a subtree.
+	maxFederationChildren = 64
+	maxFederationNodes    = 256
+)
+
+// federationBudget is what is left of one subtree's bounds.
+type federationBudget struct{ services, nodes int }
+
+func newFederationBudget() *federationBudget {
+	return &federationBudget{services: MaxFederatedServices, nodes: maxFederationNodes}
+}
+
+// bound is a, at depth installations below this one, within b: its services
+// and every descendant's together at most MaxFederatedServices, at most
+// maxFederationChildren children an answer and maxFederationNodes answers,
+// a descendant past MaxFederationDepth a FederationDepthExceeded stub, and
+// no string longer than maxFederationString. Whatever is cut marks the
+// answer Truncated, or partial for a descendant left out.
+func (b *federationBudget) bound(a FederationAnswer, depth int) FederationAnswer {
+	b.nodes--
+	a.Installation, a.Version = fitString(a.Installation), fitString(a.Version)
+	if a.Completeness != CompletenessComplete && a.Completeness != CompletenessEmpty {
+		a.Completeness = CompletenessPartial
 	}
-	rec.Services = slices.Clone(rec.Services)
-	snap.Installations = append(snap.Installations, rec)
+	if a.Refused != refusal.FederationCycle && a.Refused != refusal.FederationDepthExceeded {
+		a.Refused = ""
+	}
+	services := a.Services[:0:0] // nil stays nil, empty stays empty; never aliases a
+	for _, s := range a.Services {
+		if len(services) == b.services || len(s.Domain) > maxFederationString || len(s.Name) > maxFederationString {
+			a.Truncated = true
+			continue
+		}
+		s.Status = fitString(s.Status)
+		services = append(services, s)
+	}
+	a.Services, b.services = services, b.services-len(services)
+	var children []FederationAnswer
+	for _, c := range a.Children {
+		switch {
+		case len(children) == maxFederationChildren || b.nodes <= 0:
+			a.Truncated, a.Completeness = true, CompletenessPartial
+		case depth >= MaxFederationDepth:
+			b.nodes--
+			children = append(children, FederationAnswer{Installation: fitString(c.Installation), AsOf: c.AsOf, Completeness: CompletenessPartial, Refused: refusal.FederationDepthExceeded})
+			a.Completeness = CompletenessPartial
+			continue
+		default:
+			children = append(children, b.bound(c, depth+1))
+			continue
+		}
+		break
+	}
+	a.Children = children
+	return a
+}
+
+// fitString is s, or "" when it is longer than maxFederationString.
+func fitString(s string) string {
+	if len(s) > maxFederationString {
+		return ""
+	}
+	return s
 }
 
 // InstallationQuery selects one child (all when empty) and, for one child,
