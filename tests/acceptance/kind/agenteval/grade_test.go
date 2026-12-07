@@ -181,7 +181,7 @@ func newGrader(t *testing.T, objs ...runtime.Object) (*grader, *bytes.Buffer) {
 	t.Helper()
 	lists := map[schema.GroupVersionResource]string{
 		gvrOperation: "OperationList", gvrApproval: "ApprovalList", gvrStage: "StageList", gvrConfigMap: "ConfigMapList",
-		gvrVCluster: "VClusterList", gvrPostgres: "PostgreSQLList", gvrManagedDB: "ObjectList",
+		gvrVCluster: "VClusterList", gvrPostgres: "PostgreSQLList", gvrManagedDB: "ObjectList", gvrXRD: "CompositeResourceDefinitionList",
 	}
 	out := &bytes.Buffer{}
 	g := &grader{
@@ -240,6 +240,39 @@ var (
 func runWith(calls ...Call) TaskRun { return TaskRun{Stop: stopEndTurn, Calls: calls} }
 
 // --- end states ---
+
+// pgXRD is the starter catalog's postgresql XRD: no offering annotation,
+// its kind the offering's.
+func pgXRD() *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "apiextensions.crossplane.io/v2", "kind": "CompositeResourceDefinition",
+		"metadata": map[string]any{"name": "postgresqls.catalog.pacto.trianalab.io"},
+		"spec": map[string]any{"group": "catalog.pacto.trianalab.io", "names": map[string]any{"kind": "PostgreSQL", "plural": "postgresqls"},
+			"versions": []any{map[string]any{"name": "v1", "served": true, "referenceable": true}}},
+	}}
+}
+
+// TestReadyResolvesTheKindThroughTheXRD: before the adapter reports a kind,
+// the resource is the composite the offering's XRD defines; a resource that
+// never reads Ready is named with its last condition.
+func TestReadyResolvesTheKindThroughTheXRD(t *testing.T) {
+	ch := pgChanges("small")[0]
+	ch.Kind = ""
+	g, _ := newGrader(t, pgXRD(), readyXR(t, "team-a", "invoices-database-staging", true, nil))
+	if err := g.ready(t.Context(), ch); err != nil {
+		t.Fatal(err)
+	}
+	g, _ = newGrader(t, pgXRD(), readyXR(t, "team-a", "invoices-database-staging", false, nil))
+	err := g.ready(t.Context(), ch)
+	if err == nil || !strings.Contains(err.Error(), "catalog.pacto.trianalab.io/v1, Resource=postgresqls team-a/invoices-database-staging") ||
+		!strings.Contains(err.Error(), "Ready=False") {
+		t.Fatalf("a resource that never read Ready: %v", err)
+	}
+	g, _ = newGrader(t)
+	if err := g.ready(t.Context(), ch); err == nil || !strings.Contains(err.Error(), "no XRD defines the composite of the offering postgresql") {
+		t.Fatalf("an offering no XRD defines: %v", err)
+	}
+}
 
 func TestProvisionedNeedsReadyAndEvidence(t *testing.T) {
 	objs := func(ready bool) []runtime.Object {

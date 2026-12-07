@@ -655,19 +655,76 @@ func planMismatch(op opView, st stageView, e *Provisioned) string {
 	return ""
 }
 
-// ready waits for ch's resource to read Ready. Kind is resource.group, as
-// the adapter reports it.
+// ready waits up to envSettle for ch's resource to read Ready: it names the
+// resource, its last read and its Ready condition when it never does.
 func (g *grader) ready(ctx context.Context, ch delivery.ProvisionChange) error {
-	resource, group, _ := strings.Cut(ch.Kind, ".")
-	// ponytail: the catalog XRDs serve v1 only; read the served version when one serves more.
-	gvr := schema.GroupVersionResource{Group: group, Version: "v1", Resource: resource}
-	return g.eventually(ctx, func() (bool, error) {
+	var gvr schema.GroupVersionResource
+	last := "not read"
+	err := g.eventuallyFor(ctx, g.envSettle, func() (bool, error) {
+		if gvr.Resource == "" {
+			var err error
+			if gvr, err = g.resourceOf(ctx, ch); err != nil {
+				last = err.Error()
+				return false, nil
+			}
+		}
 		u, err := g.dyn.Resource(gvr).Namespace(ch.Namespace).Get(ctx, ch.Name, metav1.GetOptions{})
 		if err != nil {
-			return false, nil //nolint:nilerr // the adapter creates the resource on its next interval
+			last = err.Error() // the adapter creates the resource on its next interval
+			return false, nil
 		}
+		last = condition(u, "Ready")
 		return conditionTrue(u, "Ready"), nil
 	})
+	if err != nil {
+		return fmt.Errorf("%s %s/%s never read Ready (%s): %w", cmp.Or(gvr.String(), "the resource of "+ch.Offering), ch.Namespace, ch.Name, last, err)
+	}
+	return nil
+}
+
+// gvrXRD is Crossplane's CompositeResourceDefinition.
+var gvrXRD = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v2", Resource: "compositeresourcedefinitions"}
+
+// resourceOf is the resource ch provisions: the kind its adapter reported
+// (resource.group) or, before the first report, the composite the
+// offering's XRD defines (annotated with the offering, or of the offering's
+// kind), at its referenceable version.
+func (g *grader) resourceOf(ctx context.Context, ch delivery.ProvisionChange) (schema.GroupVersionResource, error) {
+	if resource, group, ok := strings.Cut(ch.Kind, "."); ok {
+		// ponytail: the catalog XRDs serve v1 only; read the served version when one serves more.
+		return schema.GroupVersionResource{Group: group, Version: "v1", Resource: resource}, nil
+	}
+	xrds, err := g.dyn.Resource(gvrXRD).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return schema.GroupVersionResource{}, fmt.Errorf("listing the XRDs for the offering %s: %w", ch.Offering, err)
+	}
+	for _, x := range xrds.Items {
+		group, _, _ := unstructured.NestedString(x.Object, "spec", "group")
+		kind, _, _ := unstructured.NestedString(x.Object, "spec", "names", "kind")
+		plural, _, _ := unstructured.NestedString(x.Object, "spec", "names", "plural")
+		if x.GetAnnotations()["pacto.trianalab.io/offering"] != ch.Offering && !strings.EqualFold(kind, ch.Offering) {
+			continue
+		}
+		versions, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
+		for _, v := range versions {
+			m, _ := v.(map[string]any)
+			if name, _ := m["name"].(string); name != "" && m["referenceable"] == true {
+				return schema.GroupVersionResource{Group: group, Version: name, Resource: plural}, nil
+			}
+		}
+	}
+	return schema.GroupVersionResource{}, fmt.Errorf("no XRD defines the composite of the offering %s, and its adapter reported no kind", ch.Offering)
+}
+
+// condition is u's status condition typ as status, reason and message.
+func condition(u *unstructured.Unstructured, typ string) string {
+	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
+	for _, c := range conds {
+		if m, _ := c.(map[string]any); m["type"] == typ {
+			return fmt.Sprintf("%s=%v %v: %v", typ, m["status"], m["reason"], m["message"])
+		}
+	}
+	return "no " + typ + " condition"
 }
 
 // conditionTrue says u's status condition typ is True.
