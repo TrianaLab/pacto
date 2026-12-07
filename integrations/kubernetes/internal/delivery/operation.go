@@ -26,6 +26,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // immediately asks to run again right away: the next step needs no wait.
@@ -609,11 +610,14 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 }
 
 // writeDigest writes the operation's digest to a, its applier, when a still
-// points at the digest it moves from; any other digest is a foreign writer's.
+// points at the digest it moves from; any other digest is a foreign writer's,
+// and the freeze names the catalog's handover of the field to Pacto.
 func (r *OperationReconciler) writeDigest(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, a applier) (reconcile.Result, error) {
 	if cur := a.src().digest; cur != op.Spec.Params.From {
+		e, _ := refusal.Lookup(refusal.ForeignWriter)
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true,
-			reason: fmt.Sprintf("ForeignWriter: %s is %q, which this operation did not write; it is left as found", a.target(), cur)})
+			reason: fmt.Sprintf("%s: %s is %q, which this operation did not write; it is left as found. Next: %s",
+				refusal.ForeignWriter, a.target(), cur, strings.ReplaceAll(e.Next, "<stage>", stage.Name))})
 	}
 	if err := a.setDigest(ctx, r.Cluster.Client, op.Spec.Params.To, r.now()); err != nil {
 		// A refusal (a missing apply-ref label, RBAC) lasts until a

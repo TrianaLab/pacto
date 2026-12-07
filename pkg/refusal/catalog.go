@@ -352,6 +352,9 @@ const (
 	// Error budget: what pacto.errorbudget holds a promote with.
 	ErrorBudgetLow     Code = "ErrorBudgetLow"
 	ErrorBudgetUnknown Code = "ErrorBudgetUnknown"
+	// ForeignWriter: a promote found its applier's version field holding a
+	// value it did not write and froze the Stage.
+	ForeignWriter Code = "ForeignWriter"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -695,6 +698,7 @@ var catalog = []Entry{
 	{Code: WavesUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the service in the environment and could not read them, or when an earlier wave verified, so the promote holds for a person", Next: "pacto delivery status, or a person accepts the unknown", MCP: status, Person: true},
 	{Code: ErrorBudgetLow, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget in the environment, read from its SLO source, and less remains than the gate needs, so the promote holds for a person", Next: "pacto delivery status --service <service>, then a person approves the promote or waits for the budget to recover", MCP: status, Person: true},
 	{Code: ErrorBudgetUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget and could not read it: no SLO source or Mira is configured, or none answered, so the promote holds for a person", Next: "configure an SLO source in delivery.gates.providers, or a person accepts the unknown", MCP: status, Person: true},
+	{Code: ForeignWriter, Family: FamilyDelivery, Meaning: "Pacto checked that the applier's version field still holds the version the promote moves from, and someone else wrote another value there, so Pacto leaves it as found and freezes the Stage", Next: "hand the field to Pacto: lower the Stage to observe; with the apply-ref label off, pin the field to the digest that runs, take it out of Git and label it again; then pacto delivery propose --stage <stage> --type delivery.pacto.trianalab.io/autonomy --to advise adopts that digest, and pacto delivery propose --stage <stage> --type unfreeze lets automation move it", MCP: status, Person: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},
