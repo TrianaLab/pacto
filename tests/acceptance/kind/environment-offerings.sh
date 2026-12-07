@@ -362,7 +362,8 @@ member_values() {
 
 # The people: the hub lists each request signer, and so does the member
 # through the hub's member values (the composition renders them into the
-# member's chart).
+# member's chart). joinsign_person lists a request signer on both, the
+# member first, and a decision signer (approve-intent) on the member alone.
 HUB_SIGNERS='[]'
 add_signer() { # hub|member ISSUER ROOT_FILE
   local entry; entry="$(jq -nc --arg i "$2" --rawfile r "$3" '{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}')"
@@ -370,18 +371,21 @@ add_signer() { # hub|member ISSUER ROOT_FILE
     HUB_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$HUB_SIGNERS")"
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$HUB_SIGNERS" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the signer of $2"
+    # The hub reads the member's requests from its next detection snapshot,
+    # published every 5 minutes: a request before it reads
+    # MemberTakesNoRequests or IssuerNotAccepted. A decision on an intent
+    # record never asks the hub which issuers the member takes, so only a
+    # request signer, listed on the member just before, waits for it.
+    if [ -n "${M_UID:-}" ]; then
+      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
+        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
+    fi
   else
     MEMBER_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$MEMBER_SIGNERS")"
     member_values
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
-    # The hub reads the member's requests from its next detection snapshot:
-    # a request before it reads MemberTakesNoRequests.
-    if [ -n "${M_UID:-}" ]; then
-      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
-        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
-    fi
   fi
 }
 # member_lists_signer ISSUER — the member's published identity policy lists
