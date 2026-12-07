@@ -18,6 +18,7 @@ const refusalMessagesPath = "integrations/kubernetes/charts/pacto-operator/templ
 // admissionPaths are the chart's delivery admission policies.
 var admissionPaths = []string{
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml",
+	"integrations/kubernetes/charts/pacto-operator/templates/delivery/break-glass-admission.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/namespace-guard.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml",
 }

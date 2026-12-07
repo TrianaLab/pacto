@@ -12,6 +12,9 @@ BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest with pacto loc
 {{- define "pacto-operator.refusal.BlockSignatureUnverified" -}}
 BlockSignatureUnverified: {{ . }}. Next: add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)
 {{- end }}
+{{- define "pacto-operator.refusal.BreakGlassCredentialRefused" -}}
+BreakGlassCredentialRefused: {{ . }}. Next: ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>
+{{- end }}
 {{- define "pacto-operator.refusal.ControllerOutOfBounds" -}}
 ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs of the promoter and the recorder
 {{- end }}

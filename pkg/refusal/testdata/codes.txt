@@ -228,6 +228,7 @@ PointerGuarded
 ControllerOutOfBounds
 PostQuantumSignatureRequired
 DeclarationReplayed
+BreakGlassCredentialRefused
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent

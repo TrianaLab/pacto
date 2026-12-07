@@ -138,6 +138,18 @@ apiVersion: v1
 kind: Namespace
 metadata: {name: crossplane-system}
 ---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pacto-break-glass-edit, namespace: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: worker, namespace: team-break}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata: {name: test-writers}
@@ -240,6 +252,9 @@ func setup() error {
 	if err := applyTrustedRootPolicies(ctx); err != nil {
 		return err
 	}
+	if err := applyBreakGlassPolicy(ctx); err != nil {
+		return err
+	}
 	probes := map[string]func() error{
 		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
 		"the trusted root policy": func() error {
@@ -248,6 +263,9 @@ func setup() error {
 		"the promoter-managed policy": func() error {
 			return as(iPromoter).Create(ctx, rootSecret(free, uniq("probe"), map[string]string{managedBy: "pacto"}, nil))
 		},
+	}
+	probes["the break-glass credentials policy"] = func() error {
+		return as("alice").Create(ctx, bgPod(uniq("probe"), "pacto-break-glass-edit"))
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {

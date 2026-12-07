@@ -1100,7 +1100,9 @@ delivery:
     # -- Turn on the break-glass operation (`delivery.pacto.trianalab.io/break-glass`), the only way to
     # elevate: a person asks for a fixed role in a Stage's namespace, another person approves and the
     # promoter hands over a token of the chart's `pacto-break-glass-<role>` ServiceAccount that expires
-    # on its own after `minutes`. The promoter holds no `bind` or `escalate`.
+    # on its own after `minutes`. The promoter holds no `bind` or `escalate`. In each listed namespace an
+    # admission policy refuses every other credential of those ServiceAccounts: a token Secret, a Pod or
+    # workload that runs as one, and a token anyone but the promoter asks for (`BreakGlassCredentialRefused`).
     enabled: false
     # -- The longest elevation, in minutes.
     windowMinutes: 60

@@ -1,0 +1,73 @@
+{{- if and (include "pacto-operator.deliveryEnabled" .) .Values.delivery.breakGlass.enabled .Values.delivery.breakGlass.namespaces }}
+{{- /* A break-glass ServiceAccount holds its role standing, so its only
+credential is the token the promoter asks for with the window as
+expirationSeconds. In each break-glass namespace this policy refuses every
+other way to a token that outlives the window (sec-c p12 F23): a
+kubernetes.io/service-account-token Secret for it, which the token controller
+fills and never expires; a Pod, or the pod template of a workload, that runs as
+it and mounts its token; and a token request for it by anyone but the
+promoter. */}}
+{{- $name := printf "%s-break-glass-credentials" (include "pacto-operator.delivery.fullname" .) }}
+{{- $labels := include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-break-glass") }}
+{{- $sa := "(has(%[1]s.serviceAccountName) && %[1]s.serviceAccountName.startsWith('pacto-break-glass-') || has(%[1]s.serviceAccount) && %[1]s.serviceAccount.startsWith('pacto-break-glass-'))" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: {{ .Values.delivery.breakGlass.namespaces | toJson }}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [secrets, pods, serviceaccounts/token]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  validations:
+    - expression: >-
+        request.resource.resource != 'secrets' || !(has(object.type) && object.type == 'kubernetes.io/service-account-token' &&
+        has(object.metadata.annotations) && 'kubernetes.io/service-account.name' in object.metadata.annotations &&
+        object.metadata.annotations['kubernetes.io/service-account.name'].startsWith('pacto-break-glass-'))
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BreakGlassCredentialRefused" "a token Secret for a break-glass ServiceAccount never expires" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'pods' || !{{ printf $sa "object.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BreakGlassCredentialRefused" "a Pod that runs as a break-glass ServiceAccount holds its token past the window" | printf "'%s'" | quote }}
+    - expression: >-
+        !(request.resource.resource in ['deployments', 'statefulsets', 'daemonsets', 'replicasets', 'jobs']) ||
+        !{{ printf $sa "object.spec.template.spec" }}
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BreakGlassCredentialRefused" "' + request.kind.kind + ' runs Pods as a break-glass ServiceAccount, which hold its token past the window" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'cronjobs' || !{{ printf $sa "object.spec.jobTemplate.spec.template.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BreakGlassCredentialRefused" "a CronJob that runs as a break-glass ServiceAccount holds its token past the window" | printf "'%s'" | quote }}
+    - expression: >-
+        request.resource.resource != 'serviceaccounts' || !request.name.startsWith('pacto-break-glass-') ||
+        request.userInfo.username == '{{ include "pacto-operator.delivery.controllerUser" . }}'
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BreakGlassCredentialRefused" "only the promoter asks for a break-glass token, for the approved window" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+{{- end }}

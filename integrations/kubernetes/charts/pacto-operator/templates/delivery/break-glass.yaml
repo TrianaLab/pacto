@@ -4,6 +4,8 @@ ServiceAccount per fixed role, bound here, by the installer, to the
 ClusterRole of that role. The promoter may only ask for their tokens, with
 the window as expirationSeconds, and hand one over in a Secret the
 Operation owns; it holds no bind or escalate, and a token expires on its own.
+break-glass-admission.yaml refuses every other credential of these
+ServiceAccounts, so none outlives the window.
 The role list is pkg/delivery BreakGlassRoles. */}}
 {{- $labels := include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-break-glass") }}
 {{- $roles := list "view" "edit" }}
