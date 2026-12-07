@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const gatesRef = "reg.example/pacto-gates@sha256:" + "ab"
@@ -75,5 +76,62 @@ func TestDeclaredGatesJudgeEachType(t *testing.T) {
 	declaredGates(t.Context(), PlanInput{DeclaredGates: []DeclaredGate{{Name: "g"}}}, &p)
 	if len(p.Verdicts) != 1 {
 		t.Fatalf("a refused promote plans no declared gate: %+v", p.Verdicts)
+	}
+}
+
+// TestDeclaredApproversCountWithoutNarrowing: under the default chart
+// (TeamNarrowing off) a declared approval gate's approvers still decide: an
+// approval counts only from a listed person or a member of a listed team,
+// and one approval answers one approver, so two approvers need two people
+// (p12-independent F7).
+func TestDeclaredApproversCountWithoutNarrowing(t *testing.T) {
+	from, to := minorSides()
+	in := planIn(t, from, to)
+	in.DeclaredGates = []DeclaredGate{{Name: "two", Ref: gatesRef, Values: map[string]any{"type": "approval", "approvers": []any{"team:release", "carol@acme.com"}, "count": 2.0}}}
+	plan := PlanFor(context.Background(), in)
+	if got := DeclaredApprovers(&plan); !slices.Equal(got, []string{"team:release", "carol@acme.com"}) {
+		t.Fatalf("approvers %v", got)
+	}
+	at := time.Unix(1_000_000, 0)
+	spec := OperationSpec{IntentDigest: "sha256:i", Actor: Actor{User: "bob"}}
+	held := OperationStatus{Phase: PhaseHeld, Plan: &plan}
+	approval := func(by string, groups ...string) ApprovalSpec {
+		return ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: Approve, By: by, Groups: groups}
+	}
+	off := ClassPolicy{}
+	if code, _ := ApprovalRefusal(spec, held, "u1", approval("dave@acme.com", "devs"), at, off, 0, allowed); code != refusal.NotYourTeam {
+		t.Fatalf("an unlisted person counted: %q", code)
+	}
+	if code, _ := ApprovalRefusal(spec, held, "u1", approval("eve@acme.com", "system:release"), at, off, 0, allowed); code != refusal.NotYourTeam {
+		t.Fatalf("a system: group counted: %q", code)
+	}
+	eve := approval("eve@acme.com", "release")
+	if code, why := ApprovalRefusal(spec, held, "u1", eve, at, off, 0, allowed); code != "" {
+		t.Fatalf("a member of the listed team: %q %q", code, why)
+	}
+	// carol is in release too, so her approval could answer both; it answers one.
+	if got := AnsweredTeams(off, &plan, approval("carol@acme.com", "release"), nil); len(TeamsWaiting(plan.Floor.Owners, got)) != 1 {
+		t.Fatalf("one approval answered two approvers: %v", got)
+	}
+	got := AnsweredTeams(off, &plan, eve, nil)
+	if got = AnsweredTeams(off, &plan, approval("carol@acme.com"), got); len(TeamsWaiting(plan.Floor.Owners, got)) != 0 {
+		t.Fatalf("both approvers answered: %v waiting %v", got, TeamsWaiting(plan.Floor.Owners, got))
+	}
+	// An impact owner team beside the gate still answers for itself.
+	impact := plan
+	impact.Floor.Owners = append(slices.Clone(plan.Floor.Owners), "checkout")
+	withImpact := OperationStatus{Phase: PhaseHeld, Plan: &impact}
+	if code, why := ApprovalRefusal(spec, withImpact, "u1", approval("dave@acme.com", "devs"), at, off, 0, allowed); code != "" {
+		t.Fatalf("an impact owner team answers: %q %q", code, why)
+	}
+	if got := AnsweredTeams(off, &impact, approval("dave@acme.com", "devs"), nil); !slices.Equal(got, []string{"checkout"}) {
+		t.Fatalf("an impact owner answers only its team: %v", got)
+	}
+	if got := AnsweredTeams(off, nil, eve, nil); len(got) != 0 || DeclaredApprovers(nil) != nil {
+		t.Fatalf("no plan: %v", got)
+	}
+	prefixed := ClassPolicy{TeamGroupPrefix: "acme:", TeamNarrowing: true}
+	if code, _ := ApprovalRefusal(spec, held, "u1", approval("eve@acme.com", "acme:release"), at, prefixed, 0, allowed); code != "" {
+		t.Fatalf("the prefixed team group: %q", code)
 	}
 }

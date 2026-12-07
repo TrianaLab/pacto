@@ -1120,7 +1120,8 @@ delivery:
       - pacto:break-glass
     # -- Set it to narrow who may answer to the owner teams: a contract owner team `T` is then
     # the group `T` (with `""`) or this prefix followed by `T` (for example `acme:`). A `system:`
-    # group is never a team. Unset, whoever may update the Stage's workload answers.
+    # group is never a team. Unset, whoever may update the Stage's workload answers, except for a
+    # declared approval gate: only its listed people and members of its listed teams answer it.
     teamGroupPrefix: null
     # -- A held question whose service and consumers declare no owner team is answered by nobody,
     # and only break-glass can override. False lets whoever may update the workload answer it.

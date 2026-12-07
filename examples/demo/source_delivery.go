@@ -1387,7 +1387,7 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 	if o.Status.Plan != nil {
 		owners = o.Status.Plan.Floor.Owners
 	}
-	o.Status.ApprovedTeams = delivery.AnsweredTeams(c.Policy, owners, c.Groups, o.Status.ApprovedTeams)
+	o.Status.ApprovedTeams = delivery.AnsweredTeams(c.Policy, o.Status.Plan, d.approvals[approval], o.Status.ApprovedTeams)
 	waiting := delivery.TeamsWaiting(owners, o.Status.ApprovedTeams)
 	switch {
 	case decision != delivery.Reject && len(waiting) > 0: // every team asked answers
