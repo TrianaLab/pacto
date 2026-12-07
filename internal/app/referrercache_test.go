@@ -151,3 +151,47 @@ func TestReferrersOnce(t *testing.T) {
 		t.Fatal("a registry that cannot list unfiltered was wrapped")
 	}
 }
+
+// layerRegistry is a provenanceRegistry whose layer reads return body and
+// err, counting them.
+type layerRegistry struct {
+	provenanceRegistry
+	body  []byte
+	err   error
+	reads int
+}
+
+func (l *layerRegistry) Layer(context.Context, string, string) ([]byte, map[string]string, error) {
+	l.reads++
+	return l.body, map[string]string{"k": "v"}, l.err
+}
+
+// TestCachingRegistryLayer: a read's layer is read once and handed out as
+// a copy; with no cache every read reaches the registry, and a failed read
+// is not kept.
+func TestCachingRegistryLayer(t *testing.T) {
+	inner := &layerRegistry{body: []byte("sig")}
+	reg := cachingRegistry{inner}
+	_, _, _ = reg.Layer(t.Context(), "r", "d")
+	_, _, _ = reg.Layer(t.Context(), "r", "d")
+	if inner.reads != 2 {
+		t.Fatalf("no cache: %d reads", inner.reads)
+	}
+	ctx := withReferrerCache(t.Context())
+	b, ann, err := reg.Layer(ctx, "r", "d")
+	b[0] = 'X'
+	ann["k"] = "changed"
+	again, ann2, _ := reg.Layer(ctx, "r", "d")
+	if err != nil || string(again) != "sig" || ann2["k"] != "v" || inner.reads != 3 {
+		t.Fatalf("cached: %q %v %v, %d reads", again, ann2, err, inner.reads)
+	}
+	inner.err = errors.New("down")
+	for range 2 {
+		if _, _, err := reg.Layer(ctx, "r", "e"); err == nil {
+			t.Fatal("a failed read answered")
+		}
+	}
+	if inner.reads != 5 {
+		t.Fatalf("a failed read was kept: %d reads", inner.reads)
+	}
+}
