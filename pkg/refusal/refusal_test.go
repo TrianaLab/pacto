@@ -237,3 +237,20 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("info %v", got)
 	}
 }
+
+// TestServedHidesTransportErrors: a registry or cluster call's refusal is
+// served in its catalog meaning, its code, path and next steps kept; any
+// other refusal is served as it is (sec-c p12 F4).
+func TestServedHidesTransportErrors(t *testing.T) {
+	for _, c := range transportCodes {
+		r := New(c, "reg.io/acme", "dial tcp 10.0.0.1:5000: connect: connection refused")
+		got := r.Served()
+		e, _ := Lookup(c)
+		if strings.Contains(got.Message, "10.0.0.1") || !strings.HasPrefix(got.Message, e.Meaning) || got.Code != c || got.Path != r.Path || got.CLI != r.CLI || r.Message == got.Message {
+			t.Errorf("%s: %+v", c, got)
+		}
+	}
+	if r := New(NotFound, "x", "kept"); r.Served() != *r {
+		t.Error("another code changed")
+	}
+}

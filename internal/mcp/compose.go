@@ -135,6 +135,9 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
+	if m.Transport == "http" {
+		server.AddReceivingMiddleware(servedRefusals)
+	}
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))

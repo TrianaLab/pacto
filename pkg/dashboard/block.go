@@ -722,3 +722,12 @@ func blockError(err error) error {
 	}
 	return huma.Error503ServiceUnavailable("the registry could not be read", err)
 }
+
+// servedAll is rs as the API serves them (refusal.Refusal.Served).
+func servedAll(rs []refusal.Refusal) []refusal.Refusal {
+	out := make([]refusal.Refusal, len(rs))
+	for i, r := range rs {
+		out[i] = r.Served()
+	}
+	return out
+}

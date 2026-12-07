@@ -197,6 +197,42 @@ func refusedWith(r *refusal.Refusal, key string, v, before any) (*mcpsdk.CallToo
 
 // hasRefusal reports whether a result's structured content carries a
 // refusal, as refusalResult builds it.
+// servedRefusals answers every tool's refusal over HTTP served
+// (refusal.Refusal.Served): a registry or cluster call's failure reads in
+// fixed words, so a remote caller never learns what answered at an address
+// this server dialed with its own credentials (sec-c p12 F4). Over stdio the
+// person beside the server reads the cause.
+func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(ctx, method, req)
+		out, ok := res.(*mcpsdk.CallToolResult)
+		if !ok || out == nil || !hasRefusal(out) {
+			return res, err
+		}
+		sc := out.StructuredContent.(map[string]any)
+		if rs, ok := sc["refusals"].([]refusal.Refusal); ok {
+			served := make([]refusal.Refusal, len(rs))
+			for i, r := range rs {
+				served[i] = r.Served()
+			}
+			sc["refusals"] = served
+		}
+		r, ok := sc["refusal"].(*refusal.Refusal)
+		if !ok {
+			return res, err
+		}
+		served := r.Served()
+		was, now := r.Text(), served.Text()
+		sc["refusal"] = &served
+		for _, c := range out.Content {
+			if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {
+				t.Text = now
+			}
+		}
+		return out, err
+	}
+}
+
 func hasRefusal(res *mcpsdk.CallToolResult) bool {
 	m, ok := res.StructuredContent.(map[string]any)
 	_, has := m["refusal"]

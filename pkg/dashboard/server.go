@@ -372,6 +372,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	if s.listenAddr != "" {
 		cfg.Servers = []*huma.Server{{URL: s.listenAddr}}
 	}
+	cfg.Transformers = append(cfg.Transformers, s.servedErrors)
 	api := humago.New(mux, cfg)
 	s.RegisterOperations(api)
 	s.RegisterRawRoutes(mux)

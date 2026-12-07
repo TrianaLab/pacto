@@ -132,6 +132,33 @@ func FromRefusal(status int, r *refusal.Refusal) *DeliveryError {
 	return &DeliveryError{Status: status, Refusal: *r, Detail: r.Message}
 }
 
+// servedErrors is the API's error answer to a restricted caller (a viewer
+// of a shared dashboard, or an open host's anonymous caller): a refusal
+// says a registry or cluster call's failure in fixed words
+// (refusal.Refusal.Served), and a server error (5xx) keeps its message and
+// drops the errors behind it, so no caller learns what answered at an
+// address the server dialed with its own credentials (sec-c p12 F4). The
+// person running a local dashboard reads the cause, as on the CLI.
+func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, error) {
+	if !s.statsRestricted(ctx.Context()) {
+		return v, nil
+	}
+	switch e := v.(type) {
+	case *DeliveryError:
+		out := *e
+		out.Refusal = e.Refusal.Served()
+		out.Detail, out.Refusals = out.Message, servedAll(e.Refusals)
+		return &out, nil
+	case *huma.ErrorModel:
+		if e.Status >= http.StatusInternalServerError {
+			out := *e
+			out.Errors = nil
+			return &out, nil
+		}
+	}
+	return v, nil
+}
+
 func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 	if s.opts.DeliveryInstalled == nil {
 		return true, nil
@@ -144,8 +171,11 @@ func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 	switch installed, err := s.deliveryInstalled(ctx); {
 	case err != nil:
-		return nil, Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable,
-			"cannot reach the cluster to tell whether it serves delivery: "+err.Error())
+		r := refusal.New(refusal.ClusterUnreachable, RequestPath, "cannot reach the cluster to tell whether it serves delivery: "+err.Error())
+		if s.statsRestricted(ctx) {
+			*r = r.Served() // it also reads as a reason in fleet answers
+		}
+		return nil, FromRefusal(http.StatusServiceUnavailable, r)
 	case !installed:
 		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
 			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")

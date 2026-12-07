@@ -267,3 +267,20 @@ func (r *Refusal) Text() string {
 	}
 	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
 }
+
+// transportCodes are the codes whose message carries the error of a
+// registry or cluster call, which names what answered at an address.
+var transportCodes = []Code{RegistryUnreadable, ClusterUnreachable, ExportClusterUnreachable}
+
+// Served is r as a server answers it over HTTP or a remote MCP session: a
+// refusal whose message carries the error of a registry or cluster call
+// says its catalog meaning in fixed words, so a caller never learns what
+// answered at an address the server dialed with its own credentials
+// (sec-c p12 F4). Any other refusal is r as it is.
+func (r Refusal) Served() Refusal {
+	if slices.Contains(transportCodes, r.Code) {
+		e, _ := Lookup(r.Code) // every transport code is in the catalog
+		r.Message = e.Meaning + "; run the same request with the CLI on your machine to see why"
+	}
+	return r
+}

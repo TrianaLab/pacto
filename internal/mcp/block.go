@@ -824,7 +824,6 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		if refused, ok = refusal.As(err); !ok {
 			return nil, nil, err
 		}
-		refused = remoteUnreadable(b, refused)
 		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(refused, m) }
 	} else if p.IntentDigest != "" {
 		plans.put(user, p)
@@ -840,18 +839,6 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
 	}
 	return planWithin(req, m, answer, keep), nil, nil
-}
-
-// remoteUnreadable is r as an HTTP caller reads it: a registry this server
-// cannot read is named with a fixed message, never the transport error that
-// would tell the caller what answered at the address (p12-independent F4).
-func remoteUnreadable(b *BlockMode, r *refusal.Refusal) *refusal.Refusal {
-	if !b.Drafts || r.Code != refusal.RegistryUnreadable {
-		return r
-	}
-	out := *r
-	out.Message = "this server cannot read the registry at " + r.Path + ": plan it with pacto block plan on your machine to see why"
-	return &out
 }
 
 // asDraft makes view the draft of plan p of change c a draft server

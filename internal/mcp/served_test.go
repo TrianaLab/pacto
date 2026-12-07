@@ -1,0 +1,49 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+const internalCause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+
+// TestHTTPServerServesRefusals: over HTTP a tool's RegistryUnreadable
+// refusal reads its catalog meaning, never what answered at the address the
+// server dialed; over stdio the person beside the server reads the cause
+// (sec-c p12 F4).
+func TestHTTPServerServesRefusals(t *testing.T) {
+	src := func(context.Context) (*fleet.Query, error) {
+		return nil, refusal.New(refusal.RegistryUnreadable, "reg.io/acme", internalCause)
+	}
+	for transport, leaks := range map[string]bool{"http": false, "stdio": true} {
+		res := callToolOn(t, mustNew("test", Authoring{}, Modes{Transport: transport, Fleet: &FleetMode{Src: src}}), "pacto_fleet_status", nil)
+		raw, _ := json.Marshal(res)
+		if !res.IsError || !strings.Contains(string(raw), "RegistryUnreadable") || strings.Contains(string(raw), "10.0.0.1") != leaks {
+			t.Errorf("%s: %s", transport, raw)
+		}
+	}
+}
+
+// TestServedRefusalsMiddleware: the middleware serves the refusal, its text
+// and the refusals list, and leaves a result with no typed refusal alone.
+func TestServedRefusalsMiddleware(t *testing.T) {
+	r := refusal.New(refusal.RegistryUnreadable, "reg.io/acme", internalCause)
+	for name, res := range map[string]*mcpsdk.CallToolResult{
+		"refusal":       refusalResult(r, map[string]any{"refusals": []refusal.Refusal{*r}}),
+		"untyped":       {IsError: true, StructuredContent: map[string]any{"refusal": map[string]any{"message": "kept"}}},
+		"not a refusal": textResult("plain"),
+	} {
+		out, _ := servedRefusals(func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) { return res, nil })(t.Context(), "tools/call", nil)
+		raw, _ := json.Marshal(out)
+		if strings.Contains(string(raw), "10.0.0.1") {
+			t.Errorf("%s: %s", name, raw)
+		}
+	}
+}
