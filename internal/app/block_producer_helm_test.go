@@ -342,6 +342,7 @@ func TestHelmFetch(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	helmFetch := helmFetcher(srv.Client())
 	if b, err := helmFetch(t.Context(), srv.URL+"/ok", 5); err != nil || string(b) != "12345" {
 		t.Fatal(b, err)
 	}
@@ -368,6 +369,23 @@ func TestSignerNameFallsBackToKeyID(t *testing.T) {
 	key.Identities = nil
 	if got := signerName(key); got != key.PrimaryKey.KeyIdString() {
 		t.Fatal(got)
+	}
+}
+
+// TestHelmFetchRefusesInternalAddresses: the chart fetch a producer plan
+// runs refuses a repository that resolves to a loopback address, and a
+// redirect to one, at dial time (sec-c p12 F19).
+func TestHelmFetchRefusesInternalAddresses(t *testing.T) {
+	t.Parallel()
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("secret")) }))
+	defer internal.Close()
+	if _, err := helmFetch(t.Context(), internal.URL+"/index.yaml", 1<<10); !errors.Is(err, errInternalHelmRepo) {
+		t.Fatalf("loopback repository: err = %v, want the internal-address refusal", err)
+	}
+	// The transport is guarded, so a redirect from a public repository is
+	// dialed through the same check.
+	if helmClient.Transport == nil || helmClient.Transport == http.DefaultTransport {
+		t.Fatal("helmClient dials unguarded")
 	}
 }
 

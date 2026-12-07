@@ -30,7 +30,7 @@ var outboundFetches = map[string]string{
 	"integrations/kubernetes/internal/delivery/cdevents.go":        "posts a CDEvent to the --cdevents-sink the installer sets; eventPostDeadline bounds every post",
 	"integrations/kubernetes/internal/targetsnapshot/publisher.go": "reads the Evidence Server the operator is installed with; body capped at MaxTargetsBodyBytes",
 
-	"internal/app/block_producer_helm.go":      "the Helm https repository the person names for a producer import; https only, redirects only to https (10 hops), 1 min client timeout, every read capped by its limit",
+	"internal/app/block_producer_helm.go":      "the Helm https repository the person names for a producer import; https only, public addresses only (netguard, every hop), redirects only to https (10 hops), 1 min client timeout, every read capped by its limit",
 	"internal/app/ci_scan.go":                  "reads /api/fleet/snapshot from the --running-from dashboard the person passes; evidenceClient 30 s timeout, body capped at maxSnapshotBytes",
 	"internal/app/evidence.go":                 "posts an envelope to the ingestion URL the person passes; 30 s client timeout, answer capped at maxSendResponse",
 	"internal/authn/authn.go":                  "OIDC discovery and token exchange, the plan's listed exception: issuer, internal URL and CA file are dashboard settings a person sets; 30 s client timeout",
