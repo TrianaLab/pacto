@@ -640,6 +640,10 @@ func TestImportUnreadRecordsAreUnknown(t *testing.T) {
 		if err != nil || b.ParamsUnread == "" || b.Overlay != nil {
 			t.Fatalf("%+v: %q %v", f, b.ParamsUnread, err)
 		}
+		// A remote caller reads why in fixed words (sec-c p12 fixE).
+		if b, _, _ := e.svc.BlockKernel().Get(refusal.Remote(e.ctx(t)), r); f.referrers != "" && strings.Contains(b.ParamsUnread, "referrers down") {
+			t.Fatalf("%+v: remote %q", f, b.ParamsUnread)
+		}
 	}
 	e.failing(importReg{referrers: blockTestType})
 	if acc := acceptanceOf(t, e.plan(t, e.ctx(t), e.change(e.src, ""))); acc.PublisherVerdict != "unknown" {
