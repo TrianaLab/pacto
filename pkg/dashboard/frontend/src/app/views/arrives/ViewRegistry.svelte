@@ -12,6 +12,7 @@
   import OpsCard from './OpsCard.svelte';
   import Drawer from '../entity/Drawer.svelte';
   import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import ImportCatalog from './ImportCatalog.svelte';
   import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -37,7 +38,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader>
+<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><ImportCatalog /><DelMenu items={dels} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What does your registry hold?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}

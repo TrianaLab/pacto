@@ -108,7 +108,7 @@ func Kinds() []KindSpec {
 		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings, NA: installationNA("",
+			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use: a grant is the agents' own access",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
@@ -220,15 +220,14 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 // catalogKind is the catalog kind: planning its removal is 515-S14's, but
 // what uses a catalog is read now, so a removal is refused while a block
 // imported from it is in use (PlanChange's unplannedInUse).
+// catalogKind is a catalog the installation imports, declared whole: its
+// name, OCI reference and the identity and issuer its signature carries. It
+// is read beside the trust list's (listCatalogs); removing it is refused
+// while a block imported from it is in use (CatalogInUse).
 func catalogKind() KindSpec {
-	s := pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14")
-	s.InUse = usesOf(KindCatalog)
-	return s
-}
-
-// pending is a row a later story fills.
-func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
-	return KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
+	return KindSpec{Kind: KindCatalog, Document: catalogDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
+		Schema: embedded(catalogDocument), InUse: usesOf(KindCatalog), InUseCode: refusal.CatalogInUse, AuditPredicate: predicate.Settings,
+		NA: installationNA("", "a catalog is a list the kernel reads; it writes no object")}
 }
 
 // contractSchema is the contract schema at the pactoVersion t names (the

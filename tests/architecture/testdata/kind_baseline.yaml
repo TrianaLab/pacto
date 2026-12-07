@@ -115,7 +115,15 @@ kinds:
       after_apply: "n/a: the hub writes nothing to a member"
     parity: block plan <kind>[/<name>]
     e2e: producer-member.sh
-  catalog: {pending: 515-S14}
+  catalog:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: catalog in use
+      publish: catalog in use
+      admission: "n/a: a catalog is a list the kernel reads; nothing is applied to a cluster"
+      after_apply: "n/a: a catalog is a list the kernel reads; nothing is applied to a cluster"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 600-M15b CI: no kind script imports a catalog yet"
   placement:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"

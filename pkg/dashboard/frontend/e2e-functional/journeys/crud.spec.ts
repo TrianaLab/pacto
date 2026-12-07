@@ -800,3 +800,36 @@ test.describe('CRUD: waves', () => {
     await closes(page);
   });
 });
+
+// ---- catalogs the installation imports (Where your platform lives) ----
+const catalogDialog = async (page: Page) => {
+  await open(page, '#/build/registry');
+  await view(page).locator('[data-catopen]').click();
+  const d = dlg(page);
+  await expect(d).toContainText('Import a catalog');
+  return d;
+};
+test.describe('CRUD: catalogs', () => {
+  test('[UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest', async ({ page }) => {
+    const d = await catalogDialog(page);
+    await expect(d.locator('[data-catplan]'), 'nothing to plan before every field').toBeDisabled();
+    await d.locator('[data-catf="name"]').fill('partner-e2e');
+    await d.locator('[data-catf="ref"]').fill('ghcr.io/partner/catalogs/platform:2.0.0');
+    await d.locator('[data-catf="identity"]').fill('https://github.com/partner/catalog/.github/workflows/release.yml@refs/heads/main');
+    await d.locator('[data-catplan]').click();
+    await planShows(d, 'ghcr.io/partner/catalogs/platform:2.0.0');
+    await d.locator('[data-catpub]').click();
+    await expect(d.locator('[role=status]').filter({ hasText: /Saved .* as a draft|Published/ })).toBeVisible({ timeout: 15_000 });
+  });
+  test('[UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference', async ({ page }) => {
+    const d = await catalogDialog(page);
+    await d.locator('[data-catedit="acme-platform"]').click();
+    await expect(d).toContainText('Change the catalog acme-platform');
+    await expect(d.locator('[data-catf="ref"]'), 'the imported document is prefilled').not.toHaveValue('');
+    await d.locator('[data-catf="ref"]').fill('registry.acme-platform.example/catalogs/platform:1.5.0');
+    await d.locator('[data-catplan]').click();
+    await planShows(d, 'platform:1.5.0');
+    await closes(page);
+  });
+});
+});

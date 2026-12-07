@@ -99,6 +99,17 @@ func demoPlatformMapFacts() *block.PlatformMap {
 // demoPlatformMapTag is version 4: version 3 named no progressive gate block.
 const demoPlatformMapTag = delivery.LadderTagPrefix + "4"
 
+// demoCatalogBlocks are the catalogs the installation imported as catalog
+// blocks: acme-platform, the catalog postgresql-ha was imported from, so
+// Where your platform lives lists it to change or remove.
+func demoCatalogBlocks() []block.Block {
+	tag := demoImportCatalog + "-1"
+	doc := "name: " + demoImportCatalog + "\nref: registry.acme-platform.example/catalogs/platform:1.4.0\nidentity: https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main\nissuer: https://token.actions.githubusercontent.com\n"
+	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.CatalogsRepository, Version: tag, Digest: makerDigest("catalog " + tag)},
+		Kind: block.KindCatalog, Name: demoImportCatalog, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
+		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+}
+
 // demoRolloutTag is the rollout gate block's version.
 const demoRolloutTag = "rollout-1"
 
@@ -212,7 +223,7 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 // was is the newest document of the kind named name in the tab's history.
 func (p demoDocumentPlanner) was(name string) map[string]any {
 	var out map[string]any
-	for _, b := range append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlatformMap()) {
+	for _, b := range append(append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoGateBlocks()...), demoCatalogBlocks()...), demoPlatformMap()) {
 		if b.Kind == p.kind && (p.kind == block.KindSettings || b.Name == name) {
 			// decoded as the values a plan carries (JSON numbers), so an unchanged number is not a change
 			var doc map[string]any

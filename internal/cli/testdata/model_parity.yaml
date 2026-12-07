@@ -692,7 +692,12 @@ crud:
   catalog:
     block: catalog
     create:
-      pending: "515-S14: the catalog kind is pending in the kernel (pkg/block kinds.go); no import control"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Import a catalog plans the catalog block (name, ref, identity, issuer); the plan reads the catalog and its signature
+      dashboard: {route: "#/build/registry", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest"
     read:
       api: block-list
       mcp: pacto_block_list
@@ -700,9 +705,19 @@ crud:
       dashboard: {route: "#/build/registry", file: views/arrives/ViewRegistry.svelte, marker: "<PageHeader title=\"Where your platform lives\""}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SHARE-CATALOG] happy: the registry view shows what it holds"
     update:
-      pending: "515-S14: the catalog kind is pending in the kernel"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Change opens an imported catalog's newest declaration and plans the next one
+      dashboard: {route: "#/build/registry", file: views/arrives/ImportCatalog.svelte, marker: data-catedit}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference"
     delete:
-      pending: "515-S14: the catalog kind is pending in the kernel; Remove imported catalog is known defect D-17.1"
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      # Remove imported catalog plans the delete; the kernel refuses it with CatalogInUse while a block from it is in use
+      dashboard: {route: "#/build/registry", file: views/arrives/ViewRegistry.svelte, marker: "label: 'Remove imported catalog'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use"
 
   operation:
     block: "n/a: a delivery operation is proposed to the promoter, never planned as a block"

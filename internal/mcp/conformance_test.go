@@ -93,6 +93,7 @@ var mcpElsewhere = map[string]string{
 	"environment offering produces no cluster": "internal/app TestConformanceCheck",
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
+	"catalog in use":                           "internal/app TestCatalogDocumentPlan",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
 	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
