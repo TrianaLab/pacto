@@ -172,13 +172,20 @@ block_plan() {
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
-# detection; prints its output and keeps its exit status.
+# detection; prints its JSON and keeps its exit status. Its stderr follows
+# only on a failure, as block_plan's does, so the JSON comes first.
 block_publish() {
-  local name="$1" root; shift
+  local name="$1" root err rc=0; shift
   mapfile -t root < <(signing_root)
+  err="$(mktemp)"
   (cd "$WORK" && reg "$PACTO" block publish "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1)
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || { rc=$?; cat "$err"; }
+  rm -f "$err"
+  return "$rc"
 }
+# refused_with CODE — the JSON a block command printed first on stdin is
+# refused with CODE: the refusal itself, never a target's code in the plan.
+refused_with() { jq -en --arg c "$1" 'first(inputs) | .refusal.code == $c' >/dev/null 2>&1; }
 # env_targets OFFERING — the targets pacto fleet entity reads for OFFERING.
 env_targets() {
   reg "$PACTO" fleet entity offering "$1" --discover "$REG_HOST/acme" --local "" --detected "k8s:$NS/$DETECTED" \
@@ -818,9 +825,9 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev
   refused_at_plan() {
     local env="$1" code="$2"; shift 2
     p="$(block_plan "$env" "$@")"
-    grep -q "$code" <<<"$p" || fail "pacto block plan environment-offering/$env $* was not refused $code: $p"
+    refused_with "$code" <<<"$p" || fail "pacto block plan environment-offering/$env $* was not refused $code: $p"
     p="$(block_publish "$env" "$@")" && fail "pacto block publish environment-offering/$env $* published a refused plan: $p"
-    grep -q "$code" <<<"$p" || fail "pacto block publish environment-offering/$env $* was not refused $code: $p"
+    refused_with "$code" <<<"$p" || fail "pacto block publish environment-offering/$env $* was not refused $code: $p"
     echo "  $env: $code at plan and at publish"
     unchanged "$before" "$code"
   }
