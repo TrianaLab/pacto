@@ -192,9 +192,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
-| `NoPrincipal` | Pacto checked that an agent names the person it acts for and it names none | propose again with --on-behalf-of &lt;person&gt; | `pacto_delivery_get` |
-| `SelfPrincipal` | Pacto checked the person an agent acts for and it names itself | propose again with --on-behalf-of the person who asked | `pacto_delivery_get` |
-| `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | `pacto_delivery_get` |
+| `NoPrincipal` | Pacto checked that an agent names the person it acts for and it names none | propose again with --on-behalf-of &lt;person&gt; | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
+| `SelfPrincipal` | Pacto checked the person an agent acts for and it names itself | propose again with --on-behalf-of the person who asked | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
+| `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
 | `AgentsMayNotApprove` | Pacto checked who decides and an agent never approves | a person runs pacto delivery approve &lt;operation&gt; | `pacto_delivery_explain` |
 | `ApproveFromCLI` | Pacto checked where the decision is taken and this dashboard takes it only on the command line | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
 | `OverrideFromCLI` | Pacto checked the decision and an override is break-glass, taken only on the command line | `pacto delivery propose --stage <stage> --type override` | `pacto_delivery_explain` |

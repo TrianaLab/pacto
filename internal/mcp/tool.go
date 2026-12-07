@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/logging"
@@ -81,7 +82,8 @@ var writeTools = map[string]string{
 }
 
 // audited is logged, then codes what the handler answered: a refusal it
-// returned as an error is answered as one, any other error or an error
+// returned as an error is answered as one, an object the cluster does not
+// hold is NotFound, any other error or an error
 // result without a refusal is CallFailed, which says whether the call wrote
 // anything is unknown and names the tool to read back with.
 func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
@@ -95,6 +97,10 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
 			return refusalResult(forTool(r, t.Name), nil), nil, nil
+		case apierrors.IsNotFound(err):
+			// A definite answer: nothing was written, and the next step
+			// lists what may be named.
+			return refusalResult(refusal.New(refusal.NotFound, t.Name, err.Error()), nil), nil, nil
 		case err != nil:
 			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
 		case res != nil && res.IsError && !hasRefusal(res):

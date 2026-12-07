@@ -251,3 +251,16 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("info %v", got)
 	}
 }
+
+// TestPrincipalCodesAskThePerson: an agent refused for the person it acts
+// for is told to ask that person who they are, then to plan again with
+// on_behalf_of; it is never sent to read an Operation that does not exist.
+func TestPrincipalCodesAskThePerson(t *testing.T) {
+	for _, c := range []Code{NoPrincipal, SelfPrincipal, NotAPerson} {
+		m := entry(t, c).MCP
+		if !strings.HasPrefix(m, "ask the person you act for") ||
+			!strings.Contains(m, "pacto_delivery_operation_plan with on_behalf_of") {
+			t.Errorf("%s: %q", c, m)
+		}
+	}
+}

@@ -422,6 +422,10 @@ const (
 	readOnly      = "pacto_delivery_get"
 	explain       = "pacto_delivery_explain"
 	status        = "pacto_delivery_status"
+	// onBehalf: the person an agent acts for is part of its request; only
+	// they can say who they are, so the agent asks before it plans again.
+	onBehalf = "ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with " +
+		"on_behalf_of set to that user and propose with its intent digest"
 	nextDeclare   = "pacto block plan service --start workload:<service> --registry <registry>"
 	nextPlan      = "pacto delivery plan --service <service> --environment <environment> --to <digest>"
 	nextExplain   = "pacto delivery explain <operation>"
@@ -606,9 +610,9 @@ var catalog = []Entry{
 	{Code: ApplierOverlap, Family: FamilyParameters, Meaning: "Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them", Next: "give each applier its own namespaces, or remove the other source first", MCP: "pacto_block_plan"},
 
 	// delivery
-	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},
-	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: readOnly, Person: true},
-	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: readOnly, Person: true},
+	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},
+	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: onBehalf, Person: true},
+	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: onBehalf, Person: true},
 	{Code: AgentsMayNotApprove, Family: FamilyDelivery, Meaning: "Pacto checked who decides and an agent never approves", Next: "a person runs pacto delivery approve <operation>", MCP: explain, Person: true},
 	{Code: ApproveFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked where the decision is taken and this dashboard takes it only on the command line", Next: "pacto delivery approve <operation>", MCP: explain, Person: true},
 	{Code: OverrideFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked the decision and an override is break-glass, taken only on the command line", Next: "pacto delivery propose --stage <stage> --type override", MCP: explain, Person: true},

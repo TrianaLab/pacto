@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"reflect"
@@ -14,6 +15,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -330,6 +333,16 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 		return nil, nil, errors.New("PlanStale: moved")
 	})(context.Background(), rawReq(`{}`), nil)
 	if r := structuredRefusal(t, res); r.Code != refusal.PlanStale || r.Message != "moved" {
+		t.Fatalf("%+v", r)
+	}
+	// An object the cluster does not hold is NotFound, with the next step
+	// that lists the Stages.
+	gone := apierrors.NewNotFound(schema.GroupResource{Group: "delivery.pacto.trianalab.io", Resource: "stages"}, "invoices-production")
+	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+		return nil, nil, fmt.Errorf("reading Stage team-a/invoices-production: %w", gone)
+	})(context.Background(), rawReq(`{}`), nil)
+	if r := structuredRefusal(t, res); r.Code != refusal.NotFound || r.MCP != "pacto_delivery_status" ||
+		!strings.Contains(r.Message, "invoices-production") || r.Path != "pacto_fleet_get" {
 		t.Fatalf("%+v", r)
 	}
 }
