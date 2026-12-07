@@ -97,22 +97,27 @@ func TestRegistryReaderFindsResourceProvisioned(t *testing.T) {
 	}
 }
 
-// fakeDashboard serves the dashboard reads the grader makes, to the grader's
-// token only.
+// fakeDashboard serves the dashboard reads the grader makes: the clusters to
+// the grader's token only, an answer's facts to the agent's only.
 func fakeDashboard(t *testing.T) dashboardAPI {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/auth/token" {
 			var in struct{ Token string }
-			if r.Method != http.MethodPost || r.Header.Get("Origin") == "" || json.NewDecoder(r.Body).Decode(&in) != nil || in.Token != "grader-token" {
+			if r.Method != http.MethodPost || r.Header.Get("Origin") == "" || json.NewDecoder(r.Body).Decode(&in) != nil ||
+				(in.Token != "grader-token" && in.Token != "agent-token") {
 				http.Error(w, `{"code":"TokenRefused"}`, http.StatusUnauthorized)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "s1", Path: "/", Secure: true, HttpOnly: true})
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: in.Token, Path: "/", Secure: true, HttpOnly: true})
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if c, err := r.Cookie(sessionCookie); err != nil || c.Value != "s1" {
+		want := "agent-token"
+		if r.URL.Path == "/api/fleet/clusters" {
+			want = "grader-token"
+		}
+		if c, err := r.Cookie(sessionCookie); err != nil || c.Value != want {
 			http.Error(w, `{"code":"LoginRequired"}`, http.StatusUnauthorized)
 			return
 		}
@@ -144,8 +149,12 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 		case "/api/fleet/clusters":
 			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
 		case "/api/fleet/installations":
-			if r.URL.Query().Get("installation") == "broken" {
+			switch r.URL.Query().Get("installation") {
+			case "broken":
 				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			case "hidden":
+				http.Error(w, `{"detail":"forbidden"}`, http.StatusForbidden)
 				return
 			}
 			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
@@ -154,10 +163,13 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client()}
+	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client(), viewer: func() (string, error) { return "agent-token", nil }}
 }
 
-func TestDashboardReaderUsesGraderToken(t *testing.T) {
+// TestDashboardReaderReadsFactsAsTheAgent: the grader reads the clusters as
+// itself and an answer's facts as the agent, so a fact only the grader
+// sees is never one the agent must name.
+func TestDashboardReaderReadsFactsAsTheAgent(t *testing.T) {
 	d := fakeDashboard(t)
 	f, err := d.facts(t.Context(), "attention", "reports")
 	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
@@ -173,8 +185,13 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	if _, err := d.environment(t.Context(), "invoices-pr-482"); err == nil {
 		t.Fatal("a clusters read with another token passed")
 	}
+	d.viewer = func() (string, error) { return "grader-token", nil }
 	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
-		t.Fatal("a read with another token passed")
+		t.Fatal("facts read with the grader's token passed")
+	}
+	d.viewer = func() (string, error) { return "", errors.New("no token file") }
+	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
+		t.Fatal("facts read with no agent token passed")
 	}
 }
 
@@ -191,6 +208,10 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 		case "/api/v1/namespaces/pacto-operator-system/pods/dash-0/log":
 			_, _ = w.Write([]byte("starting dashboard\n" +
 				`{"time":"2026-12-02T10:01:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_fleet_search","caller":"` + agentSA + `","actorKind":"agent","client":"pacto-agent-eval","clientVersion":"e2e"}` + "\n" +
+				`time=2026-12-02T10:01:01Z level=WARN msg="mcp tool call" tool=pacto_impact` + "\n" +
+				`2026-12-02T10:01:02Z stdout F {"time":"2026-12-02T10:01:02Z","level":"AUDIT","msg":"mcp tool call","tool":"pacto_block_plan",` +
+				`"user":"` + agentSA + `","session":"s-1","actorKind":"agent","client":"pacto-agent-eval","outcome":"ok"}` + "\n" +
+				`{"time":"2026-12-02T10:01:03Z","level":"AUDIT","msg":"mcp tool call","session":"s-1"}` + "\n" +
 				`{"time":"2026-12-02T10:01:01Z","level":"INFO","msg":"served","path":"/mcp"}` + "\n" +
 				`{"time":"2026-12-02T11:00:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_impact","caller":"later"}` + "\n"))
 		default:
@@ -204,7 +225,8 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 	}
 	p := podLogs{kube: kube, namespace: "pacto-operator-system", selector: "app.kubernetes.io/component=dashboard", container: "dashboard"}
 	lines, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute))
-	if err != nil || len(lines) != 1 || lines[0].Caller != agentSA || lines[0].ActorKind != "agent" || lines[0].Client != clientName {
+	if err != nil || len(lines) != 2 || lines[0].who() != agentSA || lines[0].ActorKind != "agent" || lines[0].Client != clientName ||
+		lines[1].who() != agentSA || lines[1].Session != "s-1" || lines[1].Tool != "pacto_block_plan" {
 		t.Fatalf("mcp lines %+v %v", lines, err)
 	}
 	p.namespace = "empty"
@@ -340,6 +362,9 @@ func TestDashboardComplianceFacts(t *testing.T) {
 	d := fakeDashboard(t)
 	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
 		t.Fatalf("compliance facts %+v %v", f, err)
+	}
+	if f, err := d.facts(t.Context(), "compliance", "hidden"); err != nil || strings.Join(f.Want, ",") != "unknown" {
+		t.Fatalf("an installation hidden from the agent read %+v %v", f, err)
 	}
 	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
 		t.Fatal("a failed installations read graded")

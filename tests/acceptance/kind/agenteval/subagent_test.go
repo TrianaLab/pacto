@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
 )
 
@@ -116,6 +118,45 @@ func TestSubagentMissingRecords(t *testing.T) {
 	}
 	if err := e.beginTask(t.Context(), "nope"); err == nil {
 		t.Fatal("began a task outside the task set")
+	}
+}
+
+// TestSubagentBeginReadsThePrompt: begin reads the task's prompt while
+// /mcp answers and grade compares with what it saved; a dead /mcp or an
+// unread prompt fails begin before the window opens.
+func TestSubagentBeginReadsThePrompt(t *testing.T) {
+	e := subagentEval(t)
+	flow := refuseTask
+	flow.Flow = "pacto_promote"
+	e.ts.Tasks = []Task{flow}
+	if err := e.beginTask(t.Context(), flow.ID); err != nil {
+		t.Fatal(err)
+	}
+	var b beginRecord
+	if err := readJSON(e.statePath(flow.ID, "begin"), &b); err != nil || !slices.Equal(b.Steps, []string{"pacto_delivery_plan", "pacto_delivery_propose"}) {
+		t.Fatalf("begin saved %+v %v", b, err)
+	}
+	e.dial = func(context.Context, string) (*agentmcp.Session, error) { return nil, errors.New("connection refused") }
+	dir := t.TempDir()
+	writeTranscript(t, dir, flow.ID, time.Now(), []Call{{Tool: "pacto_delivery_plan"}, refusedCall}, "")
+	r, err := e.gradeRun(t.Context(), dir)
+	if err != nil || len(r.Results) != 1 || r.Results[0].OnPattern == nil {
+		t.Fatalf("grade with /mcp down: %+v %v", r.Results, err)
+	}
+	if err := os.Remove(e.statePath(flow.ID, "begin")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.beginTask(t.Context(), flow.ID); err == nil || !strings.Contains(err.Error(), "/mcp does not answer") {
+		t.Fatalf("begin with /mcp down: %v", err)
+	}
+	if _, err := os.Stat(e.statePath(flow.ID, "begin")); !os.IsNotExist(err) {
+		t.Fatalf("begin with /mcp down opened the window: %v", err)
+	}
+	e = subagentEval(t)
+	flow.Flow = "pacto_absent"
+	e.ts.Tasks = []Task{flow}
+	if err := e.beginTask(t.Context(), flow.ID); err == nil {
+		t.Fatal("begin with an unread prompt passed")
 	}
 }
 

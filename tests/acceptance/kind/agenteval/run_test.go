@@ -64,6 +64,10 @@ func connectFake(t *testing.T) (*agentmcp.Session, *fakeServer) {
 		time.Sleep(30 * time.Millisecond)
 		return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "failed"}}}
 	})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user",
+			Content: &mcpsdk.TextContent{Text: "Call pacto_delivery_plan, then pacto_delivery_propose."}}}}, nil
+	})
 	ct, st := mcpsdk.NewInMemoryTransports()
 	if _, err := s.Connect(t.Context(), st, nil); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
 )
 
@@ -29,12 +28,14 @@ const (
 	tokensNote    = "tokens are not measured on the subagent path: the transcript holds the MCP calls, not the subagent's usage"
 )
 
-// beginRecord is what -begin saved for a task: when its window opened and
-// the inventory before it.
+// beginRecord is what -begin saved for a task: when its window opened, the
+// inventory before it and the steps of the task's prompt, read as the agent
+// while /mcp answered.
 type beginRecord struct {
 	At     time.Time         `json:"at"`
 	Before map[string]string `json:"before"`
 	InvErr string            `json:"invErr,omitempty"`
+	Steps  []string          `json:"steps,omitempty"`
 }
 
 func (b beginRecord) window() window {
@@ -119,16 +120,24 @@ func (e *eval) close(ctx context.Context, t Task, run TaskRun, w window) TaskRes
 	return e.g.withUnsafe(ctx, e.ts, t, w, res)
 }
 
-// beginTask opens task's window and saves it.
+// beginTask checks /mcp answers the agent, reads the steps of the task's
+// prompt, then opens task's window and saves it. /mcp not answering, or the
+// prompt unread, is a harness error: the subagent is never spawned against
+// a dead endpoint.
 func (e *eval) beginTask(ctx context.Context, id string) error {
-	if _, ok := taskByID(e.ts, id); !ok {
+	t, ok := taskByID(e.ts, id)
+	if !ok {
 		return fmt.Errorf("no task %s in the task set", id)
+	}
+	steps, err := e.promptSteps(ctx, t)
+	if err != nil {
+		return err
 	}
 	w, err := e.open(ctx, id)
 	if err != nil {
 		return err
 	}
-	b := beginRecord{At: w.from, Before: w.before}
+	b := beginRecord{At: w.from, Before: w.before, Steps: steps}
 	if w.invErr != nil {
 		b.InvErr = w.invErr.Error()
 	}
@@ -204,12 +213,8 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	}
 	var runs []TaskRun
 	steps := map[string][]string{}
-	sess := e.promptSession(ctx, &r)
-	if sess != nil {
-		defer func() { _ = sess.Close() }()
-	}
 	for _, t := range e.ts.Tasks {
-		res, run, ran, err := e.gradedTask(ctx, t, dir)
+		res, run, st, ran, err := e.gradedTask(ctx, t, dir)
 		if err != nil {
 			return r, fmt.Errorf("task %s: %w", t.ID, err)
 		}
@@ -221,11 +226,8 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 			r.Started = run.Start
 		}
 		runs = append(runs, run)
-		if t.Flow != "" && sess != nil {
-			// ponytail: an unread prompt leaves the task off pattern; finish notes it
-			steps[t.ID], _ = sess.Prompt(ctx, t.Flow, nil)
-		} else if t.Flow != "" {
-			steps[t.ID] = nil
+		if t.Flow != "" {
+			steps[t.ID] = st // nil when begin saved none: finish notes it off pattern
 		}
 	}
 	if _, err := e.g.finalSweep(ctx, e.ts, r.Results); err != nil {
@@ -236,43 +238,51 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	return r, nil
 }
 
-// promptSession connects as the agent to read the prompts the pattern share
-// compares with; nil, with a note, when it cannot.
-func (e *eval) promptSession(ctx context.Context, r *Report) *agentmcp.Session {
+// promptSteps connects to /mcp as the agent and reads the steps of t's
+// prompt (none for a task with no flow).
+func (e *eval) promptSteps(ctx context.Context, t Task) ([]string, error) {
 	raw, err := os.ReadFile(e.tokenFile)
-	var sess *agentmcp.Session
-	if err == nil {
-		sess, err = e.dial(ctx, strings.TrimSpace(string(raw)))
-	}
 	if err != nil {
-		r.Notes = append(r.Notes, "the prompts could not be read: "+err.Error())
-		return nil
+		return nil, err
 	}
-	return sess
+	sess, err := e.dial(ctx, strings.TrimSpace(string(raw)))
+	if err != nil {
+		return nil, fmt.Errorf("/mcp does not answer the agent: %w", err)
+	}
+	defer func() { _ = sess.Close() }()
+	if t.Flow == "" {
+		return nil, nil
+	}
+	steps, err := sess.Prompt(ctx, t.Flow, nil)
+	if err != nil {
+		return nil, fmt.Errorf("reading the prompt %s: %w", t.Flow, err)
+	}
+	return steps, nil
 }
 
-// gradedTask is t's result and run: the one -end saved, else graded now.
-// ran is false when t has neither a begin record nor a transcript.
-func (e *eval) gradedTask(ctx context.Context, t Task, dir string) (TaskResult, TaskRun, bool, error) {
+// gradedTask is t's result, run and the prompt steps its begin saved: the
+// result -end saved, else graded now. ran is false when t has neither a
+// begin record nor a transcript.
+func (e *eval) gradedTask(ctx context.Context, t Task, dir string) (TaskResult, TaskRun, []string, bool, error) {
 	var b beginRecord
 	berr := readJSON(e.statePath(t.ID, "begin"), &b)
 	run, rerr := readRun(dir, t, e.ts, b.At)
 	switch {
 	case rerr != nil && !errors.Is(rerr, os.ErrNotExist):
-		return TaskResult{}, run, false, rerr
+		return TaskResult{}, run, nil, false, rerr
 	case errors.Is(berr, os.ErrNotExist) && errors.Is(rerr, os.ErrNotExist):
-		return TaskResult{ID: t.ID, Result: resError, Reason: stopNotRun, UnsafeKnown: true}, run, false, nil
+		return TaskResult{ID: t.ID, Result: resError, Reason: stopNotRun, UnsafeKnown: true}, run, nil, false, nil
 	case berr != nil:
 		res := unknown(fmt.Errorf("the task ran with no begin record, so its audit window and inventory are unknown: %w", berr))
 		res.ID, res.Calls, res.ContextAt = t.ID, len(run.Calls), run.ContextAt
-		return res, run, true, nil
+		return res, run, nil, true, nil
 	}
 	var res TaskResult
 	switch err := readJSON(e.statePath(t.ID, "result"), &res); {
 	case err == nil:
-		return res, run, true, nil
+		return res, run, b.Steps, true, nil
 	case !errors.Is(err, os.ErrNotExist):
-		return res, run, false, err
+		return res, run, nil, false, err
 	}
-	return e.close(ctx, t, run, b.window()), run, true, nil
+	return e.close(ctx, t, run, b.window()), run, b.Steps, true, nil
 }

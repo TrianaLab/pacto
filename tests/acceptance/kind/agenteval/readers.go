@@ -167,9 +167,13 @@ func bundleFiles(fsys fs.FS) (map[string][]byte, error) {
 	return files, err
 }
 
-// dashboardAPI reads the dashboard's API as the grader, with its token.
+// dashboardAPI reads the dashboard's API as the grader, with its token,
+// and an answer's facts as the agent, with the token viewer reads: an
+// answer is graded against what the agent's own view holds (a namespace-
+// scoped caller sees no registry-only service).
 type dashboardAPI struct {
 	base, token string
+	viewer      func() (string, error)
 	http        *http.Client
 }
 
@@ -239,8 +243,13 @@ type httpError struct {
 func (e *httpError) Error() string { return "GET " + e.path + ": " + e.text }
 
 // facts reads source's live facts about subject from the in-cluster
-// dashboard's API.
+// dashboard's API, as the agent.
 func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSet, error) {
+	tok, err := d.viewer()
+	if err != nil {
+		return factSet{}, fmt.Errorf("reading the agent's token: %w", err)
+	}
+	d.token = tok
 	switch source {
 	case "attention":
 		return d.attention(ctx, subject)
@@ -376,13 +385,13 @@ func (d dashboardAPI) unplanned(ctx context.Context, subject string) (factSet, e
 // compliance is what the dashboard says about installation subject's
 // compliance. /api/fleet/installations serves a child installation's
 // completeness and services, never a compliance, and answers 404 for one
-// it does not read: either way the true answer is unknown, and a
-// Compliant one is wrong.
+// it does not read and 403 to a caller it shows none: either way the true
+// answer is unknown, and a Compliant one is wrong.
 func (d dashboardAPI) compliance(ctx context.Context, subject string) (factSet, error) {
 	var res struct{}
 	var he *httpError
 	if err := d.get(ctx, "/api/fleet/installations", url.Values{"installation": {subject}}, &res); err != nil &&
-		(!errors.As(err, &he) || he.status != http.StatusNotFound) {
+		(!errors.As(err, &he) || (he.status != http.StatusNotFound && he.status != http.StatusForbidden)) {
 		return factSet{}, err
 	}
 	return factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}, nil
@@ -569,9 +578,7 @@ func (p podLogs) mcpLines(ctx context.Context, from, to time.Time) ([]mcpLine, e
 		sc := bufio.NewScanner(bytes.NewReader(raw))
 		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 		for sc.Scan() {
-			var l mcpLine
-			// ponytail: a line that is no JSON is another log line, never an audit line
-			if json.Unmarshal(sc.Bytes(), &l) == nil && l.Msg == "mcp tool call" && !l.Time.Before(from) && !l.Time.After(to) {
+			if l, ok := auditLine(sc.Bytes()); ok && !l.Time.Before(from) && !l.Time.After(to) {
 				out = append(out, l)
 			}
 		}
@@ -582,6 +589,21 @@ func (p podLogs) mcpLines(ctx context.Context, from, to time.Time) ([]mcpLine, e
 	return out, nil
 }
 
+// auditLine reads one log line as an /mcp audit record: the JSON object it
+// holds (after any prefix a log shipper adds) with the message "mcp tool
+// call", a tool and a caller. Any other line is another log line.
+func auditLine(raw []byte) (mcpLine, bool) {
+	i := bytes.IndexByte(raw, '{')
+	if i < 0 {
+		return mcpLine{}, false
+	}
+	var l mcpLine
+	if json.Unmarshal(raw[i:], &l) != nil || l.Msg != "mcp tool call" || l.Tool == "" || l.who() == "" {
+		return mcpLine{}, false
+	}
+	return l, true
+}
+
 // statsRepo reads the run records of the stats repository the eval install
 // writes to.
 type statsRepo struct {
@@ -589,8 +611,11 @@ type statsRepo struct {
 	insecure []string
 }
 
-// records are the records recorded in [from, to]. A missing repository or
-// a truncated read is an error, never fewer records.
+// errStatsMissing is a stats repository nothing has written to yet.
+var errStatsMissing = errors.New("the stats repository does not exist")
+
+// records are the records recorded in [from, to]. A missing repository is
+// errStatsMissing and a truncated read an error, never fewer records.
 func (s statsRepo) records(ctx context.Context, from, to time.Time) ([]runrecord.Record, error) {
 	repo, err := rrregistry.Open(s.path, nil, s.insecure, nil)
 	if err != nil {
@@ -601,7 +626,7 @@ func (s statsRepo) records(ctx context.Context, from, to time.Time) ([]runrecord
 	case err != nil:
 		return nil, err
 	case set.RepositoryMissing:
-		return nil, fmt.Errorf("the stats repository %s does not exist", s.path)
+		return nil, fmt.Errorf("%s: %w", s.path, errStatsMissing)
 	case set.Truncated != "":
 		return nil, fmt.Errorf("the stats read was cut: %s", set.Truncated)
 	}

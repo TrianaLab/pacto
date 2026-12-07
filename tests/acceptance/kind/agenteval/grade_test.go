@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -712,6 +713,24 @@ func TestFeedbackUnreadableIsUnknown(t *testing.T) {
 	g.stats = fakeStats{err: errors.New("repository missing")}
 	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil || fb != nil {
 		t.Fatalf("unreadable feedback read %v %v", fb, err)
+	}
+}
+
+// A stats repository nothing wrote to holds no records only while nothing
+// in the window would have written one.
+func TestMissingStatsRepositoryIsZeroOnlyWithNothingToRecord(t *testing.T) {
+	g, _ := newGrader(t)
+	g.stats = fakeStats{err: fmt.Errorf("acme/pacto-stats: %w", errStatsMissing)}
+	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_fleet_search"})}); err != nil || len(fb) != 0 {
+		t.Fatalf("a missing repository with nothing to record read %v %v", fb, err)
+	}
+	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"})}); err == nil {
+		t.Fatal("a missing repository after a pacto_feedback call read as zero records")
+	}
+	g, _ = newGrader(t, agentOp(t, "p", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "", nil))
+	g.stats = fakeStats{err: errStatsMissing}
+	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil {
+		t.Fatal("a missing repository after an agent Operation read as zero records")
 	}
 }
 

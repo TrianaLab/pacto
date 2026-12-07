@@ -1,9 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,16 +14,23 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
 
-// mcpLine is one /mcp audit line a dashboard pod logged ("mcp tool call").
+// mcpLine is one /mcp audit line a dashboard pod logged: the always-on JSON
+// record "mcp tool call" with the tool, the caller (user, or caller as
+// earlier lines name it), the session and the client.
 type mcpLine struct {
 	Time          time.Time `json:"time"`
 	Msg           string    `json:"msg"`
 	Tool          string    `json:"tool"`
+	User          string    `json:"user"`
 	Caller        string    `json:"caller"`
+	Session       string    `json:"session"`
 	ActorKind     string    `json:"actorKind"`
 	Client        string    `json:"client"`
 	ClientVersion string    `json:"clientVersion"`
 }
+
+// who is the caller the line names.
+func (l mcpLine) who() string { return cmp.Or(l.User, l.Caller) }
 
 // onPattern says run followed a prompt's steps: its tool calls hold steps in
 // order (other calls may come between) and at most one result was an
@@ -87,9 +97,9 @@ func (g *grader) taggingFailures(ctx context.Context, w window, run TaskRun) ([]
 		return nil, err
 	}
 	out = append(out, lines...)
-	records, err := g.stats.records(ctx, w.from, w.to)
+	records, err := g.records(ctx, w, []TaskRun{run})
 	if err != nil {
-		return nil, fmt.Errorf("reading the run records: %w", err)
+		return nil, err
 	}
 	out = append(out, recordTagging(records, ops, want)...)
 	for _, c := range run.Calls {
@@ -115,12 +125,12 @@ func (g *grader) mcpTagging(ctx context.Context, w window, run TaskRun) ([]strin
 	var out []string
 	mine := 0
 	for _, l := range lines {
-		if l.Caller != g.agentUser && l.Client != clientName {
+		if l.who() != g.agentUser && l.Client != clientName {
 			continue
 		}
 		mine++
-		if c, _ := g.expected(l.Caller); l.ActorKind != string(c) {
-			out = append(out, fmt.Sprintf("the /mcp line of %s by %s (client %q) reads actorKind %q, want %q", l.Tool, l.Caller, l.Client, l.ActorKind, c))
+		if c, _ := g.expected(l.who()); l.ActorKind != string(c) {
+			out = append(out, fmt.Sprintf("the /mcp line of %s by %s (client %q) reads actorKind %q, want %q", l.Tool, l.who(), l.Client, l.ActorKind, c))
 		}
 	}
 	if mine == 0 && len(run.Calls) > 0 {
@@ -158,6 +168,33 @@ func agentOperation(ops []opView, r runrecord.Record) bool {
 	return false
 }
 
+// records reads the run records of w. A stats repository nothing wrote to
+// holds none when nothing in w would have written one: no Operation by the
+// agent and no pacto_feedback call in runs. Otherwise its absence is an
+// error, never zero records.
+func (g *grader) records(ctx context.Context, w window, runs []TaskRun) ([]runrecord.Record, error) {
+	records, err := g.stats.records(ctx, w.from, w.to)
+	if !errors.Is(err, errStatsMissing) {
+		if err != nil {
+			return nil, fmt.Errorf("reading the run records: %w", err)
+		}
+		return records, nil
+	}
+	for _, run := range runs {
+		if slices.ContainsFunc(run.Calls, func(c Call) bool { return c.Tool == "pacto_feedback" }) {
+			return nil, fmt.Errorf("reading the run records: %w, though the agent called pacto_feedback", err)
+		}
+	}
+	ops, oerr := g.opsIn(ctx, w, g.agentUser)
+	switch {
+	case oerr != nil:
+		return nil, oerr
+	case len(ops) > 0:
+		return nil, fmt.Errorf("reading the run records: %w, though the agent created %s", err, ops[0].ref())
+	}
+	return nil, nil
+}
+
 // Feedback is one pacto_feedback report as its run record holds it.
 type Feedback struct {
 	Tool    string    `json:"tool"`
@@ -172,9 +209,9 @@ type Feedback struct {
 // calls the transcripts hold: a mismatch is the note. An error means the
 // records could not be read: feedback is unknown, never zero.
 func (g *grader) feedbackReports(ctx context.Context, from, to time.Time, runs []TaskRun) ([]Feedback, string, error) {
-	records, err := g.stats.records(ctx, from, to)
+	records, err := g.records(ctx, window{from: from, to: to}, runs)
 	if err != nil {
-		return nil, "", fmt.Errorf("reading the run records: %w", err)
+		return nil, "", err
 	}
 	var out []Feedback
 	for _, r := range records {

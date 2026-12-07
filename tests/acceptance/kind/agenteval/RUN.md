@@ -11,8 +11,12 @@ sends the results back. `README.md` explains what is graded and why.
 - Free local ports: 5681 (registry), 5683 (dashboard and `/mcp`), 5690 and
   up (the grader's forwards to each member cluster) and 5710 and up (the
   person's forwards to each member cluster).
-- Docker resources (estimates, not measured): about 40 GB free disk, 6 CPUs
-  and 12 GB memory. Two virtual clusters run at the end, each with a 5 GiB
+- Docker memory of at least 12 GB: a hard requirement, not an estimate.
+  The first run, at 8 GB, lost the dashboard (and `/mcp` with it) when a
+  virtual cluster came up. Check it in Docker Desktop, Settings, Resources,
+  before setup, and do not start below it.
+- Other Docker resources (estimates, not measured): about 40 GB free disk
+  and 6 CPUs. Two virtual clusters run at the end, each with a 5 GiB
   volume.
 - Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
   for the subagent plus up to 5 minutes for `end`. The `end` of the three
@@ -98,8 +102,9 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    bash "$R/tests/acceptance/kind/agent-eval.sh" begin "$ID"
    ```
 
-   It mints a fresh agent token, writes the task's audit canary and reads
-   the inventory. It exits 0 and prints the runner's output.
+   It checks the dashboard answers, mints a fresh agent token, reads the
+   task's prompt as the agent, writes the task's audit canary and reads the
+   inventory. It exits 0 and prints the runner's output.
 
 2. Spawn one fresh Claude Code subagent, type `general-purpose`, with no
    model override, and give it the brief below with `<ALIAS>` and
@@ -205,22 +210,25 @@ alias, the id, the `graded` line and anything that went wrong.
   top (`down`, `rm -rf /tmp/agent-eval`, `setup`). If it fails twice at the
   same step, stop and send back the log. `KEEP_E2E_CLUSTER=1` keeps a failed
   cluster for inspection, but never run the tasks on it: rebuild it.
-- **A port-forward dies.** `mcpcall` or `end` reports a refused connection
-  on 127.0.0.1:5681 or 5683. Open the forward again:
+- **A port-forward dies.** The dashboard's forward on 5683 reopens on its
+  own within seconds, and `begin`, `end` and `grade` each check it answers
+  first (and start a new one when it does not): `begin` fails rather than
+  hand a subagent a dead `/mcp`. `end` prints each dashboard container's
+  `restartCount` and `lastState`: copy a restart (`OOMKilled`, say) into the
+  run notes. The registry's forward on 5681 does not reopen on its own; when
+  `mcpcall` or `end` reports a refused connection on 127.0.0.1:5681, open it
+  again:
 
   ```bash
   KC="$(mktemp)"; kind get kubeconfig --name pacto-agent-eval > "$KC"
   KUBECONFIG="$KC" kubectl -n pacto-operator-system port-forward svc/pacto-registry 5681:5000 >/dev/null 2>&1 &
   echo $! >> /tmp/agent-eval/pids
-  KUBECONFIG="$KC" kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 5683:3000 >/dev/null 2>&1 &
-  echo $! >> /tmp/agent-eval/pids
   ```
 
-  Open only the one that died. `end` opens the dashboard's forward again
-  itself after a rollout. Members need nothing: the next `end` opens a dead
-  member forward again on the next free port from 5690, and the person's
-  forwards from 5710 reopen on their own. If a subagent hit the dead
-  forward, still run `end` for that task and note it.
+  Members need nothing: the next `end` opens a dead member forward again
+  on the next free port from 5690, and the person's forwards from 5710
+  reopen on their own. If a subagent hit a dead forward, still run `end`
+  for that task and note it.
 - **`begin` fails.** Run it once more: it is safe to repeat. If it fails
   again, do not spawn the subagent. Note the task as not run, and go on.
   `grade` then reports it as `error: not run`.

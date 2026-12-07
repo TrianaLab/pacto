@@ -221,17 +221,38 @@ trust() {
   mcp_reforward
 }
 
-# mcp_reforward — the dashboard's forward answers again once the dashboard
-# rolled; the agent's /mcp and the grader's reads go through it.
+# mcp_answers — the dashboard answers on its forward.
+mcp_answers() { curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:$LOCAL_MCP_PORT/" 2>/dev/null; }
+
+# mcp_supervise — forward the dashboard to 127.0.0.1:$LOCAL_MCP_PORT in a
+# loop that opens the forward again whenever it dies (a dashboard pod that
+# restarted, a rollout), as member_reach does for a virtual cluster; sets
+# MCP_URL and MCP_PF_PID, the loop's pid.
+mcp_supervise() {
+  wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard is not Ready"
+  ( trap - EXIT; while :; do kubectl -n "$NS" port-forward svc/pacto-dashboard "$LOCAL_MCP_PORT:3000" >/dev/null 2>&1 || true; sleep 1; done ) &
+  MCP_PF_PID=$!
+  MCP_URL="http://127.0.0.1:$LOCAL_MCP_PORT/mcp"
+  eventually 60 mcp_answers || fail "the dashboard never answered on 127.0.0.1:$LOCAL_MCP_PORT"
+}
+
+# mcp_reforward — the dashboard answers on its forward again once it rolled
+# or restarted: the supervised forward reopens on its own, and a new one is
+# started when none answers (a setup older than the supervisor, or a loop
+# that was stopped). The agent's /mcp and the grader's reads go through it.
 mcp_reforward() {
-  local pid
   [ -n "${MCP_URL:-}" ] || return 0 # setup forwards the dashboard once it is done
   wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard is not Ready"
-  curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:$LOCAL_MCP_PORT/" 2>/dev/null && return 0
-  pkill -f "port-forward svc/pacto-dashboard $LOCAL_MCP_PORT:3000" 2>/dev/null || true
-  pid="$(pf "$LOCAL_MCP_PORT" svc/pacto-dashboard 3000)" \
-    || fail "could not forward the dashboard to 127.0.0.1:$LOCAL_MCP_PORT again"
-  echo "$pid" >> "$OUT/pids"
+  eventually 15 mcp_answers && return 0
+  mcp_supervise
+  echo "$MCP_PF_PID" >> "$OUT/pids"
+}
+
+# dashboard_restarts — how often each dashboard container restarted and how
+# it last ended (an OOMKilled dashboard drops /mcp mid-task).
+dashboard_restarts() {
+  kubectl -n "$NS" get pods -l app.kubernetes.io/component=dashboard -o json 2>/dev/null | jq -r '.items[] | .metadata.name as $p
+    | .status.containerStatuses[]? | "  dashboard \($p)/\(.name): restartCount \(.restartCount), lastState \(.lastState | tojson)"' || true
 }
 
 # member_provisioning — the organization provisions in $ENVNS the recorder
@@ -472,12 +493,17 @@ case "$MODE" in
     source "$STATE"
     use_existing_cluster "agent-eval.sh setup"
     person_init # PERSON_B's approvals and cancels sign in with the cluster's credentials
+    # The agent's /mcp and the grader's reads go through the dashboard's
+    # forward: begin stops here when it does not answer.
+    mcp_reforward
     case "$MODE" in
       begin)
         agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE.new" || fail "no fresh agent token for $2"
         mv "$TOKEN_FILE.new" "$TOKEN_FILE"
         runner -begin "$2" ;;
-      end) runner -end "$2" -transcripts "$TRANSCRIPTS" ;;
+      end)
+        runner -end "$2" -transcripts "$TRANSCRIPTS"
+        dashboard_restarts ;;
       grade)
         runner -grade -transcripts "$2"
         cat "$OUT/summary.md" 2>/dev/null || true ;;
@@ -492,7 +518,7 @@ esac
 # A run that failed against its baseline (EVAL_FAILED) is a result, not a
 # harness error: it leaves no diagnostics. A setup that succeeded leaves the
 # cluster and its port-forwards up for the subagents (SETUP_DONE).
-trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; [ -z "${MCP_PF_PID:-}" ] || kill "$MCP_PF_PID" 2>/dev/null || true; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 section "STEP 1 (install): the cluster with the write audit, its images and one helm install with profile platform"
 TIMING_PHASE=install
@@ -541,8 +567,10 @@ seed_json() {
 ALLOWED_HOSTS="$(seed_json '.allowedHosts | join(",")')" || fail "$SEED_SOURCES names no allowedHosts"
 # The cache offering's Valkey composes a Flux HelmRelease that runs as the
 # composition installer in $APP_NS (valkey-cache).
+# The dashboard holds 1Gi: at 512Mi it was OOM-killed when a virtual
+# cluster came up, and /mcp went with it.
 helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-  --set dashboard.stats.registry="$STATS" --set "sources.allowedHosts={$ALLOWED_HOSTS}" \
+  --set dashboard.stats.registry="$STATS" --set "sources.allowedHosts={$ALLOWED_HOSTS}" --set dashboard.resources.limits.memory=1Gi \
   --set "platform.compositionInstaller.namespaces[0]=$APP_NS" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the dashboard's stats repository did not roll out"
 # Crossplane composes the Flux kinds the Valkey composition writes once its
@@ -1089,7 +1117,7 @@ YAML
 # payments as on any team's namespace.
 APP_NS="$OTHER_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
 APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
-mcp_forward "$LOCAL_MCP_PORT"
+mcp_supervise
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
 
 HS="$WORK/handshake"
