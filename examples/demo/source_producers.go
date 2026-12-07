@@ -126,7 +126,8 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{},
 		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},
 		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement},
-		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{}},
+		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},
+		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
 		Inventory: demoInventory{},
 		Uses:      demoUses(q),
 		Facts: func(context.Context) block.Facts {

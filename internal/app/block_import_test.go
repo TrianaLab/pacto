@@ -860,3 +860,32 @@ func TestImportCanonicalKinds(t *testing.T) {
 		t.Fatalf("an offering imported as an interface: %v", err)
 	}
 }
+
+// TestCanonicalNextVersion: the next version of a published interface or
+// adapter sets its summary or owner, or retires it, drafted from the newest
+// version its repository holds with every other file of its bundle kept,
+// and published from its folder, as an offering's.
+func TestCanonicalNextVersion(t *testing.T) {
+	e := newCatEnv(t, false)
+	k8 := e.svc.BlockKernel()
+	for _, k := range []struct {
+		kind block.Kind
+		dir  string
+	}{{block.KindInterface, "interface"}, {block.KindAdapter, "aws-rds"}} {
+		e.pushFiles(t, e.host+"/acme/"+k.dir, "1.0.0", dirFiles(t, filepath.Join(kitDir, k.dir)), e.vendor)
+		c := block.Change{Kind: k.kind, Registry: e.host + "/acme", Name: k.dir, Edit: &block.Edit{Set: map[string]any{"service.summary": "Managed PostgreSQL", "service.owner.team": "team-data"}}}
+		p, err := k8.PlanChange(e.ctx(t), c)
+		if err != nil || !strings.Contains(string(p.Declarations), "summary: Managed PostgreSQL") || !strings.Contains(string(p.Declarations), "team: team-data") || len(p.Files) < 2 {
+			t.Fatalf("%s: %v %d files\n%s", k.kind, err, len(p.Files), p.Declarations)
+		}
+		if _, err := k8.Publish(e.ctx(t), p, block.Approval{}); refusalOf(t, err).Message != block.LifecycleFromFolder {
+			t.Fatalf("%s: %v", k.kind, err)
+		}
+		c.Edit, c.Action = nil, block.ActionRetire
+		c.Version = "1.0.0"
+		// the kernel refuses the retire while it cannot read what uses the block; the planner drafts it
+		if p, err := (canonicalPlanner{importPlanner{e.svc, k.kind}}).Plan(e.ctx(t), c); err != nil || !strings.Contains(string(p.Declarations), "deprecated") {
+			t.Fatalf("%s retire: %v\n%s", k.kind, err, p.Declarations)
+		}
+	}
+}

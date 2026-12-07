@@ -55,7 +55,7 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if p.q == nil {
 		return nil
 	}
-	key, ok := demoServiceKey(p.q(), c.Name)
+	key, ok := demoBlockKey(p.q(), c.Kind, c.Name)
 	rev := p.q().ProviderCurrentRevision(key)
 	if !ok || rev == nil {
 		return nil
@@ -148,9 +148,20 @@ func demoUses(q func() *fleet.Query) func(context.Context, block.Kind, block.Ref
 // change names. A catalog interface or adapter is no service: postgresql
 // names the offering, never the interface it implements.
 func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
+	return demoBlockKey(q, block.KindService, name)
+}
+
+// demoBlockKey is the key of the declared block of kind the fleet shows
+// under name: an interface or adapter is the service Build classified as
+// that kind, any other kind a service it did not.
+func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKey, bool) {
+	canonical := fleet.EntityKind("")
+	if kind == block.KindInterface || kind == block.KindAdapter {
+		canonical = fleet.EntityKind(kind)
+	}
 	var keys []fleet.ServiceKey
 	for k, s := range q.SnapshotForSerialization().Services {
-		if s.Name == name && !s.Inferred() && s.Canonical == "" {
+		if s.Name == name && !s.Inferred() && s.Canonical == canonical {
 			keys = append(keys, k)
 		}
 	}
@@ -192,6 +203,26 @@ func (p demoContractEdits) Plan(ctx context.Context, c block.Change) (block.Plan
 		pl.Files, pl.IntentDigest = files, filesDigest(files)
 	}
 	return pl, err
+}
+
+// demoCanonicalPlanner is the tab's planner of an interface or adapter
+// change that sets no edit path: a retire is its next version, as the
+// app's canonical planner drafts it; the tab imports nothing and copies no
+// catalog, so any other change names the start a live host plans it from.
+type demoCanonicalPlanner struct{ svc demoServicePlanner }
+
+func (p demoCanonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && c.Action == block.ActionRetire {
+		return p.svc.Plan(ctx, c)
+	}
+	return block.Plan{}, block.NoStart(c)
+}
+
+func (p demoCanonicalPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.Change.Start == nil && pl.Change.Action == block.ActionRetire {
+		return p.svc.Publish(ctx, pl, a)
+	}
+	return block.Ref{}, block.NoStart(pl.Change)
 }
 
 // demoBindingNoPublish is why the tab publishes no binding it planned.

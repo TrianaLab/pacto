@@ -684,11 +684,22 @@ func isImportType(artifactType string) bool {
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
-// inferred offering (start inferred, adapterPlanner).
+// inferred offering (start inferred, adapterPlanner). Its next version
+// (a summary or owner edit, or a retire) is a lifecycle change of its
+// contract, as an offering's, published from its folder.
 type canonicalPlanner struct{ importPlanner }
+
+// lifecycle says c is the next version of a published interface or
+// adapter: an edit of its contract's summary or owner, or a retire.
+func (canonicalPlanner) lifecycle(c block.Change) bool {
+	return editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire
+}
 
 // Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if pl.lifecycle(c) {
+		return planLifecycle(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
 	case "import":
 		return pl.importPlanner.Plan(ctx, c)
@@ -704,6 +715,9 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 
 // Publish copies the imported block or the catalog p planned.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.lifecycle(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
+	}
 	switch p.Change.Start.Name() {
 	case "import":
 		return pl.importPlanner.Publish(ctx, p, a)
