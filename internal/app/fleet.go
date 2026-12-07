@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -338,13 +340,30 @@ func (s *Service) fileSources(opts FleetOptions, cat *externalcatalog.Catalog) [
 func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fleetsrc.OCISource {
 	src := fleetsrc.NewOCISource(id, s.BundleStore, refs)
 	if opts.Provenance != nil {
-		src.Provenance = opts.Provenance.withConformance(s.adapterProofs)
+		src.Provenance = opts.Provenance.withConformance(s.fleetAdapterProofs(opts.Detected, opts.Provenance.TrustedRoot))
 		policy := s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile)
 		src.OwnerRights, src.Evidence = opts.Provenance.ownerRights(policy), opts.Provenance.evidenceOf(policy)
 		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
 	return src
+}
+
+// fleetAdapterProofs is adapterProofs for a fleet read: under the trust the
+// caller read, else under the trust the installation the detection at
+// detected advertises, a keyless proof verified under trustedRoot (the
+// --trusted-root the provenance check reads). Without either, who may attest
+// adapters is unknown and adapterProofs says so.
+func (s *Service) fleetAdapterProofs(detected, trustedRoot string) func(context.Context, string) adapterkit.Proofs {
+	installation := s.InstallationConfig(detected)
+	return func(ctx context.Context, ref string) adapterkit.Proofs {
+		caller := BlockCallerOf(ctx)
+		if installation != nil && !caller.Facts.Read {
+			caller.Facts = InstallationFacts(installation(ctx))
+			caller.Declare.Signing.TrustedRoot = cmp.Or(caller.Declare.Signing.TrustedRoot, trustedRoot)
+		}
+		return s.adapterProofs(WithBlockCaller(ctx, caller), ref)
+	}
 }
 
 // declarationSigners is the installation signer policy a declared

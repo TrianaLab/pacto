@@ -91,3 +91,29 @@ func TestAdapterProofsUnreadRoot(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestFleetAdapterProofsReadDetectedTrust: a fleet read with a detection
+// judges adapter proofs under the trust that installation advertises, a
+// keyless attester verified under the read's trusted root; a caller that
+// read a trust list keeps it, and with neither who may attest is unknown.
+func TestFleetAdapterProofsReadDetectedTrust(t *testing.T) {
+	keyless := &block.Trust{Publishers: []block.Publisher{
+		{Identity: "carol@example.com", Issuer: "https://idp.test", Kinds: []block.Kind{block.KindAdapter}, Attests: []block.Kind{block.KindAdapter}}}}
+	res := detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1", Installation: &detect.Installation{Blocks: keyless}}
+	raw, _ := json.Marshal(res)
+	detected, root := writeTemp(t, "detection.json", string(raw)), filepath.Join(t.TempDir(), "none.json")
+	ref := "r.test/adapters/x@sha256:" + strings.Repeat("a", 64)
+	svc := NewService(nil, nil)
+	if got := svc.fleetAdapterProofs(detected, root)(t.Context(), ref); !strings.Contains(got.Err, "trusted root") {
+		t.Fatalf("the detected trust was not read: %+v", got)
+	}
+	mine := filepath.Join(t.TempDir(), "mine.json")
+	read := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: keyless},
+		Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: mine}}})
+	if got := svc.fleetAdapterProofs(detected, root)(read, ref); !strings.Contains(got.Err, mine) {
+		t.Fatalf("the caller's own trust and root were replaced: %+v", got)
+	}
+	if got := svc.fleetAdapterProofs("", root)(t.Context(), ref); !strings.Contains(got.Err, "trust list could not be read") {
+		t.Fatalf("no trust read: %+v", got)
+	}
+}
