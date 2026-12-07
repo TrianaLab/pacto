@@ -189,19 +189,21 @@ func TestAdapterRetiresMovesConsumers(t *testing.T) {
 	}
 }
 
-// TestAdapterSecretKeys: the connection Secret keys are those the named
-// Compositions write, as the caller's cluster holds them; one it cannot
-// read leaves them unread.
+// TestAdapterSecretKeys: the connection Secret keys and name are those the
+// named Compositions write, as the caller's cluster holds them; one it
+// cannot read leaves them unread.
 func TestAdapterSecretKeys(t *testing.T) {
 	comp := liveObj("apiextensions.crossplane.io/v1", "Composition", "", "pg-small", map[string]any{"spec": map[string]any{"pipeline": []any{
 		map[string]any{"input": map[string]any{"resources": []any{map[string]any{"base": map[string]any{"kind": "Secret",
-			"data": map[string]any{"password": "", "host": ""}, "stringData": map[string]any{"uri": ""}}}}}}}}})
+			"data": map[string]any{"password": "", "host": ""}, "stringData": map[string]any{"uri": ""}},
+			"patches": []any{map[string]any{"fromFieldPath": "metadata.name", "toFieldPath": "metadata.name"}}}}}}}}})
 	pl := &declarePlanner{req: DeclareRequest{Dynamic: dynfake.NewSimpleDynamicClient(runtime.NewScheme(), comp)}}
-	if got := pl.secretKeys(t.Context(), []string{"pg-small"}); !slices.Equal(got, []string{"host", "password", "uri"}) {
-		t.Errorf("%v", got)
+	got, name := pl.connectionSecret(t.Context(), []string{"pg-small"})
+	if !slices.Equal(got, []string{"host", "password", "uri"}) || name != "{name}" {
+		t.Errorf("%v %q", got, name)
 	}
-	if got := pl.secretKeys(t.Context(), []string{"pg-small", "pg-large"}); got != nil {
-		t.Errorf("a Composition not read: %v", got)
+	if got, name = pl.connectionSecret(t.Context(), []string{"pg-small", "pg-large"}); got != nil || name != "" {
+		t.Errorf("a Composition not read: %v %q", got, name)
 	}
 }
 

@@ -737,7 +737,8 @@ type bindingPlanner struct{ keys string }
 func (b bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	p, err := parityPlanner{}.Plan(ctx, c)
 	p.Files = map[string][]byte{block.ProducersFile: []byte("producers: {staging: oci://" + secretProducerRef.Repo + ":1.0.0@" + secretProducerRef.Digest + "}\n" +
-		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + b.keys + "]}\n")}
+		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\n" +
+		"outputs: {keys: [" + b.keys + "], secret: \"{name}\"}\n")}
 	return p, err
 }
 

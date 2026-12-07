@@ -30,9 +30,10 @@ const (
 // canonical interface it implements (pinned at ImplementsRef), the
 // adapter's name, version, owner and key, the platform's XRD as the
 // cluster or its inferred offering holds it, the names of the
-// Compositions that select it and the keys its connection Secret holds
+// Compositions that select it, the keys its connection Secret holds
 // (nil when they were not read: then only the XRD's connectionSecretKeys
-// count).
+// count) and the name the Compositions give that Secret as outputs.secret
+// spells it (SecretNameOf; "" when not read, which declares none).
 type DraftInput struct {
 	Interface                 Bundle
 	ImplementsRef             string
@@ -40,6 +41,7 @@ type DraftInput struct {
 	XRD                       []byte
 	Compositions              []string
 	SecretKeys                []string
+	SecretName                string
 }
 
 // Draft is a drafted adapter: its files, a draft a person reviews and
@@ -304,6 +306,9 @@ func (d *drafting) outputKeys() {
 		}
 	}
 	d.doc.Outputs.Keys = slices.Clone(d.ci.Outputs.Keys)
+	if len(d.ci.Outputs.Keys) > 0 {
+		d.doc.Outputs.Secret = d.in.SecretName
+	}
 	for _, k := range d.ci.Outputs.Keys {
 		if claimed[k] {
 			continue
@@ -460,6 +465,72 @@ func yamlOf(v any) []byte {
 // catalogpack.Kebab.
 func KeyOf(name string) string {
 	return camelJoin(strings.Split(name, "-"))
+}
+
+// SecretNameOf is the name every connection Secret compositions compose
+// gets, as outputs.secret spells it: {name} for one a patch names from the
+// composite's metadata.name as is, {name} in place of the %s of a string
+// Format transform; "" when none is composed or one is named otherwise,
+// which leaves the draft declaring no Secret (producer.ComposedSecretAllowed
+// then refuses the one composed) for the person to name.
+// ponytail: patch-and-transform bases only, as SecretKeysOf.
+func SecretNameOf(compositions []map[string]any) string {
+	var names []string
+	for _, c := range compositions {
+		spec, _ := c["spec"].(map[string]any)
+		for _, step := range anyList(spec["pipeline"]) {
+			st, _ := step.(map[string]any)
+			input, _ := st["input"].(map[string]any)
+			for _, r := range anyList(input["resources"]) {
+				res, _ := r.(map[string]any)
+				if base, _ := res["base"].(map[string]any); base["kind"] == "Secret" {
+					names = append(names, patchedName(anyList(res["patches"])))
+				}
+			}
+		}
+	}
+	slices.Sort(names)
+	if names = slices.Compact(names); len(names) != 1 {
+		return ""
+	}
+	return names[0]
+}
+
+// patchedName is the name patches give their resource as outputs.secret
+// spells it (nameFrom), "" unless exactly one patch writes metadata.name.
+func patchedName(patches []any) string {
+	var names []string
+	for _, p := range patches {
+		if m, _ := p.(map[string]any); m["toFieldPath"] == "metadata.name" {
+			names = append(names, nameFrom(m))
+		}
+	}
+	if len(names) != 1 {
+		return ""
+	}
+	return names[0]
+}
+
+// nameFrom is the name the patch p writes as outputs.secret spells it:
+// {name} for the composite's metadata.name as is, {name} in place of the
+// %s of one string Format transform; "" for anything else.
+func nameFrom(p map[string]any) string {
+	typ, _ := p["type"].(string)
+	ts := anyList(p["transforms"])
+	if cmp.Or(typ, "FromCompositeFieldPath") != "FromCompositeFieldPath" || p["fromFieldPath"] != "metadata.name" ||
+		len(ts) > 1 {
+		return ""
+	}
+	if len(ts) == 0 {
+		return producer.SecretNamePlaceholder
+	}
+	t, _ := ts[0].(map[string]any)
+	f := stringOf(valueAt(t, []string{"string", "fmt"}))
+	if t["type"] != "string" || cmp.Or(stringOf(valueAt(t, []string{"string", "type"})), "Format") != "Format" ||
+		strings.Count(f, "%") != 1 || !strings.Contains(f, "%s") {
+		return ""
+	}
+	return strings.Replace(f, "%s", producer.SecretNamePlaceholder, 1)
 }
 
 // SecretKeysOf is every key the connection Secrets compositions compose

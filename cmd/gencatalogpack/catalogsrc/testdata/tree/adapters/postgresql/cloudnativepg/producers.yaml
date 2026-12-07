@@ -2,4 +2,4 @@ producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-cloudnativ
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
 classes: {small: postgresql-cloudnativepg-small, medium: postgresql-cloudnativepg-medium, large: postgresql-cloudnativepg-large}
 creates: [{group: postgresql.cnpg.io, kind: Cluster}]
-outputs: {keys: [host, port, user, password]}
+outputs: {keys: [host, port, user, password], secret: "{name}-conn"}

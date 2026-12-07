@@ -36,10 +36,20 @@ func fakeRender(keys []string, needs ...string) RenderRunner {
 			data[k] = "eA=="
 		}
 		out, _ := yaml.Marshal(x)
-		sec, _ := yaml.Marshal(map[string]any{"apiVersion": "v1", "kind": "Secret", "data": data})
+		sec, _ := yaml.Marshal(map[string]any{"apiVersion": "v1", "kind": "Secret",
+			"metadata": map[string]any{"name": "fixture-conn"}, "data": data})
 		inst, _ := yaml.Marshal(map[string]any{"apiVersion": "rds.aws.upbound.io/v1beta1", "kind": "Instance"})
 		return slices.Concat(out, []byte("---\n"), sec, []byte("---\n"), inst), nil
 	}
+}
+
+// rdsComposingSecret is the aws-rds adapter declaring fixture-conn, the
+// connection Secret fakeRender composes, as outputs.secret.
+func rdsComposingSecret(t *testing.T) Bundle {
+	t.Helper()
+	rds := load(t, "aws-rds")
+	doc := strings.Replace(string(rds.Files[AdapterFile]), "awsRds.arn]}", `awsRds.arn], secret: "{name}-conn"}`, 1)
+	return withFile(rds, AdapterFile, doc)
 }
 
 // withFile is a copy of b holding data at p.
@@ -65,7 +75,7 @@ func renderCodes(r RenderReport) []refusal.Code {
 func TestRenderLeg(t *testing.T) {
 	iface := load(t, "interface")
 	keys := []string{"host", "port", "user", "password"}
-	rds := withFile(load(t, "aws-rds"), PlatformFile, "region: eu-west-1\n")
+	rds := withFile(rdsComposingSecret(t), PlatformFile, "region: eu-west-1\n")
 
 	ok, _ := Render(t.Context(), iface, rds, 7, fakeRender(keys, "extensions.awsRds.region"))
 	if ok.Result != ResultPassed || len(ok.Refusals) != 0 || ok.Platform == "" || ok.Seed != 7 {
@@ -104,7 +114,7 @@ func TestRenderLeg(t *testing.T) {
 func TestRenderLegRunner(t *testing.T) {
 	iface := load(t, "interface")
 	keys := []string{"host", "port", "user", "password"}
-	rds := withFile(load(t, "aws-rds"), PlatformFile, "region: eu-west-1\n")
+	rds := withFile(rdsComposingSecret(t), PlatformFile, "region: eu-west-1\n")
 
 	var got []byte
 	keep := func(ctx context.Context, xr, comp, required []byte) ([]byte, error) {

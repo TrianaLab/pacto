@@ -297,7 +297,8 @@ func (l *live) judge(ctx context.Context, at, ns string, got map[string]any) {
 			refs = append(refs, m)
 		}
 	}
-	for _, r := range composedKinds(l.doc, len(l.ci.Outputs.Keys) > 0, refs) {
+	connection, _ := l.doc.WorkloadSecret(stringOf(valueAt(got, []string{"metadata", "name"})))
+	for _, r := range composedKinds(l.doc, connection, refs) {
 		r.Path = at
 		l.rep.Refusals = append(l.rep.Refusals, r)
 	}

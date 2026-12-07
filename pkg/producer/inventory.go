@@ -25,12 +25,15 @@ const (
 // template or an extra-resource request. Patches are the patches of the
 // patch-and-transform resource the object was read in, and Rel is where
 // the object sits under that resource's base ("" for the base itself).
+// Read is true for an extra-resource request: a kind a function reads,
+// never composes.
 type Found struct {
 	GVK
 	File, Path string
 	Object     map[string]any
 	Patches    []map[string]any
 	Rel        string
+	Read       bool
 }
 
 // ChartReader reads the files of the chart a ref pins, by path.
@@ -130,6 +133,7 @@ func (w *inventory) step(step map[string]any, at string) {
 		spec, _ := input["spec"].(map[string]any)
 		for i, r := range list(spec["extraResources"]) {
 			w.add(gvkOf(r), fmt.Sprintf("%s.input.spec.extraResources[%d]", at, i))
+			w.found[len(w.found)-1].Read = true
 		}
 	case "/":
 		// ponytail: a step with no input is known only as the function the
@@ -248,24 +252,31 @@ func (w *inventory) add(g GVK, at string) {
 }
 
 // Allowed refuses every kind of inv the binding does not allow: one that
-// grants access always; a composed Secret unless it is the connection Secret
-// the binding's outputs declare (ConnectionSecret), a Secret a function only
-// reads unless the binding gives connection keys; and any other kind not in
-// creates (matched by group and kind), each one ProducerResourceNotAllowed
-// at the file and path it was read at.
+// grants access always; a composed Secret unless it is the connection
+// Secret the binding's outputs declare (ConnectionSecret, the rule of
+// ComposedSecretAllowed), so one read from a chart template, whose name is
+// not read, is refused too; a Secret a function only reads unless the
+// binding gives connection keys; and any other kind not in creates (matched
+// by group and kind), each one ProducerResourceNotAllowed at the file and
+// path it was read at.
 func Allowed(inv []Found, b Binding) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, f := range inv {
 		why := Denied(f.GVK)
 		secret := f.Group == "" && f.Kind == "Secret"
 		switch {
-		case secret && f.Object != nil && !ConnectionSecret(f, b.Outputs):
+		case secret && f.Read:
+			if len(b.Outputs.Keys) > 0 {
+				continue
+			}
+		case secret && ConnectionSecret(f, b):
+			continue
+		case secret:
 			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path,
 				"the producer composes a Secret the offering's outputs do not declare").
-				WithCLI("compose only the connection Secret: name it from the composite's metadata.name, in its namespace, holding exactly outputs.keys " +
-					fmt.Sprint(b.Outputs.Keys) + ", or declare its keys in outputs.keys of the offering's producers file"))
-			continue
-		case secret && (f.Object != nil || len(b.Outputs.Keys) > 0):
+				WithCLI("compose only the connection Secret: name it from the composite's metadata.name, " +
+					"in its namespace, holding exactly outputs.keys " + fmt.Sprint(b.Outputs.Keys) +
+					`, and declare it in outputs.keys and outputs.secret ("{name}") of the offering's producers file`))
 			continue
 		case why == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
 			continue

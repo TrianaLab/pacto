@@ -92,14 +92,17 @@ func TestOfferingPublishBindsProducerSecretToOutputs(t *testing.T) {
 	ref := pinned("reg.io/acme/platform/producers/kube-secret")
 	binding := func(keys string) map[string][]byte {
 		return map[string][]byte{ProducersFile: []byte("producers: {staging: " + ref.String() + "}\n" +
-			"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + keys + "]}\n")}
+			"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + keys + "], secret: \"{name}\"}\n")}
 	}
 	declared := (&fakeRegistry{}).add(Block{Ref: ref, Files: map[string][]byte{"composition.yaml": []byte(secretComposition("endpoint"))}})
 	if _, err := planOffering(t, declared, binding("endpoint")); err != nil {
 		t.Fatalf("the declared connection Secret was refused: %v", err)
 	}
-	for name, keys := range map[string]string{"other key": "password", "no keys": ""} {
-		_, err := planOffering(t, declared, binding(keys))
+	noSecret := map[string][]byte{ProducersFile: []byte("producers: {staging: " + ref.String() + "}\n" +
+		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [endpoint]}\n")}
+	for name, files := range map[string]map[string][]byte{"other key": binding("password"), "no keys": binding(""),
+		"no outputs.secret": noSecret} {
+		_, err := planOffering(t, declared, files)
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ProducerResourceNotAllowed || !strings.HasPrefix(r.Path, "producers/staging/composition.yaml:") || !strings.Contains(r.CLI, "outputs.keys") {
 			t.Fatalf("%s: an undeclared Secret was not refused with its next step: %v", name, err)
 		}

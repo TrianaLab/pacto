@@ -225,8 +225,9 @@ func BindIdentity(values map[string]any, field, serviceAccount string) (map[stri
 // does not list, or that grant access or are a Secret whatever it lists,
 // each as the mismatch path resources.<group>.<kind> (resources.<kind> for
 // the core group), sorted. The one Secret allowed is connection, the
-// Secret the offering's outputs.keys land in (none when ""), the rule of
-// producer.Allowed. With no allowlist nothing is compared. known is false
+// connection Secret the offering's outputs declare (none when ""), the
+// rule of producer.ComposedSecretAllowed that producer.Allowed and the
+// conformance kit apply too. With no allowlist nothing is compared. known is false
 // when obj carries no composed resource refs Pacto reads: a Claim, whose
 // refs sit on its composite, or an XR that names none.
 //
@@ -249,7 +250,8 @@ func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, 
 		kind, _ := m["kind"].(string)
 		gv, _ := schema.ParseGroupVersion(apiVersion)
 		g := producer.GVK{Group: gv.Group, Version: gv.Version, Kind: kind}
-		if g.Group == "" && kind == "Secret" && connection != "" && m["name"] == connection {
+		name, _ := m["name"].(string)
+		if g.Group == "" && kind == "Secret" && producer.ComposedSecretAllowed(name, connection) {
 			continue
 		}
 		if name := producer.KindName(g); !slices.Contains(creates, name) || producer.Denied(g) != "" {

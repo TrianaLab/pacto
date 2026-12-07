@@ -169,7 +169,7 @@ func yamlOf(v any) []byte {
 // read at (ProducerResourceNotAllowed), what cannot be inventoried, and
 // every composed base that lacks a label of labels (ObjectNotLabeled).
 // The one Secret allowed is the connection Secret outputs (the outputs of
-// the offering the producer makes) declares (ConnectionSecret). A chart's
+// the offering the producer makes) declare (ConnectionSecret). A chart's
 // labels are set when it renders, so they are not read here.
 func CheckHosted(base string, files map[string][]byte, charts ChartReader, labels map[string]string, outputs Outputs) []refusal.Refusal {
 	var found []Found
@@ -181,7 +181,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	}
 	for _, f := range found {
 		at := f.File + ":" + f.Path
-		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, outputs) {
+		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, Binding{Outputs: outputs}) {
 			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why))
 		}
 		if f.Object == nil || !strings.HasSuffix(f.Path, ".base") {
@@ -198,18 +198,19 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	return out
 }
 
-// ConnectionSecret reports whether f is the connection Secret outputs
-// declares: a composed core Secret, read as an object, named from the
-// composite's metadata.name (the resource name Pacto gives the use, which
-// the workload reads) in the composite's namespace (left unset, or patched
-// from the composite's metadata.name's namespace as is), whose keys are
-// exactly outputs.keys, when outputs.secret names it so ({name}) or names
-// none. Anything Pacto cannot read for certain (a patch set,
-// a combine or transform on the name or the namespace, a whole data map
+// ConnectionSecret reports whether f is the connection Secret b's outputs
+// declare (ComposedSecretAllowed): a composed core Secret, read as an
+// object, named from the composite's metadata.name as is (so its name reads
+// as {name}, the claim's resource name), which outputs.secret must name
+// exactly, in the composite's namespace (left unset, or patched from the
+// composite's metadata.namespace as is), whose keys are exactly
+// outputs.keys. Anything Pacto cannot read for certain (a patch set, a
+// combine or transform on the name or the namespace, a whole data map
 // patched) is not it.
-func ConnectionSecret(f Found, outputs Outputs) bool {
-	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || anypath.Get(f.Object, "metadata", "namespace") != nil ||
-		outputs.Secret != "" && outputs.Secret != SecretNamePlaceholder {
+func ConnectionSecret(f Found, b Binding) bool {
+	connection, _ := b.WorkloadSecret(SecretNamePlaceholder)
+	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || anypath.Get(f.Object, "metadata", "namespace") != nil ||
+		!ComposedSecretAllowed(SecretNamePlaceholder, connection) {
 		return false
 	}
 	keys, named := patchedSecret(f)
@@ -222,7 +223,8 @@ func ConnectionSecret(f Found, outputs Outputs) bool {
 			keys[k] = true
 		}
 	}
-	return len(keys) == len(outputs.Keys) && !slices.ContainsFunc(outputs.Keys, func(k string) bool { return !keys[k] })
+	return len(keys) == len(b.Outputs.Keys) &&
+		!slices.ContainsFunc(b.Outputs.Keys, func(k string) bool { return !keys[k] })
 }
 
 // patchedSecret is the keys the patches of f's resource write into the

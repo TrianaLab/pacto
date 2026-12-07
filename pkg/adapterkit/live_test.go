@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func (f *fakeLive) Get(_ context.Context, _, _, _, name string) (map[string]any,
 	if f.ready {
 		obj["status"] = map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}},
 			"connection": map[string]any{"secretName": name + "-conn"}}
-		obj["spec"].(map[string]any)["resourceRefs"] = f.refs
+		obj["spec"].(map[string]any)["resourceRefs"] = namedRefs(f.refs, name)
 		maps.Copy(obj["status"].(map[string]any), f.status)
 		if f.secretRef != nil {
 			obj["spec"].(map[string]any)["writeConnectionSecretToRef"] = f.secretRef
@@ -53,6 +54,21 @@ func (f *fakeLive) Get(_ context.Context, _, _, _, name string) (map[string]any,
 	}
 	return obj, nil
 }
+
+// namedRefs is refs with {name} in a ref's name spelled as the composite's
+// name.
+func namedRefs(refs []any, name string) []any {
+	var out []any
+	for _, r := range refs {
+		m := maps.Clone(r.(map[string]any))
+		if n, ok := m["name"].(string); ok {
+			m["name"] = strings.Replace(n, producer.SecretNamePlaceholder, name, 1)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 func (f *fakeLive) Delete(_ context.Context, _, _, _, name string) error {
 	f.deleted = append(f.deleted, name)
 	return nil
@@ -90,7 +106,7 @@ func TestLive(t *testing.T) {
 			Poll: time.Millisecond, Timeout: 20 * time.Millisecond})
 	}
 	keys := []string{"host", "port", "username", "password"}
-	secret := []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "x"}}
+	secret := []any{map[string]any{"apiVersion": "v1", "kind": "Secret", "name": "{name}-conn"}}
 	f := &fakeLive{xrd: xrd, ready: true, keys: keys, refs: secret}
 	rep := run(f)
 	if rep.Result != ResultPassed || len(rep.Refusals) > 0 {

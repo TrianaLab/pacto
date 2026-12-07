@@ -18,9 +18,13 @@
 # member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
 #
-# The XR's connection Secret, <environment>-kubeconfig with the key
-# kubeconfig, is composed from vcluster's export; <environment> is the XR's
-# label pacto.trianalab.io/environment, else its name. Under a Pacto hub the
+# The XR's connection Secret, with the key kubeconfig, is composed from
+# vcluster's export and is the only Secret it composes: <name>-kubeconfig,
+# as the adapter's outputs.secret declares, except for an environment's XR
+# (in Pacto's namespace pacto-environments), whose Secret is
+# <environment>-kubeconfig, the name Pacto reads an environment's
+# kubeconfig by; <environment> is the XR's label
+# pacto.trianalab.io/environment, else its name. Under a Pacto hub the
 # composition also reads the hub's EnvironmentConfig pacto-member-baseline:
 # the member then dials the hub, publishes to its registry, trusts its
 # publishers, runs Crossplane for its own offerings and takes member
@@ -61,7 +65,7 @@
 # MemberChartUnread and the XR reads Ready False; without a sha256 digest the
 # same with MemberChartUnpinned.
 #
-# The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
+# The admin kubeconfig vcluster exports and its copy, the connection Secret,
 # both live in the XR's namespace, the namespace Pacto writes composites to
 # and reads no Secret in; the composition composes no binding there, and the
 # installer ServiceAccount the chart binds there installs the vcluster and
@@ -93,7 +97,8 @@ spec:
             {{- /* the chart renders this account, its Role and RoleBinding (templates/idp/composition-installer.yaml) */}}
             {{- $installer := "pacto-composition-installer" }}
             {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
-            {{- $kubeconfig := printf "%s-kubeconfig" (default $name $env) }}
+            {{- $kubeconfig := printf "%s-kubeconfig"
+                  (ternary (default $name $env) $name (eq $ns "pacto-environments")) }}
             {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
             {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is the mirrored 0.38.0 archive below. */}}

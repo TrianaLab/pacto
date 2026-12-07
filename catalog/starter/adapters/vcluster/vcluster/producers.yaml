@@ -1,8 +1,9 @@
 # How the vcluster adapter implements the vcluster interface: the package
 # that installs its Compositions, the interface's composite kind it writes,
 # the Composition each class picks and what it composes. Core fields land
-# at spec.<field>. It composes the connection Secret
-# <environment>-kubeconfig from vcluster's export.
+# at spec.<field>. It composes the connection Secret <name>-kubeconfig from
+# vcluster's export (<environment>-kubeconfig for an environment's XR, the
+# name Pacto reads an environment's kubeconfig by).
 producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/vcluster-vcluster:1.0.0
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: VCluster}
 classes:
@@ -14,3 +15,7 @@ creates:
   - {group: protection.crossplane.io, kind: Usage}
 outputs:
   keys: [kubeconfig]
+  # The connection Secret the Compositions write, the only Secret they
+  # compose; a consumer's workload reads it (Pacto wires it as a
+  # connection).
+  secret: "{name}-kubeconfig"

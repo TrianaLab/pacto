@@ -13,3 +13,7 @@ creates:
   - {group: networking.k8s.io, kind: NetworkPolicy}
 outputs:
   keys: [AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
+  # The connection Secret the Composition writes, the only Secret it
+  # composes; a consumer's workload reads it (Pacto wires it as a
+  # connection).
+  secret: "{name}-s3"

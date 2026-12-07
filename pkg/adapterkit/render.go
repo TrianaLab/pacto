@@ -438,14 +438,19 @@ func setPath(root map[string]any, segs []string, v any) {
 	root[segs[len(segs)-1]] = v
 }
 
-// composite is the composite of target, named fixture in the namespace
-// fixture with the service label Pacto writes on every composite, picking
-// the Composition comp, with spec.
+// fixtureName is the name and namespace of every composite the render leg
+// renders.
+const fixtureName = "fixture"
+
+// composite is the composite of target, named fixtureName in the namespace
+// fixtureName with the service label Pacto writes on every composite,
+// picking the Composition comp, with spec.
 func composite(target producer.AdapterTarget, comp string, spec map[string]any) ([]byte, error) {
 	spec = maps.Clone(spec)
 	spec["crossplane"] = map[string]any{"compositionRef": map[string]any{"name": comp}}
 	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind,
-		"metadata": map[string]any{"name": "fixture", "namespace": "fixture", "labels": map[string]any{"pacto.trianalab.io/service": "fixture"}}, "spec": spec})
+		"metadata": map[string]any{"name": fixtureName, "namespace": fixtureName,
+			"labels": map[string]any{"pacto.trianalab.io/service": fixtureName}}, "spec": spec})
 }
 
 // compositionsOf are the Compositions of files (under crossplane/), each
@@ -495,7 +500,8 @@ func judgeRender(ci *contract.CanonicalInterface, doc producer.Binding, out []by
 	if len(docs) == 0 {
 		return []refusal.Refusal{*refusal.New(refusal.AdapterOutputMissing, "render", "the render printed no composite")}
 	}
-	refs := composedKinds(doc, len(ci.Outputs.Keys) > 0, docs[1:])
+	connection, _ := doc.WorkloadSecret(fixtureName)
+	refs := composedKinds(doc, connection, docs[1:])
 	refs = append(refs, connectionKeys(ci, doc, docs[1:])...)
 	status := objectAt(docs[0], "status")
 	for _, s := range ci.Outputs.Status {
@@ -519,19 +525,23 @@ func groupOf(d map[string]any) string {
 
 // composedKinds refuses each composed object whose kind doc's creates does
 // not list. A Secret comes only through outputs.keys, never through
-// creates: it is allowed when the interface gives connection keys (keys),
-// refused otherwise.
-// ponytail: any Secret passes beside connection keys; the after-apply
-// check holds it to the one connection Secret by name.
-func composedKinds(doc producer.Binding, keys bool, composed []map[string]any) []refusal.Refusal {
+// creates: one is allowed only when it is connection, the connection
+// Secret doc's outputs declare for the composite
+// (producer.ComposedSecretAllowed), and refused otherwise. A composed
+// object is a rendered document (metadata.name) or a composite's
+// resourceRef (name).
+func composedKinds(doc producer.Binding, connection string, composed []map[string]any) []refusal.Refusal {
 	var refs []refusal.Refusal
 	for _, d := range composed {
 		g := producer.GVK{Group: groupOf(d), Kind: kindOf(d)}
 		if g.Group == "" && g.Kind == "Secret" {
-			if !keys {
+			name := cmp.Or(stringOf(valueAt(d, []string{"metadata", "name"})), stringOf(d["name"]))
+			if !producer.ComposedSecretAllowed(name, connection) {
 				refs = append(refs, *refusal.New(refusal.ProducerResourceNotAllowed, "creates",
-					"the render composes a Secret, and the interface gives no outputs.keys: "+producer.Denied(g)).
-					WithCLI("compose a Secret only as the connection Secret of an interface that declares outputs.keys"))
+					"the render composes the Secret "+name+", which is not the connection Secret the adapter's outputs declare: "+
+						producer.Denied(g)).
+					WithCLI("compose a Secret only as the connection Secret: declare outputs.keys and outputs.secret " +
+						"({name} for the composite's name) in the adapter's producers file"))
 			}
 			continue
 		}

@@ -669,13 +669,14 @@ bundle() {
 # reads the resource wired: no and raises an attention item. Each Secret is
 # the one its starter offering's producers.yaml declares (outputs.secret):
 # postgresql {name}-app, cache {name}-valkey-auth, oidc-auth
-# {name}-oidc-client; the others declare none, so they give no connection.
+# {name}-oidc-client, bucket {name}-s3; the others these scenarios use
+# declare none, so they give no connection.
 # ponytail: one fixed configuration-to-offering list these scenarios use;
 # an unused one references a Secret that never exists.
 manifests() {
   local tree tgz out env_from=""
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
-  for out in database-staging-app cache-staging-valkey-auth login-staging-oidc-client; do
+  for out in database-staging-app cache-staging-valkey-auth login-staging-oidc-client backups-staging-s3; do
     env_from+="{secretRef: {name: $1-$out, optional: true}}, "
   done
   cat > "$tree/deployment.yaml" <<YAML

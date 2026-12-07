@@ -132,7 +132,8 @@ func fakeCLI(needs ...string) RenderRunner {
 				return nil, os.ErrNotExist
 			}
 		}
-		return append(raw, []byte("status: {secretName: fixture-conn}\n---\napiVersion: v1\nkind: Secret\ndata: {host: eA==, port: eA==, user: eA==, password: eA==, url: eA==}\n")...), nil
+		return append(raw, []byte("status: {secretName: fixture-conn}\n---\napiVersion: v1\nkind: Secret\n"+
+			"metadata: {name: fixture-conn}\ndata: {host: eA==, port: eA==, user: eA==, password: eA==, url: eA==}\n")...), nil
 	}
 }
 

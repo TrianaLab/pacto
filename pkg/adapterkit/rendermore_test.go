@@ -3,6 +3,7 @@ package adapterkit
 import (
 	"context"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -42,7 +43,7 @@ func TestRenderLegRefusesWhatItCannotRead(t *testing.T) {
 // and an extension value that breaks the render is AdapterFieldTargetInvalid.
 func TestRenderLegSkipsAndNamesFailures(t *testing.T) {
 	iface := withFile(load(t, "interface"), "conformance/z-huge.yaml", "class: huge\nstorageGi: 10\n")
-	rds := load(t, "aws-rds")
+	rds := rdsComposingSecret(t)
 	keys := []string{"host", "port", "user", "password"}
 	breaks := func(ctx context.Context, xr, comp, req []byte) ([]byte, error) {
 		if strings.Contains(string(xr), "instanceClass") {
@@ -157,5 +158,103 @@ func TestRandomFixtureKeepsBelow(t *testing.T) {
 	}
 	if orDefault(nil, 1) != 1 || orDefault(2, 1) != 2 {
 		t.Fatal("orDefault")
+	}
+}
+
+// TestComposedKindsSecretShapes: the render and live legs allow a composed
+// Secret only when it is the connection Secret the adapter's outputs
+// declare for the composite (producer.ComposedSecretAllowed), whether it
+// comes as a rendered document or a resourceRef: the seaweedfs connection
+// and the vcluster kubeconfig pass, an undeclared Secret, the seaweedfs
+// identities Secret and keys with no outputs.secret fail.
+func TestComposedKindsSecretShapes(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		outputs         producer.Outputs
+		resource, check string
+		allowed         bool
+	}{
+		{"connection", producer.Outputs{Keys: []string{"uri"}, Secret: "{name}-app"},
+			"orders-db", "orders-db-app", true},
+		{"undeclared", producer.Outputs{Keys: []string{"uri"}, Secret: "{name}-app"},
+			"orders-db", "orders-db-admin", false},
+		{"seaweedfs connection", producer.Outputs{Keys: []string{"BUCKET"}, Secret: "{name}-s3"},
+			"backups", "backups-s3", true},
+		{"seaweedfs identities", producer.Outputs{Keys: []string{"BUCKET"}, Secret: "{name}-s3"},
+			"backups", "backups-s3-identities", false},
+		{"vcluster kubeconfig", producer.Outputs{Keys: []string{"kubeconfig"}, Secret: "{name}-kubeconfig"},
+			"preview", "preview-kubeconfig", true},
+		{"keys, no secret", producer.Outputs{Keys: []string{"kubeconfig"}},
+			"preview", "preview-kubeconfig", false},
+	} {
+		doc := producer.Binding{Outputs: c.outputs}
+		conn, _ := doc.WorkloadSecret(c.resource)
+		for _, d := range []map[string]any{
+			{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": c.check}},
+			{"apiVersion": "v1", "kind": "Secret", "name": c.check},
+		} {
+			got := composedKinds(doc, conn, []map[string]any{d})
+			refused := len(got) > 0 && got[0].Code == refusal.ProducerResourceNotAllowed &&
+				strings.Contains(got[0].Message, c.check)
+			if len(got) == 0 != c.allowed || !c.allowed && !refused {
+				t.Errorf("%s %v: %+v", c.name, d, got)
+			}
+		}
+	}
+}
+
+// TestSecretNameOf: the name every composed connection Secret gets, as
+// outputs.secret spells it, from a patch of the composite's metadata.name
+// as is or through one Format; none composed, two names or a name Pacto
+// cannot read for certain is "".
+func TestSecretNameOf(t *testing.T) {
+	comp := func(patches ...map[string]any) map[string]any {
+		ps := make([]any, len(patches))
+		for i, p := range patches {
+			ps[i] = p
+		}
+		resources := []any{map[string]any{"base": map[string]any{"kind": "Instance"}},
+			map[string]any{"base": map[string]any{"kind": "Secret"}, "patches": ps}}
+		step := map[string]any{"input": map[string]any{"resources": resources}}
+		return map[string]any{"spec": map[string]any{"pipeline": []any{step}}}
+	}
+	name := func(extra map[string]any) map[string]any {
+		p := map[string]any{"fromFieldPath": "metadata.name", "toFieldPath": "metadata.name"}
+		maps.Copy(p, extra)
+		return p
+	}
+	format := func(f string, more ...any) map[string]any {
+		t := map[string]any{"type": "string", "string": map[string]any{"type": "Format", "fmt": f}}
+		return name(map[string]any{"transforms": append([]any{t}, more...)})
+	}
+	status := map[string]any{"type": "ToCompositeFieldPath", "fromFieldPath": "metadata.name",
+		"toFieldPath": "status.secretName"}
+	str := func(s map[string]any) map[string]any {
+		return name(map[string]any{"transforms": []any{map[string]any{"type": "string", "string": s}}})
+	}
+	for want, comps := range map[string][]map[string]any{
+		"{name}":      {comp(name(nil), status)},
+		"{name}-conn": {comp(format("%s-conn"), status), comp(str(map[string]any{"fmt": "%s-conn"}))},
+	} {
+		if got := SecretNameOf(comps); got != want {
+			t.Errorf("%s: %q", want, got)
+		}
+	}
+	for name, comps := range map[string][]map[string]any{
+		"none composed":  nil,
+		"two names":      {comp(name(nil)), comp(format("%s-conn"))},
+		"unnamed":        {comp(status)},
+		"named twice":    {comp(name(nil), name(nil))},
+		"other source":   {comp(map[string]any{"fromFieldPath": "spec.name", "toFieldPath": "metadata.name"})},
+		"other type":     {comp(name(map[string]any{"type": "CombineFromComposite"}))},
+		"two transforms": {comp(format("%s-conn", map[string]any{"type": "string"}))},
+		"two verbs":      {comp(format("%s-%d"))},
+		"no verb":        {comp(format("conn"))},
+		"convert":        {comp(str(map[string]any{"type": "Convert", "fmt": "%s"}))},
+		"math":           {comp(name(map[string]any{"transforms": []any{map[string]any{"type": "math"}}}))},
+	} {
+		if got := SecretNameOf(comps); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
