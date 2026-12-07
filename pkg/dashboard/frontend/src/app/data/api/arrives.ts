@@ -324,7 +324,7 @@ export function runsOf(env: { environments?: { environment: string; pointer?: st
 }
 export const readRuns = (): Promise<Runs> => cached('arr:runs', () => soft(readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
-export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(api.fleetClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
+export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(cached('clusters', () => api.fleetClusters()).then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
 // Each environment's environment offering, by environment: the target.offering of every published placement (pacto block
 // list --kind placement); null when Pacto could not read the placements, so an offering is unknown, never none
 export const readEnvOfferings = (): Promise<Record<string, string> | null> => cached('arr:envoff', () => soft(api.blockList({ kind: 'placement' }).then((l) => {
@@ -643,8 +643,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const repos = await splitOfferings(reposOf(registry?.kinds ?? []), (cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n));
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
-    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
-    return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat };
+    // the imported catalogs are the catalog blocks, every one, never the ones the first page of offerings names
+    const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
   }
   if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
   if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }

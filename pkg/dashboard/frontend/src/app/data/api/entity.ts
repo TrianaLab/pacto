@@ -83,8 +83,9 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
   return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
 }
-export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string): Promise<{ list: Problem[]; total: number }> {
-  const ans = await cached(`att:${JSON.stringify(q)}`, () => api.fleetAttention({ ...q, limit: 50 }));
+// limit 1 reads only the worst item (the server sorts worst first): a tone, never a list.
+export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, limit = 50): Promise<{ list: Problem[]; total: number }> {
+  const ans = await cached(`att:${JSON.stringify(q)}:${limit}`, () => api.fleetAttention({ ...q, limit }));
   const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team));
   // the count is the rows shown; past one page it is the server's total, which may include notes
   return { list, total: ans.truncated ? (ans.total ?? list.length) : list.length };
@@ -604,7 +605,7 @@ type OwnerDetail = OwnerEntityDetail;
 export type OwnerModel = {
   kind: 'owner'; name: string; key: string; meta: Meta; status: Status | null;
   services: (Row & { name: string; state: string; domain: string })[]; servicesTotal: number; domains: string[]; err: number; warn: number;
-  team: TeamAnswer | null; problems: Problem[]; code: CodeSpec; aud: Aud; wins: Win[];
+  team: TeamAnswer | null; problems: Problem[]; problemsTotal: number; code: CodeSpec; aud: Aud; wins: Win[];
   // the Stages its services are delivered through (service and environment); null when the delivery read did not answer
   stages: { svc: string; env: string }[] | null;
   // the repositories that publish its contracts (the repository kind); null when the read did not answer
@@ -616,14 +617,14 @@ export type OwnerModel = {
   // the environment after each one on the installation's ladders: what stays gated when an environment promotes on its own
   nextEnv?: Record<string, string>;
 };
-export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
+export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: { list: Problem[]; total: number }, aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
     // one truth: the header counts the states the cards draw
     err: sv.filter((s) => s.state === 'err').length, warn: sv.filter((s) => s.state === 'warn').length,
-    team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
+    team, problems: problems.list, problemsTotal: problems.total, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
   };
 }
 export async function loadOwner(name: string) {
@@ -647,7 +648,7 @@ export async function loadOwner(name: string) {
     return [`${e.namespace}/${e.stage}`, (m?.placement?.clusters ?? []).map((c) => c.name || c.uid)] as [string, string[]];
   }))).filter(([, c]) => c.length));
   const nextEnv = Object.fromEntries((dlv?.ladders ?? []).flatMap((l) => (l.stations ?? []).slice(0, -1).map((st, i) => [st, l.stations![i + 1]])));
-  return { model: { ...ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv, placement, nextEnv, code: await ownerCode(d.entity.label, d.entity.key, team) } };
+  return { model: { ...ownerModel(d, team, problems, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv, placement, nextEnv, code: await ownerCode(d.entity.label, d.entity.key, team) } };
 }
 // The mockup's ownerpolicy.yaml: who counts as the team and what its owner policy lets them do, as Pacto reads them (the
 // team answer). Its digest is the SHA-256 of that text, so two reads that differ show different digests.
@@ -657,7 +658,8 @@ export async function ownerCode(team: string, key: string, ans: TeamAnswer | nul
   const digest = crypto.subtle ? 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('') : undefined;
   return { title: team, ref: ans ? "the installation's owner policy and the team's contracts" : 'nothing Pacto could read', digest, cmd: `pacto fleet get owner:${key} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'ownerpolicy.yaml', kind: 'OwnerPolicy', text }] };
 }
-// probs: each team's worst open problem (the mockup's problemFor on a team), by owner key; a team whose read fails has none
+// probs: each team's worst open problem (the mockup's problemFor on a team), by owner key, read as the one worst item; a
+// team whose read fails has none
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
 export async function loadPerson(id: string) {
   try {
@@ -665,7 +667,7 @@ export async function loadPerson(id: string) {
     const SEVR: Record<string, number> = { err: 2, warn: 1 };
     const probs: Record<string, Problem> = {};
     await Promise.all((ans.teams ?? []).slice(0, 7).map(async (t) => {
-      const r = await problemsOf({ ownerKey: t.ownerKey }, t.label).catch(() => null);
+      const r = await problemsOf({ ownerKey: t.ownerKey }, t.label, 1).catch(() => null);
       const w = (r?.list ?? []).filter((x) => SEVR[x.sev]).sort((a, b) => SEVR[b.sev] - SEVR[a.sev])[0];
       if (w) probs[t.ownerKey] = w;
     }));

@@ -134,7 +134,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     full ? Promise.resolve(null) : soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
-    soft(cached('home:clusters', () => api.fleetClusters())),
+    soft(cached('clusters', () => api.fleetClusters())),
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),

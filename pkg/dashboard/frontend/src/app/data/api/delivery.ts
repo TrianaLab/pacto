@@ -379,13 +379,14 @@ const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; re
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
-  // ponytail: the first page of each (25 services) and 12 progress reads; page them if a fleet holds more at once
+  // ponytail: the first page of each (25 services) and 12 progress reads; page them if a fleet holds more at once. A
+  // progress read is cached per Stage, so the scoped and the whole model of one page never ask one Stage twice
   const [pausedR, prodR] = await Promise.all([api.deliveryEnvironments({ ...sq, state: 'paused' }).catch(() => null), api.deliveryEnvironments({ ...sq, tier: 'prod' }).catch(() => null)]);
   const seen = new Set((env.environments ?? []).map((r) => `${r.cluster ?? ''}/${r.namespace}/${r.stage}`));
   const extra = [...(pausedR?.environments ?? []), ...(prodR?.environments ?? [])].filter((r) => { const k = `${r.cluster ?? ''}/${r.namespace}/${r.stage}`; return !seen.has(k) && (seen.add(k), true); });
   const all = [...(env.environments ?? []), ...extra];
   const waiting = all.filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen && /prod/i.test(r.environment)).slice(0, 12);
-  const blocked = (await Promise.all(waiting.map((r) => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
+  const blocked = (await Promise.all(waiting.map((r) => cached(`dlv:progress:${r.cluster ?? ''}/${r.namespace}/${r.stage}`, () => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined)).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
   return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts };
 }); };
 export const readModel = async (scoped = false) => {

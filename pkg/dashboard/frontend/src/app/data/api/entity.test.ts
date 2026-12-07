@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -158,7 +158,7 @@ describe('the entity pages', () => {
 
   it('owner: counts come from the same answer the cards draw, and nothing invents a member', () => {
     const d = { meta, entityStatus: { ...es, services: { ok: 0, warn: 1, err: 0, unknown: 1 } }, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 2, items: [{ kind: 'service', key: 'fraud-service', label: 'fraud-service', status: 'Warning', businessDomain: 'payments' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, []) } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     flushSync();
     expect(text('.ph .asof')).toContain('2 services · ✕ 0 ▲ 1');
     expect(document.querySelectorAll('.scard')).toHaveLength(2);
@@ -167,10 +167,18 @@ describe('the entity pages', () => {
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
     expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
     unmount(app!);
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, [], undefined, [], null, ['github.com/acme/fraud', 'github.com/acme/payments']) } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }, undefined, [], null, ['github.com/acme/fraud', 'github.com/acme/payments']) } });
     flushSync();
     expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
+  });
+
+  it('owner: Needs attention counts the server total past one page, not the rows the page holds', () => {
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments', label: 'payments' }, owner: { services: { total: 0, items: [] } } };
+    const p = { v: { name: 'fraud-service', team: 'payments' }, pk: 'checks:fraud-service:runtime', text: 'fraud-service drifted', sev: 'err', dim: 'runtime' };
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [p, { ...p, pk: 'checks:fraud-service:deps' }], total: 53 }) } });
+    flushSync();
+    expect(text('#o-needs .more')).toBe('53');
   });
 
   it('contract: the version in the header is the revision the body and the Code view read', () => {
@@ -324,6 +332,15 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
+  it("person: a team's tone is its one worst problem, read as a fact and never as a page of problems", async () => {
+    vi.spyOn(api, 'fleetPerson').mockResolvedValue({ meta, identity: 'ana', teams: [{ label: 'payments', ownerKey: 'team:payments', role: 'dri', provenance: 'declared', sources: [] }], decisions: [], total: 0 } as never);
+    const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [{ severity: 'error', category: 'drift', service: 'fraud-service', reason: 'drifted' }], total: 53, truncated: true } as never);
+    const r = (await loadPerson('ana-tone')) as { model: { probs: Record<string, { sev: string }> } };
+    expect(att).toHaveBeenCalledWith({ ownerKey: 'team:payments', limit: 1 });
+    expect(r.model.probs['team:payments'].sev).toBe('err');
+    vi.restoreAllMocks();
+  });
+
   it('domain: the header error count is the chips the body draws', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };
     app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never) } });
@@ -445,7 +462,7 @@ describe('the mockup frame on every entity page', () => {
   it('owner: a held change waits on the team with Approve or Confirm placement and Details; the Audit log counts its services\' events', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, [], aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
     flushSync();
     const b = btns();
     for (const a of ['Approve', 'Confirm placement', 'Details']) expect(b).toContain(a);

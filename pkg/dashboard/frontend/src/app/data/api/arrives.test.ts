@@ -421,6 +421,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(p.where).toEqual({ 'crossplane-1': 'production', 'crossplane-2': 'control plane' });
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis', kind: 'helm', found: true }]);
     expect(p.teams).toEqual(['payments']);
+    resetCore(); // a cluster joined: a new snapshot, so one shared clusters read answers again
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [{ name: 'eu-prod', uid: 'e' }], ...meta });
     const g = await load(at('#/build/new?goal=gate&step=1'));

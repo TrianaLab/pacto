@@ -106,7 +106,7 @@ export type ClusterList = S['Delivery.ClusterJoinList'];
 // the Data sources page alone.
 export const readSources = () =>
   cached('sources', async () => {
-    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities()]);
+    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), cached('clusters', () => api.fleetClusters()), api.capabilities()]);
     return { providers, sources: sources.sources ?? [], clusters, caps };
   });
 // Every revision's evidence state (scanned or why unknown), the overview's tally; null when Pacto could not read it.
