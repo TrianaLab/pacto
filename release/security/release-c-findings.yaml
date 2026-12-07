@@ -2482,5 +2482,13 @@
   actor: A11
   scenario: The dashboard trusts every document under <registry>/pacto-sources with no signature check and applies only CheckSourceURL to cost and child installation URLs -> a registry writer repoints a child installation source and the dashboard sends that child's fleet-read token to it (F22, read side).
   owner: 515-S14
-  files: [internal/app/block_source.go, internal/app/sources_fleet.go]
-  status: open
+  files: [internal/app/sources_fleet.go, pkg/detect/installation.go, tests/acceptance/kind/idp-share-blocks-federation.sh]
+  status: fixed
+  fix: 3d1d8c2e3
+  tests:
+    - internal/app.TestInstalledSourcesHoldUntrusted
+    - internal/app.TestInstalledSourcesTokenBoundToHost
+    - internal/app.TestGuardedSourceClient
+    - internal/app.TestInstalledSourcesReadChildren
+    - pkg/detect.TestResultDeclared
+  mutation: the signature check in heldSources disabled; TestInstalledSourcesHoldUntrusted went red (an unsigned and a rogue-key child read). The HostRefusal check removed turned it red too (a child at an unlisted host read), unboundToken made to return "" turned TestInstalledSourcesTokenBoundToHost red, and dialing every allowed host unguarded turned TestGuardedSourceClient red. Restored green.
