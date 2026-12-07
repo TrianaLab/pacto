@@ -199,6 +199,10 @@ type MemberHandoff struct {
 	// RequirePostQuantum is the record trust's rule (--record-trust-config),
 	// written with the keys.
 	RequirePostQuantum []string
+	// Placement reads the verified placement policy
+	// (Publishers.VerifiedPlacement), written with the keys so the adapter
+	// creates a member's hand-off only where it places it; nil writes none.
+	Placement func(context.Context) (*delivery.PlacementPolicy, string)
 
 	reader peerReader
 }
@@ -216,12 +220,32 @@ func (m *MemberHandoff) Start(ctx context.Context) error {
 	return nil
 }
 
-// publish reads the joins once and writes the approved members' keys. A
-// list read in part leaves the published keys as they are: an unread
+// publish writes the verified placement policy and the approved members'
+// keys; neither failure holds back the other.
+func (m *MemberHandoff) publish(ctx context.Context) error {
+	return errors.Join(m.publishPlacement(ctx), m.publishKeys(ctx))
+}
+
+// publishPlacement writes the verified placement policy, or removes it when
+// none is configured or none sits at its tag. A policy that cannot be read
+// or verified leaves the published one as it is.
+func (m *MemberHandoff) publishPlacement(ctx context.Context) error {
+	var pol *delivery.PlacementPolicy
+	if m.Placement != nil {
+		var why string
+		if pol, why = m.Placement(ctx); why != "" {
+			return errors.New("the published hand-off placement stays as it is: " + why)
+		}
+	}
+	return PublishMemberPlacement(ctx, m.Client, m.Namespace, m.Name, pol)
+}
+
+// publishKeys reads the joins once and writes the approved members' keys.
+// A list read in part leaves the published keys as they are: an unread
 // member is never taken for a removed one.
 // ponytail: one unread member holds every other change too; merge per
 // member if hubs with many members see that.
-func (m *MemberHandoff) publish(ctx context.Context) error {
+func (m *MemberHandoff) publishKeys(ctx context.Context) error {
 	m.reader.o = m.Peers
 	m.reader.mu.Lock()
 	list, _ := m.reader.joinsLocked(ctx)

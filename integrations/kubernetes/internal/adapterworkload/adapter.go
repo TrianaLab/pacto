@@ -365,6 +365,9 @@ func (a *Adapter) deploymentAC(cfg evidence.Config, trustSum string) *appsv1ac.D
 	args := []string{"--records-repository=" + a.RecordsRepository, "--records-trust=" + RecordsTrustMountPath,
 		"--evidence-url=" + evidenceURL(cfg), "--key-secret=" + a.KeySecret(), "--state-configmap=" + a.StateConfigMap(),
 		"--namespace=" + cfg.Namespace}
+	if a.Registry != "" {
+		args = append(args, "--registry="+a.Registry)
+	}
 	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
 	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName(volumeRecordsTrust).WithMountPath(RecordsTrustMountPath).WithReadOnly(true),

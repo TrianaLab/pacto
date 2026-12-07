@@ -263,12 +263,12 @@ func runPromoter(args []string) error {
 	}
 	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure, pinSigner, recordRule), peers)
-	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
-		mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
-		return err
-	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
 	if err != nil {
+		return err
+	}
+	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+		mgr.GetClient(), keychain, insecure, pinSigner, recordRule), pubs.VerifiedPlacement); err != nil {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
@@ -603,9 +603,11 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 
 // addMemberHandoff keeps the approved members' hand-off keys in ref (the
 // --handoff-configmap, namespace/name) on a hub that reads joins, under the
-// record trust's requirePostQuantum rule o carries; nothing on a member,
-// without a targets repository or with no ref.
-func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
+// record trust's requirePostQuantum rule o carries, with the verified
+// placement policy placement reads; nothing on a member, without a targets
+// repository or with no ref.
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions,
+	placement func(context.Context) (*core.PlacementPolicy, string)) error {
 	ns, name, ok := strings.Cut(ref, "/")
 	if !ok || member || o.Repository == "" {
 		return nil
@@ -615,7 +617,7 @@ func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.P
 		return err
 	}
 	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name,
-		RequirePostQuantum: o.RequirePostQuantum})
+		RequirePostQuantum: o.RequirePostQuantum, Placement: placement})
 }
 
 // trustRule is the requirePostQuantum rule of the trust config in file,

@@ -93,6 +93,14 @@ type Runner struct {
 	Handoffs []string
 	// Cluster is this cluster's uid.
 	Cluster string
+	// Placement is the hub's verified placement policy
+	// (LoadHandoffPlacement): a hand-off create or update runs only where a
+	// rule places it on its member. nil refuses every one.
+	Placement *delivery.PlacementPolicy
+	// Registry is the installation's registry (host/path): a hand-off
+	// change pulls offerings and adapters only under it. Empty refuses
+	// every hand-off create or update.
+	Registry string
 	// Dynamic reads the XRDs and reads and writes the objects.
 	Dynamic dynamic.Interface
 	// Client gets and updates the state ConfigMap Namespace/State, which the
@@ -294,6 +302,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
+	}
+	if why := r.handoffScope(p, c); why != "" {
+		return outcome{why: why}, nil
 	}
 	ad, why, err := r.adapter(ctx, c)
 	if why != "" || err != nil {
@@ -629,6 +640,36 @@ func (r *Runner) otherStream(existing *unstructured.Unstructured, p delivery.Pro
 		return ""
 	}
 	return string(refusal.HandoffOutOfScope) + ": intent stream " + wrote + " wrote it, and a change from " + p.Stream() + " never updates or deletes it"
+}
+
+// handoffScope is why a member's hand-off change c of p may not run here:
+// it names an offering or adapter outside the installation's registry, or,
+// for anything but a delete (otherStream bounds that to what the member
+// created), no rule of the hub's verified placement policy places p's
+// service and environment on that member in c's namespace (sec-c p12 F14).
+// "" for the cluster's own stream.
+func (r *Runner) handoffScope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange) string {
+	if p.Stream() == delivery.ProvisionIntentStream(r.Cluster) {
+		return ""
+	}
+	prefix := fleet.RepositoryKey(contract.TrimOCIScheme(r.Registry)) + "/"
+	for _, repo := range []string{c.OfferingRepository, c.Adapter} {
+		if repo != "" && (r.Registry == "" || !strings.HasPrefix(fleet.RepositoryKey(contract.TrimOCIScheme(repo)), prefix)) {
+			return string(refusal.HandoffRepositoryNotAllowed) + ": " + repo + " is outside the hub's registry " + r.Registry +
+				", so a change from " + p.Stream() + " never pulls it"
+		}
+	}
+	switch {
+	case c.Action == delivery.ProvisionDelete:
+		return ""
+	case r.Placement == nil:
+		return string(refusal.HandoffOutOfScope) + ": the hub has no verified placement policy, so a change from " + p.Stream() + " creates nothing"
+	}
+	if ns, ok := delivery.PlacedNamespace(r.Placement.Rules, p.Cluster, p.Service.Name, p.Environment); !ok || ns != c.Namespace {
+		return string(refusal.HandoffOutOfScope) + ": no rule of the hub's placement policy places " + p.Service.Name + " in " +
+			p.Environment + " on member " + p.Cluster + " in namespace " + c.Namespace
+	}
+	return ""
 }
 
 // appliedBy reports whether p already wrote u for c: it carries this use's

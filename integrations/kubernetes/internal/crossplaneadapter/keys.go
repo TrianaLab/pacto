@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
 // ProducerID is the producer the adapter signs its reports as.
@@ -39,6 +40,10 @@ const (
 	SignerFile       = "provision-signer.yaml"
 	RecordTrustFile  = "records-trust.yaml"
 	HandoffTrustFile = "member-handoff.yaml"
+	// HandoffPlacementFile is, on a hub, the placement policy its promoter
+	// verified: a member's hand-off creates only what it places on that
+	// member (sec-c p12 F14).
+	HandoffPlacementFile = "member-handoff-placement.yaml"
 )
 
 // LoadKey reads the adapter's signing key from Secret namespace/name and
@@ -94,4 +99,22 @@ func LoadVerifier(dir, cluster string) (delivery.Verifier, []string, error) {
 	}
 	v, err := signing.TrustVerifier(t)
 	return v, t.HandoffKeys(cluster).HandoffStreams(), err
+}
+
+// LoadHandoffPlacement is the placement policy the hub's promoter verified
+// and wrote as HandoffPlacementFile in dir; nil when the file is absent, so
+// every hand-off create or update is refused.
+func LoadHandoffPlacement(dir string) (*delivery.PlacementPolicy, error) {
+	b, err := os.ReadFile(filepath.Join(dir, HandoffPlacementFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	var p delivery.PlacementPolicy
+	if err := strictjson.Unmarshal(b, &p); err != nil {
+		return nil, fmt.Errorf("%s: %w", HandoffPlacementFile, err)
+	}
+	return &p, nil
 }

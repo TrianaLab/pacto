@@ -566,3 +566,39 @@ func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
 		t.Fatalf("counted under another key: %+v", st)
 	}
 }
+
+// TestMemberHandoffPublishesPlacement: the hub's promoter writes its
+// verified placement policy beside the members' keys, which a later publish
+// of the recorder keeps; a policy it cannot read leaves the published one,
+// and no policy removes it, so the adapter creates no hand-off (sec-c p12
+// F14).
+func TestMemberHandoffPublishesPlacement(t *testing.T) {
+	ctx := t.Context()
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: "identity"}}
+	c := fake.NewClientBuilder().WithObjects(cm).Build()
+	pol := &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "billing", Environments: []string{"*"}, Namespace: "team-billing"}},
+		At: "2026-12-07T00:00:00Z"}
+	var why string
+	read := func(context.Context) (*delivery.PlacementPolicy, string) { return pol, why }
+	m := &MemberHandoff{Client: c, Namespace: "pacto-delivery", Name: "identity", Placement: read}
+	entry := func() string {
+		t.Helper()
+		must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+		return cm.Data[ProvisionHandoffPlacementFile]
+	}
+	must(t, m.publishPlacement(ctx))
+	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", delivery.TrustedKey{Name: "recorder", PublicKey: "pem"}, ""))
+	var got delivery.PlacementPolicy
+	if err := json.Unmarshal([]byte(entry()), &got); err != nil || len(got.Rules) != 1 || got.Rules[0].Namespace != "team-billing" {
+		t.Fatalf("published %q (%v)", entry(), err)
+	}
+	pol, why = nil, "the placement policy could not be read"
+	if err := m.publishPlacement(ctx); err == nil || entry() == "" {
+		t.Fatalf("an unread policy: %v, entry %q", err, entry())
+	}
+	why = ""
+	must(t, m.publishPlacement(ctx))
+	if entry() != "" {
+		t.Fatal("no placement policy, still a placement entry")
+	}
+}

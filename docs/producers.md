@@ -92,6 +92,11 @@ member link. The hub's adapter stamps each claim with the intent stream that
 wrote it: a member's control-plane changes update or delete only the claims
 that member created (`HandoffOutOfScope` otherwise), and a member's stream
 that skips an intent is applied no further until the missing one is readable.
+A member's control-plane change creates a claim only in the namespace a rule
+of the hub's signed `placement` block places that service and environment on
+that member, and with no placement block it creates none
+(`HandoffOutOfScope`). Its offering and adapter must sit under the hub's
+`registry` (`HandoffRepositoryNotAllowed` otherwise).
 
 An `identity` output sets the bound claim field to the workload's
 ServiceAccount. Once a claim is Ready the adapter compares the kinds it

@@ -230,6 +230,7 @@ PostQuantumSignatureRequired
 DeclarationReplayed
 BreakGlassCredentialRefused
 HandoffOutOfScope
+HandoffRepositoryNotAllowed
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent

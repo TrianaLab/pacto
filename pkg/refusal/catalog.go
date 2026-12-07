@@ -324,8 +324,12 @@ const (
 	// promoter's windowed token.
 	BreakGlassCredentialRefused Code = "BreakGlassCredentialRefused"
 	// A member's hand-off intent changing an object another intent stream
-	// wrote.
+	// wrote, or creating one the hub's placement policy does not place on
+	// that member.
 	HandoffOutOfScope Code = "HandoffOutOfScope"
+	// A member's hand-off intent naming an offering or adapter outside the
+	// hub's registry.
+	HandoffRepositoryNotAllowed Code = "HandoffRepositoryNotAllowed"
 	// Adoption: what the operator reports about a declared application.
 	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
 	GateNotReachable           Code = "GateNotReachable"
@@ -684,7 +688,8 @@ var catalog = []Entry{
 	{Code: PostQuantumSignatureRequired, Family: FamilyDelivery, Meaning: "Pacto checked the signature against the trust config's requirePostQuantum rule and a classical key or keyless certificate signed a kind the rule covers", Next: "sign with an ML-DSA key the trust config lists (pacto key generate --algorithm mlDsa65), or remove the kind from requirePostQuantum", MCP: explain},
 	{Code: DeclarationReplayed, Family: FamilyDelivery, Meaning: "Pacto checked a signed declaration (settings, platform map, gate block, placement or producer) against the tag it was read under and the declarations it verified before, and it was signed for another tag or version, or is older than one verified before, so it is never used and the last verified one stays", Next: "publish the declaration again as a new version, which signs the next tag: pacto block publish <kind>/<name>", MCP: "pacto_block_get"},
 	{Code: BreakGlassCredentialRefused, Family: FamilyDelivery, Meaning: "Pacto checked a request in a break-glass namespace for a credential of a break-glass ServiceAccount (a token Secret, a Pod or pod template that runs as it, or a token anyone but the promoter asks for) and refused it, since the only token is the one the promoter hands over for the approved window", Next: "ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>", MCP: explain},
-	{Code: HandoffOutOfScope, Family: FamilyDelivery, Meaning: "Pacto checked which intent stream wrote the object a member's hand-off intent updates or deletes on the hub, and another stream (the hub's own or another member's) wrote it, so the hub's adapter leaves it alone", Next: "change the object from the cluster whose intents wrote it: pacto delivery explain <operation>", MCP: explain},
+	{Code: HandoffOutOfScope, Family: FamilyDelivery, Meaning: "Pacto checked a member's hand-off intent on the hub against the stream that wrote the object and the hub's verified placement policy, and another stream (the hub's own or another member's) wrote the object, or no placement rule places the service, environment and namespace on that member, so the hub's adapter leaves it alone", Next: "change the object from the cluster whose intents wrote it, or sign a placement rule that places the service on the member: pacto delivery explain <operation>", MCP: explain},
+	{Code: HandoffRepositoryNotAllowed, Family: FamilyDelivery, Meaning: "Pacto checked the offering and adapter repositories a member's hand-off intent names against the hub's registry, and one lies outside it, so the hub's adapter pulls and renders nothing from it", Next: "publish the offering and its adapter under the hub's registry and provision again: pacto delivery explain <operation>", MCP: explain},
 	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
 	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
 	{Code: SourceOwnedByParent, Family: FamilyDelivery, Meaning: "Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone", Next: "commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it", MCP: readOnly},

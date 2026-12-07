@@ -163,7 +163,7 @@ func TestRaiseEnvironmentForContractDeclaration(t *testing.T) {
 // older version with no maxItems cannot flood the delivery namespace
 // (sec-c p12 F13).
 func TestRevisionEnvironmentsBounded(t *testing.T) {
-	var envs []contract.Environment
+	envs := make([]contract.Environment, 0, delivery.MaxRevisionEnvironments+3)
 	for i := range delivery.MaxRevisionEnvironments + 3 {
 		e := pr482(envLater, 2)
 		e.Name = fmt.Sprintf("pr-%03d", i)

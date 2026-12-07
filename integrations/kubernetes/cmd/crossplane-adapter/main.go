@@ -60,6 +60,9 @@ func run(args []string) error {
 		"The namespace of the key Secret and the state ConfigMap.")
 	interval := fs.Duration("interval", crossplaneadapter.DefaultInterval, "How often the adapter reads new intents.")
 	insecure := fs.String("insecure-registries", "", "Comma-separated registry hosts reached over plain HTTP.")
+	registry := fs.String("registry", "",
+		"The installation's registry (host/path): a member's hand-off change pulls offerings and adapters only under it. "+
+			"Empty refuses every hand-off change.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -92,6 +95,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	placement, err := crossplaneadapter.LoadHandoffPlacement(*trust)
+	if err != nil {
+		return err
+	}
 	key, keyID, err := crossplaneadapter.LoadKey(ctx, kube, *namespace, *keySecret)
 	if err != nil {
 		return err
@@ -107,7 +114,8 @@ func run(args []string) error {
 	log := ctrl.Log.WithName("crossplane-adapter")
 	log.Info("starting the Pacto Crossplane adapter", "version", version, "cluster", cluster, "keyId", keyID,
 		"evidence", *evidenceURL != "", "handoffs", len(handoffs))
-	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Dynamic: dyn,
+	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Placement: placement,
+		Registry: *registry, Dynamic: dyn,
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
 		Interval: *interval, Log: log}
