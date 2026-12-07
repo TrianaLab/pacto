@@ -407,31 +407,53 @@ func importUnverified(at, msg string) *refusal.Refusal {
 // as a person the installation signer policy allows. Anything unread is
 // not accepted.
 func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) bool {
-	caller := BlockCallerOf(ctx)
-	o := caller.Declare.Signing
-	reg := s.store(caller.Declare)
+	reg := s.store(BlockCallerOf(ctx).Declare)
 	refs, err := reg.Referrers(ctx, repo, digest, blockAcceptanceType)
 	if err != nil {
 		return false
 	}
 	var tm root.TrustedMaterial // read once an acceptance needs its signature judged: most packages have none
 	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
-		if acc, err := newestAcceptance(ctx, reg, repo, []string{d}); err != nil || acc.State != importAccepted {
-			continue
-		}
-		if tm == nil {
-			if tm, err = declareRoot(o.TrustedRoot); err != nil {
-				return false
-			}
-		}
-		signers, _ := publish.SignersOf(ctx, reg, tm, o.TrustedRoot == "", repo, d)
-		for _, id := range signers {
-			if delivery.Classified(id, o.Rules).Class == delivery.ClassHuman && checkInstallationSigner(id, o.Policy) == nil {
-				return true
-			}
+		if _, ok, err := s.personAccepted(ctx, reg, repo, d, &tm); ok || err != nil {
+			return ok
 		}
 	}
 	return false
+}
+
+// personAccepted is the acceptance referrer d of repo, and whether it is
+// accepted and signed by a person (personSigned).
+func (s *Service) personAccepted(ctx context.Context, reg publish.Registry, repo, d string, tm *root.TrustedMaterial) (importAcceptance, bool, error) {
+	acc, err := newestAcceptance(ctx, reg, repo, []string{d})
+	if err != nil || acc.State != importAccepted {
+		return acc, false, err
+	}
+	ok, err := s.personSigned(ctx, reg, repo, d, tm)
+	return acc, ok, err
+}
+
+// personSigned says the referrer d of repo is signed keyless by a person
+// the installation signer policy allows. tm is the caller's trusted root,
+// read on first need; an error is a root that does not read or signatures
+// that could not be listed (none attached, or none verifying, is false).
+func (s *Service) personSigned(ctx context.Context, reg publish.Registry, repo, d string, tm *root.TrustedMaterial) (bool, error) {
+	o := BlockCallerOf(ctx).Declare.Signing
+	if *tm == nil {
+		var err error
+		if *tm, err = declareRoot(o.TrustedRoot); err != nil {
+			return false, err
+		}
+	}
+	signers, err := publish.SignersOf(ctx, reg, *tm, o.TrustedRoot == "", repo, d)
+	for _, id := range signers {
+		if delivery.Classified(id, o.Rules).Class == delivery.ClassHuman && checkInstallationSigner(id, o.Policy) == nil {
+			return true, nil
+		}
+	}
+	if errors.Is(err, publish.ErrNoSignature) || errors.Is(err, publish.ErrSignatureInvalid) {
+		err = nil
+	}
+	return false, err
 }
 
 // namedVerifier is one publisher a block may be signed by, and who trusts it.
@@ -598,24 +620,54 @@ func attachSigned(ctx context.Context, reg publish.Registry, signer *signing.Sig
 	return d, nil
 }
 
-// errOverlayMissing is an accepted import whose overlay is not there.
-var errOverlayMissing = errors.New("the overlay its acceptance names is missing")
+// errOverlayMissing is an import this installation cannot read as
+// accepted: its overlay is not there, or its acceptance is not.
+var errOverlayMissing = errors.New("the overlay its acceptance names, or the acceptance its overlay needs, is missing")
 
 // importOverlay is the overlay the newest accepted import of r names, nil
-// when r holds no accepted import or one without an overlay. An acceptance
-// whose overlay is missing is errOverlayMissing: the import is then not
-// accepted. An agent's draft narrows nothing until a person accepts it.
-// ponytail: the acceptance's signature is not judged here; an overlay only
-// refuses more (block.Check), so a planted one cannot widen what passes.
+// when r holds no accepted import or one without an overlay. Only records a
+// person signed count: an acceptance or overlay signed keyless by a person
+// the installation signer policy allows (personSigned, as for an unsigned
+// package), so a planted or unsigned acceptance is no acceptance and an
+// agent's draft narrows nothing until a person accepts it. An overlay a
+// person signed with no acceptance a person signed (the acceptance deleted),
+// more records than are read, or an acceptance whose overlay is missing is
+// errOverlayMissing: the import is then not accepted, never used without its
+// overlay (sec-c p12 F18).
+// ponytail: a registry writer who deletes both the acceptance and the
+// overlay leaves a block that reads as published here, not imported; its
+// publisher's signature still has to pass the provenance gate.
 func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, error) {
 	reg := s.store(BlockCallerOf(ctx).Declare)
 	refs, err := reg.Referrers(ctx, r.Repo, r.Digest, blockAcceptanceType)
 	if err != nil {
 		return nil, err
 	}
-	best, err := newestAcceptance(ctx, reg, r.Repo, refs)
-	if err != nil {
+	overlays, err := reg.Referrers(ctx, r.Repo, r.Digest, blockOverlayType)
+	switch {
+	case err != nil:
 		return nil, err
+	case len(refs) > maxImportReferrers || len(overlays) > maxImportReferrers:
+		return nil, fmt.Errorf("%w: it carries more than %d import records, more than Pacto reads", errOverlayMissing, maxImportReferrers)
+	}
+	var best importAcceptance
+	var tm root.TrustedMaterial
+	for _, d := range refs {
+		acc, ok, err := s.personAccepted(ctx, reg, r.Repo, d, &tm)
+		if err != nil {
+			return nil, err
+		}
+		if ok && acc.AcceptedAt > best.AcceptedAt {
+			best = acc
+		}
+	}
+	if best.State == "" {
+		for _, d := range overlays {
+			if ok, err := s.personSigned(ctx, reg, r.Repo, d, &tm); ok || err != nil {
+				return nil, cmp.Or(err, fmt.Errorf("%w: a person signed its overlay %s and no acceptance", errOverlayMissing, d))
+			}
+		}
+		return nil, nil
 	}
 	if best.OverlayDigest == "" {
 		return nil, nil

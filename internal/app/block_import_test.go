@@ -395,9 +395,7 @@ func TestImportOverlayHoldsOnEverySurface(t *testing.T) {
 func TestImportOverlayMissingIsNotAccepted(t *testing.T) {
 	e := newImportEnv(t)
 	body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: "sha256:" + strings.Repeat("0", 64), AcceptedAt: "1"})
-	if _, err := publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, e.src.Repo, e.src.Digest); err != nil {
-		t.Fatal(err)
-	}
+	e.signedRecord(t, blockAcceptanceType, body, e.src.Repo, e.src.Digest)
 	got := refusalsOf(e.svc.BlockKernel().CheckValues(e.ctx(t), e.src, map[string]any{"region": "eu"}, nil))
 	if len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
 		t.Fatalf("%+v", got)
@@ -544,13 +542,70 @@ type importReg struct {
 	*publish.Client
 	referrers   string
 	layer, push bool
+	// hide lists no referrer of its artifact type, as after a deletion; many
+	// lists more of them than an import reads.
+	hide, many string
 }
 
 func (r *importReg) Referrers(ctx context.Context, repo, digest, artifactType string) ([]string, error) {
-	if artifactType == r.referrers {
+	switch artifactType {
+	case r.referrers:
 		return nil, errors.New("referrers down")
+	case r.hide:
+		return nil, nil
 	}
-	return r.Client.Referrers(ctx, repo, digest, artifactType)
+	got, err := r.Client.Referrers(ctx, repo, digest, artifactType)
+	for artifactType == r.many && err == nil && len(got) <= maxImportReferrers {
+		got = append(got, got...)
+	}
+	return got, err
+}
+
+// signedRecord attaches body to repo@digest as artifactType, signed by the
+// person e logs in as: its digest.
+func (e *importEnv) signedRecord(t *testing.T, artifactType string, body []byte, repo, digest string) string {
+	t.Helper()
+	ctx := e.ctx(t)
+	c, err := e.svc.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, false)
+	if err != nil || !c.MayDeclare {
+		t.Fatal(c, err)
+	}
+	d, err := attachSigned(ctx, e.reg, &c.Signer, artifactType, body, repo, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances: only an
+// acceptance a person signed counts, so a planted unsigned acceptance with no
+// overlay and a newer time leaves the overlay in force; an overlay a person
+// signed whose acceptance is gone, or more acceptances than an import reads,
+// holds the import (OfferingAcceptanceUnknown), never lifting the overlay
+// (sec-c p12 F18).
+func TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances(t *testing.T) {
+	e := newImportEnv(t)
+	r := e.imported(t, `{"properties":{"storageGi":{"maximum":100}}}`, block.Approval{})
+	body, _ := json.Marshal(importAcceptance{State: importAccepted, Actor: "mallory", AcceptedAt: "9999"})
+	if _, err := publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, r.Repo, r.Digest); err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]any{"region": "eu", "storageGi": 200}
+	k := e.svc.BlockKernel()
+	if got := refusalsOf(k.CheckValues(e.ctx(t), r, values, nil)); len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange {
+		t.Fatalf("a forged acceptance lifted the overlay: %+v", got)
+	}
+	for _, f := range []importReg{{hide: blockAcceptanceType}, {many: blockAcceptanceType}, {many: blockOverlayType}} {
+		e.failing(f)
+		if got := refusalsOf(k.CheckValues(e.ctx(t), r, values, nil)); len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
+			t.Fatalf("%+v: %+v", f, got)
+		}
+	}
+	// Signatures that cannot be listed leave the parameters unread.
+	e.failing(importReg{hide: blockAcceptanceType, referrers: delivery.BundleMediaType})
+	if b, _, err := k.Get(e.ctx(t), r); err != nil || b.ParamsUnread == "" || b.Overlay != nil {
+		t.Fatalf("%q %v", b.ParamsUnread, err)
+	}
 }
 
 func (r *importReg) Layer(ctx context.Context, repo, digest string) ([]byte, map[string]string, error) {
@@ -593,13 +648,11 @@ func TestImportUnreadRecordsAreUnknown(t *testing.T) {
 	// An acceptance naming a record that is no overlay is not accepted.
 	e.failing(importReg{})
 	bad, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`[1]`), r.Repo, r.Digest)
-	if err == nil {
-		body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: bad, AcceptedAt: "9999"})
-		_, err = publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, r.Repo, r.Digest)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: bad, AcceptedAt: "9999"})
+	e.signedRecord(t, blockAcceptanceType, body, r.Repo, r.Digest)
 	if got := refusalsOf(e.svc.BlockKernel().CheckValues(e.ctx(t), r, map[string]any{"region": "eu"}, nil)); len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
 		t.Fatalf("%+v", got)
 	}
