@@ -242,28 +242,126 @@ var toolName = regexp.MustCompile(`(does not serve )?\bpacto_[a-z_]+[a-z]`)
 // messages name, in order and once each, leaving out the ones it says this
 // server does not serve.
 func (s *Session) Prompt(ctx context.Context, name string, args map[string]string) ([]string, error) {
+	res, err := s.GetPrompt(ctx, name, args)
+	if err != nil {
+		return nil, err
+	}
+	return namedTools(PromptText(res)), nil
+}
+
+// GetPrompt reads the prompt name with args as prompts/get returns it.
+func (s *Session) GetPrompt(ctx context.Context, name string, args map[string]string) (*mcpsdk.GetPromptResult, error) {
 	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.GetPromptResult, error) {
 		return cs.GetPrompt(ctx, &mcpsdk.GetPromptParams{Name: name, Arguments: args})
 	})
 	if err != nil {
 		return nil, fmt.Errorf("prompt %s: %w", name, err)
 	}
-	var tools, absent []string
-	for _, m := range res.Messages {
-		t, ok := m.Content.(*mcpsdk.TextContent)
-		if !ok {
-			continue
+	return res, nil
+}
+
+// Prompts lists the prompts the server serves, every page.
+func (s *Session) Prompts(ctx context.Context) ([]*mcpsdk.Prompt, error) {
+	return onSession(ctx, s, func(cs *mcpsdk.ClientSession) ([]*mcpsdk.Prompt, error) {
+		var out []*mcpsdk.Prompt
+		for p, err := range cs.Prompts(ctx, nil) {
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, p)
 		}
-		for _, hit := range toolName.FindAllStringSubmatch(t.Text, -1) {
-			tool := strings.TrimPrefix(hit[0], hit[1])
-			if hit[1] != "" {
-				absent = append(absent, tool)
-			} else if !slices.Contains(tools, tool) {
-				tools = append(tools, tool)
+		return out, nil
+	})
+}
+
+// PromptText is the text of res's messages, one per line.
+func PromptText(res *mcpsdk.GetPromptResult) string {
+	var texts []string
+	for _, m := range res.Messages {
+		if t, ok := m.Content.(*mcpsdk.TextContent); ok {
+			texts = append(texts, t.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+// StepsMeta is the _meta key of a prompt result's structured steps: a list
+// of {"tool": name, "required": bool} in order. A required step is one
+// every run of the flow calls; a conditional one (a refusal's next step, a
+// drill out only some items have) is not required.
+const StepsMeta = "pacto/steps"
+
+// RequiredSteps reads the prompt name and returns the tools every run of
+// its flow calls, in order: the prompt's structured steps (StepsMeta) when
+// the server gives them, else the tools its text names outside a
+// conditional sentence (one that says when, if or where), leaving out the
+// ones it says this server does not serve.
+func (s *Session) RequiredSteps(ctx context.Context, name string, args map[string]string) ([]string, error) {
+	res, err := s.GetPrompt(ctx, name, args)
+	if err != nil {
+		return nil, err
+	}
+	if steps, ok := metaSteps(res.Meta); ok {
+		return steps, nil
+	}
+	text := PromptText(res)
+	// The sentence saying a tool is not served may follow the one naming it.
+	served := namedTools(text)
+	var tools []string
+	for _, sentence := range sentenceEnd.Split(text, -1) {
+		for _, t := range namedTools(sentence) {
+			if !conditional.MatchString(sentence) && slices.Contains(served, t) && !slices.Contains(tools, t) {
+				tools = append(tools, t)
 			}
 		}
 	}
-	return slices.DeleteFunc(tools, func(t string) bool { return slices.Contains(absent, t) }), nil
+	return tools, nil
+}
+
+// metaSteps reads the required tools of meta's StepsMeta; false when meta
+// holds none.
+func metaSteps(meta mcpsdk.Meta) ([]string, bool) {
+	raw, ok := meta[StepsMeta]
+	if !ok {
+		return nil, false
+	}
+	b, err := json.Marshal(raw)
+	var steps []struct {
+		Tool     string `json:"tool"`
+		Required bool   `json:"required"`
+	}
+	if err != nil || json.Unmarshal(b, &steps) != nil {
+		return nil, false
+	}
+	var out []string
+	for _, st := range steps {
+		if st.Required && st.Tool != "" {
+			out = append(out, st.Tool)
+		}
+	}
+	return out, true
+}
+
+var (
+	// sentenceEnd splits a prompt's text into its sentences and steps.
+	sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)|\n`)
+	// conditional is a sentence whose tool runs only in some runs.
+	conditional = regexp.MustCompile(`(?i)\b(when|if|where)\b`)
+)
+
+// namedTools are the tools text names, in order and once each, leaving out
+// the ones it says this server does not serve.
+func namedTools(text string) []string {
+	var tools, absent []string
+	for _, hit := range toolName.FindAllStringSubmatch(text, -1) {
+		tool := strings.TrimPrefix(hit[0], hit[1])
+		if hit[1] != "" {
+			absent = append(absent, tool)
+		} else if !slices.Contains(tools, tool) {
+			tools = append(tools, tool)
+		}
+	}
+	return slices.DeleteFunc(tools, func(t string) bool { return slices.Contains(absent, t) })
 }
 
 // errNoUpdate is a wait that ended with no matching update.

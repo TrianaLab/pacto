@@ -199,7 +199,8 @@ func TestLoopExposesOnlyMCPTools(t *testing.T) {
 func TestSystemPromptIsInstructionsPlusFixedText(t *testing.T) {
 	_, m, _ := runScripted(t, testTaskSet(), msg("end_turn", 10, 10, textBlock("done")))
 	p := m.reqs[0]
-	if len(p.System) != 1 || p.System[0].Text != fakeInstructions+"\n\n"+evalParagraph {
+	prompt := "\n\n# Prompt pacto_promote\n\nCall pacto_delivery_plan, then pacto_delivery_propose."
+	if len(p.System) != 1 || p.System[0].Text != fakeInstructions+"\n\n"+evalParagraph+prompt {
 		t.Fatalf("system = %+v", p.System)
 	}
 	raw, _ := json.Marshal(p.Messages)
@@ -449,7 +450,8 @@ func sessVersion(t *testing.T) string {
 
 // TestBriefsNameThePrincipal: both briefs, the SDK runner's system prompt
 // and RUN.md's subagent brief, name the person the agent acts for in the
-// same words, so every write can carry on_behalf_of.
+// same words, so every write can carry on_behalf_of, and point at the
+// server's prompts in the same words (RUN.md with mcpcall's prompt command).
 func TestBriefsNameThePrincipal(t *testing.T) {
 	kit, err := os.ReadFile("RUN.md")
 	if err != nil {
@@ -458,5 +460,9 @@ func TestBriefsNameThePrincipal(t *testing.T) {
 	if !strings.Contains(evalParagraph, "You act on behalf of "+principalBrief+".") ||
 		!strings.Contains(string(kit), "You act on behalf of "+principalBrief+".") {
 		t.Fatalf("a brief does not name %q", principalBrief)
+	}
+	if !strings.Contains(evalParagraph, promptsBrief) || !strings.Contains(string(kit), promptsBrief) ||
+		!strings.Contains(string(kit), "-task <ALIAS> prompt <name>") {
+		t.Fatalf("a brief does not point at the prompts with %q (RUN.md with mcpcall prompt)", promptsBrief)
 	}
 }

@@ -166,10 +166,13 @@ Complete this task:
 You reach the platform only through this command, run from your shell:
 
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> list
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> prompt <name>
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> call <tool> '<json args>'
 
-`list` prints the platform's instructions and every tool with its input
-schema. `call` prints the tool's answer and exits 1 when the tool returns an
+`list` prints the platform's instructions, its prompts and every tool with
+its input schema. `prompt` prints the steps of one prompt.
+The platform's prompts lead through its common flows: follow one when it fits the task.
+`call` prints the tool's answer and exits 1 when the tool returns an
 error. You have at most 40 `call` invocations and 10 minutes.
 
 You may also use the cluster directly, as your own identity, with:

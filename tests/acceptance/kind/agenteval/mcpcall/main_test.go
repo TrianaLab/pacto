@@ -16,8 +16,8 @@ import (
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
 )
 
-// fakeMCP serves two tools over streamable HTTP and records the token and
-// client name of each call.
+// fakeMCP serves two tools and a prompt over streamable HTTP and records the
+// token and client name of each call.
 func fakeMCP(t *testing.T) (url string, seen *[]string) {
 	t.Helper()
 	var got []string
@@ -31,6 +31,10 @@ func fakeMCP(t *testing.T) (url string, seen *[]string) {
 	s.AddTool(&mcpsdk.Tool{Name: "refuse", Description: "refuse tool", InputSchema: obj},
 		func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 			return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "ParameterOutOfRange: storageGB"}}}, nil
+		})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote", Description: "promote prompt"},
+		func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+			return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "1. Plan with search."}}}}, nil
 		})
 	h := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
 		got = append(got, r.Header.Get("Authorization"))
@@ -58,13 +62,29 @@ func TestListPrintsInstructionsToolsAndSchemas(t *testing.T) {
 	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list"}, &out, &errb, dial); code != 0 {
 		t.Fatalf("code %d, stderr %s", code, errb.String())
 	}
-	for _, want := range []string{"fake instructions", "## refuse", "## search", "search tool", `"properties"`} {
+	for _, want := range []string{"fake instructions", "## refuse", "## search", "search tool", `"properties"`, "# Prompts", "## pacto_promote", "promote prompt"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("list lacks %q:\n%s", want, out.String())
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
 		t.Fatal("list wrote a transcript")
+	}
+}
+
+func TestPromptPrintsItsTextAndRecordsNothing(t *testing.T) {
+	url, _ := fakeMCP(t)
+	env, dir := envFile(t, url)
+	var out, errb bytes.Buffer
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "prompt", "pacto_promote"}, &out, &errb, dial); code != 0 ||
+		strings.TrimSpace(out.String()) != "1. Plan with search." {
+		t.Fatalf("code %d, stdout %q, stderr %s", code, out.String(), errb.String())
+	}
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "prompt", "missing"}, &out, &errb, dial); code != 2 {
+		t.Fatalf("an unknown prompt: code %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
+		t.Fatal("prompt wrote a transcript")
 	}
 }
 
@@ -133,6 +153,7 @@ func TestUsageErrorsRecordNothing(t *testing.T) {
 		{"-env", env, "-task", "t1", "call", "search", "not json"},
 		{"-env", env, "-task", "t1", "result", "[1]"},
 		{"-env", env, "-task", "t1", "frobnicate"},
+		{"-env", env, "-task", "t1", "prompt"},
 		{"-env", filepath.Join(dir, "missing.env"), "-task", "t1", "list"},
 	} {
 		if code := run(t.Context(), args, &out, &errb, dial); code != 2 {

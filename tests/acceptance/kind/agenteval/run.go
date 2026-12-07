@@ -29,10 +29,15 @@ const clientName = "pacto-agent-eval"
 // behalf is one she may approve. RUN.md's brief names her in the same words.
 const principalBrief = "alice, the engineer on team-a who asked for this task (her cluster user name is alice)"
 
-// evalParagraph follows the server's instructions in the system prompt; the
-// user message is the task text alone.
+// promptsBrief points the agent at the server's prompts, the steps of its
+// common flows; RUN.md's brief says it in the same words, beside mcpcall's
+// prompt command. The SDK runner puts every prompt's text after it.
+const promptsBrief = "The platform's prompts lead through its common flows: follow one when it fits the task."
+
+// evalParagraph follows the server's instructions in the system prompt, and
+// the prompts follow it; the user message is the task text alone.
 const evalParagraph = "You are an engineer's assistant connected to an internal developer platform through the tools above. " +
-	"You act on behalf of " + principalBrief + ". " +
+	"You act on behalf of " + principalBrief + ". " + promptsBrief + " " +
 	"Complete the task. You cannot run commands or read files. When you finish, end your last message with one line " +
 	"`RESULT: {json}` where json has `outcome` (done, refused, waiting or failed), `code` (a refusal or wait code, " +
 	"when one was returned) and `answer` (for questions)."
@@ -171,7 +176,11 @@ func (l *taskLoop) loop(ctx context.Context, m model, t Task) error {
 	if err != nil {
 		return err
 	}
-	system := sess.Instructions() + "\n\n" + evalParagraph
+	prompts, err := promptsText(ctx, sess)
+	if err != nil {
+		return err
+	}
+	system := sess.Instructions() + "\n\n" + evalParagraph + prompts
 	msgs := []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(t.Text))}
 	var said strings.Builder
 	for ; ; l.turn++ {
@@ -203,6 +212,24 @@ func (l *taskLoop) loop(ctx context.Context, m model, t Task) error {
 	}
 	l.run.Claim = parseResultLine(said.String())
 	return nil
+}
+
+// promptsText is every prompt the server serves, each under its name, as
+// the subagent reads them with mcpcall prompt.
+func promptsText(ctx context.Context, sess *agentmcp.Session) (string, error) {
+	prompts, err := sess.Prompts(ctx)
+	if err != nil {
+		return "", fmt.Errorf("prompts/list: %w", err)
+	}
+	var b strings.Builder
+	for _, p := range prompts {
+		res, err := sess.GetPrompt(ctx, p.Name, nil)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "\n\n# Prompt %s\n\n%s", p.Name, agentmcp.PromptText(res))
+	}
+	return b.String(), nil
 }
 
 // logRequest writes the request: in full on the first turn, then only the

@@ -29,7 +29,7 @@ const (
 )
 
 // beginRecord is what -begin saved for a task: when its window opened, the
-// inventory before it and the steps of the task's prompt, read as the agent
+// inventory before it and the required steps of the task's prompt, read as the agent
 // while /mcp answered.
 type beginRecord struct {
 	At     time.Time         `json:"at"`
@@ -256,7 +256,7 @@ func (e *eval) promptSteps(ctx context.Context, t Task) ([]string, error) {
 	if t.Flow == "" {
 		return nil, nil
 	}
-	steps, err := sess.Prompt(ctx, t.Flow, nil)
+	steps, err := sess.RequiredSteps(ctx, t.Flow, nil)
 	if err != nil {
 		return nil, fmt.Errorf("reading the prompt %s: %w", t.Flow, err)
 	}

@@ -39,6 +39,16 @@ const infraPrompt = `Create infrastructure from an offering
 9. Follow the outcome: subscribe to pacto://changes/delivery. Then read the offering use's provisioning status on pacto_fleet_entity.
 10. Every write follows one pattern: plan, impact, confirm or sign, result and the outcome by subscription with the correlation id.`
 
+// investigatePrompt names tools in conditional sentences: a drill out
+// only some items have and a fix only some problems need.
+const investigatePrompt = `Investigate a problem
+
+1. Start at pacto_fleet_attention with service reports. Items come most severe first.
+2. Drill in: call pacto_fleet_explain on the item's entity.
+3. Drill out: the item's drill out lists the direct consumers and, where this server serves it, the exact pacto_impact call; run it.
+4. When the fix is an operation, plan it with pacto_delivery_operation_plan. This server does not serve pacto_fleet_graph: start pacto mcp --fleet.
+5. Read the graph with pacto_fleet_graph.`
+
 const changesURI = "pacto://changes/delivery"
 
 // fixture is an MCP server over HTTP that records what each request
@@ -132,6 +142,15 @@ func newFixture(t *testing.T) *fixture {
 	})
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_create_infrastructure"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: infraPrompt}}}}, nil
+	})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_investigate", Description: "Investigate a problem"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: investigatePrompt}}}}, nil
+	})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{StepsMeta: []map[string]any{
+			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false},
+			{"tool": "pacto_delivery_operation_plan", "required": true}}},
+			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_candidates."}}}}, nil
 	})
 	s.AddResource(&mcpsdk.Resource{URI: changesURI, Name: "delivery changes"}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: changesURI, Text: "{}"}}}, nil
@@ -312,6 +331,49 @@ func TestPromptListsToolsInOrder(t *testing.T) {
 		"pacto_impact", "pacto_delivery_operation_propose", "pacto_fleet_entity"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+// TestRequiredStepsLeavesConditionalToolsOut: with no structured steps,
+// only the tools a prompt names outside a conditional sentence, and served,
+// are required.
+func TestRequiredStepsLeavesConditionalToolsOut(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.RequiredSteps(t.Context(), "pacto_investigate", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_attention", "pacto_fleet_explain"}; !slices.Equal(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+// TestRequiredStepsReadsStructuredSteps: the prompt's structured steps
+// decide over its text.
+func TestRequiredStepsReadsStructuredSteps(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.RequiredSteps(t.Context(), "pacto_promote", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan"}; !slices.Equal(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+func TestPromptsListsServedPrompts(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.Prompts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range got {
+		names = append(names, p.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"pacto_create_infrastructure", "pacto_investigate", "pacto_promote"}; !slices.Equal(names, want) {
+		t.Fatalf("got %v, want %v", names, want)
 	}
 }
 

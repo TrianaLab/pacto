@@ -1,9 +1,11 @@
 // Command mcpcall is the MCP client a blind Claude Code subagent drives
 // through its shell, one call per invocation: it lists the tools of the
-// eval installation's /mcp or calls one, as the eval agent, and appends each
-// call to the task's transcript in the format the grader reads.
+// eval installation's /mcp and its prompts, prints one prompt or calls one
+// tool, as the eval agent, and appends each tool call to the task's
+// transcript in the format the grader reads.
 //
 //	mcpcall -env FILE -task ID [-transcript DIR] list
+//	mcpcall -env FILE -task ID [-transcript DIR] prompt NAME
 //	mcpcall -env FILE -task ID [-transcript DIR] call TOOL 'JSON-ARGS'
 //	mcpcall -env FILE -task ID [-transcript DIR] result 'JSON'
 //
@@ -56,7 +58,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 	switch {
 	case o.cmd[0] == "result" && len(o.cmd) == 2:
 		return record(o.path, o.task, o.cmd[1], stderr)
-	case o.cmd[0] == "list" && len(o.cmd) == 1, o.cmd[0] == "call" && len(o.cmd) == 3:
+	case o.cmd[0] == "list" && len(o.cmd) == 1, o.cmd[0] == "prompt" && len(o.cmd) == 2, o.cmd[0] == "call" && len(o.cmd) == 3:
 	default:
 		return fail(fmt.Errorf("unknown command %q", strings.Join(o.cmd, " ")))
 	}
@@ -65,8 +67,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 		return fail(err)
 	}
 	defer func() { _ = sess.Close() }()
-	if o.cmd[0] == "call" {
+	switch o.cmd[0] {
+	case "call":
 		return call(ctx, sess, o.path, o.task, o.cmd[1], o.cmd[2], stdout, stderr)
+	case "prompt":
+		res, err := sess.GetPrompt(ctx, o.cmd[1], nil)
+		if err != nil {
+			return fail(err)
+		}
+		_, _ = fmt.Fprintln(stdout, agentmcp.PromptText(res))
+		return 0
 	}
 	if err := list(ctx, sess, stdout); err != nil {
 		return fail(err)
@@ -93,7 +103,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	}
 	o := options{task: *task, cmd: fs.Args()}
 	if *envFile == "" || *task == "" || len(o.cmd) == 0 || strings.ContainsAny(*task, `/\`) {
-		return o, errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list | call TOOL 'JSON' | result 'JSON'")
+		return o, errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list | prompt NAME | call TOOL 'JSON' | result 'JSON'")
 	}
 	var err error
 	if o.env, err = readEnv(*envFile); err != nil {
@@ -142,10 +152,15 @@ func readEnv(path string) (map[string]string, error) {
 	return out, sc.Err()
 }
 
-// list prints the server's instructions, then each tool with its
-// description and input schema: what an MCP client shows its model.
+// list prints the server's instructions, each prompt with its description
+// and each tool with its description and input schema: what an MCP client
+// shows.
 func list(ctx context.Context, sess *agentmcp.Session, w io.Writer) error {
 	defs, err := sess.ToolDefs(ctx)
+	if err != nil {
+		return err
+	}
+	prompts, err := sess.Prompts(ctx)
 	if err != nil {
 		return err
 	}
@@ -158,6 +173,12 @@ func list(ctx context.Context, sess *agentmcp.Session, w io.Writer) error {
 			return fmt.Errorf("tool %s: %w", d.Name, err)
 		}
 		_, _ = fmt.Fprintf(w, "\n## %s\n\n%s\n\ninput schema: %s\n", d.Name, d.Description, schema)
+	}
+	if len(prompts) > 0 {
+		_, _ = fmt.Fprintf(w, "\n# Prompts\n")
+	}
+	for _, p := range prompts {
+		_, _ = fmt.Fprintf(w, "\n## %s\n\n%s\n", p.Name, p.Description)
 	}
 	return nil
 }

@@ -432,7 +432,7 @@ func (e *eval) snapshot(ctx context.Context, w *window) {
 }
 
 // agent connects as the agent, runs t into its transcript and reads the
-// steps of t's prompt.
+// required steps of t's prompt (agentmcp.RequiredSteps).
 func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun, []string, error) {
 	sess, err := e.dial(runCtx, token)
 	if err != nil {
@@ -457,7 +457,7 @@ func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun
 	}
 	var steps []string
 	if t.Flow != "" {
-		steps, err = sess.Prompt(ctx, t.Flow, nil)
+		steps, err = sess.RequiredSteps(ctx, t.Flow, nil)
 		if err != nil {
 			steps = nil // ponytail: an unread prompt leaves the task off pattern; finish notes it
 		}
