@@ -43,6 +43,8 @@ func TestAdmitDay2ClosedParameters(t *testing.T) {
 		{"scale needs a reason", OperationSpec{Type: TypeScaleOverride, Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterRequired"},
 		{"scale past expiry", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-01T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale over a week", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-20T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale past 1000 replicas", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(1001), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale below zero", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(-1), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale ok", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, ""},
 		{"rotate needs claim and key", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, "ParameterRequired"},
 		{"break-glass role from the fixed list", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "cluster-admin", Minutes: 10}}, "ParameterOutOfRange"},

@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -419,5 +420,58 @@ func TestDay2BreakGlassErrors(t *testing.T) {
 		if _, err := e.op.breakGlass(ctx, op); err == nil {
 			t.Errorf("%s: want the error", fail)
 		}
+	}
+}
+
+// patchBreaksStatus is a client whose workload patch fails and arms a
+// Stage status failure, so the record's clean-up fails too.
+type patchBreaksStatus struct {
+	client.Client
+	e *env
+}
+
+func (p patchBreaksStatus) Patch(context.Context, client.Object, client.Patch, ...client.PatchOption) error {
+	p.e.setFail("status/Stage", true)
+	return errors.New("injected patch failure")
+}
+
+// TestScaleOverrideRecordsBeforeItWrites pins S-15's expiry leg: the
+// override is recorded before the workload is scaled, so a record that
+// fails leaves the workload untouched and the retry still reverts to the
+// declared count; a refused write clears the record again.
+func TestScaleOverrideRecordsBeforeItWrites(t *testing.T) {
+	ctx := context.Background()
+	n := int32(5)
+	exp := time.Date(2026, 10, 20, 11, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	scale := day2Op("s1", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &n, ExpiresAt: exp}, "peak")
+	e := baseEnv(t, nil)
+	d := e.deploymentNow("payments")
+	two := int32(2)
+	d.Spec.Replicas = &two
+	must(t, e.c.Update(ctx, d))
+	e.fails["status/Stage"] = true
+	if _, err := e.op.scaleOverride(ctx, scale, e.getStage()); err == nil {
+		t.Fatal("a record that fails is retried")
+	}
+	if r := e.deploymentNow("payments").Spec.Replicas; *r != 2 {
+		t.Fatalf("the workload was scaled with no record of the count to revert to: %d", *r)
+	}
+	e.fails["status/Stage"] = false
+	if c, err := e.op.scaleOverride(ctx, scale, e.getStage()); err != nil || c.outcome != delivery.Succeeded {
+		t.Fatalf("the retry = %+v, %v", c, err)
+	}
+	if o := e.getStage().Status.ScaleOverride; o == nil || o.Previous == nil || *o.Previous != 2 {
+		t.Fatalf("the retry reverts to the declared count: %+v", o)
+	}
+
+	e = baseEnv(t, nil)
+	e.fails["patch/Deployment"] = true
+	if _, err := e.op.scaleOverride(ctx, scale, e.getStage()); err == nil || e.getStage().Status.ScaleOverride != nil {
+		t.Fatalf("a failed write is retried and leaves no record: %v %+v", err, e.getStage().Status.ScaleOverride)
+	}
+	e.fails["patch/Deployment"] = false
+	e.op.Client = patchBreaksStatus{Client: e.c, e: e}
+	if _, err := e.op.scaleOverride(ctx, scale, e.getStage()); err == nil || !strings.Contains(err.Error(), "status") {
+		t.Fatalf("a record that cannot be cleared is retried: %v", err)
 	}
 }

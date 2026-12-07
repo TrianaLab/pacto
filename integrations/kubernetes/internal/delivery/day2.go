@@ -172,20 +172,30 @@ func (r *OperationReconciler) scaleOverride(ctx context.Context, op *dv1.Operati
 		previous = &n
 	}
 	n := *op.Spec.Params.Replicas
-	// The write goes first: under govern it is refused before anything is
-	// recorded, and a record the revert finds without the write is harmless.
-	if err := r.Patch(ctx, u, client.RawPatch(types.MergePatchType, []byte(`{"spec":{"replicas":`+strconv.Itoa(int(n))+`}}`))); err != nil {
-		return writeRefused(err, fmt.Sprintf("kubectl scale %s/%s -n %s --replicas=%d", strings.ToLower(u.GetKind()), u.GetName(), u.GetNamespace(), n))
-	}
+	// The record goes first, so the revert always knows the count to go back
+	// to: a write whose record failed would be retried reading the override
+	// as the declared count and never revert. A refused or failed write
+	// clears the record again.
 	if err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
 		if o := s.Status.ScaleOverride; o != nil && o.Workload == what {
-			previous = o.Previous // a second override reverts to the declared count
+			previous = o.Previous // a second override, or a retry, reverts to the declared count
 		}
 		s.Status.ScaleOverride = &delivery.ScaleOverride{Operation: string(op.UID), Workload: what, Replicas: n,
 			Previous: previous, ExpiresAt: op.Spec.Params.ExpiresAt}
 		return nil
 	}); err != nil {
 		return conclusion{}, err
+	}
+	if err := r.Patch(ctx, u, client.RawPatch(types.MergePatchType, []byte(`{"spec":{"replicas":`+strconv.Itoa(int(n))+`}}`))); err != nil {
+		if cerr := r.casStage(ctx, stage, func(s *dv1.Stage) error {
+			if o := s.Status.ScaleOverride; o != nil && o.Operation == string(op.UID) {
+				s.Status.ScaleOverride = nil
+			}
+			return nil
+		}); cerr != nil {
+			return conclusion{}, cerr
+		}
+		return writeRefused(err, fmt.Sprintf("kubectl scale %s/%s -n %s --replicas=%d", strings.ToLower(u.GetKind()), u.GetName(), u.GetNamespace(), n))
 	}
 	return conclusion{outcome: delivery.Succeeded, reason: fmt.Sprintf("Scaled: %s runs %d replicas until %s, then reverts", what, n, op.Spec.Params.ExpiresAt)}, nil
 }
