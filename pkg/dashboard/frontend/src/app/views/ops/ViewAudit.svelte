@@ -16,7 +16,7 @@
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
-  import { toast } from '../../ui.svelte.ts';
+  import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
   import { zoomUnder, zoomOutKey, AUD_SIGS, audFile, audIso, kindWord, type AuditPage, type AuditEvent } from './ops.ts';
@@ -63,10 +63,13 @@
   function save() {
     const R = AUD_RANGES.find((r) => r[0] === range);
     const n = [...sel('act'), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
-    const had = saved.some((v) => v.n === n);
-    keep([{ n, h: withQ('#/audit', { focus: '', ap: '' }) }].concat(saved.filter((v) => v.n !== n)).slice(0, 6));
-    toast(had ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`);
+    const h = withQ('#/audit', { focus: '', ap: '' });
+    const was = saved.find((v) => v.n === n);
+    const put = () => { keep([{ n, h }].concat(saved.filter((v) => v.n !== n)).slice(0, 6)); toast(was ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`); };
+    // a view of the same name that keeps other filters (a search or a focus) is replaced only once you confirm it
+    if (was && was.h !== h) { over = { n, put }; openDialog({ kind: 'custom', label: `Replace the saved view ${n}`, body: overDlg }); } else put();
   }
+  let over = $state<{ n: string; put: () => void } | null>(null);
   const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
   const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
   const unsave = (n: string) => { keep(saved.filter((v) => v.n !== n)); toast(`Removed the saved view "${n}"`); };
@@ -96,6 +99,7 @@
 </script>
 
 {#snippet actions()}<button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
+{#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet timeSum()}Time: <b>{rangeTxt}</b>{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>

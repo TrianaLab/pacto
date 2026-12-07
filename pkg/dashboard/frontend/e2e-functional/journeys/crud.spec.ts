@@ -598,6 +598,18 @@ test.describe('CRUD: saved Audit log views', () => {
     await f.fill('Promotions e2e'); await f.press('Enter');
     await expect(nav.locator('a.chip').first()).toHaveText('Promotions e2e');
   });
+  test('[UC-AUDIT] edge: saving over a view of the same name with other filters asks before it replaces it', async ({ page }) => {
+    await saveView(page);
+    await open(page, '#/audit?act=promoted&q=e2e-other');
+    await view(page).locator('[data-aud-save]').click();
+    const d = dlg(page);
+    await expect(d, 'it asks first').toContainText('A saved view with this name keeps other filters');
+    await d.locator('[data-dclose]').click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), 'Cancel keeps the saved view').not.toContain('e2e-other');
+    await view(page).locator('[data-aud-save]').click();
+    await dlg(page).locator('[data-savedover]').click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), { message: 'Replace keeps these filters' }).toContain('e2e-other');
+  });
   test('[UC-AUDIT] edge: a saved view removes', async ({ page }) => {
     const nav = await saveView(page);
     await nav.locator('[data-savedrm]').first().click();
