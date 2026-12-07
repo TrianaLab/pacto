@@ -15,12 +15,13 @@ import (
 // demoTouched are the objects the tab's promoter touches (Data sources ›
 // Touched): the Argo CD Application of loyalty-service it adopted (it
 // declares delivery: oci, demoAdoptObject), the OCIRepository it manages for
-// that switch, and the Application of payments-service it only observes
-// (it declares the impact gate, demoGateObject), which a person may adopt.
+// that switch, both on the us-west member, and the Application of
+// payments-service it only observes on the hub (it declares the impact gate,
+// demoGateObject), which a person may adopt.
 var demoTouched = []block.TouchedObject{
-	{GVK: block.GVK{Group: "argoproj.io", Version: "v1alpha1", Kind: delivery.KindApplication}, Namespace: demoAdoptObject.Namespace, Name: demoAdoptObject.Name, Relation: block.RelationAdopted, Service: demoAdoptService, Environment: story.Test},
-	{GVK: block.GVK{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}, Namespace: demoAdoptObject.Namespace, Name: demoAdoptService, Relation: block.RelationManaged, Service: demoAdoptService, Environment: story.Test},
-	{GVK: block.GVK{Group: "argoproj.io", Version: "v1alpha1", Kind: delivery.KindApplication}, Namespace: demoGateObject.Namespace, Name: demoGateObject.Name, Relation: block.RelationObserved, Service: demoGateObject.Name, Environment: story.Prod},
+	{GVK: block.GVK{Group: "argoproj.io", Version: "v1alpha1", Kind: delivery.KindApplication}, Namespace: demoAdoptObject.Namespace, Name: demoAdoptObject.Name, Relation: block.RelationAdopted, Service: demoAdoptService, Environment: story.Test, Cluster: usWestClusterID},
+	{GVK: block.GVK{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}, Namespace: demoAdoptObject.Namespace, Name: demoAdoptService, Relation: block.RelationManaged, Service: demoAdoptService, Environment: story.Test, Cluster: usWestClusterID},
+	{GVK: block.GVK{Group: "argoproj.io", Version: "v1alpha1", Kind: delivery.KindApplication}, Namespace: demoGateObject.Namespace, Name: demoGateObject.Name, Relation: block.RelationObserved, Service: demoGateObject.Name, Environment: story.Prod, Cluster: prodClusterID},
 }
 
 // demoInventory lists demoTouched, narrowed by relation.

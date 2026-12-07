@@ -43,6 +43,9 @@ type demoMember struct {
 // demoApprover is the person who approved both members.
 const demoApprover = "oidc:alice@northwind.example"
 
+// usWestClusterID is the us-west member's id: the tab's test objects live there (demoTouched).
+const usWestClusterID = "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"
+
 func demoMembers() []demoMember {
 	at := func(d time.Duration) *time.Time { t := demoNow().Add(-d); return &t }
 	cov := &fleet.Coverage{Evaluated: 5, Required: 5}
@@ -59,7 +62,7 @@ func demoMembers() []demoMember {
 					ResolvedRef: demoRegistry + "api-gateway:1.2.0", Compliance: fleet.StatusCompliant, Coverage: cov,
 					EvidenceAt: at(2 * time.Minute), ReconciledAt: at(2 * time.Minute),
 					Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "api-gateway"}}}},
-		{uid: "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95", name: "us-west", nameSource: fleet.ClusterNameFromContext, state: delivery.JoinApproved,
+		{uid: usWestClusterID, name: "us-west", nameSource: fleet.ClusterNameFromContext, state: delivery.JoinApproved,
 			snapshotAge: 9 * time.Minute, digest: "7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
 			targets: []fleet.RawTarget{{Scope: "us-ledger", Kind: "Deployment", Name: "campaign-service", Service: "campaign-service",
 				ResolvedRef: demoRegistry + "campaign-service:1.1.0", Compliance: fleet.StatusUnknown, Coverage: &fleet.Coverage{Evaluated: 3, Required: 5},

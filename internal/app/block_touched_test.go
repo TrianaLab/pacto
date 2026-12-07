@@ -29,7 +29,7 @@ func touchedObj(apiVersion, kind, name string, labels, annotations map[string]an
 // touchedWorld is a service whose cluster holds objs, and the fake client.
 func touchedWorld(t *testing.T, objs ...runtime.Object) (*Service, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
-	lists := map[schema.GroupVersionResource]string{gvrOCIRepository: "OCIRepositoryList", gvrKustomization: "KustomizationList", gvrHelmRelease: "HelmReleaseList"}
+	lists := map[schema.GroupVersionResource]string{gvrOCIRepository: "OCIRepositoryList", gvrKustomization: "KustomizationList", gvrHelmRelease: "HelmReleaseList", gvrNamespaces: "NamespaceList"}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, objs...)
 	svc := NewService(nil, nil)
 	svc.sys.newDynamic = func() (dynamic.Interface, error) { return dyn, nil }
@@ -74,6 +74,23 @@ func TestTouchedRelations(t *testing.T) {
 	}
 }
 
+// TestTouchedNamesItsCluster: every object read names the cluster it lives
+// on by its id, the kube-system namespace UID, so a surface counts it there;
+// a cluster whose id cannot be read leaves them unnamed (TestTouchedRelations).
+func TestTouchedNamesItsCluster(t *testing.T) {
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "kube-system", "uid": "hub-uid"}}}
+	svc, _ := touchedWorld(t, append(touchedFixture(), ns)...)
+	page, err := svc.BlockKernel().Touched(t.Context(), block.ListQuery{})
+	if err != nil || len(page.Objects) == 0 {
+		t.Fatalf("%v %+v", err, page)
+	}
+	for _, o := range page.Objects {
+		if o.Cluster != "hub-uid" {
+			t.Fatalf("%s names cluster %q, want hub-uid", o.Name, o.Cluster)
+		}
+	}
+}
+
 // TestObservedNeverLabelled: an object Pacto did not write is never listed
 // as touched, and listing writes nothing; observed objects are answered
 // partial, since the fleet keeps no list of them.
@@ -87,8 +104,8 @@ func TestObservedNeverLabelled(t *testing.T) {
 		}
 	}
 	for _, a := range dyn.Actions() {
-		if a.GetVerb() != "list" {
-			t.Fatalf("listing touched objects did %s", a.GetVerb())
+		if a.GetVerb() != "list" && (a.GetVerb() != "get" || a.GetResource() != gvrNamespaces) {
+			t.Fatalf("listing touched objects did %s %s", a.GetVerb(), a.GetResource().Resource)
 		}
 	}
 	if page, _ := k.Touched(t.Context(), block.ListQuery{Relation: block.RelationObserved}); len(page.Objects) != 0 || page.Partial != observedUnlisted {
