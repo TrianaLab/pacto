@@ -64,7 +64,7 @@ const exitUnread = 75
 var errUnread = errors.New("unread")
 
 func main() {
-	if err := run(context.Background(), os.Args[1:]); err != nil {
+	if err := run(oci.WithPingCache(context.Background()), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		if errors.Is(err, errUnread) {
 			os.Exit(exitUnread)

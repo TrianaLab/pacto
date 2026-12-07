@@ -108,11 +108,11 @@ func (c *Client) remoteOptions(ctx context.Context) []remote.Option {
 	return c.withTransport(ctx, remote.WithAuthFromKeychain(c.keychain), remote.WithContext(ctx))
 }
 
-// withTransport appends the client's transport, when it has one, and the
-// User-Agent ctx names, when it names one, to opts.
+// withTransport appends the client's Transport for ctx, when it has one,
+// and the User-Agent ctx names, when it names one, to opts.
 func (c *Client) withTransport(ctx context.Context, opts ...remote.Option) []remote.Option {
-	if c.transport != nil {
-		opts = append(opts, remote.WithTransport(c.transport))
+	if t := c.Transport(ctx); t != nil {
+		opts = append(opts, remote.WithTransport(t))
 	}
 	if ua := UserAgentFrom(ctx); ua != "" {
 		opts = append(opts, remote.WithUserAgent(ua))
