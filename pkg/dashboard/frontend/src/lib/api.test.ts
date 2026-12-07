@@ -646,6 +646,14 @@ describe('delivery endpoints', () => {
     expect((await api.deliveryOperation('prod', 'op1').catch((e) => e)).differs).toBeFalsy();
   });
 
+  it('carries a refused block plan: its draft, its intent digest and each use it counts', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, code: 'OfferingInUse', detail: 'in use', kind: 'offering', declarations: 'service: {}', intentDigest: 'sha256:d', impact: [{ service: 'checkout', why: 'uses it' }] }, 422));
+    const err = await api.blockPlan({ kind: 'offering', name: 'pg', action: 'delete' }).catch((e) => e);
+    expect([err.code, err.blockPlan?.intentDigest, err.blockPlan?.declarations, err.impact]).toEqual(['OfferingInUse', 'sha256:d', 'service: {}', ['checkout']]);
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, code: 'ArgumentInvalid', detail: 'no' }, 422));
+    expect((await api.blockPlan({ kind: 'offering', name: 'pg' }).catch((e) => e)).blockPlan).toBeUndefined();
+  });
+
   it('sends every 401 but the session read to the sign-in gate', async () => {
     const seen = vi.fn();
     window.addEventListener('pacto:unauthorized', seen);

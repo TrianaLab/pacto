@@ -1,0 +1,105 @@
+// Pending agent drafts (#600 M15a, from the HTTP MCP drafts of wave 8): what an agent planned over /mcp waits in Needs you
+// for a person. Review and publish plans it again for the person and publishes it signed by their fresh login on a shared
+// dashboard; Withdraw closes it so nobody publishes it. Restricted views stay restricted: the server lists only the drafts
+// whose blocks the viewer's view holds and counts the rest.
+import { api, type BlockDraftList, type BlockPlan } from '../../../lib/api.ts';
+import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+import { actions, type Done } from '../../kit/acting.ts';
+import type { ActionPlan } from '../../kit/prompts.ts';
+import { localStamp, plural } from '../../kit/kit.ts';
+import { toast } from '../../ui.svelte.ts';
+import { forget } from '../core.ts';
+import { live } from '../../../lib/live.svelte.ts';
+import type { NeedsYou } from './delivery.ts';
+
+type Draft = NonNullable<BlockDraftList['drafts']>[number];
+
+// a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
+export const readDrafts = (): Promise<BlockDraftList | null> => api.blockDrafts({}).catch(() => null);
+
+const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
+// the page a draft's block has: a service or an offering opens its own; any other kind opens Build
+const hrefOf = (d: Draft) => (d.kind === 'service' && d.name ? `#/services/${encodeURIComponent(d.name)}` : d.kind === 'offering' && d.name ? `#/offerings/${encodeURIComponent(d.name)}` : '#/build');
+
+// One Needs-you line per draft, newest first, as the server orders them; the drafts the view hides are counted on the last.
+export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
+  const ds = l?.drafts ?? [];
+  return ds.map((d, i) => ({
+    key: `draft:${d.id}`, title: `${what(d)}: an agent's draft to review`, held: false, href: hrefOf(d),
+    ev: `${d.id}, planned by ${d.author} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+      (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
+    acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
+  }));
+}
+
+const plans = new Map<string, BlockPlan>();
+// the draft a person left to sign in for: publishing resumes on the way back (resumeDraft)
+const SIGN_KEY = 'pacto-draft-sign';
+
+async function publishPlan(id: string): Promise<ActionPlan> {
+  let p: BlockPlan;
+  try { p = await api.blockDraftPlan(id); } catch (e) {
+    const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
+    const r = bp?.refusals?.[0];
+    return { title: `Publish the agent's draft ${id}`, plan: [], impact: '', why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
+      refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
+  }
+  plans.set(id, p);
+  const r = p.refusals?.[0];
+  const fresh = !!p.signTicket || hostSignsIn();
+  return {
+    title: `Publish ${p.kind}${p.name ? ' ' + p.name : ''}: the agent's draft ${id}`,
+    plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
+      ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
+    impact: p.grade ? `graded ${p.grade} against what is published` : '',
+    why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
+    facts: [['Intent digest', p.intentDigest ?? ''], ...(p.needsPerson?.length ? [['Needs a person', p.needsPerson.join(', ')] as [string, string]] : [])],
+    refused: r ? `${r.code}: ${r.message}` : undefined,
+  };
+}
+
+const withdrawPlan = (id: string): ActionPlan => ({
+  title: `Withdraw the agent's draft ${id}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
+  why: 'You may withdraw a draft your view holds.', signed: false, done: 'Withdrawn',
+});
+
+const refresh = () => { forget(); live.tick++; };
+
+async function publish(id: string): Promise<Done> {
+  const r = await api.blockDraftPublish(id);
+  plans.delete(id); refresh();
+  return { receipt: r.draft ? 'Saved a draft you accept with your own signature' : r.ref ? `Published ${r.ref}` : undefined };
+}
+
+async function confirmPublish(id: string): Promise<Done> {
+  const p = plans.get(id);
+  if (!p) throw new Error('plan the draft first');
+  const back = `#/delivery?draft=${encodeURIComponent(id)}`;
+  if (p.signTicket || hostSignsIn()) {
+    try { sessionStorage.setItem(SIGN_KEY, id); } catch { /* the person publishes again after the login */ }
+    if (hostSignsIn()) signIn(back, true);
+    else location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket!)}&return=${encodeURIComponent(location.pathname + back)}`);
+    return { receipt: 'Sign in to publish it' };
+  }
+  return publish(id);
+}
+
+// Back from the signing login: the draft the person left to sign for is published once, then forgotten.
+export async function resumeDraft(q: URLSearchParams): Promise<void> {
+  const id = q.get('draft');
+  let kept: string | null = null;
+  try { kept = sessionStorage.getItem(SIGN_KEY); sessionStorage.removeItem(SIGN_KEY); } catch { kept = null; }
+  if (!id || kept !== id) return;
+  try { const d = await publish(id); toast(d.receipt ?? 'Published', 4000); } catch (e) { toast(`Not published: ${(e as Error).message}`, 6000); }
+}
+
+// installDrafts chains draft-publish:<id> and draft-withdraw:<id> in front of whatever plans the other actions.
+export function installDrafts() {
+  const plan = actions.plan, confirm = actions.confirm;
+  actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
+  actions.confirm = async (id) => {
+    if (id.startsWith('draft-publish:')) return confirmPublish(id.slice(14));
+    if (id.startsWith('draft-withdraw:')) { await api.blockDraftWithdraw(id.slice(15)); refresh(); return { receipt: `${id.slice(15)} withdrawn` }; }
+    return confirm(id);
+  };
+}

@@ -15,12 +15,15 @@
   import { PV0, lmTick, ladderCode, mFocus, ladSrc, type MapX } from './delivery.ts';
   import { plural, detailHref } from '../../kit/kit.ts';
   import { openDialog } from '../../ui.svelte.ts';
+  import { resumeDraft } from '../../data/api/drafts.ts';
   import { takeFocus, pactoLine, type DlvModel, type Gate, type HEntry, type Rung, type Tok } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
   let { M, recent, stages = null, route, teams = null, passed = {} }: { M: DlvModel; recent: HEntry[]; stages?: number | null; route: Route; teams?: string[] | null; passed?: Record<string, number> } = $props();
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat, passed });
   const ladder = $derived(route.query.get('ladder') || '');
   const now = $derived(!route.seg[1]);
+  // back from the signing login a draft's publish asked for: publish it once
+  $effect(() => { if (route.query.get('draft')) void resumeDraft(route.query); });
   const F = $derived(mFocus(route.query.get('focus') || ''));
   // the mockup's lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
   // Only a live update of the same page glides: a route change (Now to Stages, a new focus) lays the map out afresh, and a

@@ -12,6 +12,7 @@ import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
+import { readDrafts, draftNeeds, installDrafts } from './drafts.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -368,7 +369,7 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters, decl] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => '')]);
+  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
@@ -379,12 +380,14 @@ const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; re
   const all = [...(env.environments ?? []), ...extra];
   const waiting = all.filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen && /prod/i.test(r.environment)).slice(0, 12);
   const blocked = (await Promise.all(waiting.map((r) => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
-  return { env, inbox, inflight, autonomy, clusters, decl, blocked, all };
+  return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
-  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all }));
+  // the pending agent drafts follow the decisions: each waits for a person to review and sign it
+  const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
+  last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)] });
   return { model: last, inbox, env };
 };
 
@@ -844,3 +847,4 @@ const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id
 const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
 actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
 actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };
+installDrafts();

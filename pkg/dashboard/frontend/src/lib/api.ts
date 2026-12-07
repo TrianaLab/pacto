@@ -38,6 +38,8 @@ export class ApiError extends Error {
   mcp = '';
   /** On a removal refused because the block is in use: each place that uses it. */
   impact: string[] = [];
+  /** On a refused block plan: the plan beside its refusals, the draft's declarations and files and its intent digest. */
+  blockPlan?: BlockPlan;
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -101,6 +103,9 @@ type BlockPublishBody = operations['block-publish']['requestBody']['content']['a
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type BlockPublished = components['schemas']['BlockPublished'];
 export type BlockList = components['schemas']['BlockList'];
+/** One page of the pending agent drafts the viewer sees, and how many their view hides. */
+export type BlockDraftList = components['schemas']['BlockDraftList'];
+export type BlockDraftClosed = components['schemas']['BlockDraftClosed'];
 export type BlockCheck = components['schemas']['BlockCheck'];
 export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
@@ -509,6 +514,8 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const impact = (error as { impact?: unknown } | null)?.impact;
     // each use a refused removal counts, as the plan's impact names it ({service, why})
     if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
+    const bp = error as Partial<BlockPlan> | null;
+    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string')) err.blockPlan = bp as BlockPlan;
     throw err;
   }
   return (data ?? null) as T;
@@ -706,6 +713,15 @@ export const api = {
   /** Publishes the plan a person reviewed, bound to its intent digest. */
   blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
     unwrap(client.POST('/api/block/publish', { body })),
+  /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
+  blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
+    unwrap(client.GET('/api/block/drafts', { params: { query } })),
+  /** Plans a pending draft again for the person, with the ticket of their signing login on a shared dashboard. */
+  blockDraftPlan: (id: string): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/plan', { body: { id } })),
+  /** Publishes a pending draft, bound to its intent digest, signed by the person's fresh login on a shared dashboard. */
+  blockDraftPublish: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/publish', { body: { id } })),
+  /** Withdraws a pending draft, so nobody publishes it. */
+  blockDraftWithdraw: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/withdraw', { body: { id } })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
   fleetCreateService: (body: CreateServiceBody): Promise<CreateServiceAnswer> =>
     unwrap(client.POST('/api/fleet/services', { body })),
