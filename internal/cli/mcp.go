@@ -821,12 +821,13 @@ func refuseUntrustedImpact(req pactomcp.ImpactRequest, trusted bool, snap *fleet
 		req.NewRef = pinned
 		return req, nil
 	case graph.ParseDependencyRef(req.OldRef).IsLocal() || graph.ParseDependencyRef(req.NewRef).IsLocal():
-		return req, refusal.New(refusal.ArgumentInvalid, "", "this server answers over HTTP: pass oci:// references")
+		return req, refusal.New(refusal.ArgumentInvalid, "old_ref", "this server answers over HTTP: pass oci:// references for old_ref and new_ref")
 	}
 	var err error
 	req.OldRef, req.NewRef, err = pinVisibleRefs(snap, req.OldRef, req.NewRef, "old_ref", "new_ref")
 	if err != nil {
-		return req, refusal.New(refusal.ArgumentInvalid, "", err.Error())
+		arg, _, _ := strings.Cut(err.Error(), " ") // pinVisibleRefs names old_ref or new_ref first
+		return req, refusal.New(refusal.ArgumentInvalid, arg, err.Error())
 	}
 	return req, nil
 }
