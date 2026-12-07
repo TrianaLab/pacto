@@ -1188,7 +1188,7 @@ func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string,
 	}}
 	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
-		return nil, clusterRefusal("creating the Operation", err)
+		return nil, clusterRefusal(ns+"/"+cmp.Or(name, prefix), "creating the Operation", err)
 	}
 	op := &delivery.OperationObject{}
 	b, _ := created.MarshalJSON()
@@ -1201,7 +1201,7 @@ func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string,
 // cancelling an operation it did not propose itself.
 func (d *Delivery) Cancel(ctx context.Context, ns, name string) error {
 	if err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil {
-		return clusterRefusal("cancelling Operation "+ns+"/"+name, err)
+		return clusterRefusal(ns+"/"+name, "cancelling Operation "+ns+"/"+name, err)
 	}
 	return nil
 }
@@ -1209,16 +1209,16 @@ func (d *Delivery) Cancel(ctx context.Context, ns, name string) error {
 // clusterRefusal is err of a write the API server answered (RBAC,
 // admission) as a typed refusal (sec-c p12 fixL): the reason in the message,
 // and the server's message, which names the identity it judged, as the
-// cause a remote caller reads in fixed words. It still wraps err, so a
-// server answers the API server's status code. Any other err is what as
-// context.
-func clusterRefusal(what string, err error) error {
+// cause a remote caller reads in fixed words, refused at the Operation
+// (path, namespace/name). It still wraps err, so a server answers the API
+// server's status code. Any other err is what as context.
+func clusterRefusal(path, what string, err error) error {
 	var api apierrors.APIStatus
 	if !errors.As(err, &api) {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	st := api.Status()
-	r := refusal.New(refusal.FromAPIStatus(string(st.Reason)), "", what+": "+strings.ToLower(string(st.Reason))).WithCause(err)
+	r := refusal.New(refusal.FromAPIStatus(string(st.Reason)), path, what+": "+strings.ToLower(string(st.Reason))).WithCause(err)
 	return refusedCall{r, err}
 }
 
