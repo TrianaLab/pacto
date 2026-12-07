@@ -341,3 +341,21 @@ has not signed it. The recorder signs only Approvals made after it first saw
 the approval admission policy, and it keeps that moment in memory, so an
 Approval made before a recorder restart never gets a record: approve again.
 [Signed approvals](delivery-signed-approvals.md) has the rest.
+
+## A composition stays unready with `InstallerAccountRefused`
+
+Where the composition installer is bound (each `pacto-env-<environment>`
+namespace and `platform.compositionInstaller.namespaces`), only Crossplane
+core and Pacto write the Flux sources, values and kubeconfig a release that
+runs as `pacto-composition-installer` reads. Crossplane never adopts an
+object another writer created ahead of the composition under a name it uses,
+so the composite stays unready and its events read `InstallerAccountRefused`:
+
+```bash
+kubectl get events -n <namespace> --field-selector involvedObject.name=<composite>
+```
+
+The event names the object. Remove it and the composition creates its own.
+When the deletion is refused with `InstallerAccountRefused` too, a release
+that runs as the installer already names the object: delete the composite
+first, then the object, and create the composite again.
