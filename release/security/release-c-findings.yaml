@@ -638,7 +638,12 @@
   # the installer runs Helm there: Helm lists its release storage and gets
   # every rendered object (vc-config-<name>) before it writes, and vcluster
   # keeps its CA and kubeconfig (<name>-certs, vc-<name>) in the namespace it
-  # runs in, all named after the XR. Options for the maintainer (Decision 10):
+  # runs in, all named after the XR. The installer also creates the vcluster
+  # chart's own Role, which grants Secrets in that namespace, and Kubernetes
+  # refuses a Role granting what its creator does not hold (no escalate
+  # verb), so any narrowing breaks the install; and the CA in <name>-certs
+  # mints admin credentials whatever Secret the kubeconfig sits in.
+  # Options for the maintainer (Decision 10):
   # accept KB-S13-1 as the boundary (the installer is the composition's own
   # account); move Helm storage to a dedicated namespace and have the
   # provisioning adapter write a per-environment Role naming vc-config-<name>
