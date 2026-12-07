@@ -92,6 +92,87 @@ func (m PlatformMap) Values() map[string]any {
 	return out
 }
 
+// WithSet is m with each LadderEditPaths key of set applied, in key order
+// (shapeOf refused any other path): environments.<env>.offerings and
+// .upstreams, ladders.<ladder>.path and .gates.<segment>, and assignments.
+// An environment or a ladder the key names that m lacks is added; a null
+// gates segment drops it. A value of another type is ArgumentInvalid at
+// edit.<key>.
+func (m PlatformMap) WithSet(set map[string]any) (PlatformMap, *refusal.Refusal) {
+	m = m.clone()
+	for _, key := range slices.Sorted(maps.Keys(set)) {
+		var list []string
+		if key == "assignments" {
+			if r := decodeSet(key, set[key], &m.Assignments); r != nil {
+				return m, r
+			}
+			continue
+		}
+		if r := decodeSet(key, set[key], &list); r != nil {
+			return m, r
+		}
+		parts := strings.Split(key, ".")
+		switch {
+		case parts[0] == "environments" && parts[2] == "offerings":
+			m.env(parts[1]).Offerings = list
+		case parts[0] == "environments":
+			m.env(parts[1]).Upstreams = list
+		case parts[2] == "path":
+			m.ladderNamed(parts[1]).Path = list
+		default: // ladders.<ladder>.gates.<segment>
+			m.ladderNamed(parts[1]).setGates(parts[3], list, set[key] == nil)
+		}
+	}
+	return m, nil
+}
+
+// decodeSet decodes the value of edit key into target.
+func decodeSet(key string, v, target any) *refusal.Refusal {
+	raw, _ := json.Marshal(v) // decoded JSON always marshals
+	if err := json.Unmarshal(raw, target); err != nil {
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key, "the value does not fit "+key+": "+err.Error())
+	}
+	return nil
+}
+
+// env is the environment of m named name, added when m names none.
+func (m *PlatformMap) env(name string) *MapEnvironment {
+	if e := m.environment(name); e != nil {
+		return e
+	}
+	m.Environments = append(m.Environments, MapEnvironment{Name: name})
+	return &m.Environments[len(m.Environments)-1]
+}
+
+// clone is a copy of m whose slices WithSet may change.
+func (m PlatformMap) clone() PlatformMap {
+	c, _ := ParsePlatformMap(m.Values()) // m's own values always parse
+	return c
+}
+
+// ladderNamed is the ladder of m named name, added when m holds none.
+func (m *PlatformMap) ladderNamed(name string) *MapLadder {
+	for i := range m.Ladders {
+		if m.Ladders[i].Name == name {
+			return &m.Ladders[i]
+		}
+	}
+	m.Ladders = append(m.Ladders, MapLadder{Name: name})
+	return &m.Ladders[len(m.Ladders)-1]
+}
+
+// setGates sets the gates of segment seg, or drops the segment when drop.
+func (l *MapLadder) setGates(seg string, gates []string, drop bool) {
+	if drop {
+		delete(l.Gates, seg)
+		return
+	}
+	if l.Gates == nil {
+		l.Gates = map[string][]string{}
+	}
+	l.Gates[seg] = gates
+}
+
 // environment is the environment of m named env, nil when m names none.
 func (m PlatformMap) environment(env string) *MapEnvironment {
 	i := slices.IndexFunc(m.Environments, func(e MapEnvironment) bool { return e.Name == env })
