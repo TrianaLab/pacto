@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -596,7 +597,8 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 	}
 	nss, hidden, nerr := d.walkNamespaces(ctx)
 	if nerr != nil {
-		return auditWalk{}, fmt.Errorf("%w; walking the namespaces one by one instead: %w; name one namespace", err, nerr)
+		return auditWalk{}, fmt.Errorf("%w (%w; walking the namespaces one by one instead: %w)",
+			errNameNamespace(), err, nerr)
 	}
 	per, errs := make([][]delivery.StageObject, len(nss)), make([]error, len(nss))
 	var read atomic.Int64
@@ -623,6 +625,17 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 	}
 	w.Stages = ofService(slices.Clone(w.All), of, anyDomain)
 	return w, nil
+}
+
+// errNameNamespace refuses a walk that cannot find the namespaces to read:
+// the caller names one, and the fleet says where the service's Stages are.
+func errNameNamespace() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "namespace",
+		"you may not list Stages in every namespace, nor the namespaces to read one by one: "+
+			"name the namespace of the service's Stages").
+		WithCLI("pacto fleet get <service> lists the namespaces of its targets, where its Stages are; pass one with --namespace").
+		WithMCP(`pacto_fleet_get {"service":"<service>"} lists the namespaces of its targets, where its Stages are; ` +
+			"call again with one as namespace")
 }
 
 // walkNamespaces are the namespaces a walk reads one by one: those the
