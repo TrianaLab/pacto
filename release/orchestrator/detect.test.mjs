@@ -91,29 +91,29 @@ test('coordinated release selects both groups', () => {
 
 test('recovery requires a transactionId input', () => {
   assert.equal(decideRecovery(txn(), {}).ok, false);
-  assert.equal(decideRecovery(txn(), { sourceSha: 'x' }).ok, false);
+  assert.equal(decideRecovery(txn(), { sourceSha: 'x', onMain: true }).ok, false);
 });
 
 test('recovery rejects a transactionId mismatch', () => {
-  assert.equal(decideRecovery(txn(), { transactionId: 'deadbeef', sourceSha: 'x' }).ok, false);
+  assert.equal(decideRecovery(txn(), { transactionId: 'deadbeef', sourceSha: 'x', onMain: true }).ok, false);
 });
 
 test('recovery requires + validates sourceSha', () => {
   const t = txn({ raw: { sourceSha: 'abc123' } });
   assert.equal(decideRecovery(t, { transactionId: t.transactionId }).ok, false);
-  assert.equal(decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'wrong' }).ok, false);
-  assert.equal(decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123' }).ok, true);
+  assert.equal(decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'wrong', onMain: true }).ok, false);
+  assert.equal(decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', onMain: true }).ok, true);
 });
 
 test('recovery rejects a manifestSha mismatch', () => {
   const t = txn();
-  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'x' }, { core: '9.9.9' });
+  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'x', onMain: true }, { core: '9.9.9' });
   assert.equal(r.ok, false);
 });
 
 test('recovery rejects units not in the plan / adding new units', () => {
   const t = txn();
-  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', units: ['operator-image'] });
+  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', units: ['operator-image'], onMain: true });
   assert.equal(r.ok, false);
 });
 
@@ -123,16 +123,27 @@ test('recovery rejects units not in the plan / adding new units', () => {
 // recovery re-runs only the incomplete units, enforced fail-closed at publish time.
 test('recovery dispatches the changed units (completion enforced at publish time)', () => {
   const t = txn(); // changedUnits = [core, cli, dashboard-image]
-  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123' });
+  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', onMain: true });
   assert.equal(r.ok, true);
   assert.deepEqual(r.units.sort(), ['cli', 'core', 'dashboard-image']);
 });
 
 test('recovery narrows to a requested subset of the plan', () => {
   const t = txn();
-  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', units: ['cli', 'core'] });
+  const r = decideRecovery(t, { transactionId: t.transactionId, sourceSha: 'abc123', units: ['cli', 'core'], onMain: true });
   assert.equal(r.ok, true);
   assert.deepEqual(r.units.sort(), ['cli', 'core']);
+});
+
+test('recovery publishes only a commit on main that introduced the transaction', () => {
+  const t = txn({ raw: { sourceSha: 'abc123' } });
+  const input = { transactionId: t.transactionId, sourceSha: 'abc123' };
+  assert.match(decideRecovery(t, input).reason, /not on main/);
+  assert.match(decideRecovery(t, { ...input, onMain: false }).reason, /not on main/);
+  assert.match(decideRecovery(t, { ...input, onMain: true, prevTxn: t }).reason, /did not introduce/);
+  const older = txn({ changedUnits: ['core'] });
+  assert.equal(decideRecovery(t, { ...input, onMain: true, prevTxn: older }).ok, true);
+  assert.equal(decideRecovery(t, { ...input, onMain: true, prevTxn: null }).ok, true);
 });
 
 // ---- item 1 regression: the COMMITTED transaction must publish nothing ----

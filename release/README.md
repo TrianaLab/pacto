@@ -79,6 +79,8 @@ emitted **only** by `release:version`.
   previous release's stale transaction never re-fires).
 - **workflow_dispatch** — recovery only: validates `transactionId` + `sourceSha`
   (+ optional narrowing subset, never adding units) and refuses anything else.
+  `sourceSha` must be on `origin/main` and must be the commit that introduced the
+  transaction (the merged Version PR's commit), so no other commit is published.
 
 **Source-SHA binding.** Every publisher/tagger job checks out
 `ref: needs.detect.outputs.source_sha` and stamps all commit-bearing metadata (Go

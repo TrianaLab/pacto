@@ -74,8 +74,8 @@ else
   [ "$got" = "$sum" ] || fail "pacto $version: $asset has sha256 $got, checksums.txt lists $sum"
 
   gh attestation verify checksums.txt --repo TrianaLab/pacto \
-    --signer-workflow TrianaLab/pacto/.github/workflows/release.yml >/dev/null \
-    || fail "pacto $version: checksums.txt carries no provenance attestation from TrianaLab/pacto release.yml"
+    --signer-workflow TrianaLab/pacto/.github/workflows/release.yml --source-ref refs/heads/main >/dev/null \
+    || fail "pacto $version: checksums.txt carries no provenance attestation from TrianaLab/pacto release.yml on main"
 
   cp "$asset" "$dir/pacto"
 fi

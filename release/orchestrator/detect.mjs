@@ -43,6 +43,9 @@ export function decideRelease(txn, prevTxn) {
   };
 }
 
+// input: { transactionId, sourceSha, units, onMain, prevTxn } — onMain says
+// whether origin/main contains sourceSha, prevTxn is the transaction at
+// sourceSha^1 (null when absent).
 export function decideRecovery(txn, input, manifestVersions) {
   if (!valid(txn)) return { ok: false, reason: 'no valid release transaction' };
   if (!txn.ready || txn.changedUnits.length === 0) {
@@ -59,6 +62,15 @@ export function decideRecovery(txn, input, manifestVersions) {
   }
   if (txn.sourceSha && input.sourceSha !== txn.sourceSha) {
     return { ok: false, reason: `sourceSha mismatch: input ${input.sourceSha} != ${txn.sourceSha}` };
+  }
+  // Provenance: only a commit main carries, and only the one that introduced
+  // the transaction (the merged Version PR's commit), is ever published. The
+  // transaction file alone is the dispatcher's to write on any branch.
+  if (input.onMain !== true) {
+    return { ok: false, reason: `sourceSha ${input.sourceSha} is not on main: a recovery publishes only a commit main carries` };
+  }
+  if (valid(input.prevTxn) && input.prevTxn.ready && input.prevTxn.transactionId === txn.transactionId) {
+    return { ok: false, reason: `sourceSha ${input.sourceSha} did not introduce transaction ${txn.transactionId}: recover the Version PR commit that did` };
   }
   // manifest must match the transaction's recorded shape (poisoned/rolled manifest).
   if (manifestVersions) {
@@ -101,6 +113,16 @@ function readTxn(ref) {
   } catch { return null; }
 }
 
+// onMain reports whether origin/main contains sha (release.yml fetches main
+// before detect on a recovery). Anything git cannot answer is false.
+function onMain(sha) {
+  if (!/^[0-9a-f]{40}$/.test(sha || '')) return false;
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/main'], { stdio: 'ignore' });
+    return true;
+  } catch { return false; }
+}
+
 function readManifestVersions() {
   try {
     const m = JSON.parse(readFileSync('release/release-manifest.json', 'utf8'));
@@ -134,6 +156,8 @@ function main() {
       transactionId: process.env.INPUT_TRANSACTION_ID,
       sourceSha: process.env.INPUT_SOURCE_SHA,
       units: (process.env.INPUT_UNITS || '').split(',').map((s) => s.trim()).filter(Boolean),
+      onMain: onMain(process.env.INPUT_SOURCE_SHA),
+      prevTxn: readTxn('HEAD^'),
     };
     const r = decideRecovery(readTxn('HEAD'), input, readManifestVersions());
     if (!r.ok) {

@@ -115,6 +115,11 @@ jobs:
         with:
           fetch-depth: 2
           ref: ${{ github.event.inputs.source_sha }}
+      # A recovery publishes only a commit main carries: detect asks git whether
+      # origin/main contains source_sha, so main's history is fetched first.
+      - name: Fetch main for the recovery ancestry check
+        if: github.event_name == 'workflow_dispatch'
+        run: git fetch --no-tags --unshallow origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
