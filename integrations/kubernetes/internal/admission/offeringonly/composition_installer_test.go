@@ -214,7 +214,7 @@ func TestCompositionInstallerSourcesChangeOnlyThroughCrossplane(t *testing.T) {
 // kubeconfig names and reads its values from the objects in values.
 func installerRelease(t *testing.T, sa, kubeconfig string, values ...map[string]any) *unstructured.Unstructured {
 	t.Helper()
-	from := []any{}
+	from := make([]any, 0, len(values))
 	for _, v := range values {
 		from = append(from, v)
 	}
