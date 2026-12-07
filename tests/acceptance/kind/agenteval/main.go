@@ -1,5 +1,5 @@
-// Command agenteval measures how well a blind agent completes IDP tasks
-// through MCP alone (#625). See README.md.
+// Command agenteval measures how well a blind agent completes internal
+// developer platform tasks through MCP alone (#625). See README.md.
 package main
 
 import (

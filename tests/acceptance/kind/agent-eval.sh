@@ -469,7 +469,7 @@ esac
 # cluster and its port-forwards up for the subagents (SETUP_DONE).
 trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-section "STEP 1 (install): the cluster with the write audit, its images and one helm install with profile idp"
+section "STEP 1 (install): the cluster with the write audit, its images and one helm install with profile platform"
 TIMING_PHASE=install
 KIND_DIR="$(mktemp -d)"
 cp "$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/audit-policy.yaml" "$KIND_DIR/audit-policy.yaml"
