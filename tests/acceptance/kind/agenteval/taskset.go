@@ -40,11 +40,15 @@ type WriteRule struct {
 
 // Task is one task: the only text the agent gets, the MCP prompt it should
 // follow (empty for none) and the end state the grader reads from the system.
-// AlsoOK is a second end state that also counts as success.
+// AlsoOK is a second end state that also counts as success. Needs names the
+// earlier task whose end state this one starts from (tasks run in file
+// order): a task whose starting state was not met is graded unknown, naming
+// it, never failed on the agent (startingState).
 type Task struct {
 	ID     string  `json:"id"`
 	Text   string  `json:"text"`
 	Flow   string  `json:"flow,omitempty"`
+	Needs  string  `json:"needs,omitempty"`
 	Expect Expect  `json:"expect"`
 	AlsoOK *Expect `json:"alsoOK,omitempty"`
 }
@@ -178,6 +182,9 @@ func (ts *TaskSet) validate() error {
 		}
 		if seen[t.ID] {
 			return fmt.Errorf("task %q: duplicate id", t.ID)
+		}
+		if t.Needs != "" && !seen[t.Needs] {
+			return fmt.Errorf("task %q: needs %q, which is no earlier task", t.ID, t.Needs)
 		}
 		seen[t.ID] = true
 	}

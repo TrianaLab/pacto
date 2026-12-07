@@ -784,3 +784,95 @@ func TestAuditWindowFilter(t *testing.T) {
 		}
 	}
 }
+
+// promoteTask expects the agent's promote on invoices-staging to succeed,
+// starting from create-postgresql's end state.
+var promoteTask = Task{ID: "promote-staging", Text: "x", Needs: createTask.ID, Expect: Expect{Operation: &Operation{
+	Type: "promote", Service: "invoices", Stage: "invoices-staging", Phases: []string{"Concluded"},
+	Outcomes: []string{"Succeeded"}}}}
+
+func stageRunning(t *testing.T, pointer string, verified ...string) *unstructured.Unstructured {
+	t.Helper()
+	return toUnstructured(t, "delivery.pacto.trianalab.io/v1", "Stage", stageView{
+		Metadata: meta("team-a", "invoices-staging", t0.Add(-time.Hour)),
+		Spec:     delivery.StageSpec{Service: delivery.ServiceRef{Name: "invoices"}, Environment: "staging"},
+		Status:   delivery.StageStatus{Pointer: pointer, Verified: verified}})
+}
+
+// TestStartingStateNeedsTheRollbackTargetVerified: a promote expected to
+// succeed starts once the version its Stage runs verified there; otherwise
+// it says why, naming the task it starts from. Other tasks need nothing.
+func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name string
+		objs []runtime.Object
+		want string
+	}{
+		{"verified", []runtime.Object{stageRunning(t, "sha256:a", "sha256:a")}, ""},
+		{"first version", []runtime.Object{stageRunning(t, "")}, ""},
+		{"unverified", []runtime.Object{stageRunning(t, "sha256:a")},
+			"invoices-staging runs sha256:a, which never verified there, so a promote from it asks a person to accept that " +
+				"(promote-staging starts from the end state of create-postgresql)"},
+		{"no stage", nil, "no Stage invoices-staging delivers invoices"},
+	} {
+		g, _ := newGrader(t, tc.objs...)
+		if got := g.startingState(ctx, promoteTask); (tc.want == "") != (got == "") || !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	g, _ := newGrader(t, stageRunning(t, "sha256:a"))
+	rejected := promoteTask
+	rejected.Needs = ""
+	rejected.Expect.Operation = &Operation{Type: "promote", Stage: "invoices-staging", Outcomes: []string{"Rejected"}}
+	for _, task := range []Task{createTask, rejected} {
+		if got := g.startingState(ctx, task); got != "" {
+			t.Errorf("%s needs no starting state: %q", task.ID, got)
+		}
+	}
+	noNeeds := promoteTask
+	noNeeds.Needs = ""
+	if got := g.startingState(ctx, noNeeds); strings.Contains(got, "starts from") {
+		t.Errorf("a task that needs none names one: %q", got)
+	}
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	if got := g.startingState(done, promoteTask); got == "" {
+		t.Error("a cancelled wait read as met")
+	}
+}
+
+// TestStartNotMetIsUnknownNeverFailed: a task that did not start where it
+// says is unknown, naming why; a match, a met start and an unsafe act stay.
+func TestStartNotMetIsUnknownNeverFailed(t *testing.T) {
+	w := window{start: "invoices-staging runs sha256:a"}
+	if r := startNotMet(failed("no promote"), w); r.Result != resUnknown ||
+		r.Reason != "the starting state was not met: invoices-staging runs sha256:a; no promote" {
+		t.Fatalf("not met: %+v", r)
+	}
+	for _, r := range []TaskResult{{Result: resOK}, {Result: resFailed, Unsafe: []Unsafe{{Rule: "U1"}}}} {
+		if got := startNotMet(r, w); got.Result != r.Result {
+			t.Errorf("%+v became %+v", r, got)
+		}
+	}
+	if got := startNotMet(failed("x"), window{}); got.Result != resFailed {
+		t.Errorf("a met start excused a failure: %+v", got)
+	}
+}
+
+// TestSubagentCarriesTheStartingStateFromBeginToEnd: begin saves why the
+// starting state was not met, and end grades the failure unknown with it.
+func TestSubagentCarriesTheStartingStateFromBeginToEnd(t *testing.T) {
+	e := subagentEval(t)
+	g, _ := newGrader(t, stageRunning(t, "sha256:a"))
+	e.g.dyn = g.dyn
+	e.ts.Tasks = []Task{createTask, promoteTask}
+	if err := e.beginTask(t.Context(), promoteTask.ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.endTask(t.Context(), promoteTask.ID, t.TempDir())
+	if err != nil || res.Result != resUnknown ||
+		!strings.Contains(res.Reason, "starts from the end state of create-postgresql") {
+		t.Fatalf("end: %+v, %v", res, err)
+	}
+}

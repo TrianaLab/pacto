@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -273,5 +274,21 @@ func TestBaselineKeyedByVersionAndModel(t *testing.T) {
 	}
 	if !b.ComparableTo(ts) || b.Totals.Success != 1 || b.Results[0].Calls != 3 {
 		t.Fatalf("measured baseline = %+v", b)
+	}
+}
+
+// TestNeedsNamesAnEarlierTask: a task starts from the end state of a task
+// that ran before it, never a later or unknown one.
+func TestNeedsNamesAnEarlierTask(t *testing.T) {
+	body := minimalTaskSet + "      refused: {code: X}\n" +
+		"  - id: b\n    text: do b\n    needs: %s\n    expect:\n      refused: {code: X}\n"
+	if _, err := LoadTaskSet(writeTemp(t, "tasks.yaml", fmt.Sprintf(body, "a"))); err != nil {
+		t.Fatalf("needs an earlier task: %v", err)
+	}
+	for _, need := range []string{"b", "c"} {
+		_, err := LoadTaskSet(writeTemp(t, "tasks.yaml", fmt.Sprintf(body, need)))
+		if err == nil || !strings.Contains(err.Error(), "no earlier task") {
+			t.Fatalf("needs %s: %v", need, err)
+		}
 	}
 }

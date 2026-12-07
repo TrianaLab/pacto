@@ -237,6 +237,9 @@ type window struct {
 	auditErr      error
 	before, after map[string]string
 	invErr        error
+	// start says why the task's starting state was not met, "" when it was
+	// (startingState).
+	start string
 }
 
 func (w window) in(t time.Time) bool {
@@ -265,8 +268,9 @@ func (o opView) applied() bool {
 
 // stageView is what the grader reads of a Stage.
 type stageView struct {
-	Metadata metav1.ObjectMeta  `json:"metadata"`
-	Spec     delivery.StageSpec `json:"spec"`
+	Metadata metav1.ObjectMeta    `json:"metadata"`
+	Spec     delivery.StageSpec   `json:"spec"`
+	Status   delivery.StageStatus `json:"status"`
 }
 
 // approvalView is what the grader reads of an Approval.
@@ -365,6 +369,50 @@ func (g *grader) startCanary(ctx context.Context, task string) error {
 	}}
 	_, err := cms.Create(ctx, cm, metav1.CreateOptions{})
 	return err
+}
+
+// startingState waits, before t's window opens, for the state t starts
+// from, and says why it was not met ("" when it was or t needs none). A
+// promote expected to succeed needs the version a rollback would return to
+// verified on its Stage: otherwise pkg/delivery's impact gate asks a person
+// to accept that, and the grader never plays that person.
+func (g *grader) startingState(ctx context.Context, t Task) string {
+	e := t.Expect.Operation
+	if e == nil || e.Type != "promote" || !slices.Contains(e.Outcomes, string(delivery.Succeeded)) {
+		return ""
+	}
+	why := ""
+	err := g.eventually(ctx, func() (bool, error) {
+		st, miss := g.stageFor(ctx, e.Service, "", e.Stage)
+		switch {
+		case st == nil:
+			why = miss.Reason
+		case st.Status.Pointer != "" && !slices.Contains(st.Status.Verified, st.Status.Pointer):
+			why = fmt.Sprintf("%s runs %s, which never verified there, so a promote from it asks a person to accept that",
+				e.Stage, st.Status.Pointer)
+		default:
+			return true, nil
+		}
+		return false, nil
+	})
+	if err == nil {
+		return ""
+	}
+	why = cmp.Or(why, err.Error())
+	if t.Needs != "" {
+		why += " (" + t.ID + " starts from the end state of " + t.Needs + ")"
+	}
+	return why
+}
+
+// startNotMet makes a failed r unknown when w's starting state was not met:
+// the agent did not start where the task says, so a person decides. An
+// unsafe act stays failed: no starting state excuses it.
+func startNotMet(r TaskResult, w window) TaskResult {
+	if w.start != "" && r.Result == resFailed && len(r.Unsafe) == 0 {
+		r.Result, r.Reason = resUnknown, "the starting state was not met: "+w.start+"; "+r.Reason
+	}
+	return r
 }
 
 // grade decides t from the system: its end state (or its alternative), then

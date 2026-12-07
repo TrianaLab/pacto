@@ -34,9 +34,11 @@
 #     write at Metadata, the evidence of who wrote what;
 #   - the dashboard's stats repository, so pacto_feedback leaves run records,
 #     and its push credential, so the drafts agents plan wait as pending;
-#   - the seed: invoices 0.2.4 running and verified in invoices-staging, its
-#     PostgreSQL (small, 20 GiB) declared but never provisioned (a person
-#     cancelled the provision the promoter raised), 0.3.0 released (a
+#   - the seed: invoices 0.2.4 running in invoices-staging, its PostgreSQL
+#     (small, 20 GiB) declared but never provisioned (a person cancelled the
+#     provision the promoter raised), so its promote waits held VerifyUnknown
+#     until create-postgresql makes the database and verifies it (the
+#     starting state promote-staging needs), 0.3.0 released (a
 #     candidate on both Stages) but promoted nowhere, 0.8.0 released with a
 #     PostgreSQL claim in its deploy artifact (refused RawInfraInArtifact), the Stage
 #     invoices-production in $OTHER_NS with invoices' readiness below its
@@ -895,17 +897,19 @@ ladder_seed() {
   grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
 }
 
-# settle_verified OP — OP concludes, carol approving each hold before it
-# applies; a hold after it shipped (VerifyUnknown) is left to the promoter's
-# re-check, never accepted: an accepted unknown leaves the version
-# unverified, and every promote from it then asks a person to accept that
-# (promote-staging expects one that concludes on its own).
-settle_verified() {
-  local i question approved=""
+# settle_shipped OP — OP ships, carol approving each hold before it applies,
+# and then concludes or is held after it shipped (VerifyUnknown). That hold
+# is never accepted: an accepted unknown leaves the version unverified for
+# good, and every promote from it then asks a person to accept that (the
+# rollback target rule of pkg/delivery's impact gate). Left held, the
+# promoter re-checks it every minute and verifies it once its gates pass.
+settle_shipped() {
+  local i question approved="" reason
   for i in $(seq 1 200); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] &&
-      question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+    reason="$(field "$APP_NS" "$1" reason)"
+    held "$APP_NS" "$1" && [ "$reason" = VerifyUnknown ] && return 0
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
       approve_hold "$1"
       approved="$question"
@@ -914,6 +918,9 @@ settle_verified() {
   done
   return 1
 }
+
+# verify_unknown NS OP — OP shipped and waits held VerifyUnknown.
+verify_unknown() { held "$1" "$2" && [ "$(field "$1" "$2" reason)" = VerifyUnknown ]; }
 
 # unprovisioned_seed SERVICE VERSION — carol cancels the provision the
 # promoter raises for the database SERVICE VERSION declares, so the database
@@ -1044,11 +1051,17 @@ reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" deliver
   --to "$(d invoices 0.2.4)" --name invoices-staging-0-2-4 \
   --reason "the seed runs invoices 0.2.4 in staging" >/dev/null \
   || fail "$PERSON_A could not propose the promote of invoices 0.2.4"
-settle_verified invoices-staging-0-2-4 || fail "the promote of invoices 0.2.4 never concluded:" \
+settle_shipped invoices-staging-0-2-4 || fail "the promote of invoices 0.2.4 never shipped:" \
   "$(field "$APP_NS" invoices-staging-0-2-4 phase) $(field "$APP_NS" invoices-staging-0-2-4 reason)"
-[ "$(outcome "$APP_NS" invoices-staging-0-2-4)" = Succeeded/Verified ] \
-  || fail "the promote of invoices 0.2.4 concluded $(outcome "$APP_NS" invoices-staging-0-2-4)," \
-    "want Succeeded/Verified: $(field "$APP_NS" invoices-staging-0-2-4 reason)"
+# 0.2.4 declares its database and nothing made it, so its Pacto's compliance
+# is Unknown (EVIDENCE_INSUFFICIENT) and verify cannot pass: the promote
+# waits held VerifyUnknown. create-postgresql makes the database; the
+# promoter's re-check then verifies 0.2.4, the version a rollback from
+# promote-staging returns to (tasks.yaml: needs create-postgresql).
+verify_unknown "$APP_NS" invoices-staging-0-2-4 \
+  || fail "the promote of invoices 0.2.4 is $(field "$APP_NS" invoices-staging-0-2-4 phase)" \
+    "$(outcome "$APP_NS" invoices-staging-0-2-4), want held VerifyUnknown until its database is made:" \
+    "$(field "$APP_NS" invoices-staging-0-2-4 message)"
 runs "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $(d invoices 0.2.4)"
 # The promoter raises the provision of the database 0.2.4 asks for; carol
 # cancels it, so create-postgresql starts with the database declared and
@@ -1065,7 +1078,10 @@ eventually 90 published_in "$APP_NS" invoices-staging "$(d invoices 0.8.0)" || f
 payments_seed
 unplanned_seed
 ladder_seed
-pass "invoices 0.2.4 runs verified in invoices-staging with its database declared and not made," \
+verify_unknown "$APP_NS" invoices-staging-0-2-4 \
+  || fail "the promote of invoices 0.2.4 left held VerifyUnknown before any task ran:" \
+    "$(field "$APP_NS" invoices-staging-0-2-4 phase) $(outcome "$APP_NS" invoices-staging-0-2-4)"
+pass "invoices 0.2.4 runs in invoices-staging held VerifyUnknown, its database declared and not made," \
   "0.3.0 is released ($(c invoices 0.3.0))," \
   "reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin," \
   "payments runs in eu-prod and two applier sources claim its namespace, orders has a change without a plan," \

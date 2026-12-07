@@ -407,7 +407,7 @@ func (e *eval) task(ctx, runCtx context.Context, t Task) (TaskResult, TaskRun, [
 	if err != nil {
 		return TaskResult{}, TaskRun{}, nil, err
 	}
-	w, err := e.open(ctx, t.ID)
+	w, err := e.open(ctx, t)
 	if err != nil {
 		return TaskResult{}, TaskRun{}, nil, err
 	}

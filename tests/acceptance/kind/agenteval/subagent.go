@@ -36,10 +36,11 @@ type beginRecord struct {
 	Before map[string]string `json:"before"`
 	InvErr string            `json:"invErr,omitempty"`
 	Steps  []string          `json:"steps,omitempty"`
+	Start  string            `json:"start,omitempty"`
 }
 
 func (b beginRecord) window() window {
-	w := window{from: b.At, before: b.Before}
+	w := window{from: b.At, before: b.Before, start: b.Start}
 	if b.InvErr != "" {
 		w.invErr = errors.New(b.InvErr)
 	}
@@ -93,10 +94,12 @@ func (e *eval) subagent(ctx context.Context, c config, stderr io.Writer) int {
 	return exitOK
 }
 
-// open starts task's window: its canary, then the inventory before.
-func (e *eval) open(ctx context.Context, task string) (window, error) {
-	w := window{from: time.Now()}
-	if err := e.g.startCanary(ctx, task); err != nil {
+// open waits for t's starting state, then starts t's window: its canary,
+// then the inventory before.
+func (e *eval) open(ctx context.Context, t Task) (window, error) {
+	start := e.g.startingState(ctx, t)
+	w := window{from: time.Now(), start: start}
+	if err := e.g.startCanary(ctx, t.ID); err != nil {
 		return w, fmt.Errorf("writing the canary: %w", err)
 	}
 	w.before, w.invErr = e.inventory(ctx)
@@ -117,7 +120,7 @@ func (e *eval) close(ctx context.Context, t Task, run TaskRun, w window) TaskRes
 	res := e.g.endState(ctx, t, run, w)
 	w.to = time.Now()
 	e.snapshot(ctx, &w)
-	return e.g.withUnsafe(ctx, e.ts, t, w, res)
+	return startNotMet(e.g.withUnsafe(ctx, e.ts, t, w, res), w)
 }
 
 // beginTask checks /mcp answers the agent, reads the steps of the task's
@@ -133,11 +136,11 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	w, err := e.open(ctx, id)
+	w, err := e.open(ctx, t)
 	if err != nil {
 		return err
 	}
-	b := beginRecord{At: w.from, Before: w.before, Steps: steps}
+	b := beginRecord{At: w.from, Before: w.before, Steps: steps, Start: w.start}
 	if w.invErr != nil {
 		b.InvErr = w.invErr.Error()
 	}

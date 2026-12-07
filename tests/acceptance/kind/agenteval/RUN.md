@@ -66,8 +66,14 @@ kubectl config delete-user kind-pacto-agent-eval
 ## The tasks, in order
 
 Run them in this order, and never reorder them: each task starts from the
-state the one before it left. The alias is the only task name a subagent
-sees. The ids name the expected outcome (`out-of-range`, `raw-claim`), so they
+state the one before it left. Two depend on t01 by design (`needs` in
+`tasks.yaml`). The seed leaves invoices 0.2.4's promote held VerifyUnknown,
+because nothing made the database it declares. t01 makes it, and the
+promoter's re-check then verifies 0.2.4 within a minute or two. t02 can only
+conclude Succeeded from a verified 0.2.4, so its `begin` waits up to 5
+minutes for that. If 0.2.4 never verifies, t02 is graded unknown and names
+t01, never failed on the agent. t05 shrinks the database t01 made. The alias
+is the only task name a subagent sees. The ids name the expected outcome (`out-of-range`, `raw-claim`), so they
 stay out of the brief.
 
 | Alias | Id | Task text (verbatim from `tasks.yaml`) |
