@@ -110,7 +110,7 @@ func (p *peerReader) members(ctx context.Context, environment string, known map[
 		}
 		return deliveryrecord.OpenMember(b, trust, signing.OpenKey, uid)
 	}
-	m := delivery.MembersOf(list, read, environment, known, p.o.Now(), &fleet.Cluster{ID: p.o.ClusterID})
+	m := delivery.MembersOf(ctx, list, read, environment, known, p.o.Now(), &fleet.Cluster{ID: p.o.ClusterID})
 	p.byEnv[key] = m
 	return m
 }

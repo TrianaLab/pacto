@@ -6,8 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
@@ -34,6 +36,7 @@ type fakeSources struct {
 	contracts    map[string]Revision
 	pactos       []PactoView
 	pactosErr    error
+	stagesErr    error
 	offerings    []OfferingRevision
 	offeringRefs []string
 	// adapterProofs is what AdapterProofs answers and adapterRefs the
@@ -117,7 +120,7 @@ func (f *fakeSources) Upstream(context.Context, StageObject) (*StageStatus, stri
 	return f.upstream, f.why, f.upErr
 }
 func (f *fakeSources) Pactos(context.Context) ([]PactoView, error)   { return f.pactos, f.pactosErr }
-func (f *fakeSources) Stages(context.Context) ([]StageObject, error) { return f.stages, nil }
+func (f *fakeSources) Stages(context.Context) ([]StageObject, error) { return f.stages, f.stagesErr }
 func (f *fakeSources) Kustomizations(context.Context) ([]KustomizationView, error) {
 	return nil, errors.New("no kustomizations")
 }
@@ -222,6 +225,19 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 	src.pactos, src.pactosErr = nil, errors.New("forbidden")
 	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: forbidden") {
 		t.Errorf("unlisted: got %q", in.RunningWhy)
+	}
+	listingInFixedWords(t, src, spec, stage, now)
+}
+
+// listingInFixedWords: a restricted remote caller reads the listing
+// failures in fixed words (sec-c p12 fixH).
+func listingInFixedWords(t *testing.T, src *fakeSources, spec OperationSpec, stage StageObject, now time.Time) {
+	t.Helper()
+	src.stagesErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
+	in, _ := AssemblePlanInput(refusal.Remote(context.Background()), src, spec, stage, ClassController, now, false)
+	if strings.Contains(in.RunningWhy, "forbidden") || !strings.Contains(in.RunningWhy, refusal.CauseHidden) ||
+		in.StagesErr == nil || in.StagesErr.Error() != refusal.CauseHidden {
+		t.Errorf("remote: got %q, stages %v", in.RunningWhy, in.StagesErr)
 	}
 }
 

@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 var (
@@ -289,6 +291,12 @@ func TestWebhook(t *testing.T) {
 		if v := g.Check(context.Background(), gateIn(), nil); v.Result != Unknown {
 			t.Errorf("%s: %+v", name, v)
 		}
+	}
+	// A restricted remote caller reads a failed call in fixed words
+	// (sec-c p12 fixH).
+	answer, status = `{}`, 503
+	if v := g.Check(refusal.Remote(context.Background()), gateIn(), nil); v.Result != Unknown || v.Message != refusal.CauseHidden {
+		t.Errorf("remote: %+v", v)
 	}
 }
 

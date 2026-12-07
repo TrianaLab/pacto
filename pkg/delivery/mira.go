@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Mira's query API: the largest page it serves, and how many pages the gate
@@ -185,7 +187,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 		total, err = m.count(ctx, base)
 	}
 	if err != nil {
-		v.Message = "reading spans from Mira: " + err.Error()
+		v.Message = "reading spans from Mira: " + refusal.Cause(ctx, err)
 		return v
 	}
 	c["spans"] = strconv.Itoa(total)
@@ -197,7 +199,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 	c["errorQuery"] = errQ.String()
 	errs, err := m.count(ctx, errQ)
 	if err != nil {
-		v.Message = "reading failed spans from Mira: " + err.Error()
+		v.Message = "reading failed spans from Mira: " + refusal.Cause(ctx, err)
 		return v
 	}
 	c["errors"] = strconv.Itoa(errs)
@@ -209,7 +211,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 		c["maxLatencyRatio"] = strconv.FormatFloat(p.maxLatencyRatio, 'f', -1, 64)
 		slow, err := m.count(ctx, slowQ)
 		if err != nil {
-			v.Message = "reading slow spans from Mira: " + err.Error()
+			v.Message = "reading slow spans from Mira: " + refusal.Cause(ctx, err)
 			return v
 		}
 		c["slow"] = strconv.Itoa(slow)

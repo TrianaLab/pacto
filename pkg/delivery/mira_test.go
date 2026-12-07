@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fakeMira answers /api/v1/query like Mira: `rows` and a `next` cursor while
@@ -195,6 +197,12 @@ func TestMiraFailedReadsAreUnknown(t *testing.T) {
 		if v.Result != Unknown || !strings.Contains(v.Message, "503") {
 			t.Errorf("%s read: %+v", name, v)
 		}
+	}
+	// A restricted remote caller reads the failed read in fixed words
+	// (sec-c p12 fixH).
+	v := Mira{URL: "http://127.0.0.1:1", Client: http.DefaultClient}.Check(refusal.Remote(context.Background()), gateIn(), nil)
+	if strings.Contains(v.Message, "127.0.0.1") || !strings.HasSuffix(v.Message, refusal.CauseHidden) {
+		t.Errorf("remote: %+v", v)
 	}
 }
 

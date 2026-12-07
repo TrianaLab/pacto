@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // statusWhyLimit is how many Progress answers one status walk plans: each
@@ -66,7 +67,7 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 		row := delivery.RowOf(st, delivery.RowInput{Held: heldOn(ops[st.Metadata.Namespace], st.Metadata.Name),
 			HeldUnknown: opsErr[st.Metadata.Namespace] != nil, Caller: caller, Read: read, WithService: true,
 			Paused: delivery.RowPaused(renew, duration, now, st.Status, hbErr)})
-		if o := delivery.UndoOfferFor(st, blames[i].b, blames[i].err, caller); o != nil {
+		if o := delivery.UndoOfferFor(st, blames[i].b, refusal.CauseErr(ctx, blames[i].err), caller); o != nil {
 			row.Offers = append(row.Offers, *o)
 		}
 		row.Upstream = delivery.UpstreamListed(&stages[i], byStage, w.read, q.Namespace)

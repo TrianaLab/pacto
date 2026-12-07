@@ -337,3 +337,13 @@ func Cause(ctx context.Context, err error) string {
 	slog.WarnContext(ctx, "a call failed for a remote caller", "error", err)
 	return CauseHidden
 }
+
+// CauseErr is err as Cause reads it, kept an error for a plan input or a
+// source that holds one: err itself for the person running Pacto, fixed
+// words for a restricted remote caller (sec-c p12 fixH). A nil err is nil.
+func CauseErr(ctx context.Context, err error) error {
+	if err == nil || !IsRemote(ctx) {
+		return err
+	}
+	return errors.New(Cause(ctx, err))
+}

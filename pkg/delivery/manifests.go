@@ -1014,7 +1014,7 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 	defer cancel()
 	mediaType, layer, err := reg.Layer(bounded, repo+"@"+digest, maxLayerBytes)
 	if err != nil {
-		why := err.Error()
+		why := refusal.Cause(ctx, err)
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			why = "the registry did not answer within " + registryTimeout.String()
 		}

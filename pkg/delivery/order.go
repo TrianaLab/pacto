@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -172,7 +173,7 @@ func verifiedCandidate(ctx context.Context, in PlanInput, m *MoveFirst, stage St
 		rng, ok, why, err := canMoveFirst(in, c, fleet.NewServiceKeyDomain(m.Domain, m.Service), m.Version, newVersion, running)
 		switch {
 		case err != nil:
-			unreadable = append(unreadable, short(d)+": "+err.Error())
+			unreadable = append(unreadable, short(d)+": "+refusal.Cause(ctx, err))
 		case why != "":
 			rejected = append(rejected, why)
 		case ok:

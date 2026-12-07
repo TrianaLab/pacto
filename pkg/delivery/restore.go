@@ -67,7 +67,7 @@ func assembleRestore(ctx context.Context, src PlanSources, in PlanInput, stage S
 	}
 	in.Running, in.RunningWhy = RunningRevision(stage, pointer, pactos)
 	if in.RunningWhy != "" && listErr != nil {
-		in.RunningWhy += "; the Pactos could not be listed: " + listErr.Error()
+		in.RunningWhy += "; the Pactos could not be listed: " + refusal.Cause(ctx, listErr)
 	}
 	if to := in.Spec.Params.To; to != "" {
 		in.To = Revision{ContractRef: to, Err: "not read: only the revision running in " + stage.Spec.Environment + " is"}

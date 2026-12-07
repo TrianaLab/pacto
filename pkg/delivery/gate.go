@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/netguard"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // GateRuntime is the built-in claim gate: what the running version does
@@ -546,7 +547,7 @@ func (w Webhook) Check(ctx context.Context, in GateInput, params map[string]stri
 	err := postJSON(ctx, w.Client, w.URL, maxAnswer, map[string]any{"input": in, "params": params}, &a)
 	switch {
 	case err != nil:
-		return Verdict{Result: Unknown, Message: err.Error()}
+		return Verdict{Result: Unknown, Message: refusal.Cause(ctx, err)}
 	case a.Result != Pass && a.Result != Fail && a.Result != Unknown:
 		return Verdict{Result: Unknown, Message: fmt.Sprintf("%s answered result %q", where(w.URL), a.Result)}
 	case !slices.Contains(in.Subjects, a.Subject):

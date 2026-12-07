@@ -1551,7 +1551,7 @@ func TestEnvironmentsUndoOnlyWithService(t *testing.T) {
 	f.blameErr = errors.New("history down")
 	_, one = call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)
 	undo = offerIn(t, one, "payments", "undo")
-	expect(t, undo != nil && undo["available"] == false && undo["reason"] == "could not read its history: history down", "undo %v", undo)
+	expect(t, undo != nil && undo["available"] == false && undo["reason"] == "could not read its history: "+refusal.CauseHidden, "a signed-in viewer reads why in fixed words (sec-c p12 fixH): %v", undo)
 	f.blameErr = nil
 	f.deny = map[string]bool{"create operations prod": true}
 	_, one = call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)

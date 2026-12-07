@@ -199,6 +199,18 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	served = err.(*dashboard.DeliveryError).Served()
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "10.0.0.1") &&
 		served.Message == "read the Stage prod/payments: "+refusal.CauseHidden, "a wrapped cause is kept apart: %q served %q", err, served.Message)
+	// Several causes (errors.Join, several %w) each stay apart from the
+	// words delivery adds around them (sec-c p12 fixH).
+	dial, sign := errors.New("dial tcp 10.0.0.1:443: connection refused"), errors.New("x509: certificate signed by 10.0.0.2")
+	for in, want := range map[error]string{
+		errors.Join(fmt.Errorf("consumers in member eu are unknown: %w", dial), errors.New("the policy names no signer")): "consumers in member eu are unknown; the policy names no signer: " + refusal.CauseHidden,
+		fmt.Errorf("the Stage prod/payments was not read: %w; its policy: %w", dial, sign):                                "the Stage prod/payments was not read; its policy: " + refusal.CauseHidden,
+		fmt.Errorf("%w; %w", dial, sign): "delivery refused the request: " + refusal.CauseHidden,
+		errors.Join(errors.New("the Stage prod/payments is frozen"), errors.New("the Stage prod/payments has no owner")): "the Stage prod/payments is frozen; the Stage prod/payments has no owner",
+	} {
+		served = deliveryRefusalOf(in).(*dashboard.DeliveryError).Served()
+		expect(t, served.Message == want, "%q served %q, want %q", in, served.Message, want)
+	}
 	err = deliveryRefusalOf(errors.New("the Stage prod/payments holds no such operation"))
 	served = err.(*dashboard.DeliveryError).Served()
 	expect(t, served.Message == "the Stage prod/payments holds no such operation", "delivery's own words stay whole: %q", served.Message)

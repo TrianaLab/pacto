@@ -283,6 +283,18 @@ func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
 	}
 }
 
+// TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto: an error a plan
+// input or a note keeps as an error reads as Cause does (sec-c p12 fixH).
+func TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	if got := CauseErr(t.Context(), err); got != err || CauseErr(Remote(t.Context()), nil) != nil {
+		t.Fatalf("local: %v", got)
+	}
+	if got := CauseErr(Remote(t.Context()), err); got.Error() != CauseHidden {
+		t.Fatalf("remote: %v", got)
+	}
+}
+
 // TestServedHidesTheCauseOfAnyCode: a refusal of any code built with the
 // error of a registry, network or cluster call (WithCause) reads that error
 // for the person running Pacto and its own words with fixed words for the

@@ -1,6 +1,7 @@
 package delivery_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func joinList(states ...delivery.JoinState) delivery.ClusterJoinList {
@@ -110,7 +112,7 @@ func TestMembersOfApprovedOnly(t *testing.T) {
 	var read []string
 	l := joinList(delivery.JoinApproved, delivery.JoinPending, delivery.JoinRemoved)
 	l.Completeness = fleet.CompletenessComplete
-	m := delivery.MembersOf(l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
+	m := delivery.MembersOf(context.Background(), l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
 	if m.Home != hub || len(read) != 1 || read[0] != "uid-a" || len(m.Sources) != 2 {
 		t.Fatalf("read %v, %d sources", read, len(m.Sources))
 	}
@@ -134,7 +136,7 @@ func TestMembersOfFiltersEnvironmentLabel(t *testing.T) {
 	l := joinList(delivery.JoinApproved)
 	l.Completeness = fleet.CompletenessComplete
 	known := map[string]bool{"prod": true, "staging": true}
-	m := delivery.MembersOf(l, readerOf(&read, 0, memberPacto("ledger", "prod"), memberPacto("cron", "staging"), memberPacto("audit", ""),
+	m := delivery.MembersOf(context.Background(), l, readerOf(&read, 0, memberPacto("ledger", "prod"), memberPacto("cron", "staging"), memberPacto("audit", ""),
 		memberPacto("checkout", "production")), "prod", known, membersNow, hub)
 	var names []string
 	for _, tg := range collect(t, m.Sources[0]).Targets {
@@ -153,7 +155,7 @@ func TestMembersOfIgnoresAdvertisedEnvironments(t *testing.T) {
 	l := joinList(delivery.JoinApproved)
 	l.Completeness = fleet.CompletenessComplete
 	l.Clusters[0].Environments = []delivery.AdvertisedEnvironment{{Name: "staging", Source: "the cluster name"}}
-	m := delivery.MembersOf(l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
+	m := delivery.MembersOf(context.Background(), l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
 	if len(collect(t, m.Sources[0]).Targets) != 1 {
 		t.Fatal("an advertised environment placed a Pacto")
 	}
@@ -165,7 +167,7 @@ func TestMembersOfStaleSource(t *testing.T) {
 	var read []string
 	l := joinList(delivery.JoinApproved)
 	l.Completeness = fleet.CompletenessComplete
-	col := collect(t, delivery.MembersOf(l, readerOf(&read, 20*time.Minute, memberPacto("ledger", "")), "prod", nil, membersNow, hub).Sources[0])
+	col := collect(t, delivery.MembersOf(context.Background(), l, readerOf(&read, 20*time.Minute, memberPacto("ledger", "")), "prod", nil, membersNow, hub).Sources[0])
 	if col.State.Status != fleet.SourceStale || !col.State.LastSuccessfulSync.Equal(membersNow.Add(-20*time.Minute)) ||
 		len(col.Limitations) != 1 || col.Limitations[0].Code != fleet.LimitationTargetSnapshotStale || !strings.Contains(col.Limitations[0].Message, "cluster-a last published 20m ago") {
 		t.Fatalf("%+v %+v", col.State, col.Limitations)
@@ -174,7 +176,7 @@ func TestMembersOfStaleSource(t *testing.T) {
 		return delivery.TargetSnapshot{AsOf: membersNow.Format(time.RFC3339), Completeness: fleet.CompletenessPartial,
 			Limitations: []fleet.Limitation{{Code: fleet.LimitationSourceUnavailable, Source: "publisher", Message: "workloads not read"}}}, nil
 	}
-	col = collect(t, delivery.MembersOf(l, partial, "prod", nil, membersNow, hub).Sources[0])
+	col = collect(t, delivery.MembersOf(context.Background(), l, partial, "prod", nil, membersNow, hub).Sources[0])
 	if col.State.Status != fleet.SourcePartial || col.Limitations[0].Source != "member-uid-a" {
 		t.Fatalf("%+v %+v", col.State, col.Limitations)
 	}
@@ -185,13 +187,20 @@ func TestMembersOfStaleSource(t *testing.T) {
 func TestMembersOfReadErrorUnavailable(t *testing.T) {
 	l := joinList(delivery.JoinApproved)
 	l.Completeness = fleet.CompletenessComplete
-	col := collect(t, delivery.MembersOf(l, func(string) (delivery.TargetSnapshot, error) {
+	col := collect(t, delivery.MembersOf(context.Background(), l, func(string) (delivery.TargetSnapshot, error) {
 		return delivery.TargetSnapshot{}, errors.New("registry down")
 	},
 		"prod", nil, membersNow, hub).Sources[0])
 	if col.State.Status != fleet.SourceUnavailable || col.State.Cluster.ID != "uid-a" ||
 		!strings.Contains(col.Limitations[0].Message, "member cluster-a was not read, so consumers there are unknown: registry down") {
 		t.Fatalf("%+v %+v", col.State, col.Limitations)
+	}
+	// A restricted remote caller reads it in fixed words (sec-c p12 fixH).
+	col = collect(t, delivery.MembersOf(refusal.Remote(context.Background()), l, func(string) (delivery.TargetSnapshot, error) {
+		return delivery.TargetSnapshot{}, errors.New("dial tcp 10.0.0.1:443")
+	}, "prod", nil, membersNow, hub).Sources[0])
+	if msg := col.Limitations[0].Message; strings.Contains(msg, "10.0.0.1") || !strings.HasSuffix(msg, "consumers there are unknown: "+refusal.CauseHidden) {
+		t.Fatalf("remote: %q", msg)
 	}
 }
 
@@ -201,7 +210,7 @@ func TestMembersOfCountsPendingNamesNone(t *testing.T) {
 	var read []string
 	l := joinList(delivery.JoinRemoved, delivery.JoinPending, delivery.JoinPending)
 	l.Completeness = fleet.CompletenessComplete
-	m := delivery.MembersOf(l, readerOf(&read, 0), "prod", nil, membersNow, hub)
+	m := delivery.MembersOf(context.Background(), l, readerOf(&read, 0), "prod", nil, membersNow, hub)
 	if len(read) != 0 || len(m.Sources) != 1 {
 		t.Fatalf("read %v, %d sources", read, len(m.Sources))
 	}
@@ -216,7 +225,7 @@ func TestMembersOfCountsPendingNamesNone(t *testing.T) {
 func TestMembersOfPartialListKeepsGraphPartial(t *testing.T) {
 	l := delivery.ClusterJoinList{Completeness: fleet.CompletenessPartial,
 		Limitations: []fleet.Limitation{{Code: fleet.LimitationSourceUnavailable, Source: "cluster-joins", Message: "the member clusters were not read: registry down"}}}
-	m := delivery.MembersOf(l, nil, "prod", nil, membersNow, hub)
+	m := delivery.MembersOf(context.Background(), l, nil, "prod", nil, membersNow, hub)
 	snap, err := delivery.Snapshot(t.Context(), nil, nil, nil, membersNow, m)
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +244,7 @@ func TestRestrictMembersCountsWhatTheReaderMayNotSee(t *testing.T) {
 	var read []string
 	l := joinList(delivery.JoinApproved, delivery.JoinApproved)
 	l.Completeness = fleet.CompletenessComplete
-	m := delivery.MembersOf(l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
+	m := delivery.MembersOf(context.Background(), l, readerOf(&read, 0, memberPacto("ledger", "")), "prod", nil, membersNow, hub)
 	got := delivery.RestrictMembers(m, func(uid string) bool { return uid == "uid-a" })
 	if got.Home != m.Home || len(got.Sources) != 2 || got.Sources[0].ID() != "member-uid-a" || got.Sources[1].ID() != delivery.MembersHiddenID {
 		t.Fatalf("%+v", got.Sources)

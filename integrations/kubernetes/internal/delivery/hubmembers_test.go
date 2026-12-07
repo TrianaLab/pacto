@@ -392,7 +392,7 @@ func TestPromoterMembersEqualMembersOf(t *testing.T) {
 	e := parityFixture(t)
 	list, repo := e.readJoinsAsTheRootModule(t)
 	trust := delivery.JoinTrust(list.Clusters)
-	want := collect(t, delivery.MembersOf(list, func(uid string) (delivery.TargetSnapshot, error) {
+	want := collect(t, delivery.MembersOf(context.Background(), list, func(uid string) (delivery.TargetSnapshot, error) {
 		b, _, err := deliveryrecord.FetchTargetSnapshot(t.Context(), repo, delivery.TargetSnapshotTagPrefix+uid)
 		if err != nil {
 			return delivery.TargetSnapshot{}, err
@@ -452,7 +452,7 @@ func TestMemberConsumerIncompatibleAsksItsOwnersOnThePromoter(t *testing.T) {
 	view := pactoView(t, u.Object)
 	list := delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{{UID: peerUS, Name: "us-prod", State: delivery.JoinApproved}}}
 	e.op.Cluster.Members = func(_ context.Context, env string, _ map[string]bool) delivery.Members {
-		return delivery.MembersOf(list, func(string) (delivery.TargetSnapshot, error) {
+		return delivery.MembersOf(context.Background(), list, func(string) (delivery.TargetSnapshot, error) {
 			return delivery.TargetSnapshot{Cluster: peerUS, AsOf: e.now.Format(time.RFC3339), Completeness: fleet.CompletenessComplete, Pactos: []delivery.PactoView{view}}, nil
 		}, env, nil, e.now, &fleet.Cluster{ID: "cid"})
 	}

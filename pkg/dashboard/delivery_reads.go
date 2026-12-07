@@ -1699,7 +1699,7 @@ func undoOffers(ctx context.Context, api DeliveryAPI, shown []delivery.StageObje
 		}
 		g.Go(func() error {
 			b, err := api.Blame(ctx, rows[i].Namespace, rows[i].Stage, "")
-			offers[i] = delivery.UndoOfferFor(shown[i], b, err, caller)
+			offers[i] = delivery.UndoOfferFor(shown[i], b, refusal.CauseErr(ctx, err), caller)
 			return nil
 		})
 	}

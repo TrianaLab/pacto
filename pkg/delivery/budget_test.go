@@ -87,6 +87,12 @@ func TestBudgetPrometheusUnknownAnswers(t *testing.T) {
 			t.Errorf("%s: never a value: %+v", tc.name, b)
 		}
 	}
+	// A restricted remote caller reads the source's failure in fixed words
+	// (sec-c p12 fixH).
+	b := budgets(t, ProviderConfig{Name: "prom", Type: ProviderPrometheus, URL: "http://127.0.0.1:1", Query: "x"}).Read(refusal.Remote(t.Context()), "payments", "prod", "", now)
+	if strings.Contains(b.Why, "127.0.0.1") || !strings.Contains(b.Why, "prom (prometheus): "+refusal.CauseHidden) {
+		t.Errorf("remote: %+v", b)
+	}
 }
 
 func TestBudgetGrafanaQueriesThroughTheDataSourceProxyWithItsToken(t *testing.T) {

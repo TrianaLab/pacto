@@ -436,17 +436,51 @@ func deliveryRefusalOf(err error) error {
 	return dashboard.FromRefusal(http.StatusUnprocessableEntity, ownWords(err))
 }
 
-// ownWords is err as a Refused refusal: the text err adds before the error
-// it wraps is the message, the wrapped error the cause. An error that wraps
-// none, or several, is the message whole.
+// ownWords is err as a Refused refusal: the words err adds around the errors
+// it wraps are the message, the wrapped errors the cause. An errors.Join
+// keeps the words of each error it joins; an error that wraps none is the
+// message whole (sec-c p12 fixH).
 func ownWords(err error) *refusal.Refusal {
+	own, causes := splitCauses(err)
+	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...))
+}
+
+// splitCauses walks err's wrap tree: a single %w whose text ends err's is a
+// cause, and so is each error of several %w; the errors an errors.Join holds
+// are walked in turn, their words joined with "; ".
+func splitCauses(err error) (string, []error) {
 	msg := err.Error()
-	if cause := errors.Unwrap(err); cause != nil {
-		if own, ok := strings.CutSuffix(msg, ": "+cause.Error()); ok {
-			return refusal.New(refusal.Refused, dashboard.RequestPath, own).WithCause(cause)
+	switch u := err.(type) {
+	case interface{ Unwrap() error }:
+		if c := u.Unwrap(); c != nil {
+			if own, ok := strings.CutSuffix(msg, ": "+c.Error()); ok {
+				return own, []error{c}
+			}
 		}
+	case interface{ Unwrap() []error }:
+		errs := u.Unwrap()
+		texts := make([]string, len(errs))
+		for i, e := range errs {
+			texts[i] = e.Error()
+		}
+		if msg == strings.Join(texts, "\n") { // errors.Join
+			var owns []string
+			var causes []error
+			for _, e := range errs {
+				own, c := splitCauses(e)
+				owns, causes = append(owns, own), append(causes, c...)
+			}
+			return strings.Join(slices.DeleteFunc(owns, func(s string) bool { return s == "" }), "; "), causes
+		}
+		for _, t := range texts {
+			if strings.Contains(msg, ": "+t) {
+				t = ": " + t
+			}
+			msg = strings.Replace(msg, t, "", 1)
+		}
+		return strings.Trim(msg, " :;,"), errs
 	}
-	return refusal.New(refusal.Refused, dashboard.RequestPath, msg)
+	return msg, nil
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
