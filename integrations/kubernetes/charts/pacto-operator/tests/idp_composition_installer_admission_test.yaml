@@ -152,7 +152,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.validations[0].expression
-          value: variables.writer || variables.vcluster || variables.rootCA || variables.keeps
+          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps
         documentIndex: 2
       - matchRegex:
           path: spec.validations[0].messageExpression
@@ -170,6 +170,33 @@ tests:
           path: spec.validationActions
           value: [Deny]
         documentIndex: 3
+  - it: the break-glass groups are exempt from the one writer rule, and a person in no break-glass group is still refused
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+      delivery.identities.breakGlassGroups: [pacto:break-glass, acme:oncall]
+    asserts:
+      - equal:
+          path: spec.variables[4].name
+          value: breakGlass
+        documentIndex: 2
+      - equal:
+          path: spec.variables[4].expression
+          value: "request.userInfo.groups.exists(g, g in ['pacto:break-glass', 'acme:oncall'])"
+        documentIndex: 2
+      - equal:
+          path: spec.validations[0].expression
+          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps
+        documentIndex: 2
+  - it: with no break-glass group nobody is exempt from the one writer rule
+    set:
+      profile: platform
+      delivery.identities.breakGlassGroups: []
+    asserts:
+      - equal:
+          path: spec.variables[4].expression
+          value: "request.userInfo.groups.exists(g, g in [])"
+        documentIndex: 2
   - it: in a listed namespace a release that runs as the installer reads no values from a Secret or ConfigMap people write
     set:
       profile: platform

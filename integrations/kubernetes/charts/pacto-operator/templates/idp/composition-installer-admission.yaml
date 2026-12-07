@@ -33,7 +33,10 @@ controller's finalizer, a reconcile request) is not checked; an owner
 reference or the composed label is a change. Nobody, Crossplane core
 included, turns an object another writer created (before this policy, or the
 installer or vcluster under a name a composition uses) into a composed one:
-the composition stays unready until it is removed.
+the composition stays unready until it is removed. The break-glass groups
+(delivery.identities.breakGlassGroups) are exempt from this rule (sec-c p12
+fixL): an emergency path is the point of break-glass, and its writes stay
+in the audit log.
 
 In a namespace platform.compositionInstaller.namespaces lists, people write
 Secrets and ConfigMaps, so the installer trusts none of them: the same
@@ -54,6 +57,7 @@ served would deny every write it matches.
 {{- $installer := "pacto-composition-installer" }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
 {{- $allowed := list (printf "'system:serviceaccount:%s:crossplane'" $crossplane) (printf "'system:serviceaccount:%s:%s'" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (printf "'%s'" (include "pacto-operator.delivery.controllerUser" .)) }}
+{{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
 {{- $namespaces := uniq (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) }}
 {{- $quoted := list }}
 {{- range $namespaces }}{{ $quoted = append $quoted (printf "'%s'" .) }}{{ end }}
@@ -179,6 +183,8 @@ spec:
         !request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-workload-')
     - name: rootCA
       expression: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
     - name: keeps
       expression: >-
         {{ $keeps }}
@@ -187,7 +193,7 @@ spec:
         request.operation != 'DELETE' && request.resource.resource in ['helmreleases', 'kustomizations'] &&
         has(object.spec.serviceAccountName) && object.spec.serviceAccountName == '{{ $installer }}'
   validations:
-    - expression: variables.writer || variables.vcluster || variables.rootCA || variables.keeps
+    - expression: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps
       reason: Forbidden
       messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' is in a namespace where the composition installer is bound, where only Crossplane core, Pacto, the installer and the vcluster it installs write it" | printf "'%s'" | quote }}
     - expression: >-

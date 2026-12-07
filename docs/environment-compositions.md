@@ -109,7 +109,9 @@ environment's admin kubeconfig. An admission policy lets only Crossplane
 core and Pacto make the account act, and in the environment's namespace only
 Crossplane core, Pacto, the installer and the vcluster it installs write Flux
 sources, releases, ConfigMaps and Secrets, so nothing a release reads comes
-from anyone else (`InstallerAccountRefused`). An object another writer
+from anyone else (`InstallerAccountRefused`). Members of the
+`delivery.identities.breakGlassGroups` groups write there too, as an
+audited emergency path. An object another writer
 created under a name the composition uses keeps the composite unready until it is removed
 ([troubleshooting](integrations/kubernetes/troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)). People and a
 PactoInstallation (`cluster.kubeconfigRef`, which Flux reads) reach the

@@ -203,8 +203,8 @@ platform:
     # policy refuses anyone else's HelmRelease, Kustomization, Pod or pod
     # template that runs as it and any token for it. In each environment's
     # namespace only Crossplane core, Pacto, the installer, the vcluster it
-    # installs and the root CA publisher write a Flux source, release,
-    # ConfigMap or Secret; in these namespaces the same writers alone write
+    # installs, the root CA publisher and the break-glass groups write a Flux
+    # source, release, ConfigMap or Secret; in these namespaces the same writers alone write
     # Flux sources and releases, and a release that runs as the account reads
     # its values from its own spec, never from valuesFrom or substituteFrom
     # (`InstallerAccountRefused`).

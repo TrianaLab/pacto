@@ -347,7 +347,9 @@ Approval made before a recorder restart never gets a record: approve again.
 In each `pacto-env-<environment>` namespace only Crossplane core, Pacto, the
 composition installer and the vcluster it installs write Flux sources,
 releases, ConfigMaps and Secrets; in `platform.compositionInstaller.namespaces`
-the same writers alone write Flux sources and releases. Crossplane never
+the same writers alone write Flux sources and releases. Members of the
+`delivery.identities.breakGlassGroups` groups also write in both, as an
+audited emergency path. Crossplane never
 adopts an object another writer created under a name the composition uses
 (one left from before the upgrade, or written by the installer or the
 vcluster), and in a listed namespace a release that runs as

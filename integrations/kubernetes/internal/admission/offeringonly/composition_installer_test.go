@@ -224,6 +224,29 @@ func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
 }
 
+// TestCompositionInstallerBreakGlassWrites (sec-c p12 fixL): the
+// break-glass group is exempt from the one writer rule in an environment's
+// namespace and in a listed one, since an emergency path is the point of
+// break-glass and its writes stay audited; a person outside it is still
+// refused.
+func TestCompositionInstallerBreakGlassWrites(t *testing.T) {
+	ctx := context.Background()
+	ops, alice := as("ops", "pacto:break-glass"), as("alice", "pacto:operators")
+	for _, ns := range []string{envNS, cacheNS} {
+		allowed(t, ops.Create(ctx, composedSource(ns, uniq("src"))))
+		hr := helmReleaseIn(ns, "worker")
+		allowed(t, ops.Create(ctx, hr))
+		allowed(t, ops.Delete(ctx, hr))
+		installerRefused(t, alice.Create(ctx, composedSource(ns, uniq("src"))))
+		installerRefused(t, alice.Create(ctx, helmReleaseIn(ns, "worker")))
+	}
+	kubeconfig := secretIn(envNS, uniq("env")+"-vcluster-kubeconfig")
+	allowed(t, ops.Create(ctx, kubeconfig))
+	installerRefused(t, alice.Delete(ctx, kubeconfig))
+	allowed(t, ops.Delete(ctx, kubeconfig))
+	installerRefused(t, alice.Create(ctx, secretIn(envNS, uniq("env")+"-vcluster-kubeconfig")))
+}
+
 // TestCompositionInstallerListedNamespaceReads (sec-c p12 fixK): in a
 // namespace platform.compositionInstaller.namespaces lists, people write
 // Secrets and ConfigMaps, so the installer trusts none of them: only the
