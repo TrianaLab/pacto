@@ -629,6 +629,14 @@ func (in installation) promotionOwnedBy() []string {
 	return in.view.PromotionOwnedBy
 }
 
+// ladderSeed is the platform map the promoter's view seeds, none without a view.
+func (in installation) ladderSeed() map[string]any {
+	if in.view == nil {
+		return nil
+	}
+	return in.view.Seed
+}
+
 // unplaced is the environments with no Stage that q narrows to, as far as
 // the caller may read them, and how many it hides: every one across the
 // installation, whatever q, when the caller may not read the placement rows
@@ -929,9 +937,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
 	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
-	if inst.view != nil {
-		out.Body.LadderSeed = inst.view.Seed
-	}
+	out.Body.LadderSeed = inst.ladderSeed()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)

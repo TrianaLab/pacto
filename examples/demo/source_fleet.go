@@ -185,25 +185,11 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	maps.Copy(byRef, orgRefs)
 	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
-	// One more registry, the payments story's own domain: the contracts the
-	// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
-	// links to its revision and a story service page lists its Stages.
-	storyRevs, storyRefs, err := storyRevisions()
+	// The payments story's and the Pacto catalog's registries (demoDomainRegistries).
+	domainSources, err := demoDomainRegistries(byRef)
 	if err != nil {
 		return nil, nil, err
 	}
-	maps.Copy(byRef, storyRefs)
-	storySource := fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs})
-
-	// The Pacto catalog the platform builds on, in its own domain: the
-	// postgresql interface the postgresql offering implements and the
-	// adapters its producers.yaml binds (source_catalog.go).
-	catalogRevs, catalogRefs, err := demoCatalogRevisions()
-	if err != nil {
-		return nil, nil, err
-	}
-	maps.Copy(byRef, catalogRefs)
-	catalogRegistrySource := fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs})
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
@@ -347,7 +333,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, catalogRegistrySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, domainSources[0], domainSources[1], orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
 		append(traceSources, append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
@@ -783,4 +769,28 @@ func demoCatalog() (*externalcatalog.Catalog, error) {
 		Copy: externalcatalog.CopyEmbedded, Signature: externalcatalog.SignatureUnknown,
 		Reason: "the demo catalog is embedded in the demo; it is not signed",
 	})
+}
+
+// demoDomainRegistries is two more registries, each in its own domain, with
+// their bundles joined to byRef. The payments story's: the contracts the
+// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
+// links to its revision and a story service page lists its Stages. The Pacto
+// catalog the platform builds on: the postgresql interface the postgresql
+// offering implements and the adapters its producers.yaml binds
+// (source_catalog.go).
+func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, error) {
+	storyRevs, storyRefs, err := storyRevisions()
+	if err != nil {
+		return [2]fleet.Source{}, err
+	}
+	catalogRevs, catalogRefs, err := demoCatalogRevisions()
+	if err != nil {
+		return [2]fleet.Source{}, err
+	}
+	maps.Copy(byRef, storyRefs)
+	maps.Copy(byRef, catalogRefs)
+	return [2]fleet.Source{
+		fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs}),
+		fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}),
+	}, nil
 }

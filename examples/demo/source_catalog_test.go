@@ -38,6 +38,12 @@ func TestDemoOfferingImplementsTheCatalogInterface(t *testing.T) {
 			t.Errorf("binding %s = adapter %q %s (%s), want %v", b.At, b.Adapter, b.Conformance.State, b.Conformance.Reason, w)
 		}
 	}
+	assertCatalogRows(t, q)
+}
+
+// assertCatalogRows: the catalog lists one interface and two adapters.
+func assertCatalogRows(t *testing.T, q *fleet.Query) {
+	t.Helper()
 	rows, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
 	if err != nil {
 		t.Fatal(err)

@@ -16,22 +16,10 @@ func TestWavesAndBudgetHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prod := 0
-	for _, s := range d.stages {
-		if s.Spec.Service.Name == wavesService && s.Spec.Environment == "prod" && s.Spec.Gates.Waves != nil {
-			prod++
-		}
-	}
-	if prod != 2 {
+	if prod := prodWavesStages(d); prod != 2 {
 		t.Fatalf("%d waves Stages in prod", prod)
 	}
-	ops, _ := d.Operations(t.Context(), "")
-	held := map[string]*delivery.OperationObject{}
-	for i := range ops {
-		if o := &ops[i]; o.Status.Phase == delivery.PhaseHeld || o.Status.Phase == delivery.PhasePending {
-			held[o.Metadata.Namespace+"/"+o.Spec.Stage] = o
-		}
-	}
+	held := heldOperations(t, d)
 	w, b := held[wavesRegions[1]+"/"+wavesService], held["prod/"+budgetService]
 	if w == nil || w.Status.Phase != delivery.PhasePending || w.Status.Plan.Waves == nil || w.Status.Verdicts[0].Gate != delivery.GateWaves {
 		t.Fatalf("waves hold: %+v", w)
@@ -43,4 +31,28 @@ func TestWavesAndBudgetHolds(t *testing.T) {
 	if r := d.Describe(t.Context(), st, w.Spec.Params.To); r.Bundle == nil || r.Bundle.Contract.Service.Version != "2.4.0" {
 		t.Errorf("the version is unnamed: %+v", r)
 	}
+}
+
+// prodWavesStages counts the waves service's production Stages with a waves gate.
+func prodWavesStages(d *demoDelivery) int {
+	prod := 0
+	for _, s := range d.stages {
+		if s.Spec.Service.Name == wavesService && s.Spec.Environment == "prod" && s.Spec.Gates.Waves != nil {
+			prod++
+		}
+	}
+	return prod
+}
+
+// heldOperations is the held or pending operations by namespace/stage.
+func heldOperations(t *testing.T, d *demoDelivery) map[string]*delivery.OperationObject {
+	t.Helper()
+	ops, _ := d.Operations(t.Context(), "")
+	held := map[string]*delivery.OperationObject{}
+	for i := range ops {
+		if o := &ops[i]; o.Status.Phase == delivery.PhaseHeld || o.Status.Phase == delivery.PhasePending {
+			held[o.Metadata.Namespace+"/"+o.Spec.Stage] = o
+		}
+	}
+	return held
 }
