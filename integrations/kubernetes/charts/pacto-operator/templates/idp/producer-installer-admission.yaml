@@ -12,17 +12,22 @@ composed-access: an object Crossplane composed (label crossplane.io/composite),
 or one a provider Pacto installed writes (its ServiceAccount pacto-<provider>
 in the Crossplane namespace), is never an RBAC, admission, CRD, certificate
 signing, Namespace or ServiceAccount object: a ClusterRole inside an Object
-composes nothing. The release's own ServiceAccounts (<fullname>*) are no
-provider: with platform.crossplane.install the Crossplane namespace is the
-release namespace, where the operator writes the dashboard's ServiceAccount
-and RBAC. ponytail: name-prefix match, so a producer named after the
-release's fullname runs unguarded; a distinct runtime config prefix closes it. Providers installed outside Pacto run under generated names
-and are not guarded.
+composes nothing. The release's own ServiceAccounts (the operator's, the
+installer's and the adapter's, by exact name) are no provider: with
+platform.crossplane.install the Crossplane namespace is the release
+namespace, where the operator writes the dashboard's ServiceAccount and RBAC.
+A provider whose name shares their prefix stays guarded (sec-c p12 F20).
+Providers installed outside Pacto run under generated names and are not
+guarded.
 */}}
 {{- if include "pacto-operator.producerInstaller" . }}
 {{- $name := include "pacto-operator.producerInstaller.serviceAccountName" . }}
 {{- $labels := include "pacto-operator.labels" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
+{{- $own := list }}
+{{- range (list (include "pacto-operator.serviceAccountName" .) $name (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) }}
+{{- $own = append $own (printf "'system:serviceaccount:%s:%s'" $.Release.Namespace .) }}
+{{- end }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -99,7 +104,7 @@ spec:
         (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels)
         {{- if $crossplane }} ||
         (request.userInfo.username.startsWith('system:serviceaccount:{{ $crossplane }}:pacto-') &&
-        !request.userInfo.username.startsWith('system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.fullname" . }}'))
+        !(request.userInfo.username in [{{ join ", " $own }}]))
         {{- end }}
   validations:
     - expression: "false"

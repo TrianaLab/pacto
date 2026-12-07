@@ -170,7 +170,13 @@ tests:
           pattern: "crossplane.io/composite.*system:serviceaccount:pacto-operator-system:pacto-"
       - matchRegex:
           path: spec.matchConditions[0].expression
-          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator'\\)"
+          pattern: "!\\(request.userInfo.username in \\['system:serviceaccount:pacto-operator-system:pacto-operator', 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter'\\]\\)"
+      # A provider named after the release (pacto-operator-x, SA
+      # pacto-pacto-operator-x or pacto-operator-x) stays guarded: the
+      # exemption is by exact name, never by prefix (sec-c p12 F20).
+      - notMatchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator"
 
   - it: the operator runs the installer
     template: templates/deployment.yaml
