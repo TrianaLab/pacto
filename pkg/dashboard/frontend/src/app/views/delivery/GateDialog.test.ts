@@ -15,12 +15,16 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; d
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash); return r.route as Route; };
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
-const map = mapOf({ environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
+const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
-    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] } as never) as NonNullable<PlatformMap>;
+    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
+const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
 
 const open = async (type: string) => {
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
+  // Remove plans the whole published map the Build read gives (readMap), never the page's narrowed view
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(Page, { target: g, props: { route: at('#/build/environments'), map } }));

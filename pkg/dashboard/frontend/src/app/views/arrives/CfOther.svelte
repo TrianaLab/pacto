@@ -20,7 +20,7 @@
   type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null; rail?: CfOtherRail | null };
   let { goal, kind, step, map = null, clusters = null, rail = $bindable(null) }: Props = $props();
 
-  type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; prov?: string };
+  type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; wait?: string; budget?: number | null; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string; temp: boolean; days: number;
     joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string; edit: string; envOff: string };
   const DEF: Record<string, Partial<Draft>> = { environment: { where: 'namespace', name: '' }, gate: { name: 'production-gate' }, agent: { mode: 'read', name: 'agents-read-only' } };
@@ -42,7 +42,7 @@
 
   // the gate types a gate block takes (policy.schema.json, one type per block), in the mockup's order and words
   const GATE_TYPES: [string, string][] = [['policy', 'Policy'], ['impact', 'Impact'], ['readiness', 'Readiness'], ['approval', 'Approval'], ['runtime', 'Runtime match'], ['window', 'Change window'], ['progressive', 'Progressive'], ['external', 'External check'], ['vulnerability', 'Vulnerability check']];
-  const NEW_RULE: Record<string, Rule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100' }, external: { t: 'external', prov: '' } };
+  const NEW_RULE: Record<string, Rule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100', wait: '', budget: null }, external: { t: 'external', prov: '' } };
   const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   // the tools each agent mode grants (tools/list names, the mockup's read-only and authoring grants)
   const AGENT_TOOLS: Record<string, string[]> = { read: ['pacto_block_list', 'pacto_block_get', 'pacto_fleet_search'], propose: ['pacto_block_list', 'pacto_block_get', 'pacto_block_plan', 'pacto_fleet_search'] };
@@ -53,8 +53,12 @@
   const ruleErr = (r: Rule): string => r.t === 'approval' && !(r.who ?? '').trim() ? 'Name who approves.'
     : r.t === 'policy' && !(r.bundle ?? '').trim() ? 'Name the policy bundle.'
     : r.t === 'external' && !(r.prov ?? '').trim() ? 'Name the provider that signs the verdict.'
-    : r.t === 'progressive' && !waves(r).length ? 'Waves are percentages separated by commas, such as 10,50,100.' : '';
-  const waves = (r: Rule) => (r.waves ?? '').split(/[\s,]+/).filter((x) => /^\d+$/.test(x));
+    : r.t === 'progressive' && !wavesOk(r) ? 'Waves are rising percentages separated by commas that end at 100, such as 10,50,100: at most 20 waves.'
+    : r.t === 'progressive' && (r.wait ?? '') && !/^(\d+(\.\d+)?(ns|us|ms|s|m|h))+$/.test(r.wait ?? '') ? 'The wait is a duration, such as 10m or 1h.'
+    : r.t === 'progressive' && r.budget != null && !(r.budget >= 0 && r.budget <= 100) ? 'The error budget is a percent from 0 to 100.' : '';
+  const waves = (r: Rule) => (r.waves ?? '').split(/[\s,]+/).filter((x) => /^\d+$/.test(x)).map(Number);
+  // the cumulative percentages the person typed: rising, each 1 to 99 but the last, which is 100 (the whole step)
+  const wavesOk = (r: Rule) => { const w = waves(r); return w.length > 0 && w.length <= 20 && w[w.length - 1] === 100 && w.every((x, i) => x >= 1 && (i === 0 || x > w[i - 1])); };
   const errs = $derived.by(() => {
     const out: Err[] = [];
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
@@ -81,7 +85,8 @@
       case 'impact': return { type: 'impact', unknown: 'hold' };
       case 'window': return { type: 'window', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ...(r.days?.length ? { days: r.days } : {}), ...(r.hours ? { hours: r.hours } : {}) };
       case 'policy': return { type: 'policy', bundle: r.bundle };
-      case 'progressive': return { type: 'progressive', waves: waves(r).length };
+      // the percentages typed, as the waves and the cumulative sizes of each but the last (the last covers every Stage)
+      case 'progressive': return { type: 'progressive', waves: waves(r).length, ...(waves(r).length > 1 ? { sizes: waves(r).slice(0, -1).map((x) => `${x}%`) } : {}), ...(r.wait ? { wait: r.wait } : {}), ...(r.budget != null ? { budget: r.budget } : {}) };
       case 'external': return { type: 'external', provider: r.prov };
       default: return { type: r.t };
     }
@@ -138,7 +143,7 @@
     : goal === 'gate' && d.edit ? `Pacto plans gate ${d.edit} again with ${d.rules.map((r) => ruleWords(r)).join('; ') || 'no rule yet'}; the steps that name it keep it. Publishing needs a second person to approve.`
     : goal === 'gate' ? `Promotions into ${d.seg || '<environment>'} pass ${plural(d.rules.length, 'rule')}: ${d.rules.map((r) => ruleWords(r)).join('; ') || 'none yet'}. Publishing needs a second person to approve.`
     : `Agents with ${d.name || '<name>'} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
-  function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
+  function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : r.t === 'progressive' ? `Waves of ${waves(r).join(', ')}%${r.wait ? `, ${r.wait} apart` : ''}${r.budget != null ? `, ${r.budget}% error budget` : ''}` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
   // the rail: what teams see, what Pacto creates, where it is available and the checks, as the mockup's cfRail words them
   const kw = $derived(goal === 'agent' ? 'agent access' : goal);
   const checks = $derived<[string, boolean][]>(goal === 'gate' ? [['At least one rule', d.rules.length > 0], ['Every rule is complete', !errs.some((e) => /^r\d/.test(e.f))], ['Targets a promotion segment', !!d.seg], ['A second person approves publishing', true]]
@@ -200,7 +205,7 @@
     <details class="cf-adv" open={d.temp}><summary>Advanced</summary><label class="chk"><input type="checkbox" data-cff="temp" bind:checked={d.temp}> Temporary: delete it after a while</label>{#if d.temp}<label class="fld"><span>Delete it after</span><span class="set-num"><input type="number" data-cff="days" bind:value={d.days}><span aria-hidden="true">days</span></span></label>{/if}</details>
   {:else if goal === 'gate'}
     <h2 id="cf-h" tabindex="-1">What must a change pass?</h2><p class="more cf-total" role="status">{d.rules.length ? plural(d.rules.length, 'rule') : `Add the rules a change into ${d.seg} must pass.`}</p>
-    <ol class="cf-rules">{#each d.rules as r, i (r.t)}<li class="cf-rule"><div class="cf-rule-f">{#if r.t === 'approval'}<input type="number" bind:value={r.n} aria-label="How many approvals"> approvals from <input bind:value={r.who} oninput={() => (touched['r' + i] = true)} placeholder="team:<name>, role:<name>" aria-label="Who approves" autocomplete="off" spellcheck="false"> never the author{:else if r.t === 'window'}Not on <span class="chips" role="group" aria-label="Days">{#each DAYS as x (x)}<label class="chk"><input type="checkbox" checked={r.days?.includes(x)} onchange={(e) => (r.days = e.currentTarget.checked ? [...(r.days ?? []), x] : (r.days ?? []).filter((y) => y !== x))}> {x}</label>{/each}</span> <input bind:value={r.hours} placeholder="hours, e.g. 09:00-17:00 (optional)" aria-label="Hours (optional)" autocomplete="off">{:else if r.t === 'readiness'}Readiness at least <input type="number" bind:value={r.min} aria-label="Minimum readiness">{:else if r.t === 'policy'}Satisfies <input bind:value={r.bundle} oninput={() => (touched['r' + i] = true)} placeholder="oci://registry/policies/pci@sha256:…" aria-label="Policy" autocomplete="off" spellcheck="false">{:else if r.t === 'progressive'}Waves of <input bind:value={r.waves} aria-label="Waves in percent" autocomplete="off">%{:else if r.t === 'external'}A signed verdict from <input bind:value={r.prov} oninput={() => (touched['r' + i] = true)} placeholder="security-scan" aria-label="Who signs the verdict" autocomplete="off" spellcheck="false">{:else}{ruleWords(r)}{/if}</div><span class="more">{ruleWords(r)}</span>{@render ferr('r' + i)}<button type="button" class="btn sm" data-cfrulerm={i} onclick={() => d.rules.splice(i, 1)}>Remove this rule</button></li>{/each}</ol>{@render ferr('rules')}
+    <ol class="cf-rules">{#each d.rules as r, i (r.t)}<li class="cf-rule"><div class="cf-rule-f">{#if r.t === 'approval'}<input type="number" bind:value={r.n} aria-label="How many approvals"> approvals from <input bind:value={r.who} oninput={() => (touched['r' + i] = true)} placeholder="team:<name>, role:<name>" aria-label="Who approves" autocomplete="off" spellcheck="false"> never the author{:else if r.t === 'window'}Not on <span class="chips" role="group" aria-label="Days">{#each DAYS as x (x)}<label class="chk"><input type="checkbox" checked={r.days?.includes(x)} onchange={(e) => (r.days = e.currentTarget.checked ? [...(r.days ?? []), x] : (r.days ?? []).filter((y) => y !== x))}> {x}</label>{/each}</span> <input bind:value={r.hours} placeholder="hours, e.g. 09:00-17:00 (optional)" aria-label="Hours (optional)" autocomplete="off">{:else if r.t === 'readiness'}Readiness at least <input type="number" bind:value={r.min} aria-label="Minimum readiness">{:else if r.t === 'policy'}Satisfies <input bind:value={r.bundle} oninput={() => (touched['r' + i] = true)} placeholder="oci://registry/policies/pci@sha256:…" aria-label="Policy" autocomplete="off" spellcheck="false">{:else if r.t === 'progressive'}Waves of <input bind:value={r.waves} oninput={() => (touched['r' + i] = true)} aria-label="Waves in percent" autocomplete="off">% of the Stages, waiting <input bind:value={r.wait} data-cfwait={i} placeholder="10m (optional)" aria-label="Wait between waves" autocomplete="off" spellcheck="false"> between waves; hold while less than <input type="number" min="0" max="100" bind:value={r.budget} data-cfbudget={i} placeholder="none" aria-label="Error budget that must remain, in percent">% of the error budget remains{:else if r.t === 'external'}A signed verdict from <input bind:value={r.prov} oninput={() => (touched['r' + i] = true)} placeholder="security-scan" aria-label="Who signs the verdict" autocomplete="off" spellcheck="false">{:else}{ruleWords(r)}{/if}</div><span class="more">{ruleWords(r)}</span>{@render ferr('r' + i)}<button type="button" class="btn sm" data-cfrulerm={i} onclick={() => d.rules.splice(i, 1)}>Remove this rule</button></li>{/each}</ol>{@render ferr('rules')}
     <div class="cf-addrule" role="group" aria-label="Add a rule"><span class="more">Add a rule:</span> {#each GATE_TYPES as [t, l] (t)}<button type="button" class="btn sm" data-cfaddrule={t} disabled={d.rules.some((r) => r.t === t)} title={d.rules.some((r) => r.t === t) ? `${l} is already a rule of this gate; edit that rule instead.` : undefined} onclick={() => d.rules.push({ ...(NEW_RULE[t] ?? { t }) })}>Add {(l === 'Approval' ? 'Approvals' : l).toLowerCase()}</button> {/each}</div>
   {:else}
     <h2 id="cf-h" tabindex="-1">Limit it</h2>

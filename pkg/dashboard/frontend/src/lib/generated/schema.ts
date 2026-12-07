@@ -5527,6 +5527,8 @@ export interface components {
             };
             /** @description The Stages of the services on this page */
             environments: components["schemas"]["EnvironmentRow"][] | null;
+            /** @description True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them */
+            gateBlocksRead: boolean;
             /**
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
@@ -11248,7 +11250,7 @@ export interface components {
         };
         LadderSegment: {
             from: string;
-            /** @description At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak */
+            /** @description At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak, policy, window, external, runtime */
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
@@ -13727,6 +13729,8 @@ export interface components {
             value: string;
         };
         SegmentGate: {
+            /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
+            block?: string;
             /** @description The rule, in words */
             rule: string;
             /**
@@ -13740,10 +13744,10 @@ export interface components {
              */
             state: "clear" | "holding" | "unknown";
             /**
-             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
+             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge; policy, window, external and runtime: a gate block of that type the platform map names
              * @enum {string}
              */
-            type: "check" | "impact" | "readiness" | "vuln" | "budget" | "waves" | "person" | "verify" | "soak";
+            type: "check" | "impact" | "readiness" | "vuln" | "budget" | "waves" | "person" | "verify" | "soak" | "policy" | "window" | "external" | "runtime";
         };
         ServiceDetails: {
             breaks?: components["schemas"]["BreakInfo"][] | null;

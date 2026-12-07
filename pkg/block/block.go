@@ -144,11 +144,11 @@ type Block struct {
 }
 
 // Values is the declaration of an installation document a listing answers
-// (settings, agent access, a placement or the platform map) as decoded values; nil for any
+// (a whole-document kind: settings, a gate, agent access, a placement or the platform map) as decoded values; nil for any
 // other kind.
 func (b Block) Values() map[string]any {
 	var v map[string]any
-	if b.Kind == KindSettings || b.Kind == KindAgentAccess || b.Kind == KindPlacement || b.Kind == KindLadder {
+	if slices.Contains(WholeDocumentKinds, b.Kind) {
 		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v) // the kernel wrote it from decoded values
 	}
 	return v

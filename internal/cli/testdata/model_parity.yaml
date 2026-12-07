@@ -936,11 +936,33 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it"
 
   wave:
-    block: "n/a: a Stage's waves and error budget are delivery reads of the promoter"
-    create: {pending: "600-M15b: the wave cell after the merge of waves and the error budget"}
-    read: {pending: "600-M15b: the wave cell after the merge of waves and the error budget"}
-    update: {pending: "600-M15b: the wave cell after the merge of waves and the error budget"}
-    delete: {pending: "600-M15b: the wave cell after the merge of waves and the error budget"}
+    block: "n/a: waves are a gate block of type progressive (the gate row's policy kind) on a step of the platform map, or a Stage's gates.waves its delivery declaration sets"
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Build > new gate > Progressive: the waves typed as cumulative percentages, the wait and the error budget kept
+      dashboard: {route: "#/build/new?goal=gate&step=1", file: views/arrives/CfOther.svelte, marker: "case 'progressive': return { type: 'progressive'"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      # the waves gate on its step names the gate block the platform map sets it with (block), else the Stages that declare it
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "the gate block ${g.block} on the platform map"}
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/delivery/stages", file: data/api/arrives.ts, marker: "rule: { t: 'progressive', waves"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Edit gate on the waves gate opens its waves prefilled and plans the change"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate on the waves gate plans the platform map without it and deletes the gate block"
 
   # Stages and autonomy: the promoter creates a Stage for each environment of
   # the confirmed installation ladder a service follows.

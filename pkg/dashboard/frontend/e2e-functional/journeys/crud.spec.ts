@@ -191,6 +191,9 @@ test.describe('CRUD: a service owner and its contact routes', () => {
 const READINESS = /^Gate into prod: readiness /;
 const openGate = async (page: Page) => {
   await open(page, '#/delivery');
+  // a step with many gates folds them in its marker; a closed fold hides them from the accessibility tree
+  const fold = view(page).locator('details.mt-gfold').filter({ has: page.getByRole('button', { name: READINESS, includeHidden: true }) }).first();
+  if (await fold.count() && await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
   await view(page).getByRole('button', { name: READINESS }).first().click();
   await expect(dlg(page), 'the gate opens its panel').toContainText('Set in');
   return dlg(page);
@@ -747,5 +750,53 @@ test.describe('CRUD: VEX statements', () => {
     await d.locator('[data-vexwd="payments-ledger"]').first().click();
     await expect(d.locator('[data-vexform="withdraw"]')).toBeVisible();
     await vexDownloads(page, /"status": "under_investigation"/);
+  });
+});
+
+// ---- waves: a progressive gate block on a step of the platform map (the demo's rollout on test → prod) ----
+const openWaves = async (page: Page) => {
+  await open(page, '#/delivery/stages');
+  const name = 'Gate into prod: waves';
+  const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+  if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
+  await fold.getByRole('button', { name, exact: true }).click();
+  await expect(dlg(page), 'the waves gate names the gate block the platform map sets it with').toContainText('the gate block rollout on the platform map');
+  return dlg(page);
+};
+test.describe('CRUD: waves', () => {
+  test('[UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps', async ({ page }) => {
+    await open(page, '#/build/new?goal=gate&step=1');
+    await cont(page, 1);
+    await view(page).locator('[data-cfaddrule="progressive"]').click();
+    await view(page).locator('[data-cfwait="0"]').fill('5m');
+    await view(page).locator('[data-cfbudget="0"]').fill('25');
+    await cont(page, 2);
+    const pre = view(page).locator('pre.cf-code-pre');
+    await expect(pre, 'the plan carries every percentage typed as the sizes of the waves before the last').toContainText(/sizes:\s*- 10%\s*- 50%/, { timeout: 15_000 });
+    await expect(pre).toContainText('type: progressive');
+    await expect(pre).toContainText('5m');
+    await expect(pre).toContainText('25');
+    await expect(view(page).getByRole('button', { name: /^Request approval$/ }), 'the reviewed plan asks for approval').toBeEnabled();
+  });
+  test('[UC-PROMOTE] edge: Edit gate on the waves gate opens its waves prefilled and plans the change', async ({ page }) => {
+    const d = await openWaves(page);
+    await d.locator('[data-gedit]').click();
+    await expect(page, 'Edit gate opens the create-a-gate form').toHaveURL(/goal=gate.*step=2|step=2.*goal=gate/);
+    await expect(view(page), 'the form says it edits the published gate').toContainText('Editing gate');
+    await expect(view(page).getByLabel('Waves in percent'), 'the waves the gate block sets are prefilled').toHaveValue('10,50,100');
+    await expect(view(page).locator('[data-cfwait="0"]')).toHaveValue('10m');
+    await view(page).locator('[data-cfwait="0"]').fill('15m');
+    await cont(page, 2);
+    await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
+  });
+  test('[UC-PROMOTE] edge: Remove gate on the waves gate plans the platform map without it and deletes the gate block', async ({ page }) => {
+    const d = await openWaves(page);
+    await d.getByRole('button', { name: 'Remove gate' }).click();
+    const r = dlg(page);
+    await expect(r).toContainText('Remove gate');
+    await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
+    await expect(r, 'the gate block goes once no step names it').toContainText('the gate block rollout is deleted once no step names it');
+    await delPlanned(page, /^Request: remove$/);
+    await closes(page);
   });
 });

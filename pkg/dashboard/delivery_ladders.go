@@ -69,15 +69,16 @@ type LadderSegment struct {
 	From   string        `json:"from"`
 	To     string        `json:"to"`
 	Stages int           `json:"stages" doc:"How many Stages promote along this step; 0 means its gates are unknown"`
-	Gates  []SegmentGate `json:"gates" doc:"At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak"`
+	Gates  []SegmentGate `json:"gates" doc:"At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak, policy, window, external, runtime"`
 }
 
 // SegmentGate is one gate on a step.
 type SegmentGate struct {
-	Type   string `json:"type" enum:"check,impact,readiness,vuln,budget,waves,person,verify,soak" doc:"check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge"`
+	Type   string `json:"type" enum:"check,impact,readiness,vuln,budget,waves,person,verify,soak,policy,window,external,runtime" doc:"check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge; policy, window, external and runtime: a gate block of that type the platform map names"`
 	Rule   string `json:"rule" doc:"The rule, in words"`
 	State  string `json:"state" enum:"clear,holding,unknown" doc:"holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it"`
 	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
+	Block  string `json:"block,omitempty" doc:"The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set"`
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.

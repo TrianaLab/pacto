@@ -355,14 +355,18 @@ export function readBundles(key: string): Promise<Bundle[] | null> {
 // read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
 // as its slug. Code mode shows it as YAML and Preview the impact plans it.
 export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+// The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
+// type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
+// ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
+const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
 export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   return {
     environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}) }; }),
     ladders: m.ladders.map((l) => {
-      const g = Object.entries(l.gates).filter(([, v]) => v.length);
-      return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), [...new Set(v.map((x) => slugName(x.type)))]])) } : {}) };
+      const g = Object.entries(l.gates).map(([k, v]) => [k, [...new Set(v.map((x) => blockOf(l, x)).filter(Boolean))]] as const).filter(([, v]) => v.length);
+      return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), v])) } : {}) };
     }),
     ...(rules.length ? { assignments: rules.map(([n, r]) => ({ ladder: slugName(n), [r.k]: r.k === 'default' ? true : r.v ?? '' })) } : {}),
   };
@@ -465,14 +469,22 @@ export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders
   const g = edGraph(full, d);
   return { steps, change: { kind: 'ladder', name: 'platform-map', values: mapDoc(g, d) }, stillUsed: g.ladders.some((l) => Object.values(l.gates).some((gs) => gs.some((x) => x.type === type))) };
 }
-// The gate block a gate on a step is (a step names its gate blocks by type, as mapDoc writes them) and the rule its edit
-// starts from, read from the rule the step states; null for a gate no block sets: the contract check runs on every
-// promotion, verify and soak are each Stage's own verify gates and the vulnerability gate is a setting.
-export function gateEdit(type: string, rule: string): { name: string; rule: { t: string; n?: number; who?: string; min?: number } } | null {
-  const name = slugName(type);
-  if (type === 'impact') return { name, rule: { t: 'impact' } };
-  if (type === 'readiness') return { name, rule: { t: 'readiness', min: Number(rule.match(/\d+/)?.[0] ?? 70) } };
-  if (type === 'person') return { name, rule: { t: 'approval', n: 1, who: '' } };
+// The gate block a gate on a step is (the block the published platform map names, else the type's name, as mapDoc writes
+// a new one) and the rule its edit starts from, read from the rule the step states; null for a gate no block sets: the
+// contract check runs on every promotion, verify and soak are each Stage's own verify gates, the vulnerability gate is a
+// setting, and waves or an error budget only a Stage declares (no block) are changed in its delivery declaration.
+export type EditRule = { t: string; n?: number; who?: string; min?: number; waves?: string; wait?: string; budget?: number | null };
+export function gateEdit(g: { type: string; rule: string; block?: string }): { name: string; rule: EditRule } | null {
+  const name = g.block || slugName(g.type), rule = g.rule;
+  if (g.type === 'impact') return { name, rule: { t: 'impact' } };
+  if (g.type === 'readiness') return { name, rule: { t: 'readiness', min: Number(rule.match(/\d+/)?.[0] ?? 70) } };
+  if (g.type === 'person') return { name, rule: { t: 'approval', n: 1, who: '' } };
+  if (g.type === 'waves' && g.block) {
+    // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
+    const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
+    const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
+    return { name, rule: { t: 'progressive', waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
+  }
   return null;
 }
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here

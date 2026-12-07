@@ -694,10 +694,18 @@ describe('the arrives-with routes (M10)', () => {
     expect(rm.stillUsed).toBe(false);
     expect(gateRemoval(m, 'prod', 'staging', 'approval').steps).toEqual([]);
     // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
-    expect(gateEdit('readiness', 'Declared readiness at least 85 in production')).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
-    expect(gateEdit('person', 'A person approves')).toEqual({ name: 'person', rule: { t: 'approval', n: 1, who: '' } });
-    expect(gateEdit('impact', 'No consumer breaks')?.rule.t).toBe('impact');
-    for (const t of ['check', 'verify', 'soak', 'vuln']) expect(gateEdit(t, '')).toBeNull();
+    expect(gateEdit({ type: 'readiness', rule: 'Declared readiness at least 85 in production' })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
+    expect(gateEdit({ type: 'person', rule: 'A person approves', block: 'two-approvers' })).toEqual({ name: 'two-approvers', rule: { t: 'approval', n: 1, who: '' } });
+    expect(gateEdit({ type: 'impact', rule: 'No consumer breaks' })?.rule.t).toBe('impact');
+    for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t, rule: '' })).toBeNull();
+    // a progressive gate block: its waves, wait and budget from the rule the server writes
+    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains' }))
+      .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
+    expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
+  });
+  it('keeps the name of each gate block the platform map names when it plans the map again', () => {
+    const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1 }] }] }], ...meta } as never);
+    expect((mapDoc(m).ladders as { gates?: Record<string, string[]> }[])[0].gates).toEqual({ 'dev>prod': ['two-approvers'] });
   });
   it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);

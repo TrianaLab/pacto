@@ -96,7 +96,24 @@ func demoPlatformMapFacts() *block.PlatformMap {
 	return &m
 }
 
-const demoPlatformMapTag = delivery.LadderTagPrefix + "3"
+// demoPlatformMapTag is version 4: version 3 named no progressive gate block.
+const demoPlatformMapTag = delivery.LadderTagPrefix + "4"
+
+// demoRolloutTag is the rollout gate block's version.
+const demoRolloutTag = "rollout-1"
+
+// demoGateBlocks are the gate blocks the platform map names that are
+// published as blocks: rollout, a progressive gate on test → prod that moves
+// a promote in three waves of 10%, 50% and every Stage, ten minutes apart,
+// and holds it while less than 20% of the error budget remains. The Delivery
+// map draws it as the waves gate the map sets, which Edit gate and Remove
+// gate change.
+func demoGateBlocks() []block.Block {
+	doc := "type: progressive\nwaves: 3\nsizes: [\"10%\", \"50%\"]\nwait: 10m\nbudget: 20\n"
+	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: demoRolloutTag, Digest: makerDigest("gate " + demoRolloutTag)},
+		Kind: block.KindPolicy, Name: "rollout", Version: demoRolloutTag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
+		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+}
 
 const demoPlatformMapDoc = `environments:
 - name: test
@@ -116,7 +133,7 @@ ladders:
 - name: test-prod
   path: [test, prod]
   gates:
-    test>prod: [check, impact, readiness, vuln, person]
+    test>prod: [check, impact, readiness, vuln, person, rollout]
 - name: test-prod-eu
   path: [test, prod-eu]
 - name: test-prod-eu-prod-us
