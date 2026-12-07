@@ -411,13 +411,18 @@ func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) boo
 	o := caller.Declare.Signing
 	reg := s.store(caller.Declare)
 	refs, err := reg.Referrers(ctx, repo, digest, blockAcceptanceType)
-	tm, rerr := declareRoot(o.TrustedRoot)
-	if err != nil || rerr != nil {
+	if err != nil {
 		return false
 	}
+	var tm root.TrustedMaterial // read once an acceptance needs its signature judged: most packages have none
 	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
 		if acc, err := newestAcceptance(ctx, reg, repo, []string{d}); err != nil || acc.State != importAccepted {
 			continue
+		}
+		if tm == nil {
+			if tm, err = declareRoot(o.TrustedRoot); err != nil {
+				return false
+			}
 		}
 		signers, _ := publish.SignersOf(ctx, reg, tm, o.TrustedRoot == "", repo, d)
 		for _, id := range signers {

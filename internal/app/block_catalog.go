@@ -111,6 +111,9 @@ func (pl catalogPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 }
 
 func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, catalogDraft, error) {
+	// A plan writes nothing, so each subject's referrers are listed once: every
+	// entry's suite resolves the interfaces and adapters it composes again.
+	ctx = withReferrerCache(ctx)
 	ref, err := pl.packRef(*c.Start.Catalog)
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err

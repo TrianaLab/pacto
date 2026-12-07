@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -51,17 +53,43 @@ type catEnv struct {
 	pg, gp, pkg    string
 	ref            block.Ref
 	outside        string
+	hits           *hitLog
+}
+
+// hitLog counts the requests a registry served, by method and path.
+type hitLog struct {
+	mu   sync.Mutex
+	hits map[string]int
+}
+
+func (l *hitLog) wrap(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		l.mu.Lock()
+		l.hits[r.Method+" "+r.URL.Path]++
+		l.mu.Unlock()
+		h.ServeHTTP(w, r)
+	})
+}
+
+// take is the counts since the last take, which it forgets.
+func (l *hitLog) take() map[string]int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := l.hits
+	l.hits = map[string]int{}
+	return out
 }
 
 // newCatEnv builds the catalog; tagMode serves no Referrers API, so every
 // signature is named by its write-once pacto-sig tag.
 func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	t.Helper()
-	srv := probedServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(!tagMode)))
+	hits := &hitLog{hits: map[string]int{}}
+	srv := probedServer(t, hits.wrap(registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(!tagMode))))
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
-	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t),
+	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t), hits: hits,
 		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
@@ -672,7 +700,9 @@ func TestCatalogCopyErrors(t *testing.T) {
 	}
 }
 
-// failingReg is a registry client whose pulls and referrer listings fail.
+// failingReg is a registry client whose pulls and referrer listings fail:
+// a listing fails outside a plan's reads (which carry their referrer
+// cache), so the copy's own listing is the one that fails.
 type failingReg struct {
 	*publish.Client
 	pull, refs error
@@ -686,7 +716,7 @@ func (f failingReg) Pull(ctx context.Context, ref string) (*contract.Bundle, err
 }
 
 func (f failingReg) ReferrerDescriptors(ctx context.Context, repo, digest string) ([]v1.Descriptor, error) {
-	if f.refs != nil {
+	if f.refs != nil && ctx.Value(referrerCacheKey{}) == nil {
 		return nil, f.refs
 	}
 	return f.Client.ReferrerDescriptors(ctx, repo, digest)
@@ -908,5 +938,43 @@ func TestCanonicalPlannerCopiesACatalog(t *testing.T) {
 	}
 	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != e.pg {
 		t.Fatalf("the offering was not copied by digest: %+v", h)
+	}
+}
+
+// TestCatalogPlanReadsEachSubjectOnce: a catalog plan lists each block's
+// referrers once, however many of its entries compose it: the interface
+// both its adapters implement is resolved by every one of them. A package
+// nobody accepted reads no Sigstore root.
+func TestCatalogPlanReadsEachSubjectOnce(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	iface := e.pushFiles(t, src+"interfaces/postgresql", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	entries := []catalogpack.Entry{{Name: "postgresql", Kind: catalogpack.KindInterface, Ref: src + "interfaces/postgresql@" + iface, Version: "1.0.0"},
+		{Name: "pkg-postgresql", Kind: catalogpack.KindPackage, Ref: src + "pkg-postgresql@" + e.pkg, Version: "1.0.0"}}
+	for dir, key := range map[string]string{"aws-rds": "awsRds", "acme-xpostgres": "acmeXpostgres"} {
+		files := dirFiles(t, filepath.Join(kitDir, dir))
+		files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), kitFixtureRef, "oci://"+src+"interfaces/postgresql:1.0.0@"+iface, 1))
+		d := e.pushFiles(t, src+"adapters/postgresql/"+dir, "1.0.0", files, e.vendor)
+		entries = append(entries, catalogpack.Entry{Name: "postgresql-" + dir, Kind: catalogpack.KindAdapter, Ref: src + "adapters/postgresql/" + dir + "@" + d,
+			Version: "1.0.0", Interface: "postgresql", Adapter: key, References: []string{"interfaces/postgresql"}})
+	}
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "2.0.0", Entries: entries}, e.vendor)
+	old := publicGoodRoot
+	t.Cleanup(func() { publicGoodRoot = old })
+	roots := 0
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { roots++; return nil, errors.New("unread") }
+	e.hits.take()
+	e.plan(t)
+	listed := 0
+	for path, n := range e.hits.take() {
+		if _, subject, ok := strings.Cut(path, "/referrers/"); ok {
+			listed++
+			if n > 1 {
+				t.Errorf("%s listed %d times in one plan", subject, n)
+			}
+		}
+	}
+	if listed < len(entries) || roots != 0 {
+		t.Fatalf("%d subjects listed for %d entries; public-good Sigstore's root read %d times", listed, len(entries), roots)
 	}
 }

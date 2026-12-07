@@ -175,12 +175,14 @@ func (req DeclareRequest) claimName() string {
 	return cmp.Or(req.Name, inferredcontract.ServiceName(k))
 }
 
-// store is the registry req reads and writes through.
+// store is the registry req reads and writes through, listing each
+// subject's referrers once per read when ctx carries a referrer cache
+// (referrersOnce).
 func (s *Service) store(req DeclareRequest) publish.Registry {
 	if req.Store != nil {
-		return req.Store
+		return referrersOnce(req.Store)
 	}
-	return s.env().publishRegistry()
+	return referrersOnce(s.env().publishRegistry())
 }
 
 // DeclarePlan is what a declare run would publish, signed by whom, decided
