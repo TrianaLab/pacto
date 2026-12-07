@@ -147,6 +147,11 @@ func TestPublisherKinds(t *testing.T) {
 	if !prod.Judges(KindProducer) || prod.Judges(KindOffering) {
 		t.Fatalf("producer only: producer %v offering %v", prod.Judges(KindProducer), prod.Judges(KindOffering))
 	}
+	// An offering signer never makes a producer package trusted (sec-c
+	// SEC-C-046).
+	if offering := (Publisher{Identity: "a", Issuer: "i", Kinds: []Kind{KindOffering}}); offering.Judges(KindProducer) || !offering.Judges(KindOffering) {
+		t.Fatal("an offering publisher judges a producer package")
+	}
 	got, err := ParseTrust([]byte("publishers:\n  - {identity: a, issuer: b, kinds: [producer, offering]}\n"))
 	if err != nil || len(got.Publishers[0].Kinds) != 2 {
 		t.Fatalf("%+v %v", got, err)

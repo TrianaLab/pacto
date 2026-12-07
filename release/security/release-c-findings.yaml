@@ -217,10 +217,19 @@
   scenario: Crossplane resolves package dependencies automatically and Helm https charts cannot be digest-pinned -> a pinned provider pulls unpinned, unreviewed packages that run with provider credentials.
   owner: 515-S5
   files: [integrations/kubernetes/internal/idpinstalls/installs.go:169]
-  status: open
+  status: fixed
+  fix: 4df05acb4
   tests:
     - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
-  mutation: not run in P1; the only package install on the branch is the idp installer, whose digest refusal TestIdpInstallsRefusesUnpinnedChart pins.
+    - integrations/kubernetes/internal/producerinstaller.TestProducerInstallSkipsDependencyResolution
+    - integrations/kubernetes/internal/producerinstaller.TestInstallerInstallsDependenciesAsPinnedObjects
+    - internal/app.TestHelmHTTPSIsImportedByDigest
+    - internal/app.TestHelmUnsignedHeld
+    - internal/app.TestHelmImportRefusals
+    - internal/app.TestHelmProvDigestMismatchRefused
+    - pkg/block.TestPublisherKinds
+    - internal/app.TestImportIsKindAware
+  mutation: "fixE: skipDependencyResolution rendered false in pkg/producer/manifests.go turns TestProducerInstallSkipsDependencyResolution red; the .prov coverage check skipped in block_producer_helm.go (c0bc18eba) turns TestHelmImportRefusals and TestHelmProvDigestMismatchRefused red; the kinds filter dropped from Publisher.Judges (3826a1516) or from the import's publisher list turns TestPublisherKinds and TestImportIsKindAware red."
   # Present on the branch: the idp installer installs upstream charts only
   # from an OCI reference pinned by digest. Pacto installs no Crossplane
   # package yet. Re-check after 515-S5b and 515-S14 merge: every installed
@@ -1301,7 +1310,13 @@
   scenario: A publisher trusted for one block kind made a package of another kind trusted -> an offering signer's key admitted a producer package that runs with provider credentials.
   owner: 515-S14
   files: [pkg/block/suite.go]
-  status: open
+  status: fixed
+  fix: 3826a1516
+  tests:
+    - pkg/block.TestPublisherKinds
+    - internal/app.TestImportIsKindAware
+    - internal/app.TestProducerUntrustedPublisherHeld
+  mutation: "fixE: Publisher.Judges made to accept any kind a publisher lists anything for turns TestPublisherKinds red (an offering publisher judging a producer package); the Judges filter dropped from the import's publisher list turns TestImportIsKindAware red."
   # Absent on the branch: the trust policy is one flat Signers list
   # (identityCheck in pkg/block/suite.go) with no blocks.publishers[].kinds.
   # Re-check after 515-S14 merges: extend
