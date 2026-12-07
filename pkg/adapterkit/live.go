@@ -304,13 +304,20 @@ func (l *live) judge(ctx context.Context, at, ns string, got map[string]any) {
 	}
 }
 
-// keys checks the key names of got's connection Secret: the one its
-// secretName status names, else its writeConnectionSecretToRef.
+// keys checks the key names of got's connection Secret: the one the
+// adapter's outputs.secret declares, the Secret Pacto wires to the workload
+// whatever status field reports it (vcluster's kubeconfigSecret, cache's
+// passwordSecretName). An adapter declaring none is read at its secretName
+// status, else its writeConnectionSecretToRef.
 func (l *live) keys(ctx context.Context, at, ns string, got map[string]any) {
 	if len(l.ci.Outputs.Keys) == 0 {
 		return
 	}
-	name := stringOf(valueAt(got, append([]string{"status"}, strings.Split(cmp.Or(l.doc.Outputs.Status["secretName"], "secretName"), ".")...)))
+	name, declared := l.doc.WorkloadSecret(stringOf(valueAt(got, []string{"metadata", "name"})))
+	if !declared {
+		status := cmp.Or(l.doc.Outputs.Status["secretName"], "secretName")
+		name = stringOf(valueAt(got, append([]string{"status"}, strings.Split(status, ".")...)))
+	}
 	if name == "" {
 		name = stringOf(valueAt(got, []string{"spec", "writeConnectionSecretToRef", "name"}))
 		ns = cmp.Or(stringOf(valueAt(got, []string{"spec", "writeConnectionSecretToRef", "namespace"})), ns)

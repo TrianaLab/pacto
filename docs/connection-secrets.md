@@ -38,6 +38,11 @@ adapter checks it after apply. Any other composed Secret, an internal one
 too, is `ProducerResourceNotAllowed`. Outputs that name keys but no `secret`
 allow no composed Secret.
 
+The live leg reads the keys of that same Secret, whichever status field
+reports it, such as `secretName` or vcluster's `kubeconfigSecret`. For
+outputs that name no `secret` it reads the Secret at the composite's
+`secretName` status, else its `writeConnectionSecretToRef`.
+
 A configuration whose offering declares no keys and Secret, no identity and
 no secrets-store gets no connection. `pacto check`, `pacto validate` and the
 provision plan of `pacto delivery plan` note it with

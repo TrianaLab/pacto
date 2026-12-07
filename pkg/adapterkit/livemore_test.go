@@ -90,23 +90,37 @@ func TestLiveVerifiesTheRestoreEcho(t *testing.T) {
 	}
 }
 
-// TestLiveJudgesTheReadyComposite: a status missing its required path and
-// naming no Secret, a writeConnectionSecretToRef Secret that does not read
-// and a mapping the platform values break each fail the class.
+// TestLiveJudgesTheReadyComposite: the Secret outputs.secret declares is
+// read whatever status field reports it (vcluster's kubeconfigSecret); an
+// adapter declaring none is read at its secretName status, else its
+// writeConnectionSecretToRef. A status missing its required path and naming
+// no Secret, a Secret that does not read and a mapping the platform values
+// break each fail the class.
 func TestLiveJudgesTheReadyComposite(t *testing.T) {
 	iface, ad, xrd, run := liveRig(t)
 	keys := []string{"host", "port", "username", "password"}
 	noConn := map[string]any{"connection": nil}
 
-	f := &fakeLive{xrd: xrd, ready: true, keys: keys, status: noConn}
-	rep := run(t.Context(), f, iface, ad, nil)
+	vcluster := withInterface(iface, func(ci *contract.CanonicalInterface) {
+		ci.Outputs.Status = []contract.InterfaceStatus{{Path: "kubeconfigSecret", Required: true}}
+	})
+	kubeconfig := map[string]any{"connection": nil, "kubeconfigSecret": "pacto-live-small-conn"}
+	f := &fakeLive{xrd: xrd, ready: true, keys: keys, status: kubeconfig}
+	rep := run(t.Context(), f, vcluster, ad, nil)
+	if rep.Result != ResultPassed || f.secretReq != "team-shop/pacto-live-small-conn" {
+		t.Errorf("the declared Secret: read %q, %+v", f.secretReq, rep)
+	}
+
+	undeclared := with(ad, AdapterFile, "secret: '{name}-conn'", "")
+	f = &fakeLive{xrd: xrd, ready: true, keys: keys, status: noConn}
+	rep = run(t.Context(), f, iface, undeclared, nil)
 	if rep.Result != ResultFailed || len(rep.Refusals) != 4 || !strings.Contains(rep.Refusals[0].Message, "does not hold connection.secretName") ||
 		!strings.Contains(rep.Refusals[1].Message, "names no connection Secret that could be read: none found") {
 		t.Errorf("no secretName: %+v", rep)
 	}
 
 	f = &fakeLive{xrd: xrd, ready: true, keys: keys, status: noConn, secretRef: map[string]any{"name": "conn", "namespace": "ops"}, keysErr: errors.New("secrets forbidden")}
-	rep = run(t.Context(), f, iface, ad, nil)
+	rep = run(t.Context(), f, iface, undeclared, nil)
 	if f.secretReq != "ops/conn" || !strings.Contains(rep.Refusals[1].Message, "could be read: secrets forbidden") {
 		t.Errorf("writeConnectionSecretToRef: read %q, %+v", f.secretReq, rep)
 	}
