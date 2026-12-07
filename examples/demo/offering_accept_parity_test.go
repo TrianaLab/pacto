@@ -94,3 +94,18 @@ func TestDemoBlockWriterSignsForAPerson(t *testing.T) {
 		t.Errorf("an agent gets a ticket %q", ticket)
 	}
 }
+
+// TestDemoBlockWriterPlansAPendingDraft: a pending agent draft plans and
+// publishes for the person in the tab as any other change does.
+func TestDemoBlockWriterPlansAPendingDraft(t *testing.T) {
+	w := demoBlockWriter{k: demoBlocks(nil), who: func(*http.Request) string { return "alice" }}
+	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
+	c := block.Change{Kind: block.KindOffering, Name: "s3-bucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
+	p, ticket, err := w.PlanPending(nil, c)
+	if err != nil || ticket != p.IntentDigest {
+		t.Fatalf("plan: %v, ticket %q for %q", err, ticket, p.IntentDigest)
+	}
+	if ref, draft, err := w.PublishPending(nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}); err != nil || draft || ref.Version != "0.1.0" {
+		t.Fatalf("publish: %v draft %v ref %+v", err, draft, ref)
+	}
+}

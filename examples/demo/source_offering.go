@@ -458,6 +458,18 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	return ref, true, err
 }
 
+// PlanPending plans a pending agent draft's change again for the person,
+// as Plan plans any change in the tab.
+func (w demoBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Plan, string, error) {
+	return w.Plan(r, nil, c)
+}
+
+// PublishPending publishes a pending draft's plan as Publish does: planned
+// again and refused when it moved.
+func (w demoBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
+	return w.Publish(r, nil, p)
+}
+
 // Test runs the conformance suite on the draft plan p would publish,
 // planned again in the tab as Plan plans it; it writes nothing.
 func (w demoBlockWriter) Test(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Report, error) {
