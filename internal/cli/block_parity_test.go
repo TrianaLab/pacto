@@ -509,6 +509,14 @@ func TestExceptionParity(t *testing.T) {
 	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"`+until+`"`) {
 		t.Fatalf("%+v", cli)
 	}
+	// A withdrawal is the same change from each surface too.
+	w := map[string]any{"id": "CVE-2026-0001", "reason": "fixed", "withdraw": true}
+	wcli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--withdraw-vulnerability", "CVE-2026-0001", "--reason", "fixed")
+	args["accept_vulnerability"], route["acceptVulnerability"] = w, w
+	same(t, "withdrawal", wcli, s.mcp(t, args), s.route(t, route))
+	if !strings.Contains(wcli.Declarations, `"withdraw":true`) {
+		t.Fatalf("%+v", wcli)
+	}
 	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
 	both := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--proposed")
 	if !strings.Contains(both.Declarations, `"Accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {

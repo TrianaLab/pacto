@@ -91,10 +91,14 @@ const MaxExceptionDays = 30
 
 // AcceptedVulnerability is one accepted vulnerability: its id (a CVE or the
 // scanner's own id), the last day it is accepted (YYYY-MM-DD, UTC) and why.
+// A withdrawal names no until: it ends the exception for the id. The newest
+// signed record per service, version and id wins (NewestExceptions), so a
+// record with a new until supersedes an older one and a withdrawal ends it.
 type AcceptedVulnerability struct {
-	ID     string `json:"id"`
-	Until  string `json:"until"`
-	Reason string `json:"reason"`
+	ID        string `json:"id"`
+	Until     string `json:"until,omitempty"`
+	Reason    string `json:"reason"`
+	Withdrawn bool   `json:"withdrawn,omitempty"`
 }
 
 // Expires is when v stops covering: the start of the day after Until, UTC.
@@ -275,6 +279,9 @@ func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []S
 		if v == nil {
 			return impact.AcceptExpired, "the exception names no vulnerability"
 		}
+		if v.Withdrawn {
+			break // a withdrawal ends the exception; it has no until to expire
+		}
 		if !asOf.Before(v.Expires()) {
 			return impact.AcceptExpired, "the exception expired on " + v.Until
 		}
@@ -290,10 +297,45 @@ func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []S
 // other record, a draft or a routed one, is no exception.
 func (j JudgedAcceptance) Exception() (vuln.Exception, bool) {
 	v := j.Record.Vulnerability
-	if j.Record.Kind != AcceptKindVulnerability || v == nil || j.State != impact.AcceptCounted {
+	if j.Record.Kind != AcceptKindVulnerability || v == nil || v.Withdrawn || j.State != impact.AcceptCounted {
 		return vuln.Exception{}, false
 	}
-	return vuln.Exception{ID: v.ID, Until: v.Expires(), Signer: j.Signer}, true
+	return vuln.Exception{ID: v.ID, Until: v.Expires(), Signer: j.Signer, Reason: v.Reason}, true
+}
+
+// JudgedException is one exception record a person who owns the service
+// signed, as NewestExceptions reduces them: the exception it would be (an
+// expired or over-the-cap one with a zero Until, so it covers nothing), when
+// it was signed and whether it withdraws the exception.
+type JudgedException struct {
+	vuln.Exception
+	SignedAt  time.Time
+	Withdrawn bool
+}
+
+// NewestExceptions is the exception each id's newest record leaves, in the
+// order the ids first appear: a newer record supersedes an older one, even
+// once it has expired, and a withdrawal leaves none. A tie in SignedAt goes
+// to the later record.
+func NewestExceptions(js []JudgedException) []vuln.Exception {
+	newest := map[string]int{}
+	var order []string
+	for i, j := range js {
+		k, seen := newest[j.ID]
+		if !seen {
+			order = append(order, j.ID)
+		}
+		if !seen || !j.SignedAt.Before(js[k].SignedAt) {
+			newest[j.ID] = i
+		}
+	}
+	var out []vuln.Exception
+	for _, id := range order {
+		if j := js[newest[id]]; !j.Withdrawn && !j.Until.IsZero() {
+			out = append(out, j.Exception)
+		}
+	}
+	return out
 }
 
 // JudgeException opens bundle, an acceptance record attached to subject
@@ -303,8 +345,10 @@ func (j JudgedAcceptance) Exception() (vuln.Exception, bool) {
 // signed by a person owner lets accept, unexpired at asOf and ending at
 // most MaxExceptionDays after the day it was signed. Any other record, or
 // one that does not verify, covers nothing. A client and the
-// promoter judge every exception through it.
-func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.Time, error), subject, service, version string, rules []SignerClassRule, owner AcceptanceOwner, asOf time.Time) (vuln.Exception, bool) {
+// promoter judge every exception through it. ok is also true for an expired
+// record (a zero Until) and a withdrawal the owner signed: each supersedes
+// an older record of the same id in NewestExceptions.
+func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.Time, error), subject, service, version string, rules []SignerClassRule, owner AcceptanceOwner, asOf time.Time) (JudgedException, bool) {
 	var signer PublisherIdentity
 	var signedAt time.Time
 	st, _, err := OpenAcceptance(bundle, func(b []byte) (err error) {
@@ -312,10 +356,25 @@ func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.
 		return err
 	})
 	if err != nil || ForeignAcceptance(st, service, version, subject) != "" {
-		return vuln.Exception{}, false
+		return JudgedException{}, false
 	}
 	state, _ := JudgeAcceptance(st, signer, rules, owner, "", signedAt, asOf)
-	return JudgedAcceptance{Record: st.Predicate, Signer: signer.Subject, State: state}.Exception()
+	return JudgedAcceptance{Record: st.Predicate, Signer: signer.Subject, State: state, SignedAt: signedAt}.Judged()
+}
+
+// Judged is j as NewestExceptions reads it: a vulnerability record the
+// owner signed, counted or expired (an expired one, or a withdrawal, with a
+// zero Until). A proposal, a routed record or any other kind is none.
+func (j JudgedAcceptance) Judged() (JudgedException, bool) {
+	v := j.Record.Vulnerability
+	if j.Record.Kind != AcceptKindVulnerability || v == nil || (j.State != impact.AcceptCounted && j.State != impact.AcceptExpired) {
+		return JudgedException{}, false
+	}
+	x := JudgedException{Exception: vuln.Exception{ID: v.ID, Signer: j.Signer, Reason: v.Reason}, SignedAt: j.SignedAt, Withdrawn: v.Withdrawn}
+	if j.State == impact.AcceptCounted && !v.Withdrawn {
+		x.Until = v.Expires()
+	}
+	return x, true
 }
 
 // pastExceptionCap reports whether v ends more than MaxExceptionDays after

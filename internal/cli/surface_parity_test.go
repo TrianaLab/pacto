@@ -831,15 +831,15 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyOrphan, "orphan"),
 		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
 			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
-		alike("block plan", "", "", whyException, "until", "reason"),
+		alike("block plan", "", "", whyException, "until", "reason", "withdraw-vulnerability"),
 		[]surfaceRow{{"", "pacto_block_plan.intent_digest", "", whyDetail + "; intent_digest answers again the plan the cap cut"}},
-		alike("block publish", "", "", whyException, "until", "reason"),
-		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason"),
+		alike("block publish", "", "", whyException, "until", "reason", "withdraw-vulnerability"),
+		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason", "withdraw-vulnerability"),
 	)
 }
 
 // whyException is why a vulnerability exception reads as three CLI flags.
-const whyException = "the CLI spells the exception as --accept-vulnerability, --until and --reason; MCP and the dashboard take one object {id, until, reason}"
+const whyException = "the CLI spells the exception as --accept-vulnerability, --until and --reason, and its withdrawal as --withdraw-vulnerability and --reason; MCP and the dashboard take one object {id, until, reason, withdraw}"
 
 // environmentRows map an environment built from an offering: planned and
 // published as a block of kind environment-offering, read as a fleet

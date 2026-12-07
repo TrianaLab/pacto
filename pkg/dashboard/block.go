@@ -222,9 +222,10 @@ type BlockAccept struct {
 // BlockAcceptVulnerability is one vulnerability a service owner accepts
 // until a date.
 type BlockAcceptVulnerability struct {
-	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
-	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead"`
-	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
+	ID       string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until    string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
+	Reason   string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted, or why the exception is withdrawn"`
+	Withdraw bool   `json:"withdraw,omitempty" doc:"Withdraw the exception the newest published version holds for the vulnerability instead: the newest record wins"`
 }
 
 // BlockChangeInput is one change of a building block, as pacto block plan
@@ -261,7 +262,7 @@ func (in BlockChangeInput) change() (block.Change, error) {
 		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
 	}
 	if v := in.AcceptVulnerability; v != nil {
-		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdraw: v.Withdraw}
 	}
 	return a.Change()
 }

@@ -433,7 +433,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
 				"answers it again, planning nothing; with detail full, what the cut left out"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
-				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
+				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft. " +
+				"The newest record per id wins: a new until supersedes the exception, and {id, reason, withdraw: true} withdraws it (refused ExceptionNotFound when none is in force)"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)

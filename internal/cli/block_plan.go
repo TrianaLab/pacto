@@ -54,8 +54,10 @@ type blockArgs struct {
 	upgrade    bool
 	// vuln is the vulnerability an accept edit accepts, its until date and why.
 	vuln block.AcceptVulnerability
-	req  app.DeclareRequest
-	acc  app.AcceptOptions
+	// withdrawVuln is the vulnerability whose exception a withdraw edit ends.
+	withdrawVuln string
+	req          app.DeclareRequest
+	acc          app.AcceptOptions
 	// published, when set, runs once publish wrote r (or found the
 	// declaration unchanged), before it prints: --pending closes the draft.
 	published func(r block.Ref) error
@@ -102,7 +104,8 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
 	f.StringVar(&a.vuln.ID, "accept-vulnerability", "", "with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason")
 	f.StringVar(&a.vuln.Until, "until", "", "with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 30 days ahead")
-	f.StringVar(&a.vuln.Reason, "reason", "", "with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)")
+	f.StringVar(&a.vuln.Reason, "reason", "", "with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)")
+	f.StringVar(&a.withdrawVuln, "withdraw-vulnerability", "", "with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins")
 	f.StringVar(&a.acc.From, "from", "", "with --break, the provider's checkout or oci:// ref to read an unpublished break from")
 	f.IntVar(&a.req.MaxItems, "max-items", 0, "with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&a.req.CallWindow, "call-window", 0, "with workload:, how far back a call counts as a dependency (at least 1m, default 24h)")
@@ -246,7 +249,7 @@ func (a *blockArgs) goldenPathOptions(start *block.Start) error {
 
 // accepting says the flags name something an accept edit accepts.
 func (a *blockArgs) accepting() bool {
-	return a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "" || a.vuln != (block.AcceptVulnerability{})
+	return a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "" || a.vuln != (block.AcceptVulnerability{}) || a.withdrawVuln != ""
 }
 
 // accepts makes c an accept edit of the ranges --proposed and --accept
@@ -254,6 +257,10 @@ func (a *blockArgs) accepting() bool {
 func (a *blockArgs) accepts(c *block.Change) {
 	if c.Edit == nil {
 		c.Edit = &block.Edit{}
+	}
+	if a.withdrawVuln != "" {
+		// Both flags join into an id no vulnerability has, so the plan refuses it.
+		a.vuln.ID, a.vuln.Withdraw = strings.TrimSpace(a.vuln.ID+" "+a.withdrawVuln), true
 	}
 	if a.vuln != (block.AcceptVulnerability{}) {
 		v := a.vuln
@@ -655,7 +662,9 @@ repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as <key> or
 <key>=<range>, --break <provider>@<version> a break the provider announces
 (read from --from before it is published), --accept-vulnerability <id> with
---until and --reason an exception the vulnerability gate reads and
+--until and --reason an exception the vulnerability gate reads (the newest
+record per id wins, so a new --until supersedes it and
+--withdraw-vulnerability <id> with --reason withdraws it) and
 --from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
@@ -700,6 +709,9 @@ block get --detail schema --path does.`,
 
   # Plan accepting CVE-2026-0001 in the newest version of reports until a day at most 30 days ahead
   pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until YYYY-MM-DD --reason 'not reachable'
+
+  # Plan withdrawing that exception once the fix ships (a new --until supersedes it instead)
+  pacto block plan service/oci://ghcr.io/acme/reports --withdraw-vulnerability CVE-2026-0001 --reason 'fixed in 1.6.1'
 
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform

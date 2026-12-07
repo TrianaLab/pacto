@@ -409,7 +409,9 @@ repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as &lt;key&gt; or
 &lt;key&gt;=&lt;range&gt;, --break &lt;provider&gt;@&lt;version&gt; a break the provider announces
 (read from --from before it is published), --accept-vulnerability &lt;id&gt; with
---until and --reason an exception the vulnerability gate reads and
+--until and --reason an exception the vulnerability gate reads (the newest
+record per id wins, so a new --until supersedes it and
+--withdraw-vulnerability &lt;id&gt; with --reason withdraws it) and
 --from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
@@ -462,6 +464,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # Plan accepting CVE-2026-0001 in the newest version of reports until a day at most 30 days ahead
   pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until YYYY-MM-DD --reason 'not reachable'
+
+  # Plan withdrawing that exception once the fix ships (a new --until supersedes it instead)
+  pacto block plan service/oci://ghcr.io/acme/reports --withdraw-vulnerability CVE-2026-0001 --reason 'fixed in 1.6.1'
 
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
@@ -543,7 +548,7 @@ pacto block plan <kind>[/<name>] [flags]
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
-      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
       --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
@@ -566,6 +571,7 @@ pacto block plan <kind>[/<name>] [flags]
       --values-json string                  the values the change sets, as one JSON object
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
 ```
 
 ### `pacto block publish`
@@ -662,7 +668,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --plan string                         the plan pacto block plan -o json printed
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
-      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
       --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
@@ -684,6 +690,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --values-json string                  the values the change sets, as one JSON object
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
 ```
 
 ### `pacto block test`
@@ -802,7 +809,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --plan string                         the plan pacto block plan -o json printed, to test its draft
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
-      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
       --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
@@ -826,6 +833,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --values-json string                  the values the change sets, as one JSON object
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
 ```
 
 ---

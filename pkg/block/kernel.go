@@ -105,11 +105,13 @@ type AcceptRange struct{ Field, Range string }
 
 // AcceptVulnerability is one vulnerability a service owner accepts for
 // the service's newest published version: its id, the last day it is
-// accepted (YYYY-MM-DD) and why.
+// accepted (YYYY-MM-DD) and why. Withdraw ends the exception the version
+// holds for the id instead, with no until: the newest record wins.
 type AcceptVulnerability struct {
-	ID     string `json:"id"`
-	Until  string `json:"until"`
-	Reason string `json:"reason"`
+	ID       string `json:"id"`
+	Until    string `json:"until,omitempty"`
+	Reason   string `json:"reason"`
+	Withdraw bool   `json:"withdraw,omitempty"`
 }
 
 // Edit is a change to a block's values: once and per environment, against

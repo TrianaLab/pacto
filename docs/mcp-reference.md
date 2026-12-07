@@ -438,6 +438,7 @@ catalog's:
 | `OfferingInvalid` | A claim's `offering` is not a lower-case slug of at most 63 characters, or differs from the offering its draft names |
 | `SignerUnverified` | The pushed signature does not name the planned signer; nothing was tagged |
 | `DraftNotFound` | The draft tag does not exist or holds no draft of the service |
+| `ExceptionNotFound` | A withdrawal names a vulnerability the newest published version holds no exception for |
 | `ExecuteNeedsStdio` | Over HTTP, a start that reads the server's folders or another registry: run the `cli` command |
 | `BaselineNeedsMigration` | The baseline is below `pactoVersion: "2.5"`: run `pacto migrate` |
 | `BundleRepoMismatch` | The baseline publishes to another repository than `registry` |

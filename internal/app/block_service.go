@@ -95,7 +95,7 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
 	if v := c.Edit.Vulnerability; v != nil {
-		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}
 	}
 	for _, r := range c.Edit.Accept {
 		switch {

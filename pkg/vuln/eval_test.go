@@ -371,8 +371,8 @@ func TestDecideExceptionCovers(t *testing.T) {
 	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour)}}); d.Result != ResultFail {
 		t.Errorf("draft exception covered: %+v", d)
 	}
-	v := eval(e, vid("CVE-2026-0001"), Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice"})
-	if v.Status != StatusAffected || v.CoveredBy != CoveredByException {
+	v := eval(e, vid("CVE-2026-0001"), Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice", Reason: "r"})
+	if v.Status != StatusAffected || v.CoveredBy != CoveredByException || v.Exception == nil || v.Exception.Signer != "alice" || v.Exception.Reason != "r" {
 		t.Errorf("excepted verdict = %+v", v)
 	}
 }

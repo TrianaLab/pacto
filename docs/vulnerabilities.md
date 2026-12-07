@@ -139,6 +139,18 @@ pacto block plan service/oci://ghcr.io/acme/reports \
 ```
 
 On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.
+
+The newest record per service, version and vulnerability wins. To extend or
+shorten an exception, plan it again with a new `--until`. To end it, withdraw
+it:
+
+```bash
+pacto block plan service/oci://ghcr.io/acme/reports \
+  --withdraw-vulnerability CVE-2026-0001 --reason 'fixed in 1.6.1'
+```
+
+On MCP, send `accept_vulnerability: {id, reason, withdraw: true}`. A withdrawal
+with no exception in force is refused with `ExceptionNotFound`.
 Only a person who owns the service signs the exception; an agent writes a
 draft a person accepts. The exception is attached to the newest published
 version and covers that version only: a later version needs its own. An

@@ -63,6 +63,7 @@ type Exception struct {
 	ID     string    `json:"id"`
 	Until  time.Time `json:"until"`
 	Signer string    `json:"signer,omitempty"`
+	Reason string    `json:"reason,omitempty"`
 }
 
 // Options are the evaluation's clock and freshness bound. A zero MaxScanAge
@@ -216,12 +217,18 @@ func clears(s *Statement) bool {
 
 // excepted reports whether a signed, unexpired exception names any of ids.
 func excepted(ex []Exception, ids []string, now time.Time) bool {
-	for _, e := range ex {
+	return exceptionFor(ex, ids, now) != nil
+}
+
+// exceptionFor is the first signed, unexpired exception naming any of ids,
+// nil when none does.
+func exceptionFor(ex []Exception, ids []string, now time.Time) *Exception {
+	for i, e := range ex {
 		if e.Signer != "" && now.Before(e.Until) && matchesAny(e.ID, nil, ids) {
-			return true
+			return &ex[i]
 		}
 	}
-	return false
+	return nil
 }
 
 // appliesTo reports whether a statement speaks about the image: a statement
