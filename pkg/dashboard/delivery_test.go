@@ -1847,3 +1847,20 @@ func TestDecideSaysRecorderSigns(t *testing.T) {
 		t.Fatalf("a recorded Stage says the recorder signs: %v", out)
 	}
 }
+
+// TestPublishedNamesPreReleases: the preview-environment run read only the
+// versions the Stages know. A pre-release contract revision the fleet holds
+// is listed apart, with its tag; no fleet lists none.
+func TestPublishedNamesPreReleases(t *testing.T) {
+	f := sampleCluster("acme:team-payments")
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	pre := contractRev("payments", "sha256:"+strings.Repeat("e", 64))
+	pre.Bundle.Contract.Service.Version, pre.RequestedRef = "1.1.0-pr.482", "oci://r/payments:1.1.0-pr.482"
+	base := startDeliveryWith(t, f, Options{Fleet: revisionFleet(t, contractRev("payments", dContract), pre), Auth: auth}, true, nil)
+	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
+	pres, _ := page(pub["services"].([]any)[0])["preReleases"].([]any)
+	expect(t, len(pres) == 1 && page(pres[0])["version"] == "1.1.0-pr.482" && page(pres[0])["ref"] == "oci://r/payments:1.1.0-pr.482", "pre-releases: %v", pub)
+	base = startDelivery(t, f, auth, true, nil)
+	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
+	expect(t, page(pub["services"].([]any)[0])["preReleases"] == nil, "no fleet: %v", pub)
+}
