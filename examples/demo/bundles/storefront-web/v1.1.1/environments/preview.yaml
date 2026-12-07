@@ -1,7 +1,7 @@
 # Preview environments take their platform settings from platform-app-config,
-# whose schema lives in another bundle.
+# whose schema lives in another bundle and marks LOG_LEVEL tunable.
 platform:
-  region: eu-west-1
+  LOG_LEVEL: debug
 chart:
   replicaCount: 1
   ingress:

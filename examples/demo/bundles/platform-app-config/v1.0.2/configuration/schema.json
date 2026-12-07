@@ -11,7 +11,8 @@
         "warn",
         "error"
       ],
-      "default": "info"
+      "default": "info",
+      "x-pacto-tier": "tunable"
     },
     "LOG_FORMAT": {
       "type": "string",
