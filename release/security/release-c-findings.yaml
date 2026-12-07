@@ -480,11 +480,15 @@
   scenario: With the registry down or a newer declaration unverifiable, the operator fell back to chart defaults -> settings, ladder, agent access or gates silently widened.
   owner: 511-S9
   files: [integrations/kubernetes/internal/delivery/environments.go:322, integrations/kubernetes/internal/delivery/environments.go:360, integrations/kubernetes/internal/delivery/publishers.go:508]
-  status: open
+  status: fixed
+  fix: 36a5c22f1
   tests:
     - integrations/kubernetes/internal/delivery.TestRecordListingFailureKeepsLastLadder
     - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
-  mutation: keepLast made to return an empty ladder read turns TestRecordListingFailureKeepsLastLadder red.
+    - integrations/kubernetes/internal/settings.TestSettingsReconcilerRollsOnRestartKey
+    - integrations/kubernetes/internal/delivery.TestReadPlatformKeepsTheLastVerifiedMap
+    - integrations/kubernetes/internal/delivery.TestOlderDeclarationsAreNeverRead
+  mutation: "fixE (envtest run locally with the 1.37 control plane): the settings reconciler made to apply a declaration that does not verify, or to clear its values when the registry is down (469a81807), turns TestSettingsReconcilerRollsOnRestartKey red; keepLast made to return an empty ladder turns TestRecordListingFailureKeepsLastLadder red; lastMap made to forget the last verified platform map, or gate made to forget the last verified gate block, turns TestReadPlatformKeepsTheLastVerifiedMap red. An agent grant that cannot be read is S-08's."
   # Present on the branch: the installation ladder keeps the last ladder
   # read in full, marked partial, when its records cannot be listed or
   # reviewed, and the delivery publishers policy keeps the verified digest
