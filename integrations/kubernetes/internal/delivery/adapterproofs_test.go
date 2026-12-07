@@ -95,6 +95,35 @@ func TestDetectedAdapterProofs(t *testing.T) {
 	}
 }
 
+// TestDetectedAdapterProofsEmptyTrust: an operator with no --blocks-file
+// advertises an empty trust list, not none, so it trusts no attester: the
+// proof is read unsigned and refused, never left to a person. A member
+// cluster the hub produces is such an operator until its values list the
+// adapters' attester.
+func TestDetectedAdapterProofsEmptyTrust(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	srv := httptest.NewServer(registry.New(registry.WithReferrersSupport(true),
+		registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	w.host = strings.TrimPrefix(srv.URL, "http://")
+	w.reg.Registry = publish.NewClient(authn.DefaultKeychain, w.host)
+	repo := w.host + "/payments"
+	d := w.push("0.1.0", "")
+	proof := adapterkit.Proof{Adapter: "sha256:ad", Kit: adapterkit.KitVersion}
+	must(t, publish.AttachConformance(t.Context(), w.reg, w.ci(acmeSubject, acmeRepo), repo, d, proof))
+	empty := detect.Result{SchemaVersion: detect.SchemaVersion, Installation: &detect.Installation{Blocks: &block.Trust{}}}
+	cl := fake.NewClientBuilder().WithReturnManagedFields().WithObjects(detectionCM(t, empty, detect.FieldManager)).Build()
+	got := DetectedAdapterProofs(cl, types.NamespacedName{Namespace: "pacto-system", Name: "p-detected"}, w.p)(
+		t.Context(), []string{"oci://" + repo + "@" + d})
+	if len(got) != 1 || got[0].Err != "" || len(got[0].Proofs) != 1 || got[0].Proofs[0].Attests {
+		t.Fatalf("an empty trust list: read %+v", got)
+	}
+	if _, unknown, refused := got[0].Judge(adapterkit.Report{Adapter: "sha256:ad"}, false); unknown != "" ||
+		!strings.Contains(refused, "signed by no identity the trust lists") {
+		t.Errorf("an empty trust list: unknown %q, refused %q", unknown, refused)
+	}
+}
+
 // TestDetectedAdapterProofsUnreadDetection: a detection that does not decode,
 // or whose keyless attesters have no trusted root to verify under, leaves
 // every adapter unknown and says why.
