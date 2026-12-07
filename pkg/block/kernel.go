@@ -342,6 +342,26 @@ func (q ListQuery) named(name string) bool {
 // Sees reports whether q's caller may see a block of repo.
 func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
+// CatalogKinds are the kinds a caller with a view reads in the registry it
+// lists, whatever repository holds them: what the platform offers to
+// consume, which the fleet shows that caller too (pacto_fleet_entities
+// lists the offerings). Every other kind stays in the view of the services
+// it comes from.
+var CatalogKinds = []Kind{KindOffering, KindGoldenPath, KindEnvironmentOffering, KindInterface, KindAdapter}
+
+// Shared reports whether repo sits under q's registry, where a caller with
+// a view reads the blocks of the catalog kinds (SeesBlock).
+func (q ListQuery) Shared(repo string) bool {
+	reg := strings.TrimSuffix(contract.TrimOCIScheme(q.Registry), "/")
+	return reg != "" && strings.HasPrefix(repo, reg+"/")
+}
+
+// SeesBlock reports whether q's caller may see b: a block of a repository
+// in its view, or one of the catalog kinds under q's registry.
+func (q ListQuery) SeesBlock(b Block) bool {
+	return q.Sees(b.Ref.Repo) || q.Shared(b.Ref.Repo) && slices.Contains(CatalogKinds, b.Kind)
+}
+
 // State is how far a listed block got: built (a published version), draft
 // (written for a person to accept) or inferred (read from what runs).
 type State string
@@ -417,7 +437,23 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 			names = append(names, string(s.Kind))
 		}
 	}
-	return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "no planner is registered for kind "+string(kind)+"; registered: "+strings.Join(names, ", "))
+	msg := "no planner is registered for kind " + string(kind) + "; registered: " + strings.Join(names, ", ")
+	if hint := kindHints[kind]; hint != "" {
+		msg += "; " + hint
+	}
+	var closest string
+	sits := func(n string) bool { return kind != "" && strings.Contains(n, string(kind)) }
+	if i := slices.IndexFunc(names, sits); i >= 0 {
+		closest = names[i]
+	}
+	return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", msg).WithClosest(closest)
+}
+
+// kindHints say where a change an agent names by a kind that is no kind is
+// planned instead.
+var kindHints = map[Kind]string{
+	"environment": "a service's environment is a field of the service: plan kind service with edit add_environments; " +
+		"an environment the platform offers is kind environment-offering",
 }
 
 // plannerFor is the planner and row of c's kind, refusing a change whose
@@ -772,7 +808,7 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 func keepVisible(q ListQuery, page ListPage) ListPage {
 	blocks := page.Blocks[:0:0]
 	for _, b := range page.Blocks {
-		if q.Sees(b.Ref.Repo) {
+		if q.SeesBlock(b) {
 			blocks = append(blocks, b)
 		} else {
 			page.Hidden++

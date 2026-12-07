@@ -95,10 +95,23 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 		return r, nil
 	}
 	scope, err := b.scope(ctx, req)
-	if err == nil && !scope[r.Repo] && block.DocumentRef(r) == nil { // a kind's own document is no one's block
+	q := block.ListQuery{Visible: scope, Registry: b.Registry}
+	// A kind's own document is no one's block.
+	if err == nil && !q.Sees(r.Repo) && block.DocumentRef(r) == nil && !b.sharedBlock(ctx, q, r) {
 		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
+}
+
+// sharedBlock reports whether r pins a block of a catalog kind under the
+// installation's registry, which every caller with a view reads (as
+// pacto_block_list lists it). One that cannot be read is not shown.
+func (b *BlockMode) sharedBlock(ctx context.Context, q block.ListQuery, r block.Ref) bool {
+	if !q.Shared(r.Repo) {
+		return false
+	}
+	blk, _, err := b.Kernel.Get(ctx, r)
+	return err == nil && q.SeesBlock(blk)
 }
 
 // blockToolNames are the block tools a server with mode b registers.
@@ -312,7 +325,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"pacto_block_plan start {import: \"<catalog>/<name>\"}.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"kind":         {Type: "string", Description: "List only blocks of this kind"},
-			"registry":     {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
+			"registry":     {Type: "string", Description: "The registry whose organization index is listed, as host/path; the installation's when omitted"},
 			"touched":      {Type: "boolean", Description: "List the objects Pacto touches instead of blocks"},
 			"relation":     {Type: "string", Enum: []string{"managed", "adopted", "wrapped", "observed"}, Description: "With touched, list only objects of this relation"},
 			"q":            {Type: "string", Description: "Keep only the blocks or objects whose name holds this text, ignoring case"},
@@ -495,6 +508,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 // ponytail: the position rides in the cursor's snapshot field, since a live
 // listing pins no snapshot.
 func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
+	a.Registry = cmp.Or(a.Registry, bm.Registry) // as pacto_block_plan does
 	var scope map[string]bool
 	if bm.scope != nil {
 		var err error
@@ -526,8 +540,9 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		Limitations []string    `json:"limitations,omitempty"`
 		Pinned      bool        `json:"pinned"`
 		// Hidden counts the blocks of this page the caller's view hides,
-		// never naming them.
-		Hidden int `json:"hidden,omitempty"`
+		// never naming them; HiddenReason says why.
+		Hidden       int    `json:"hidden,omitempty"`
+		HiddenReason string `json:"hiddenReason,omitempty"`
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
@@ -538,9 +553,22 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 	if page.Next != "" {
 		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
 	}
+	if out.Hidden > 0 {
+		out.HiddenReason = hiddenReason
+	}
 	r, err := jsonResult(out)
 	return r, nil, err
 }
+
+// hiddenReason is why a page hides blocks from a caller with a view.
+var hiddenReason = func() string {
+	kinds := make([]string, len(block.CatalogKinds))
+	for i, k := range block.CatalogKinds {
+		kinds[i] = string(k)
+	}
+	return "your view of the fleet holds no revision of the services they come from, and they are of no kind " +
+		"the platform offers every reader (" + strings.Join(kinds, ", ") + "): a person who reads the whole fleet lists them"
+}()
 
 // livePage is the page a live listing's call asks for: its size, and the
 // kernel's own position its cursor carries for the arguments digest names.

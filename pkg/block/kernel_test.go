@@ -174,6 +174,13 @@ func TestKernelPlanRefusesUnplannedKinds(t *testing.T) {
 	if p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"}); err == nil || err.Error() != "boom" || p.Kind != KindOffering || p.Name != "pg" {
 		t.Fatal(err)
 	}
+	// A kind that is a field elsewhere says where it is planned, with the
+	// registered kind its name sits in as the closest.
+	k = NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}, KindEnvironmentOffering: &fakePlanner{}}})
+	_, err = k.PlanChange(t.Context(), Change{Kind: "environment"})
+	if r, ok := refusal.As(err); !ok || r.Closest != string(KindEnvironmentOffering) || !strings.Contains(r.Message, "edit add_environments") {
+		t.Fatalf("%+v", r)
+	}
 }
 
 // TestKernelPlanChecksTheEditFirst: values an edit gives a block are
@@ -400,6 +407,33 @@ func TestKernelListKeepsAViewedCallerInItsView(t *testing.T) {
 	}
 	if page, err := k.List(t.Context(), ListQuery{Registry: "elsewhere.io/x"}); err != nil || len(page.Blocks) != 2 || page.Hidden != 0 {
 		t.Fatalf("a caller with no view lists any registry: %+v %v", page, err)
+	}
+}
+
+// TestKernelListShowsTheCatalogKinds: a caller with a view reads the
+// catalog kinds under the registry it lists, as the fleet shows it the
+// offerings; a service, another kind or a catalog kind of another registry
+// stays hidden, counted.
+func TestKernelListShowsTheCatalogKinds(t *testing.T) {
+	reg := &listQueries{}
+	reg.add(Block{Kind: KindService, Ref: pinned("reg.io/acme/seen")})
+	reg.add(Block{Kind: KindOffering, Name: "pg", Ref: pinned("reg.io/acme/offerings/pg")})
+	reg.add(Block{Kind: KindGoldenPath, Name: "api", Ref: pinned("reg.io/acme/paths/api")})
+	reg.add(Block{Kind: KindService, Name: "other", Ref: pinned("reg.io/acme/other")})
+	reg.add(Block{Kind: KindPolicy, Name: "p", Ref: pinned("reg.io/acme/policy")})
+	reg.add(Block{Kind: KindOffering, Name: "far", Ref: pinned("reg.io/far/pg")})
+	view := map[string]bool{"reg.io/acme/seen": true}
+	page, err := NewKernel(Options{Registry: reg}).List(t.Context(), ListQuery{Registry: "reg.io/acme", Visible: view})
+	var names []string
+	for _, b := range page.Blocks {
+		names = append(names, b.Ref.Repo)
+	}
+	if err != nil || !slices.Equal(names, []string{"reg.io/acme/seen", "reg.io/acme/offerings/pg", "reg.io/acme/paths/api"}) || page.Hidden != 3 {
+		t.Fatalf("%v hidden %d: %v", names, page.Hidden, err)
+	}
+	q := ListQuery{Registry: "oci://reg.io/acme/", Visible: view}
+	if !q.Shared("reg.io/acme/x") || q.Shared("reg.io/acmeX/x") || (ListQuery{}).Shared("reg.io/acme/x") {
+		t.Fatal("Shared reads the registry as a path prefix")
 	}
 }
 

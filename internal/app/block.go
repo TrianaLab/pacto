@@ -431,13 +431,24 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
-		if !q.Sees(r.Repo) {
+		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue
 		}
 		b, err := g.Resolve(ctx, r)
-		if err != nil {
+		switch {
+		case err != nil && !q.Sees(r.Repo):
+			// Its kind is unknown, so it may be one the caller reads: say
+			// so without naming it.
+			page.Hidden++
+			page.Partial = "a block outside your view could not be read, " +
+				"so whether it is a catalog block you may read is unknown"
+			continue
+		case err != nil:
 			page.Partial = "reading " + r.String() + ": " + err.Error()
+			continue
+		case !q.SeesBlock(b):
+			page.Hidden++
 			continue
 		}
 		if listed(q, consumable, b) {

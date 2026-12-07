@@ -161,7 +161,8 @@ func restAfter[A any](spec budgetSpec[A], args map[string]any, res *mcpsdk.CallT
 }
 
 // fitPage reads a list again at the page size its fitted answer says fits
-// within limit, smaller on each read, until it fits or holds one item, and
+// within limit, smaller on each read, until it fits or holds one item (a
+// read that holds none is never kept), and
 // returns it with what it left out and the call that continues the list
 // from its nextCursor. A read the smaller page refuses keeps the answer it
 // has, still with the call that continues it.
@@ -177,8 +178,11 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 		if err != nil || again == nil || again.IsError {
 			break
 		}
-		if _, got, _ := pageOf(again); got >= items {
-			break // the page did not shrink: reading it again never fits
+		if _, got, _ := pageOf(again); got >= items || got == 0 {
+			// The page did not shrink, so reading it again never fits; or
+			// it lost every item (a page of hidden blocks): the answer keeps
+			// the items it has, and its cursor still continues the list.
+			break
 		}
 		res, omitted = fitAnswer(again, limit, page)
 	}
@@ -192,8 +196,11 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 	args := callArgs(req)
 	delete(args, "offset")
 	delete(args, "limit")
-	_, items, _ := pageOf(res)
-	return res, omitted, rest(args, map[string]any{"cursor": next.NextCursor, "page_size": items})
+	set := map[string]any{"cursor": next.NextCursor}
+	if _, items, _ := pageOf(res); items > 0 {
+		set["page_size"] = items
+	}
+	return res, omitted, rest(args, set)
 }
 
 // pageOf is a list answer's page: the key of the top-level array that

@@ -583,18 +583,44 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 			t.Fatalf("cursor %q: %v", c, err)
 		}
 	}
-	e.svc.BundleStore = &testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return nil, errors.New("registry down") }}
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || !strings.Contains(page.Partial, "registry down") {
+	// A caller with a view reads a service outside its view only to learn
+	// its kind: hidden and counted, never listed.
+	seen := map[string]bool{e.ir.host + "/acme/elsewhere": true}
+	page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Visible: seen})
+	if err != nil || len(page.Blocks) != 0 || page.Hidden != 2 || page.Partial != "" {
+		t.Fatalf("hidden services: %+v %v", page, err)
+	}
+	var pulls []string
+	e.svc.BundleStore = &testutil.MockBundleStore{PullFn: func(_ context.Context, ref string) (*contract.Bundle, error) {
+		pulls = append(pulls, ref)
+		return nil, errors.New("registry down")
+	}}
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 ||
+		!strings.Contains(page.Partial, "registry down") {
 		t.Fatalf("%+v", page)
 	}
-	// A caller with a view never makes the host pull a listed bundle its
-	// view hides: hidden, with no read to fail (sec-c SEC-C-071).
-	seen := map[string]bool{e.ir.host + "/acme/elsewhere": true}
-	if page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Visible: seen}); err != nil || len(page.Blocks) != 0 || page.Hidden != 2 || page.Partial != "" {
-		t.Fatalf("hidden entries were read: %+v %v", page, err)
-	}
+	pulls = nil
+	testBlockRegistryListUnreadHidden(t, e, k, seen, &pulls)
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
 		t.Fatalf("absent index: %+v", page)
+	}
+}
+
+// testBlockRegistryListUnreadHidden: a caller with a view never makes the
+// host pull a bundle outside the registry it lists (an index entry may name
+// any host, sec-c SEC-C-071), and one it cannot read is hidden with a partial
+// that names none. pulls collects what the host pulled.
+func testBlockRegistryListUnreadHidden(t *testing.T, e *idxEnv, k *block.Kernel, seen map[string]bool, pulls *[]string) {
+	t.Helper()
+	page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Visible: seen})
+	if err != nil || len(page.Blocks) != 0 || page.Hidden != 2 ||
+		!strings.Contains(page.Partial, "unknown") || strings.Contains(page.Partial, e.ir.host) {
+		t.Fatalf("unread hidden entries: %+v %v", page, err)
+	}
+	for _, ref := range *pulls {
+		if !strings.Contains(ref, e.ir.host+"/acme/") {
+			t.Fatalf("pulled outside the registry listed: %s", ref)
+		}
 	}
 }
 

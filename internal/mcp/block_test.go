@@ -508,6 +508,35 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	}
 }
 
+// TestViewedBlocksShowTheRegistryCatalog: a caller with a view lists, by
+// default in the installation's registry, the catalog kinds it holds (as
+// pacto_fleet_entities shows the offerings) and reads them; a service outside
+// the view stays a count with its reason and reads as missing.
+func TestViewedBlocksShowTheRegistryCatalog(t *testing.T) {
+	seen, offering, service := pgBlock(t), pgBlock(t), pgBlock(t)
+	offering.Ref.Repo, offering.Name = "reg.io/acme/redis", "redis"
+	service.Ref.Repo, service.Kind, service.Name = "reg.io/acme/payroll", block.KindService, "payroll"
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{seen, offering, service}}})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	b := ViewedBlocks(k, &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
+	b.Registry = "reg.io/acme"
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))
+	if blocks := page["blocks"].([]any); len(blocks) != 2 || page["hidden"] != float64(1) ||
+		!strings.Contains(page["hiddenReason"].(string), "offering, golden-path") {
+		t.Fatalf("list: %v", page)
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/redis:1.0.0@sha256:pg"}); res.IsError {
+		t.Errorf("a catalog block of the registry: %s", contentText(res))
+	}
+	for _, ref := range []string{"oci://reg.io/acme/payroll:1.0.0@sha256:pg", "oci://reg.io/acme/gone:1.0.0@sha256:pg"} {
+		if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": ref}); !res.IsError || !strings.Contains(contentText(res), "your view") {
+			t.Errorf("%s: %s", ref, contentText(res))
+		}
+	}
+}
+
 // TestBlockGetConsumersOverHTTPHideOutsideTheView (A39): over HTTP a
 // consumer outside the caller's view, and a place, is counted in hidden,
 // never named; over stdio every use is named. The consumers page by a
