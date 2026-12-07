@@ -25,7 +25,8 @@ export async function dexLogin(page: Page, user: string): Promise<void> {
   await page.locator('input[name="login"]').fill(`${user}@example.com`, { timeout: T });
   await page.locator('input[name="password"]').fill('password');
   await page.locator('button[type="submit"]').click();
-  await expect(page.getByTestId('identity')).toContainText('Signed in as', { timeout: T });
+  // the frame's person chip names who the dashboard reads as once the session holds
+  await expect(page.locator('.who').first()).toHaveAttribute('title', /^Signed in as /, { timeout: T });
 }
 
 async function openHome(page: Page, at: string): Promise<void> {
